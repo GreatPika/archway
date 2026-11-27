@@ -1,0 +1,64 @@
+{
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/compaction_fork.py\" pre",
+            "timeout": 120,
+            "statusMessage": "Saving a pre-compaction conversation fork"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "^compact$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/compaction_fork.py\" post",
+            "timeout": 10,
+            "statusMessage": "Restoring the pre-compaction fork reference"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"",
+            "statusMessage": "Checking response evidence"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "^(design_reviewer|contract_reviewer)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking review completeness"
+          }
+        ]
+      },
+      {
+        "matcher": "^code_reviewer$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking code review completeness"
+          }
+        ]
+      }
+    ]
+  }
+}

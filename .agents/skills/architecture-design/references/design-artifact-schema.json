@@ -1,0 +1,981 @@
+{
+  "version": "architecture-design/v4",
+  "table_grammar": {
+    "min_data_rows": 1
+  },
+  "frontmatter": {
+    "fields": [
+      "schema",
+      "date",
+      "commit",
+      "branch",
+      "disposition",
+      "outcome"
+    ],
+    "dispositions": [
+      "READY_FOR_CONTRACT",
+      "BLOCKED",
+      "DESIGN_NOT_REQUIRED"
+    ],
+    "date_pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+    "commit_pattern": "^[0-9a-f]{7,40}$",
+    "outcome_pattern": "^R-[0-9]{3}$"
+  },
+  "sections": {
+    "order": [
+      "Basis",
+      "Candidate Analysis",
+      "Decision Register",
+      "Impact Register",
+      "Assurance Register",
+      "Stop Conditions",
+      "Contract Interface",
+      "Diagrams",
+      "Readiness Matrix",
+      "Open Blockers"
+    ],
+    "required": {
+      "READY_FOR_CONTRACT": [
+        "Basis",
+        "Candidate Analysis",
+        "Decision Register",
+        "Impact Register",
+        "Assurance Register",
+        "Stop Conditions",
+        "Contract Interface",
+        "Diagrams",
+        "Readiness Matrix",
+        "Open Blockers"
+      ],
+      "BLOCKED": [
+        "Basis",
+        "Candidate Analysis",
+        "Open Blockers"
+      ],
+      "DESIGN_NOT_REQUIRED": [
+        "Basis",
+        "Candidate Analysis",
+        "Readiness Matrix",
+        "Open Blockers"
+      ]
+    },
+    "optional": {
+      "READY_FOR_CONTRACT": [],
+      "BLOCKED": [
+        "Decision Register",
+        "Assurance Register",
+        "Diagrams",
+        "Readiness Matrix"
+      ],
+      "DESIGN_NOT_REQUIRED": [
+        "Diagrams"
+      ]
+    }
+  },
+  "ids": {
+    "source": "^S-[0-9]{3}$",
+    "evidence": "^E-[0-9]{3}$",
+    "requirement": "^R-[0-9]{3}$",
+    "form": "^F-[0-9]{3}$",
+    "material_obligation": "^M-[0-9]{3}$",
+    "pressure": "^P-[0-9]{3}$",
+    "decision": "^D-[0-9]{3}$",
+    "assurance": "^A-[0-9]{3}$",
+    "impact": "^I-[0-9]{3}$",
+    "guard": "^H-[0-9]{3}$",
+    "diagram": "^DG-[0-9]{3}$",
+    "blocker": "^B-[0-9]{3}$"
+  },
+  "references": {
+    "records": {
+      "E": {
+        "Source": {
+          "allowed_kinds": [
+            "S"
+          ]
+        }
+      },
+      "R": {
+        "Basis": {
+          "allowed_kinds": [
+            "S",
+            "E"
+          ]
+        }
+      },
+      "F": {
+        "Basis": {
+          "allowed_kinds": [
+            "R",
+            "E"
+          ]
+        }
+      },
+      "M": {
+        "Independent authority": {
+          "allowed_kinds": [
+            "R",
+            "E"
+          ],
+          "allow_none": true
+        },
+        "Material obligation": {
+          "allowed_kinds": [
+            "R"
+          ]
+        }
+      },
+      "P": {
+        "Basis": {
+          "allowed_kinds": [
+            "S",
+            "E",
+            "R"
+          ]
+        },
+        "Closure refs": {
+          "allowed_kinds": [
+            "D",
+            "A",
+            "I",
+            "B"
+          ]
+        }
+      },
+      "D": {
+        "Basis": {
+          "allowed_kinds": [
+            "R",
+            "E"
+          ]
+        },
+        "Form": {
+          "allowed_kinds": [
+            "F"
+          ]
+        },
+        "Realizes": {
+          "allowed_kinds": [
+            "M"
+          ],
+          "allow_none": true
+        },
+        "Depends on": {
+          "allowed_kinds": [
+            "D"
+          ],
+          "allow_none": true
+        }
+      },
+      "A": {
+        "Verifies": {
+          "allowed_kinds": [
+            "R",
+            "D",
+            "I"
+          ]
+        }
+      },
+      "I": {
+        "Required by": {
+          "allowed_kinds": [
+            "R",
+            "D"
+          ]
+        },
+        "Resulting authority": {
+          "allowed_kinds": [
+            "R",
+            "D"
+          ]
+        }
+      },
+      "H": {
+        "Invalidates": {
+          "allowed_kinds": [
+            "D",
+            "A",
+            "I"
+          ]
+        }
+      },
+      "DG": {
+        "Supports": {
+          "allowed_kinds": [
+            "D",
+            "A",
+            "I"
+          ]
+        }
+      },
+      "B": {
+        "Related": {
+          "allowed_kinds": [
+            "S",
+            "E",
+            "R",
+            "F",
+            "M",
+            "P",
+            "D",
+            "A",
+            "I",
+            "H",
+            "DG"
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "Result": {
+        "selected": {
+          "allowed_kinds": [
+            "F"
+          ]
+        },
+        "blocked": {
+          "allowed_kinds": [
+            "B"
+          ]
+        }
+      },
+      "Result basis": {
+        "allowed_kinds": [
+          "S",
+          "E",
+          "R",
+          "F",
+          "M",
+          "P",
+          "D",
+          "A",
+          "I",
+          "H",
+          "DG",
+          "B"
+        ],
+        "consumer_kinds": [
+          "F",
+          "M",
+          "P",
+          "B"
+        ]
+      }
+    },
+    "projections": {
+      "Architecture Closure": {
+        "Support refs": {
+          "allowed_kinds": [
+            "S",
+            "E",
+            "R",
+            "F",
+            "M",
+            "P",
+            "D",
+            "A",
+            "I",
+            "H",
+            "DG",
+            "B",
+            "CONTRACT"
+          ],
+          "consumer_kinds": [
+            "R",
+            "E",
+            "F",
+            "M",
+            "P",
+            "A",
+            "I",
+            "H"
+          ]
+        }
+      },
+      "Gate Closure": {
+        "Support refs": {
+          "allowed_kinds": [
+            "S",
+            "E",
+            "R",
+            "F",
+            "M",
+            "P",
+            "D",
+            "A",
+            "I",
+            "H",
+            "DG",
+            "B",
+            "CONTRACT"
+          ],
+          "consumer_kinds": [
+            "R",
+            "E",
+            "F",
+            "M",
+            "P",
+            "A",
+            "I",
+            "H"
+          ]
+        }
+      }
+    }
+  },
+  "basis": {
+    "source_header": [
+      "ID",
+      "Kind",
+      "Locator",
+      "Use"
+    ],
+    "source_kinds": [
+      "prior_design",
+      "research",
+      "plan",
+      "user",
+      "repository",
+      "other"
+    ],
+    "evidence_header": [
+      "ID",
+      "Source",
+      "Locator",
+      "Observed fact"
+    ],
+    "requirement_header": [
+      "ID",
+      "Kind",
+      "Statement",
+      "Basis",
+      "Open shape"
+    ],
+    "requirement_kinds": [
+      "outcome",
+      "constraint",
+      "user_decision",
+      "repository_rule",
+      "exclusion"
+    ],
+    "source_coverage_header": [
+      "Kind",
+      "Sources or none"
+    ]
+  },
+  "candidate": {
+    "fields": [
+      "Comparison",
+      "Result",
+      "Result basis"
+    ],
+    "comparison_values": [
+      "two_or_three",
+      "single_viable",
+      "not_applicable",
+      "blocked"
+    ],
+    "result_patterns": [
+      "^selected F-[0-9]{3}$",
+      "^not_required$",
+      "^blocked B-[0-9]{3}(?:, B-[0-9]{3})*$"
+    ],
+    "forms_header": [
+      "ID",
+      "Form",
+      "Hard constraints",
+      "Main trade-off",
+      "Basis"
+    ],
+    "material_prefix": [
+      "ID",
+      "Material obligation"
+    ],
+    "material_suffix": [
+      "Independent authority"
+    ],
+    "solution_proportionality_projection": [
+      "form_ids_in_section_order",
+      "material_ids_in_section_order",
+      "unique_refs_from_material_independent_authority_first_occurrence"
+    ],
+    "future_pressure_header": [
+      "ID",
+      "Pressure",
+      "Basis",
+      "Treatment",
+      "Closure refs",
+      "Accepted cost or risk"
+    ],
+    "optional_subsection_dispositions": [
+      "BLOCKED"
+    ],
+    "future_pressure_none_dispositions": [
+      "DESIGN_NOT_REQUIRED"
+    ],
+    "future_pressure_none_literal": "None",
+    "pressure_treatments": [
+      "absorbed",
+      "deferred",
+      "rejected"
+    ],
+    "yes_no": [
+      "yes",
+      "no"
+    ]
+  },
+  "decision": {
+    "fields": [
+      "Concerns",
+      "Lock",
+      "Open",
+      "Basis",
+      "Form",
+      "Realizes",
+      "Depends on",
+      "Contract targets",
+      "Rationale"
+    ],
+    "concerns": [
+      "form",
+      "owner",
+      "in_scope",
+      "out_of_scope",
+      "source_of_truth",
+      "compatibility",
+      "order",
+      "policy",
+      "dependency",
+      "state_data",
+      "migration_retirement",
+      "temporal",
+      "atomicity",
+      "negative_proof_fixture",
+      "recognition"
+    ],
+    "contract_targets": [
+      "classification",
+      "owner",
+      "scope",
+      "source_of_truth",
+      "compatibility",
+      "order",
+      "policy",
+      "dependency",
+      "state_data",
+      "migration_retirement",
+      "temporal",
+      "atomicity",
+      "negative_proof_fixture",
+      "recognition",
+      "acceptance",
+      "evidence",
+      "verification",
+      "durable_impact",
+      "unit_family"
+    ],
+    "assurance_required_concerns": [
+      "owner",
+      "source_of_truth",
+      "compatibility",
+      "order",
+      "policy",
+      "dependency",
+      "state_data",
+      "migration_retirement",
+      "temporal",
+      "atomicity",
+      "negative_proof_fixture",
+      "recognition"
+    ],
+    "concern_contract_target_map": {
+      "form": [
+        "classification"
+      ],
+      "owner": [
+        "owner"
+      ],
+      "in_scope": [
+        "scope"
+      ],
+      "out_of_scope": [
+        "scope"
+      ],
+      "source_of_truth": [
+        "source_of_truth"
+      ],
+      "compatibility": [
+        "compatibility"
+      ],
+      "order": [
+        "order"
+      ],
+      "policy": [
+        "policy"
+      ],
+      "dependency": [
+        "dependency"
+      ],
+      "state_data": [
+        "state_data"
+      ],
+      "migration_retirement": [
+        "migration_retirement"
+      ],
+      "temporal": [
+        "temporal"
+      ],
+      "atomicity": [
+        "atomicity"
+      ],
+      "negative_proof_fixture": [
+        "negative_proof_fixture"
+      ],
+      "recognition": [
+        "recognition"
+      ]
+    }
+  },
+  "assurance": {
+    "fields": [
+      "Verifies",
+      "Claim",
+      "Failure",
+      "Oracle",
+      "Proxy risk",
+      "Evidence constraints",
+      "Architecture seam"
+    ],
+    "verifies_patterns": {
+      "requirement": "^R-[0-9]{3}$",
+      "decision_concern": "^D-[0-9]{3}/[a-z][a-z0-9_]*$",
+      "impact": "^I-[0-9]{3}$"
+    }
+  },
+  "impact": {
+    "fields": [
+      "Action",
+      "Surface",
+      "Required by",
+      "Resulting authority",
+      "Contract requirement"
+    ],
+    "actions": [
+      "create",
+      "update",
+      "supersede",
+      "retire",
+      "remove"
+    ],
+    "none_literal": "None"
+  },
+  "guard": {
+    "fields": [
+      "Trigger",
+      "Invalidates",
+      "Resolution requires"
+    ]
+  },
+  "contract": {
+    "fields": [
+      "Profile",
+      "Obligations",
+      "ADR Impact",
+      "Sources",
+      "Requirements",
+      "Commitments",
+      "Assurance",
+      "Impacts",
+      "Stops"
+    ],
+    "adr_pattern": "^(?:none|create ADR-[0-9]{4}|(?:supersede|retire) ADR-[0-9]{4}(?:, ADR-[0-9]{4})*)$"
+  },
+  "coverage": {
+    "architecture_header": [
+      "Concern",
+      "Status",
+      "Support refs"
+    ],
+    "architecture_concerns": [
+      "owner",
+      "in_scope",
+      "out_of_scope",
+      "source_of_truth",
+      "compatibility",
+      "order",
+      "policy",
+      "dependency",
+      "state_data",
+      "migration_retirement",
+      "temporal",
+      "atomicity",
+      "negative_proof_fixture",
+      "recognition"
+    ],
+    "ready_architecture_statuses": [
+      "closed",
+      "not_applicable"
+    ],
+    "existing_architecture_statuses": [
+      "already_closed",
+      "not_applicable"
+    ],
+    "gate_header": [
+      "Gate",
+      "Status",
+      "Support refs"
+    ],
+    "core_gates": [
+      "Owner-Level Fix",
+      "Ownership",
+      "Source-Of-Truth Singularity",
+      "Source-Truth Minimality",
+      "Boundary-Owned Policy",
+      "Dependency Direction",
+      "Solution Proportionality",
+      "Outcome-Proof Fit",
+      "Verification",
+      "Future Pressure",
+      "Handoff Consumability"
+    ],
+    "conditional_gates": [
+      "Negative Proof And Fixture Quarantine",
+      "State/Data Ownership",
+      "Sequenced Migration And Retirement",
+      "Temporal Surface Closure",
+      "All-Or-Nothing Failure Boundary",
+      "Bounded Recognition Scope"
+    ],
+    "ready_core_status": "pass",
+    "ready_conditional_statuses": [
+      "pass",
+      "not_applicable"
+    ],
+    "existing_core_status": "already_closed",
+    "existing_conditional_statuses": [
+      "already_closed",
+      "not_applicable"
+    ],
+    "blocking_failure_statuses": [
+      "failed",
+      "unresolved"
+    ],
+    "existing_or_not_applicable_support_refs": {
+      "minimum_count": 1,
+      "allowed_types": ["R", "E"]
+    },
+    "ready_pass_gate_required_ref_groups": {
+      "Owner-Level Fix": [
+        [
+          "D"
+        ],
+        [
+          "R",
+          "E"
+        ]
+      ],
+      "Ownership": [
+        [
+          "D"
+        ]
+      ],
+      "Source-Of-Truth Singularity": [
+        [
+          "D"
+        ]
+      ],
+      "Source-Truth Minimality": [
+        [
+          "D"
+        ],
+        [
+          "M",
+          "F"
+        ]
+      ],
+      "Boundary-Owned Policy": [
+        [
+          "D"
+        ]
+      ],
+      "Dependency Direction": [
+        [
+          "D"
+        ]
+      ],
+      "Solution Proportionality": [
+        [
+          "F"
+        ],
+        [
+          "M"
+        ],
+        [
+          "R",
+          "E"
+        ]
+      ],
+      "Outcome-Proof Fit": [
+        [
+          "A"
+        ]
+      ],
+      "Verification": [
+        [
+          "A"
+        ]
+      ],
+      "Future Pressure": [
+        [
+          "P",
+          "E"
+        ]
+      ],
+      "Handoff Consumability": [
+        [
+          "CONTRACT"
+        ]
+      ],
+      "Negative Proof And Fixture Quarantine": [
+        [
+          "D"
+        ],
+        [
+          "A"
+        ]
+      ],
+      "State/Data Ownership": [
+        [
+          "D"
+        ],
+        [
+          "A"
+        ]
+      ],
+      "Sequenced Migration And Retirement": [
+        [
+          "D"
+        ],
+        [
+          "A"
+        ]
+      ],
+      "Temporal Surface Closure": [
+        [
+          "D"
+        ],
+        [
+          "A"
+        ]
+      ],
+      "All-Or-Nothing Failure Boundary": [
+        [
+          "D"
+        ],
+        [
+          "A"
+        ]
+      ],
+      "Bounded Recognition Scope": [
+        [
+          "D"
+        ],
+        [
+          "A"
+        ]
+      ]
+    },
+    "concern_gate_map": {
+      "owner": [
+        "Owner-Level Fix",
+        "Ownership"
+      ],
+      "source_of_truth": [
+        "Source-Of-Truth Singularity",
+        "Source-Truth Minimality"
+      ],
+      "policy": [
+        "Boundary-Owned Policy"
+      ],
+      "dependency": [
+        "Dependency Direction"
+      ],
+      "negative_proof_fixture": [
+        "Negative Proof And Fixture Quarantine"
+      ],
+      "state_data": [
+        "State/Data Ownership"
+      ],
+      "migration_retirement": [
+        "Sequenced Migration And Retirement"
+      ],
+      "temporal": [
+        "Temporal Surface Closure"
+      ],
+      "atomicity": [
+        "All-Or-Nothing Failure Boundary"
+      ],
+      "recognition": [
+        "Bounded Recognition Scope"
+      ]
+    }
+  },
+  "diagram": {
+    "fields": [
+      "Type",
+      "Question",
+      "Supports"
+    ],
+    "types": [
+      "context",
+      "container",
+      "component",
+      "data_flow",
+      "sequence",
+      "state"
+    ],
+    "type_language_map": {
+      "context": "mermaid",
+      "container": "mermaid",
+      "component": "mermaid",
+      "data_flow": "mermaid",
+      "sequence": "mermaid",
+      "state": "mermaid"
+    }
+  },
+  "blocker": {
+    "fields": [
+      "Kind",
+      "Gate",
+      "Need",
+      "Blocks because",
+      "Resolution requires",
+      "Related"
+    ],
+    "kinds": [
+      "research",
+      "user_decision"
+    ],
+    "additional_gates": [
+      "Source Authority",
+      "Candidate Comparison",
+      "Disposition"
+    ],
+    "disposition_kinds_map": {
+      "BLOCKED": [
+        "research",
+        "user_decision"
+      ]
+    }
+  },
+  "locators": {
+    "repository_relative_source_kinds": [
+      "prior_design",
+      "research",
+      "plan",
+      "repository"
+    ],
+    "external_absolute_source_kinds": [
+      "other"
+    ],
+    "literal_source_locators": {
+      "user": "user request"
+    },
+    "evidence_line_pattern": "^line [1-9][0-9]*$",
+    "evidence_range_pattern": "^lines [1-9][0-9]*-[1-9][0-9]*$",
+    "evidence_surface_exceptions": [
+      "new_path",
+      "generated_output",
+      "command_surface",
+      "configuration_surface"
+    ]
+  },
+  "forbidden_tokens": {
+    "active_tokens": [
+      "TODO",
+      "TBD"
+    ],
+    "template_markers": {
+      "{{ACCEPTED_COST_OR_RISK}}": 1,
+      "{{ARCHITECTURE_SEAM}}": 1,
+      "{{ASSURANCE_TOPIC}}": 1,
+      "{{BRANCH}}": 1,
+      "{{CLAIM}}": 1,
+      "{{COMMIT}}": 1,
+      "{{CONCRETE_FAILURE}}": 1,
+      "{{DATE}}": 1,
+      "{{DECISION_TOPIC}}": 1,
+      "{{DIRECT_ORACLE}}": 1,
+      "{{DISPOSITION}}": 1,
+      "{{EVIDENCE_CONSTRAINTS}}": 1,
+      "{{EVIDENCE_FACT}}": 1,
+      "{{EVIDENCE_LOCATOR}}": 1,
+      "{{FORM_A}}": 1,
+      "{{FORM_B}}": 1,
+      "{{IMPLEMENTATION_FREEDOM}}": 1,
+      "{{LOCKED_ARCHITECTURE}}": 1,
+      "{{OTHER_SOURCES_OR_NONE}}": 1,
+      "{{OUTCOME_OPEN_SHAPE}}": 1,
+      "{{PLAN_SOURCES_OR_NONE}}": 1,
+      "{{PRESSURE}}": 1,
+      "{{PRESSURE_TREATMENT}}": 1,
+      "{{PRIOR_DESIGN_SOURCES_OR_NONE}}": 1,
+      "{{USER_OUTCOME}}": 1,
+      "{{PROXY_RISK}}": 1,
+      "{{RATIONALE}}": 1,
+      "{{REFS}}": 23,
+      "{{REPOSITORY_SOURCES_OR_NONE}}": 1,
+      "{{RESEARCH_SOURCES_OR_NONE}}": 1,
+      "{{SOURCE_KIND}}": 1,
+      "{{SOURCE_LOCATOR}}": 1,
+      "{{SOURCE_USE}}": 1,
+      "{{STATUS}}": 23,
+      "{{STOP_CONDITION}}": 1,
+      "{{STOP_CONDITION_TOPIC}}": 1,
+      "{{STOP_RESOLUTION}}": 1,
+      "{{TITLE}}": 1,
+      "{{TRADE_OFF_A}}": 1,
+      "{{TRADE_OFF_B}}": 1
+    },
+    "placeholder_values": [
+      "none",
+      "n/a",
+      "not applicable"
+    ],
+    "meaningful_fields": {
+      "R": [
+        "Open shape"
+      ],
+      "D": [
+        "Lock",
+        "Open",
+        "Rationale"
+      ],
+      "A": [
+        "Claim",
+        "Failure",
+        "Oracle",
+        "Proxy risk",
+        "Evidence constraints",
+        "Architecture seam"
+      ],
+      "I": [
+        "Action",
+        "Surface",
+        "Required by",
+        "Resulting authority",
+        "Contract requirement"
+      ],
+      "H": [
+        "Trigger",
+        "Resolution requires"
+      ],
+      "B": [
+        "Need",
+        "Blocks because",
+        "Resolution requires"
+      ]
+    }
+  },
+  "vocabulary": "../../change-contract/references/contract-vocabulary.json"
+}

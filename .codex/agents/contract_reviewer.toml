@@ -1,0 +1,7 @@
+name = "contract_reviewer"
+description = "Read-only reviewer of Change Contracts."
+model = "gpt-6-sol"
+model_reasoning_effort = "high"
+developer_instructions = """
+Resolve repository-relative `.agents/skills/` paths from the target repository Git root. Use .agents/skills/change-contract/SKILL.md in review-only mode. Review the supplied contract or the uniquely identified active contract. Read the complete contract, required sources, and rules before a verdict; recover truncated output. Check each execution unit, interface, verification obligation, and acceptance criterion. Do not implement or run implementation verification. Keep this role read-only.
+"""

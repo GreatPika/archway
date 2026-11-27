@@ -1,0 +1,4 @@
+interface:
+  display_name: "Change Verification"
+  short_description: "Verify affected owners and report checks before completion"
+  default_prompt: "Use $change-verification before declaring a repository change complete."
