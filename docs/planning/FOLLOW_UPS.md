@@ -237,12 +237,12 @@ because this outcome is the verified work inventory, not its implementation.
 - **Deferral:** Requires release/version preparation, current route evidence and
   separately authorized publication; this review does not create or move tags.
 
-### FU-009 — Obtain current package and platform acceptance evidence
+### FU-009 — Obtain current automated package acceptance evidence
 
 - **Priority / source:** P1 for delivery claims; current evidence gap remaining
   from F6 and the audit's unrun acceptance areas.
 - **Owner:** Package CI/release acceptance under
-  [the existing acceptance matrix](../spec/acceptance.md#required-release-matrix)
+  [automated platform checks](../spec/acceptance.md#automated-platform-checks)
   and [CI guide](../../tool/ci/README.md).
 - **Evidence:** At review time, the latest published workflow run was
   [41426774728](https://github.com/GreatPika/archway/actions/runs/41426774728)
@@ -254,18 +254,18 @@ because this outcome is the verified work inventory, not its implementation.
   installed-command and lifecycle sequence.
 - **Change / trigger:** Run that sequence on the exact intended release revision
   for all declared CI hosts; record passes, failures and skips for that revision.
-  Resolve any newly reproduced failure at its owner. For a stable-release claim,
-  complete the already required clean Ubuntu 24.04/glibc, macOS 15/APFS and Windows
-  11 24H2/NTFS matrix with prepared Dart/Flutter inputs and package routes. Keep
-  qualified-preview claims tied to actual tested hosts until those cells pass.
+  Resolve any newly reproduced failure at its owner. Record actual prepared
+  Dart/Flutter fixture coverage and skips. The separate manual OS/filesystem
+  matrix and its stable-release blocker were removed at the user's request;
+  this item retains the automated CI and package-route evidence.
 - **Acceptance:** Fresh evidence reaches installation, update, reinstall and
   uninstall on every CI host; required installed/copy-only executable paths work
-  with source unavailable. Windows Server results are labeled as such and do not
-  certify Windows 11. Record real prepared Flutter coverage separately from
-  fixture skips. Use the existing acceptance authorities rather than introducing
-  a second matrix or restoring removed native process tests.
-- **Deferral:** Remote CI publication and clean target machines are outside this
-  inventory task. Local source-test success is narrower evidence.
+  with source unavailable. Results identify their actual runner host and executed
+  cases; prepared Flutter coverage is reported separately from fixture skips.
+  Use the existing automated acceptance authorities without restoring removed
+  native process tests or adding manual OS/filesystem release gates.
+- **Deferral:** Remote CI execution/publication is outside this inventory task.
+  Local source-test success is narrower evidence.
 
 ## Audit disposition
 
@@ -313,6 +313,6 @@ single accepted implementation contract.
 - Current F4, F5, R3, R4 and the discovery-budget conclusions are source-level
   findings; no fresh external-package F4 reproduction, whole-project performance
   result or budget-exhaustion measurement is claimed.
-- No fresh Windows/Linux clean-machine run, full Flutter matrix, remote install,
-  release publication or tag mutation was performed. Existing authorities still
-  own those acceptance gates.
+- No fresh Windows/Linux CI run, prepared Flutter process run, remote install,
+  release publication or tag mutation was performed for this inventory. Existing
+  authorities own the remaining automated and package-route checks.

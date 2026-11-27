@@ -52,6 +52,7 @@ public streams. `test/dart_only_process_smoke.dart` copies only the executable
 and verifies init, linked-policy reads, check and file export without libraries.
 No C compiler, FFI fixtures or native build preparation is needed.
 
-Run target-platform tests on their actual OS. A macOS development run does not
-certify Linux or Windows, and Windows Server CI does not certify Windows 11.
-See the [CI guide](../../tool/ci/README.md) for fixture preparation and limits.
+Automated CI runs filesystem and installed-process checks on Linux, macOS and
+Windows. Record actual runner hosts and executed cases, with failures and fixture
+skips reported separately. See the [CI guide](../../tool/ci/README.md) for fixture
+preparation and limits.

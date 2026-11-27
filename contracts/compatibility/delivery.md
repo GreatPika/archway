@@ -1,6 +1,6 @@
 # Dart package delivery contract
 
-Archway 0.1.0 is a Dart executable package distributed as a qualified preview.
+Archway 0.1.0 is a Dart executable package distributed as a preview.
 Policy and public schema versions remain 1. The package is not published to
 pub.dev (`publish_to: none`).
 
@@ -49,12 +49,12 @@ behavior change before updating.
 
 ## Required evidence
 
-Target cells remain Linux x64 Ubuntu 24.04/glibc, macOS arm64 macOS 15/APFS,
-and Windows x64 Windows 11 24H2/NTFS. Other architectures and filesystems are
-outside the measured envelope, even though no private ABI restricts execution.
-A CI result identifies its actual OS; Windows Server is not Windows 11 evidence.
+The package workflow runs automated checks on Linux, macOS and Windows CI
+runners. Record each run's actual host, passes, failures and skips. Release
+acceptance does not require a separate manual matrix of OS versions or
+filesystems.
 
-Before claiming a cell, run actual SDK Git installation, init writes, prepared
+In CI, run actual SDK Git installation, init writes, prepared
 link-bearing Dart check, queries and Mermaid export from an unrelated directory
 with spaces/Unicode. Hide the source checkout and remove Node/C compilers from
 PATH. Verify update, reinstall and uninstall. Copy only the executable and verify

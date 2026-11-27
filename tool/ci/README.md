@@ -1,16 +1,17 @@
 # Dart package checks
 
 The [package workflow](../../.github/workflows/dart-package.yml) checks Ubuntu
-24.04 x64, macOS 15 arm64 and Windows Server 2025 x64. Results establish only
-the actual runner host; Windows Server is not Windows 11 certification.
+24.04 x64, macOS 15 arm64 and Windows Server 2025 x64. Results identify the actual
+runner host and executed cases, with failures and fixture skips reported
+separately.
 
 The workflow uses the official pinned Dart 3.13.3 archive and SHA-256,
 lock-enforced dependencies, `dart analyze`, the full source suite, aggregate
 contracts, installed-command checks and the SDK installation lifecycle. The
 repository contains no C/FFI bridge, bundled library, build hook or compiler
 fixture preparation. CI has read-only repository permissions. Main and version
-tags run the matrix; the initial release remains a qualified preview until all
-stable-acceptance target cells have actually passed.
+tags run the matrix. These automated checks provide platform acceptance without
+a separate manual matrix of OS versions or filesystems.
 
 ## Optional genuine Dart and Flutter fixtures
 

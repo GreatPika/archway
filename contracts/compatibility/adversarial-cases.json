@@ -334,7 +334,7 @@
     },
     {
       "id": "D07",
-      "input": "Actual installed CLI errors/streams/exits/termination on each target platform",
+      "input": "Actual installed CLI errors/streams/exits/termination on the configured CI runners",
       "expected": "Preserve command contracts; report measured OS behavior without claiming equivalence"
     }
   ]

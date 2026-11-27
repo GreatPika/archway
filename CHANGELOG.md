@@ -14,9 +14,10 @@ Initial Dart-only preview release.
 - Keep policy, evidence acquisition, assessment, CLI and filesystem
   responsibilities separated by explicit acyclic Dart library imports.
 
-This is a qualified prerelease. CI covers its actual Linux, macOS and Windows
-Server hosts; the full Windows 11 desktop and prepared Flutter acceptance matrix
-remains outstanding. It is not a pub.dev publication or a standalone installer.
+This preview is distributed through Git, not pub.dev or a standalone installer.
+Automated Linux, macOS and Windows CI checks cover tests and Dart installation;
+results record actual hosts and fixture skips. A separate manual OS/filesystem
+matrix is not a stable-release requirement.
 
 Filesystem operations use `dart:io` and assume an ordinary working copy. This
 source revision retires raw OS link-byte fidelity and handle-relative no-follow

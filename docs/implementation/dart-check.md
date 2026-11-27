@@ -132,8 +132,8 @@ check public JSON/schema, exit/streams, relocation, runtime failures and retaine
 independent violations. Source tests also cover per-file language versions,
 workspace overrides, origin metadata mutations and part ambiguity.
 
-These commands exercise Linux development-host cases; they do not certify clean
-Ubuntu, other platforms or installation routes. Socket cases may skip when host
-binding is prohibited. ARCHWAY_SYSCALL_TRACE=1 requests Linux syscall assertions;
+These commands provide evidence for their actual development host and executed
+cases. CI records other runner hosts and installation routes separately. Socket
+cases may skip when host binding is prohibited. ARCHWAY_SYSCALL_TRACE=1 requests Linux syscall assertions;
 only a successful trace establishes those assertions for that run. See the
 [CI guide](../../tool/ci/README.md) for current coverage.

@@ -8,7 +8,7 @@ Acceptance fixtures define expected behavior; they are not evidence of recorded 
 2. Confirm the four [module test seams](architecture.md#existing-test-interfaces) and the vertical-slice dependency plan before implementation.
 3. Deliver a thin query/check path through one Plan predicate, the independent corpus, the real Dart adapter, coverage, identity and complete JSON. Demonstrate a known violation surviving simultaneous unknown evidence.
 4. Complete the other commands and semantic invariants, runtime faults, safe initialization and Mermaid behavior.
-5. Install the ordinary Dart package and run complete acceptance in each clean target environment.
+5. Install the ordinary Dart package and run the automated package-route checks on the CI runners.
 
 ## Seam coverage and its limits
 
@@ -32,21 +32,18 @@ Fault-test dependencies exercise failure behavior through these seams. Real comp
 
 Use the [contract route table](../../contracts/README.md) to select exact fixture sets; language and adversarial acceptance JSON are scenarios to execute against the implementation, not proof they already ran.
 
-## Required release matrix
+## Automated platform checks
 
-A fully validated stable release requires every cell below to install and run
-the actual Dart package in a clean machine/VM. A qualified prerelease may expose
-the tested package before this matrix is complete only when its release notes
-name actual tested hosts and outstanding cells; prerelease publication does not
-mark these required stable-acceptance gates passed:
-
-- linux-x64: Ubuntu 24.04 LTS, glibc.
-- macos-arm64: macOS 15, APFS.
-- windows-x64: Windows 11 24H2, NTFS.
+The [package workflow](../../.github/workflows/dart-package.yml) runs source,
+contract, installed-command and installation-lifecycle checks on Linux, macOS
+and Windows CI runners. These automated runs provide platform evidence; stable
+releases do not require a separate manual matrix of OS versions or filesystems.
 
 Use foreign cwd and Unicode/spaced paths, actual writes, prepared Dart/Flutter
-fixtures, aliases, runtime/fault cases and no project-code execution. An executable build or server CI pass is not desktop-platform certification. Record real passes,
-failures and skips separately; never silently certify an unrun cell.
+fixtures, aliases, runtime/fault cases and no project-code
+execution. Record the actual runner host and real passes, failures and skips
+separately. Missing fixture coverage is a gap, not a successful check. A CI pass
+with skipped Flutter fixtures does not establish Flutter compatibility.
 
 ## Required package-route acceptance
 
