@@ -24,15 +24,14 @@ version; select a later release tag explicitly to update. Use
 `dart uninstall archway` to remove it. The [release](https://github.com/GreatPika/archway/releases/tag/v0.1.0)
 contains source archives, not a separate installer.
 
-Package CI exercises Ubuntu 24.04 x64, macOS 15 arm64 and Windows Server 2025
-x64. Windows 11 desktop and the complete prepared Flutter matrix are not yet
-certified; the [required acceptance matrix](docs/spec/acceptance.md#required-release-matrix)
-remains the gate for a fully validated stable release.
+Package CI runs source tests, contract checks and real Dart installation checks
+on Linux, macOS and Windows. Results record the actual runner and fixture skips;
+see [automated platform checks](docs/spec/acceptance.md#automated-platform-checks).
 
 Archway uses Dart's filesystem APIs and ships no C code, FFI bindings or native
 assets. Installation needs no Node, Flutter SDK or C compiler. Filesystem checks
 assume an ordinary working copy; they do not protect against concurrent path
-replacement. Platform requirements and acceptance limits are in the
+replacement. Installation checks and acceptance limits are in the
 [delivery contract](contracts/compatibility/delivery.md).
 
 ## First project

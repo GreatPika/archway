@@ -1,8 +1,8 @@
 {
   "policy_version": 1,
   "public_schema_version": 1,
-  "design_revision": 5,
-  "artifact_revision": 24,
+  "design_revision": 6,
+  "artifact_revision": 25,
   "files": {
     "README.md": "531fde6cbd7c08f641c8e5958463b3b69d1c782c005d0687fa427d9d08bf595d",
     "assignment/assignment_reference.dart": "f656cd8c256a33bf399960750134d887453ed5e94eeeaf7c94d5fc842f273605",
@@ -10,9 +10,9 @@
     "assignment/design.md": "4053fe721972849c672fcb0622bf080f1318e329edbadfb28149d85a607210f7",
     "assignment/empty-corpus-acceptance.json": "d687c63b029ab32d42207ad07fe837a457bc444b5d2c5d28aec4359e875a43d2",
     "assignment/fixtures.json": "b596cf56c5409db5d213ebe02ab49caf83faba2f6db60aa9c662d1d2488b6c74",
-    "compatibility/adversarial-cases.json": "c74b395612aa3f621c828376ab8ce444ce31b7354b188e47b1911e33fe47e6b7",
-    "compatibility/decisions.md": "44f382663cc11f951fffea8a83db9daabbb0987c294b8740c5bd4ec1ac1b813f",
-    "compatibility/delivery.md": "ef11a447cd010f7613691f32b89c61f2a6e16ca7e3b7b95b4a87b1422cb91470",
+    "compatibility/adversarial-cases.json": "8ee76ec251383ecf5f544fb625a2d4aa9dabd56736a41bb07e7d2d35f204ae2d",
+    "compatibility/decisions.md": "b737a075fd377034946ee8bf8ff5ae72e6358a2b2e8c3f0b15a252cd64a56e1a",
+    "compatibility/delivery.md": "888e84a67c6f97e199d59fa19e7c2d8fa764d37efee1e2e094d9f89cc7dccd76",
     "compatibility/lexical_reference.dart": "b0fec69d401cf0cbf55c50e749f6e2770c64d010dbf2edf82b29a29f7787a93b",
     "compatibility/observation-acceptance.json": "c5178e22ebf10f05371deb40b4c91dc61cb0f6017d9592c2cd37ecd9adb3e07c",
     "compatibility/package-provenance.md": "9c624bcf6589ebef3a3bfec7ddbfe9315c362a23d2b37a06301343660aa09108",

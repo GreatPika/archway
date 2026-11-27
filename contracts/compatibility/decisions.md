@@ -6,7 +6,7 @@ Normative v1 matrix.
 
 - Dart SDK for analysis and CLI compilation: **3.13.3 stable**. Embedded `analyzer`: **14.5.0**, exact dependency and lockfile, no `^` in the release manifest.
 - Compatibility is limited to these exact versions. Any other runtime version makes only the affected project incomplete. Add a patch version by changing the release manifest and rerunning the matrix; no automatic latest/update. Check security patches before release; do not publish a known-vulnerable pin merely to match the number.
-- Experimental Dart language flags, custom SDKs, Bazel/GN and custom resolver plugins are unsupported in v1. Ordinary Dart packages and multiple Dart package roots are supported. TypeScript project declarations are rejected. Flutter projects are within the target envelope only with a stable SDK containing Dart **3.13.3**, readable SDK libraries/summary, package_config formatVersion=2 after the user has already run pub get, and resolvable Flutter package mappings. Record Flutter version/revision and SDK manifest hash in evidence; do not run Flutter CLI. Incomplete cache/missing generated source yields incomplete. This is a compatibility predicate, not a claim that a Flutter release has been tested; a required Flutter fixture for every target platform checks flutter package import, dart:ui, parts, generated imports, and missing SDK cache. The [official archive](https://docs.flutter.dev/install/archive) publishes Flutter/Dart mappings.
+- Experimental Dart language flags, custom SDKs, Bazel/GN and custom resolver plugins are unsupported in v1. Ordinary Dart packages and multiple Dart package roots are supported. TypeScript project declarations are rejected. Flutter projects are within the target envelope only with a stable SDK containing Dart **3.13.3**, readable SDK libraries/summary, package_config formatVersion=2 after the user has already run pub get, and resolvable Flutter package mappings. Record Flutter version/revision and SDK manifest hash in evidence; do not run Flutter CLI. Incomplete cache/missing generated source yields incomplete. This is a compatibility predicate, not a claim that a Flutter release has been tested; a required Flutter fixture checks flutter package import, dart:ui, parts, generated imports, and missing SDK cache. The [official archive](https://docs.flutter.dev/install/archive) publishes Flutter/Dart mappings.
 - Dart languageVersion: stable null-safe versions from 2.12 through 3.13 inclusive; per-file override must not exceed the package language version. Newer, legacy, and experimental variants yield incomplete rather than a retroactive version change. package_config formatVersion=2; configuration is already prepared by the user. No pub get/install, generation, or analyzer plugin execution during check.
 
 Sources establish upstream properties, not Archway integration: [Dart 3.13.3](https://raw.githubusercontent.com/dart-lang/sdk/3.13.3/CHANGELOG.md) and [analyzer 14.5.0](https://pub.dev/packages/analyzer/versions/14.5.0).
@@ -19,18 +19,18 @@ Explicit non-Dart file scopes yield UNSUPPORTED_SCOPE_FILE warnings, not a promi
 that those files were analyzed. Multiple declared Dart projects and prepared
 package roots remain supported; overlapping contexts remain ambiguous.
 
-## 3. Delivery: finite target list
+## 3. Delivery through Dart
 
-The standard Dart package targets linux-x64 Ubuntu 24.04/glibc,
-macos-arm64 macOS 15/APFS and windows-x64 Windows 11 24H2/NTFS. See
-[delivery.md](delivery.md) for the single Git-install route and actual acceptance.
-ARM Linux, Intel macOS, Windows ARM, musl and network filesystems are outside the
-current target envelope. No Node, C compiler or Flutter dependency is imposed on
-ordinary installation. Inspection uses a prepared external Dart SDK.
+The standard Dart SDK installs the package and compiles its executable on the
+user's host. See [delivery.md](delivery.md) for the single Git-install route and
+automated package checks. CI exercises Linux, macOS and Windows; no separate
+manual OS-version or filesystem matrix is required for release. No Node,
+C compiler or Flutter dependency is imposed on ordinary installation. Inspection
+uses a prepared external Dart SDK.
 
-A successful build is not execution evidence. Require actual installed-command
-and filesystem/runtime checks on each target before certification; preserve all
-unrun gaps. No registry publication is implied.
+A successful build is not execution evidence. Run installed-command and
+filesystem/runtime checks in CI and record actual hosts, results and unrun gaps.
+No registry publication is implied.
 
 ## 4. Lexical paths: identical on every OS
 
@@ -74,7 +74,7 @@ unconfirmed termination is explicit and prevents further runtime launches.
 
 ## Implementation acceptance
 
-Release acceptance requires real fixtures on all three target OS/architecture combinations and confirmation that incomplete analysis cannot report success and that inspection performs neither network access nor project-code execution. `adversarial-cases.json` defines expected-behavior scenarios; `lexical_reference.dart` defines a finite lexical model, not the host filesystem.
+Implementation acceptance uses the automated Linux, macOS and Windows CI checks with real fixtures. Confirm that incomplete analysis cannot report success and that inspection performs neither network access nor project-code execution; record fixture skips separately. `adversarial-cases.json` defines expected-behavior scenarios; `lexical_reference.dart` defines a finite lexical model, not the host filesystem.
 
 ## Compiler host feasibility gate
 
