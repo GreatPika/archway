@@ -1,0 +1,6 @@
+interface:
+  display_name: "Change Contract"
+  short_description: "Write or explicitly review Change Contracts"
+  default_prompt: "Use $change-contract to create, edit, or explicitly review the requested formal artifact, or to close an identified mandatory repository gate. Ordinary planning does not require a Change Contract."
+policy:
+  allow_implicit_invocation: true

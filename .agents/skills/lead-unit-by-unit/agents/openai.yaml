@@ -1,0 +1,4 @@
+interface:
+  display_name: "Lead Unit By Unit"
+  short_description: "Implement accepted Change Contracts unit by unit"
+  default_prompt: "Use $lead-unit-by-unit to implement an accepted Change Contract unit by unit. Ordinary plans use direct implementation."
