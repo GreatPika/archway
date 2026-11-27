@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import '../test/support/native_process_support.dart';
+import '../test/support/process_support.dart';
 import 'installed_package_smoke.dart' as installed;
 
 const predecessorVersion = '0.0.0-test';
@@ -33,7 +33,7 @@ String replaceVersionMarker(String text, RegExp marker, String replacement) {
   return text.replaceFirst(marker, replacement);
 }
 
-void verifyVersionOutput(NativeProcessResult result, String expected) {
+void verifyVersionOutput(CapturedProcess result, String expected) {
   if (result.exitCode != 0 ||
       result.stderr.isNotEmpty ||
       utf8.decode(result.stdout).replaceAll('\r\n', '\n') !=
@@ -44,22 +44,9 @@ void verifyVersionOutput(NativeProcessResult result, String expected) {
 
 Future<void> main(List<String> args) async {
   if (args.length == 3 && args.first == '--probe') {
-    final command = [args[1], '--version'];
+    final command = [installed.sdkExecutable(args[1]), '--version'];
     verifyVersionOutput(
-      await runNativeProcess(
-        command,
-        timeout: const Duration(seconds: 45),
-        windowsCommand: Platform.isWindows
-            ? installed.sdkWindowsBatchCommand(
-                command,
-                p.join(
-                  Platform.environment['SystemRoot']!,
-                  'System32',
-                  'cmd.exe',
-                ),
-              )
-            : null,
-      ),
+      await runProcess(command, timeout: const Duration(seconds: 45)),
       args[2],
     );
     await installed.probe([args[1]]);
@@ -113,7 +100,7 @@ Future<void> main(List<String> args) async {
     String? cwd,
     Map<String, String>? env,
   }) async {
-    final result = await runNativeProcess(
+    final result = await runProcess(
       command,
       timeout: const Duration(minutes: 8),
       workingDirectory: cwd ?? base.path,

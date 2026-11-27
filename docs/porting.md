@@ -13,9 +13,10 @@ separate project, not dormant adapters or a plugin framework in this one.
   language's actual resolver, not guessed imports or filenames.
 - **CLI** preserves grammar, complete JSON schema, exit/status precedence,
   deterministic ordering and Mermaid escaping.
-- **Bootstrap/native I/O** preserves no-overwrite, exclusive opened handles,
-  no-follow identity checks and precise partial/residual outcomes. Platform
-  implementation may differ; do not replace safety guarantees with convenience.
+- **Bootstrap/filesystem I/O** preserves explicit overwrite policy, exclusive
+  creation, stable entry-type/link checks and precise partial/residual outcomes.
+  Filesystem guarantees follow the Dart API boundary documented in the
+  [delivery contract](../contracts/compatibility/delivery.md).
 
 The boundary is facts versus policy: the resolver reports a direct target and
 its evidence; Plan decides permission. A language port must retain this boundary

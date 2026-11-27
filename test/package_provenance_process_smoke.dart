@@ -9,7 +9,7 @@ import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'dart_check_process_smoke.dart' show copyTree;
 import 'support/installation_staging.dart';
-import 'support/native_process_support.dart';
+import 'support/process_support.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -81,7 +81,7 @@ Future<void> main(List<String> args) async {
     String? identity,
   }) async {
     final before = snapshot(Directory(root));
-    final result = await runNativeProcess(
+    final result = await runProcess(
       [staged.path, '--root', root, 'check'],
       workingDirectory: output.path,
       timeout: const Duration(seconds: 90),

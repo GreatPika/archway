@@ -3,10 +3,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
-import '../native/physical_paths.dart';
+import '../io/physical_paths.dart';
 import '../plan/repository_path.dart';
 
-Future<void> preparePhysicalLinks() => PhysicalPaths.prepare();
 List<Map<String, String>> symlinkHops(String native) =>
     PhysicalPaths.trace(native).hops;
 

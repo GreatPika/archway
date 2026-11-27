@@ -1,83 +1,77 @@
 # Dart package delivery contract
 
-Archway 0.1.0 is a Dart-only executable package distributed as a qualified
-preview. Policy and public schema versions are 1. This initial release uses one
-root commit and one version tag; historical release names do not define its
-behavior. The package is not published to pub.dev (`publish_to: none`).
+Archway 0.1.0 is a Dart executable package distributed as a qualified preview.
+Policy and public schema versions remain 1. The package is not published to
+pub.dev (`publish_to: none`).
 
 ## One installation route
 
-Current unreleased source requires Dart SDK 3.13.5. The published v0.1.0 tag
-retains its Dart SDK 3.13.3 requirement and installation command:
+With Dart SDK 3.13.3, install the root package through the SDK:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.1.0}}'
 archway --help
 ```
 
-The actual SDK accepts a pubspec Git descriptor; a URL followed by `--git-ref` is
-not its command grammar. Dart owns dependency resolution, native-asset bundling,
-installation location and generated command. If needed, follow its printed PATH
-instruction. Repeating this command reinstalls the pinned version; choose a later release
-tag explicitly to update;
+The SDK accepts a pubspec Git descriptor. Dart owns dependency resolution,
+AOT compilation, installation location and the generated command. Follow its
+printed PATH instruction if needed. Repeating the command reinstalls the pinned
+version; select a later authorized revision explicitly to update.
 `dart uninstall archway` removes it. Installation may access Git/package hosts;
-inspection never performs downloads or dependency preparation.
+inspection never downloads dependencies or prepares a project.
 
 There is no custom archive acquisition/cache protocol, npm/pub wrapper,
-self-updater or compiler-on-install step. Do not advertise a bare pub.dev package
-name until separately authorized publication has actually happened. Git branch
-publication and registry publication are distinct actions.
+self-updater, Archway build hook, bundled filesystem library or C compiler step.
+Git branch publication and registry publication are separate actions.
 
-## Bundled filesystem assets
+## Filesystem boundary and migration
 
-The package includes three small ABI-2 bridges, C sources and maintainer build
-scripts. `hook/build.dart` selects exactly one supported OS/architecture asset
-through `CodeAsset` with `DynamicLoadingBundled`. It neither compiles nor fetches
-anything and never executes inspected project code. The asset name and Native
-FFI asset ID must agree (`package:archway/src/native/native_io.dart`). No runtime
-source-checkout-relative locator or public asset override exists.
+The executable and repository test infrastructure use Dart without custom C/FFI
+bridges. File operations use `dart:io`; root/package aliases use the SDK's decoded
+link-target text and canonical paths. Stable included source aliases are refused,
+while supported root and resolver aliases retain observation/revalidation rules.
 
-The SDK copies the selected asset with the installed executable. Preserve ABI
-version/layout validation, paired allocation/free ownership, captured errors,
-no-follow/exclusive/same-handle filesystem operations and raw alias semantics.
-Missing/incompatible assets fail affected writes/alias observations closed; never
-fall back to unsafe ordinary filesystem writes. Query-only operations need no
-analysis runtime. `check` requires the externally prepared, pinned Dart SDK.
+Init reserves targets with `File.create(exclusive: true)` and subsequently opens
+them for writing. Export requires explicit overwrite for existing outputs and
+checks intermediate directory entries and final regular files before opening.
+Ordinary hardlink overwrite semantics remain. Created paths are left in place
+after init failure and reported for manual recovery.
 
-Track exactly the intended bridge bytes and provenance; an archive hash or source
-match is not byte-reproducibility or new cross-platform runtime proof.
+These checks assume an ordinary working copy. They do not guarantee protection
+against concurrent path replacement, handle-relative no-follow writes, exact raw
+OS link-byte interpretation or an atomic filesystem snapshot. The previous
+private ABI/assets are removed, with no replacement public API or asset override.
+Policy and public JSON layouts/versions stay compatible. Legacy init outcome and
+diagnostic names remain; `rolled_back` means no created path remains after
+failure, rather than automatic removal. Existing policies need no migration;
+consumers relying on the retired filesystem guarantees must account for this
+behavior change before updating.
 
 ## Required evidence
 
-The target cells remain Linux x64 Ubuntu 24.04/glibc, macOS arm64 macOS 15/APFS,
-and Windows x64 Windows 11 24H2/NTFS. Other architectures, musl and network
-filesystems are outside this declared envelope. CI runner results identify their
-actual OS; Windows Server is not a Windows 11 certification.
+Target cells remain Linux x64 Ubuntu 24.04/glibc, macOS arm64 macOS 15/APFS,
+and Windows x64 Windows 11 24H2/NTFS. Other architectures and filesystems are
+outside the measured envelope, even though no private ABI restricts execution.
+A CI result identifies its actual OS; Windows Server is not Windows 11 evidence.
 
-Before claiming each platform, test actual SDK Git installation, real `init`
-writes and prepared link-bearing Dart `check`, query and Mermaid export from an
-unrelated directory with spaces/Unicode. Hide the original source checkout;
-remove Node and C compilers from PATH. Verify update to a second revision,
-reinstall and uninstall. Test missing and wrong-ABI assets using only isolated
-test package/bundle copies. Preserve filesystem race, partial-output and raw-link
-fault coverage. Do not count skipped cases as passes.
+Before claiming a cell, run actual SDK Git installation, init writes, prepared
+link-bearing Dart check, queries and Mermaid export from an unrelated directory
+with spaces/Unicode. Hide the source checkout and remove Node/C compilers from
+PATH. Verify update, reinstall and uninstall. Copy only the executable and verify
+init, linked-policy reads, check and export without a companion library. Retain
+exclusive-create conflicts, stable link/nonregular rejection, input revalidation
+and partial/residual outcomes. Report skipped cases separately.
+
+Windows checks validate the SDK batch launcher and its referenced executable,
+then exercise that executable with the Dart process API. They do not claim
+arbitrary batch/shell invocation acceptance. Test process cleanup owns direct
+children, without custom Job Object or process-group guarantees.
 
 Dart/Flutter contexts, no project-code execution, runtime absence/failure,
-canonical paths and evidence revalidation retain their separate acceptance gates.
-A local Git install demonstrates the package mechanism, not public hosted URL
-availability. After branch publication, test the exact public/authorized Git
-command before claiming remote install acceptance. No test authorizes a release,
-registry publication or merge into main.
+canonical paths and evidence revalidation retain separate gates. Local Git
+installation proves the mechanism, not public hosted availability. After an
+authorized publication, test the exact remote descriptor before claiming remote
+install acceptance. No test authorizes a release, merge or registry publication.
 
-## Installation trust boundary
-
-The explicitly invoked SDK installation is trusted, not a sandbox against someone
-who can modify its executable or bundled library. A symbolic link to the installed bridge, or its library-directory ancestor,
-follows standard SDK loading semantics. This does **not** relax project corpus, output, external-runtime,
-raw-link or same-handle/no-follow filesystem rules.
-
-The SDK must use the registered installed asset, never a library found in the
-current directory or inspected project. Regression tests place corrupt decoys at
-both `cwd/lib/<library>` and `<project>/lib/<library>` and still require correct
-output; valid decoys must not rescue a missing installed asset. Missing symbols,
-wrong ABI and missing installed assets remain fail-closed before output writes.
+Explicit installation trusts the selected SDK and executable. It is not a
+sandbox against someone who can modify them.

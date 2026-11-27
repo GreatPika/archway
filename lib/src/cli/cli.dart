@@ -6,8 +6,7 @@ import '../bootstrap/bootstrap.dart';
 import '../plan/policy_definition.dart';
 import '../plan/policy_loader.dart';
 import '../inspection/inspection.dart';
-import '../native/native_io.dart';
-import '../native/physical_paths.dart';
+import '../io/physical_paths.dart';
 import 'cli_output.dart';
 import 'export_file.dart';
 import 'invocation.dart';
@@ -280,7 +279,7 @@ class CLI {
         exitCode = 2;
         diagnostics.add(
           cliDiagnostic(
-            error is NativeIoException && error.category == IoCategory.exists
+            error is PathExistsException
                 ? 'EXPORT_TARGET_EXISTS'
                 : 'EXPORT_WRITE_FAILED',
             'error',

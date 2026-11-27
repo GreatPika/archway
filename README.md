@@ -7,8 +7,7 @@ projects; export the declared graph as Mermaid.
 
 ## Install
 
-Current source requires Dart SDK **3.13.5**; this update is unreleased.
-The published **v0.1.0** still requires Dart SDK **3.13.3** and Git:
+Install Dart SDK **3.13.3** and Git, then install the tagged Dart CLI package:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.1.0}}'
@@ -30,12 +29,11 @@ x64. Windows 11 desktop and the complete prepared Flutter matrix are not yet
 certified; the [required acceptance matrix](docs/spec/acceptance.md#required-release-matrix)
 remains the gate for a fully validated stable release.
 
-The package bundles tiny native filesystem bridges for Linux x64/glibc,
-macOS arm64 and Windows x64. No Node, Flutter SDK or C compiler is required to
-install Archway. The standard Dart build hook only selects the bundled asset.
-Target platform requirements and acceptance limits are in the
-[delivery contract](contracts/compatibility/delivery.md); bundled bytes alone do
-not establish execution on every platform.
+Archway uses Dart's filesystem APIs and ships no C code, FFI bindings or native
+assets. Installation needs no Node, Flutter SDK or C compiler. Filesystem checks
+assume an ordinary working copy; they do not protect against concurrent path
+replacement. Platform requirements and acceptance limits are in the
+[delivery contract](contracts/compatibility/delivery.md).
 
 ## First project
 
@@ -82,17 +80,13 @@ archway check
 archway export --format mermaid --out architecture.mmd
 ```
 
-If init fails, it reports residual paths for manual inspection without
-automatically deleting files. Review each path before removing or recovering it;
-retry only after both startup names are free.
-
 Use `--root /path/to/project` from another directory. There is no upward policy
 search. Commands return complete JSON and meaningful exit codes (0 success,
 1 negative, 2 invalid/incomplete/error, 64 usage); Mermaid export is text.
 
 Before `check`, prepare the project's dependencies yourself with its normal
 workflow. Archway never runs `pub get`, build scripts, project code or analyzer
-plugins. Dart analysis currently pins SDK 3.13.5 and analyzer 14.5.0. Existing
+plugins. Dart analysis currently pins SDK 3.13.3 and analyzer 14.5.0. Existing
 prepared Flutter projects can use their matching embedded Dart SDK and package
 mappings; Flutter is not an Archway dependency or a newly certified integration.
 

@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/installation_staging.dart';
-import 'support/native_process_support.dart';
+import 'support/process_support.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -16,12 +16,12 @@ void check(bool condition, String message) {
 String dartExecutable(String sdk) =>
     p.join(sdk, 'bin', Platform.isWindows ? 'dart.exe' : 'dart');
 
-Future<NativeProcessResult> checked(
+Future<CapturedProcess> checked(
   List<String> command, {
   required int seconds,
   String? cwd,
 }) async {
-  final result = await runNativeProcess(
+  final result = await runProcess(
     command,
     timeout: Duration(seconds: seconds),
     workingDirectory: cwd,
@@ -160,7 +160,7 @@ nodes:
     String path(List<String> dirs) => dirs.join(Platform.isWindows ? ';' : ':');
     final realPath = path([p.join(sdk, 'bin')]);
     Future<Map> invoke(int expected, String runtimePath) async {
-      final result = await runNativeProcess(
+      final result = await runProcess(
         [binary.path, '--root', root.path, 'check'],
         workingDirectory: base.path,
         environment: {...Platform.environment, 'PATH': runtimePath},
@@ -219,7 +219,7 @@ nodes:
       'Dart edge mismatch',
     );
     check(
-      value['tool_versions']['dart_sdk'] == '3.13.5',
+      value['tool_versions']['dart_sdk'] == '3.13.3',
       'Dart version mismatch',
     );
     check(
@@ -299,7 +299,7 @@ nodes:
     final marker = at('executed-project-code');
     final wrapper = at(p.basename(dartExecutable(sdk)));
     await compileTripwire(sdk, wrapper.path, marker);
-    final calibration = await runNativeProcess([
+    final calibration = await runProcess([
       wrapper.path,
       '--version',
     ], timeout: const Duration(seconds: 5));

@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/file_system/physical_file_system.dart';
 
-import '../native/physical_paths.dart';
+import '../io/physical_paths.dart';
 import '../plan/repository_path.dart';
 import 'input_observation.dart';
 import 'observations.dart';

@@ -10,9 +10,10 @@ Future<Directory> physicalFixture(
   String exclude, {
   Directory? base,
 }) async {
-  final root = await (base ?? Directory.systemTemp).createTemp(
+  final temporary = await (base ?? Directory.systemTemp).createTemp(
     'archway-physical-',
   );
+  final root = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString('''version: 1
 projects: []
@@ -42,7 +43,7 @@ Future<Map> checkPhysical(Directory root, int expectedExit) async {
 
 void main() {
   test(
-    'root canonicalization preserves a literal leading BOM in a link target',
+    'root canonicalization follows a relative Unicode link target',
     () async {
       final runnerTemp = Platform.environment['RUNNER_TEMP'];
       final temporary = await physicalFixture(
@@ -53,21 +54,20 @@ void main() {
             : null,
       );
       final base = Directory(await temporary.resolveSymbolicLinks());
-      print('BOM_ALIAS_TEST_ROOT=${base.path}');
-      final selected = await Directory('${base.path}/\uFEFFselected').create();
+      print('UNICODE_ALIAS_TEST_ROOT=${base.path}');
+      final selected = await Directory('${base.path}/выбранный').create();
       await File('${base.path}/architecture.yaml')
           .copy('${selected.path}/architecture.yaml');
       final alias = Link('${base.path}/selected-link');
-      // This fixture setup uses dart:io independently of Archway's bridge.
       // A permission/capability failure here is not a product semantic red.
-      await alias.create('\uFEFFselected');
+      await alias.create('выбранный');
       expect(
         await FileSystemEntity.type(alias.path, followLinks: false),
         FileSystemEntityType.link,
       );
       final expectedRoot = await selected.resolveSymbolicLinks();
       expect(await Directory(alias.path).resolveSymbolicLinks(), expectedRoot);
-      print('BOM_ALIAS_FIXTURE_READY relative_target=U+FEFFselected');
+      print('UNICODE_ALIAS_FIXTURE_READY relative_target=Unicode');
       final report = await checkPhysical(Directory(alias.path), 0);
       expect(report['resolved_root'], expectedRoot);
     },
@@ -351,7 +351,11 @@ try {
   test(
     'included file and directory links never certify an empty corpus',
     () async {
-      for (final scope in ['[link.dart]', '[linked/]', '[linked/nested.dart]']) {
+      for (final scope in [
+        '[link.dart]',
+        '[linked/]',
+        '[linked/nested.dart]',
+      ]) {
         final root = await physicalFixture(scope, '[]');
         await Link('${root.path}/link.dart').create('absent.dart');
         await Link('${root.path}/linked').create('absent-directory');

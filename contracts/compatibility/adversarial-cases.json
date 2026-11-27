@@ -160,7 +160,7 @@
     {
       "id": "R02",
       "input": "Installed owner/validate/init/export with no external SDK or Node on PATH",
-      "expected": "No analysis runtime preflight; installed bundle supplies required native asset"
+      "expected": "No analysis runtime preflight; installed executable uses Dart filesystem APIs without a companion library"
     },
     {
       "id": "R03",
@@ -185,12 +185,12 @@
     {
       "id": "R07",
       "input": "Installed standard SDK bundle from unrelated cwd",
-      "expected": "Native asset ID loads bundled bridge without source checkout or cwd lookup"
+      "expected": "Executable runs without source checkout or cwd-relative companion-library lookup"
     },
     {
       "id": "R08",
-      "input": "Installed bundle copy with missing bridge",
-      "expected": "Affected native writes/alias reads fail closed; no unsafe fallback"
+      "input": "Executable copied alone from its SDK bundle",
+      "expected": "Init, linked-policy reads, check and export work without a companion library"
     },
     {
       "id": "H01",
@@ -229,7 +229,7 @@
     },
     {
       "id": "C01",
-      "input": "stable Flutter SDK embeds Dart3.13.5; prepared package_config, complete SDK cache",
+      "input": "stable Flutter SDK embeds Dart3.13.3; prepared package_config, complete SDK cache",
       "expected": "design-supported Flutter Dart analysis; record Flutter revision and resolve dart:ui; requires runtime certification before release"
     },
     {
@@ -305,7 +305,7 @@
     {
       "id": "D01",
       "input": "Standard Dart Git install with Node and C compiler absent",
-      "expected": "Selection-only build hook bundles the matching asset and installed init writes correctly"
+      "expected": "SDK compiles the Dart executable without Archway build hooks or bundled assets; installed init writes correctly"
     },
     {
       "id": "D02",
@@ -314,13 +314,13 @@
     },
     {
       "id": "D03",
-      "input": "Installed command with decoy cwd assets and original package checkout unavailable",
-      "expected": "Asset-ID binding uses SDK bundle, no cwd/source fallback or project execution"
+      "input": "Installed command with original package checkout unavailable",
+      "expected": "Standalone executable operates without source fallback or project execution"
     },
     {
       "id": "D04",
       "input": "A source package checkout containing .dart files is included by broad scope; repeat with an explicit user exclusion. Separately, an AOT SDK bundle contains no Dart source files.",
-      "expected": "The source checkout obeys ordinary Dart corpus rules and explicit exclusions, without hidden self/vendor exclusions; the AOT executable and native libraries are not Dart corpus files"
+      "expected": "Source checkout obeys ordinary Dart corpus rules and explicit exclusions; an AOT executable is not a Dart corpus file"
     },
     {
       "id": "D05",
@@ -329,8 +329,8 @@
     },
     {
       "id": "D06",
-      "input": "Isolated installed bundle copy with missing or wrong-ABI bridge",
-      "expected": "Required operation fails closed without created output; no production override"
+      "input": "Standalone executable copy in a fresh directory with no library directory",
+      "expected": "Init, linked-policy reads and file export succeed without a bridge or public override"
     },
     {
       "id": "D07",

@@ -20,3 +20,15 @@ Future<void> writePosixExecutableFixture(File file, String contents) async {
     );
   }
 }
+
+void setPosixMode(String path, String mode) {
+  final result = Process.runSync('chmod', [mode, path]);
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      'chmod',
+      [mode, path],
+      '${result.stderr}',
+      result.exitCode,
+    );
+  }
+}

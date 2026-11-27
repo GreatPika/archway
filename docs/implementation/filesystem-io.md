@@ -1,0 +1,57 @@
+# Dart filesystem operations and physical paths
+
+Archway uses `dart:io` for filesystem operations. The private
+[PhysicalPaths](../../lib/src/io/physical_paths.dart) owner traces link targets
+and canonical paths; [file output](../../lib/src/io/file_output.dart) validates
+regular files and owns UTF-8 writes, flush and close.
+
+## Supported working-copy model
+
+Checks assume an ordinary working copy. `FileSystemEntity.type` without following
+links checks stable entries; `Link.target` supplies the SDK's decoded target text;
+`resolveSymbolicLinks` supplies canonical paths. These observations do not prove
+raw OS name/link-byte fidelity or form a filesystem transaction.
+
+Output checks and opening are separate operations. `File.create(exclusive: true)`
+reserves a new path, followed by a separate open for writing. An existing export
+needs explicit overwrite; intermediate links/non-directories and final links or
+nonregular entries are rejected before opening. Ordinary hardlink overwrite
+semantics remain. There is no guarantee against concurrent path replacement.
+
+Init checks both fixed names, including ASCII-case variants and dangling links,
+before writes. After failure it leaves created paths in place, reports residuals
+and requires manual recovery. The legacy `rolled_back` outcome means no created
+path remains, including failure before creation; it does not promise deletion.
+
+## Physical observations
+
+- Excluded subtrees are skipped before following scope prefixes. Included source
+  links are refused; undiscovered linked corpus cannot report clean.
+- POSIX backslashes remain literal until portability validation. NFC/case
+  ambiguity cannot choose an owner. Hardlinks remain distinct paths.
+- Missing or duplicate decoded inventory names fail before traversal. Exact
+  distinctions between malformed raw names are outside the SDK text boundary.
+- Ordered link-hop witnesses precede canonicalization, including intermediate
+  routes and absent child probes. Dot segments follow filesystem-order expansion.
+- Conflicting route observations invalidate affected discovery/facts; stable
+  distinct routes to the same target are allowed. Independently known violations
+  survive changed-input reporting.
+- Every recorded observation is independently rechecked. This covers an
+  observation window, with `atomic_snapshot` false.
+
+Dart resource reads reject stable nonregular entries before synchronous opening.
+Physical containment or package spelling alone never proves external package
+origin; use the [Dart origin guide](dart-check.md).
+
+## Verification
+
+Use pinned Dart 3.13.3 and prepared dependencies. The source suite exercises
+ordinary links, case/NFC ambiguity, input changes, init conflicts/residuals and
+export behavior. Installed process suites exercise the actual executable and
+public streams. `test/dart_only_process_smoke.dart` copies only the executable
+and verifies init, linked-policy reads, check and file export without libraries.
+No C compiler, FFI fixtures or native build preparation is needed.
+
+Run target-platform tests on their actual OS. A macOS development run does not
+certify Linux or Windows, and Windows Server CI does not certify Windows 11.
+See the [CI guide](../../tool/ci/README.md) for fixture preparation and limits.

@@ -18,45 +18,4 @@ void main() {
       expect(() => sdkWindowsBundleTarget(bad), throwsFormatException);
     }
   });
-  test('owned SDK batch invocation uses raw cmd quoting, not CRT quoting', () {
-    const cmd = r'C:\Windows\System32\cmd.exe';
-    final args = [
-      r'C:\installed café\archway.bat',
-      '--root',
-      r'D:\чужая папка\project',
-      'init',
-    ];
-    final raw = sdkWindowsBatchCommand(args, cmd);
-    expect(raw.applicationName, cmd);
-    expect(
-      raw.commandLine,
-      '"$cmd" /d /s /v:off /c ""${args[0]}" "--root" "${args[2]}" "init""',
-    );
-    raw.validateFor(args);
-  });
-  test(
-    'batch probe rejects shell syntax rather than encoding arbitrary input',
-    () {
-      for (final bad in [
-        'a"b',
-        'a%b',
-        'a!b',
-        'a&b',
-        'a|b',
-        'a<b',
-        'a>b',
-        'a^b',
-        'a\nb',
-        'a\rb',
-      ]) {
-        expect(
-          () => sdkWindowsBatchCommand([
-            r'C:\archway.bat',
-            bad,
-          ], r'C:\Windows\System32\cmd.exe'),
-          throwsArgumentError,
-        );
-      }
-    },
-  );
 }
