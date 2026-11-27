@@ -30,7 +30,7 @@ Actual options mappings and a fresh include-graph replay through the same
 SourceFactory determine context identities. Invalid graphs have no context ID.
 Reads, absence, inventories and aliases join common independent revalidation.
 Nonregular resources are rejected before synchronous byte reads; this prevents a
-stable FIFO hang, not concurrent replacement. See [native/path safety](native-io.md).
+stable FIFO hang, not concurrent replacement. See [filesystem safety](filesystem-io.md).
 
 ## Prepared pub origins
 
@@ -126,8 +126,8 @@ to its prepared project, then run:
 dart --suppress-analytics run test/dart_flutter_process_smoke.dart "$EXE" "$FLUTTER_SDK" "$ARCHWAY_FLUTTER_FIXTURE"
 ```
 
-The Flutter process fixture creates a hardlinked copy on that filesystem
-and unlinks before edits, leaving the installed SDK unchanged. Process fixtures
+The Flutter process fixture creates an independent Dart filesystem copy,
+leaving the installed SDK unchanged. Process fixtures
 check public JSON/schema, exit/streams, relocation, runtime failures and retained
 independent violations. Source tests also cover per-file language versions,
 workspace overrides, origin metadata mutations and part ambiguity.

@@ -158,33 +158,38 @@ void main() {
     },
   );
 
-  test('second write failure preserves both created paths and explicit Linux residuals', () async {
-    final root = await Directory.systemTemp.createTemp('archway-second-fail-');
-    addTearDown(() => root.delete(recursive: true));
-    final result = await runZoned(
-      () => Bootstrap().initialize(root.path, 'dart', false),
-      zoneValues: {
-        #archwayBootstrapFault: (String stage, String path) {
-          if (stage == 'beforeWrite' && path == 'ARCHITECTURE.md')
-            throw const FileSystemException('Injected write failure');
+  test(
+    'second write failure preserves both created paths and explicit residuals',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-second-fail-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final result = await runZoned(
+        () => Bootstrap().initialize(root.path, 'dart', false),
+        zoneValues: {
+          #archwayBootstrapFault: (String stage, String path) {
+            if (stage == 'beforeWrite' && path == 'ARCHITECTURE.md')
+              throw const FileSystemException('Injected write failure');
+          },
         },
-      },
-    );
-    expect(result.diagnostics.first.code, 'INIT_WRITE_FAILED');
-    expect(result.diagnostics.first.path, 'ARCHITECTURE.md');
-    expect(result.outcome, 'partial');
-    expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-    expect(result.residualPaths, result.createdPaths);
-    expect(
-      result.diagnostics.map((d) => d.code),
-      containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
-    );
-    expect(
-      await File('${root.path}/architecture.yaml').readAsString(),
-      contains('version: 1'),
-    );
-    expect(await File('${root.path}/ARCHITECTURE.md').length(), 0);
-  });
+      );
+      expect(result.diagnostics.first.code, 'INIT_WRITE_FAILED');
+      expect(result.diagnostics.first.path, 'ARCHITECTURE.md');
+      expect(result.outcome, 'partial');
+      expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
+      expect(result.residualPaths, result.createdPaths);
+      expect(
+        result.diagnostics.map((d) => d.code),
+        containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
+      );
+      expect(
+        await File('${root.path}/architecture.yaml').readAsString(),
+        contains('version: 1'),
+      );
+      expect(await File('${root.path}/ARCHITECTURE.md').length(), 0);
+    },
+  );
 
   test('exclusive-create race keeps the other writer file and reports its conflict', () async {
     final root = await Directory.systemTemp.createTemp('archway-race-');
@@ -360,20 +365,4 @@ void main() {
       expect(await root.list().toList(), isEmpty);
     },
   );
-  test('directory close failure retains an operational outcome after file creation', () async {
-    final root = await Directory.systemTemp.createTemp('archway-close-fail-');
-    addTearDown(() => root.delete(recursive: true));
-    final result = await runZoned(
-      () => Bootstrap().initialize(root.path, 'dart', false),
-      zoneValues: {
-        #archwayBootstrapFault: (String stage, String path) {
-          if (stage == 'afterDispose')
-            throw const FileSystemException('Injected directory close failure');
-        },
-      },
-    );
-    expect(result.outcome, 'partial');
-    expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-    expect(result.residualPaths, result.createdPaths);
-  });
 }

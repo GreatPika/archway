@@ -16,8 +16,8 @@ Acceptance fixtures define expected behavior; they are not evidence of recorded 
 | --- | --- | --- |
 | loadPlan and returned Plan queries | YAML/parser errors; empty plan; portable lexical paths; future overlaps; required public; direct versus transitive permission; owned/excluded/outside/unowned; sealed modules; exact pointers; catalogue/pagination/hash | Compiler extraction, physical target identity, process behavior or installed executable |
 | Inspection.check on real projects | Corpus independent of compiler exclusions; zero/multiple/unknown contexts; unsupported kinds; final compiler targets; provenance; boundary precedence; public/re-export/parts/conditional branches; stable identity and input conflicts; known violations retained under incompleteness | CLI argument/stream contract and target OS coverage unless executed there |
-| Bootstrap.initialize with temporary roots | Exactly two files; dry-run contents; preflight conflicts; exclusive-create race; second-write failure; own-file-only rollback and residual paths | Forced-crash atomicity, which is not promised; all platform filesystem semantics |
-| CLI.run with captured streams | Grammar and options; complete deterministic JSON; status/exit precedence; clean stdout/stderr; help/version; declared safe Mermaid; command routing with the same predicates | Packaged AOT asset lookup, external-runtime discovery, actual process cleanup or clean-machine installation |
+| Bootstrap.initialize with temporary roots | Exactly two files; dry-run contents; preflight conflicts; exclusive-create race; second-write failure; failure without automatic deletion and explicit residual paths | Forced-crash atomicity, which is not promised; all platform filesystem semantics |
+| CLI.run with captured streams | Grammar and options; complete deterministic JSON; status/exit precedence; clean stdout/stderr; help/version; declared safe Mermaid; command routing with the same predicates | Standalone AOT execution, external-runtime discovery, actual process cleanup or clean-machine installation |
 
 Fault-test dependencies exercise failure behavior through these seams. Real compiler, process, platform and installed-package runs are additional acceptance evidence, not substitute mocks or new public interfaces.
 
@@ -27,7 +27,7 @@ Fault-test dependencies exercise failure behavior through these seams. Real comp
 - Real Dart: prepared contexts/workspaces/nested packages; every supported conditional branch; import/export/part/part-of; missing inputs; Flutter import/dart:ui/parts/generated imports/cache absence. Retain physical source owners and independent facts.
 - Physical paths/provenance: symlink/junction refusal in corpus, supported resolver aliases, canonical containment, Unicode/case collisions, unchanged hardlink path semantics, installed versus repository/path provenance, missing/contradictory lock joins and real package-manager fixtures.
 - Revalidation: changed bytes, absent target appearance, changed inventories, alias retargeting, cross-project contradictory observations, invalidation of affected facts and discovery while preserving independent violations. Empty/partly inaccessible corpus cannot claim false success.
-- Runtime: missing/wrong SDK or native asset, bounded preflight output, timeout/cancellation, exit plus EOF, bounded reap, and stopping later launches when termination is unconfirmed. Preserve independent project evidence.
+- Runtime: missing/wrong SDK, bounded preflight output, timeout/cancellation, exit plus EOF, bounded reap, and stopping later launches when termination is unconfirmed. Preserve independent project evidence.
 - Init/export: no implicit overwrite, fixed filenames, template comments only, `init --policy` fails before writes, precise planned/created/residual/conflict outcomes, safe Mermaid text and deterministic complete output with separate diagnostics.
 
 Use the [contract route table](../../contracts/README.md) to select exact fixture sets; language and adversarial acceptance JSON are scenarios to execute against the implementation, not proof they already ran.
@@ -45,8 +45,7 @@ mark these required stable-acceptance gates passed:
 - windows-x64: Windows 11 24H2, NTFS.
 
 Use foreign cwd and Unicode/spaced paths, actual writes, prepared Dart/Flutter
-fixtures, aliases, runtime/fault cases and no project-code execution. A bundled
-asset or server CI pass is not desktop-platform certification. Record real passes,
+fixtures, aliases, runtime/fault cases and no project-code execution. An executable build or server CI pass is not desktop-platform certification. Record real passes,
 failures and skips separately; never silently certify an unrun cell.
 
 ## Required package-route acceptance
@@ -54,8 +53,9 @@ failures and skips separately; never silently certify an unrun cell.
 Follow [delivery](../../contracts/compatibility/delivery.md): actual standard Git
 install, update to another revision, reinstall and uninstall; installed init,
 query, prepared link-bearing check and export with original source unavailable
-and no Node/C compiler on PATH. Missing/wrong ABI assets in isolated test copies
-must fail closed. The hook selects assets; it must not download or compile.
+and no Node/C compiler on PATH. A copied executable must also perform init,
+linked-policy reads, check and file export without a companion library. On
+Windows, validate the SDK launcher and exercise its referenced executable.
 
 Local Git installation proves SDK packaging, not remote hosted availability.
 After authorized branch publication verify the exact remote install command.
@@ -65,3 +65,12 @@ local tests do not authorize them. `publish_to: none` remains set for this Git-d
 ## Scope boundaries
 
 No hierarchy, HTML viewer/editor, symbol/dataflow control, new language, multiple assigned contexts per file, persistent inspection/result cache, daemon/server, MCP, plugin system, public embedding API, brew installer, custom dependency/bootstrap installer, automatic AGENTS/CI/editor changes, or automatically weakened policy. Application tests remain separate from architecture checks.
+
+Filesystem evidence is limited to the types, link text and canonical paths exposed
+by `dart:io`. Stable output links and nonregular files are rejected before opening;
+exclusive-create conflicts preserve existing entries. Type checks and opening
+are separate operations. Raw malformed-name/alias-byte fidelity, handle-relative
+no-follow writes, native fault substitution and Windows Job Object cleanup are
+outside acceptance. Test runners bound and clean up their direct children; they
+do not certify descendant ownership. Existing input revalidation and independent
+violation preservation remain required within this ordinary-working-copy model.

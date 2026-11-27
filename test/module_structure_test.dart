@@ -123,7 +123,6 @@ void main() {
       'src/cli/invocation.dart',
       'src/cli/cli_output.dart',
       'src/cli/mermaid.dart',
-      'src/bootstrap/startup_files.dart',
     ]) {
       expect(imports, contains(name), reason: 'Missing owning library $name');
     }
@@ -143,11 +142,11 @@ void main() {
     for (final entry in imports.entries) {
       final owner = entry.key.split('/')[1];
       final allowed = switch (owner) {
-        'cli' => {'cli', 'plan', 'inspection', 'bootstrap', 'native'},
-        'inspection' => {'inspection', 'plan', 'native'},
-        'bootstrap' => {'bootstrap', 'native'},
+        'cli' => {'cli', 'plan', 'inspection', 'bootstrap', 'io'},
+        'inspection' => {'inspection', 'plan', 'io'},
+        'bootstrap' => {'bootstrap', 'io'},
         'plan' => {'plan'},
-        'native' => {'native'},
+        'io' => {'io'},
         _ => <String>{},
       };
       for (final target in entry.value.where((s) => imports.containsKey(s))) {

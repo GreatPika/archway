@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import '../native/physical_paths.dart';
+import '../io/physical_paths.dart';
 import '../plan/repository_path.dart';
 import 'physical_paths.dart';
 import 'input_observation.dart';

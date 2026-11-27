@@ -9,7 +9,7 @@ import 'package:path/path.dart' as p;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/flutter_sdk_copy.dart';
-import 'support/native_process_support.dart';
+import 'support/process_support.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -145,7 +145,7 @@ nodes:
     Future<Map> invoke(int expected, {bool trace = false}) async {
       final before = snapshot();
       final traceFile = File(p.join(base.path, 'syscalls.log'));
-      final result = await runNativeProcess(
+      final result = await runProcess(
         [
           if (trace) ...[
             '/usr/bin/strace',

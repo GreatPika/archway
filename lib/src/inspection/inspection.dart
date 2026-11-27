@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import '../plan/policy_definition.dart';
 import '../plan/policy_loader.dart';
 import '../plan/repository_path.dart';
-import '../native/physical_paths.dart';
+import '../io/physical_paths.dart';
 import 'assessment.dart';
 import 'corpus.dart';
 import 'dart_adapter.dart';
@@ -59,7 +59,6 @@ class Inspection {
       'node': null,
       'typescript': null,
     };
-    if (plan != null) await preparePhysicalLinks();
     if (loaded.policyHash != null) {
       final policyUri = fileUri(p.join(selection.root, selection.policyPath));
       InputObservation? physical;

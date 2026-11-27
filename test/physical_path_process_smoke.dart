@@ -1,16 +1,11 @@
-// Bounded native malformed-name probes; public CLI JSON is the acceptance seam.
+// Bounded installed-CLI checks for ordinary filesystem aliases.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ffi';
-
-import 'package:ffi/ffi.dart';
 
 import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
-import 'support/native_file_fixtures.dart';
-import 'support/native_process_support.dart';
-import 'support/raw_symlink_fixture.dart';
+import 'support/process_support.dart';
 
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 2) {
@@ -41,7 +36,7 @@ Future<void> main(List<String> arguments) async {
     String command = 'validate',
     String? binary,
   }) async {
-    final result = await runNativeProcess(
+    final result = await runProcess(
       [binary ?? executable, '--root', selected, command],
       timeout: const Duration(seconds: 10),
       environment: {...Platform.environment, 'PATH': p.join(sdk, 'bin')},
@@ -63,61 +58,9 @@ Future<void> main(List<String> arguments) async {
     return value;
   }
 
-  // Fixture-only native APIs preserve raw link target bytes/code units.
-  Future<void> link(
-    String path,
-    String target, {
-    bool directory = false,
-    List<int>? raw,
-  }) async {
-    if (Platform.isWindows) {
-      createWindowsRawLink(path, target, directory: directory);
-      final observed = readWindowsRawLink(path);
-      final normalized = observed.startsWith('\\??\\')
-          ? observed.substring(4)
-          : observed;
-      _check(normalized == target, 'Raw UTF-16 alias target changed');
-    } else {
-      final bytes = raw ?? utf8.encode(target);
-      final libc = DynamicLibrary.process();
-      final symlink = libc
-          .lookupFunction<
-            Int32 Function(Pointer<Uint8>, Pointer<Utf8>),
-            int Function(Pointer<Uint8>, Pointer<Utf8>)
-          >('symlink');
-      final readlink = libc
-          .lookupFunction<
-            IntPtr Function(Pointer<Utf8>, Pointer<Uint8>, UintPtr),
-            int Function(Pointer<Utf8>, Pointer<Uint8>, int)
-          >('readlink');
-      using((arena) {
-        final value = arena<Uint8>(bytes.length + 1);
-        value.asTypedList(bytes.length).setAll(0, bytes);
-        value[bytes.length] = 0;
-        final name = path.toNativeUtf8(allocator: arena);
-        _check(symlink(value, name) == 0, 'Create raw POSIX alias');
-        final result = arena<Uint8>(bytes.length + 1);
-        final count = readlink(name, result, bytes.length + 1);
-        _check(
-          count == bytes.length &&
-              List.generate(count, (i) => result[i]).join(',') ==
-                  bytes.join(','),
-          'Raw UTF-8 alias target changed',
-        );
-      });
-    }
-  }
+  Future<void> link(String path, String target, {bool directory = false}) =>
+      Link(path).create(target);
 
-  Future<void> malformedLink(
-    String path,
-    MalformedNativeFile target, {
-    bool directory = false,
-  }) => link(
-    path,
-    target.windowsPath,
-    directory: directory,
-    raw: target.posixPath,
-  );
   const emptyConfig =
       'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
   try {
@@ -144,7 +87,7 @@ Future<void> main(List<String> arguments) async {
       'Long alias contents',
     );
     stdout.writeln(
-      'LONG_ALIAS_FIXTURE_READY raw_target_bytes=407 dot_components=200',
+      'LONG_ALIAS_FIXTURE_READY target_text_utf8_bytes=407 dot_components=200',
     );
     _check(
       (await invoke(longAlias, 0))['resolved_root'] == root.path,
@@ -164,176 +107,18 @@ Future<void> main(List<String> arguments) async {
       (await invoke(p.join(base.path, 'hop0'), 2))['status'] == 'error',
       'Hop-limit status',
     );
-    final rawDirectory = MalformedNativeFile(base.path, 'raw');
-    if (Platform.isMacOS) {
-      _apfsRejects(base, rawDirectory.createDirectory);
-    } else {
-      rawDirectory.createDirectory();
-    }
-    final alias = p.join(base.path, 'invalid-root');
-    await malformedLink(alias, rawDirectory, directory: true);
+    final alias = p.join(base.path, 'linked root café');
+    await link(alias, root.path, directory: true);
     _check(
-      (await invoke(alias, 2))['status'] == 'error',
-      'Malformed root status',
+      (await invoke(alias, 0))['resolved_root'] == root.path,
+      'Ordinary alias CLI identity',
     );
-    if (!Platform.isMacOS) rawDirectory.deleteDirectory();
-
-    final names = Directory(p.join(base.path, 'raw-names'))..createSync();
-    File(
-      p.join(names.path, 'architecture.yaml'),
-    ).writeAsStringSync(emptyConfig.replaceFirst('scope: []', 'scope: [./]'));
-    final rawName = MalformedNativeFile(names.path, 'bad', suffix: '.dart');
-    final replacementSource = File(p.join(names.path, 'bad�.dart'));
-    if (Platform.isMacOS) {
-      _apfsRejects(names, rawName.create);
-      replacementSource.writeAsStringSync('class Main {}');
-    } else {
-      rawName.create(utf8.encode('class Main {}'));
-      for (final collision in [false, true]) {
-        if (collision) replacementSource.writeAsStringSync('class Main {}');
-        final value = await invoke(names.path, 2, command: 'check');
-        _check(
-          _enumerationFailed(value),
-          'Malformed inventory accepted: $value',
-        );
-      }
-      rawName.delete();
-    }
-    final value = await invoke(names.path, 2, command: 'check');
-    _check(
-      value['payload']['observed']['files'] == 1,
-      'Valid replacement file lost',
-    );
-    _check(!_enumerationFailed(value), 'Valid replacement file rejected');
-
-    final replacement = Directory(p.join(base.path, 'valid�'))..createSync();
-    File(p.join(root.path, 'architecture.yaml'))
-        .copySync(p.join(replacement.path, 'architecture.yaml'));
-    Link(alias).deleteSync();
-    await link(alias, replacement.path, directory: true);
-    _check(
-      (await invoke(alias, 0))['resolved_root'] == replacement.path,
-      'Valid replacement root rejected',
-    );
-    final isolated = Directory(p.join(base.path, 'no-bridge', 'bin'))
-      ..createSync(recursive: true);
-    final isolatedBinary = File(executable)
-        .copySync(p.join(isolated.path, p.basename(executable)));
-    if (!Platform.isWindows) {
-      final chmod = await runNativeProcess([
-        'chmod',
-        '+x',
-        isolatedBinary.path,
-      ], timeout: const Duration(seconds: 10));
-      _check(chmod.exitCode == 0, 'Isolated executable mode: $chmod');
-    }
-    _check(
-      (await invoke(root.path, 0, binary: isolatedBinary.path))['status'] ==
-          'ok',
-      'Ordinary root requires bridge',
-    );
-    _check(
-      (await invoke(alias, 2, binary: isolatedBinary.path))['status'] ==
-          'error',
-      'Alias accepted without bridge',
-    );
-
-    for (final language in ['dart']) {
-      final project = Directory(p.join(base.path, language));
-      Directory(p.join(project.path, 'src')).createSync(recursive: true);
-      File(p.join(project.path, 'src/main.dart'))
-          .writeAsStringSync('class Main {}');
-      final config = p.join(project.path, 'analysis_options.yaml');
-      final configBytes = utf8.encode('{}');
-      final rawTarget = MalformedNativeFile(base.path, 'config-$language');
-      if (Platform.isMacOS) {
-        _apfsRejects(base, rawTarget.create);
-      } else {
-        rawTarget.create(configBytes);
-      }
-      await malformedLink(config, rawTarget);
-
-      Directory(p.join(project.path, '.dart_tool')).createSync();
-      File(p.join(project.path, '.dart_tool/package_config.json'))
-          .writeAsStringSync(
-            jsonEncode({
-              'configVersion': 2,
-              'packages': [
-                {
-                  'name': 'fixture',
-                  'rootUri': '../',
-                  'packageUri': 'src/',
-                  'languageVersion': '3.13',
-                },
-              ],
-            }),
-          );
-      File(p.join(project.path, 'pubspec.yaml')).writeAsStringSync(
-        'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
-      );
-      const projectRow = '{id: app, adapter: dart, package_roots: [./]}';
-      File(p.join(project.path, 'architecture.yaml')).writeAsStringSync(
-        'version: 1\nprojects: [$projectRow]\nscope: [src/]\nexclude: []\nnodes: [{id: app, responsibility: App, owns: [src/], allows: [], public: []}]\n',
-      );
-      final value = await invoke(project.path, 2, command: 'check');
-      _check(
-        value['status'] == 'incomplete' &&
-            value['payload']['analysis_complete'] == false,
-        'Malformed compiler input accepted: $value',
-      );
-      Link(config).deleteSync();
-      if (!Platform.isMacOS) rawTarget.delete();
-      File(p.join(project.path, 'config�')).writeAsBytesSync(configBytes);
-      await link(config, 'config�');
-      _check(
-        (await invoke(
-              project.path,
-              0,
-              command: 'check',
-            ))['payload']['analysis_complete'] ==
-            true,
-        'Valid compiler input rejected',
-      );
-    }
   } finally {
     base.deleteSync(recursive: true);
   }
-  stdout.writeln(
-    '$count bounded real-process physical path checks passed; malformed encoding=${Platform.isWindows ? 'UTF-16' : 'UTF-8'}',
-  );
-  if (Platform.isMacOS)
-    stdout.writeln(
-      'APFS rejected malformed entry creation with EILSEQ; malformed symlink targets and valid U+FFFD paths exercised',
-    );
+  stdout.writeln('$count real-process physical path checks passed.');
 }
 
-bool _enumerationFailed(Map<String, dynamic> value) =>
-    (value['payload']['unknowns'] as List).any(
-      (d) => d['code'] == 'CORPUS_ENUMERATION_FAILED',
-    );
 void _check(bool condition, String message) {
   if (!condition) throw StateError(message);
-}
-
-void _apfsRejects(Directory parent, void Function() create) {
-  final before = parent
-      .listSync(followLinks: false)
-      .map((entry) => entry.path)
-      .toSet();
-  var rejected = false;
-  try {
-    create();
-  } on FileSystemException catch (error) {
-    _check(error.osError?.errorCode == 92, 'Expected macOS EILSEQ: $error');
-    rejected = true;
-  }
-  _check(rejected, 'APFS accepted a malformed UTF-8 entry name');
-  final after = parent
-      .listSync(followLinks: false)
-      .map((entry) => entry.path)
-      .toSet();
-  _check(
-    before.length == after.length && before.containsAll(after),
-    'Failed creation changed directory entries',
-  );
 }

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import '../tool/ci/native_fixture_pins.dart';
+import '../tool/ci/fixture_pins.dart';
 import '../tool/ci/preparation_process.dart';
 
 Future<void> preparePubFixtures(

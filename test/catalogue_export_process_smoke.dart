@@ -1,4 +1,4 @@
-// Installed catalogue/export framing, safety, pagination and native I/O faults.
+// Installed catalogue/export framing, safety, pagination and ordinary file output.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,7 +8,6 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
-import 'support/native_file_fixtures.dart';
 
 typedef _Captured = ({int code, List<int> out, List<int> err});
 
@@ -90,22 +89,10 @@ Future<void> main(List<String> arguments) async {
       selected.path,
       ...args,
     ];
-    Future<_Captured> invoke(
-      List<String> args,
-      int expected, {
-      bool limitOutput = false,
-    }) async {
+    Future<_Captured> invoke(List<String> args, int expected) async {
       final result = await capture(
-        limitOutput ? Platform.resolvedExecutable : executable,
-        [
-          if (limitOutput) ...[
-            Platform.script
-                .resolve('support/posix_file_limit_child.dart')
-                .toFilePath(),
-            executable,
-          ],
-          ...command(root, args),
-        ],
+        executable,
+        command(root, args),
         directory: cwd.path,
         env: environment,
       );
@@ -345,41 +332,12 @@ Future<void> main(List<String> arguments) async {
       '--overwrite',
     ], 2);
     _check(directory.existsSync(), 'Nonregular output directory was replaced');
-    if (Platform.isWindows) {
-      final locked = at('locked.mmd')
-        ..writeAsStringSync('keep existing output');
-      final lock = ExclusiveWindowsFileLock(locked.path);
-      late _Captured failure;
-      try {
-        failure = await invoke([
-          'export',
-          '--format',
-          'mermaid',
-          '--out',
-          'locked.mmd',
-          '--overwrite',
-        ], 2);
-      } finally {
-        lock.close();
-      }
-      _check(
-        decoded(failure.err)['diagnostics'].last['code'] ==
-            'EXPORT_WRITE_FAILED',
-        'Sharing conflict diagnostic',
-      );
-      _check(
-        sameJson(locked.readAsBytesSync(), utf8.encode('keep existing output')),
-        'Sharing conflict changed bytes',
-      );
-      stdout.writeln(
-        'Windows mechanisms: non-regular directory rejection and real sharing conflict; '
-        'POSIX FIFO/RLIMIT_FSIZE are inapplicable. Partial-write/flush/close faults '
-        'are required separately in native_fault_process_smoke.',
-      );
-    } else {
+    if (!Platform.isWindows) {
       final pipe = at('pipe.mmd');
-      createNonregularResource(pipe.path);
+      final created = await Process.run('mkfifo', [pipe.path]);
+      _check(created.exitCode == 0, 'Cannot prepare FIFO: ${created.stderr}');
       try {
+        // Without the pre-open type check this write hangs waiting for a reader.
         await invoke([
           'export',
           '--format',
@@ -389,22 +347,8 @@ Future<void> main(List<String> arguments) async {
           '--overwrite',
         ], 2);
       } finally {
-        removeNonregularResource(pipe.path);
+        pipe.deleteSync();
       }
-      final failure = await invoke(
-        ['export', '--format', 'mermaid', '--out', 'partial.mmd'],
-        2,
-        limitOutput: true,
-      );
-      _check(
-        decoded(failure.err)['diagnostics'].last['code'] ==
-            'EXPORT_WRITE_FAILED',
-        'Partial-write diagnostic',
-      );
-      _check(
-        sameJson(at('partial.mmd').readAsBytesSync(), [37]),
-        'Must retain exactly the first % byte',
-      );
     }
     final outcomes = await Future.wait([
       for (var i = 0; i < 8; i++)

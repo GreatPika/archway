@@ -29,12 +29,11 @@ x64. Windows 11 desktop and the complete prepared Flutter matrix are not yet
 certified; the [required acceptance matrix](docs/spec/acceptance.md#required-release-matrix)
 remains the gate for a fully validated stable release.
 
-The package bundles tiny native filesystem bridges for Linux x64/glibc,
-macOS arm64 and Windows x64. No Node, Flutter SDK or C compiler is required to
-install Archway. The standard Dart build hook only selects the bundled asset.
-Target platform requirements and acceptance limits are in the
-[delivery contract](contracts/compatibility/delivery.md); bundled bytes alone do
-not establish execution on every platform.
+Archway uses Dart's filesystem APIs and ships no C code, FFI bindings or native
+assets. Installation needs no Node, Flutter SDK or C compiler. Filesystem checks
+assume an ordinary working copy; they do not protect against concurrent path
+replacement. Platform requirements and acceptance limits are in the
+[delivery contract](contracts/compatibility/delivery.md).
 
 ## First project
 

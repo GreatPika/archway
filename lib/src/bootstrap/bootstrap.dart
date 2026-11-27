@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:async';
 
-import '../native/native_io.dart';
+import 'package:path/path.dart' as p;
 
-import 'startup_files.dart';
+import '../io/file_output.dart';
 
 /// Owns startup file contents and the two-file initialization operation.
 class Bootstrap {
@@ -61,7 +61,6 @@ class Bootstrap {
         ],
       );
     }
-    final directory = StartupFiles(root, await NativeIo.load());
     final created = <String>[];
     String? currentPath;
     FileSystemException? failure;
@@ -70,34 +69,23 @@ class Bootstrap {
       for (final file in files) {
         currentPath = file.path;
         _fault('beforeCreate', file.path);
-        final fd = directory.create(file.path);
+        final target = File(p.join(root, file.path));
+        target.createSync(exclusive: true);
         created.add(file.path);
-        try {
-          _fault('beforeWrite', file.path);
-          directory.write(fd, file.content);
-        } finally {
-          directory.close(fd);
-        }
+        _fault('beforeWrite', file.path);
+        writeFileOutput(target, file.content);
       }
     } on FileSystemException catch (error) {
       failure = error;
-      for (final path in created) {
-        try {
-          if (directory.exists(path)) residual.add(path);
-        } on FileSystemException {
-          residual.add(path); // Uncertain observation cannot authorize cleanup.
-        }
-      }
-    } finally {
       try {
-        directory.dispose();
-        _fault('afterDispose', root);
-      } on FileSystemException catch (error) {
-        if (failure == null) {
-          failure = error;
-          currentPath = null;
-          residual.addAll(created);
-        }
+        final remaining = Directory(root)
+            .listSync(followLinks: false)
+            .map((entry) => p.basename(entry.path))
+            .toSet();
+        residual.addAll(created.where(remaining.contains));
+      } on FileSystemException {
+        // An unreadable directory cannot establish that a created path is gone.
+        residual.addAll(created);
       }
     }
     final error = failure;
@@ -108,10 +96,7 @@ class Bootstrap {
         outcome: residual.isEmpty ? 'rolled_back' : 'partial',
         createdPaths: created,
         residualPaths: residual,
-        conflictingPaths:
-            error is NativeIoException &&
-                error.category == IoCategory.exists &&
-                currentPath != null
+        conflictingPaths: error is PathExistsException && currentPath != null
             ? [currentPath]
             : const [],
         diagnostics: [
@@ -119,7 +104,7 @@ class Bootstrap {
           for (final path in residual)
             InitDiagnostic(
               'INIT_ROLLBACK_FAILED',
-              'Automatic removal cannot be proven identity-safe on this platform. Inspect this residual path and decide manually whether to remove or recover it.',
+              'Init leaves created paths in place after failure. Inspect this residual path and decide manually whether to remove or recover it.',
               path,
             ),
         ],
@@ -184,7 +169,8 @@ const _guide = '''# Architecture agent workflow
 
 You may manually add a pointer to this guide in AGENTS.md after review.
 Init does not edit AGENTS.md, CI, or editor settings. Two-file creation is not
-crash-atomic; inspect reported residual paths after an unsuccessful rollback.
+crash-atomic; init leaves created files in place after failure. Inspect reported
+residual paths and decide manually whether to keep, recover, or remove them.
 ''';
 
 class InitDiagnostic {

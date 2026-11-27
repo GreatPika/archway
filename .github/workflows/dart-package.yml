@@ -38,22 +38,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Record Windows checkout byte policy
-        if: runner.os == 'Windows'
-        run: |
-          $autocrlf = git config --get core.autocrlf
-          if ($LASTEXITCODE -eq 0) { Write-Output "core.autocrlf=$autocrlf" }
-          elseif ($LASTEXITCODE -eq 1) { Write-Output 'core.autocrlf=<unset>' }
-          else { throw 'Cannot inspect checkout line-ending setting.' }
-          $inventory = Get-Content native/assets.json -Raw | ConvertFrom-Json
-          foreach ($source in $inventory.source_sha256.PSObject.Properties) {
-            git ls-files --eol -- $source.Name
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect checkout byte policy.' }
-            git check-attr text eol -- $source.Name
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect checkout attributes.' }
-            $hash = (Get-FileHash -LiteralPath $source.Name -Algorithm SHA256).Hash.ToLowerInvariant()
-            Write-Output "$($source.Name) expected=$($source.Value) checkout=$hash"
-          }
       - name: Prepare pinned official Dart 3.13.3
         run: ./tool/ci/setup_dart.ps1 -Target '${{ matrix.target }}'
       - name: Use a physically canonical owned temporary root
@@ -100,15 +84,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Dependency preparation failed.' }
           git diff --exit-code -- pubspec.lock
           if ($LASTEXITCODE -ne 0) { throw 'Lock changed during preparation.' }
-      - name: Verify packaged bridge provenance and inventory
-        run: |
-          dart run tool/verify_native_assets.dart
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged bridge verification failed.' }
-      - name: Prepare owned Windows process fixtures
-        if: runner.os == 'Windows'
-        run: |
-          dart run tool/ci/prepare_windows_process_support.dart
-          if ($LASTEXITCODE -ne 0) { throw 'Windows process fixture preparation failed.' }
       - name: Analyze package
         run: |
           dart --suppress-analytics analyze
@@ -128,17 +103,6 @@ jobs:
         run: |
           dart contracts/run_tests.dart
           if ($LASTEXITCODE -ne 0) { throw 'Contract verification failed.' }
-      - name: Build owned native source separately from packaged assets
-        run: |
-          if ($IsWindows) {
-            ./tool/build_native_windows.ps1 -OutputDirectory build/maintainer-bridge
-          } elseif ($IsMacOS) {
-            sh tool/build_native_macos.sh build/maintainer-bridge
-            if ($LASTEXITCODE -ne 0) { throw 'macOS bridge build failed.' }
-          } else {
-            sh tool/build_native.sh build/maintainer-bridge
-            if ($LASTEXITCODE -ne 0) { throw 'Linux bridge build failed.' }
-          }
       - name: Install this Git revision and check the real installed command
         run: |
           dart run tool/installed_package_smoke.dart --install-git . --ref $env:GITHUB_SHA

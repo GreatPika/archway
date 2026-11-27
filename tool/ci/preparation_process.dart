@@ -2,7 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'native_acceptance_capture.dart';
+import 'process_capture.dart';
 
 void writePreparation(File file, String value) {
   file.parent.createSync(recursive: true);

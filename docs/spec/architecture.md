@@ -5,7 +5,7 @@
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
 - **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection)` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Plan has no dependency on Inspection or SDKs.
 - **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. It loads Plan itself, enumerates the independent corpus, performs project/runtime discovery, runs the Dart analyzer adapter, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
-- **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files, rollback and explicit residual outcomes. It neither derives architecture from source nor invokes Inspection.
+- **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
 CLI depends on Plan, Inspection and Bootstrap; Inspection depends on Plan and its Dart analyzer adapter. The adapter reports facts and uncertainty; it does not know policy decisions or CLI output shape. Types stay with their owning module. Do not add a shared catch-all models, services or utilities module, or a universal renderer.
 
@@ -41,10 +41,13 @@ projects containing Dart parts remains supported.
   path values, but cannot import policy evaluation, loading, CLI or report assembly.
 - **CLI:** `cli.dart` composes commands. `invocation.dart` owns grammar/help,
   `cli_output.dart` owns the transport envelope, `mermaid.dart` formats the
-  declared graph, and `export_file.dart` owns same-handle file output.
-- **Bootstrap:** `bootstrap.dart` owns initialization outcomes and template;
-  `startup_files.dart` owns the concrete opened-directory write operations.
-  Native I/O remains the existing lower-level private implementation.
+  declared graph, and `export_file.dart` owns export paths and overwrite policy.
+- **Bootstrap:** `bootstrap.dart` owns initialization outcomes, exclusive target
+  creation, residual reporting and the template.
+- **Filesystem primitives:** `io/physical_paths.dart` owns Dart link-target tracing
+  and canonicalization; `io/file_output.dart` owns regular-file validation,
+  UTF-8 writes, flush and close. These concrete private operations are shared by
+  their callers and depend only on Dart, without policy or transport logic.
 
 Imports and exports form an acyclic graph. No leaf imports the orchestration
 library to reach a helper. Names visible between internal libraries are not a
@@ -65,12 +68,12 @@ interface.
 
 ## Installation boundary
 
-The root executable package uses Dart's standard installation and code-asset
-bundling. A small selection-only hook chooses one packaged ABI-2 bridge; NativeIo
-binds it by the matching asset ID. SDK package/install mechanics own delivery,
-not a new public module. There is no source-relative locator, runtime downloader,
-wrapper cache or project-provided asset/compiler fallback. Native filesystem
-semantics stay in their existing private owner. See [delivery](../../contracts/compatibility/delivery.md).
+The root executable package uses Dart's standard Git installation and AOT
+compilation. The executable has no Archway native-library companion or build
+hook. Filesystem operations use `dart:io`; checks assume an ordinary working
+copy, rather than concurrent path replacement. See
+[delivery](../../contracts/compatibility/delivery.md) and
+[filesystem operations](../implementation/filesystem-io.md).
 
 ## Evidence boundary
 
@@ -93,4 +96,4 @@ These are module seams for this implementation, not a promised embedding API:
 3. `Bootstrap.initialize` in temporary directories, asserting both returned outcomes and filesystem contents.
 4. `CLI.run` with captured streams and exit code, asserting the real public grammar and transport.
 
-Prefer externally observable module results over internal call sequence tests. Internal production/fault-test dependencies may inject filesystem/process failures for timeout, rollback and partial-write cases; they add no public seam and do not certify real compiler/runtime behavior. Pure algorithms remain tested through their owning module. The CLI is the sole supported external interface; no public compile/collect/assess pipeline, Dart embedding contract or plugin ABI is introduced.
+Prefer externally observable module results over internal call sequence tests. Internal production/fault-test dependencies may inject filesystem/process failures for timeout, write failure and residual-reporting cases; they add no public seam and do not certify real compiler/runtime behavior. Pure algorithms remain tested through their owning module. The CLI is the sole supported external interface; no public compile/collect/assess pipeline, Dart embedding contract or plugin ABI is introduced.

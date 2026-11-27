@@ -13,10 +13,10 @@ from measured platform/route acceptance.
 - Exact fields, precedence, schemas or fixtures: [contracts](contracts/README.md).
 - Package layout or installation acceptance: [package delivery](contracts/compatibility/delivery.md).
 - Dart analyzer/pub/workspace/Flutter evidence: [Dart guide](docs/implementation/dart-check.md).
-- Filesystem identity, alias handling or native ABI: [native/path guide](docs/implementation/native-io.md).
+- Filesystem identity, aliases or output writes: [filesystem guide](docs/implementation/filesystem-io.md).
 - Runtime budgets, cancellation or process failures: [runtime guide](docs/implementation/runtime-failures.md).
-- Dart package installation or bundled asset selection: [installation guide](docs/implementation/installation-layout.md).
-- Native probes and what CI results establish: [CI guide](tool/ci/README.md).
+- Dart package installation: [installation guide](docs/implementation/installation-layout.md).
+- Process fixtures and what CI results establish: [CI guide](tool/ci/README.md).
 
 ## Contributing
 

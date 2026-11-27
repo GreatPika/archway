@@ -7,7 +7,6 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
-import 'support/native_file_fixtures.dart';
 
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 2) {
@@ -119,7 +118,7 @@ nodes:
         p.join(directory, 'bin', Platform.isWindows ? 'dart.exe' : 'dart');
     File(dartExecutable(sdk)).copySync(dartExecutable(damaged.path));
     final version = p.join(damaged.path, 'version');
-    createNonregularResource(version);
+    Directory(version).createSync();
     try {
       final value = await invoke(damaged.path, 2);
       _check(
@@ -127,12 +126,12 @@ nodes:
         'Nonregular SDK version must reject the runtime',
       );
     } finally {
-      removeNonregularResource(version);
+      Directory(version).deleteSync();
     }
     File(p.join(sdk, 'version')).copySync(version);
     Directory(p.join(damaged.path, 'lib')).createSync();
     final libraries = p.join(damaged.path, 'lib', 'libraries.json');
-    createNonregularResource(libraries);
+    Directory(libraries).createSync();
     try {
       _check(
         (await invoke(damaged.path, 2))['payload']['tool_errors'][0]['code'] ==
@@ -140,14 +139,14 @@ nodes:
         'Nonregular SDK libraries must reject the runtime',
       );
       final options = at('analysis_options.yaml');
-      createNonregularResource(options.path);
+      Directory(options.path).createSync();
       try {
         _check(
           (await invoke(sdk, 2))['payload']['analysis_complete'] == false,
           'Nonregular analyzer options cannot become a complete analysis',
         );
       } finally {
-        removeNonregularResource(options.path);
+        Directory(options.path).deleteSync();
       }
       _check(
         (await invoke(sdk, 0))['payload']['analysis_complete'] == true,
@@ -167,14 +166,12 @@ nodes:
         'Options alias must retain observed and canonical file identities',
       );
     } finally {
-      removeNonregularResource(libraries);
+      Directory(libraries).deleteSync();
     }
   } finally {
     base.deleteSync(recursive: true);
   }
-  final mechanism = Platform.isWindows
-      ? 'nonregular directories (POSIX filesystem FIFO inapplicable)'
-      : 'POSIX FIFO';
+  const mechanism = 'nonregular directories';
   stdout.writeln(
     '$count bounded real-process resource-type checks passed; mechanism=$mechanism',
   );

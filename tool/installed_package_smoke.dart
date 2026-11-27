@@ -6,9 +6,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 
-import '../test/support/native_process_support.dart';
-import '../test/support/windows_command.dart';
-import '../test/support/windows_process.dart' show windowsCommandLine;
+import '../test/support/process_support.dart';
 
 // Pinned SDK 3.13.3 fixture contract, not a product launcher or general parser.
 String sdkWindowsBundleTarget(String script) {
@@ -23,24 +21,12 @@ String sdkWindowsBundleTarget(String script) {
   return match[1]!;
 }
 
-// This quotes only our bounded fixture argv; it deliberately rejects shell text.
-WindowsRawCommandLine sdkWindowsBatchCommand(
-  List<String> arguments,
-  String cmd,
-) {
-  if (arguments.isEmpty ||
-      [
-        cmd,
-        ...arguments,
-      ].any((arg) => RegExp(r'["%!&|<>^\r\n\x00]').hasMatch(arg))) {
-    throw ArgumentError('Unsupported shell syntax in owned batch fixture argv');
-  }
-  return WindowsRawCommandLine(
-    applicationName: cmd,
-    commandLine:
-        '"$cmd" /d /s /v:off /c "${arguments.map((arg) => '"$arg"').join(' ')}"',
-    logicalArguments: arguments,
-  );
+// Validate the SDK's Windows launcher, then exercise its actual executable.
+String sdkExecutable(String path) {
+  final file = File(path);
+  return Platform.isWindows && p.extension(path).toLowerCase() == '.bat'
+      ? sdkWindowsBundleTarget(file.readAsStringSync())
+      : file.resolveSymbolicLinksSync();
 }
 
 Future<void> main(List<String> args) async {
@@ -96,9 +82,9 @@ Future<void> main(List<String> args) async {
           }),
         );
       }
-      await probe([binary]);
+      await probe([bundleExecutable]);
       stdout.writeln(
-        'Actual SDK launcher probes passed; separate bundle fault suites follow.',
+        'Installed executable probes passed; process suites follow.',
       );
       final repository = File.fromUri(Platform.script).parent.parent.path;
       final sdk = p.dirname(p.dirname(Platform.resolvedExecutable));
@@ -106,20 +92,19 @@ Future<void> main(List<String> args) async {
         'cli',
         'plan_query',
         'catalogue_export',
-        'native_asset',
-        'native_abi',
-        'native_fault',
+        'dart_only',
         'physical_path',
         'dart_check',
         'dart_resource',
       ]) {
-        final result = await runNativeProcess(
+        final result = await runProcess(
           [
             Platform.resolvedExecutable,
             'run',
             p.join(repository, 'test', '${suite}_process_smoke.dart'),
             bundleExecutable,
             if ([
+              'dart_only',
               'physical_path',
               'dart_check',
               'dart_resource',
@@ -156,15 +141,8 @@ Future<void> probe(List<String> args) async {
   if (args.length != 1) {
     throw ArgumentError('Pass the actual dart-install executable path.');
   }
-  final binary = File(args.single).resolveSymbolicLinksSync();
+  final binary = sdkExecutable(args.single);
   final sdkBin = p.dirname(Platform.resolvedExecutable);
-  WindowsRawCommandLine? launcherCommand(List<String> arguments) =>
-      Platform.isWindows && p.extension(binary).toLowerCase() == '.bat'
-      ? sdkWindowsBatchCommand(
-          arguments,
-          p.join(Platform.environment['SystemRoot']!, 'System32', 'cmd.exe'),
-        )
-      : null;
   final base = await Directory.systemTemp.createTemp('archway-installed-café-');
   var count = 0;
   try {
@@ -179,45 +157,8 @@ Future<void> probe(List<String> args) async {
     };
     Future<Map<String, dynamic>> run(List<String> command, int expected) async {
       final arguments = [binary, '--root', project.path, ...command];
-      final raw = launcherCommand(arguments);
-      if (raw != null) {
-        stdout.writeln(jsonEncode({'sdk_batch_execution': raw.toJson()}));
-        if (count == 1) {
-          // Paired diagnostic on non-mutating existing-file init conflict.
-          // Do not certify the BAT by silently running its EXE instead.
-          final control = <String, Object?>{
-            'application_name': arguments.first,
-            'command_line': windowsCommandLine(arguments),
-            'arguments': arguments,
-          };
-          try {
-            final direct = await runNativeProcess(
-              arguments,
-              workingDirectory: cwd.path,
-              environment: environment,
-              timeout: const Duration(seconds: 45),
-            );
-            control.addAll({
-              'exit': direct.exitCode,
-              'stdout': utf8.decode(direct.stdout, allowMalformed: true),
-              'stderr': utf8.decode(direct.stderr, allowMalformed: true),
-            });
-          } on OSError catch (error) {
-            // Only the known non-PE batch spawn refusal is diagnostic.
-            // Timeout, ownership and cleanup failures must still fail the gate.
-            if (error.message != 'CreateProcessW' || error.errorCode != 193)
-              rethrow;
-            control['spawn_error'] = {
-              'message': error.message,
-              'code': error.errorCode,
-            };
-          }
-          stdout.writeln(jsonEncode({'native_batch_control': control}));
-        }
-      }
-      final result = await runNativeProcess(
+      final result = await runProcess(
         arguments,
-        windowsCommand: raw,
         workingDirectory: cwd.path,
         environment: environment,
         timeout: const Duration(seconds: 45),
@@ -309,9 +250,8 @@ nodes:
       '--out',
       'graph.mmd',
     ];
-    final export = await runNativeProcess(
+    final export = await runProcess(
       exportArguments,
-      windowsCommand: launcherCommand(exportArguments),
       workingDirectory: cwd.path,
       environment: environment,
       timeout: const Duration(seconds: 10),

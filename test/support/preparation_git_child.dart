@@ -1,4 +1,4 @@
-import '../../tool/ci/prepare_native_acceptance.dart';
+import '../../tool/ci/prepare_fixtures.dart';
 
 void main() {
   print(preparationGit());

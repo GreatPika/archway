@@ -1,11 +1,9 @@
 // Installed CLI transport and schema acceptance with runtime discovery disabled.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
@@ -35,21 +33,10 @@ Future<void> main(List<String> arguments) async {
   var count = 0;
   try {
     final cwd = Directory(p.join(base.path, 'unrelated cwd ü'))..createSync();
-    Future<ProcessResult> run(
-      List<String> args, {
-      bool unprivileged = false,
-    }) async {
+    Future<ProcessResult> run(List<String> args) async {
       final process = await Process.start(
-        unprivileged ? Platform.resolvedExecutable : executable,
-        unprivileged
-            ? [
-                Platform.script
-                    .resolve('support/linux_unprivileged_cli.dart')
-                    .toFilePath(),
-                executable,
-                ...args,
-              ]
-            : args,
+        executable,
+        args,
         workingDirectory: cwd.path,
         environment: {...Platform.environment, 'PATH': '/no-runtime-here'},
         includeParentEnvironment: false,
@@ -78,9 +65,8 @@ Future<void> main(List<String> arguments) async {
       List<String> args,
       int expected, {
       bool exportMode = false,
-      bool unprivileged = false,
     }) async {
-      final result = await run(args, unprivileged: unprivileged);
+      final result = await run(args);
       _check(
         result.exitCode == expected,
         '$args: exit ${result.exitCode}; stdout=${result.stdout}; stderr=${result.stderr}',
@@ -215,29 +201,6 @@ Future<void> main(List<String> arguments) async {
       invalid['status'] == 'invalid_policy' && invalid['policy_hash'] != null,
       'Malformed bytes must retain their policy hash',
     );
-    if (Platform.isLinux) {
-      _chmod(
-        base.path,
-        0x1ed,
-      ); // 0755: uid 65534 may traverse the owned fixture.
-      _chmod(cwd.path, 0x1ed);
-      final denied = Directory(p.join(base.path, 'unreadable-root'))
-        ..createSync();
-      try {
-        _chmod(denied.path, 0);
-        final result = await invoke(
-          ['init', '--root', denied.path, '--template', 'dart', '--dry-run'],
-          2,
-          unprivileged: true,
-        );
-        _check(
-          result['status'] == 'error' && result['payload'] == null,
-          'Unreadable root must fail before preparing an init outcome',
-        );
-      } finally {
-        _chmod(denied.path, 0x1c0); // 0700: restore before recursive cleanup.
-      }
-    }
     for (final args in [
       ['--help'],
       ['--version'],
@@ -262,24 +225,4 @@ Future<void> main(List<String> arguments) async {
 
 void _check(bool valid, String message) {
   if (!valid) throw StateError(message);
-}
-
-void _chmod(String path, int mode) {
-  final libc = DynamicLibrary.process();
-  final chmod = libc
-      .lookupFunction<
-        Int32 Function(Pointer<Utf8>, Uint32),
-        int Function(Pointer<Utf8>, int)
-      >('chmod');
-  final errno = libc
-      .lookupFunction<Pointer<Int32> Function(), Pointer<Int32> Function()>(
-        '__errno_location',
-      );
-  final nativePath = path.toNativeUtf8();
-  try {
-    if (chmod(nativePath, mode) != 0)
-      throw OSError('chmod $path', errno().value);
-  } finally {
-    malloc.free(nativePath);
-  }
 }

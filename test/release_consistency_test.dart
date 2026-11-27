@@ -24,26 +24,17 @@ void main() {
       expect(text, isNot(contains('ref: dart-only')));
     }
   });
-  test('current package and bridge workflows target main', () {
-    for (final name in ['dart-package', 'rebuild-macos-bridge']) {
+  test(
+    'package workflow checks main and version tags with read-only access',
+    () {
       final workflow = loadYaml(
-        File('.github/workflows/$name.yml').readAsStringSync(),
+        File('.github/workflows/dart-package.yml').readAsStringSync(),
       ) as YamlMap;
       expect(workflow['on']['push']['branches'], ['main']);
+      expect(workflow['on']['push']['tags'], ['v*']);
       expect(workflow['permissions']['contents'], 'read');
-    }
-    final packageWorkflow = loadYaml(
-      File('.github/workflows/dart-package.yml').readAsStringSync(),
-    ) as YamlMap;
-    expect(packageWorkflow['on']['push']['tags'], ['v*']);
-    final bridgeWorkflow = loadYaml(
-      File('.github/workflows/rebuild-macos-bridge.yml').readAsStringSync(),
-    ) as YamlMap;
-    expect(
-      bridgeWorkflow['jobs']['build']['if'],
-      "github.ref == 'refs/heads/main'",
-    );
-  });
+    },
+  );
   test('changelog has one initial release', () {
     final headings = RegExp(r'^## (.+)$', multiLine: true)
         .allMatches(File('CHANGELOG.md').readAsStringSync())

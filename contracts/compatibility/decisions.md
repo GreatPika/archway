@@ -21,14 +21,14 @@ package roots remain supported; overlapping contexts remain ambiguous.
 
 ## 3. Delivery: finite target list
 
-The standard Dart package bundles assets for linux-x64 Ubuntu 24.04/glibc,
+The standard Dart package targets linux-x64 Ubuntu 24.04/glibc,
 macos-arm64 macOS 15/APFS and windows-x64 Windows 11 24H2/NTFS. See
 [delivery.md](delivery.md) for the single Git-install route and actual acceptance.
 ARM Linux, Intel macOS, Windows ARM, musl and network filesystems are outside the
 current target envelope. No Node, C compiler or Flutter dependency is imposed on
 ordinary installation. Inspection uses a prepared external Dart SDK.
 
-An asset's presence is not execution evidence. Require actual installed-command
+A successful build is not execution evidence. Require actual installed-command
 and filesystem/runtime checks on each target before certification; preserve all
 unrun gaps. No registry publication is implied.
 
@@ -45,13 +45,21 @@ These are Archway semantics, not a claim that every host filesystem is case-sens
 
 ## 5. Physical verification: check
 
-- Corpus traversal uses lstat on each segment; included file symlinks, directory symlinks, and junction/reparse aliases are not traversed and yield incomplete with the original lexical path. The corpus behind them is not considered successfully empty. An explicitly excluded subtree is not traversed; an import into it is still checked as a local target and a violation if confirmed.
+- Corpus traversal checks each segment with dart:io without following links; included file symlinks, directory symlinks, and junction/reparse aliases are not traversed and yield incomplete with the original lexical path. The corpus behind them is not considered successfully empty. An explicitly excluded subtree is not traversed; an import into it is still checked as a local target and a violation if confirmed.
 - The physical canonical target after resolution is required in addition to the lexical path. Check containment by canonical-root segments, not a string prefix. Identical actual content does not change the policy owner.
 - Every segment of an ordinary included file must have exactly the spelling seen in directory entries after NFC. Case mismatch on a case-insensitive filesystem yields incomplete; ownership of future `src/A.ts` does not arbitrarily become ownership of `src/a.ts`. Two names collapsing after NFC or resolver canonical pathname yield alias ambiguity unless there is one compatible identity/owner. Two actual files differing in case on Linux remain distinct.
 - Physical identity in v1 means the canonical pathname observed through resolver/realpath, not inode or byte equality. Two hardlink directory entries remain distinct paths and owners; check imports to each path by the actual resolved name. Detectable canonical/resolver aliases with ownership conflicts yield incomplete. Discovering all hardlinks or treating inode equality as policy identity is outside this contract. An inaccessible/unknown reparse type still prevents confirming safe traversal.
 - The only symlink exception is a resolver package-manager alias that is not an included corpus source. A prepared package mapping alias may resolve to an ordinary physical file; retain original specifier, logical resolved path, symlink hops, and canonical target. Classify provenance before checking location: compiler/package manifest + lock/config evidence must distinguish an installed third-party package from a repository/project/workspace/path dependency. Presence under canonical root, a cache-directory name or package: URI spelling alone does not prove the category. Broad owns ["./"] and analyzer context membership also do not reclassify a proven installed third-party package as local. An alias does not add a second owner. A source behind a symlink in scope remains forbidden even if the alias looks like a package path.
 - A confirmed installed third-party package is external whether its canonical target is inside root (for example a prepared package cache) or outside. A confirmed repository/project/workspace/path dependency remains local regardless of location: inside root, owner follows the canonical repository-relative target; outside, known local outside_scope => violation. Ambiguous or contradictory provenance yields incomplete, not external by default. An SDK source is builtin only from a verified SDK root. Changes in owner/status between physical aliases => incomplete; retain already reliable violations. This target classification does not reduce the authoritative source corpus of scope minus exclude: explicitly selected vendor/source files do not automatically disappear.
 - Cyclic/unreadable symlinks, escapes, file/config/alias-chain changes during reading, and unconfirmable canonical identity yield incomplete. The list and hashes of read inputs, including configurations, package manifests/lockfiles, and alias evidence, form part of input identity. This detects changes within the check window; it does not promise a filesystem snapshot or protection against a malicious concurrent writer.
+
+Physical observations use the entry names and link-target text decoded by the
+Dart SDK. They do not establish byte-for-byte identity of malformed OS names or
+link targets. Links that cannot be interpreted or whose traced and canonical
+routes disagree are rejected. Entry/type checks and subsequent reads or writes
+are separate operations; arbitrary concurrent path replacement is outside the
+supported ordinary-working-copy model. Revalidation remains observational, with
+`atomic_snapshot` false.
 
 ## 6. Runtime preflight boundaries
 
