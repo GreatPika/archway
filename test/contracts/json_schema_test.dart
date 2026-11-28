@@ -3,21 +3,25 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 import '../../tool/validation/json_schema.dart';
 
+// Malformed and valid literal schemas stay together at the same constructor/validation boundary.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('fails closed on empty enums at root and nested schema positions', () {
     for (final schema in [
-      {'enum': []},
+      {'enum': <Object?>[]},
       {
         'properties': {
-          'value': {'enum': []},
+          'value': {'enum': <Object?>[]},
         },
       },
       {
         'items': {
           'anyOf': [
-            {'enum': []},
+            {'enum': <Object?>[]},
           ],
         },
       },
@@ -28,9 +32,9 @@ void main() {
 
   test('does not mistake constant instance data for a nested schema', () {
     final schema = ContractSchema({
-      'const': {'enum': []},
+      'const': {'enum': <Object?>[]},
     });
-    expect(schema.errors({'enum': []}), isEmpty);
+    expect(schema.errors({'enum': <Object?>[]}), isEmpty);
     expect(
       schema.errors({
         'enum': [1],
@@ -56,17 +60,17 @@ void main() {
     'negative minLength': {'minLength': -1},
     'fractional minItems': {'minItems': 1.5},
     'nonboolean uniqueItems': {'uniqueItems': 1},
-    'empty allOf': {'allOf': []},
+    'empty allOf': {'allOf': <Object?>[]},
     'invalid regular expression': {'pattern': '['},
     'non-schema property': {
       'properties': {'x': 3},
     },
-    'array items': {'items': []},
+    'array items': {'items': <Object?>[]},
     'non-schema conditional': {'if': 3},
     'non-schema definition': {
       r'$defs': {'bad': 3},
     },
-    'empty type': {'type': []},
+    'empty type': {'type': <Object?>[]},
     'repeated type': {
       'type': ['string', 'string'],
     },
@@ -86,7 +90,7 @@ void main() {
     },
     'nested definition': {
       r'$defs': {
-        'x': {'type': []},
+        'x': {'type': <Object?>[]},
       },
     },
     'nested conditional': {
@@ -117,7 +121,9 @@ void main() {
   ]) {
     test('meta-validates the owned schema $path', () {
       expect(
-        () => ContractSchema(jsonDecode(File(path).readAsStringSync())),
+        () => ContractSchema(
+          jsonObject(jsonDecode(File(path).readAsStringSync())),
+        ),
         returnsNormally,
       );
     });

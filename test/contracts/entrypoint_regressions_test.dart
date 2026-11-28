@@ -3,28 +3,38 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 import '../../contracts/json/entrypoint_oracle.dart' as oracle;
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
-Map _fixture(String name) =>
-    jsonDecode(File('contracts/json/fixtures/$name').readAsStringSync());
-Map _copy(Map value) => jsonDecode(jsonEncode(value));
+Map<String, Object?> _fixture(String name) => jsonObject(
+  jsonDecode(File('contracts/json/fixtures/$name').readAsStringSync()),
+);
+Map<String, Object?> _copy(Map<String, Object?> value) =>
+    jsonObject(jsonDecode(jsonEncode(value)));
 
+// Linked policy mutations and diagnostic witnesses share the same seed and independent finite oracles.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   final seed = _fixture('policy-entrypoints.json');
   final policySchema = ContractSchema(
-    jsonDecode(File('contracts/json/policy.schema.json').readAsStringSync()),
+    jsonObject(
+      jsonDecode(File('contracts/json/policy.schema.json').readAsStringSync()),
+    ),
   );
   final resultSchema = ContractSchema(
-    jsonDecode(
-      File('contracts/json/public-result.schema.json').readAsStringSync(),
+    jsonObject(
+      jsonDecode(
+        File('contracts/json/public-result.schema.json').readAsStringSync(),
+      ),
     ),
   );
   void publicCase(String name, Object? public, bool expected) {
     test(name, () {
       final policy = _copy(seed);
-      policy['nodes'][1]['public'] = public;
+      jsonObjects(policy['nodes'])[1]['public'] = public;
       var accepted = policySchema.errors(policy).isEmpty;
       if (accepted) {
         try {
@@ -37,12 +47,14 @@ void main() {
     });
   }
 
+  // The registration helper explicitly names the witness, both endpoints, expected outcome, and optional policy/mode.
+  // ignore: number-of-parameters
   void decision(
     String name,
     String source,
     String target,
     Object expected, {
-    Map? policy,
+    Map<String, Object?>? policy,
     String mode = 'paths',
   }) {
     final selected = _copy(policy ?? seed);
@@ -58,7 +70,12 @@ void main() {
     });
   }
 
-  void linked(String name, Map result, Map policy, bool expected) {
+  void linked(
+    String name,
+    Map<String, Object?> result,
+    Map<String, Object?> policy,
+    bool expected,
+  ) {
     final input = _copy(result), selected = _copy(policy);
     test(name, () {
       var accepted = resultSchema.errors(input).isEmpty;
@@ -86,13 +103,13 @@ void main() {
     ('False', false),
     ('[None]', [null]),
     ('[3]', [3]),
-    ('[{}]', [{}]),
+    ('[{}]', [<String, Object?>{}]),
   ]) {
     publicCase('malformed-public-$name', value, false);
   }
   record('required-public', () {
     final policy = _copy(seed);
-    policy['nodes'][1].remove('public');
+    jsonObjects(policy['nodes'])[1].remove('public');
     return policySchema.errors(policy).isEmpty;
   }, false);
   for (final raw in [
@@ -155,7 +172,7 @@ void main() {
     'ownership_unknown',
   ]);
   var policy = _copy(seed);
-  policy['nodes'][1]['public'] = ['src/pricing/source.ts'];
+  jsonObjects(policy['nodes'])[1]['public'] = ['src/pricing/source.ts'];
   decision(
     'redirect-to-private-dts-source-public-insufficient',
     'src/app/main.ts',
@@ -163,7 +180,9 @@ void main() {
     ['denied', 'target_not_public'],
     policy: policy,
   );
-  policy['nodes'][1]['public'].add('src/pricing/source.d.ts');
+  (jsonObjects(policy['nodes'])[1]['public'] as List<Object?>).add(
+    'src/pricing/source.d.ts',
+  );
   decision(
     'redirect-to-public-dts',
     'src/app/main.ts',
@@ -172,14 +191,14 @@ void main() {
     policy: policy,
   );
   policy = _copy(seed);
-  policy['nodes'].add({
+  (policy['nodes'] as List<Object?>).add({
     'id': 'core',
     'responsibility': 'Core',
     'owns': ['src/core/'],
-    'allows': [],
+    'allows': <String>[],
     'public': ['src/core/index.ts'],
   });
-  policy['nodes'][1]['allows'] = ['core'];
+  jsonObjects(policy['nodes'])[1]['allows'] = ['core'];
   for (final (name, source, target, expected) in [
     (
       'facade-B-to-C',
@@ -199,17 +218,17 @@ void main() {
 
   var value = _fixture('allows-public-entrypoint.json');
   policy = _copy(seed);
-  policy['nodes'][1]['public'] = [];
+  jsonObjects(policy['nodes'])[1]['public'] = [];
   linked('mutated-public-cannot-preserve-allowed-query', value, policy, false);
   policy = _copy(seed);
-  policy['nodes'][0]['allows'] = [];
+  jsonObjects(policy['nodes'])[0]['allows'] = [];
   linked('mutated-allows-cannot-preserve-allowed-query', value, policy, false);
   value = _fixture('allows-public-entrypoint.json');
-  value['payload']['reason'] = 'same_owner';
+  jsonObject(value['payload'])['reason'] = 'same_owner';
   linked('file-query-false-same-owner-reason', value, seed, false);
   value = _fixture('check-public-import.json');
   policy = _copy(seed);
-  policy['nodes'][1]['public'] = [];
+  jsonObjects(policy['nodes'])[1]['public'] = [];
   linked(
     'mutated-public-cannot-preserve-successful-check',
     value,
@@ -217,9 +236,13 @@ void main() {
     false,
   );
   value = _fixture('check-public-import.json');
-  value['payload']['facts']['edges'][0]['resolution']['path'] =
-      'src/pricing/private.d.ts';
-  value['payload']['facts']['edges'][0]['resolution']['canonical_file_uri'] =
+  final redirectedResolution = jsonObject(
+    jsonObjects(
+      jsonObject(jsonObject(value['payload'])['facts'])['edges'],
+    )[0]['resolution'],
+  );
+  redirectedResolution['path'] = 'src/pricing/private.d.ts';
+  redirectedResolution['canonical_file_uri'] =
       'file:///repo/src/pricing/private.d.ts';
   linked(
     'redirected-private-dts-cannot-preserve-successful-check',
@@ -260,13 +283,19 @@ void main() {
     );
   }
   value = _fixture('check-private-import.json');
-  value['payload']['violations'][0]['source_range']['start']['column'] = 2;
+  final changedRange = jsonObject(
+    jsonObjects(jsonObject(value['payload'])['violations'])[0]['source_range'],
+  );
+  jsonObject(changedRange['start'])['column'] = 2;
   linked('private-diagnostic-mutated-source-span', value, seed, false);
   value = _fixture('check-private-import.json');
-  value['payload']['violations'].add(_copy(value['payload']['violations'][0]));
+  (jsonObject(value['payload'])['violations'] as List<Object?>).add(
+    _copy(jsonObjects(jsonObject(value['payload'])['violations'])[0]),
+  );
   linked('private-diagnostic-duplicated', value, seed, false);
   value = _fixture('check-private-import.json');
-  value['payload']['violations'][0]['code'] = 'DEPENDENCY_NOT_ALLOWED';
+  jsonObjects(jsonObject(value['payload'])['violations'])[0]['code'] =
+      'DEPENDENCY_NOT_ALLOWED';
   linked('private-diagnostic-wrong-principal-failure', value, seed, false);
   for (final (target, expected) in [
     ('src/pricing/generated/x.ts', 'LOCAL_TARGET_EXCLUDED'),

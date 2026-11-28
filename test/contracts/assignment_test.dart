@@ -4,18 +4,24 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 import '../../contracts/assignment/assignment_reference.dart';
 
+// Canonical descriptor encoding and assignment order/duplicate cases share one finite fixture bundle.
+// ignore: source-lines-of-code, halstead-volume
 void main() {
-  final fixtures = jsonDecode(
-    File('contracts/assignment/fixtures.json').readAsStringSync(),
-  ) as List;
+  final fixtures = jsonObjects(
+    jsonDecode(File('contracts/assignment/fixtures.json').readAsStringSync()),
+  );
   test('Dart context descriptor canonical UTF-8 and SHA-256 fixture', () {
-    final context = jsonDecode(
-      File('contracts/assignment/context-id-fixture.json').readAsStringSync(),
+    final context = jsonObject(
+      jsonDecode(
+        File('contracts/assignment/context-id-fixture.json').readAsStringSync(),
+      ),
     );
-    final descriptor = context['descriptor'] as Map;
-    final keys = descriptor.keys.cast<String>().toList()..sort();
+    final descriptor = context['descriptor'] as Map<String, Object?>;
+    final keys = descriptor.keys.toList()..sort();
     final encoded = utf8.encode(
       jsonEncode({for (final key in keys) key: descriptor[key]}),
     );
@@ -34,7 +40,7 @@ void main() {
       'sdk_version',
     });
     for (final field in ['included_paths', 'excluded_paths', 'options_paths']) {
-      final values = (descriptor[field] as List).cast<String>();
+      final values = (descriptor[field] as List<Object?>).cast<String>();
       expect(values, values.toSet().toList()..sort(), reason: field);
     }
   });
@@ -42,8 +48,12 @@ void main() {
     expect(fixtures, hasLength(26));
     for (final fixture in fixtures) {
       final actual = assign(fixture);
-      expect(actual, fixture['expected_assignment'], reason: fixture['id']);
-      final candidates = fixture['candidates'] as List;
+      expect(
+        actual,
+        fixture['expected_assignment'],
+        reason: fixture['id'] as String,
+      );
+      final candidates = jsonObjects(fixture['candidates']);
       expect(
         assign({...fixture, 'candidates': candidates.reversed.toList()}),
         actual,

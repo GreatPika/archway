@@ -5,24 +5,29 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
 /// Every contract byte must be inventoried before finite checks may execute.
+// Manifest completeness and byte hashes must be compared against one captured inventory.
+// ignore: halstead-volume
 List<String> verifyManifest(Directory root) {
   final manifest = File(path.join(root.path, 'manifest.json'));
   final inventory =
-      (jsonDecode(manifest.readAsStringSync()) as Map)['files'] as Map;
+      (jsonDecode(manifest.readAsStringSync()) as Map<String, Object?>)['files']
+          as Map<String, Object?>;
   final actual = <String, String>{};
   for (final entry in root.listSync(recursive: true, followLinks: false)) {
-    if (!FileSystemEntity.isFileSync(entry.path) || entry.path == manifest.path)
+    if (!FileSystemEntity.isFileSync(entry.path) ||
+        entry.path == manifest.path) {
       continue;
+    }
     final relative = path.split(path.relative(entry.path, from: root.path));
     // Retain this transitional exclusion until the final Python cutover.
-    if (relative.contains('__pycache__') || entry.path.endsWith('.pyc'))
+    if (relative.contains('__pycache__') || entry.path.endsWith('.pyc')) {
       continue;
+    }
     actual[relative.join('/')] = sha256
         .convert(File(entry.path).readAsBytesSync())
         .toString();
   }
-  final names = actual.keys.toSet(),
-      expected = inventory.keys.cast<String>().toSet();
+  final names = actual.keys.toSet(), expected = inventory.keys.toSet();
   return [
     for (final name in names.difference(expected).toList()..sort())
       'unlisted file: $name',

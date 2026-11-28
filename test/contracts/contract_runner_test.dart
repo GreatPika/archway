@@ -6,6 +6,8 @@ import 'package:test/test.dart';
 
 import '../../contracts/run_tests.dart';
 
+// These isolated manifest faults and exit-propagation cases exercise the same contract-runner boundary.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('runner preserves successful and failing test exits without changing fixtures', () async {
     final root = Directory.systemTemp.createTempSync(

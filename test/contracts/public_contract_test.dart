@@ -3,53 +3,71 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 import '../../contracts/json/entrypoint_oracle.dart';
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
+// Fixture registration keeps structural and semantic acceptance checks together for each indexed contract case.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, maintainability-index
 void main() {
   final directory = Directory('contracts/json');
   final validators = {
     for (final name in ['public-result', 'export-diagnostics', 'policy'])
       name: ContractSchema(
-        jsonDecode(
-          File('${directory.path}/$name.schema.json').readAsStringSync(),
+        jsonObject(
+          jsonDecode(
+            File('${directory.path}/$name.schema.json').readAsStringSync(),
+          ),
         ),
       ),
   };
-  final index = jsonDecode(
-    File('${directory.path}/fixture-index.json').readAsStringSync(),
-  ) as List;
+  final index = jsonObjects(
+    jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
+  );
   test('export definitions are locally referenced and all reachable', () {
-    final schema = jsonDecode(
-      File('${directory.path}/export-diagnostics.schema.json')
-          .readAsStringSync(),
+    final schema = jsonObject(
+      jsonDecode(
+        File('${directory.path}/export-diagnostics.schema.json')
+            .readAsStringSync(),
+      ),
     );
     verifyExportDefinitionReachability(schema);
-    schema[r'$defs']['unused'] = {'type': 'string'};
+    jsonObject(schema[r'$defs'])['unused'] = {'type': 'string'};
     expect(
       () => verifyExportDefinitionReachability(schema),
       throwsFormatException,
     );
   });
   test('schema integer-valued numbers retain source-range semantic parity', () {
-    final value = jsonDecode(
-      File('contracts/json/fixtures/check-complete-fact.json')
-          .readAsStringSync(),
+    final value = jsonObject(
+      jsonDecode(
+        File('contracts/json/fixtures/check-complete-fact.json')
+            .readAsStringSync(),
+      ),
     );
-    final range = value['payload']['facts']['edges'][0]['source_range'];
-    range['start']['line'] = 1.0;
-    range['start']['column'] = (range['start']['column'] as num).toDouble();
-    range['end']['line'] = (range['end']['line'] as num).toDouble();
-    range['end']['column'] = (range['end']['column'] as num).toDouble();
+    final range = jsonObject(
+      jsonObjects(
+        jsonObject(jsonObject(value['payload'])['facts'])['edges'],
+      )[0]['source_range'],
+    );
+    final start = jsonObject(range['start']);
+    final end = jsonObject(range['end']);
+    start['line'] = 1.0;
+    start['column'] = (start['column'] as num).toDouble();
+    end['line'] = (end['line'] as num).toDouble();
+    end['column'] = (end['column'] as num).toDouble();
     expect(validators['public-result']!.errors(value), isEmpty);
     expect(() => invariants(value), returnsNormally);
   });
   group('JSON contract fixtures', () {
     for (final row in index) {
-      test(row['file'], () {
-        final value = jsonDecode(
-          File('${directory.path}/${row['file']}').readAsStringSync(),
+      test(row['file'] as String, () {
+        final value = jsonObject(
+          jsonDecode(
+            File('${directory.path}/${row['file']}').readAsStringSync(),
+          ),
         );
         final errors = validators[row['schema']]!.errors(value);
         Object? semantic;
@@ -63,8 +81,11 @@ void main() {
             if (row.containsKey('policy')) {
               verifyLinked(
                 value,
-                jsonDecode(
-                  File('${directory.path}/${row['policy']}').readAsStringSync(),
+                jsonObject(
+                  jsonDecode(
+                    File('${directory.path}/${row['policy']}')
+                        .readAsStringSync(),
+                  ),
                 ),
               );
             }
@@ -81,13 +102,18 @@ void main() {
     }
   });
   test('rejects semantic catalogue arithmetic after schema validation', () {
-    final value = jsonDecode(
-      File('contracts/json/fixtures/node-catalogue.json').readAsStringSync(),
-    );
-    value['payload']['total'] += 1;
-    final schema = ContractSchema(
+    final value = jsonObject(
       jsonDecode(
-        File('contracts/json/public-result.schema.json').readAsStringSync(),
+        File('contracts/json/fixtures/node-catalogue.json').readAsStringSync(),
+      ),
+    );
+    final payload = jsonObject(value['payload']);
+    payload['total'] = (payload['total'] as num) + 1;
+    final schema = ContractSchema(
+      jsonObject(
+        jsonDecode(
+          File('contracts/json/public-result.schema.json').readAsStringSync(),
+        ),
       ),
     );
     expect(schema.errors(value), isEmpty);
