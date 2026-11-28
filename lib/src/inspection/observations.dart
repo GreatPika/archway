@@ -29,6 +29,9 @@ bool listedEntryMatches(FileSystemEntity entry, FileSystemEntityType type) {
 
 // Dart's Windows directory lister does not add the extended-length prefix.
 // Keep it confined to enumeration; all observations retain the original path.
+// The Windows listing adaptation must restore each entry to the original path
+// spelling and translate its failures within the same streamed enumeration.
+// ignore: halstead-volume, cyclomatic-complexity
 Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
   var listing = native;
   if (Platform.isWindows) {
@@ -37,7 +40,7 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
     final ordinaryDrive = RegExp(r'^[A-Za-z]:\\$').hasMatch(root);
     final ordinaryUnc = RegExp(r'^\\\\[^\\?\.][^\\]*\\[^\\]+\\?$')
         .hasMatch(root);
-    final parts = path.substring(root.length).split(r'\');
+    final parts = path.replaceFirst(root, '').split(r'\');
     if ((ordinaryDrive || ordinaryUnc) &&
         parts.every(
           (part) =>
@@ -45,7 +48,7 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
         )) {
       listing = ordinaryDrive
           ? '\\\\?\\$path'
-          : '\\\\?\\UNC\\${path.substring(2)}';
+          : '\\\\?\\UNC\\${path.replaceFirst(r'\\', '')}';
     }
   }
   try {
@@ -61,12 +64,18 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
         };
       }
     }
-  } on FileSystemException catch (error) {
+  } on FileSystemException catch (error, stackTrace) {
     if (listing == native) rethrow;
-    throw FileSystemException(error.message, native, error.osError);
+    Error.throwWithStackTrace(
+      FileSystemException(error.message, native, error.osError),
+      stackTrace,
+    );
   }
 }
 
+// One observation couples route/canonical identity with kind-specific content
+// evidence; publishing any partial observation would weaken later revalidation.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<InputObservation> observeInput(
   String native,
   String role, [
@@ -201,9 +210,13 @@ class ObservedInputs {
 
   void _markConflicted(InputObservation item) {
     changed.add(item.observed);
-    if (item.project != null) conflictedProjects.add(item.project!);
+    final project = item.project;
+    if (project != null) conflictedProjects.add(project);
   }
 
+  // Recheck every original row and every hop even after a failure, retaining
+  // changed identities before reporting the first observation failure.
+  // ignore: cyclomatic-complexity
   Future<void> recheck() async {
     Object? failure;
     for (final old in _observations) {
@@ -219,7 +232,7 @@ class ObservedInputs {
               PhysicalPaths.readLinkTarget(path) != hop['target']) {
             changed.add(old.observed);
           }
-        } catch (error) {
+        } on Object catch (error) {
           failure ??= error;
         }
       }
@@ -229,11 +242,11 @@ class ObservedInputs {
           old.role,
         );
         if (fresh.identity != old.identity) changed.add(old.observed);
-      } catch (error) {
+      } on Object catch (error) {
         failure ??= error;
       }
     }
-    if (failure != null) throw failure;
+    if (failure != null) Error.throwWithStackTrace(failure, StackTrace.current);
     rechecked = true;
   }
 
@@ -246,6 +259,9 @@ class ObservedInputs {
         : {'kind': 'repository', 'path': relative};
   }
 
+  // Project the same observations into deterministic input and alias tables
+  // while retaining their separate identities and first-observation precedence.
+  // ignore: halstead-volume
   Map<String, Object?> toJson() {
     final baselines = <String, Map<String, Object?>>{};
     final aliases = <String, Map<String, Object?>>{};

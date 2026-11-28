@@ -22,11 +22,11 @@ class ProjectEvidence {
   final ProjectRequest request;
   final String status;
   final List<Map<String, Object?>> contexts;
-  final Map<String, Map<String, dynamic>> files;
-  final List<Map<String, dynamic>> facts;
+  final Map<String, Map<String, Object?>> files;
+  final List<Map<String, Object?>> facts;
   final List<InputObservation> observations;
-  final List<Map<String, dynamic>> unknowns;
-  final List<Map<String, dynamic>> toolErrors;
+  final List<Map<String, Object?>> unknowns;
+  final List<Map<String, Object?>> toolErrors;
   ProjectEvidence(
     this.request,
     this.status,
@@ -40,12 +40,12 @@ class ProjectEvidence {
   bool get discoveryComplete =>
       toolErrors.isEmpty &&
       files.values.every((f) => f['membership'] != 'unknown');
-  List<Map<String, dynamic>> memberships(String file) {
+  List<Map<String, Object?>> memberships(String file) {
     final row = files[file];
     if (row == null || row['membership'] != 'member') return [];
     final associations = row['contexts'];
-    return associations is List
-        ? associations.cast<Map<String, dynamic>>()
+    return associations is List<Object?>
+        ? associations.cast<Map<String, Object?>>()
         : [
             {'context_id': contextId, 'coverage': row['coverage']},
           ];
