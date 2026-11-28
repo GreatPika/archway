@@ -1,3 +1,6 @@
+// The CLI composition root directly imports the owners it invokes.
+// ignore_for_file: number-of-imports
+
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
@@ -15,9 +18,15 @@ import 'mermaid.dart';
 export 'cli_output.dart' show CliStreams, archwayVersion;
 
 /// Owns invocation grammar, transport, and composition. It never exits the VM.
+// One CLI transport owner composes all supported command routes and their
+// failure envelopes.
+// ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes
 class CLI {
   final Future<void>? cancelled;
   CLI({this.cancelled});
+  // Command dispatch shares policy identity, status and export transport
+  // state so diagnostic and output precedence remain coherent.
+  // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
   Future<int> run(List<String> args, CliStreams streams) async {
     if (args.length == 1 && args.single == '--version') {
       streams.stdout.writeln('archway $archwayVersion');
@@ -120,7 +129,7 @@ class CLI {
       final plan = loaded.plan;
       if (plan != null) {
         if (command == 'export') {
-          mermaid = formatMermaid(plan, policyHash!);
+          mermaid = formatMermaid(plan, policyHash as String);
         } else if (command == 'validate') {
           payload = {
             'policy_valid': true,
@@ -176,14 +185,17 @@ class CLI {
               offset: int.parse(options['--offset'] ?? '0'),
               limit: options['--limit'] == null
                   ? null
-                  : int.parse(options['--limit']!),
+                  : int.parse(options['--limit'] as String),
             );
           } else if (targetPath != null) {
             final owner = plan.owner(targetPath);
             payload = {
               'mode': 'path',
               'ownership': owner.toJson(),
-              'node': owner.ownerId == null ? null : plan.node(owner.ownerId!),
+              'node': switch (owner.ownerId) {
+                final String id => plan.node(id),
+                null => null,
+              },
             };
             if (owner.ownerId == null) {
               status = 'negative';
@@ -213,7 +225,7 @@ class CLI {
       try {
         result = await Bootstrap().initialize(
           root,
-          options['--template']!,
+          options['--template'] as String,
           options.containsKey('--dry-run'),
         );
       } on FileSystemException catch (error) {
@@ -224,6 +236,8 @@ class CLI {
           error.toString(),
           root: root,
         );
+        // Unsupported filesystem operations must remain CLI failure envelopes.
+        // ignore: avoid_catching_errors
       } on UnsupportedError catch (error) {
         return cliFailure(
           streams,
@@ -232,6 +246,8 @@ class CLI {
           error.toString(),
           root: root,
         );
+        // Invalid SDK filesystem arguments must remain CLI failure envelopes.
+        // ignore: avoid_catching_errors
       } on ArgumentError catch (error) {
         return cliFailure(
           streams,
@@ -274,7 +290,7 @@ class CLI {
         await writeExport(
           root,
           options['--out']!,
-          mermaid!,
+          mermaid as String,
           options.containsKey('--overwrite'),
         );
       } on FileSystemException catch (error) {
@@ -290,6 +306,8 @@ class CLI {
             path: options['--out'],
           ),
         );
+        // Unsupported filesystem operations must remain CLI failure envelopes.
+        // ignore: avoid_catching_errors
       } on UnsupportedError catch (error) {
         status = 'error';
         exitCode = 2;

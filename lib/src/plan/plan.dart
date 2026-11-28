@@ -24,13 +24,16 @@ class Plan {
 
   Ownership owner(String raw) {
     final path = normalizeRepositoryPath(raw);
-    if (exclude.any((p) => repositoryPathMatches(p, path)))
+    if (exclude.any((p) => repositoryPathMatches(p, path))) {
       return Ownership(path, 'excluded', null);
-    if (!scope.any((p) => repositoryPathMatches(p, path)))
+    }
+    if (!scope.any((p) => repositoryPathMatches(p, path))) {
       return Ownership(path, 'outside_scope', null);
+    }
     for (final node in nodes) {
-      if (node.owns.any((p) => repositoryPathMatches(p, path)))
+      if (node.owns.any((p) => repositoryPathMatches(p, path))) {
         return Ownership(path, 'owned', node.id);
+      }
     }
     return Ownership(path, 'unowned', null);
   }
@@ -97,8 +100,9 @@ class Plan {
   PolicyDecision allows(String from, String to) {
     final source = nodes.where((n) => n.id == from).firstOrNull;
     final target = nodes.where((n) => n.id == to).firstOrNull;
-    if (source == null || target == null)
+    if (source == null || target == null) {
       throw ArgumentError('Unknown node ID.');
+    }
     if (from == to) return const PolicyDecision('allowed', 'same_owner');
     return source.allows.contains(to)
         ? const PolicyDecision('allowed', 'declared_allow')
@@ -108,9 +112,12 @@ class Plan {
   PolicyDecision allowsPaths(String from, String to) {
     final source = owner(normalizeRepositoryPath(from, file: true));
     final target = owner(normalizeRepositoryPath(to, file: true));
-    if (source.ownerId == null || target.ownerId == null)
+    final sourceId = source.ownerId;
+    final targetId = target.ownerId;
+    if (sourceId == null || targetId == null) {
       return const PolicyDecision('undetermined', 'ownership_unknown');
-    final module = allows(source.ownerId!, target.ownerId!);
+    }
+    final module = allows(sourceId, targetId);
     if (module.reason != 'declared_allow') return module;
     return nodes
             .singleWhere((n) => n.id == target.ownerId)

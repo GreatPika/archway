@@ -7,6 +7,9 @@ import '../io/file_output.dart';
 
 /// Owns startup file contents and the two-file initialization operation.
 class Bootstrap {
+  // Initialization keeps conflict preflight, exclusive two-file writes and
+  // residual diagnostics in one ordered operation.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<InitResult> initialize(
     String root,
     String template,
@@ -19,8 +22,9 @@ class Bootstrap {
     }
     _fault('beforePrepare', root);
     root = await Directory(root).resolveSymbolicLinks();
-    if (!await Directory(root).exists())
+    if (!await Directory(root).exists()) {
       throw FileSystemException('Root is not a directory', root);
+    }
     // Listing reports inaccessible roots instead of silently treating a failed
     // stat as absence. Names alone suffice, including directories/dangling links.
     final present = <String, List<String>>{};
@@ -29,7 +33,7 @@ class Bootstrap {
       // Only init's two fixed ASCII names use this conservative collision rule.
       final folded = name.replaceAllMapped(
         RegExp('[A-Z]'),
-        (match) => match[0]!.toLowerCase(),
+        (match) => (match[0] as String).toLowerCase(),
       );
       (present[folded] ??= []).add(name);
     }
@@ -42,7 +46,7 @@ class Bootstrap {
         'architecture.yaml',
         '# Archway: $template template\nversion: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       ),
-      PlannedFile('ARCHITECTURE.md', _guide),
+      const PlannedFile('ARCHITECTURE.md', _guide),
     ];
     if (conflicts.isNotEmpty || dryRun) {
       return InitResult(

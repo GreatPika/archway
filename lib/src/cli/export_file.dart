@@ -8,12 +8,13 @@ final class ExportTargetExists extends FileSystemException {
   ExportTargetExists(String path) : super('Output target already exists', path);
 }
 
+// Preserve failed-Future delivery for synchronous file preflight/write errors.
 Future<void> writeExport(
   String root,
   String filename,
   String content,
   bool overwrite,
-) async {
+) => Future<void>.sync(() {
   final components = filename.split('/');
   var parent = root;
   for (final component in components.take(components.length - 1)) {
@@ -35,4 +36,4 @@ Future<void> writeExport(
     output.createSync(exclusive: true);
   }
   writeFileOutput(output, content);
-}
+});

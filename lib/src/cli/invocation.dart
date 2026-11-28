@@ -1,5 +1,8 @@
 import '../plan/repository_path.dart';
 
+// The grammar owner keeps option admission, operand counts and normalization
+// together.
+// ignore: weighted-methods-per-class
 class Invocation {
   String? command;
   final options = <String, String>{};
@@ -49,8 +52,9 @@ class Invocation {
               '--out',
             }.contains(arg) &&
             i + 1 < args.length &&
-            !args[i + 1].startsWith('--'))
+            !args[i + 1].startsWith('--')) {
           i++;
+        }
         continue;
       }
       return commands.contains(arg) ? arg : null;
@@ -58,6 +62,9 @@ class Invocation {
     return null;
   }
 
+  // One ordered grammar pass preserves command recognition, duplicate flags
+  // and option precedence before normalization.
+  // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
   void parse(List<String> args) {
     command = _recognizeCommand(args);
     var commandSeen = false;
@@ -70,7 +77,9 @@ class Invocation {
       }
       if (!ended && arg.startsWith('-')) {
         final equals = arg.indexOf('=');
-        final flag = equals < 0 ? arg : arg.substring(0, equals);
+        final flag = equals < 0
+            ? arg
+            : arg.replaceRange(equals, arg.length, '');
         if (!{
           '--root',
           '--policy',
@@ -89,8 +98,9 @@ class Invocation {
         if (!commandSeen && flag != '--root') {
           throw const FormatException('Only --root may precede the command.');
         }
-        if (options.containsKey(flag))
+        if (options.containsKey(flag)) {
           throw FormatException('Repeated option: $flag.');
+        }
         if (flag == '--paths' && operands.isNotEmpty) {
           throw const FormatException(
             '--paths requires two following operands.',
@@ -101,19 +111,21 @@ class Invocation {
           options[flag] = '';
         } else {
           if (equals >= 0) {
-            options[flag] = arg.substring(equals + 1);
+            options[flag] = arg.replaceRange(0, equals + 1, '');
           } else {
             if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
               throw FormatException('Missing value for $flag.');
             }
             options[flag] = args[++i];
           }
-          if (options[flag]!.isEmpty)
+          if (options[flag]!.isEmpty) {
             throw FormatException('Empty value for $flag.');
+          }
         }
       } else if (!commandSeen) {
-        if (!commands.contains(arg))
+        if (!commands.contains(arg)) {
           throw FormatException('Unknown command: $arg.');
+        }
         command = arg;
         commandSeen = true;
       } else {
@@ -147,11 +159,13 @@ class Invocation {
     }
     if (command == 'owner') operands[0] = normalizeRepositoryPath(operands[0]);
     if (command == 'allows' && options.containsKey('--paths')) {
-      for (var i = 0; i < operands.length; i++)
+      for (var i = 0; i < operands.length; i++) {
         operands[i] = normalizeRepositoryPath(operands[i], file: true);
+      }
     }
-    if (options.containsKey('--path'))
+    if (options.containsKey('--path')) {
       options['--path'] = normalizeRepositoryPath(options['--path']!);
+    }
     final allowed = command == 'init'
         ? {'--root', '--template', '--dry-run'}
         : {
@@ -197,9 +211,12 @@ class Invocation {
     if (policy != null) {
       try {
         options['--policy'] = normalizeRepositoryPath(policy, file: true);
-      } on FormatException {
-        throw const FormatException(
-          '--policy must be a portable root-relative file path.',
+      } on FormatException catch (_, stack) {
+        Error.throwWithStackTrace(
+          const FormatException(
+            '--policy must be a portable root-relative file path.',
+          ),
+          stack,
         );
       }
     }

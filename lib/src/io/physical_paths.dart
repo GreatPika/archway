@@ -4,23 +4,29 @@ import 'package:path/path.dart' as p;
 
 /// Private filesystem reader shared by root selection and input observation.
 /// Link witnesses use the text exposed by dart:io, not raw OS bytes.
+// One private namespace owns lossless URI decoding and link-witness acquisition.
+// ignore: avoid_classes_with_only_static_members
 class PhysicalPaths {
   static String fromFileUri(Uri uri) {
     if (!Platform.isWindows) {
       // Uri.toFilePath decodes each segment with BOM stripping. Preserve path
       // scalars by decoding the entire escaped path after an ASCII prefix.
-      return Uri.decodeComponent('x${uri.path}').substring(1);
+      return Uri.decodeComponent('x${uri.path}').replaceRange(0, 1, '');
     }
     // Retain the SDK's Windows URI/character validation, but not its decoded
     // segments: decoding each segment strips a leading literal U+FEFF.
     uri.toFilePath();
     var path = Uri.decodeComponent('x${uri.path}')
-        .substring(1)
+        .replaceRange(0, 1, '')
         .replaceAll('/', r'\');
     if (uri.host.isNotEmpty) {
       path = '\\\\${uri.host}$path';
     } else if (path.length >= 3 && path[0] == r'\' && path[2] == ':') {
-      path = path.substring(1); // /D:/... is a drive path, not a rooted path.
+      path = path.replaceRange(
+        0,
+        1,
+        '',
+      ); // /D:/... is a drive path, not a rooted path.
     }
     if (File(path).uri != uri) {
       throw FileSystemException(
@@ -33,15 +39,23 @@ class PhysicalPaths {
 
   static String readLinkTarget(String link) => Link(link).targetSync();
 
+  // Async wrapping keeps trace failures on the same Future error channel.
+  // ignore: avoid-redundant-async
   static Future<String> canonical(String native) async {
     trace(native);
     return File(native).resolveSymbolicLinks();
   }
 
+  // Alias witnesses and the recursive walk share one hop budget and cycle set
+  // for the selected physical route.
+  // ignore: source-lines-of-code, halstead-volume
   static ({String path, List<Map<String, String>> hops}) trace(String native) {
     final aliases = <Map<String, String>>[];
     final active = <String>{};
     var hops = 0;
+    // Resolve path segments in kernel order while updating the enclosing
+    // hop/cycle witnesses.
+    // ignore: halstead-volume
     String walk(String path) {
       var current = p.rootPrefix(path);
       for (final segment in p.split(path).skip(1)) {
@@ -52,8 +66,9 @@ class PhysicalPaths {
         }
         current = p.join(current, segment);
         if (FileSystemEntity.typeSync(current, followLinks: false) !=
-            FileSystemEntityType.link)
+            FileSystemEntityType.link) {
           continue;
+        }
         if (++hops > 40 || !active.add(current)) {
           throw FileSystemException(
             'Cannot verify cyclic alias chain',

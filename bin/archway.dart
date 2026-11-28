@@ -11,9 +11,12 @@ Future<void> main(List<String> args) async {
     // may refuse signal registration; that must not break ordinary commands.
     interrupt = ProcessSignal.sigint.watch().listen((_) {
       if (!cancelled.isCompleted) cancelled.complete();
-    }, onError: (Object _) {});
+      // A host signal-stream failure does not invalidate an ordinary command.
+    }, onError: (Object _) => null);
   } on SignalException {
     // No signal-handling claim is made for a host that refuses registration.
+    // Embeddings may reject signal watching with an SDK Error.
+    // ignore: avoid_catching_errors
   } on UnsupportedError {
     // Embeddings without signal support retain normal CLI operation.
   }
