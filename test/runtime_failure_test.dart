@@ -1,3 +1,5 @@
+import 'support/json_values.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,6 +9,8 @@ import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
 
+// Runtime failure recovery, cancellation, and unreaped-child probes share one lifetime-proof suite.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
     'unconfirmed cleanup is explicit and blocks later runtime launches',
@@ -34,9 +38,12 @@ void main() {
       expect(report.status, 'incomplete');
       expect(report.exitCode, 2);
       expect(report.payload['analysis_complete'], false);
-      expect((report.payload['facts'] as Map)['edges'], isEmpty);
       expect(
-        (report.payload['tool_errors'] as List).map((e) => e['code']),
+        (report.payload['facts'] as Map<String, Object?>)['edges'],
+        isEmpty,
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
         contains('RUNTIME_CLEANUP_UNCONFIRMED'),
       );
       expect(
@@ -113,13 +120,16 @@ void main() {
     expect(report.exitCode, 2);
     expect(report.payload['policy_valid'], true);
     expect(report.payload['analysis_complete'], false);
-    expect((report.payload['facts'] as Map)['edges'], hasLength(1));
     expect(
-      (report.payload['violations'] as List).map((e) => e['code']),
+      (report.payload['facts'] as Map<String, Object?>)['edges'],
+      hasLength(1),
+    );
+    expect(
+      jsonObjects(report.payload['violations']).map((e) => e['code']),
       contains('DEPENDENCY_NOT_ALLOWED'),
     );
     expect(
-      (report.payload['tool_errors'] as List).map((e) => e['code']),
+      jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
       contains('INSPECTION_CANCELLED'),
     );
   });
@@ -179,7 +189,7 @@ void main() {
         expect(failed.killed, true);
         if (fault == 'stdin' || fault == 'stdin async') {
           expect(
-            (report.payload['tool_errors'] as List).map((e) => e['message']),
+            jsonObjects(report.payload['tool_errors']).map((e) => e['message']),
             contains(
               contains(
                 fault == 'stdin'
@@ -190,7 +200,7 @@ void main() {
           );
         }
         expect(
-          (report.payload['tool_errors'] as List).map((e) => e['code']),
+          jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
           isNot(contains('RUNTIME_CLEANUP_UNCONFIRMED')),
         );
         final recoveryRoot = await dartFixture();
@@ -230,7 +240,7 @@ void main() {
       expect(report.status, 'incomplete');
       expect(launches, 1);
       expect(
-        (report.payload['tool_errors'] as List).map((e) => e['code']),
+        jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
         isNot(contains('RUNTIME_CLEANUP_UNCONFIRMED')),
       );
     },
@@ -269,9 +279,12 @@ void main() {
       final failed = await inspection.check(RepositorySelection(root.path));
       expect(failed.status, 'incomplete');
       expect(failed.toolVersions['dart_sdk'], isNull);
-      expect((failed.payload['facts'] as Map)['edges'], isEmpty);
       expect(
-        (failed.payload['tool_errors'] as List).map((e) => e['code']),
+        (failed.payload['facts'] as Map<String, Object?>)['edges'],
+        isEmpty,
+      );
+      expect(
+        jsonObjects(failed.payload['tool_errors']).map((e) => e['code']),
         isNot(contains('RUNTIME_CLEANUP_UNCONFIRMED')),
       );
       final recovered = await inspection.check(RepositorySelection(root.path));
@@ -281,7 +294,10 @@ void main() {
         recovered.toolVersions['dart_sdk'],
         Platform.version.split(' ').first,
       );
-      expect((recovered.payload['facts'] as Map)['edges'], hasLength(1));
+      expect(
+        (recovered.payload['facts'] as Map<String, Object?>)['edges'],
+        hasLength(1),
+      );
     },
   );
 
@@ -306,7 +322,7 @@ void main() {
     expect(launches, 1);
     expect(report.toolVersions['dart_sdk'], isNull);
     expect(
-      (report.payload['tool_errors'] as List).map((e) => e['code']),
+      jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
       contains('RUNTIME_CLEANUP_UNCONFIRMED'),
     );
   });
@@ -338,7 +354,7 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
       expect(launches, 1);
       expect(
-        (report.payload['tool_errors'] as List).map((e) => e['code']),
+        jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
         contains('RUNTIME_CLEANUP_UNCONFIRMED'),
       );
       pending.complete(late);
@@ -363,16 +379,28 @@ nodes:
 // A never-reaped process cannot be induced reliably with real SIGKILL on Linux.
 // Inject only the OS boundary; assertions remain at Inspection.check.
 class _ProcessFault implements Process {
+  // Stdout may deliberately never reach EOF; Inspection must bound its drain.
+  // ignore: close_sinks
   final output = StreamController<List<int>>();
+  // Stderr shares the injected process lifetime, including deliberately missing EOF.
+  // ignore: close_sinks
   final errors = StreamController<List<int>>();
+  // This controller backs stdin; the runner owns its tested shutdown attempt.
+  // ignore: close_sinks
   final input = StreamController<List<int>>();
   final exited = Completer<int>();
+  // Exposed stdin must be closed by the runner, not pre-closed by its fault fake.
+  // ignore: close_sinks
   late final IOSink sink = IOSink(input.sink);
+  // Injected stdin preserves the close-failure or close-stall being measured.
+  // ignore: close_sinks
   IOSink? brokenInput;
   bool killed = false;
   bool throwOnKill = false;
   int killCount = 0;
   _ProcessFault() {
+    // Consume stdin without producing output; shutdown remains runner-owned.
+    // ignore: no-empty-block
     input.stream.listen((_) {});
   }
   @override
@@ -398,14 +426,16 @@ class _FailingSink implements IOSink {
   @override
   void add(List<int> data) => throw StateError('injected stdin failure');
   @override
-  Future<void> close() async {}
+  Future<void> close() => Future<void>.value();
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _HangingCloseSink extends _FailingSink {
   final closed = Completer<void>();
   @override
+  // Accept writes so this fake isolates stalled stdin closure from write failure.
+  // ignore: no-empty-block
   void add(List<int> data) {}
   @override
   Future<void> close() => closed.future;
@@ -413,6 +443,8 @@ class _HangingCloseSink extends _FailingSink {
 
 class _AsyncFailingSink extends _FailingSink {
   @override
+  // Accept writes so this fake isolates the close failure, rather than write failure.
+  // ignore: no-empty-block
   void add(List<int> data) {}
   @override
   Future<void> close() =>

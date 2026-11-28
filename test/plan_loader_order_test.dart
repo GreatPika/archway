@@ -6,7 +6,11 @@ import 'package:archway/src/plan/policy_loader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
+// Validation precedence cases share the same policy-loading proof owner and registration.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.
+  // ignore: missing-test-assertion
   test(
     'closed root errors precede version, shape and semantic errors',
     () async {
@@ -34,6 +38,8 @@ void main() {
     },
   );
 
+  // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.
+  // ignore: missing-test-assertion
   test('duplicate IDs precede lexical path errors', () async {
     await expectInvalid(
       {
@@ -47,6 +53,8 @@ void main() {
     );
   });
 
+  // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.
+  // ignore: missing-test-assertion
   test(
     'missing contract warnings are discarded when a later path fails',
     () async {
@@ -68,6 +76,8 @@ void main() {
     },
   );
 
+  // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.
+  // ignore: missing-test-assertion
   test(
     'unknown allows precede scope errors and suppress contract warnings',
     () async {
@@ -90,6 +100,8 @@ void main() {
     },
   );
 
+  // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.
+  // ignore: missing-test-assertion
   test(
     'scope path errors precede overlap and public ownership errors',
     () async {
@@ -119,18 +131,18 @@ void main() {
 
 Map<String, Object?> policy() => {
   'version': 1,
-  'projects': [],
+  'projects': <Object?>[],
   'scope': ['./'],
-  'exclude': [],
-  'nodes': [],
+  'exclude': <Object?>[],
+  'nodes': <Object?>[],
 };
 
 Map<String, Object?> node(String id) => {
   'id': id,
   'responsibility': id,
-  'owns': [],
-  'public': [],
-  'allows': [],
+  'owns': <Object?>[],
+  'public': <Object?>[],
+  'allows': <Object?>[],
 };
 
 Future<void> expectInvalid(

@@ -1,3 +1,6 @@
+// The suite directly exercises the package, filesystem/process, and test APIs whose integration it proves.
+// ignore_for_file: number-of-external-imports
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
@@ -8,6 +11,8 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
+// Plan ownership, permissions, validation, and loading lifetimes remain registered at the Plan seam.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test('pre-completed load cancellation starts no policy admission', () async {
     final root = await Directory.systemTemp.createTemp(
@@ -98,7 +103,7 @@ void main() {
         final cancellation = Completer<void>();
         var referenceProbes = 0;
         final uncaught = <Object>[];
-        final result = await runZonedGuarded<Future<PlanLoad>>(() async {
+        final pending = runZonedGuarded<Future<PlanLoad>>(() async {
           final read = Completer<Uint8List>();
           final active = Completer<void>();
           final loading = IOOverrides.runZoned(
@@ -127,7 +132,9 @@ void main() {
           }
           await Future<void>.delayed(Duration.zero);
           return result;
-        }, (error, stack) => uncaught.add(error))!;
+        }, (error, stack) => uncaught.add(error));
+        final result =
+            await (pending ?? fail('Expected a guarded asynchronous load.'));
         expect(result.status, 'error');
         expect(result.plan, isNull);
         expect(result.policyHash, isNull);
@@ -153,8 +160,8 @@ void main() {
           .map((d) => '${d.code}:${d.message}:${d.rulePointer}')
           .join(';'),
     );
-    expect(result.plan!.projectCount, 0);
-    expect(result.plan!.nodeCount, 0);
+    expect((result.plan ?? fail('Expected a loaded Plan.')).projectCount, 0);
+    expect((result.plan ?? fail('Expected a loaded Plan.')).nodeCount, 0);
     expect(
       result.policyHash,
       'sha256:dd24d440ea8b75a3cce173d5740155e0f2e9d8387fd9c0410b5a5664ad23c95b',
@@ -167,7 +174,7 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
+        'projects': <Object?>[],
         'scope': ['src/'],
         'exclude': ['src/app/generated/'],
         'nodes': [
@@ -175,8 +182,8 @@ void main() {
             'id': 'app',
             'responsibility': 'Compose app',
             'owns': ['src/app/', 'outside/'],
-            'public': [],
-            'allows': [],
+            'public': <Object?>[],
+            'allows': <Object?>[],
           },
         ],
       });
@@ -187,40 +194,53 @@ void main() {
             .map((d) => '${d.code}:${d.message}:${d.rulePointer}')
             .join(';'),
       );
-      expect(result.plan!.owner(r'./src\app\future.ts').toJson(), {
-        'path': 'src/app/future.ts',
-        'ownership': 'owned',
-        'owner_id': 'app',
-      });
       expect(
-        result.plan!.owner('src/app/generated/a.ts').ownership,
+        (result.plan ?? fail('Expected a loaded Plan.'))
+            .owner(r'./src\app\future.ts')
+            .toJson(),
+        {'path': 'src/app/future.ts', 'ownership': 'owned', 'owner_id': 'app'},
+      );
+      expect(
+        (result.plan ?? fail('Expected a loaded Plan.'))
+            .owner('src/app/generated/a.ts')
+            .ownership,
         'excluded',
       );
-      expect(result.plan!.owner('outside/a.ts').ownership, 'outside_scope');
-      expect(result.plan!.owner('src/app2/a.ts').ownership, 'unowned');
+      expect(
+        (result.plan ?? fail('Expected a loaded Plan.'))
+            .owner('outside/a.ts')
+            .ownership,
+        'outside_scope',
+      );
+      expect(
+        (result.plan ?? fail('Expected a loaded Plan.'))
+            .owner('src/app2/a.ts')
+            .ownership,
+        'unowned',
+      );
       expect(result.diagnostics, isEmpty);
     },
   );
   test('rejects overlapping future ownership even when excluded', () async {
     final result = await loadPolicy({
       'version': 1,
-      'projects': [],
-      'scope': [],
+      'projects': <Object?>[],
+      'scope': <Object?>[],
       'exclude': ['./'],
       'nodes': [
         {
           'id': 'app',
           'responsibility': 'App',
           'owns': ['src/'],
-          'public': [],
-          'allows': [],
+          'public': <Object?>[],
+          'allows': <Object?>[],
         },
         {
           'id': 'core',
           'responsibility': 'Core',
           'owns': ['src/future.ts'],
-          'public': [],
-          'allows': [],
+          'public': <Object?>[],
+          'allows': <Object?>[],
         },
       ],
     });
@@ -233,9 +253,9 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
+        'projects': <Object?>[],
         'scope': ['./'],
-        'exclude': [],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'app',
@@ -248,34 +268,41 @@ void main() {
             'id': 'core',
             'responsibility': 'Core',
             'owns': ['src/core/'],
-            'public': [],
+            'public': <Object?>[],
             'allows': ['data'],
           },
           {
             'id': 'data',
             'responsibility': 'Data',
-            'owns': [],
-            'public': [],
-            'allows': [],
+            'owns': <Object?>[],
+            'public': <Object?>[],
+            'allows': <Object?>[],
           },
         ],
       });
       expect(result.status, 'ok');
-      expect(result.plan!.node('app'), {
+      expect((result.plan ?? fail('Expected a loaded Plan.')).node('app'), {
         'id': 'app',
         'responsibility': 'App',
         'owns': ['src/app/'],
         'public': ['src/app/index.ts'],
-        'contracts': [],
+        'contracts': <Object?>[],
         'allows': [
           {'id': 'core', 'responsibility': 'Core'},
         ],
-        'allowed_dependents': [],
+        'allowed_dependents': <Object?>[],
       });
-      expect(result.plan!.node('data')!['allowed_dependents'], [
-        {'id': 'core', 'responsibility': 'Core'},
-      ]);
-      expect(result.plan!.node('absent'), isNull);
+      expect(
+        ((result.plan ?? fail('Expected a loaded Plan.')).node('data') ??
+            fail('Expected a declared node.'))['allowed_dependents'],
+        [
+          {'id': 'core', 'responsibility': 'Core'},
+        ],
+      );
+      expect(
+        (result.plan ?? fail('Expected a loaded Plan.')).node('absent'),
+        isNull,
+      );
     },
   );
   test(
@@ -283,16 +310,16 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
+        'projects': <Object?>[],
         'scope': ['./'],
-        'exclude': [],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'app',
             'responsibility': 'App',
             'owns': ['src/'],
             'public': ['src/a/..'],
-            'allows': [],
+            'allows': <Object?>[],
           },
         ],
       });
@@ -311,7 +338,7 @@ void main() {
       }.entries) {
         final result = await loadPolicy({
           'version': 1,
-          'projects': [],
+          'projects': <Object?>[],
           'scope': ['src/'],
           'exclude': ['src/private/'],
           'nodes': [
@@ -320,7 +347,7 @@ void main() {
               'responsibility': 'App',
               'owns': ['src/app/'],
               'public': [entry.key],
-              'allows': [],
+              'allows': <Object?>[],
             },
           ],
         });
@@ -342,9 +369,9 @@ void main() {
             'package_roots': ['a/../../'],
           },
         ],
-        'scope': [],
-        'exclude': [],
-        'nodes': [],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
       });
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_PATH_INVALID');
@@ -359,15 +386,15 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
+        'projects': <Object?>[],
         'scope': ['src/'],
-        'exclude': [],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'app',
             'responsibility': 'App',
             'owns': ['src/app/'],
-            'public': [],
+            'public': <Object?>[],
             'allows': ['core'],
           },
           {
@@ -382,11 +409,11 @@ void main() {
             'responsibility': 'Data',
             'owns': ['src/data/'],
             'public': ['src/data/api'],
-            'allows': [],
+            'allows': <Object?>[],
           },
         ],
       });
-      final plan = result.plan!;
+      final plan = (result.plan ?? fail('Expected a loaded Plan.'));
       expect(plan.allows('app', 'data').reason, 'not_allowed');
       expect(plan.allows('core', 'data').reason, 'declared_allow');
       expect(plan.allows('app', 'app').reason, 'same_owner');
@@ -417,15 +444,15 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
-        'scope': [],
-        'exclude': [],
+        'projects': <Object?>[],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'app',
             'responsibility': 'App',
-            'owns': [],
-            'public': [],
+            'owns': <Object?>[],
+            'public': <Object?>[],
             'allows': ['missing'],
           },
         ],
@@ -446,16 +473,16 @@ void main() {
           : {
               'id': 'app',
               'responsibility': 'App',
-              'owns': [],
-              'public': [],
-              'allows': [],
+              'owns': <Object?>[],
+              'public': <Object?>[],
+              'allows': <Object?>[],
             };
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
-        'scope': [],
-        'exclude': [],
-        'nodes': [],
+        'projects': <Object?>[],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
         kind: [item, item],
       });
       expect(result.status, 'invalid_policy');
@@ -473,16 +500,16 @@ void main() {
       final result = await HttpOverrides.runZoned(
         () => loadPolicy({
           'version': 1,
-          'projects': [],
-          'scope': [],
-          'exclude': [],
+          'projects': <Object?>[],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
           'nodes': [
             {
               'id': 'app',
               'responsibility': 'App',
-              'owns': [],
-              'public': [],
-              'allows': [],
+              'owns': <Object?>[],
+              'public': <Object?>[],
+              'allows': <Object?>[],
               'contracts': [
                 'docs/./missing.md',
                 'https://invalid.example/never-fetch',
@@ -494,10 +521,11 @@ void main() {
         createHttpClient: (_) => _RecordingHttpClient(requests),
       );
       expect(result.status, 'ok');
-      expect(result.plan!.node('app')!['contracts'], [
-        'docs/missing.md',
-        'https://invalid.example/never-fetch',
-      ]);
+      expect(
+        ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
+            fail('Expected a declared node.'))['contracts'],
+        ['docs/missing.md', 'https://invalid.example/never-fetch'],
+      );
       expect(result.diagnostics.single.code, 'CONTRACT_NOT_FOUND');
       expect(result.diagnostics.single.severity, 'warning');
       expect(result.diagnostics.single.rulePointer, '/nodes/0/contracts/0');
@@ -510,22 +538,22 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
-        'scope': [],
-        'exclude': [],
+        'projects': <Object?>[],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'app',
             'responsibility': 'App',
-            'owns': [],
-            'public': [],
+            'owns': <Object?>[],
+            'public': <Object?>[],
             'allows': ['core'],
           },
           {
             'id': 'core',
             'responsibility': 'Core',
-            'owns': [],
-            'public': [],
+            'owns': <Object?>[],
+            'public': <Object?>[],
             'allows': ['app'],
           },
         ],
@@ -533,7 +561,12 @@ void main() {
       expect(result.status, 'ok');
       expect(result.diagnostics.single.code, 'POLICY_CYCLE');
       expect(result.diagnostics.single.severity, 'warning');
-      expect(result.plan!.allows('app', 'core').decision, 'allowed');
+      expect(
+        (result.plan ?? fail('Expected a loaded Plan.'))
+            .allows('app', 'core')
+            .decision,
+        'allowed',
+      );
     },
   );
   test(
@@ -541,16 +574,16 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
-        'scope': [],
-        'exclude': [],
+        'projects': <Object?>[],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'app',
             'responsibility': 'App',
-            'owns': [],
-            'public': [],
-            'allows': [],
+            'owns': <Object?>[],
+            'public': <Object?>[],
+            'allows': <Object?>[],
             'extra/~': true,
           },
         ],
@@ -565,30 +598,30 @@ void main() {
     () async {
       final result = await loadPolicy({
         'version': 1,
-        'projects': [],
+        'projects': <Object?>[],
         'scope': ['./'],
-        'exclude': [],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'a',
             'responsibility': 'A',
             'owns': ['src/'],
-            'public': [],
-            'allows': [],
+            'public': <Object?>[],
+            'allows': <Object?>[],
           },
           {
             'id': 'b',
             'responsibility': 'B',
             'owns': ['src/'],
-            'public': [],
-            'allows': [],
+            'public': <Object?>[],
+            'allows': <Object?>[],
           },
           {
             'id': 'c',
             'responsibility': 'C',
             'owns': ['../escape'],
-            'public': [],
-            'allows': [],
+            'public': <Object?>[],
+            'allows': <Object?>[],
           },
         ],
       });
@@ -600,20 +633,24 @@ void main() {
   test('normalized path sets are ordered by Unicode code point', () async {
     final result = await loadPolicy({
       'version': 1,
-      'projects': [],
+      'projects': <Object?>[],
       'scope': ['src/'],
-      'exclude': [],
+      'exclude': <Object?>[],
       'nodes': [
         {
           'id': 'app',
           'responsibility': 'App',
           'owns': ['src/'],
           'public': ['src/😀', 'src/\ue000'],
-          'allows': [],
+          'allows': <Object?>[],
         },
       ],
     });
-    expect(result.plan!.node('app')!['public'], ['src/\ue000', 'src/😀']);
+    expect(
+      ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
+          fail('Expected a declared node.'))['public'],
+      ['src/\ue000', 'src/😀'],
+    );
   });
   test('malformed bytes retain their real hash and return invalid_policy', () async {
     final root = await Directory.systemTemp.createTemp('archway-bad-policy-');
@@ -670,7 +707,7 @@ void main() {
             .map((d) => '${d.code}:${d.message}:${d.rulePointer}')
             .join(';'),
       );
-      expect(result.plan!.nodeCount, 0);
+      expect((result.plan ?? fail('Expected a loaded Plan.')).nodeCount, 0);
       expect(result.diagnostics.single.code, 'EMPTY_PLAN');
     },
   );
@@ -695,7 +732,7 @@ class _ControlledReadFile implements File {
   Future<Uint8List> readAsBytes() => read();
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 // Observe requests, not harmless client construction, without opening a socket.
@@ -714,8 +751,10 @@ class _RecordingHttpClient implements HttpClient {
   }
 
   @override
+  // This networkless recorder owns no connection or socket to release.
+  // ignore: no-empty-block
   void close({bool force = false}) {}
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

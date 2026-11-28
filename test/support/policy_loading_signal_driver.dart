@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import '../../bin/archway.dart' as archway;
 
 // Test-only SDK faults around the real executable entrypoint and SIGINT owner.
+// The signal driver keeps readiness delivery and the blocked policy-read lifetime in one process.
+// ignore: source-lines-of-code, halstead-volume
 Future<void> main(List<String> args) async {
   final mode = args[0];
   final root = Directory(args[1]).resolveSymbolicLinksSync();
@@ -52,6 +54,7 @@ Future<void> main(List<String> args) async {
 }
 
 class _FaultFile implements File {
+  @override
   final String path;
   final Future<Uint8List> Function()? read;
   final Future<bool> Function()? existsFault;
@@ -60,11 +63,11 @@ class _FaultFile implements File {
     : existsFault = exists;
 
   @override
-  Future<Uint8List> readAsBytes() => read!();
+  Future<Uint8List> readAsBytes() => (read as Future<Uint8List> Function())();
 
   @override
-  Future<bool> exists() => existsFault!();
+  Future<bool> exists() => (existsFault as Future<bool> Function())();
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
