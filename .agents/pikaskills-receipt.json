@@ -40,11 +40,12 @@
     ".agents/skills/change-contract/references/contract-vocabulary.json": "6d7b6314e2142d2c023f9b30554a813b0e25537e8370685531fff775eb2c23ad",
     ".agents/skills/change-contract/references/engineering-change-unit-criteria.md": "76af32ab7ada3f4e8aa0aad4042f73a491fcae8c45dd70a8416830b6f615da71",
     ".agents/skills/change-contract/references/reviewing.md": "cc7d7b141127d71331b8d7211a55925f92e9aeff83cd4cd7a65ff64e85840d5a",
-    ".agents/skills/change-contract/scripts/contract_lint.py": "70d1544e92055f495ab7b9e926531889091ddd00cb456b6d07cf08fadfcbe9cd",
+    ".agents/skills/change-contract/scripts/contract_lint.py": "5ebaafbe1f1ec297508505fa056c850a263d4af8c164c065d54fcedb0c49e672",
     ".agents/skills/change-verification/SKILL.md": "9780ed35033aba6b0421d51d40452d513bcfe1a8c9e136d966123961d74f9a73",
     ".agents/skills/change-verification/agents/openai.yaml": "db0bab8a963d11ad82ab27ec74ccf839e09f41fd7f0cfbc8ae9cc8323b2c5535",
-    ".agents/skills/develop-solution/SKILL.md": "234dd6665bd31851118f647d8428b94548e56eae89059dbbfac1aabc1ea06b75",
+    ".agents/skills/develop-solution/SKILL.md": "8262aeec8872ba7e283754e55c245b4dc9aad119ae6258352db92ab48d670c99",
     ".agents/skills/develop-solution/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+    ".agents/skills/develop-solution/handoff.md": "edbdf0b0f107a52a9233a31651ed59c330f960a2e6c2ec8ebdc7d32b25b778cc",
     ".agents/skills/grilling/LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
     ".agents/skills/grilling/NOTICE.md": "7a71f232cff12cbf75fe6140d3cb93394d1c5145fc7ca4a178f34cd216fe6f3f",
     ".agents/skills/grilling/SKILL.md": "10ff989e7498b23b5acb49d5048f11dcd906757d2f79c5cdf8a00001381296f2",
@@ -88,33 +89,22 @@
     ".codex/agents/codebase_researcher.toml": "b0a342627d0a35bdc0b8cc95c27eb7544aa27095ccd1317a48c235709d62bd54",
     ".codex/agents/contract_reviewer.toml": "e229a66a0258c9244e1fdfe757e93d03beab2b958752658d0f8b4506df8e34db",
     ".codex/agents/design_reviewer.toml": "556741d3653b25361aa833e39e3e43893cbb2fb021f567c64d764b507564e9c1",
-    ".codex/agents/griller.toml": "24ee454682cf16d6413bed61a474418d556ee9de6cd7525a9f5a039a090f74de",
+    ".codex/agents/griller.toml": "f7a51d7728b23a2fba13971645ff7f3f38b03b2eddfdef300e24243e7845bd72",
     ".codex/agents/lead_code_reviewer.toml": "05fa438ceb7a141610fc697e057dacf2750847d3f1e451323186c8a21e554bdd",
     ".codex/agents/unit_worker.toml": "e15e925d6c74be0dfe4b15f47d0690ba93766c48bf37ddefa0f813393f068feb",
+    ".codex/agents/web_researcher.toml": "f06a2cbea5e8c74a77057941ce2f7444b29d1b2c7e29c3309bc89dcad245c069",
     ".codex/hooks/.gitignore": "d454f8d41f875850acf919f7ca10c93716c38ece57800661d8c2ef5e3214bef5",
-    ".codex/hooks/compaction_fork.py": "8a6f6da1482d0bfb6e2be7bdebe03cb244ae0bf7e2b4fa245f3358df77851486",
+    ".codex/hooks/compaction_history.py": "ee85347138fa4386e313dfdbc4fcbadb83cbd0a2b26db80182a33f12a21c2913",
     ".codex/hooks/review_subagent_stop.py": "3053e6fa27951b4c58d8b0f8529b6f8e43bd34cab25f455918a297f8f027126f",
     ".codex/hooks/user_prompt_context.py": "55b4d23b7fa60108704cb32c449ba4f286f86987d8683cba5c1e82a812e92927"
   },
   "hooks": {
-    "PreCompact": [
-      {
-        "hooks": [
-          {
-            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/compaction_fork.py\" pre",
-            "statusMessage": "Saving a pre-compaction conversation fork",
-            "timeout": 120,
-            "type": "command"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "hooks": [
           {
-            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/compaction_fork.py\" post",
-            "statusMessage": "Restoring the pre-compaction fork reference",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/compaction_history.py\"'",
+            "statusMessage": "Restoring the original conversation history reference",
             "timeout": 10,
             "type": "command"
           }
@@ -126,7 +116,7 @@
       {
         "hooks": [
           {
-            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"'",
             "statusMessage": "Checking review completeness",
             "timeout": 10,
             "type": "command"
@@ -137,7 +127,7 @@
       {
         "hooks": [
           {
-            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"'",
             "statusMessage": "Checking code review completeness",
             "timeout": 10,
             "type": "command"
@@ -150,7 +140,7 @@
       {
         "hooks": [
           {
-            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"",
+            "command": "sh -lc 'exec python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
             "statusMessage": "Checking response evidence",
             "type": "command"
           }
@@ -161,5 +151,5 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "version": "0.3.2"
+  "version": "0.5.0"
 }

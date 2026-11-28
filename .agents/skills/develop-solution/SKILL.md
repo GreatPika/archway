@@ -1,58 +1,55 @@
 ---
 name: develop-solution
-description: Develop a minimal solution without overengineering, maximizing efficiency and preserving clean architecture within the repository context.
+description: Use when choosing an implementation approach for a feature, bug fix or refactor.
 ---
 
 # Develop a solution
 
 Apply this algorithm to features, bug fixes, refactors, and other changes.
+The [shared review contract](handoff.md) owns readiness criteria and review outcomes.
 
 1. **Ground.** Establish the requested outcome, constraints, current behavior,
-   and owning boundaries from repository evidence. Delegate independent missing
-   facts to `codebase_researcher`; bring product decisions to the user. If
-   the named role is unavailable, use a clean generic subagent instructed from
-   `.codex/agents/codebase_researcher.toml` in the target repository. Read that
-   file from the Git root and pass its instructions and supported model settings
-   to the child. Require read-only, file-and-line evidence.
-2. **Propose.** Compare viable approaches and choose the smallest change that
-   fully solves the problem at its owning layer. Explain affected owners, reuse,
-   applicable costs, compatibility, verification, and why simpler alternatives fall
-   short. Tie each added abstraction or state to a concrete requirement or
-   demonstrated failure.
-3. **Interview.** Spawn the `griller` agent through collaboration tools.
-   Supply the task, evidence paths, proposal, alternatives, assumptions,
-   delegated decision authority, and readiness criteria below. Ask it to challenge
-   assumptions and seek simpler or more efficient sufficient alternatives.
-   Use the named role when registered. Otherwise start a clean generic subagent
-   with `.codex/agents/griller.toml` and
-   [grilling skill](../grilling/SKILL.md) as instructions. Read the role TOML
-   from the target repository Git root and pass its instructions and supported
-   model settings to the child. Explicitly require read-only investigation
-   and the same round-by-round interview. A role TOML file does not itself
-   register that role with Codex. If
-   collaboration is unavailable, do not claim independent interview or full
-   readiness; report the missing gate. You are the interviewee.
-4. **Refine.** Answer each question in the round, verify disputed facts, and
-   send the revised proposal to the same griller. Resolve each objection with
-   a change or an evidence-backed reason to retain the design. Escalate decisions
-   outside your authority to the user; continue independent branches meanwhile.
-5. **Converge.** The solution is ready only when both agents substantiate all
-   five criteria with repository evidence or concrete comparison:
-   - **Smallest solution:** it fully solves the task, each element is necessary,
-     and no considered viable approach is simpler while meeting all requirements.
-   - **No overengineering:** each added abstraction, layer, dependency, or state
-     addresses a current requirement or demonstrated failure.
-   - **Maximum efficiency:** compare applicable costs such as execution time,
-     resources, and maintenance effort; choose the most efficient viable option
-     satisfying the other criteria. Measure when needed to settle a material claim.
-   - **Clean architecture:** responsibilities and boundaries are respected,
-     shared defects are fixed at their owner, and each fact has one source of truth.
-   - **Repository context:** the design fits current requirements, architecture,
-     conventions, deployment constraints, and compatibility obligations.
-   Settle every decision within the agreed scope and leave no material objection
-   or unsupported assumption on which the solution relies. Then confirm shared
-   understanding to griller. User decisions require the user's answer;
-   agent agreement cannot supply it.
-6. **Deliver.** Present the final solution, evidence for each readiness criterion,
-   accepted tradeoffs, and verification plan. Continue within the user's
-   authorized scope using the repository's applicable implementation workflows.
+   and owning boundaries from repository evidence. Delegate missing facts to
+   `codebase_researcher`; bring product decisions to the user. If the named role
+   is unavailable, use a clean generic subagent instructed from
+   `.codex/agents/codebase_researcher.toml` in the target repository. Read the file
+   from the Git root and pass its instructions and supported model settings.
+   Require read-only, file-and-line evidence.
+2. **Propose.** Compare viable approaches by lifecycle cost, then choose the
+   simplest sufficient change at its owning layer. Explain affected owners, reuse,
+   costs, compatibility and verification. Before selection, prepare the contract's
+   bounded coverage record and required Route tradeoff entries from requirements
+   and traced owners, including viable
+   combinations of ownership, lifetime, data flow and reuse choices. An unknown
+   risk keeps an alternative open; a shorter patch retaining the shared defect
+   is not viable.
+3. **Interview.** Spawn `griller` with `fork_turns: "none"` and only the contract's
+   initial JSON. You are the interviewee; solution search and comparisons remain
+   yours. Supply current evidence and comparisons in answers to its questions.
+   Use the named role when registered. Otherwise initialize a clean generic agent
+   from `.codex/agents/griller.toml` and the [grilling skill](../grilling/SKILL.md).
+   Read the role from the target repository Git root and pass its instructions
+   and supported model settings. This setup carries shared instructions only;
+   after its acknowledgement, send the initial JSON in a separate message.
+   A role TOML does not itself register a role. If collaboration is unavailable,
+   report the missing independent gate and do not claim readiness.
+4. **Refine.** Answer every question in the round, verify disputed facts, and
+   revise with the same griller. Resolve objections through a change or supporting
+   evidence. Apply explicit user priorities to incomparable costs; escalate missing
+   decisions through the caller's user-decision procedure and delegated scope.
+   Quality requirements cannot be traded away for lower cost.
+5. **Converge.** Close the contract's exclusion and Route tradeoff evidence,
+   close the questions, confirm current shared understanding, then
+   require `READY` under the shared contract. For `NOT_READY`, address every blocker; if evidence
+   is unavailable or requirements admit no feasible option, report the exact
+   blocker without delivering a solution. `INVALID_HANDOFF` requires a new agent.
+6. **Validate.** Deliver only after `READY` from an isolated review in which the
+   solution, selection premises and viable candidate set stayed unchanged. If any
+   changes during interview, refine with that griller until `READY`, then spawn a
+   new one with `fork_turns: "none"` and the same JSON format. Repeat until an
+   unchanged review passes; clarifying questions alone continue the interview.
+7. **Deliver.** Present the design, bounded coverage, five-criterion evidence,
+   resolved tradeoffs and independent verification plan. `READY` establishes design
+   readiness; implementation completion still requires the owning verification
+   workflow and actual check results. Later material evidence reopens affected
+   branches and freshness.

@@ -118,8 +118,11 @@ def load_contract_vocabulary(path: Path) -> ContractVocabulary:
         raise ValueError("contract vocabulary has unexpected keys")
     profiles = _unique_strings(data["profiles"], "contract profiles")
     obligations = _unique_strings(data["obligations"], "contract obligations")
+    for name, tokens in (("contract profiles", profiles), ("contract obligations", obligations)):
+        if any(not token.strip() for token in tokens):
+            raise ValueError(f"{name} must not contain whitespace-only strings")
     no_obligation = data["no_obligation"]
-    if not isinstance(no_obligation, str) or not no_obligation:
+    if not isinstance(no_obligation, str) or not no_obligation.strip():
         raise ValueError("no_obligation must be a non-empty string")
     if no_obligation in obligations:
         raise ValueError("no_obligation must not be a material obligation")
