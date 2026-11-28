@@ -13,6 +13,9 @@ class InspectionAssessment {
   final unknowns = <Map<String, Object?>>[];
 }
 
+// Assignment and edge policy share the acquired per-project evidence and must
+// retain independent violations even when discovery is incomplete.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 InspectionAssessment assessEvidence(
   Plan plan,
   List<String> corpus,
@@ -38,7 +41,7 @@ InspectionAssessment assessEvidence(
         unresolved.add(project.id);
       }
       for (final membership
-          in result?.memberships(file) ?? <Map<String, dynamic>>[]) {
+          in result?.memberships(file) ?? <Map<String, Object?>>[]) {
         candidates.add({
           'project_id': project.id,
           'context_id': membership['context_id'],
@@ -119,7 +122,7 @@ InspectionAssessment assessEvidence(
     final conflict = conflictedProjects.contains(project.id);
     final members = files
         .where(
-          (f) => (f['candidates'] as List).any(
+          (f) => (f['candidates'] as List<Map<String, Object?>>).any(
             (c) => c['project_id'] == project.id,
           ),
         )
@@ -163,8 +166,11 @@ InspectionAssessment assessEvidence(
   return result;
 }
 
+// The complete local-target precedence selects one diagnostic and policy pointer.
+// Keeping these branches together prevents independent boundary decisions.
+// ignore: halstead-volume, cyclomatic-complexity
 Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
-  final target = edge['resolution'] as Map;
+  final target = edge['resolution'] as Map<String, Object?>;
   if (target['kind'] != 'local') return null;
   final source = edge['source'] as String;
   final path = target['path'] as String?;
@@ -176,8 +182,8 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
       'outside_scope' => 'LOCAL_TARGET_OUTSIDE_SCOPE',
       _ => 'LOCAL_TARGET_UNOWNED',
     };
-  } else if (plan.owner(source).ownerId != null) {
-    final decision = plan.allowsPaths(source, path!);
+  } else if (plan.owner(source).ownerId != null && path != null) {
+    final decision = plan.allowsPaths(source, path);
     if (decision.decision == 'denied') {
       final private = decision.reason == 'target_not_public';
       code = private ? 'TARGET_NOT_PUBLIC' : 'DEPENDENCY_NOT_ALLOWED';

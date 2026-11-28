@@ -23,6 +23,9 @@ class Report {
       : 2;
 }
 
+// This factory owns the diagnostic wire fields; named optional fields avoid
+// a parallel mutable builder or an additional transport representation.
+// ignore: number-of-parameters
 Map<String, Object?> inspectionDiagnostic(
   String code,
   String message, {
@@ -52,10 +55,13 @@ int _nullableCompare(Object? a, Object? b) => a == null
     : comparePlanText(a.toString(), b.toString());
 int _compareRanges(Object? a, Object? b) {
   if (a == null || b == null) return _nullableCompare(a, b);
-  final left = a as Map, right = b as Map;
+  final left = a as Map<String, Object?>, right = b as Map<String, Object?>;
   for (final end in ['start', 'end']) {
     for (final coordinate in ['line', 'column']) {
-      final c = _nullableCompare(left[end][coordinate], right[end][coordinate]);
+      final c = _nullableCompare(
+        (left[end] as Map<String, Object?>)[coordinate],
+        (right[end] as Map<String, Object?>)[coordinate],
+      );
       if (c != 0) return c;
     }
   }

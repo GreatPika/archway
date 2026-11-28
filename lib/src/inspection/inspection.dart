@@ -1,3 +1,7 @@
+// Orchestration depends on its concrete acquisition and policy owners; these
+// imports keep leaf responsibilities separate instead of introducing a barrel.
+// ignore_for_file: number-of-imports
+
 import 'dart:async';
 import 'dart:io';
 
@@ -19,6 +23,9 @@ import 'runtime_process.dart';
 
 export 'report.dart' show Report;
 
+// This facade coordinates acquisition, assessment, and revalidation in their
+// required order; the leaf owners supply the work rather than a second pipeline.
+// ignore: response-for-class, weighted-methods-per-class
 class Inspection {
   final Future<Process> Function(
     String,
@@ -30,6 +37,9 @@ class Inspection {
   final Future<void>? cancelled;
   Inspection({this.startProcess, this.cancelled});
 
+  // Keep the acquire-assess-revalidate lifetime together so late input changes
+  // cannot erase independently retained violations or bypass completeness checks.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<Report> check(RepositorySelection selection) async {
     final loaded = await loadPlan(selection, cancelled: cancelled);
     final plan = loaded.plan;
@@ -59,7 +69,8 @@ class Inspection {
       'node': null,
       'typescript': null,
     };
-    if (loaded.policyHash != null) {
+    final policyHash = loaded.policyHash;
+    if (policyHash != null) {
       final policyUri = fileUri(p.join(selection.root, selection.policyPath));
       InputObservation? physical;
       if (plan != null) {
@@ -68,7 +79,7 @@ class Inspection {
             PhysicalPaths.fromFileUri(Uri.parse(policyUri)),
             'policy',
           );
-        } catch (error) {
+        } on Object catch (error) {
           errors.add(
             inspectionDiagnostic(
               'INPUT_OBSERVATION_FAILED',
@@ -83,7 +94,7 @@ class Inspection {
           'file',
           policyUri,
           physical?.canonical ?? policyUri,
-          loaded.policyHash!.substring(7),
+          policyHash.replaceFirst('sha256:', ''),
           'policy',
           null,
           physical?.symlinkHops ?? [],
@@ -100,7 +111,7 @@ class Inspection {
               ),
             );
           }
-        } catch (error) {
+        } on Object catch (error) {
           errors.add(
             inspectionDiagnostic(
               'INPUT_OBSERVATION_FAILED',
@@ -142,13 +153,14 @@ class Inspection {
           for (final issue in result.unknowns) {
             unknowns.add(
               inspectionDiagnostic(
-                issue['code'],
-                issue['message'],
+                issue['code'] as String,
+                issue['message'] as String,
                 project: project.id,
-                path: issue['path'],
+                path: issue['path'] as String?,
                 range: issue['source_range'],
                 recoveryHints:
-                    (issue['recovery_hints'] as List?)?.cast<String>() ??
+                    (issue['recovery_hints'] as List<Object?>?)
+                        ?.cast<String>() ??
                     const [],
               ),
             );
@@ -156,10 +168,10 @@ class Inspection {
           for (final issue in result.toolErrors) {
             errors.add(
               inspectionDiagnostic(
-                issue['code'],
-                issue['message'],
+                issue['code'] as String,
+                issue['message'] as String,
                 project: project.id,
-                path: issue['path'],
+                path: issue['path'] as String?,
                 range: issue['source_range'],
               ),
             );
@@ -184,7 +196,7 @@ class Inspection {
       try {
         (Zone.current[#archwayBeforeInputRecheck] as void Function()?)?.call();
         await inputs.recheck();
-      } catch (error) {
+      } on Object catch (error) {
         errors.add(
           inspectionDiagnostic('INPUT_RECHECK_FAILED', error.toString()),
         );

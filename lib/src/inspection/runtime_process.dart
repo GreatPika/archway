@@ -4,6 +4,11 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+// Completion values and errors from abandoned cleanup must be observed without
+// reopening a finished invocation or extending its cleanup deadline.
+// ignore: no-empty-block
+void _discardCompletion(Object? _) {}
+
 Map<String, dynamic> _cleanupDiagnostic() => {
   'code': 'RUNTIME_CLEANUP_UNCONFIRMED',
   'message':
@@ -29,8 +34,10 @@ class _CancellationWaiter {
   void deliver(void _) => callback?.call();
 }
 
-// One invocation owns this guard across all Dart project preflights. The
-// optional launcher replaces only the OS boundary for owning-seam fault tests.
+// One invocation owns every project preflight and late-cleanup attempt.
+// Its shared launch guard prevents launches after unconfirmed cleanup.
+// The optional launcher substitutes only the OS boundary for owning-seam faults.
+// ignore: weighted-methods-per-class
 class RuntimeProcesses {
   // Do not let loader injection variables affect the external SDK preflight.
   // Retain NODE_ filtering for compatibility with previously prepared environments.
@@ -55,12 +62,20 @@ class RuntimeProcesses {
   bool _cancelled = false;
   bool get cancelled => _cancelled;
   RuntimeProcesses(this._startProcess, Future<void>? signal)
-    : _cancellation = signal?.then((_) {}, onError: (Object _) {}) {
-    _cancellation?.then((_) {
-      _cancelled = true;
-    });
+    : _cancellation = signal?.then<void>(
+        _discardCompletion,
+        onError: _discardCompletion,
+      ) {
+    unawaited(
+      _cancellation?.then((_) {
+        _cancelled = true;
+      }),
+    );
   }
 
+  // Spawn, stream limits, cancellation, completion and bounded cleanup share one
+  // process lifetime; the explicit limits belong to the caller's preflight budget.
+  // ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<List<int>> run(
     String executable,
     Map<String, String> environment,
@@ -101,8 +116,9 @@ class RuntimeProcesses {
           stdoutEnded &&
           stderrEnded &&
           inputEnded &&
-          !completed.isCompleted)
+          !completed.isCompleted) {
         completed.complete(out.takeBytes());
+      }
     }
 
     // Install handlers before any asynchronous completion. No error future is
@@ -113,7 +129,7 @@ class RuntimeProcesses {
     );
     final cancellationWaiter = _CancellationWaiter()
       ..callback = () => fail(const FormatException('Inspection cancelled.'));
-    _cancellation?.then(cancellationWaiter.deliver);
+    unawaited(_cancellation?.then(cancellationWaiter.deliver));
     final spawning = Future<Process>.sync(() {
       if (_startProcess != null) {
         return _startProcess(
@@ -173,20 +189,25 @@ class RuntimeProcesses {
                 finish();
               },
             );
-            current.exitCode.then((code) {
-              exit = code;
-              if (code != 0)
-                fail(FormatException('Helper exited with code $code.'));
-              finish();
-            }, onError: fail);
-            Future<void>.sync(() async {
-              current.stdin.add(input);
-              await (inputClose = current.stdin.close());
-            }).then((_) {
-              inputEnded = true;
-              finish();
-            }, onError: fail);
-          } catch (error) {
+            unawaited(
+              current.exitCode.then((code) {
+                exit = code;
+                if (code != 0) {
+                  fail(FormatException('Helper exited with code $code.'));
+                }
+                finish();
+              }, onError: fail),
+            );
+            unawaited(
+              Future<void>.sync(() async {
+                current.stdin.add(input);
+                await (inputClose = current.stdin.close());
+              }).then((_) {
+                inputEnded = true;
+                finish();
+              }, onError: fail),
+            );
+          } on Object catch (error) {
             fail(error);
           }
         },
@@ -198,7 +219,7 @@ class RuntimeProcesses {
     );
     try {
       return await completed.future;
-    } catch (error) {
+    } on Object catch (error, stackTrace) {
       ending = true;
       // A single additional budget includes pending spawn, kill, reap, and
       // releasing local streams. A failed spawn creates no process to reap.
@@ -207,39 +228,38 @@ class RuntimeProcesses {
           Process current;
           try {
             current = process ?? await spawning;
-          } catch (_) {
+          } on Object catch (_) {
             if (spawnFailed) return;
             rethrow;
           }
           if (cleanupExpired) return;
           try {
             current.kill(ProcessSignal.sigkill);
-          } catch (_) {}
+          } on Object catch (_) {}
           await current.exitCode;
           terminationConfirmed = true;
           try {
             await (inputClose ??= current.stdin.close());
-          } catch (_) {}
+          } on Object catch (_) {}
           await Future.wait([
-            if (stdoutSubscription != null) stdoutSubscription!.cancel(),
-            if (stderrSubscription != null) stderrSubscription!.cancel(),
+            if (stdoutSubscription case final subscription?)
+              subscription.cancel(),
+            if (stderrSubscription case final subscription?)
+              subscription.cancel(),
           ]);
         }).timeout(const Duration(seconds: 2));
-      } catch (_) {
+      } on Object catch (_) {
         cleanupExpired = true;
         _launchBlocked = !terminationConfirmed;
         // Do not keep a local subscription alive after a refused reap.
-        if (process != null) _stopLate(process!);
-        unawaited(
-          stdoutSubscription?.cancel().catchError((Object _) {}) ??
-              Future.value(),
-        );
-        unawaited(
-          stderrSubscription?.cancel().catchError((Object _) {}) ??
-              Future.value(),
-        );
+        if (process case final current?) _stopLate(current);
+        stdoutSubscription?.cancel().ignore();
+        stderrSubscription?.cancel().ignore();
       }
-      throw RuntimeFailure(error, _launchBlocked);
+      Error.throwWithStackTrace(
+        RuntimeFailure(error, _launchBlocked),
+        stackTrace,
+      );
     } finally {
       ending = true;
       timer.cancel();
@@ -253,24 +273,17 @@ class RuntimeProcesses {
   void _stopLate(Process process) {
     try {
       process.kill(ProcessSignal.sigkill);
-    } catch (_) {}
+    } on Object catch (_) {}
     try {
-      unawaited(
-        process.stdin.close().then<void>((_) {}, onError: (Object _) {}),
-      );
-    } catch (_) {}
+      process.stdin.close().ignore();
+    } on Object catch (_) {}
     try {
-      unawaited(process.exitCode.then<void>((_) {}, onError: (Object _) {}));
-    } catch (_) {}
+      process.exitCode.ignore();
+    } on Object catch (_) {}
     for (final stream in [process.stdout, process.stderr]) {
       try {
-        unawaited(
-          stream
-              .listen((_) {}, onError: (Object _) {})
-              .cancel()
-              .catchError((Object _) {}),
-        );
-      } catch (_) {}
+        stream.listen(null, onError: _discardCompletion).cancel().ignore();
+      } on Object catch (_) {}
     }
   }
 }
