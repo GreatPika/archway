@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,10 +6,13 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../tool/ci/fixture_pins.dart';
-import 'prepare_package_process_pub.dart';
 import '../tool/ci/prepare_fixtures.dart';
+import 'prepare_package_process_pub.dart';
+import 'support/json_values.dart';
 import 'support/posix_executable_fixture.dart';
 
+// Fixture readiness and offline provenance cases share one preparation acceptance suite.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
     'official Flutter metadata requires a unique exact reviewed release',
@@ -122,11 +126,11 @@ void main() {
       ]) {
         var requests = 0;
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        final subscription = server.listen((request) async {
+        final subscription = server.listen((request) {
           requests++;
           request.response.statusCode = requests == 1 ? status : 200;
           request.response.write('wrong');
-          await request.response.close();
+          unawaited(request.response.close());
         });
         final delays = <Duration>[];
         final file = File(p.join(root.path, '$status'));
@@ -268,8 +272,9 @@ void main() {
           'collection-1.19.1',
           p.relative(entity.path, from: collection.path),
         );
-        if (entity is Directory)
+        if (entity is Directory) {
           Directory(destination).createSync(recursive: true);
+        }
         if (entity is File) {
           File(destination).parent.createSync(recursive: true);
           entity.copySync(destination);
@@ -290,12 +295,14 @@ void main() {
       for (final name in ['hosted', 'path', 'workspace']) {
         final path = p.join(base.path, name);
         expect(File(p.join(path, 'pubspec.lock')).existsSync(), isTrue);
-        final config = jsonDecode(
-          File(p.join(path, '.dart_tool/package_config.json'))
-              .readAsStringSync(),
+        final config = jsonObject(
+          jsonDecode(
+            File(p.join(path, '.dart_tool/package_config.json'))
+                .readAsStringSync(),
+          ),
         );
         expect(config['generatorVersion'], Platform.version.split(' ').first);
-        final names = (config['packages'] as List).map((e) => e['name']);
+        final names = jsonObjects(config['packages']).map((e) => e['name']);
         expect(
           names,
           containsAll(switch (name) {
@@ -333,12 +340,15 @@ void main() {
       expect(manifest['source'], source);
       expect(manifest['schema_version'], 1);
       expect(manifest['environment'], {'HOME': root.path});
-      final pins = manifest['pins'] as Map;
+      final pins = manifest['pins'] as Map<String, Object?>;
       expect(
-        (pins['git'] as Map)['ref'],
+        (pins['git'] as Map<String, Object?>)['ref'],
         '4d80610a878cdb3f9f10e6a16a2af6631251a3c6',
       );
-      expect((pins['git'] as Map)['package_pubspec_sha256'], 'c' * 64);
+      expect(
+        (pins['git'] as Map<String, Object?>)['package_pubspec_sha256'],
+        'c' * 64,
+      );
       expect(manifest['readiness'], {
         'fixture': {'pubspec.lock': 'd' * 64},
       });

@@ -7,7 +7,10 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
+import 'support/json_values.dart';
 
+// Resource fault and retained-fact probes share one prepared runtime and cleanup lifetime.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 2) {
     stderr.writeln(
@@ -19,10 +22,14 @@ Future<void> main(List<String> arguments) async {
   final executable = File(arguments[0]).resolveSymbolicLinksSync();
   final sdk = Directory(arguments[1]).resolveSymbolicLinksSync();
   final schema = ContractSchema(
-    jsonDecode(
-      File.fromUri(
-        Platform.script.resolve('../contracts/json/public-result.schema.json'),
-      ).readAsStringSync(),
+    jsonObject(
+      jsonDecode(
+        File.fromUri(
+          Platform.script.resolve(
+            '../contracts/json/public-result.schema.json',
+          ),
+        ).readAsStringSync(),
+      ),
     ),
   );
   final base = Directory(
@@ -60,7 +67,9 @@ exclude: []
 nodes:
   - {id: app, responsibility: Application, owns: [lib/], allows: [], public: []}
 ''');
-    Future<Map> invoke(String runtime, int expected) async {
+    // Resource invocation validation keeps exit, schema, stream, and incomplete-evidence checks inseparable.
+    // ignore: source-lines-of-code, halstead-volume
+    Future<Map<String, Object?>> invoke(String runtime, int expected) async {
       final child = await Process.start(
         executable,
         ['--root', root.path, 'check'],
@@ -78,11 +87,14 @@ nodes:
       List<Object?> result;
       try {
         result = await completion.timeout(const Duration(seconds: 5));
-      } on TimeoutException {
+      } on TimeoutException catch (_, stack) {
         child.kill(ProcessSignal.sigkill);
         await completion.timeout(const Duration(seconds: 2));
-        throw TimeoutException(
-          'Resource check exceeded 5 seconds; stdout=$output; stderr=$errors',
+        Error.throwWithStackTrace(
+          TimeoutException(
+            'Resource check exceeded 5 seconds; stdout=$output; stderr=$errors',
+          ),
+          stack,
         );
       }
       _check(
@@ -94,7 +106,7 @@ nodes:
         output.where((byte) => byte == 10).length == 1,
         '$runtime: expected one JSON line',
       );
-      final value = jsonDecode(utf8.decode(output)) as Map;
+      final value = jsonObject(jsonDecode(utf8.decode(output)));
       final violations = schema.errors(value);
       _check(
         violations.isEmpty,
@@ -109,7 +121,8 @@ nodes:
     }
 
     _check(
-      (await invoke(sdk, 0))['payload']['analysis_complete'] == true,
+      jsonObject((await invoke(sdk, 0))['payload'])['analysis_complete'] ==
+          true,
       'Prepared SDK must produce complete analysis',
     );
     final damaged = Directory(p.join(base.path, 'damaged SDK'))..createSync();
@@ -122,7 +135,8 @@ nodes:
     try {
       final value = await invoke(damaged.path, 2);
       _check(
-        value['payload']['tool_errors'][0]['code'] == 'DART_SDK_UNAVAILABLE',
+        jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
+            'DART_SDK_UNAVAILABLE',
         'Nonregular SDK version must reject the runtime',
       );
     } finally {
@@ -134,7 +148,11 @@ nodes:
     Directory(libraries).createSync();
     try {
       _check(
-        (await invoke(damaged.path, 2))['payload']['tool_errors'][0]['code'] ==
+        jsonObjects(
+              jsonObject(
+                (await invoke(damaged.path, 2))['payload'],
+              )['tool_errors'],
+            )[0]['code'] ==
             'DART_SDK_UNAVAILABLE',
         'Nonregular SDK libraries must reject the runtime',
       );
@@ -142,14 +160,16 @@ nodes:
       Directory(options.path).createSync();
       try {
         _check(
-          (await invoke(sdk, 2))['payload']['analysis_complete'] == false,
+          jsonObject((await invoke(sdk, 2))['payload'])['analysis_complete'] ==
+              false,
           'Nonregular analyzer options cannot become a complete analysis',
         );
       } finally {
         Directory(options.path).deleteSync();
       }
       _check(
-        (await invoke(sdk, 0))['payload']['analysis_complete'] == true,
+        jsonObject((await invoke(sdk, 0))['payload'])['analysis_complete'] ==
+            true,
         'Analysis must recover after removing nonregular options',
       );
       final actualOptions = at('options.actual.yaml')
@@ -157,7 +177,9 @@ nodes:
       Link(options.path).createSync(actualOptions.path);
       final value = await invoke(sdk, 0);
       _check(
-        (value['payload']['input_identity']['aliases'] as List).any(
+        jsonObjects(
+          jsonObject(jsonObject(value['payload'])['input_identity'])['aliases'],
+        ).any(
           (alias) => sameJson(alias, {
             'observed_file_uri': options.uri.toString(),
             'canonical_file_uri': actualOptions.uri.toString(),

@@ -8,9 +8,12 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
+import 'support/json_values.dart';
 
 typedef _Captured = ({int code, List<int> out, List<int> err});
 
+// Catalogue and export probes share one executable, policy fixture, and cleanup lifetime.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 1) {
     stderr.writeln(
@@ -24,8 +27,10 @@ Future<void> main(List<String> arguments) async {
     Platform.script.resolve('../contracts/json/'),
   );
   ContractSchema schema(String name) => ContractSchema(
-    jsonDecode(
-      File(p.join(contracts.path, '$name.schema.json')).readAsStringSync(),
+    jsonObject(
+      jsonDecode(
+        File(p.join(contracts.path, '$name.schema.json')).readAsStringSync(),
+      ),
     ),
   );
   final public = schema('public-result'), export = schema('export-diagnostics');
@@ -44,12 +49,15 @@ Future<void> main(List<String> arguments) async {
       ...Platform.environment,
       'PATH': p.join(cwd.path, 'no-runtime-here'),
     };
-    Map decoded(List<int> bytes) => jsonDecode(utf8.decode(bytes)) as Map;
+    Map<String, Object?> decoded(List<int> bytes) =>
+        jsonObject(jsonDecode(utf8.decode(bytes)));
     void validate(ContractSchema schema, List<int> bytes) {
       final errors = schema.errors(decoded(bytes));
       _check(errors.isEmpty, 'Invalid schema: $errors');
     }
 
+    // Capture parameters describe one child invocation; stream and deadline evidence must retain the same lifetime.
+    // ignore: number-of-parameters
     Future<_Captured> capture(
       String program,
       List<String> args, {
@@ -76,10 +84,13 @@ Future<void> main(List<String> arguments) async {
         result = await (timeout == null
             ? completion
             : completion.timeout(timeout));
-      } on TimeoutException {
+      } on TimeoutException catch (_, stack) {
         child.kill(ProcessSignal.sigkill);
         await completion.timeout(const Duration(seconds: 2));
-        throw TimeoutException('$args timed out; stdout=$out; stderr=$err');
+        Error.throwWithStackTrace(
+          TimeoutException('$args timed out; stdout=$out; stderr=$err'),
+          stack,
+        );
       }
       return (code: result.first as int, out: out, err: err);
     }
@@ -89,6 +100,8 @@ Future<void> main(List<String> arguments) async {
       selected.path,
       ...args,
     ];
+    // One invocation verifies stdout, stderr, exit status, and the schema before publishing captured output.
+    // ignore: source-lines-of-code, halstead-volume
     Future<_Captured> invoke(List<String> args, int expected) async {
       final result = await capture(
         executable,
@@ -98,8 +111,9 @@ Future<void> main(List<String> arguments) async {
       );
       _check(result.code == expected, '$args: $result');
       if (args.first == 'export') {
-        if (expected != 0)
+        if (expected != 0) {
           _check(result.out.isEmpty, '$args: unexpected stdout');
+        }
         if (result.err.isNotEmpty) {
           _check(
             result.err.where((byte) => byte == 10).length == 1 &&
@@ -113,7 +127,7 @@ Future<void> main(List<String> arguments) async {
             '$args: envelope exit mismatch',
           );
           _check(
-            value['tool_versions']['node'] == null,
+            jsonObject(value['tool_versions'])['node'] == null,
             '$args: unexpected Node runtime',
           );
         }
@@ -141,13 +155,13 @@ Future<void> main(List<String> arguments) async {
     final empty = await invoke(['export', '--format', 'mermaid'], 0);
     _check(utf8.decode(empty.out).endsWith('flowchart LR\n'), 'Empty diagram');
     _check(
-      decoded(empty.err)['diagnostics'][0]['code'] == 'EMPTY_PLAN',
+      jsonObjects(decoded(empty.err)['diagnostics'])[0]['code'] == 'EMPTY_PLAN',
       'Empty-plan warning',
     );
     _check(
       sameJson(decoded((await invoke(['node'], 0)).out)['payload'], {
         'mode': 'catalogue',
-        'nodes': [],
+        'nodes': <Object?>[],
         'total': 0,
         'omitted': 0,
         'offset': 0,
@@ -161,32 +175,34 @@ Future<void> main(List<String> arguments) async {
         {
           'id': nodeId(i),
           'responsibility': 'Node $i',
-          'owns': [],
-          'public': [],
+          'owns': <Object?>[],
+          'public': <Object?>[],
           'allows': [nodeId((i + 1) % 1001)],
         },
     ];
     policy.writeAsStringSync(
       jsonEncode({
         'version': 1,
-        'projects': [],
-        'scope': [],
-        'exclude': [],
+        'projects': <Object?>[],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
         'nodes': nodes.reversed.toList(),
       }),
     );
     final catalogue = decoded((await invoke(['node'], 0)).out);
     _check(
-      catalogue['payload']['nodes'].length == 1001 &&
-          catalogue['payload']['omitted'] == 0,
+      jsonObjects(jsonObject(catalogue['payload'])['nodes']).length == 1001 &&
+          jsonObject(catalogue['payload'])['omitted'] == 0,
       'Catalogue must retain all 1001 nodes',
     );
     _check(
-      catalogue['payload']['nodes'][0]['id'] == 'n0000',
+      jsonObjects(jsonObject(catalogue['payload'])['nodes'])[0]['id'] ==
+          'n0000',
       'First sorted node',
     );
     _check(
-      catalogue['payload']['nodes'].last['id'] == 'n1000',
+      jsonObjects(jsonObject(catalogue['payload'])['nodes']).last['id'] ==
+          'n1000',
       'Last sorted node',
     );
     _check(
@@ -206,13 +222,18 @@ Future<void> main(List<String> arguments) async {
       )['payload'];
       _check(
         sameJson(
-          [page['total'], page['omitted'], page['offset'], page['limit']],
+          [
+            jsonObject(page)['total'],
+            jsonObject(page)['omitted'],
+            jsonObject(page)['offset'],
+            jsonObject(page)['limit'],
+          ],
           [1001, 1001 - returned, offset, limit],
         ),
         'Pagination totals: $offset/$limit',
       );
       _check(
-        page['nodes'].length == returned,
+        jsonObjects(jsonObject(page)['nodes']).length == returned,
         'Pagination node count: $offset/$limit',
       );
     }
@@ -232,7 +253,8 @@ Future<void> main(List<String> arguments) async {
       'Equivalent format spelling changed diagram bytes',
     );
     _check(
-      decoded(diagram.err)['diagnostics'][0]['code'] == 'POLICY_CYCLE',
+      jsonObjects(decoded(diagram.err)['diagnostics'])[0]['code'] ==
+          'POLICY_CYCLE',
       'Cycle warning',
     );
     final fileArgs = ['export', '--format', 'mermaid', '--out', 'graph.mmd'];
@@ -260,7 +282,7 @@ Future<void> main(List<String> arguments) async {
       'link.mmd',
     ], 2);
     _check(
-      decoded(conflict.err)['diagnostics'].last['code'] ==
+      jsonObjects(decoded(conflict.err)['diagnostics']).last['code'] ==
           'EXPORT_TARGET_EXISTS',
       'Dangling link conflict: ${utf8.decode(conflict.err)}',
     );

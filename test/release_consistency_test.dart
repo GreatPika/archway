@@ -4,6 +4,8 @@ import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+// Release version, tag, and workflow evidence are compared together to detect cross-surface drift.
+// ignore: halstead-volume
 void main() {
   final package = loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
   final version = package['version'] as String;
@@ -29,9 +31,11 @@ void main() {
       final workflow = loadYaml(
         File('.github/workflows/dart-package.yml').readAsStringSync(),
       ) as YamlMap;
-      expect(workflow['on']['push']['branches'], ['main']);
-      expect(workflow['on']['push']['tags'], ['v*']);
-      expect(workflow['permissions']['contents'], 'read');
+      final triggers = workflow['on'] as YamlMap;
+      final push = triggers['push'] as YamlMap;
+      expect(push['branches'], ['main']);
+      expect(push['tags'], ['v*']);
+      expect((workflow['permissions'] as YamlMap)['contents'], 'read');
     },
   );
   test('changelog starts with the package release and retains history', () {

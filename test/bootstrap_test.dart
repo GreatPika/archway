@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:archway/src/bootstrap/bootstrap.dart';
 import 'package:test/test.dart';
 
+// Bootstrap creation, conflict, and residual-write scenarios share one suite registration.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test('init preserves the legacy guide without migrating it', () async {
     final root = await Directory.systemTemp.createTemp('archway-legacy-');
@@ -54,10 +56,12 @@ void main() {
             await FileSystemEntity.type(target, followLinks: false),
             before,
           );
-          if (kind == 'file')
+          if (kind == 'file') {
             expect(await File(target).readAsString(), 'user guide');
-          if (kind == 'link')
+          }
+          if (kind == 'link') {
             expect(await Link(target).target(), 'missing-guide');
+          }
           expect(await root.list().length, 1);
         }
       }
@@ -145,8 +149,9 @@ void main() {
         () => Bootstrap().initialize(root.path, 'dart', false),
         zoneValues: {
           #archwayBootstrapFault: (String stage, String path) {
-            if (stage == 'beforeCreate')
+            if (stage == 'beforeCreate') {
               throw FileSystemException('Injected create failure', path);
+            }
           },
         },
       );
@@ -169,8 +174,9 @@ void main() {
         () => Bootstrap().initialize(root.path, 'dart', false),
         zoneValues: {
           #archwayBootstrapFault: (String stage, String path) {
-            if (stage == 'beforeWrite' && path == 'ARCHITECTURE.md')
+            if (stage == 'beforeWrite' && path == 'ARCHITECTURE.md') {
               throw const FileSystemException('Injected write failure');
+            }
           },
         },
       );
@@ -198,8 +204,9 @@ void main() {
       () => Bootstrap().initialize(root.path, 'dart', false),
       zoneValues: {
         #archwayBootstrapFault: (String stage, String path) {
-          if (stage == 'beforeCreate' && path == 'ARCHITECTURE.md')
+          if (stage == 'beforeCreate' && path == 'ARCHITECTURE.md') {
             File('${root.path}/$path').writeAsStringSync('other writer');
+          }
         },
       },
     );

@@ -8,7 +8,10 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
+import 'support/json_values.dart';
 
+// Standalone CLI grammar and stream probes share one executable and temporary-root lifetime.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 1) {
     stderr.writeln('Usage: dart run test/cli_process_smoke.dart <executable>');
@@ -17,10 +20,12 @@ Future<void> main(List<String> arguments) async {
   }
   final executable = File(arguments.single).absolute.path;
   ContractSchema schema(String name) => ContractSchema(
-    jsonDecode(
-      File.fromUri(
-        Platform.script.resolve('../contracts/json/$name.schema.json'),
-      ).readAsStringSync(),
+    jsonObject(
+      jsonDecode(
+        File.fromUri(
+          Platform.script.resolve('../contracts/json/$name.schema.json'),
+        ).readAsStringSync(),
+      ),
     ),
   );
   final public = schema('public-result');
@@ -33,6 +38,8 @@ Future<void> main(List<String> arguments) async {
   var count = 0;
   try {
     final cwd = Directory(p.join(base.path, 'unrelated cwd ü'))..createSync();
+    // Child capture binds deadline kill/reap and both byte streams to one process result.
+    // ignore: halstead-volume
     Future<ProcessResult> run(List<String> args) async {
       final process = await Process.start(
         executable,
@@ -51,17 +58,22 @@ Future<void> main(List<String> arguments) async {
       List<Object?> result;
       try {
         result = await completion.timeout(const Duration(seconds: 10));
-      } on TimeoutException {
+      } on TimeoutException catch (_, stack) {
         process.kill(ProcessSignal.sigkill);
         await completion.timeout(const Duration(seconds: 2));
-        throw TimeoutException(
-          'CLI timed out: $args; stdout=$output; stderr=$errors',
+        Error.throwWithStackTrace(
+          TimeoutException(
+            'CLI timed out: $args; stdout=$output; stderr=$errors',
+          ),
+          stack,
         );
       }
       return ProcessResult(process.pid, result.first as int, output, errors);
     }
 
-    Future<Map> invoke(
+    // One invocation validates the complete CLI transport envelope before returning it to grammar probes.
+    // ignore: halstead-volume
+    Future<Map<String, Object?>> invoke(
       List<String> args,
       int expected, {
       bool exportMode = false,
@@ -84,7 +96,7 @@ Future<void> main(List<String> arguments) async {
                 content[2] == 0xbf),
         '$args: expected one newline-terminated JSON value without BOM',
       );
-      final value = jsonDecode(utf8.decode(content)) as Map;
+      final value = jsonObject(jsonDecode(utf8.decode(content)));
       final errors = (exportMode ? export : public).errors(value);
       _check(errors.isEmpty, '$args: $errors');
       _check(
@@ -114,7 +126,7 @@ Future<void> main(List<String> arguments) async {
         '--root=${root.path}',
       ], 0);
       _check(
-        created['payload']['outcome'] == 'created',
+        jsonObject(created['payload'])['outcome'] == 'created',
         '$template: init outcome',
       );
       final names =
@@ -124,11 +136,13 @@ Future<void> main(List<String> arguments) async {
         sameJson(names, ['ARCHITECTURE.md', 'architecture.yaml']),
         '$template: unexpected bootstrap files: $names',
       );
-      for (final file in preview['payload']['planned_files']) {
+      for (final file in jsonObjects(
+        jsonObject(preview['payload'])['planned_files'],
+      )) {
         _check(
           sameJson(
-            File(p.join(root.path, file['path'])).readAsBytesSync(),
-            utf8.encode(file['content']),
+            File(p.join(root.path, file['path'] as String)).readAsBytesSync(),
+            utf8.encode(file['content'] as String),
           ),
           '$template: preview differs from written bytes',
         );
@@ -150,7 +164,7 @@ Future<void> main(List<String> arguments) async {
       );
       _check(
         sameJson(
-          (validated['diagnostics'] as List).map((d) => d['code']).toList(),
+          jsonObjects(validated['diagnostics']).map((d) => d['code']).toList(),
           ['EMPTY_PLAN'],
         ),
         '$template: expected EMPTY_PLAN',
@@ -171,11 +185,13 @@ Future<void> main(List<String> arguments) async {
         '--dry-run',
       ], 2);
       _check(
-        conflict['payload']['outcome'] == 'conflict',
+        jsonObject(conflict['payload'])['outcome'] == 'conflict',
         '$template: expected conflict',
       );
       _check(
-        conflict['payload']['planned_files'].length == 2,
+        (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
+                .length ==
+            2,
         '$template: conflict must retain both planned files',
       );
     }
@@ -184,7 +200,7 @@ Future<void> main(List<String> arguments) async {
       ..createSync();
     final defaultInit = await invoke(['--root', defaultRoot.path, 'init'], 0);
     _check(
-      defaultInit['payload']['template'] == 'dart',
+      jsonObject(defaultInit['payload'])['template'] == 'dart',
       'Default template must be Dart',
     );
     for (final unsupported in ['typescript', 'mixed']) {
@@ -197,7 +213,7 @@ Future<void> main(List<String> arguments) async {
         .readAsBytesSync();
     policyPath.writeAsBytesSync(policyBytes);
     final expectedHash = 'sha256:${sha256.convert(policyBytes)}';
-    Future<Map> policyCommand(
+    Future<Map<String, Object?>> policyCommand(
       List<String> args,
       int exit, {
       bool exportMode = false,
@@ -239,13 +255,13 @@ Future<void> main(List<String> arguments) async {
         _check(
           result['status'] == 'error' &&
               result['policy_hash'] == null &&
-              (result['diagnostics'] as List).any(
-                (d) => d['code'] == 'POLICY_READ_FAILED',
-              ) &&
+              jsonObjects(result['diagnostics'])
+                  .any((d) => d['code'] == 'POLICY_READ_FAILED') &&
               (args.first != 'check' ||
-                  (result['payload'] is Map &&
-                      result['payload']['policy_valid'] == false &&
-                      result['payload']['analysis_complete'] == false)),
+                  (result['payload'] is Map<String, Object?> &&
+                      jsonObject(result['payload'])['policy_valid'] == false &&
+                      jsonObject(result['payload'])['analysis_complete'] ==
+                          false)),
           '$args: policy read failure response: $result',
         );
       }
@@ -272,9 +288,8 @@ Future<void> main(List<String> arguments) async {
       _check(
         result['status'] == 'error' &&
             result['policy_hash'] == null &&
-            (result['diagnostics'] as List).any(
-              (d) => d['code'] == 'POLICY_READ_FAILED',
-            ),
+            jsonObjects(result['diagnostics'])
+                .any((d) => d['code'] == 'POLICY_READ_FAILED'),
         'export: policy read failure response: $result',
       );
     }
@@ -312,7 +327,7 @@ Future<void> main(List<String> arguments) async {
       final result = await run(args);
       _check(
         result.exitCode == 0 &&
-            (result.stderr as List).isEmpty &&
+            (result.stderr as List<Object?>).isEmpty &&
             utf8.decode(result.stdout as List<int>).startsWith('archway'),
         '$args: informational transport: ${result.stdout}; ${result.stderr}',
       );

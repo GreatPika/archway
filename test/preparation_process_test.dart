@@ -6,6 +6,8 @@ import 'package:test/test.dart';
 
 import '../tool/ci/preparation_process.dart';
 
+// Preparation process failure and deadline cases share one command-capture proof suite.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('stderr open failure closes the already opened stdout handle', () async {
     final root = Directory.systemTemp.createTempSync('preparation-open-');

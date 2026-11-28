@@ -5,8 +5,11 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
+import 'support/json_values.dart';
 import 'support/process_support.dart';
 
+// Physical-path fault probes share the same executable, policy fixture, and temporary-root cleanup.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 2) {
     stderr.writeln(
@@ -18,10 +21,14 @@ Future<void> main(List<String> arguments) async {
   final executable = File(arguments[0]).resolveSymbolicLinksSync();
   final sdk = Directory(arguments[1]).resolveSymbolicLinksSync();
   final schema = ContractSchema(
-    jsonDecode(
-      File.fromUri(
-        Platform.script.resolve('../contracts/json/public-result.schema.json'),
-      ).readAsStringSync(),
+    jsonObject(
+      jsonDecode(
+        File.fromUri(
+          Platform.script.resolve(
+            '../contracts/json/public-result.schema.json',
+          ),
+        ).readAsStringSync(),
+      ),
     ),
   );
   var count = 0;
@@ -30,7 +37,7 @@ Future<void> main(List<String> arguments) async {
         .createTempSync('archway-physical-process-')
         .resolveSymbolicLinksSync(),
   );
-  Future<Map<String, dynamic>> invoke(
+  Future<Map<String, Object?>> invoke(
     String selected,
     int expected, {
     String command = 'validate',
@@ -47,8 +54,7 @@ Future<void> main(List<String> arguments) async {
       result.stdout.where((b) => b == 10).length == 1,
       'Expected one JSON line: $result',
     );
-    final value =
-        jsonDecode(utf8.decode(result.stdout)) as Map<String, dynamic>;
+    final value = jsonObject(jsonDecode(utf8.decode(result.stdout)));
     _check(
       schema.errors(value).isEmpty,
       'Public schema: ${schema.errors(value)}',
@@ -58,8 +64,7 @@ Future<void> main(List<String> arguments) async {
     return value;
   }
 
-  Future<void> link(String path, String target, {bool directory = false}) =>
-      Link(path).create(target);
+  Future<void> link(String path, String target) => Link(path).create(target);
 
   const emptyConfig =
       'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
@@ -71,7 +76,7 @@ Future<void> main(List<String> arguments) async {
     final longTarget =
         '${List.filled(200, '.${Platform.pathSeparator}').join()}project';
     _check(utf8.encode(longTarget).length == 407, 'Long target byte count');
-    await link(longAlias, longTarget, directory: true);
+    await link(longAlias, longTarget);
     _check(
       FileSystemEntity.isLinkSync(longAlias) &&
           Directory(longAlias).existsSync(),
@@ -94,13 +99,12 @@ Future<void> main(List<String> arguments) async {
       'Long alias CLI identity',
     );
     final cycle = p.join(base.path, 'cycle');
-    await link(cycle, 'cycle', directory: true);
+    await link(cycle, 'cycle');
     _check((await invoke(cycle, 2))['status'] == 'error', 'Cycle status');
     for (var index = 0; index < 41; index++) {
       await link(
         p.join(base.path, 'hop$index'),
         index < 40 ? 'hop${index + 1}' : 'project',
-        directory: true,
       );
     }
     _check(
@@ -108,7 +112,7 @@ Future<void> main(List<String> arguments) async {
       'Hop-limit status',
     );
     final alias = p.join(base.path, 'linked root café');
-    await link(alias, root.path, directory: true);
+    await link(alias, root.path);
     _check(
       (await invoke(alias, 0))['resolved_root'] == root.path,
       'Ordinary alias CLI identity',

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'json_values.dart';
+
 Future<Directory> createExternalBudgetPackage(int fileCount) async {
   final external = await Directory.systemTemp.createTemp('archway-budget-');
   final lib = await Directory('${external.path}/lib').create();
@@ -15,9 +17,8 @@ Future<Directory> createExternalBudgetPackage(int fileCount) async {
 
 Future<void> selectBudgetPackage(Directory root, Directory external) async {
   final config = File('${root.path}/.dart_tool/package_config.json');
-  final content =
-      jsonDecode(await config.readAsString()) as Map<String, dynamic>;
-  (content['packages'] as List).add({
+  final content = jsonObject(jsonDecode(await config.readAsString()));
+  jsonObjects(content['packages']).add({
     'name': 'budget_package',
     'rootUri': external.uri.toString(),
     'packageUri': 'lib/',

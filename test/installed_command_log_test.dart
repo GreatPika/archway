@@ -1,3 +1,6 @@
+// The suite directly exercises the package, filesystem/process, and test APIs whose integration it proves.
+// ignore_for_file: number-of-external-imports
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,11 +11,14 @@ import 'package:test/test.dart';
 
 import '../tool/ci/installed_command_recorder.dart';
 import '../tool/ci/process_acceptance.dart';
+import 'support/json_values.dart';
 
 Directory canonicalTemporary(String prefix) => Directory(
   Directory.systemTemp.createTempSync(prefix).resolveSymbolicLinksSync(),
 );
 
+// Installed-command recording and argument evidence remain in one process-observation suite.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test(
     'installed capture preserves raw streams and an unexpected actual exit',
@@ -71,8 +77,10 @@ void main() {
         'before timeout',
       );
       expect(
-        jsonDecode(
-          File(p.join(base.path, 'installed-0.json')).readAsStringSync(),
+        jsonObject(
+          jsonDecode(
+            File(p.join(base.path, 'installed-0.json')).readAsStringSync(),
+          ),
         )['timed_out'],
         true,
       );
@@ -105,8 +113,10 @@ void main() {
         sha256.convert(utf8.encode('captured')).toString(),
       );
       expect(
-        jsonDecode(
-          File(p.join(physical.path, 'installed-0.json')).readAsStringSync(),
+        jsonObject(
+          jsonDecode(
+            File(p.join(physical.path, 'installed-0.json')).readAsStringSync(),
+          ),
         )['exit_code'],
         0,
       );

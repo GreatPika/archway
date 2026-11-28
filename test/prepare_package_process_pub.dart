@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import '../tool/ci/fixture_pins.dart';
 import '../tool/ci/preparation_process.dart';
 
+// Pub preparation creates the hosted, path, and workspace projects under one owned offline cache lifetime.
+// ignore: halstead-volume
 Future<void> preparePubFixtures(
   Directory base,
   String dart,
@@ -50,6 +52,8 @@ Future<void> preparePubFixtures(
   await prepare('workspace');
 }
 
+// Git preparation records the genuine checkout, lock, configuration, and evidence as one fixture operation.
+// ignore: halstead-volume
 Future<void> prepareGitFixture(
   Directory base,
   String dart,

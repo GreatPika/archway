@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
 
+import 'support/json_values.dart';
+
+// Owner, node, and allows queries share one CLI envelope and policy-fixture proof suite.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test(
     'owner emits full normalized ownership and negative unmatched transport',
@@ -46,8 +50,8 @@ void main() {
         'responsibility': 'Core',
         'owns': ['src/core/'],
         'public': ['src/core/api'],
-        'contracts': [],
-        'allows': [],
+        'contracts': <Object?>[],
+        'allows': <Object?>[],
         'allowed_dependents': [
           {'id': 'app', 'responsibility': 'App'},
         ],
@@ -61,17 +65,17 @@ void main() {
         'ownership': 'owned',
         'owner_id': 'core',
       },
-      'node': byId['payload']['node'],
+      'node': jsonObject(byId['payload'])['node'],
     });
     final unmatched = await invoke(root, ['node', '--path', 'src/unowned']);
     expect(unmatched['status'], 'negative');
     expect(unmatched['exit_code'], 1);
-    expect(unmatched['payload']['node'], isNull);
+    expect(jsonObject(unmatched['payload'])['node'], isNull);
     final unknown = await invoke(root, ['node', 'missing']);
     expect(unknown['status'], 'error');
     expect(unknown['exit_code'], 2);
     expect(unknown['payload'], isNull);
-    expect(unknown['diagnostics'][0]['code'], 'UNKNOWN_NODE_ID');
+    expect(jsonObjects(unknown['diagnostics'])[0]['code'], 'UNKNOWN_NODE_ID');
     expect(unknown['policy_hash'], isNotNull);
   });
 
@@ -92,7 +96,7 @@ void main() {
       });
       final denied = await invoke(root, ['allows', 'core', 'app']);
       expect(denied['exit_code'], 1);
-      expect(denied['payload']['reason'], 'not_allowed');
+      expect(jsonObject(denied['payload'])['reason'], 'not_allowed');
       final file = await invoke(root, [
         'allows',
         '--paths',
@@ -124,7 +128,7 @@ void main() {
         'src/core/private',
       ]);
       expect(private['exit_code'], 1);
-      expect(private['payload']['reason'], 'target_not_public');
+      expect(jsonObject(private['payload'])['reason'], 'target_not_public');
       final undetermined = await invoke(root, [
         'allows',
         '--paths',
@@ -132,12 +136,18 @@ void main() {
         'src/core/api',
       ]);
       expect(undetermined['status'], 'negative');
-      expect(undetermined['payload']['policy_decision'], 'undetermined');
-      expect(undetermined['payload']['reason'], 'ownership_unknown');
+      expect(
+        jsonObject(undetermined['payload'])['policy_decision'],
+        'undetermined',
+      );
+      expect(
+        jsonObject(undetermined['payload'])['reason'],
+        'ownership_unknown',
+      );
       final unknown = await invoke(root, ['allows', 'missing', 'core']);
       expect(unknown['status'], 'error');
       expect(unknown['payload'], isNull);
-      expect(unknown['diagnostics'][0]['code'], 'UNKNOWN_NODE_ID');
+      expect(jsonObjects(unknown['diagnostics'])[0]['code'], 'UNKNOWN_NODE_ID');
     },
   );
 
@@ -176,20 +186,20 @@ void main() {
   test('query warnings retain original pointers and code-point diagnostic ordering', () async {
     final root = await queryRoot();
     final file = File('${root.path}/architecture.yaml');
-    final policy = jsonDecode(await file.readAsString());
-    policy['nodes'][0]['contracts'] = ['docs/😀', 'docs/\ue000'];
+    final policy = jsonObject(jsonDecode(await file.readAsString()));
+    jsonObjects(policy['nodes'])[0]['contracts'] = ['docs/😀', 'docs/\ue000'];
     await file.writeAsString(jsonEncode(policy));
     final value = await invoke(root, ['owner', 'src/app/a']);
     expect(value['status'], 'ok');
-    expect(value['diagnostics'].map((d) => d['path']).toList(), [
+    expect(jsonObjects(value['diagnostics']).map((d) => d['path']).toList(), [
       'docs/\ue000',
       'docs/😀',
     ]);
-    expect(value['diagnostics'].map((d) => d['rule_pointer']).toList(), [
-      '/nodes/0/contracts/1',
-      '/nodes/0/contracts/0',
-    ]);
-    for (final d in value['diagnostics']) {
+    expect(
+      jsonObjects(value['diagnostics']).map((d) => d['rule_pointer']).toList(),
+      ['/nodes/0/contracts/1', '/nodes/0/contracts/0'],
+    );
+    for (final d in jsonObjects(value['diagnostics'])) {
       expect(d['severity'], 'warning');
       expect(d['source_range'], isNull);
       expect(d['project_id'], isNull);
@@ -204,7 +214,7 @@ Future<Directory> queryRoot() async {
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
       'version': 1,
-      'projects': [],
+      'projects': <Object?>[],
       'scope': ['src/'],
       'exclude': ['src/generated/'],
       'nodes': [
@@ -212,7 +222,7 @@ Future<Directory> queryRoot() async {
           'id': 'app',
           'responsibility': 'App',
           'owns': ['src/app/'],
-          'public': [],
+          'public': <Object?>[],
           'allows': ['core'],
         },
         {
@@ -220,7 +230,7 @@ Future<Directory> queryRoot() async {
           'responsibility': 'Core',
           'owns': ['src/core/'],
           'public': ['src/core/api'],
-          'allows': [],
+          'allows': <Object?>[],
         },
       ],
     }),
@@ -228,7 +238,7 @@ Future<Directory> queryRoot() async {
   return root;
 }
 
-Future<Map<String, dynamic>> invoke(Directory root, List<String> args) async {
+Future<Map<String, Object?>> invoke(Directory root, List<String> args) async {
   final out = StringBuffer();
   final err = StringBuffer();
   final exit = await CLI().run([
@@ -238,7 +248,7 @@ Future<Map<String, dynamic>> invoke(Directory root, List<String> args) async {
   ], CliStreams(out, err));
   expect(err.toString(), '');
   expect(out.toString().split('\n'), hasLength(2));
-  final value = jsonDecode(out.toString()) as Map<String, dynamic>;
+  final value = jsonObject(jsonDecode(out.toString()));
   expect(value['exit_code'], exit);
   return value;
 }

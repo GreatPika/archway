@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 
 import '../tool/installed_package_smoke.dart';
 
+// Launcher parsing and process exit proofs share one SDK launcher fixture suite.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test(
     'Git installation keeps HTTPS descriptors and canonicalizes local sources',
@@ -106,8 +108,8 @@ void main() {
     expect(sdkWindowsBundleTarget(script), target);
     expect(sdkWindowsBundleTarget(script.replaceAll('\n', '\r\n')), target);
     for (final bad in [
-      script + 'echo extra\n',
-      script + '\n',
+      '${script}echo extra\n',
+      '$script\n',
       script.replaceFirst('REM', 'CALL'),
       script.replaceFirst(target, 'relative.exe'),
     ]) {

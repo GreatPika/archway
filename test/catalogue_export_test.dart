@@ -8,6 +8,10 @@ import 'package:archway/src/plan/policy_loader.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/json_values.dart';
+
+// Catalogue pagination and export output scenarios stay together at their CLI proof owner.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
     'CLI maximum pagination retains exact metadata and JSON transport',
@@ -33,7 +37,7 @@ void main() {
           maximum,
           {
             'mode': 'catalogue',
-            'nodes': [],
+            'nodes': <Object?>[],
             'total': 3,
             'omitted': 3,
             'offset': maximum,
@@ -50,7 +54,7 @@ void main() {
         ]);
         expect(result.$1, 0);
         expect(result.$3, '');
-        final value = jsonDecode(result.$2);
+        final value = jsonObject(jsonDecode(result.$2));
         expect(value['payload'], payload, reason: 'offset $offset');
       }
     },
@@ -62,7 +66,7 @@ void main() {
       final full = await run(root, ['node']);
       expect(full.$1, 0);
       expect(full.$3, '');
-      final value = jsonDecode(full.$2);
+      final value = jsonObject(jsonDecode(full.$2));
       expect(value['policy_hash'], matches(r'^sha256:[0-9a-f]{64}$'));
       expect(value['payload'], {
         'mode': 'catalogue',
@@ -78,7 +82,7 @@ void main() {
       });
       final page = await run(root, ['node', '--limit=1', '--offset', '1']);
       expect(page.$1, 0);
-      expect(jsonDecode(page.$2)['payload'], {
+      expect(jsonObject(jsonDecode(page.$2))['payload'], {
         'mode': 'catalogue',
         'nodes': [
           {'id': 'core', 'responsibility': 'Core', 'owns_count': 1},
@@ -91,9 +95,9 @@ void main() {
       final beyond = await run(root, ['node', '--offset', '99']);
       expect(beyond.$1, 0);
       expect(beyond.$3, '');
-      expect(jsonDecode(beyond.$2)['payload'], {
+      expect(jsonObject(jsonDecode(beyond.$2))['payload'], {
         'mode': 'catalogue',
-        'nodes': [],
+        'nodes': <Object?>[],
         'total': 3,
         'omitted': 3,
         'offset': 99,
@@ -150,9 +154,9 @@ void main() {
       ]) {
         final root = await graphRoot();
         final file = File('${root.path}/architecture.yaml');
-        final policy = jsonDecode(await file.readAsString());
-        policy['nodes'][0]['allows'] = ['app'];
-        policy['nodes'][2]['responsibility'] = responsibility;
+        final policy = jsonObject(jsonDecode(await file.readAsString()));
+        jsonObjects(policy['nodes'])[0]['allows'] = ['app'];
+        jsonObjects(policy['nodes'])[2]['responsibility'] = responsibility;
         await file.writeAsString(jsonEncode(policy));
         final result = await run(root, ['export', '--format', 'mermaid']);
         expect(result.$1, 0);
@@ -161,14 +165,17 @@ void main() {
           body,
           reason: responsibility,
         );
-        final diagnostics = jsonDecode(result.$3);
+        final diagnostics = jsonObject(jsonDecode(result.$3));
         expect(diagnostics['command'], 'export');
         expect(diagnostics['status'], 'ok');
         expect(diagnostics['exit_code'], 0);
         expect(diagnostics['payload'], {'format': 'mermaid', 'out': null});
-        expect(diagnostics['diagnostics'].map((d) => d['code']).toList(), [
-          'POLICY_CYCLE',
-        ]);
+        expect(
+          jsonObjects(diagnostics['diagnostics'])
+              .map((d) => d['code'])
+              .toList(),
+          ['POLICY_CYCLE'],
+        );
         expect(result.$3.split('\n'), hasLength(2));
       }
     },
@@ -185,10 +192,10 @@ void main() {
     ]);
     expect(result.$1, 64);
     expect(result.$2, '');
-    final value = jsonDecode(result.$3);
+    final value = jsonObject(jsonDecode(result.$3));
     expect(value['payload'], {'format': 'mermaid', 'out': 'graph.mmd'});
     expect(value['policy_hash'], isNull);
-    expect(value['diagnostics'][0]['code'], 'USAGE_ERROR');
+    expect(jsonObjects(value['diagnostics'])[0]['code'], 'USAGE_ERROR');
     expect(await File('${root.path}/graph.mmd').exists(), false);
   });
   test(
@@ -212,11 +219,13 @@ void main() {
       expect(conflict.$1, 2);
       expect(conflict.$2, '');
       expect(
-        jsonDecode(conflict.$3)['diagnostics'][0]['code'],
+        jsonObjects(
+          jsonObject(jsonDecode(conflict.$3))['diagnostics'],
+        )[0]['code'],
         'EXPORT_TARGET_EXISTS',
         reason: conflict.$3,
       );
-      expect(jsonDecode(conflict.$3)['payload'], {
+      expect(jsonObject(jsonDecode(conflict.$3))['payload'], {
         'format': 'mermaid',
         'out': 'graph.mmd',
       });
@@ -240,7 +249,9 @@ void main() {
         expect(rejected.$1, 2, reason: rejected.$3);
         expect(rejected.$2, '');
         expect(
-          jsonDecode(rejected.$3)['diagnostics'][0]['code'],
+          jsonObjects(
+            jsonObject(jsonDecode(rejected.$3))['diagnostics'],
+          )[0]['code'],
           'EXPORT_TARGET_EXISTS',
           reason: rejected.$3,
         );
@@ -337,7 +348,9 @@ void main() {
         expect(result.$1, 2);
         expect(result.$2, '');
         expect(
-          jsonDecode(result.$3)['diagnostics'][0]['code'],
+          jsonObjects(
+            jsonObject(jsonDecode(result.$3))['diagnostics'],
+          )[0]['code'],
           'EXPORT_WRITE_FAILED',
         );
       }
@@ -388,15 +401,15 @@ void main() {
         expect(result.$1, 64, reason: args.toString());
         final export = args.first == 'export';
         expect(export ? result.$2 : result.$3, '');
-        final value = jsonDecode(export ? result.$3 : result.$2);
+        final value = jsonObject(jsonDecode(export ? result.$3 : result.$2));
         expect(value['status'], 'usage_error');
         expect(value['policy_hash'], isNull);
-        expect(value['diagnostics'][0]['code'], 'USAGE_ERROR');
+        expect(jsonObjects(value['diagnostics'])[0]['code'], 'USAGE_ERROR');
         if (args.length == 1 && args.single == 'export') {
           expect(value['command'], 'export');
           expect(value['payload'], {'format': null, 'out': null});
           expect(
-            value['diagnostics'][0]['message'],
+            jsonObjects(value['diagnostics'])[0]['message'],
             contains('--format mermaid'),
           );
         }
@@ -447,29 +460,29 @@ Future<Directory> graphRoot({Directory? base}) async {
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
       'version': 1,
-      'projects': [],
+      'projects': <Object?>[],
       'scope': ['src/'],
-      'exclude': [],
+      'exclude': <Object?>[],
       'nodes': [
         {
           'id': 'leaf',
           'responsibility': 'Leaf',
-          'owns': [],
-          'public': [],
-          'allows': [],
+          'owns': <Object?>[],
+          'public': <Object?>[],
+          'allows': <Object?>[],
         },
         {
           'id': 'core',
           'responsibility': 'Core',
           'owns': ['src/core/'],
-          'public': [],
+          'public': <Object?>[],
           'allows': ['leaf'],
         },
         {
           'id': 'app',
           'responsibility': 'App',
           'owns': ['src/app/', 'src/app/'],
-          'public': [],
+          'public': <Object?>[],
           'allows': ['core', 'core', 'app'],
         },
       ],
