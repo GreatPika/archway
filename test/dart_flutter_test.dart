@@ -1,3 +1,5 @@
+// Reuse the established Flutter, package, and workspace fixture owners while exercising both CLI and Inspection.
+// ignore_for_file: number-of-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,11 +12,14 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartPolicy;
 import 'dart_package_mutations_test.dart' show isolatedGit;
 import 'dart_package_origins_test.dart' show copyTree;
+import 'support/json_values.dart';
 
 // This suite uses a real, separately prepared Flutter project. Preparation may
 // fetch dependencies; Inspection.check and CLI.run below never prepare it.
 final prepared = Platform.environment['ARCHWAY_FLUTTER_FIXTURE'];
 
+// Register Flutter package, embedder, metadata, and refusal scenarios together under the same optional fixture requirements.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test(
     'verified Flutter SDK package and dart:ui mappings produce builtin facts',
@@ -28,19 +33,28 @@ void main() {
         root.path,
         'check',
       ], CliStreams(out, err));
-      final report = jsonDecode(out.toString()) as Map;
+      final report = jsonObject(jsonDecode(out.toString()));
       expect(exit, 0, reason: jsonEncode(report['payload']));
       expect(report['status'], 'ok');
-      expect(report['payload']['analysis_complete'], true);
-      expect(report['payload']['facts']['edges'].map((e) => e['resolution']), [
-        {'kind': 'builtin', 'identity': 'package:flutter/foundation.dart'},
-        {'kind': 'builtin', 'identity': 'dart:ui'},
-      ]);
+      expect(jsonObject(report['payload'])['analysis_complete'], true);
       expect(
-        report['tool_versions']['dart_sdk'],
+        jsonObjects(jsonObject(jsonObject(report['payload'])['facts'])['edges'])
+            .map((e) => e['resolution']),
+        [
+          {'kind': 'builtin', 'identity': 'package:flutter/foundation.dart'},
+          {'kind': 'builtin', 'identity': 'dart:ui'},
+        ],
+      );
+      expect(
+        jsonObject(report['tool_versions'])['dart_sdk'],
         Platform.version.split(' ').first,
       );
-      expect(report['payload']['input_identity']['rechecked'], true);
+      expect(
+        jsonObject(
+          jsonObject(report['payload'])['input_identity'],
+        )['rechecked'],
+        true,
+      );
       expect(err.toString(), '');
       expect(out.toString().split('\n'), hasLength(2));
     },
@@ -74,12 +88,12 @@ void main() {
         'edges': 5,
       });
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     },
     skip: prepared == null ? 'Requires prepared Flutter fixture.' : false,
-    timeout: Timeout(Duration(minutes: 4)),
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 
   test('unrelated missing installed metadata does not poison verified Flutter references', () async {
@@ -87,8 +101,8 @@ void main() {
       "import 'package:flutter/foundation.dart'; import 'dart:ui';",
     );
     final file = File('${root.path}/.dart_tool/package_config.json');
-    final config = jsonDecode(await file.readAsString()) as Map;
-    (config['packages'] as List).insert(0, {
+    final config = jsonObject(jsonDecode(await file.readAsString()));
+    jsonObjects(config['packages']).insert(0, {
       'name': 'missing_dependency',
       'rootUri': '../absent/',
       'packageUri': 'lib/',
@@ -111,23 +125,22 @@ void main() {
       await File('${root.path}/fake/lib/foundation.dart')
           .writeAsString('class Fake {}');
       final configFile = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonDecode(await configFile.readAsString()) as Map;
-      final flutterEntry = (config['packages'] as List).singleWhere(
-        (e) => e['name'] == 'flutter',
-      );
+      final config = jsonObject(jsonDecode(await configFile.readAsString()));
+      final flutterEntry = jsonObjects(config['packages'])
+          .singleWhere((e) => e['name'] == 'flutter');
       final genuineRootUri = flutterEntry['rootUri'];
       flutterEntry['rootUri'] = '../fake/';
       await configFile.writeAsString(jsonEncode(config));
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
-      final edges = (report.payload['facts'] as Map)['edges'] as List;
-      expect(edges.map((e) => e['resolution']['kind']), [
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
         'unresolved',
         'builtin',
         'local',
       ]);
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
       if (!Platform.isWindows) {
@@ -142,14 +155,12 @@ void main() {
         );
         expect(converted.status, 'incomplete');
         expect(
-          ((converted.payload['facts'] as Map)['edges'] as List).map(
-            (e) => e['resolution']['kind'],
-          ),
+          jsonObjects(jsonObject(converted.payload['facts'])['edges'])
+              .map((e) => jsonObject(e['resolution'])['kind']),
           ['unresolved', 'local'],
         );
-        final issue = (converted.payload['unknowns'] as List).singleWhere(
-          (u) => u['code'] == 'UNRESOLVED_IMPORT',
-        );
+        final issue = jsonObjects(converted.payload['unknowns'])
+            .singleWhere((u) => u['code'] == 'UNRESOLVED_IMPORT');
         expect(issue['message'], contains('mapping conflicts'));
         expect(issue['message'], isNot(contains('could not be parsed')));
         expect(
@@ -173,15 +184,13 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
-        ((report.payload['facts'] as Map)['edges'] as List).map(
-          (e) => e['resolution']['kind'],
-        ),
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .map((e) => jsonObject(e['resolution'])['kind']),
         ['unresolved', 'builtin'],
       );
       expect(
-        (report.payload['unknowns'] as List).singleWhere(
-          (u) => u['code'] == 'UNRESOLVED_IMPORT',
-        )['message'],
+        jsonObjects(report.payload['unknowns'])
+            .singleWhere((u) => u['code'] == 'UNRESOLVED_IMPORT')['message'],
         contains('mapping conflicts'),
       );
     },
@@ -193,10 +202,12 @@ void main() {
       final root = await flutterFixture(
         "import 'package:flutter/foundation.dart'; import 'dart:ui';",
       );
-      final config = jsonDecode(
-        await File('${root.path}/.dart_tool/package_config.json')
-            .readAsString(),
-      ) as Map;
+      final config = jsonObject(
+        jsonDecode(
+          await File('${root.path}/.dart_tool/package_config.json')
+              .readAsString(),
+        ),
+      );
       final flutterRoot = Uri.parse(config['flutterRoot'] as String)
           .toFilePath();
       final packagePath = p.join(flutterRoot, 'packages', 'flutter');
@@ -220,20 +231,19 @@ void main() {
       expect(original, contains(sdkRow));
       await lock.writeAsString(original.replaceFirst(sdkRow, replacement));
       final report = await Inspection().check(RepositorySelection(root.path));
-      final edges = (report.payload['facts'] as Map)['edges'] as List;
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
-        edges.first['resolution']['kind'],
+        jsonObject(edges.first['resolution'])['kind'],
         source == 'hosted' ? 'external' : 'local',
         reason: jsonEncode({
           'unknowns': report.payload['unknowns'],
           'errors': report.payload['tool_errors'],
         }),
       );
-      expect(edges.last['resolution']['kind'], 'builtin');
+      expect(jsonObject(edges.last['resolution'])['kind'], 'builtin');
       expect(
-        (report.payload['unknowns'] as List).where(
-          (u) => u['code'] == 'UNRESOLVED_IMPORT',
-        ),
+        jsonObjects(report.payload['unknowns'])
+            .where((u) => u['code'] == 'UNRESOLVED_IMPORT'),
         isEmpty,
       );
     }, skip: prepared == null ? 'Requires prepared Flutter fixture.' : false);
@@ -246,10 +256,9 @@ void main() {
       final package = Directory('${checkout.path}/packages/path');
       await copyTree(Directory('${checkout.path}/pkgs/path'), package);
       final configFile = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonDecode(await configFile.readAsString()) as Map;
-      (config['packages'] as List).singleWhere(
-        (e) => e['name'] == 'path',
-      )['rootUri'] = package.uri
+      final config = jsonObject(jsonDecode(await configFile.readAsString()));
+      jsonObjects(config['packages'])
+          .singleWhere((e) => e['name'] == 'path')['rootUri'] = package.uri
           .toString();
       await configFile.writeAsString(jsonEncode(config));
       for (final name in ['pubspec.yaml', 'pubspec.lock']) {
@@ -296,18 +305,22 @@ void main() {
               '${syntheticSdk.path}/bin${Platform.isWindows ? ';' : ':'}${Platform.environment['PATH'] ?? ''}',
         },
       );
-      final envelope = jsonDecode(result.stdout as String) as Map;
+      final envelope = jsonObject(jsonDecode(result.stdout as String));
       expect(
         result.exitCode,
         0,
         reason:
-            '${result.stderr}\n${jsonEncode(envelope['payload']['tool_errors'])}',
+            '${result.stderr}\n${jsonEncode(jsonObject(envelope['payload'])['tool_errors'])}',
       );
       expect(
-        envelope['payload']['facts']['edges'].single['resolution']['kind'],
+        jsonObject(
+          jsonObjects(
+            jsonObject(jsonObject(envelope['payload'])['facts'])['edges'],
+          ).single['resolution'],
+        )['kind'],
         'external',
       );
-      expect(envelope['payload']['analysis_complete'], true);
+      expect(jsonObject(envelope['payload'])['analysis_complete'], true);
     },
     skip: Platform.isWindows
         ? 'Synthetic SDK link requires a POSIX fixture.'
@@ -315,7 +328,7 @@ void main() {
               Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
         ? 'Requires prepared Flutter and Git fixtures.'
         : false,
-    timeout: Timeout(Duration(minutes: 2)),
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   test('independent SDK mappings suffice without a lock and generated absence stays incomplete', () async {
@@ -326,21 +339,23 @@ void main() {
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
-      ((report.payload['facts'] as Map)['edges'] as List).map(
-        (e) => e['resolution']['kind'],
-      ),
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .map((e) => jsonObject(e['resolution'])['kind']),
       ['builtin', 'builtin', 'unresolved'],
     );
-    expect((report.payload['input_identity'] as Map)['rechecked'], true);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   }, skip: prepared == null ? 'Requires prepared Flutter fixture.' : false);
 
   test('Flutter bin on PATH follows the platform runtime contract', () async {
     final root = await flutterFixture(
       "import 'package:flutter_test/flutter_test.dart'; import 'dart:ui';",
     );
-    final config = jsonDecode(
-      await File('${root.path}/.dart_tool/package_config.json').readAsString(),
-    ) as Map;
+    final config = jsonObject(
+      jsonDecode(
+        await File('${root.path}/.dart_tool/package_config.json')
+            .readAsString(),
+      ),
+    );
     final flutterRoot = Uri.parse(config['flutterRoot'] as String).toFilePath();
     final process = await Process.run(
       Platform.resolvedExecutable,
@@ -355,23 +370,25 @@ void main() {
       environment: {'PATH': '$flutterRoot/bin'},
     );
     expect(process.stderr, '');
-    final report = jsonDecode(process.stdout as String) as Map;
+    final report = jsonObject(jsonDecode(process.stdout as String));
     if (Platform.isWindows) {
       // Flutter/bin only provides dart.bat on Windows. The supported route
       // selects bin/cache/dart-sdk/bin; inspection never executes a launcher.
       expect(process.exitCode, 2, reason: '${process.stdout}');
       expect(report['status'], 'incomplete');
-      expect(report['payload']['analysis_complete'], false);
+      expect(jsonObject(report['payload'])['analysis_complete'], false);
       expect(
-        (report['payload']['tool_errors'] as List).map((e) => e['code']),
+        jsonObjects(jsonObject(report['payload'])['tool_errors'])
+            .map((e) => e['code']),
         contains('DART_SDK_UNAVAILABLE'),
       );
       return;
     }
     expect(process.exitCode, 0, reason: '${process.stdout}');
-    expect(report['payload']['analysis_complete'], true);
+    expect(jsonObject(report['payload'])['analysis_complete'], true);
     expect(
-      report['payload']['facts']['edges'].map((e) => e['resolution']['kind']),
+      jsonObjects(jsonObject(jsonObject(report['payload'])['facts'])['edges'])
+          .map((e) => jsonObject(e['resolution'])['kind']),
       ['builtin', 'builtin'],
     );
   }, skip: prepared == null ? 'Requires prepared Flutter fixture.' : false);
@@ -387,16 +404,16 @@ void main() {
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
       expect(
-        (report.payload['unknowns'] as List).map((u) => u['code']),
+        jsonObjects(report.payload['unknowns']).map((u) => u['code']),
         contains('DART_PART_OWNER_UNPROVEN'),
       );
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     },
     skip: prepared == null ? 'Requires prepared Flutter fixture.' : false,
-    timeout: Timeout(Duration(minutes: 4)),
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 }
 

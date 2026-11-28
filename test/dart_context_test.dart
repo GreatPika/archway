@@ -6,7 +6,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
+import 'support/json_values.dart';
 
+// Register option-descriptor and excluded-corpus scenarios together around their prepared analyzer context.
+// ignore: halstead-volume, source-lines-of-code
 void main() {
   test('actual nested and package-included option sources define one context descriptor', () async {
     final root = await dartFixture();
@@ -20,8 +23,8 @@ void main() {
     await File('${root.path}/lib/app/analysis_options.yaml')
         .writeAsString('analyzer:\n  language:\n    strict-casts: true\n');
     final configFile = File('${root.path}/.dart_tool/package_config.json');
-    final config = jsonDecode(await configFile.readAsString()) as Map;
-    (config['packages'] as List).add({
+    final config = jsonObject(jsonDecode(await configFile.readAsString()));
+    jsonObjects(config['packages']).add({
       'name': 'rules',
       'rootUri': '../rules/',
       'packageUri': 'lib/',
@@ -34,12 +37,12 @@ void main() {
       'negative',
       reason: jsonEncode(report.payload['tool_errors']),
     );
-    final contexts =
-        ((report.payload['coverage'] as Map)['projects'] as List)
-                .single['contexts']
-            as List;
+    final contexts = jsonObjects(
+      jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+          .single['contexts'],
+    );
     expect(contexts.single['descriptor'], {
-      'excluded_paths': [],
+      'excluded_paths': <Object?>[],
       'included_paths': ['./'],
       'options_paths': [
         'analysis_options.yaml',
@@ -66,7 +69,7 @@ void main() {
           .writeAsString('analyzer:\n  exclude: [lib/core/private.dart]\n');
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
-      final rows = (report.payload['coverage'] as Map)['files'] as List;
+      final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
       expect(rows.map((r) => r['path']), [
         'lib/app/main.dart',
         'lib/core/private.dart',
@@ -74,7 +77,7 @@ void main() {
       expect(rows.last['assignment'], 'missing');
       expect(rows.last['discovery_complete'], true);
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     },
