@@ -10,6 +10,7 @@ import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/flutter_sdk_copy.dart';
 import 'support/process_support.dart';
+import 'support/json_values.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -45,6 +46,8 @@ void validateFlutterTrace(
   check(!calls.contains('connect('), 'Unexpected network connection: $calls');
 }
 
+// Mutate one prepared Flutter SDK copy in sequence to compare identity, refusal, and cleanup against the same baseline.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length != 3) {
     stderr.writeln(
@@ -99,15 +102,17 @@ Future<void> main(List<String> args) async {
     for (final name in ['pubspec.yaml', 'pubspec.lock']) {
       File(p.join(fixture, name)).copySync(at(name).path);
     }
-    final config = jsonDecode(
-      File(p.join(fixture, '.dart_tool', 'package_config.json'))
-          .readAsStringSync(),
-    ) as Map;
+    final config = jsonObject(
+      jsonDecode(
+        File(p.join(fixture, '.dart_tool', 'package_config.json'))
+            .readAsStringSync(),
+      ),
+    );
     // Match Python Path.as_uri (no trailing slash). Hosted/plugin package roots
     // outside Flutter stay exactly as prepared; only SDK-owned roots relocate.
     final oldUri = Uri.file(flutter).toString();
     final newUri = Uri.file(sdk.path).toString();
-    for (final entry in config['packages']) {
+    for (final entry in jsonObjects(config['packages'])) {
       final uri = entry['rootUri'] as String;
       if (uri.startsWith(oldUri)) {
         entry['rootUri'] = uri.replaceFirst(oldUri, newUri);
@@ -142,7 +147,12 @@ nodes:
             .convert(file.readAsBytesSync())
             .toString(),
     };
-    Future<Map> invoke(int expected, {bool trace = false}) async {
+    // Check framing, schema, freshness, and unchanged inputs together for each real installed-command invocation.
+    // ignore: halstead-volume, source-lines-of-code
+    Future<Map<String, Object?>> invoke(
+      int expected, {
+      bool trace = false,
+    }) async {
       final before = snapshot();
       final traceFile = File(p.join(base.path, 'syscalls.log'));
       final result = await runProcess(
@@ -181,12 +191,15 @@ nodes:
             result.stdout.where((byte) => byte == 10).length == 1,
         'Expected one JSON line',
       );
-      final value = jsonDecode(utf8.decode(result.stdout)) as Map;
+      final value = jsonObject(jsonDecode(utf8.decode(result.stdout)));
       final errors = schema.errors(value);
       check(errors.isEmpty, 'Invalid public schema: $errors');
       check(value['exit_code'] == expected, 'Envelope exit mismatch');
       check(
-        value['payload']['input_identity']['rechecked'] == true,
+        jsonObject(
+              jsonObject(value['payload'])['input_identity'],
+            )['rechecked'] ==
+            true,
         'Inputs were not rechecked',
       );
       check(sameJson(snapshot(), before), 'Check mutated the prepared project');
@@ -211,9 +224,12 @@ nodes:
     }
 
     var value = await invoke(1, trace: trace);
-    check(value['payload']['analysis_complete'] == true, 'Baseline incomplete');
     check(
-      sameJson(value['payload']['observed'], {
+      jsonObject(value['payload'])['analysis_complete'] == true,
+      'Baseline incomplete',
+    );
+    check(
+      sameJson(jsonObject(value['payload'])['observed'], {
         'files': 3,
         'analyzed_files': 3,
         'edges': 6,
@@ -221,24 +237,33 @@ nodes:
       'Baseline observations',
     );
     check(
-      (value['payload']['facts']['edges'] as List)
-              .where((e) => e['resolution']['kind'] == 'builtin')
+      jsonObjects(jsonObject(jsonObject(value['payload'])['facts'])['edges'])
+              .where((e) => jsonObject(e['resolution'])['kind'] == 'builtin')
               .length ==
           3,
       'Expected three builtin edges',
     );
-    void checkViolation(Map value) => check(
+    void checkViolation(Map<String, Object?> value) => check(
       sameJson(
-        [for (final row in value['payload']['violations']) row['code']],
+        [
+          for (final row in jsonObjects(
+            jsonObject(value['payload'])['violations'],
+          ))
+            row['code'],
+        ],
         ['DEPENDENCY_NOT_ALLOWED'],
       ),
       'Independent violation lost',
     );
     checkViolation(value);
     final manifest = File(p.join(sdk.path, 'bin/cache/flutter.version.json'));
-    final manifestInput = (value['payload']['input_identity']['inputs'] as List)
-        .firstWhere(
-          (i) => i['location']['canonical_file_uri'] == manifest.uri.toString(),
+    final manifestInput =
+        jsonObjects(
+          jsonObject(jsonObject(value['payload'])['input_identity'])['inputs'],
+        ).firstWhere(
+          (i) =>
+              jsonObject(i['location'])['canonical_file_uri'] ==
+              manifest.uri.toString(),
         );
     check(
       manifestInput['hash'] ==
@@ -260,10 +285,10 @@ nodes:
       embedderText.replaceAll('"ui/ui.dart"', '"ui/../ui/ui.dart"'),
     );
     value = await invoke(1);
-    Map uiEdge(Map value) =>
-        (value['payload']['facts']['edges'] as List).firstWhere(
-          (e) => e['specifier'] == 'dart:ui',
-        ) as Map;
+    Map<String, Object?> uiEdge(Map<String, Object?> value) => jsonObject(
+      jsonObjects(jsonObject(jsonObject(value['payload'])['facts'])['edges'])
+          .firstWhere((e) => e['specifier'] == 'dart:ui'),
+    );
     check(
       sameJson(uiEdge(value)['resolution'], {
         'kind': 'builtin',
@@ -272,28 +297,30 @@ nodes:
       'Normalized embedder mapping',
     );
     check(
-      value['payload']['analysis_complete'] == true,
+      jsonObject(value['payload'])['analysis_complete'] == true,
       'Dot-segment analysis incomplete',
     );
 
     embedder.deleteSync();
     value = await invoke(2);
     check(
-      value['payload']['analysis_complete'] == false,
+      jsonObject(value['payload'])['analysis_complete'] == false,
       'Missing embedder accepted',
     );
     check(!embedder.existsSync(), 'Missing embedder repaired');
     check(
-      (value['payload']['tool_errors'] as List).any(
-        (e) => e['code'] == 'DART_ANALYSIS_FAILED',
-      ),
+      jsonObjects(jsonObject(value['payload'])['tool_errors'])
+          .any((e) => e['code'] == 'DART_ANALYSIS_FAILED'),
       'Missing analysis error',
     );
     check(
-      (value['payload']['input_identity']['inputs'] as List).any(
+      jsonObjects(
+        jsonObject(jsonObject(value['payload'])['input_identity'])['inputs'],
+      ).any(
         (i) =>
             i['presence'] == 'absent' &&
-            i['location']['canonical_file_uri'] == embedder.uri.toString(),
+            jsonObject(i['location'])['canonical_file_uri'] ==
+                embedder.uri.toString(),
       ),
       'Missing embedder absence evidence',
     );
@@ -311,19 +338,18 @@ nodes:
     check(!uiSource.existsSync(), 'Missing SDK source repaired');
     checkViolation(value);
 
-    final metadata = jsonDecode(manifest.readAsStringSync()) as Map;
+    final metadata = jsonObject(jsonDecode(manifest.readAsStringSync()));
     metadata['channel'] = 'beta';
     manifest.deleteSync();
     manifest.writeAsStringSync(jsonEncode(metadata));
     value = await invoke(2);
     check(
-      value['tool_versions']['dart_sdk'] == null,
+      jsonObject(value['tool_versions'])['dart_sdk'] == null,
       'Beta SDK version accepted',
     );
     check(
-      (value['payload']['tool_errors'] as List).any(
-        (e) => e['code'] == 'DART_SDK_UNAVAILABLE',
-      ),
+      jsonObjects(jsonObject(value['payload'])['tool_errors'])
+          .any((e) => e['code'] == 'DART_SDK_UNAVAILABLE'),
       'Missing SDK error',
     );
   } finally {

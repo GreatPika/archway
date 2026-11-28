@@ -9,6 +9,7 @@ import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'dart_check_process_smoke.dart' show copyTree;
 import 'support/process_support.dart';
+import 'support/json_values.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -41,6 +42,8 @@ Map<String, String> snapshot(Directory root) => {
           .toString(),
 };
 
+// Exercise each provenance mutation against the same installed-command baseline and keep its process artifacts and cleanup together.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length != 5) {
     stderr.writeln(
@@ -66,7 +69,9 @@ Future<void> main(List<String> args) async {
   );
   final results = <Map<String, Object?>>[];
 
-  Future<Map> invoke(
+  // Each real process probe pairs its complete expected exit, resolution, identity, and violations with schema, freshness, and no-write checks.
+  // ignore: halstead-volume, number-of-parameters, source-lines-of-code, maintainability-index
+  Future<Map<String, Object?>> invoke(
     String name,
     String root,
     String kind,
@@ -97,26 +102,37 @@ Future<void> main(List<String> args) async {
           result.stdout.where((byte) => byte == 10).length == 1,
       '$name: JSON framing',
     );
-    final value = jsonDecode(utf8.decode(result.stdout)) as Map;
+    final value = jsonObject(jsonDecode(utf8.decode(result.stdout)));
     check(schema.errors(value).isEmpty, '$name: ${schema.errors(value)}');
     check(value['exit_code'] == code, '$name: public exit');
     check(
       value['status'] == {0: 'ok', 1: 'negative', 2: 'incomplete'}[code],
       '$name: status',
     );
-    final payload = value['payload'] as Map;
-    check(payload['input_identity']['rechecked'] == true, '$name: freshness');
+    final payload = jsonObject(value['payload']);
+    check(
+      jsonObject(payload['input_identity'])['rechecked'] == true,
+      '$name: freshness',
+    );
     check(payload['analysis_complete'] == (code != 2), '$name: completeness');
     check(
       sameJson(payload['tool_errors'], []),
       '$name: ${payload['tool_errors']}',
     );
-    final edges = payload['facts']['edges'] as List;
-    final edge = edges.firstWhere((e) => e['specifier'] == specifier) as Map;
-    check(edge['resolution']['kind'] == kind, '$name: $edge');
-    if (identity != null)
-      check(edge['resolution']['identity'] == identity, '$name: $edge');
-    final codes = [for (final v in payload['violations']) v['code']];
+    final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+    final edge = jsonObject(
+      edges.firstWhere((e) => e['specifier'] == specifier),
+    );
+    check(jsonObject(edge['resolution'])['kind'] == kind, '$name: $edge');
+    if (identity != null) {
+      check(
+        jsonObject(edge['resolution'])['identity'] == identity,
+        '$name: $edge',
+      );
+    }
+    final codes = [
+      for (final v in jsonObjects(payload['violations'])) v['code'],
+    ];
     if (violation != null) {
       check(
         codes.contains(violation) && codes.contains('DEPENDENCY_NOT_ALLOWED'),
@@ -127,11 +143,11 @@ Future<void> main(List<String> args) async {
     }
     if (code == 2) {
       check(
-        (payload['unknowns'] as List).isNotEmpty,
+        jsonObjects(payload['unknowns']).isNotEmpty,
         '$name: missing unknowns',
       );
       check(
-        edges.any((e) => e['resolution']['kind'] == 'local'),
+        edges.any((e) => jsonObject(e['resolution'])['kind'] == 'local'),
         '$name: independent local fact',
       );
     }
@@ -145,7 +161,7 @@ Future<void> main(List<String> args) async {
       'status': value['status'],
       'kind': kind,
       'violations': codes,
-      'unknowns': [for (final u in payload['unknowns']) u['code']],
+      'unknowns': [for (final u in jsonObjects(payload['unknowns'])) u['code']],
     });
     stdout.writeln('PASS $name: exit=$code kind=$kind');
     write(
@@ -176,12 +192,15 @@ Future<void> main(List<String> args) async {
   );
   final inside = p.join(fixtures.path, 'pub/hosted-inside');
   copyTree(Directory(root), Directory(inside));
-  final config = jsonDecode(
-    File(p.join(inside, '.dart_tool/package_config.json')).readAsStringSync(),
-  ) as Map;
-  final entry = (config['packages'] as List).firstWhere(
-    (e) => e['name'] == 'collection',
-  ) as Map;
+  final config = jsonObject(
+    jsonDecode(
+      File(p.join(inside, '.dart_tool/package_config.json')).readAsStringSync(),
+    ),
+  );
+  final entry = jsonObject(
+    jsonObjects(config['packages'])
+        .firstWhere((e) => e['name'] == 'collection'),
+  );
   final uri = Uri.parse(entry['rootUri'] as String);
   check(
     uri.scheme == 'file' &&
@@ -197,8 +216,9 @@ Future<void> main(List<String> args) async {
   vendor.parent.createSync(recursive: true);
   copyTree(original, vendor);
   for (final entity in vendor.listSync(recursive: true, followLinks: false)) {
-    if (entity is File && p.basename(entity.path) == 'analysis_options.yaml')
+    if (entity is File && p.basename(entity.path) == 'analysis_options.yaml') {
       entity.writeAsStringSync('{}');
+    }
   }
   entry['rootUri'] = '../lib/app/vendor/collection/';
   write(p.join(inside, '.dart_tool/package_config.json'), jsonEncode(config));

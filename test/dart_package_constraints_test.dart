@@ -6,7 +6,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_package_origins_test.dart' show hostedFixture, prepare;
+import 'support/json_values.dart';
 
+// Register locked-version, workspace, and override conflicts together against the shared prepared package fixtures.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test(
     'nested workspace must not become external with stale hosted row',
@@ -44,15 +47,15 @@ void main() {
         "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
       );
       final report = await Inspection().check(RepositorySelection(root.path));
-      final edges = (report.payload['facts'] as Map)['edges'] as List;
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(report.status, 'incomplete', reason: jsonEncode(report.payload));
-      expect(edges.map((e) => e['resolution']['kind']), [
+      expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
         'unresolved',
         'local',
         'builtin',
       ]);
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     },
@@ -67,13 +70,12 @@ void main() {
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete', reason: jsonEncode(report.payload));
     expect(
-      (report.payload['facts'] as Map)['edges'].map(
-        (e) => e['resolution']['kind'],
-      ),
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .map((e) => jsonObject(e['resolution'])['kind']),
       ['unresolved', 'local', 'builtin'],
     );
     expect(
-      (report.payload['violations'] as List).single['code'],
+      jsonObjects(report.payload['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',
     );
   });
@@ -97,9 +99,11 @@ void main() {
         );
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
-        expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
-          'kind': 'unresolved',
-        });
+        expect(
+          jsonObjects(jsonObject(report.payload['facts'])['edges'])
+              .single['resolution'],
+          {'kind': 'unresolved'},
+        );
       },
     );
   }
@@ -121,8 +125,10 @@ void main() {
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
-          (report.payload['facts'] as Map)['edges']
-              .single['resolution']['kind'],
+          jsonObject(
+            jsonObjects(jsonObject(report.payload['facts'])['edges'])
+                .single['resolution'],
+          )['kind'],
           'external',
         );
       },
@@ -137,9 +143,11 @@ void main() {
       );
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
-      expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
-        'kind': 'unresolved',
-      });
+      expect(
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .single['resolution'],
+        {'kind': 'unresolved'},
+      );
     },
   );
   test('shared workspace version constraints cannot contradict the installed instance', () async {
@@ -159,9 +167,11 @@ void main() {
     );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
-      'kind': 'unresolved',
-    });
+    expect(
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .single['resolution'],
+      {'kind': 'unresolved'},
+    );
   });
   for (final location in ['', 'member/']) {
     test(
@@ -182,8 +192,10 @@ void main() {
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
-          (report.payload['facts'] as Map)['edges']
-              .single['resolution']['kind'],
+          jsonObject(
+            jsonObjects(jsonObject(report.payload['facts'])['edges'])
+                .single['resolution'],
+          )['kind'],
           'external',
         );
       },

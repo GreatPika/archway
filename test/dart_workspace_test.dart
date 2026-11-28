@@ -7,7 +7,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/json_values.dart';
 
+// Register overlapping workspace membership and incomplete-context cases together around the same two-package fixture.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('plugin-dependent analysis options remain incomplete', () async {
     final root = await dartFixture();
@@ -20,11 +23,14 @@ void main() {
       root.path,
       'check',
     ], CliStreams(out, err));
-    final report = jsonDecode(out.toString()) as Map;
+    final report = jsonObject(jsonDecode(out.toString()));
     expect(exit, 2);
     expect(report['status'], 'incomplete');
-    expect(report['payload']['analysis_complete'], false);
-    expect(report['payload']['input_identity']['rechecked'], true);
+    expect(jsonObject(report['payload'])['analysis_complete'], false);
+    expect(
+      jsonObject(jsonObject(report['payload'])['input_identity'])['rechecked'],
+      true,
+    );
     expect(err.toString(), '');
     expect(out.toString().split('\n'), hasLength(2));
   });
@@ -57,7 +63,7 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
-      expect((report.payload['coverage'] as Map)['files'], hasLength(2));
+      expect(jsonObject(report.payload['coverage'])['files'], hasLength(2));
     },
   );
   test('prepared pub workspaces use their common config and retain generated sources', () async {
@@ -70,10 +76,10 @@ void main() {
       'analyzed_files': 2,
       'edges': 1,
     });
-    final contexts =
-        ((report.payload['coverage'] as Map)['projects'] as List)
-                .single['contexts']
-            as List;
+    final contexts = jsonObjects(
+      jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+          .single['contexts'],
+    );
     expect(contexts, hasLength(1));
     expect(
       contexts.single['context_id'],
@@ -82,9 +88,9 @@ void main() {
           : 'dart:workspace:8852675619d5013923329f21f95857a24ffff10d47f45666729972a451a382c8',
     );
     expect(contexts.single['descriptor'], {
-      'excluded_paths': [],
+      'excluded_paths': <Object?>[],
       'included_paths': ['packages/app', 'packages/core'],
-      'options_paths': [],
+      'options_paths': <Object?>[],
       'package_config_path': '.dart_tool/package_config.json',
       'root': './',
       'sdk_version': Platform.version.split(' ').first,
@@ -95,10 +101,9 @@ void main() {
     () async {
       final root = await workspaceFixture();
       final config = File('${root.path}/.dart_tool/package_config.json');
-      final content = jsonDecode(await config.readAsString()) as Map;
-      (content['packages'] as List).removeWhere(
-        (entry) => entry['name'] == 'core',
-      );
+      final content = jsonObject(jsonDecode(await config.readAsString()));
+      jsonObjects(content['packages'])
+          .removeWhere((entry) => entry['name'] == 'core');
       await config.writeAsString(jsonEncode(content));
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
@@ -117,9 +122,9 @@ void main() {
     );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    final rows = (report.payload['coverage'] as Map)['files'] as List;
+    final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
     expect(rows.first['assignment'], 'ambiguous');
-    expect(rows.first['candidates'].map((c) => c['project_id']), [
+    expect(jsonObjects(rows.first['candidates']).map((c) => c['project_id']), [
       'duplicate',
       'workspace',
     ]);
@@ -141,7 +146,7 @@ void main() {
     );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    final rows = (report.payload['coverage'] as Map)['files'] as List;
+    final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
     expect(rows, hasLength(2));
     expect(
       rows.every(
@@ -150,15 +155,20 @@ void main() {
       true,
     );
     expect(
-      rows.every((r) => r['candidates'].single['project_id'] == 'workspace'),
+      rows.every(
+        (r) => jsonObjects(r['candidates']).single['project_id'] == 'workspace',
+      ),
       true,
     );
     expect(
-      rows.every((r) => r['unresolved_project_ids'].single == 'broken'),
+      rows.every(
+        (r) =>
+            (r['unresolved_project_ids'] as List<Object?>).single == 'broken',
+      ),
       true,
     );
     expect(
-      (report.payload['violations'] as List).single['code'],
+      jsonObjects(report.payload['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',
     );
   });
@@ -174,8 +184,8 @@ void main() {
         'embedded_libs:\n  "dart:core": $core\n  "dart:ui": $core\n',
       );
       final file = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonDecode(await file.readAsString()) as Map;
-      (config['packages'] as List).add({
+      final config = jsonObject(jsonDecode(await file.readAsString()));
+      jsonObjects(config['packages']).add({
         'name': 'sky_engine',
         'rootUri': '../fake/',
         'packageUri': 'lib/',
@@ -185,7 +195,7 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
-        ((report.payload['facts'] as Map)['edges'] as List)
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
             .single['resolution'],
         {'kind': 'unresolved'},
       );
@@ -222,17 +232,19 @@ void main() {
     }
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    final edges = (report.payload['facts'] as Map)['edges'] as List;
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
       'kind': 'unresolved',
     });
     expect(
-      (report.payload['unknowns'] as List).map((u) => u['code']),
+      jsonObjects(report.payload['unknowns']).map((u) => u['code']),
       contains('DART_PART_OWNER_UNPROVEN'),
     );
   });
 }
 
+// Prepare both peer packages, their shared policy, and the real offline workspace resolution as one disposable fixture.
+// ignore: halstead-volume
 Future<Directory> workspaceFixture() async {
   final root = await Directory(
     await Directory.systemTemp.resolveSymbolicLinks(),

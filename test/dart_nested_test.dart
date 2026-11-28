@@ -6,7 +6,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/json_values.dart';
 
+// Keep nested-package preparation and both context-identity oracles in one scenario so their relative roots stay explicit.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('real nested packages split overlapping declared roots using actual option mappings', () async {
     final root = await dartFixture(
@@ -51,14 +54,16 @@ void main() {
       'analyzed_files': 3,
       'edges': 0,
     });
-    final contexts =
-        ((report.payload['coverage'] as Map)['projects'] as List)
-                .single['contexts']
-            as List;
+    final contexts = jsonObjects(
+      jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+          .single['contexts'],
+    );
     expect(contexts, hasLength(2));
-    final outer = contexts.singleWhere((c) => c['descriptor']['root'] == './');
+    final outer = contexts.singleWhere(
+      (c) => jsonObject(c['descriptor'])['root'] == './',
+    );
     final inner = contexts.singleWhere(
-      (c) => c['descriptor']['root'] == 'lib/core/nested',
+      (c) => jsonObject(c['descriptor'])['root'] == 'lib/core/nested',
     );
     expect(
       outer['context_id'],
@@ -81,7 +86,7 @@ void main() {
       'sdk_version': Platform.version.split(' ').first,
     });
     expect(inner['descriptor'], {
-      'excluded_paths': [],
+      'excluded_paths': <Object?>[],
       'included_paths': ['lib/core/nested'],
       'options_paths': ['lib/core/nested/analysis_options.yaml', 'shared.yaml'],
       'package_config_path': 'lib/core/nested/.dart_tool/package_config.json',

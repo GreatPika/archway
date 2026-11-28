@@ -8,7 +8,10 @@ import 'package:test/test.dart';
 import 'dart_package_origins_test.dart'
     show hostedFixture, copyTree, gitFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
+import 'support/json_values.dart';
 
+// Register post-analysis metadata mutations beside the shared stale-input oracle so every case exercises the same recheck boundary.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   for (final input in [
     'pubspec.yaml',
@@ -38,20 +41,23 @@ void main() {
           );
         });
         expect(
-          report['payload']['facts']['edges'].map(
-            (e) => e['resolution']['kind'],
-          ),
+          jsonObjects(
+            jsonObject(jsonObject(report['payload'])['facts'])['edges'],
+          ).map((e) => jsonObject(e['resolution'])['kind']),
           ['external', 'local', 'builtin'],
         );
         expect(
-          report['payload']['violations'].single['code'],
+          jsonObjects(jsonObject(report['payload'])['violations'])
+              .single['code'],
           'DEPENDENCY_NOT_ALLOWED',
         );
         final expected = input == 'target pubspec'
             ? {'kind': 'external', 'canonical_file_uri': file.uri.toString()}
             : {'kind': 'repository', 'path': input};
         expect(
-          report['payload']['input_identity']['changed_inputs'],
+          jsonObject(
+            jsonObject(report['payload'])['input_identity'],
+          )['changed_inputs'],
           contains(equals(expected)),
         );
       },
@@ -70,19 +76,22 @@ void main() {
       );
       final report = await mutate(root, () => lock.writeAsStringSync(saved));
       expect(
-        report['payload']['input_identity']['changed_inputs'],
+        jsonObject(
+          jsonObject(report['payload'])['input_identity'],
+        )['changed_inputs'],
         contains(equals({'kind': 'repository', 'path': 'pubspec.lock'})),
       );
       expect(
-        report['payload']['facts']['edges'].map((e) => e['resolution']['kind']),
+        jsonObjects(jsonObject(jsonObject(report['payload'])['facts'])['edges'])
+            .map((e) => jsonObject(e['resolution'])['kind']),
         ['unresolved', 'local'],
       );
       expect(
-        report['payload']['violations'].single['code'],
+        jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
       expect(
-        report['payload']['input_identity']['inputs'],
+        jsonObject(jsonObject(report['payload'])['input_identity'])['inputs'],
         contains(
           allOf(
             containsPair('presence', 'absent'),
@@ -118,15 +127,22 @@ void main() {
           ),
         );
         expect(
-          report['payload']['facts']['edges'].single['resolution']['kind'],
+          jsonObject(
+            jsonObjects(
+              jsonObject(jsonObject(report['payload'])['facts'])['edges'],
+            ).single['resolution'],
+          )['kind'],
           'local',
         );
         expect(
-          report['payload']['violations'].single['code'],
+          jsonObjects(jsonObject(report['payload'])['violations'])
+              .single['code'],
           'DEPENDENCY_NOT_ALLOWED',
         );
         expect(
-          report['payload']['input_identity']['changed_inputs'],
+          jsonObject(
+            jsonObject(report['payload'])['input_identity'],
+          )['changed_inputs'],
           contains(equals({'kind': 'repository', 'path': input})),
         );
       },
@@ -144,9 +160,14 @@ void main() {
       final alias = Link(file.path);
       await alias.create('first.json');
       final report = await mutate(root, () => alias.updateSync('second.json'));
-      expect(report['payload']['input_identity']['aliases'], isNotEmpty);
       expect(
-        report['payload']['input_identity']['changed_inputs'],
+        jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
+        isNotEmpty,
+      );
+      expect(
+        jsonObject(
+          jsonObject(report['payload'])['input_identity'],
+        )['changed_inputs'],
         contains(
           equals({
             'kind': 'repository',
@@ -172,11 +193,17 @@ void main() {
           () => file.writeAsStringSync('${file.readAsStringSync()}\n'),
         );
         expect(
-          report['payload']['facts']['edges'].single['resolution']['kind'],
+          jsonObject(
+            jsonObjects(
+              jsonObject(jsonObject(report['payload'])['facts'])['edges'],
+            ).single['resolution'],
+          )['kind'],
           'external',
         );
         expect(
-          report['payload']['input_identity']['changed_inputs'],
+          jsonObject(
+            jsonObject(report['payload'])['input_identity'],
+          )['changed_inputs'],
           contains(
             equals({
               'kind': 'external',
@@ -192,36 +219,48 @@ void main() {
   }
 }
 
-Future<Map> mutate(Directory root, void Function() change) async {
+// Observe the injected mutation and its complete stale CLI envelope in one probe; splitting the assertions would obscure that boundary.
+// ignore: halstead-volume
+Future<Map<String, Object?>> mutate(
+  Directory root,
+  void Function() change,
+) async {
   final out = StringBuffer(), err = StringBuffer();
   final exit = await runZoned(
     () => CLI().run(['--root', root.path, 'check'], CliStreams(out, err)),
     zoneValues: {#archwayBeforeInputRecheck: change},
   );
-  final report = jsonDecode(out.toString()) as Map;
+  final report = jsonObject(jsonDecode(out.toString()));
   expect(exit, 2, reason: out.toString());
   expect(report['status'], 'incomplete');
   expect(err.toString(), '');
   expect(out.toString().split('\n'), hasLength(2));
-  expect(report['payload']['analysis_complete'], false);
-  expect(report['payload']['input_identity']['rechecked'], true);
-  expect(report['payload']['input_identity']['changed_inputs'], isNotEmpty);
+  expect(jsonObject(report['payload'])['analysis_complete'], false);
+  expect(
+    jsonObject(jsonObject(report['payload'])['input_identity'])['rechecked'],
+    true,
+  );
+  expect(
+    jsonObject(
+      jsonObject(report['payload'])['input_identity'],
+    )['changed_inputs'],
+    isNotEmpty,
+  );
   return report;
 }
 
 Future<(Directory, Directory)> isolatedHosted() async {
   final root = await hostedFixture();
   final file = File('${root.path}/.dart_tool/package_config.json');
-  final config = jsonDecode(await file.readAsString()) as Map;
-  final entry = (config['packages'] as List).singleWhere(
-    (e) => e['name'] == 'collection',
-  );
+  final config = jsonObject(jsonDecode(await file.readAsString()));
+  final entry = jsonObjects(config['packages'])
+      .singleWhere((e) => e['name'] == 'collection');
   final dependency = await Directory(
     await Directory.systemTemp.resolveSymbolicLinks(),
   ).createTemp('archway-hosted-copy-');
   addTearDown(() => dependency.delete(recursive: true));
   await copyTree(
-    Directory(Uri.parse(entry['rootUri']).toFilePath()),
+    Directory(Uri.parse(entry['rootUri'] as String).toFilePath()),
     dependency,
   );
   entry['rootUri'] = dependency.uri.toString();
@@ -229,14 +268,17 @@ Future<(Directory, Directory)> isolatedHosted() async {
   return (root, dependency);
 }
 
+// Prepare one isolated checkout and matching bare-cache origin together so Git provenance mutations cannot alter the maintainer cache.
+// ignore: halstead-volume
 Future<(Directory, Directory, Directory)> isolatedGit() async {
   final root = await gitFixture();
   final file = File('${root.path}/.dart_tool/package_config.json');
-  final config = jsonDecode(await file.readAsString()) as Map;
-  final entry = (config['packages'] as List).singleWhere(
-    (e) => e['name'] == 'path',
+  final config = jsonObject(jsonDecode(await file.readAsString()));
+  final entry = jsonObjects(config['packages'])
+      .singleWhere((e) => e['name'] == 'path');
+  final original = Directory(
+    Uri.parse(entry['rootUri'] as String).toFilePath(),
   );
-  final original = Directory(Uri.parse(entry['rootUri']).toFilePath());
   final checkout = await Directory(
     await Directory.systemTemp.resolveSymbolicLinks(),
   ).createTemp('archway-git-copy-');
@@ -248,7 +290,8 @@ Future<(Directory, Directory, Directory)> isolatedGit() async {
   await Directory('${checkout.path}/.git').create();
   await File('$originalGit/HEAD').copy('${checkout.path}/.git/HEAD');
   final content = await File('$originalGit/config').readAsString();
-  final origin = RegExp(r'url = (.+)').firstMatch(content)![1]!;
+  final match = RegExp(r'url = (.+)').firstMatch(content) as RegExpMatch;
+  final origin = match[1] as String;
   await File('$origin/config').copy('${cache.path}/config');
   await File('${checkout.path}/.git/config')
       .writeAsString(content.replaceFirst(origin, cache.path));
