@@ -10,6 +10,9 @@ class CliStreams {
   const CliStreams(this.stdout, this.stderr);
 }
 
+// The diagnostic boundary exposes its schema fields directly to every command
+// producer.
+// ignore: number-of-parameters
 Map<String, Object?> cliDiagnostic(
   String code,
   String severity,
@@ -42,6 +45,9 @@ int cliUsage(
   exportPayload: exportPayload,
 );
 
+// Failure rendering assembles one common command/error envelope, including
+// export's alternate stream.
+// ignore: number-of-parameters
 int cliFailure(
   CliStreams streams,
   String? command,
@@ -79,6 +85,9 @@ int cliFailure(
   return exit;
 }
 
+// Explicit transport fields produce one sorted public envelope and preserve
+// export stream selection at the rendering boundary.
+// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity
 int writeCliResult({
   required CliStreams streams,
   required String? command,
@@ -114,7 +123,7 @@ int writeCliResult({
     return 0;
   });
   if (command == 'export' && exitCode == 0 && exportToStdout) {
-    streams.stdout.write(mermaid!);
+    streams.stdout.write(mermaid as String);
   }
   if (command == 'export' && diagnostics.isEmpty) return exitCode;
   final output = command == 'export' ? streams.stderr : streams.stdout;

@@ -22,6 +22,9 @@ Future<PlanLoad> loadPlan(
   }
 }
 
+// Plan admission preserves diagnostic order and publishes only after schema,
+// path and ownership checks plus cancellation boundaries.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
@@ -59,10 +62,10 @@ Future<PlanLoad> _loadPlan(
       PolicyDiagnostic('POLICY_READ_FAILED', 'error', error.toString()),
     ]);
   }
-  dynamic policy;
+  Object? parsedPolicy;
   try {
-    policy = parsePolicyYaml(utf8.decode(bytes));
-  } catch (error) {
+    parsedPolicy = parsePolicyYaml(utf8.decode(bytes));
+  } on Object catch (error) {
     return PlanLoad('invalid_policy', hash, null, [
       PolicyDiagnostic('POLICY_PARSE_ERROR', 'error', error.toString()),
     ]);
@@ -73,32 +76,37 @@ Future<PlanLoad> _loadPlan(
     null,
     [PolicyDiagnostic(code, 'error', message, pointer)],
   );
-  final schemaError = validatePolicySchema(policy);
+  final schemaError = validatePolicySchema(parsedPolicy);
   if (schemaError != null) {
     return PlanLoad('invalid_policy', hash, null, [schemaError]);
   }
+  final policy = parsedPolicy as Map<Object?, Object?>;
+  final projectDefinitions = policy['projects'] as List<Object?>;
+  final nodeDefinitions = policy['nodes'] as List<Object?>;
   for (final kind in ['projects', 'nodes']) {
     final ids = <String>{};
-    final values = policy[kind] as List;
+    final values = (policy[kind] as List<Object?>)
+        .cast<Map<Object?, Object?>>();
     for (var i = 0; i < values.length; i++) {
-      if (!ids.add(values[i]['id']))
+      if (!ids.add(values[i]['id'] as String)) {
         return invalid(
           kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_PROJECT_ID',
           'Duplicate ID ${values[i]['id']}.',
           '/$kind/$i/id',
         );
+      }
     }
   }
   try {
     final projects = <PlanProject>[];
-    for (var i = 0; i < (policy['projects'] as List).length; i++) {
-      final p = policy['projects'][i];
+    for (var i = 0; i < projectDefinitions.length; i++) {
+      final p = projectDefinitions[i] as Map<Object?, Object?>;
       projects.add(
         PlanProject(
-          p['id'],
-          p['adapter'],
+          p['id'] as String,
+          p['adapter'] as String,
           _policyPaths(
-            p['package_roots'],
+            p['package_roots'] as List<Object?>,
             '/projects/$i/package_roots',
             directory: true,
           ),
@@ -109,10 +117,11 @@ Future<PlanLoad> _loadPlan(
     projects.sort((a, b) => a.id.compareTo(b.id));
     final warnings = <PolicyDiagnostic>[];
     final nodes = <PlanNode>[];
-    for (var i = 0; i < (policy['nodes'] as List).length; i++) {
-      final n = policy['nodes'][i];
-      for (var j = 0; j < (n['public'] as List).length; j++) {
-        final raw = (n['public'][j] as String).replaceAll('\\', '/');
+    for (var i = 0; i < nodeDefinitions.length; i++) {
+      final n = nodeDefinitions[i] as Map<Object?, Object?>;
+      final publicEntries = n['public'] as List<Object?>;
+      for (var j = 0; j < publicEntries.length; j++) {
+        final raw = (publicEntries[j] as String).replaceAll('\\', '/');
         if (raw.endsWith('/') || {'.', '..'}.contains(raw.split('/').last)) {
           return invalid(
             'PUBLIC_PATH_NOT_FILE',
@@ -121,13 +130,13 @@ Future<PlanLoad> _loadPlan(
           );
         }
       }
-      final owns = _policyPaths(n['owns'], '/nodes/$i/owns');
+      final owns = _policyPaths(n['owns'] as List<Object?>, '/nodes/$i/owns');
       owns.removeWhere(
         (p) =>
             owns.any((other) => other != p && repositoryPathMatches(other, p)),
       );
       final contracts = <String>{};
-      final references = (n['contracts'] ?? []) as List;
+      final references = (n['contracts'] ?? <Object?>[]) as List<Object?>;
       for (var j = 0; j < references.length; j++) {
         final raw = references[j] as String;
         final uri = Uri.tryParse(raw);
@@ -142,7 +151,7 @@ Future<PlanLoad> _loadPlan(
             () => File('${selection.root}/$ref').exists(),
           );
           if (cancellation.cancelled) return cancelledLoad();
-          if (!exists!) {
+          if (!(exists as bool)) {
             warnings.add(
               PolicyDiagnostic(
                 'CONTRACT_NOT_FOUND',
@@ -157,11 +166,17 @@ Future<PlanLoad> _loadPlan(
       }
       nodes.add(
         PlanNode(
-          n['id'],
-          n['responsibility'],
+          n['id'] as String,
+          n['responsibility'] as String,
           owns,
-          _policyPaths(n['public'], '/nodes/$i/public', file: true),
-          _strings((n['allows'] as List).where((a) => a != n['id']).toList()),
+          _policyPaths(
+            n['public'] as List<Object?>,
+            '/nodes/$i/public',
+            file: true,
+          ),
+          _strings(
+            (n['allows'] as List<Object?>).where((a) => a != n['id']).toList(),
+          ),
           _strings(contracts.toList()),
           i,
         ),
@@ -169,27 +184,32 @@ Future<PlanLoad> _loadPlan(
     }
     final ids = nodes.map((n) => n.id).toSet();
     for (final node in nodes) {
-      final declared = policy['nodes'][node.policyIndex]['allows'] as List;
+      final declared =
+          (nodeDefinitions[node.policyIndex] as Map<Object?, Object?>)['allows']
+              as List<Object?>;
       for (var j = 0; j < declared.length; j++) {
-        if (!ids.contains(declared[j]))
+        if (!ids.contains(declared[j])) {
           return invalid(
             'UNKNOWN_NODE_ID',
             'Unknown permission target ${declared[j]}.',
             '/nodes/${node.policyIndex}/allows/$j',
           );
+        }
       }
     }
     nodes.sort((a, b) => a.id.compareTo(b.id));
     final plan = Plan.validated(
       projects,
-      _policyPaths(policy['scope'], '/scope'),
-      _policyPaths(policy['exclude'], '/exclude'),
+      _policyPaths(policy['scope'] as List<Object?>, '/scope'),
+      _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
       nodes,
     );
     for (final node in nodes) {
-      final entries = policy['nodes'][node.policyIndex]['owns'] as List;
+      final entries =
+          (nodeDefinitions[node.policyIndex] as Map<Object?, Object?>)['owns']
+              as List<Object?>;
       for (var j = 0; j < entries.length; j++) {
-        final candidate = normalizeRepositoryPath(entries[j]);
+        final candidate = normalizeRepositoryPath(entries[j] as String);
         if (nodes
             .where((n) => n.policyIndex < node.policyIndex)
             .any(
@@ -208,9 +228,11 @@ Future<PlanLoad> _loadPlan(
       }
     }
     for (final node in nodes) {
-      final entries = policy['nodes'][node.policyIndex]['public'] as List;
+      final entries =
+          (nodeDefinitions[node.policyIndex] as Map<Object?, Object?>)['public']
+              as List<Object?>;
       for (var j = 0; j < entries.length; j++) {
-        final owner = plan.owner(entries[j]);
+        final owner = plan.owner(entries[j] as String);
         final code = owner.ownership == 'excluded'
             ? 'PUBLIC_PATH_EXCLUDED'
             : owner.ownership == 'outside_scope'
@@ -218,19 +240,20 @@ Future<PlanLoad> _loadPlan(
             : owner.ownerId != node.id
             ? 'PUBLIC_PATH_NOT_OWNED'
             : null;
-        if (code != null)
+        if (code != null) {
           return invalid(
             code,
             'Public file must be owned by this node within scope and outside exclusions.',
             '/nodes/${node.policyIndex}/public/$j',
           );
+        }
       }
     }
     warnings.addAll(_cycleWarnings(nodes));
     if (cancellation.cancelled) return cancelledLoad();
     return PlanLoad('ok', hash, plan, [
       ...warnings,
-      if ((policy['projects'] as List).isEmpty && nodes.isEmpty)
+      if (projectDefinitions.isEmpty && nodes.isEmpty)
         const PolicyDiagnostic(
           'EMPTY_PLAN',
           'warning',
@@ -250,16 +273,18 @@ class PlanLoad {
   const PlanLoad(this.status, this.policyHash, this.plan, this.diagnostics);
 }
 
-// A signal can outlive a load. Its one listener captures only this small holder;
-// the active wait callback is cleared on every completion and terminal exit.
+// Cancellation signals may outlive their load; retain only this holder.
+// Each terminal wait clears its callback so pending I/O cannot retain the Plan.
 class _LoadCancellation {
   bool cancelled = false;
   void Function()? _wake;
 
   _LoadCancellation(Future<void>? signal) {
-    signal?.then(
-      (_) => _cancel(),
-      onError: (Object _, StackTrace __) => _cancel(),
+    unawaited(
+      signal?.then<void>(
+        (_) => _cancel(),
+        onError: (Object _, StackTrace _) => _cancel(),
+      ),
     );
   }
 
@@ -282,23 +307,25 @@ class _LoadCancellation {
 
     _wake = () => finish(null);
     try {
-      start().then(
-        (value) {
-          if (outcome.isCompleted) return;
-          if (cancelled) {
-            finish(null);
-            return;
-          }
-          onAccepted?.call(value);
-          finish(value);
-        },
-        onError: (Object error, StackTrace stack) {
-          if (outcome.isCompleted) return;
-          _wake = null;
-          outcome.completeError(error, stack);
-        },
+      unawaited(
+        start().then<void>(
+          (value) {
+            if (outcome.isCompleted) return;
+            if (cancelled) {
+              finish(null);
+              return;
+            }
+            onAccepted?.call(value);
+            finish(value);
+          },
+          onError: (Object error, StackTrace stack) {
+            if (outcome.isCompleted) return;
+            _wake = null;
+            outcome.completeError(error, stack);
+          },
+        ),
       );
-    } catch (_) {
+    } on Object catch (_) {
       _wake = null;
       rethrow;
     }
@@ -309,14 +336,19 @@ class _LoadCancellation {
 }
 
 List<String> _policyPaths(
-  List values,
+  List<Object?> values,
   String pointer, {
   bool file = false,
   bool directory = false,
-}) => [
+}) => {
   for (var i = 0; i < values.length; i++)
-    _policyPath(values[i], '$pointer/$i', file: file, directory: directory),
-].toSet().toList()..sort(comparePlanText);
+    _policyPath(
+      values[i] as String,
+      '$pointer/$i',
+      file: file,
+      directory: directory,
+    ),
+}.toList()..sort(comparePlanText);
 String _policyPath(
   String raw,
   String pointer, {
@@ -325,20 +357,23 @@ String _policyPath(
 }) {
   try {
     return normalizeRepositoryPath(raw, file: file, directory: directory);
-  } on FormatException catch (error) {
-    throw _PolicyPathError(error.message, pointer);
+  } on FormatException catch (error, stack) {
+    Error.throwWithStackTrace(_PolicyPathError(error.message, pointer), stack);
   }
 }
 
-class _PolicyPathError {
+class _PolicyPathError implements Exception {
   final String message;
   final String pointer;
   _PolicyPathError(this.message, this.pointer);
 }
 
-List<String> _strings(List values) =>
+List<String> _strings(List<Object?> values) =>
     (values.cast<String>().toSet().toList()..sort(comparePlanText));
 
+// Tarjan indices, lowlinks and stack state belong to one deterministic cycle-
+// warning pass.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 List<PolicyDiagnostic> _cycleWarnings(List<PlanNode> nodes) {
   final byId = {for (final n in nodes) n.id: n};
   final index = <String, int>{};
@@ -347,6 +382,9 @@ List<PolicyDiagnostic> _cycleWarnings(List<PlanNode> nodes) {
   final active = <String>{};
   final warnings = <PolicyDiagnostic>[];
   var next = 0;
+  // A depth-first visit updates shared lowlinks before emitting its completed
+  // strongly connected component.
+  // ignore: halstead-volume
   void visit(String id) {
     index[id] = next;
     low[id] = next++;

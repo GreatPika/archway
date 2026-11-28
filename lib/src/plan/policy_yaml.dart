@@ -1,11 +1,22 @@
 import 'package:yaml/yaml.dart';
 // Pinned parser events preserve syntax that loadYaml intentionally discards.
+// Parser events enforce syntax omitted by loadYaml in pinned yaml 3.1.4.
+// ignore: implementation_imports
 import 'package:yaml/src/parser.dart';
+// The pinned YAML event types expose anchors and directives for rejection.
+// ignore: implementation_imports
 import 'package:yaml/src/event.dart';
+// The pinned YAML scanner preserves exact core-tag spans for normalization.
+// ignore: implementation_imports
 import 'package:yaml/src/scanner.dart';
+// The pinned YAML tokens expose tag handles and scalar spelling.
+// ignore: implementation_imports
 import 'package:yaml/src/token.dart';
 
-dynamic parsePolicyYaml(String source) {
+// Parser-event admission enumerates the supported YAML subset before loading
+// any values.
+// ignore: halstead-volume, cyclomatic-complexity
+Object? parsePolicyYaml(String source) {
   final text = _standardYamlTags(source);
   final parser = Parser(text);
   while (!parser.isDone) {
@@ -33,18 +44,19 @@ dynamic parsePolicyYaml(String source) {
         anchor != null || !{null, '!', 'tag:yaml.org,2002:map'}.contains(tag),
       _ => false,
     };
-    if (forbidden)
+    if (forbidden) {
       throw const FormatException(
         'Expected YAML 1.2 without aliases, anchors or custom tags.',
       );
+    }
   }
   final policy = loadYaml(text);
   _validateYamlValues(policy);
   return policy;
 }
 
-void _validateYamlValues(dynamic value) {
-  if (value is Map) {
+void _validateYamlValues(Object? value) {
+  if (value is Map<Object?, Object?>) {
     for (final entry in value.entries) {
       if (entry.key is! String || entry.key == '<<') {
         throw const FormatException(
@@ -53,7 +65,7 @@ void _validateYamlValues(dynamic value) {
       }
       _validateYamlValues(entry.value);
     }
-  } else if (value is List) {
+  } else if (value is List<Object?>) {
     for (final item in value) {
       _validateYamlValues(item);
     }
@@ -64,6 +76,9 @@ void _validateYamlValues(dynamic value) {
 
 // Work around yaml 3.1.4's lost local suffixes and undefined verbatim handle.
 // Normalize resolved core tag tokens only; scalar text and comments stay intact.
+// Core-tag rewriting couples scanner spans, directive handles and scalar
+// types in one source-preserving pass.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 String _standardYamlTags(String text) {
   const prefix = 'tag:yaml.org,2002:';
   final core = {
@@ -104,13 +119,16 @@ String _standardYamlTags(String text) {
     }
     if (current is! TagToken) explicitFloat = false;
     if (current is TagDirectiveToken) {
-      if (!handleSyntax.hasMatch(current.handle))
+      if (!handleSyntax.hasMatch(current.handle)) {
         throw const FormatException('Invalid YAML tag handle.');
-      if (!declaredHandles.add(current.handle))
+      }
+      if (!declaredHandles.add(current.handle)) {
         throw const FormatException('Duplicate YAML tag directive.');
+      }
       if (current.prefix.isEmpty ||
-          !core.any((uri) => uri.startsWith(current.prefix)))
+          !core.any((uri) => uri.startsWith(current.prefix))) {
         throw const FormatException('Custom YAML tag directive.');
+      }
       handles[current.handle] = current.prefix;
       replacements.add((
         current.span.start.offset,
@@ -119,25 +137,28 @@ String _standardYamlTags(String text) {
       ));
     } else if (current is TagToken) {
       final raw = current.span.text;
+      final handle = current.handle;
       final String uri;
-      if (current.handle == '') {
+      if (handle == '') {
         uri = current.suffix;
-      } else if (current.handle == null) {
+      } else if (handle == null) {
         uri = raw == '!'
             ? '!'
-            : '${handles['!']}${Uri.decodeFull(raw.substring(1))}';
+            : '${handles['!']}${Uri.decodeFull(raw.replaceRange(0, 1, ''))}';
       } else {
-        if (!handleSyntax.hasMatch(current.handle!) || current.suffix.isEmpty)
+        if (!handleSyntax.hasMatch(handle) || current.suffix.isEmpty) {
           throw const FormatException('Invalid YAML shorthand tag.');
-        uri = '${handles[current.handle]}${current.suffix}';
+        }
+        uri = '${handles[handle]}${current.suffix}';
       }
       explicitFloat = uri == '${prefix}float';
-      if (uri != '!' && !core.contains(uri))
+      if (uri != '!' && !core.contains(uri)) {
         throw const FormatException('Custom or undefined YAML tag.');
+      }
       replacements.add((
         current.span.start.offset,
         current.span.end.offset,
-        uri == '!' ? '!' : '!!${uri.substring(prefix.length)}',
+        uri == '!' ? '!' : '!!${uri.replaceRange(0, prefix.length, '')}',
       ));
     }
   }

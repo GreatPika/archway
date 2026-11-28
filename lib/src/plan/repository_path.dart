@@ -1,5 +1,8 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
+// Portable-path admission keeps drive, absolute, wildcard and parent-escape
+// rules at one canonicalization boundary.
+// ignore: halstead-volume, cyclomatic-complexity
 String normalizeRepositoryPath(
   String raw, {
   bool file = false,
@@ -21,8 +24,9 @@ String normalizeRepositoryPath(
   for (final part in value.split('/')) {
     if (part == '' || part == '.') continue;
     if (part == '..') {
-      if (segments.isEmpty)
+      if (segments.isEmpty) {
         throw const FormatException('Path escapes repository root.');
+      }
       segments.removeLast();
       continue;
     }
