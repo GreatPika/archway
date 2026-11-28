@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
@@ -234,7 +235,7 @@ void main() {
           '--format',
           'mermaid',
           '--out',
-          entry.split(Platform.pathSeparator).last,
+          p.basename(entry),
         ]);
         expect(rejected.$1, 2, reason: rejected.$3);
         expect(rejected.$2, '');
