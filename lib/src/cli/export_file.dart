@@ -4,6 +4,10 @@ import 'package:path/path.dart' as p;
 
 import '../io/file_output.dart';
 
+final class ExportTargetExists extends FileSystemException {
+  ExportTargetExists(String path) : super('Output target already exists', path);
+}
+
 Future<void> writeExport(
   String root,
   String filename,
@@ -23,9 +27,11 @@ Future<void> writeExport(
     }
   }
   final output = File(p.join(parent, components.last));
-  if (!overwrite ||
-      FileSystemEntity.typeSync(output.path, followLinks: false) ==
-          FileSystemEntityType.notFound) {
+  final type = FileSystemEntity.typeSync(output.path, followLinks: false);
+  if (!overwrite && type != FileSystemEntityType.notFound) {
+    throw ExportTargetExists(output.path);
+  }
+  if (type == FileSystemEntityType.notFound) {
     output.createSync(exclusive: true);
   }
   writeFileOutput(output, content);

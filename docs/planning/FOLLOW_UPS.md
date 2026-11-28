@@ -117,6 +117,10 @@ because this outcome is the verified work inventory, not its implementation.
 
 ### FU-008 — Align the advertised install revision with the delivered implementation
 
+- **Preparation:** Preview 0.2.0 metadata targets `v0.2.0`; the published
+  `v0.1.0` remains unchanged. Closure still requires authorized publication and
+  actual remote-descriptor acceptance of the final candidate.
+
 - **Priority / source:** P1 to correct the currently advertised Dart-only install
   route and before further release claims; additional current finding while
   checking F6/R7 and delivery scope.
@@ -143,6 +147,11 @@ because this outcome is the verified work inventory, not its implementation.
 
 ### FU-009 — Obtain current automated package acceptance evidence
 
+- **Preparation:** The shared installation harness validates the SDK bundle
+  root Git descriptor/commit/version and runs commands with its disposable
+  source inputs unavailable. Lifecycle targets the original candidate commit.
+  Per-host results and fixture skips for that final candidate remain required.
+
 - **Priority / source:** P1 for delivery claims; current evidence gap remaining
   from F6 and the audit's unrun acceptance areas.
 - **Owner:** Package CI/release acceptance under
@@ -163,8 +172,9 @@ because this outcome is the verified work inventory, not its implementation.
   matrix and its stable-release blocker were removed at the user's request;
   this item retains the automated CI and package-route evidence.
 - **Acceptance:** Fresh evidence reaches installation, update, reinstall and
-  uninstall on every CI host; required installed/copy-only executable paths work
-  with source unavailable. Results identify their actual runner host and executed
+  uninstall on every CI host; required installed command paths work with source
+  unavailable. Executable relocation is not required; the SDK-managed bundle
+  remains in place. Results identify their actual runner host and executed
   cases; prepared Flutter coverage is reported separately from fixture skips.
   Use the existing automated acceptance authorities without restoring removed
   native process tests or adding manual OS/filesystem release gates.

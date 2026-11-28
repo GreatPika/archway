@@ -279,7 +279,7 @@ class CLI {
         exitCode = 2;
         diagnostics.add(
           cliDiagnostic(
-            error is PathExistsException
+            error is ExportTargetExists || error is PathExistsException
                 ? 'EXPORT_TARGET_EXISTS'
                 : 'EXPORT_WRITE_FAILED',
             'error',

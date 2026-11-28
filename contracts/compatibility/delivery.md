@@ -1,6 +1,6 @@
 # Dart package delivery contract
 
-Archway 0.1.0 is a Dart executable package distributed as a preview.
+Archway 0.2.0 is a Dart executable package distributed as a preview.
 Policy and public schema versions remain 1. The package is not published to
 pub.dev (`publish_to: none`).
 
@@ -9,7 +9,7 @@ pub.dev (`publish_to: none`).
 With Dart SDK 3.13.3 or 3.14.0, install the root package through the SDK:
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.1.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.2.0}}'
 archway --help
 ```
 
@@ -56,9 +56,12 @@ filesystems.
 
 In CI, run actual SDK Git installation, init writes, prepared
 link-bearing Dart check, queries and Mermaid export from an unrelated directory
-with spaces/Unicode. Hide the source checkout and remove Node/C compilers from
-PATH. Verify update, reinstall and uninstall. Copy only the executable and verify
-init, linked-policy reads, check and export without a companion library. Retain
+with spaces/Unicode. Make the disposable original checkout, installation
+source and resolution cache unavailable during the shared command probe; keep
+the maintenance harness and its external hosted dependencies outside them. The
+live maintainer checkout is not moved. Remove Node/C compilers from PATH.
+Verify update, reinstall and uninstall. Exercise the SDK-managed installation in
+place, including linked-policy reads; the SDK owns the bundle layout. Retain
 exclusive-create conflicts, stable link/nonregular rejection, input revalidation
 and partial/residual outcomes. Report skipped cases separately.
 
@@ -72,6 +75,11 @@ canonical paths and evidence revalidation retain separate gates. Local Git
 installation proves the mechanism, not public hosted availability. After an
 authorized publication, test the exact remote descriptor before claiming remote
 install acceptance. No test authorizes a release, merge or registry publication.
+The exact installed SDK bundle must retain a root `archway` Git lock record with
+matching URL/ref, full resolved commit and package version. Version output and
+public JSON tool versions must agree. Release tag checks compare the remote
+peeled commit before and after installation. Lifecycle updates and reinstalls
+use the original candidate commit, not a synthetic commit with matching files.
 
 Explicit installation trusts the selected SDK and executable. It is not a
 sandbox against someone who can modify them.

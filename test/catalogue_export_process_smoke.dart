@@ -262,7 +262,7 @@ Future<void> main(List<String> arguments) async {
     _check(
       decoded(conflict.err)['diagnostics'].last['code'] ==
           'EXPORT_TARGET_EXISTS',
-      'Dangling link conflict',
+      'Dangling link conflict: ${utf8.decode(conflict.err)}',
     );
     _check(
       link.existsSync() && !at('missing-target').existsSync(),

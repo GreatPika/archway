@@ -10,7 +10,7 @@ projects; export the declared graph as Mermaid.
 Install Dart SDK **3.13.3 or 3.14.0** and Git, then install the tagged Dart CLI package:
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.1.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.2.0}}'
 archway --help
 ```
 
@@ -18,10 +18,10 @@ If Dart reports that its installation bin directory is not on PATH, apply the
 PATH instruction printed by Dart. The SDK manages installation and the command;
 there is no Archway installer, npm wrapper or first-run download.
 
-This is the **0.1.0 preview release**, distributed through Git, not pub.dev.
+This is the **0.2.0 preview release**, distributed through Git, not pub.dev.
 `publish_to: none` remains set. Repeat the command to reinstall this pinned
 version; select a later release tag explicitly to update. Use
-`dart uninstall archway` to remove it. The [release](https://github.com/GreatPika/archway/releases/tag/v0.1.0)
+`dart uninstall archway` to remove it. The [release](https://github.com/GreatPika/archway/releases/tag/v0.2.0)
 contains source archives, not a separate installer.
 
 Package CI runs source tests, contract checks and real Dart installation checks

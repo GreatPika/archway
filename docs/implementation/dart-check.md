@@ -115,7 +115,7 @@ SDK/cache; no installation is performed by Archway.
 ```sh
 dart --suppress-analytics test test/dart*_test.dart
 dart --suppress-analytics analyze
-dart --suppress-analytics run test/dart_check_process_smoke.dart "$EXE" "$DART_SDK" --existing-installation
+dart --suppress-analytics run test/dart_check_process_smoke.dart "$EXE" "$DART_SDK"
 ```
 
 
@@ -129,8 +129,8 @@ dart --suppress-analytics run test/dart_flutter_process_smoke.dart "$EXE" "$FLUT
 
 The Flutter process fixture creates an independent Dart filesystem copy,
 leaving the installed SDK unchanged. Process fixtures
-check public JSON/schema, exit/streams, relocation, runtime failures and retained
-independent violations. Source tests also cover per-file language versions,
+check public JSON/schema, exit/streams, foreign working directories, runtime
+failures and retained independent violations. Source tests also cover per-file language versions,
 workspace overrides, origin metadata mutations and part ambiguity.
 
 These commands provide evidence for their actual development host and executed

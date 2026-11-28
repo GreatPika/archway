@@ -221,6 +221,34 @@ void main() {
       });
       expect(await file.readAsString(), 'keep this');
       expect(await run(root, [...args, '--overwrite']), (0, '', ''));
+      final directory = Directory('${root.path}/directory.mmd')..createSync();
+      final linkedFile = File('${root.path}/linked-target.mmd')
+        ..writeAsStringSync('keep linked work');
+      final live = Link('${root.path}/live.mmd')
+        ..createSync('linked-target.mmd');
+      final dangling = Link('${root.path}/dangling.mmd')
+        ..createSync('absent-target.mmd');
+      for (final entry in [directory.path, live.path, dangling.path]) {
+        final rejected = await run(root, [
+          'export',
+          '--format',
+          'mermaid',
+          '--out',
+          entry.split(Platform.pathSeparator).last,
+        ]);
+        expect(rejected.$1, 2, reason: rejected.$3);
+        expect(rejected.$2, '');
+        expect(
+          jsonDecode(rejected.$3)['diagnostics'][0]['code'],
+          'EXPORT_TARGET_EXISTS',
+          reason: rejected.$3,
+        );
+      }
+      expect(directory.existsSync(), isTrue);
+      expect(live.targetSync(), 'linked-target.mmd');
+      expect(dangling.targetSync(), 'absent-target.mmd');
+      expect(File('${root.path}/absent-target.mmd').existsSync(), isFalse);
+      expect(linkedFile.readAsStringSync(), 'keep linked work');
       expect(await file.readAsString(), expected);
     },
   );

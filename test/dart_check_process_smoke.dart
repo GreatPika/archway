@@ -1,4 +1,4 @@
-// Real relocated AOT Dart checks; not clean-platform certification.
+// Real installed AOT Dart checks; not clean-platform certification.
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,7 +6,6 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
-import 'support/installation_staging.dart';
 import 'support/process_support.dart';
 
 void check(bool condition, String message) {
@@ -89,13 +88,11 @@ void main(List<String> args) {
   }
 }
 
-Future<void> main(List<String> arguments) async {
-  final args = [...arguments];
-  final existing = args.remove('--existing-installation');
+Future<void> main(List<String> args) async {
   if (args.length != 2 || args.any((arg) => arg.startsWith('--'))) {
     stderr.writeln(
       'Usage: dart run test/dart_check_process_smoke.dart '
-      '<executable> <sdk> [--existing-installation]',
+      '<executable> <sdk>',
     );
     exitCode = 64;
     return;
@@ -116,11 +113,7 @@ Future<void> main(List<String> arguments) async {
   );
   var count = 0;
   try {
-    final install = Directory(p.join(base.path, 'installation café'))
-      ..createSync();
-    final binary = existing
-        ? File(executable)
-        : stageInstallation(File(executable), install);
+    final binary = File(executable);
     final root = Directory(p.join(base.path, 'prepared project'));
     File at(String name) => File(p.join(root.path, name));
     for (final name in ['lib/app', 'lib/core', '.dart_tool']) {

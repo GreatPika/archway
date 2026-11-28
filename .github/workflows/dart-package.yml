@@ -107,7 +107,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Contract verification failed.' }
       - name: Install this Git revision and check the real installed command
         run: |
-          dart run tool/installed_package_smoke.dart --install-git . --ref $env:GITHUB_SHA
+          $candidate = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the checked-out candidate.' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            dart run tool/installed_package_smoke.dart --install-git https://github.com/GreatPika/archway.git --ref $env:GITHUB_REF_NAME --expected-commit $candidate
+          } else {
+            dart run tool/installed_package_smoke.dart --install-git . --ref $candidate --expected-commit $candidate
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Installed package checks failed.' }
       - name: Verify SDK update and reinstall with source unavailable
         run: |

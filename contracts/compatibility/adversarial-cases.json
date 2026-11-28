@@ -160,7 +160,7 @@
     {
       "id": "R02",
       "input": "Installed owner/validate/init/export with no external SDK or Node on PATH",
-      "expected": "No analysis runtime preflight; installed executable uses Dart filesystem APIs without a companion library"
+      "expected": "No analysis runtime preflight; installed application uses Dart filesystem APIs in its SDK-managed bundle"
     },
     {
       "id": "R03",
@@ -186,11 +186,6 @@
       "id": "R07",
       "input": "Installed standard SDK bundle from unrelated cwd",
       "expected": "Executable runs without source checkout or cwd-relative companion-library lookup"
-    },
-    {
-      "id": "R08",
-      "input": "Executable copied alone from its SDK bundle",
-      "expected": "Init, linked-policy reads, check and export work without a companion library"
     },
     {
       "id": "H01",
@@ -315,7 +310,7 @@
     {
       "id": "D03",
       "input": "Installed command with original package checkout unavailable",
-      "expected": "Standalone executable operates without source fallback or project execution"
+      "expected": "SDK-managed installation operates without source fallback or project execution"
     },
     {
       "id": "D04",
@@ -326,11 +321,6 @@
       "id": "D05",
       "input": "Actual remote Git descriptor install after authorized branch publication",
       "expected": "Record exact ref and installed commands; local Git proof alone is not remote availability"
-    },
-    {
-      "id": "D06",
-      "input": "Standalone executable copy in a fresh directory with no library directory",
-      "expected": "Init, linked-policy reads and file export succeed without a bridge or public override"
     },
     {
       "id": "D07",

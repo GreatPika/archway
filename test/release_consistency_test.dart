@@ -8,8 +8,7 @@ void main() {
   final package = loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
   final version = package['version'] as String;
   final tag = 'v$version';
-  test('package and executable declare the initial release version', () async {
-    expect(version, '0.1.0');
+  test('package and executable declare the same release version', () async {
     expect(archwayVersion, version);
     expect(package['publish_to'], 'none');
     final out = StringBuffer(), err = StringBuffer();
@@ -35,11 +34,13 @@ void main() {
       expect(workflow['permissions']['contents'], 'read');
     },
   );
-  test('changelog has one initial release', () {
+  test('changelog starts with the package release and retains history', () {
     final headings = RegExp(r'^## (.+)$', multiLine: true)
         .allMatches(File('CHANGELOG.md').readAsStringSync())
         .map((m) => m[1])
         .toList();
-    expect(headings, ['$version']);
+    expect(headings.first, version);
+    expect(headings, contains('0.1.0'));
+    expect(headings.toSet().length, headings.length);
   });
 }

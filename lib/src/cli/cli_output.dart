@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../plan/repository_path.dart';
 
-const archwayVersion = '0.1.0';
+const archwayVersion = '0.2.0';
 
 class CliStreams {
   final StringSink stdout;

@@ -8,7 +8,6 @@ import 'package:path/path.dart' as p;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'dart_check_process_smoke.dart' show copyTree;
-import 'support/installation_staging.dart';
 import 'support/process_support.dart';
 
 void check(bool condition, String message) {
@@ -51,7 +50,7 @@ Future<void> main(List<String> args) async {
     exitCode = 64;
     return;
   }
-  final executable = File(args[0]);
+  final executable = File(File(args[0]).resolveSymbolicLinksSync());
   final repo = Directory(args[1]).resolveSymbolicLinksSync();
   final pub = Directory(args[2]).resolveSymbolicLinksSync();
   final git = Directory(args[3]).resolveSymbolicLinksSync();
@@ -59,10 +58,6 @@ Future<void> main(List<String> args) async {
   final fixtures = Directory(p.join(output.path, 'fixtures'));
   check(!fixtures.existsSync(), 'Fixture output must be fresh');
   fixtures.createSync();
-  final staged = stageInstallation(
-    executable,
-    Directory(p.join(output.path, 'installation')),
-  );
   final schema = ContractSchema(
     jsonDecode(
       File(p.join(repo, 'contracts/json/public-result.schema.json'))
@@ -82,7 +77,7 @@ Future<void> main(List<String> args) async {
   }) async {
     final before = snapshot(Directory(root));
     final result = await runProcess(
-      [staged.path, '--root', root, 'check'],
+      [executable.path, '--root', root, 'check'],
       workingDirectory: output.path,
       timeout: const Duration(seconds: 90),
     );

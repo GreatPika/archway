@@ -1,27 +1,47 @@
 # Changelog
 
+## 0.2.0
+
+Dart-only executable preview, installed from the immutable `v0.2.0` Git tag
+with Dart SDK 3.13.3 or 3.14.0. Distribution remains through Git, not pub.dev.
+Policy and public JSON schema versions remain 1.
+
+- Remove the old Archway build hook, C/FFI filesystem bridges and native assets.
+  The Dart SDK owns compilation and the complete installed application bundle;
+  moving an individual executable out of that bundle is not supported.
+- Use `dart:io` for filesystem operations. Existing outputs require explicit
+  overwrite; stable links and nonregular output entries are refused before
+  opening. File creation, checks and opening are separate operations.
+- Retire raw OS link-byte fidelity, handle-relative no-follow writes and custom
+  process-tree cleanup. Operations assume an ordinary working copy and do not
+  protect against concurrent path replacement or promise an atomic snapshot.
+- Leave files created by a failed init in place and report residual paths for
+  manual recovery. `rolled_back` means no created path remains, not automatic
+  removal. Existing policies and public JSON layouts need no migration; users
+  relying on the previous filesystem guarantees must account for this change.
+- Support Dart 3.14.0 alongside 3.13.3 with pinned analyzer 14.7.0, and retain
+  complete-value report deduplication and directive provenance improvements.
+- Classify existing export targets before attempting creation, including
+  dangling links, with consistent conflict diagnostics on supported hosts.
+- Verify installed root Git identity and version from SDK bundle metadata;
+  exercise the original candidate commit through install/update/reinstall and
+  uninstall, with installation sources unavailable during command checks.
+
+Automated checks cover the declared Linux, macOS and Windows CI runners and
+report actual hosts, cases and fixture skips. Prepared Flutter acceptance is
+reported separately. There is no additional manual OS/filesystem release matrix.
+
 ## 0.1.0
 
-Initial Dart-only preview release.
+Initial preview, published at the immutable `v0.1.0` Git tag. It shipped an
+Archway build hook and bundled native filesystem bridges, unlike 0.2.0.
 
 - Declare module ownership, public files and explicit direct dependencies in a
   version 1 architecture policy.
 - Validate policies, query ownership and permissions, inspect prepared Dart
   projects, and export declared dependencies as Mermaid.
-- Initialize architecture.yaml and ARCHITECTURE.md with exclusive creation and explicit residual reporting.
-- Install the ordinary Dart executable package from the v0.1.0 Git tag using
-  Dart SDK 3.13.3; no bundled libraries, C/FFI code or build hooks.
-- Keep policy, evidence acquisition, assessment, CLI and filesystem
-  responsibilities separated by explicit acyclic Dart library imports.
+- Initialize architecture.yaml and ARCHITECTURE.md.
+- Install the SDK-built executable package using Dart SDK 3.13.3.
 
-This preview is distributed through Git, not pub.dev or a standalone installer.
-Automated Linux, macOS and Windows CI checks cover tests and Dart installation;
-results record actual hosts and fixture skips. A separate manual OS/filesystem
-matrix is not a stable-release requirement.
-
-Filesystem operations use `dart:io` and assume an ordinary working copy. This
-source revision retires raw OS link-byte fidelity and handle-relative no-follow
-writes; checks and opening can race with path replacement. Init leaves created
-paths in place after failure for manual recovery. Policy and JSON schema versions
-remain 1. Test processes use Dart capture with direct-child cleanup, without
-custom Windows Job/pipe or raw filesystem fixtures.
+Historical platform results for this revision do not establish acceptance of
+0.2.0. The old tag remains unchanged.

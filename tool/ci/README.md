@@ -42,12 +42,24 @@ or process groups. Ordinary filesystem tests cover links, inventories, regular
 file output, conflicts and residuals; raw malformed-name/native syscall faults
 are outside the supported working-copy model.
 
-`dart run tool/installed_package_smoke.dart --install-git REPOSITORY --ref REF`
-installs that committed revision and runs its real executable. A dedicated smoke
-copies only the executable and exercises writes, linked-policy reads and check.
-Windows validates the SDK launcher and exercises its referenced executable.
-`dart run tool/installation_lifecycle.dart` uses an isolated home/cache and
-private Git fixture to install a predecessor, update, reinstall, uninstall and
-install again with source/cache checkouts hidden. Hosted package bytes may be
-copied from the driver cache; this is SDK lifecycle evidence, not fresh network
-acquisition. No fixture commits are published.
+`dart run tool/installed_package_smoke.dart --install-git REPOSITORY --ref REF
+--expected-commit SHA`
+installs that committed revision and exercises its SDK-managed installation in
+place, including writes, linked-policy reads and check. The SDK owns the bundle
+layout. Windows validates the SDK launcher and exercises its referenced executable.
+`dart run tool/installation_lifecycle.dart` reuses the same isolated home/cache,
+root Git identity validation and maintenance harness. It installs a private
+predecessor, updates and reinstalls the original candidate SHA, uninstalls and
+installs again. During the required command probe the disposable original
+checkout, install source and resolution cache are hidden; the SDK bundle remains
+in place and the driver uses only external hosted dependencies. The live
+maintainer checkout is not moved. Ordinary process suites keep their source
+available and do not claim hidden-source evidence.
+
+Non-tag jobs install the current SHA from the local disposable Git snapshot.
+Tag jobs instead install the advertised HTTPS URL/tag, compare its remote peeled
+SHA before and after, and validate the installed root lock's URL, ref and
+resolved SHA plus package/CLI versions. Hosted dependency bytes may be copied
+from the driver cache; Git source caches are never seeded. Local proof is not
+fresh remote acquisition. No fixture commits are published, and these checks do
+not authorize publication.

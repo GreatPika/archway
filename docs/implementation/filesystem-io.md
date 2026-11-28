@@ -48,9 +48,9 @@ origin; use the [Dart origin guide](dart-check.md).
 Use supported Dart 3.13.3 or 3.14.0 and prepared dependencies. The source suite exercises
 ordinary links, case/NFC ambiguity, input changes, init conflicts/residuals and
 export behavior. Installed process suites exercise the actual executable and
-public streams. `test/dart_only_process_smoke.dart` copies only the executable
-and verifies init, linked-policy reads, check and file export without libraries.
-No C compiler, FFI fixtures or native build preparation is needed.
+public streams, init, linked-policy reads, check and file export through the
+SDK-managed installation. No C compiler, FFI fixtures or native build preparation
+is needed.
 
 Automated CI runs filesystem and installed-process checks on Linux, macOS and
 Windows. Record actual runner hosts and executed cases, with failures and fixture

@@ -50,9 +50,9 @@ with skipped Flutter fixtures does not establish Flutter compatibility.
 Follow [delivery](../../contracts/compatibility/delivery.md): actual standard Git
 install, update to another revision, reinstall and uninstall; installed init,
 query, prepared link-bearing check and export with original source unavailable
-and no Node/C compiler on PATH. A copied executable must also perform init,
-linked-policy reads, check and file export without a companion library. On
-Windows, validate the SDK launcher and exercise its referenced executable.
+and no Node/C compiler on PATH. Exercise the SDK-managed installation in place,
+including linked-policy reads; the SDK owns the bundle layout. On Windows,
+validate the SDK launcher and exercise its referenced executable.
 
 Local Git installation proves SDK packaging, not remote hosted availability.
 After authorized branch publication verify the exact remote install command.
