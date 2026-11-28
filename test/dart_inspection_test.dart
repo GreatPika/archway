@@ -13,7 +13,9 @@ void main() {
       final languageVersion = Platform.version.split('.').take(2).join('.');
       final root = await dartFixture(
         languageVersion: languageVersion,
-        main: "// @dart=$languageVersion\nimport '../core/private.dart';\n",
+        main:
+            "// @dart=$languageVersion\nimport '../core/private.dart' "
+            "if (dart.library.io) '../core/private.dart';\n",
       );
       final prepared = await Process.run(Platform.resolvedExecutable, [
         '--suppress-analytics',
@@ -49,7 +51,7 @@ void main() {
       expect(edge['source_range'], {
         'path': 'lib/app/main.dart',
         'start': {'line': 2, 'column': 1},
-        'end': {'line': 2, 'column': 31},
+        'end': {'line': 2, 'column': 75},
       });
       expect(edge['kind'], 'import');
       expect(edge['specifier'], '../core/private.dart');
@@ -73,6 +75,68 @@ void main() {
       );
     },
   );
+  test('conditional branches retain unique facts and diagnostics at distinct spans', () async {
+    final root = await dartFixture(
+      main:
+          "import '../core/private.dart' if (dart.library.io) '../core/private.dart';\n"
+          "import '../core/private.dart';\n"
+          "export '../core/private.dart' if (dart.library.html) '../core/other.dart';\n"
+          "export '../core/missing.dart' if (dart.library.io) '../core/missing.dart';\n"
+          "export '../core/missing.dart';\n",
+    );
+    await File('${root.path}/lib/core/other.dart')
+        .writeAsString('class Other {}\n');
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    expect(report.exitCode, 2);
+    expect(report.payload['analysis_complete'], false);
+    expect(report.payload['observed'], {
+      'files': 3,
+      'analyzed_files': 3,
+      'edges': 6,
+    });
+    final edges = (report.payload['facts'] as Map)['edges'] as List;
+    expect(
+      edges.map(
+        (e) => [
+          e['source_range']['start']['line'],
+          e['kind'],
+          e['specifier'],
+          e['resolution']['kind'],
+        ],
+      ),
+      [
+        [1, 'import', '../core/private.dart', 'local'],
+        [2, 'import', '../core/private.dart', 'local'],
+        [3, 'export', '../core/other.dart', 'local'],
+        [3, 'export', '../core/private.dart', 'local'],
+        [4, 'export', '../core/missing.dart', 'unresolved'],
+        [5, 'export', '../core/missing.dart', 'unresolved'],
+      ],
+    );
+    expect(
+      (report.payload['violations'] as List).map(
+        (d) => [d['source_range']['start']['line'], d['code']],
+      ),
+      [
+        [1, 'DEPENDENCY_NOT_ALLOWED'],
+        [2, 'DEPENDENCY_NOT_ALLOWED'],
+        [3, 'DEPENDENCY_NOT_ALLOWED'],
+      ],
+    );
+    expect(
+      (report.payload['unknowns'] as List).map(
+        (d) => [d['source_range']['start']['line'], d['code']],
+      ),
+      [
+        [4, 'UNRESOLVED_IMPORT'],
+        [5, 'UNRESOLVED_IMPORT'],
+      ],
+    );
+    expect(report.payload['tool_errors'], isEmpty);
+    expect((report.payload['input_identity'] as Map)['rechecked'], true);
+  });
+
   test('every conditional export branch keeps known violations beside missing targets', () async {
     final root = await dartFixture(
       main: "export '../core/private.dart' if (dart.library.html) '../core/missing.dart';\n",
@@ -361,7 +425,8 @@ Future<Directory> dartFixture({
   String? policy,
   String languageVersion = '3.13',
 }) async {
-  final root = await Directory.systemTemp.createTemp('archway-dart-');
+  final temporary = await Directory.systemTemp.createTemp('archway-dart-');
+  final root = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => root.delete(recursive: true));
   await Directory('${root.path}/lib/app').create(recursive: true);
   await Directory('${root.path}/lib/core').create(recursive: true);

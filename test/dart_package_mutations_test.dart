@@ -216,9 +216,9 @@ Future<(Directory, Directory)> isolatedHosted() async {
   final entry = (config['packages'] as List).singleWhere(
     (e) => e['name'] == 'collection',
   );
-  final dependency = await Directory.systemTemp.createTemp(
-    'archway-hosted-copy-',
-  );
+  final dependency = await Directory(
+    await Directory.systemTemp.resolveSymbolicLinks(),
+  ).createTemp('archway-hosted-copy-');
   addTearDown(() => dependency.delete(recursive: true));
   await copyTree(
     Directory(Uri.parse(entry['rootUri']).toFilePath()),
@@ -237,7 +237,9 @@ Future<(Directory, Directory, Directory)> isolatedGit() async {
     (e) => e['name'] == 'path',
   );
   final original = Directory(Uri.parse(entry['rootUri']).toFilePath());
-  final checkout = await Directory.systemTemp.createTemp('archway-git-copy-');
+  final checkout = await Directory(
+    await Directory.systemTemp.resolveSymbolicLinks(),
+  ).createTemp('archway-git-copy-');
   addTearDown(() => checkout.delete(recursive: true));
   final cache = Directory('${checkout.path}/bare-cache');
   await cache.create();

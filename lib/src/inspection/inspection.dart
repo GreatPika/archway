@@ -218,9 +218,9 @@ class Inspection {
           projects.every((p) => p['status'] == 'complete');
     }
     for (final list in [violations, unknowns, warnings, errors, diagnostics]) {
-      list.sort(compareInspectionDiagnostics);
+      finalizeInspectionValues(list, compareInspectionDiagnostics);
     }
-    facts.sort(compareInspectionFacts);
+    finalizeInspectionValues(facts, compareInspectionFacts);
     final status = plan == null
         ? loaded.status
         : !complete

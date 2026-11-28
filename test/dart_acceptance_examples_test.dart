@@ -37,9 +37,9 @@ void main() {
       } else {
         expect(public['B'], isNot(contains('b/private.dart')));
       }
-      final root = await Directory.systemTemp.createTemp(
-        'archway-dart-example-',
-      );
+      final root = await Directory(
+        await Directory.systemTemp.resolveSymbolicLinks(),
+      ).createTemp('archway-dart-example-');
       addTearDown(() => root.delete(recursive: true));
       for (final entry in (example['sources'] as Map).entries) {
         final file = File('${root.path}/lib/${entry.key}');

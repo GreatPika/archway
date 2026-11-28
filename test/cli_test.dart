@@ -288,7 +288,7 @@ void main() {
   );
 
   test(
-    'invalid root and policy syntax fails before repository access',
+    'invalid root and exact-file path syntax fails before repository access',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-invalid-selection-',
@@ -318,16 +318,35 @@ void main() {
         '.',
         'a\u0000b',
       ]) {
-        final out = StringBuffer();
-        final exit = await CLI().run([
-          'validate',
-          '--root',
-          root.path,
-          '--policy',
-          policy,
-        ], CliStreams(out, StringBuffer()));
-        expect(exit, 64, reason: policy);
-        expect(jsonDecode(out.toString())['payload'], isNull);
+        for (final args in [
+          ['validate', '--policy', policy],
+          ['export', '--format', 'mermaid', '--out', policy],
+          ['allows', '--paths', policy, 'target'],
+        ]) {
+          final out = StringBuffer(), err = StringBuffer();
+          final exit = await CLI().run([
+            '--root',
+            root.path,
+            ...args,
+          ], CliStreams(out, err));
+          expect(exit, 64, reason: args.toString());
+          final isExport = args.first == 'export';
+          final value = jsonDecode((isExport ? err : out).toString()) as Map;
+          expect((isExport ? out : err).toString(), '');
+          expect(value['status'], 'usage_error');
+          expect((value['diagnostics'] as List).single['code'], 'USAGE_ERROR');
+          if (isExport) {
+            expect(value['payload']['out'], isNull);
+          } else {
+            expect(value['payload'], isNull);
+          }
+          if (args.first == 'validate') {
+            expect(
+              value['diagnostics'][0]['message'],
+              '--policy must be a portable root-relative file path.',
+            );
+          }
+        }
       }
       final out = StringBuffer();
       expect(
@@ -341,27 +360,63 @@ void main() {
     },
   );
 
-  test(
-    'policy paths normalize Unicode NFC and separators while preserving case',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-unicode-');
-      addTearDown(() => root.delete(recursive: true));
-      await Directory('${root.path}/café').create();
-      await File('${root.path}/café/Policy.yaml').writeAsString(
-        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-      );
-      final out = StringBuffer();
-      final exit = await CLI().run([
-        'validate',
+  test('CLI exact-file paths normalize Unicode NFC and separators while preserving case', () async {
+    final root = await Directory.systemTemp.createTemp('archway-unicode-');
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/café').create();
+    await File('${root.path}/café/Policy.yaml').writeAsString(
+      'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+    );
+    final out = StringBuffer();
+    final exit = await CLI().run([
+      'validate',
+      '--root',
+      root.path,
+      '--policy',
+      'cafe\u0301\\Policy.yaml',
+    ], CliStreams(out, StringBuffer()));
+    expect(exit, 0);
+    expect(jsonDecode(out.toString())['policy_path'], 'café/Policy.yaml');
+    final exportOut = StringBuffer(), exportErr = StringBuffer();
+    expect(
+      await CLI().run([
         '--root',
         root.path,
+        'export',
         '--policy',
         'cafe\u0301\\Policy.yaml',
-      ], CliStreams(out, StringBuffer()));
-      expect(exit, 0);
-      expect(jsonDecode(out.toString())['policy_path'], 'café/Policy.yaml');
-    },
-  );
+        '--format',
+        'mermaid',
+        '--out',
+        './unused/../cafe\u0301\\Graph.mmd',
+      ], CliStreams(exportOut, exportErr)),
+      0,
+    );
+    expect(exportOut.toString(), '');
+    expect(
+      jsonDecode(exportErr.toString())['payload']['out'],
+      'café/Graph.mmd',
+    );
+    expect(await File('${root.path}/café/Graph.mmd').exists(), true);
+    final allowsOut = StringBuffer(), allowsErr = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'allows',
+        '--policy',
+        'cafe\u0301\\Policy.yaml',
+        '--paths',
+        './unused/../cafe\u0301\\From',
+        'cafe\u0301\\To',
+      ], CliStreams(allowsOut, allowsErr)),
+      1,
+    );
+    final allows = jsonDecode(allowsOut.toString()) as Map;
+    expect(allowsErr.toString(), '');
+    expect(allows['payload']['from']['path'], 'café/From');
+    expect(allows['payload']['to']['path'], 'café/To');
+  });
 
   test('preparation failure produces null init payload with complete error transport', () async {
     final root = await Directory.systemTemp.createTemp('archway-cli-prepare-');

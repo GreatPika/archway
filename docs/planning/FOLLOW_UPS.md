@@ -59,31 +59,6 @@ because this outcome is the verified work inventory, not its implementation.
 - **Deferral:** Requires a Plan/CLI behavior change and process regression proof;
   it is independent of the removed bridge.
 
-### FU-002 — Finalize unique facts and diagnostics before report counts
-
-- **Priority / source:** P2; F3, with the relevant part of R2.
-- **Owner:** Inspection report finalization.
-- **Evidence:** `lib/src/inspection/dart_directives.dart:167-205` emits each
-  conditional branch with the directive's shared range;
-  `lib/src/inspection/inspection.dart:220-249` sorts without exact deduplication
-  and counts the raw edges. `contracts/json/decision.md:47` requires exact
-  duplicates to be removed. A current compiled CLI on a prepared two-file Dart
-  fixture with `import '../core/private.dart' if (dart.library.io)
-  '../core/private.dart';` returned `analysis_complete=true`, exit 1,
-  `observed.edges=2`, two identical facts and two identical
-  `DEPENDENCY_NOT_ALLOWED` violations.
-- **Change / trigger:** Give Inspection one finalization path for deterministic
-  ordering, full-value uniqueness and counts derived from the final arrays.
-  Remove only complete duplicates across fact/diagnostic arrays covered by the
-  contract. Keep normalization and ownership inside Inspection.
-- **Acceptance:** A real analyzer case with identical branches produces one fact
-  and one violation; different targets, ranges, projects or contexts remain
-  distinct. Identical diagnostics at different source locations remain distinct.
-  Counts match the returned facts, and existing schema/status/independent-finding
-  invariants continue to hold.
-- **Deferral:** A report behavior fix needs an owner-boundary regression. R2 does
-  not justify a separate rewrite of every map or a generic model layer.
-
 ### FU-003 — Classify proven part owners through the common provenance path
 
 - **Priority / source:** P2; F4, with the relevant part of R2.
@@ -165,26 +140,6 @@ because this outcome is the verified work inventory, not its implementation.
   ambiguity retain existing semantics.
 - **Deferral:** Needs a focused discovery change and meaningful exhaustion proof;
   this is not a proposal to move the analyzer to another process.
-
-### FU-006 — Use Plan's normalizer for the policy option
-
-- **Priority / source:** P3; R3.
-- **Owner:** Plan lexical paths; CLI invocation retains argument grammar/errors.
-- **Evidence:** `lib/src/cli/invocation.dart:199-226` separately implements
-  policy-path normalization with path/Unicode/character checks, while
-  `lib/src/plan/repository_path.dart:3-44` owns portable repository paths.
-  `--out` and path-mode operands already call that owner at
-  `invocation.dart:151-157,173-175`. No current user-visible disagreement was
-  established; duplicated rules create a concrete future divergence risk.
-- **Change / trigger:** Route `--policy` through the existing normalizer, keeping
-  command-specific grammar and usage diagnostics in CLI. Make intentional option
-  differences explicit rather than synchronizing a second copy of the rules.
-- **Acceptance:** Extend the owning CLI path-case table for `--policy`, `--out`
-  and `allows --paths`, covering separators, normalization, invalid absolute or
-  escaping paths and supported filename rules. Preserve transport/error behavior
-  and documented differences; avoid implementation-string assertions.
-- **Deferral:** Small maintenance work, best completed before the next change to
-  portable path rules; not required to prepare this inventory.
 
 ### FU-007 — Retain actionable reasons for unresolved provenance
 
@@ -277,22 +232,22 @@ silently promoted into required implementation work.
 | F1a — native post-create failure | Excluded: the native operation is removed; current Bootstrap records creation immediately after Dart exclusive creation (`bootstrap.dart:72-74`). |
 | F1b — invalid native result bypasses Bootstrap | Excluded: depends on the removed ABI/protocol. Current Dart filesystem failures have explicit residual handling (`bootstrap.dart:68-111`); no separate surviving defect was established. |
 | F2 — policy FIFO / cancellation | FU-001; reproduced on the current compiled CLI. |
-| F3 — exact duplicate facts/violations | FU-002; reproduced on the current compiled CLI. |
+| F3 — exact duplicate facts/violations | Implemented: Inspection finalizes complete-value uniqueness before report counts; real-analyzer regressions cover identical branches and distinct targets/spans. |
 | F4 — inconsistent `part_of` provenance | FU-003; current source/contract mismatch, historical analyzer reproduction only. |
 | F5 — quadratic observations | FU-004; current algorithm confirmed, historical timing only. |
 | F6 — failed Windows DCM test / missing delivery evidence | Old test/tool removed; do not restore them. Current delivery evidence belongs to FU-009; advertised revision mismatch is FU-008. |
 | F7 — ignored native directory-close result | Excluded: native directory handles and their close result no longer exist. |
 | R1 — native manifest/source provenance | Excluded: manifests, binaries, ABI and verification tooling were removed. |
-| R2 — mutable map-based internal results | No independently demonstrated defect. Centralize the affected finalization/provenance boundaries in FU-002/FU-003; private typed values or immutability are implementation choices, not a wholesale rewrite task. |
-| R3 — duplicated path normalization | FU-006; current duplication confirmed, no user-visible disagreement measured. |
+| R2 — mutable map-based internal results | No independently demonstrated defect. Report finalization is centralized; remaining provenance work belongs to FU-003. Private typed values or immutability are implementation choices, not a wholesale rewrite task. |
+| R3 — duplicated path normalization | Implemented: CLI routes `--policy` through Plan's exact-file path normalizer, preserving its usage diagnostic; CLI path cases cover policy, output and path-mode operands. |
 | R4 — lost unresolved-origin reasons | FU-007; current diagnostic loss confirmed. |
 | R5 — dependency internal APIs | `analyzer/src` is documented intentional pinned integration (`docs/implementation/dart-check.md:10-17`); `yaml/src` is used in `policy_yaml.dart` with a pinned YAML version. Neither establishes a current defect. Reassess with a dependency upgrade and real analyzer/YAML regressions. |
 | R6 — Plan lookup / part discovery / synchronous cancellation | Discovery-budget discrepancy is FU-005. Linear Plan lookup has no measured product bottleneck; synchronous cancellation limits are already documented in `docs/implementation/runtime-failures.md:16-20`. No speculative indexing or process split. |
 | R7 — DCM and tag/main gates | DCM is no longer required by current AGENTS or CI. The old tag/main rule is not current authority. Do not reinstate either implicitly; the independently verified install-reference defect is FU-008. |
 | F5 supplement — repeated provenance metadata parsing | Current repetition exists, but its end-to-end contribution is unmeasured. Profile after FU-004 on a target prepared project; only then consider invocation-local reuse that preserves all observations and revalidation. No speculative cache task. |
 
-Suggested order: FU-001/FU-002/FU-003 for current correctness; FU-004/FU-005
-for bounded discovery and scale; FU-006/FU-007 for maintainability/diagnostics.
+Suggested order: FU-001/FU-003 for current correctness; FU-004/FU-005
+for bounded discovery and scale; FU-007 for diagnostics.
 Prepare FU-008 alongside the fixes and close FU-009 on the exact candidate before
 making the corresponding release claims. These are separate outcomes, not a
 single accepted implementation contract.

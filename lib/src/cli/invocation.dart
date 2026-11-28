@@ -1,6 +1,3 @@
-import 'package:path/path.dart' as path;
-import 'package:unorm_dart/unorm_dart.dart' as unicode;
-
 import '../plan/repository_path.dart';
 
 class Invocation {
@@ -198,32 +195,13 @@ class Invocation {
     }
     final policy = options['--policy'];
     if (policy != null) {
-      final portable = unicode.nfc(policy.replaceAll('\\', '/'));
-      final normalized = path.posix.normalize(portable);
-      if (RegExp(r'[\x00-\x1f\x7f:*?"<>|\[\]{}]').hasMatch(portable) ||
-          portable
-              .split('/')
-              .any(
-                (segment) =>
-                    (!{'.', '..'}.contains(segment) &&
-                        (segment.endsWith('.') || segment.endsWith(' '))) ||
-                    RegExp(
-                      r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)',
-                      caseSensitive: false,
-                    ).hasMatch(segment),
-              ) ||
-          portable.startsWith('/') ||
-          RegExp(r'^[A-Za-z]:').hasMatch(portable) ||
-          portable.endsWith('/') ||
-          {'.', '..'}.contains(portable.split('/').last) ||
-          normalized == '..' ||
-          normalized.startsWith('../') ||
-          normalized == '.') {
+      try {
+        options['--policy'] = normalizeRepositoryPath(policy, file: true);
+      } on FormatException {
         throw const FormatException(
           '--policy must be a portable root-relative file path.',
         );
       }
-      options['--policy'] = normalized;
     }
     if (command == 'init') {
       options.putIfAbsent('--template', () => 'dart');

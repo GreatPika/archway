@@ -234,7 +234,9 @@ void main() {
 }
 
 Future<Directory> workspaceFixture() async {
-  final root = await Directory.systemTemp.createTemp('archway-workspace-');
+  final root = await Directory(
+    await Directory.systemTemp.resolveSymbolicLinks(),
+  ).createTemp('archway-workspace-');
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/pubspec.yaml').writeAsString('''
 name: workspace_root

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../plan/repository_path.dart';
 
 /// Inspection-owned result; CLI supplies the versioned transport envelope.
@@ -95,4 +97,35 @@ int compareInspectionFacts(Map<String, Object?> a, Map<String, Object?> b) {
     if (c != 0) return c;
   }
   return 0;
+}
+
+/// Apply the contract order, retaining one copy of each complete JSON value.
+void finalizeInspectionValues(
+  List<Map<String, Object?>> values,
+  int Function(Map<String, Object?>, Map<String, Object?>) compare,
+) {
+  final unique = <String, Map<String, Object?>>{};
+  for (final value in values) {
+    unique.putIfAbsent(
+      jsonEncode(_canonicalInspectionValue(value)),
+      () => value,
+    );
+  }
+  final keys = unique.keys.toList()
+    ..sort((a, b) {
+      final order = compare(unique[a]!, unique[b]!);
+      return order != 0 ? order : comparePlanText(a, b);
+    });
+  values
+    ..clear()
+    ..addAll(keys.map((key) => unique[key]!));
+}
+
+Object? _canonicalInspectionValue(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.cast<String>().toList()..sort(comparePlanText);
+    return {for (final key in keys) key: _canonicalInspectionValue(value[key])};
+  }
+  if (value is List) return value.map(_canonicalInspectionValue).toList();
+  return value;
 }

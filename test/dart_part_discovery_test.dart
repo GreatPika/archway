@@ -9,9 +9,9 @@ import 'dart_inspection_test.dart' show dartFixture;
 void main() {
   test('inactive conditional file-URI closure participates in named-part uniqueness', () async {
     final root = await dartFixture();
-    final outside = await Directory.systemTemp.createTemp(
-      'archway-owner-closure-',
-    );
+    final outside = await Directory(
+      await Directory.systemTemp.resolveSymbolicLinks(),
+    ).createTemp('archway-owner-closure-');
     addTearDown(() => outside.delete(recursive: true));
     final part = File('${root.path}/lib/core/private.dart');
     await part.writeAsString('part of named_app; class Thing {}');
