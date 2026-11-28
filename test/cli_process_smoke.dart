@@ -190,6 +190,109 @@ Future<void> main(List<String> arguments) async {
     for (final unsupported in ['typescript', 'mixed']) {
       await invoke(['init', '--template', unsupported], 64);
     }
+    final policyRoot = Directory(p.join(base.path, 'policy targets'))
+      ..createSync();
+    final policyPath = File(p.join(policyRoot.path, 'architecture.yaml'));
+    final policyBytes = File(p.join(defaultRoot.path, 'architecture.yaml'))
+        .readAsBytesSync();
+    policyPath.writeAsBytesSync(policyBytes);
+    final expectedHash = 'sha256:${sha256.convert(policyBytes)}';
+    Future<Map> policyCommand(
+      List<String> args,
+      int exit, {
+      bool exportMode = false,
+    }) => invoke(
+      ['--root', policyRoot.path, ...args],
+      exit,
+      exportMode: exportMode,
+    );
+    for (final args in [
+      ['validate'],
+      ['check'],
+    ]) {
+      final result = await policyCommand(args, 0);
+      _check(
+        result['status'] == 'ok' && result['policy_hash'] == expectedHash,
+        '$args: regular policy result or exact-byte hash changed',
+      );
+    }
+    policyPath.deleteSync();
+    Link(policyPath.path).createSync('regular.yaml');
+    File(p.join(policyRoot.path, 'regular.yaml')).writeAsBytesSync(policyBytes);
+    for (final args in [
+      ['validate'],
+      ['check'],
+    ]) {
+      final result = await policyCommand(args, 0);
+      _check(
+        result['status'] == 'ok' && result['policy_hash'] == expectedHash,
+        '$args: linked regular policy result or exact-byte hash changed',
+      );
+    }
+    Link(policyPath.path).deleteSync();
+    Future<void> rejectedPolicy() async {
+      for (final args in [
+        ['validate'],
+        ['check'],
+      ]) {
+        final result = await policyCommand(args, 2);
+        _check(
+          result['status'] == 'error' &&
+              result['policy_hash'] == null &&
+              (result['diagnostics'] as List).any(
+                (d) => d['code'] == 'POLICY_READ_FAILED',
+              ) &&
+              (args.first != 'check' ||
+                  (result['payload'] is Map &&
+                      result['payload']['policy_valid'] == false &&
+                      result['payload']['analysis_complete'] == false)),
+          '$args: policy read failure response: $result',
+        );
+      }
+    }
+
+    await rejectedPolicy(); // Missing selected policy.
+    Directory(policyPath.path).createSync();
+    await rejectedPolicy();
+    final originalOutput = File(p.join(policyRoot.path, 'graph.mmd'))
+      ..writeAsStringSync('existing output');
+    for (final (out, overwrite) in [('new.mmd', false), ('graph.mmd', true)]) {
+      final result = await policyCommand(
+        [
+          'export',
+          '--format',
+          'mermaid',
+          '--out',
+          out,
+          if (overwrite) '--overwrite',
+        ],
+        2,
+        exportMode: true,
+      );
+      _check(
+        result['status'] == 'error' &&
+            result['policy_hash'] == null &&
+            (result['diagnostics'] as List).any(
+              (d) => d['code'] == 'POLICY_READ_FAILED',
+            ),
+        'export: policy read failure response: $result',
+      );
+    }
+    _check(
+      !File(p.join(policyRoot.path, 'new.mmd')).existsSync() &&
+          originalOutput.readAsStringSync() == 'existing output',
+      'Rejected policy changed export output',
+    );
+    Directory(policyPath.path).deleteSync();
+    Link(policyPath.path).createSync('missing-target.yaml');
+    await rejectedPolicy();
+    Link(policyPath.path).deleteSync();
+    if (!Platform.isWindows) {
+      final fifo = await Process.run('mkfifo', [policyPath.path]);
+      _check(fifo.exitCode == 0, 'Cannot prepare policy FIFO: ${fifo.stderr}');
+      await rejectedPolicy();
+      policyPath.deleteSync();
+    }
     await invoke(['validate'], 2); // No parent/repository search from cwd.
     await invoke(['init', '--template', 'dart', '--policy', 'x'], 64);
     await invoke(['validate', '--policy', '../escape'], 64);
@@ -219,7 +322,8 @@ Future<void> main(List<String> arguments) async {
     base.deleteSync(recursive: true);
   }
   stdout.writeln(
-    '$count real executable transport/schema checks passed (runtime PATH cleared).',
+    '$count real executable transport/schema checks passed (runtime PATH cleared).'
+    '${Platform.isWindows ? ' 2 policy FIFO scenarios skipped (mkfifo unavailable).' : ''}',
   );
 }
 

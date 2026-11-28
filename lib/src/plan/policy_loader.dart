@@ -12,8 +12,12 @@ import 'repository_path.dart';
 Future<PlanLoad> loadPlan(RepositorySelection selection) async {
   final List<int> bytes;
   try {
-    bytes = await File('${selection.root}/${selection.policyPath}')
-        .readAsBytes();
+    final native = '${selection.root}/${selection.policyPath}';
+    final type = await FileSystemEntity.type(native, followLinks: true);
+    if (type != FileSystemEntityType.file) {
+      throw FileSystemException('Policy target is not a regular file.', native);
+    }
+    bytes = await File(native).readAsBytes();
   } on FileSystemException catch (error) {
     return PlanLoad('error', null, null, [
       PolicyDiagnostic('POLICY_READ_FAILED', 'error', error.toString()),

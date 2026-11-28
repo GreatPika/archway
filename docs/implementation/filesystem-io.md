@@ -12,6 +12,14 @@ links checks stable entries; `Link.target` supplies the SDK's decoded target tex
 `resolveSymbolicLinks` supplies canonical paths. These observations do not prove
 raw OS name/link-byte fidelity or form a filesystem transaction.
 
+Plan checks the selected policy target with `FileSystemEntity.type` while
+following links before reading bytes. Only a regular file target is admitted, so
+regular-file aliases remain supported. Missing, nonregular and inaccessible
+targets, including metadata or read failures, return `POLICY_READ_FAILED` with
+error/2 and no policy hash. The type check and byte read are separate
+observations; concurrent replacement is outside the supported working-copy
+model.
+
 Output checks and opening are separate operations. `File.create(exclusive: true)`
 reserves a new path, followed by a separate open for writing. An existing export
 needs explicit overwrite; intermediate links/non-directories and final links or
