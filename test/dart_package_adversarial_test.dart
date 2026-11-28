@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
@@ -9,7 +10,7 @@ import 'dart_inspection_test.dart' show dartFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
 import 'dart_package_mutations_test.dart' show isolatedGit;
 import 'dart_package_origins_test.dart'
-    show hostedFixture, pathFixture, gitFixture, copyTree;
+    show hostedFixture, hostedPartFixture, pathFixture, copyTree;
 
 void main() {
   test(
@@ -104,9 +105,272 @@ void main() {
           (report.payload['violations'] as List).single['code'],
           'DEPENDENCY_NOT_ALLOWED',
         );
+        final provenance = (report.payload['unknowns'] as List).singleWhere(
+          (u) =>
+              u['code'] == 'UNRESOLVED_IMPORT' &&
+              u['path'] == 'lib/app/main.dart',
+        );
+        final expected = switch (damage) {
+          'missing lock' => 'required pub lock is missing',
+          'version' => 'installed version conflicts',
+          _ => 'mapping conflicts',
+        };
+        expect(provenance['message'], contains(expected));
+        expect(
+          provenance['recovery_hints'],
+          contains(
+            contains(
+              damage == 'configured root'
+                  ? 'fake/pubspec.yaml'
+                  : 'pubspec.lock',
+            ),
+          ),
+        );
       },
     );
   }
+
+  for (final input in ['pubspec.yaml', 'pubspec_overrides.yaml']) {
+    test(
+      'effective $input version conflict names its real declaration',
+      () async {
+        final root = await hostedFixture();
+        final file = File('${root.path}/$input');
+        final override =
+            'dependency_overrides:\n  collection:\n    version: 999.0.0\n';
+        await file.writeAsString(
+          input == 'pubspec.yaml'
+              ? '${await file.readAsString()}$override'
+              : override,
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        final issue = (report.payload['unknowns'] as List).singleWhere(
+          (u) => u['code'] == 'UNRESOLVED_IMPORT',
+        );
+        expect(issue['message'], contains('installed version conflicts'));
+        expect(issue['recovery_hints'], contains(contains(input)));
+        expect(
+          issue['recovery_hints'],
+          contains(contains('package overrides')),
+        );
+        if (input == 'pubspec.yaml') {
+          expect(
+            jsonEncode(issue['recovery_hints']),
+            isNot(contains('pubspec_overrides.yaml')),
+          );
+        }
+      },
+    );
+  }
+
+  test('workspace peer version conflict names that peer manifest', () async {
+    final root = await workspaceFixture();
+    final peer = File('${root.path}/packages/core/pubspec.yaml');
+    await peer.writeAsString(
+      '${await peer.readAsString()}dependencies:\n  core: ^9.0.0\n',
+    );
+    await File('${root.path}/packages/app/lib/main.dart')
+        .writeAsString("import 'package:core/value.g.dart'; import 'dart:io';");
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    final issue = (report.payload['unknowns'] as List).singleWhere(
+      (u) => u['code'] == 'UNRESOLVED_IMPORT',
+    );
+    expect(issue['message'], contains('installed version conflicts'));
+    expect(
+      issue['recovery_hints'],
+      contains(contains('packages/core/pubspec.yaml')),
+    );
+    expect(
+      jsonEncode(issue['recovery_hints']),
+      isNot(contains('packages/app/pubspec.yaml')),
+    );
+    expect(
+      ((report.payload['facts'] as Map)['edges'] as List)
+          .last['resolution']['kind'],
+      'builtin',
+    );
+  });
+
+  test(
+    'a proven hosted part_of reports its missing lock as provenance only',
+    () async {
+      final root = await hostedPartFixture();
+      await File('${root.path}/pubspec.lock').delete();
+      final out = StringBuffer(), err = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      final envelope = jsonDecode(out.toString()) as Map;
+      expect(exit, 2);
+      expect(err.toString(), isEmpty);
+      final edges = envelope['payload']['facts']['edges'] as List;
+      final part = edges.singleWhere(
+        (e) =>
+            e['kind'] == 'part_of' &&
+            e['source'] ==
+                'lib/app/vendor/fe/lib/src/exhaustiveness/shapes/bool.dart',
+      );
+      expect(part['resolution'], {'kind': 'unresolved'});
+      final unknowns = envelope['payload']['unknowns'] as List;
+      expect(
+        unknowns.where(
+          (u) =>
+              u['path'] == part['source'] &&
+              u['code'] == 'DART_PART_OWNER_UNPROVEN',
+        ),
+        isEmpty,
+      );
+      final issue = unknowns.singleWhere(
+        (u) => u['path'] == part['source'] && u['code'] == 'UNRESOLVED_IMPORT',
+      );
+      expect(issue['message'], contains('required pub lock is missing'));
+      expect(issue['source_range'], {
+        'path': 'lib/app/vendor/fe/lib/src/exhaustiveness/shapes/bool.dart',
+        'start': {'line': 5, 'column': 1},
+        'end': {'line': 5, 'column': 25},
+      });
+      expect(issue['project_id'], 'app');
+      expect(issue['recovery_hints'], contains(contains('pubspec.lock')));
+    },
+  );
+
+  for (final damage in ['nonregular lock', 'malformed lock']) {
+    test(
+      '$damage is isolated and diagnostic text does not expose metadata',
+      () async {
+        final root = await hostedFixture();
+        final lock = File('${root.path}/pubspec.lock');
+        await lock.delete();
+        const sensitive =
+            'https://user:secret@example.invalid/PRIVATE_SENTINEL';
+        if (damage == 'nonregular lock') {
+          await Directory(lock.path).create();
+        } else {
+          await lock.writeAsString('packages: [$sensitive');
+        }
+        await File('${root.path}/lib/app/main.dart').writeAsString(
+          "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        final edges = (report.payload['facts'] as Map)['edges'] as List;
+        expect(edges.map((e) => e['resolution']['kind']), [
+          'unresolved',
+          'local',
+          'builtin',
+        ]);
+        expect(
+          (report.payload['violations'] as List).single['code'],
+          'DEPENDENCY_NOT_ALLOWED',
+        );
+        final issue = (report.payload['unknowns'] as List).singleWhere(
+          (u) => u['code'] == 'UNRESOLVED_IMPORT',
+        );
+        expect(
+          issue['message'],
+          contains(
+            damage == 'nonregular lock'
+                ? 'could not be read'
+                : 'could not be parsed',
+          ),
+        );
+        expect(issue['recovery_hints'], contains(contains('pubspec.lock')));
+        expect(
+          jsonEncode(report.diagnostics),
+          isNot(contains('PRIVATE_SENTINEL')),
+        );
+        expect(jsonEncode(report.diagnostics), isNot(contains('user:secret')));
+        expect(report.payload['tool_errors'], isEmpty);
+      },
+    );
+  }
+
+  test(
+    'same-span identical cause messages retain distinct input hints',
+    () async {
+      final root = await dartFixture(
+        main: "import '../core/missing_a.dart' if (dart.library.io) '../core/missing_b.dart' if (dart.library.html) '../core/missing_a.dart';",
+      );
+      Future<List> diagnostics() async {
+        final out = StringBuffer(), err = StringBuffer();
+        final exit = await CLI().run([
+          '--root',
+          root.path,
+          'check',
+        ], CliStreams(out, err));
+        expect(exit, 2);
+        expect(err.toString(), isEmpty);
+        final envelope = jsonDecode(out.toString()) as Map;
+        return (envelope['payload']['unknowns'] as List)
+            .where((u) => u['code'] == 'UNRESOLVED_IMPORT')
+            .toList();
+      }
+
+      final first = await diagnostics();
+      final second = await diagnostics();
+      expect(first, second);
+      expect(first, hasLength(2));
+      expect(
+        first.map((u) => jsonEncode(u['source_range'])).toSet(),
+        hasLength(1),
+      );
+      expect(
+        first.map((u) => u['message']),
+        everyElement(contains('physical target is missing')),
+      );
+      expect(first.map((u) => u['code']).toSet(), {'UNRESOLVED_IMPORT'});
+      expect(first.map((u) => u['message']).toSet(), hasLength(1));
+      expect(first.map((u) => u['recovery_hints']).toList(), [
+        ['Check the physical target at lib/core/missing_a.dart.'],
+        ['Check the physical target at lib/core/missing_b.dart.'],
+      ]);
+    },
+  );
+
+  test(
+    'a nonportable external input is identified by its lossless file URI',
+    () async {
+      final root = await pathFixture();
+      final configFile = File('${root.path}/.dart_tool/package_config.json');
+      final config = jsonDecode(await configFile.readAsString()) as Map;
+      final entry = (config['packages'] as List).singleWhere(
+        (e) => e['name'] == 'outside_pkg',
+      );
+      final original = Directory(
+        configFile.uri.resolve(entry['rootUri']).toFilePath(),
+      );
+      final strange = await Directory.systemTemp.createTemp(
+        'archway-e\u0301-path-',
+      );
+      addTearDown(() => strange.delete(recursive: true));
+      await copyTree(original, strange);
+      await File('${strange.path}/pubspec.yaml').writeAsString(
+        'name: [https://user:secret@example.invalid/PRIVATE_SENTINEL',
+      );
+      entry['rootUri'] = strange.uri.toString();
+      await configFile.writeAsString(jsonEncode(config));
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      final issue = (report.payload['unknowns'] as List).singleWhere(
+        (u) => u['code'] == 'UNRESOLVED_IMPORT',
+      );
+      expect(issue['message'], contains('could not be parsed'));
+      final expected = File(
+        '${await strange.resolveSymbolicLinks()}/pubspec.yaml',
+      ).uri.toString();
+      expect(issue['recovery_hints'], contains(contains(expected)));
+      expect(expected, startsWith('file:'));
+      expect(
+        jsonEncode(report.diagnostics),
+        isNot(contains('PRIVATE_SENTINEL')),
+      );
+      expect(jsonEncode(report.diagnostics), isNot(contains('user:secret')));
+    },
+  );
 
   test(
     'an in-root configured package cannot borrow the source self identity',
@@ -151,7 +415,7 @@ void main() {
     test(
       '$damage cannot prove a remote installed origin',
       () async {
-        final root = await gitFixture();
+        final (root, checkout, _) = await isolatedGit();
         final lock = File('${root.path}/pubspec.lock');
         final original = await lock.readAsString();
         await lock.writeAsString(switch (damage) {
@@ -173,26 +437,100 @@ void main() {
         expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
           'kind': 'unresolved',
         });
+        final issue = (report.payload['unknowns'] as List).singleWhere(
+          (u) => u['code'] == 'UNRESOLVED_IMPORT',
+        );
+        final expected = damage == 'wrong Git commit'
+            ? File('${checkout.path}/.git/HEAD').uri.toString()
+            : 'pubspec.lock';
+        expect(issue['recovery_hints'], contains(contains(expected)));
+        if (damage != 'wrong Git commit') {
+          expect(
+            issue['recovery_hints'],
+            contains('Check the source package manifest at pubspec.yaml.'),
+          );
+        }
+        expect(
+          jsonEncode(issue['recovery_hints']),
+          isNot(contains('${checkout.path}/pkgs/path/.git/HEAD')),
+        );
       },
       skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
           ? 'Requires prepared Git fixture.'
           : false,
     );
   }
-  test(
-    'a conflicting effective hosted URL cannot borrow a cached instance',
-    () async {
+  for (final damage in ['checkout config', 'bare origin config']) {
+    test(
+      'Git $damage rejection names its actual metadata file',
+      () async {
+        final (root, checkout, cache) = await isolatedGit();
+        final file = File(
+          damage == 'checkout config'
+              ? '${checkout.path}/.git/config'
+              : '${cache.path}/config',
+        );
+        final original = await file.readAsString();
+        final expectedOrigin = damage == 'checkout config'
+            ? cache.path
+            : 'https://github.com/dart-lang/core.git';
+        expect(original, contains(expectedOrigin));
+        await file.writeAsString(
+          original.replaceFirst(
+            expectedOrigin,
+            'https://example.invalid/other.git',
+          ),
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        final issue = (report.payload['unknowns'] as List).singleWhere(
+          (u) => u['code'] == 'UNRESOLVED_IMPORT',
+        );
+        expect(issue['message'], contains('mapping conflicts'));
+        expect(
+          issue['recovery_hints'],
+          contains(contains(file.uri.toString())),
+        );
+        expect(
+          jsonEncode(issue['recovery_hints']),
+          isNot(contains('${checkout.path}/pkgs/path/.git/HEAD')),
+        );
+      },
+      skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
+          ? 'Requires prepared Git fixture.'
+          : false,
+    );
+  }
+  for (final input in ['pubspec.yaml', 'pubspec_overrides.yaml']) {
+    test('a conflicting effective hosted URL in $input names its source', () async {
       final root = await hostedFixture();
-      await File('${root.path}/pubspec_overrides.yaml').writeAsString(
-        'dependency_overrides:\n  collection:\n    hosted: https://other.example\n    version: 1.19.1\n',
+      final file = File('${root.path}/$input');
+      const override =
+          'dependency_overrides:\n  collection:\n    hosted: https://other.example\n    version: 1.19.1\n';
+      await file.writeAsString(
+        input == 'pubspec.yaml'
+            ? '${await file.readAsString()}$override'
+            : override,
       );
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
         'kind': 'unresolved',
       });
-    },
-  );
+      final issue = (report.payload['unknowns'] as List).singleWhere(
+        (u) => u['code'] == 'UNRESOLVED_IMPORT',
+      );
+      expect(issue['message'], contains('mapping conflicts'));
+      expect(issue['recovery_hints'], contains(contains(input)));
+      expect(issue['recovery_hints'], contains(contains('package overrides')));
+      if (input == 'pubspec.yaml') {
+        expect(
+          jsonEncode(issue['recovery_hints']),
+          isNot(contains('pubspec_overrides.yaml')),
+        );
+      }
+    });
+  }
 
   test('workspace membership cannot override a conflicting effective path override', () async {
     final root = await workspaceFixture();
@@ -210,29 +548,63 @@ void main() {
     );
   });
   test(
-    'an absolute file URI joins an aliased hosted package root',
+    'workspace member path fault stays reference-local with actual input',
     () async {
-      final root = await hostedFixture();
-      final file = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonDecode(await file.readAsString()) as Map;
-      final entry = (config['packages'] as List).singleWhere(
-        (e) => e['name'] == 'collection',
+      final root = await workspaceFixture();
+      final spec = File('${root.path}/pubspec.yaml');
+      await spec.writeAsString(
+        (await spec.readAsString()).replaceFirst(
+          'workspace: [packages/app, packages/core]',
+          'workspace: [packages/app, packages/core, ghost]',
+        ),
       );
-      final targetRoot = Uri.parse(entry['rootUri']).toFilePath();
-      await Link('${root.path}/.dart_tool/hosted-alias').create(targetRoot);
-      entry['rootUri'] = 'hosted-alias/';
-      await file.writeAsString(jsonEncode(config));
-      await File('${root.path}/lib/app/main.dart').writeAsString(
-        "import '${File('$targetRoot/lib/collection.dart').uri}';",
-      );
+      await File(
+        '${root.path}/packages/app/lib/main.dart',
+      ).writeAsString("import 'package:core/value.g.dart'; import 'dart:io';");
       final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'ok', reason: jsonEncode(report.payload));
+      expect(report.status, 'incomplete');
       expect(
-        (report.payload['facts'] as Map)['edges'].single['resolution']['kind'],
-        'external',
+        ((report.payload['facts'] as Map)['edges'] as List).map(
+          (e) => e['resolution']['kind'],
+        ),
+        ['unresolved', 'builtin'],
+        reason: jsonEncode({
+          'unknowns': (report.payload['unknowns'] as List).take(5).toList(),
+          'errors': report.payload['tool_errors'],
+        }),
       );
+      final issue = (report.payload['unknowns'] as List).singleWhere(
+        (u) => u['code'] == 'UNRESOLVED_IMPORT',
+      );
+      expect(issue['message'], contains('path could not be verified'));
+      expect(
+        issue['recovery_hints'],
+        contains(contains('workspace manifest at ghost')),
+      );
+      expect(report.payload['tool_errors'], isEmpty);
     },
   );
+  test('an absolute file URI joins an aliased hosted package root', () async {
+    final root = await hostedFixture();
+    final file = File('${root.path}/.dart_tool/package_config.json');
+    final config = jsonDecode(await file.readAsString()) as Map;
+    final entry = (config['packages'] as List).singleWhere(
+      (e) => e['name'] == 'collection',
+    );
+    final targetRoot = Uri.parse(entry['rootUri']).toFilePath();
+    await Link('${root.path}/.dart_tool/hosted-alias').create(targetRoot);
+    entry['rootUri'] = 'hosted-alias/';
+    await file.writeAsString(jsonEncode(config));
+    await File(
+      '${root.path}/lib/app/main.dart',
+    ).writeAsString("import '${File('$targetRoot/lib/collection.dart').uri}';");
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'ok', reason: jsonEncode(report.payload));
+    expect(
+      (report.payload['facts'] as Map)['edges'].single['resolution']['kind'],
+      'external',
+    );
+  });
 
   for (final remote in [
     'ssh://git@github.com/dart-lang/core.git',
@@ -272,61 +644,73 @@ void main() {
     );
   }
 
-  test('Git cache origin dot segments retain verified remote provenance', () async {
-    final (root, checkout, cache) = await isolatedGit();
-    final config = File('${checkout.path}/.git/config');
-    final cacheConfig = File('${cache.path}/config');
-    final canonicalConfig = File(await cacheConfig.resolveSymbolicLinks());
-    final origin = '${cache.path}/.';
-    expect(
-      await Directory(origin).resolveSymbolicLinks(),
-      await cache.resolveSymbolicLinks(),
-    );
-    await config.writeAsString(
-      (await config.readAsString()).replaceFirst(cache.path, origin),
-    );
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'ok', reason: jsonEncode(report.payload));
-    expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
-      'kind': 'external',
-      'identity': 'package:path/path.dart',
-    });
-    expect(
-      (report.payload['input_identity'] as Map)['inputs'],
-      contains(allOf(
-        containsPair('location', {
-          'kind': 'external',
-          'canonical_file_uri': canonicalConfig.uri.toString(),
-        }),
-        containsPair('presence', 'present'),
-      )),
-    );
-  }, skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
-      ? 'Requires prepared Git fixture.'
-      : false);
+  test(
+    'Git cache origin dot segments retain verified remote provenance',
+    () async {
+      final (root, checkout, cache) = await isolatedGit();
+      final config = File('${checkout.path}/.git/config');
+      final cacheConfig = File('${cache.path}/config');
+      final canonicalConfig = File(await cacheConfig.resolveSymbolicLinks());
+      final origin = '${cache.path}/.';
+      expect(
+        await Directory(origin).resolveSymbolicLinks(),
+        await cache.resolveSymbolicLinks(),
+      );
+      await config.writeAsString(
+        (await config.readAsString()).replaceFirst(cache.path, origin),
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'ok', reason: jsonEncode(report.payload));
+      expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
+        'kind': 'external',
+        'identity': 'package:path/path.dart',
+      });
+      expect(
+        (report.payload['input_identity'] as Map)['inputs'],
+        contains(
+          allOf(
+            containsPair('location', {
+              'kind': 'external',
+              'canonical_file_uri': canonicalConfig.uri.toString(),
+            }),
+            containsPair('presence', 'present'),
+          ),
+        ),
+      );
+    },
+    skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
+        ? 'Requires prepared Git fixture.'
+        : false,
+  );
 
   for (final subpath in [r'pkgs\path', '../pkgs/path', 'C:/pkgs/path']) {
-    test('Git subpath $subpath cannot replace portable lock metadata', () async {
-      final (root, _, _) = await isolatedGit();
-      // Change the declaration and lock together so mismatch alone cannot
-      // account for rejection of a nonportable or escaping Git subpath.
-      for (final name in ['pubspec.yaml', 'pubspec.lock']) {
-        final file = File('${root.path}/$name');
-        final text = await file.readAsString();
-        expect(text, contains('pkgs/path'));
-        await file.writeAsString(text.replaceFirst(
-          RegExp(r'path: (?:(?:"pkgs/path")|pkgs/path)'),
-          "path: '$subpath'",
-        ));
-      }
-      final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
-      expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
-        'kind': 'unresolved',
-      });
-    }, skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
-        ? 'Requires prepared Git fixture.'
-        : false);
+    test(
+      'Git subpath $subpath cannot replace portable lock metadata',
+      () async {
+        final (root, _, _) = await isolatedGit();
+        // Change the declaration and lock together so mismatch alone cannot
+        // account for rejection of a nonportable or escaping Git subpath.
+        for (final name in ['pubspec.yaml', 'pubspec.lock']) {
+          final file = File('${root.path}/$name');
+          final text = await file.readAsString();
+          expect(text, contains('pkgs/path'));
+          await file.writeAsString(
+            text.replaceFirst(
+              RegExp(r'path: (?:(?:"pkgs/path")|pkgs/path)'),
+              "path: '$subpath'",
+            ),
+          );
+        }
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        expect((report.payload['facts'] as Map)['edges'].single['resolution'], {
+          'kind': 'unresolved',
+        });
+      },
+      skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
+          ? 'Requires prepared Git fixture.'
+          : false,
+    );
   }
 
   test(
@@ -361,6 +745,16 @@ void main() {
           (e) => e['resolution']['kind'],
         ),
         ['unresolved', 'local'],
+      );
+      final issue = (report.payload['unknowns'] as List).singleWhere(
+        (u) => u['code'] == 'UNRESOLVED_IMPORT',
+      );
+      expect(issue['message'], contains('mapping conflicts'));
+      expect(
+        issue['recovery_hints'],
+        contains(
+          'Check the installed target manifest at lib/app/vendor/collection/pubspec.yaml.',
+        ),
       );
       expect(
         (report.payload['violations'] as List).single['code'],

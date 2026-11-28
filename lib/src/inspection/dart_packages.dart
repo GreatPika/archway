@@ -5,61 +5,199 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' as yaml;
 import 'package:pub_semver/pub_semver.dart' as semver;
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
-import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 
 import 'dart_resources.dart';
+import 'dart_provenance.dart';
+
+class _InputFailure implements Exception {
+  final ProvenanceCause cause;
+  const _InputFailure(this.cause);
+}
+
+/// Effective values retain the actual file that supplied each supported key.
+class _EffectiveManifest {
+  final Map values;
+  final String manifestPath;
+  final String overridesPath;
+  final Set<String> overriddenKeys;
+
+  _EffectiveManifest(
+    this.values,
+    this.manifestPath,
+    this.overridesPath,
+    this.overriddenKeys,
+  );
+
+  Object? operator [](Object key) => values[key];
+
+  String inputFor(String key) =>
+      overriddenKeys.contains(key) ? overridesPath : manifestPath;
+}
+
+typedef _Declaration = ({
+  Object? value,
+  String root,
+  String inputPath,
+  ProvenanceOwner owner,
+});
 
 /// Joins the compiler's final physical target to the selected pub instance.
-/// Null means no package mapping applies to this ordinary physical reference.
+/// Not-applicable means no package mapping applies to an ordinary physical URI.
 class DartPackages {
   final DriverBasedAnalysisContext _context;
   final DartResources _resources;
   DartPackages(this._context, this._resources);
 
-  Map? _manifest(String root) {
-    final file = _resources.getFile(p.join(root, 'pubspec.yaml'));
-    if (!file.exists) return null;
-    final value = yaml.loadYaml(file.readAsStringSync());
-    return value is Map ? value : null;
+  String _read(String path, ProvenanceOwner owner) {
+    try {
+      return _resources.getFile(path).readAsStringSync();
+    } catch (_) {
+      throw _InputFailure(
+        ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+      );
+    }
   }
 
-  Map? _effective(String root) {
-    final spec = _manifest(root);
+  Object? _yaml(String path, ProvenanceOwner owner) {
+    final text = _read(path, owner);
+    try {
+      return yaml.loadYaml(text);
+    } catch (_) {
+      throw _InputFailure(
+        ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+      );
+    }
+  }
+
+  Map? _manifest(String root, Map<String, Map?> seen, ProvenanceOwner owner) {
+    if (seen.containsKey(root)) return seen[root];
+    final path = p.join(root, 'pubspec.yaml');
+    final file = _resources.getFile(path);
+    try {
+      if (!file.exists) return seen[root] = null;
+    } catch (_) {
+      throw _InputFailure(
+        ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+      );
+    }
+    final value = _yaml(path, owner);
+    if (value is! Map) {
+      throw _InputFailure(
+        ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+      );
+    }
+    return seen[root] = value;
+  }
+
+  _EffectiveManifest? _effective(
+    String root,
+    Map<String, Map?> seen,
+    ProvenanceOwner owner,
+  ) {
+    final spec = _manifest(root, seen, owner);
     if (spec == null) return null;
     final result = Map.of(spec);
-    final file = _resources.getFile(p.join(root, 'pubspec_overrides.yaml'));
-    if (file.exists) {
-      final overrides = yaml.loadYaml(file.readAsStringSync());
-      if (overrides is! Map)
-        throw const FormatException('Invalid pub overrides.');
+    final overriddenKeys = <String>{};
+    final manifestPath = p.join(root, 'pubspec.yaml');
+    final path = p.join(root, 'pubspec_overrides.yaml');
+    final file = _resources.getFile(path);
+    bool exists;
+    try {
+      exists = file.exists;
+    } catch (_) {
+      throw _InputFailure(
+        ProvenanceCause(
+          ProvenanceOwner.sourceOverrides,
+          ProvenanceFailure.readFailure,
+          path,
+        ),
+      );
+    }
+    if (exists) {
+      final overrides = _yaml(path, ProvenanceOwner.sourceOverrides);
+      if (overrides is! Map) {
+        throw _InputFailure(
+          ProvenanceCause(
+            ProvenanceOwner.sourceOverrides,
+            ProvenanceFailure.parseFailure,
+            path,
+          ),
+        );
+      }
       for (final key in ['workspace', 'resolution', 'dependency_overrides']) {
-        if (overrides.containsKey(key)) result[key] = overrides[key];
+        if (overrides.containsKey(key)) {
+          result[key] = overrides[key];
+          overriddenKeys.add(key);
+        }
       }
     }
-    return result;
+    return _EffectiveManifest(
+      Map.unmodifiable(result),
+      manifestPath,
+      path,
+      Set.unmodifiable(overriddenKeys),
+    );
   }
 
-  Map<String, Map> _workspace(String configRoot) {
-    final spec = _effective(configRoot);
+  Map<String, _EffectiveManifest> _workspace(
+    String configRoot,
+    Map<String, Map?> seen,
+  ) {
+    final spec = _effective(
+      configRoot,
+      seen,
+      ProvenanceOwner.workspaceManifest,
+    );
     if (spec == null) return {};
-    final result = <String, Map>{configRoot: spec};
+    final result = <String, _EffectiveManifest>{configRoot: spec};
     final members = spec['workspace'];
     if (members == null) return result;
-    if (members is! List) throw const FormatException('Invalid workspace.');
+    if (members is! List) {
+      throw _InputFailure(
+        ProvenanceCause(
+          ProvenanceOwner.workspaceManifest,
+          ProvenanceFailure.mappingConflict,
+          spec.inputFor('workspace'),
+        ),
+      );
+    }
     for (final member in members) {
       if (member is! String || p.isAbsolute(member) || member.contains('*')) {
-        throw const FormatException('Unsupported workspace member.');
+        throw _InputFailure(
+          ProvenanceCause(
+            ProvenanceOwner.workspaceManifest,
+            ProvenanceFailure.mappingConflict,
+            spec.inputFor('workspace'),
+          ),
+        );
       }
-      final root = _canonicalRoot(p.normalize(p.join(configRoot, member)));
-      final manifest = _effective(root);
+      final root = _canonicalRoot(
+        p.normalize(p.join(configRoot, member)),
+        ProvenanceOwner.workspaceManifest,
+      );
+      final manifest = _effective(
+        root,
+        seen,
+        ProvenanceOwner.workspaceManifest,
+      );
       if (manifest == null ||
           manifest['resolution'] != 'workspace' ||
           result.containsKey(root)) {
-        throw const FormatException('Conflicting workspace membership.');
+        throw _InputFailure(
+          ProvenanceCause(
+            ProvenanceOwner.workspaceManifest,
+            ProvenanceFailure.mappingConflict,
+            manifest?.inputFor('resolution') ?? p.join(root, 'pubspec.yaml'),
+          ),
+        );
       }
       if (manifest['workspace'] != null) {
-        throw const FormatException(
-          'Nested workspace membership is unsupported.',
+        throw _InputFailure(
+          ProvenanceCause(
+            ProvenanceOwner.workspaceManifest,
+            ProvenanceFailure.mappingConflict,
+            manifest.inputFor('workspace'),
+          ),
         );
       }
       result[root] = manifest;
@@ -83,7 +221,7 @@ class DartPackages {
   }
 
   String? _gitOrigin(String configPath) {
-    final text = _resources.getFile(configPath).readAsStringSync();
+    final text = _read(configPath, ProvenanceOwner.gitMetadata);
     String? section, origin;
     for (final line in const LineSplitter().convert(text)) {
       final value = line.trim();
@@ -99,7 +237,11 @@ class DartPackages {
     return origin;
   }
 
-  bool _gitInstance(Map description, String root) {
+  DartProvenance _gitInstance(Map description, String root, String lockPath) {
+    DartProvenance conflict(ProvenanceOwner owner, String path) =>
+        DartProvenance.unresolved([
+          ProvenanceCause(owner, ProvenanceFailure.mappingConflict, path),
+        ]);
     final url = description['url'];
     final commit = description['resolved-ref'];
     final path = description['path'];
@@ -114,143 +256,331 @@ class DartPackages {
         p.windows.rootPrefix(path).isNotEmpty ||
         p.posix.normalize(path) != path ||
         p.posix.split(path).contains('..'))
-      return false;
+      return conflict(ProvenanceOwner.lock, lockPath);
     var checkout = root;
     if (path != '.') {
       for (final _ in p.posix.split(path)) {
         checkout = p.dirname(checkout);
       }
     }
-    if (_canonicalRoot(p.normalize(p.join(checkout, path))) != root)
-      return false;
+    if (_canonicalRoot(
+          p.normalize(p.join(checkout, path)),
+          ProvenanceOwner.gitMetadata,
+        ) !=
+        root) {
+      return conflict(ProvenanceOwner.lock, lockPath);
+    }
     final git = p.join(checkout, '.git');
-    if (_resources.getFile(p.join(git, 'HEAD')).readAsStringSync().trim() !=
-        commit)
-      return false;
-    final origin = _gitOrigin(p.join(git, 'config'));
-    if (origin == url) return true;
+    final headPath = p.join(git, 'HEAD');
+    if (_read(headPath, ProvenanceOwner.gitMetadata).trim() != commit) {
+      return conflict(ProvenanceOwner.gitMetadata, headPath);
+    }
+    final configPath = p.join(git, 'config');
+    final origin = _gitOrigin(configPath);
+    if (origin == url) return const DartProvenance.proven(DartOrigin.external);
     // Pub's ordinary prepared clone points to its local bare cache. Join that
     // cache's declared remote without invoking Git or trusting directory names.
-    return origin != null &&
-        p.isAbsolute(origin) &&
-        _gitOrigin(p.normalize(p.join(origin, 'config'))) == url;
+    if (origin == null || !p.isAbsolute(origin)) {
+      return conflict(ProvenanceOwner.gitMetadata, configPath);
+    }
+    final bareConfigPath = p.normalize(p.join(origin, 'config'));
+    return _gitOrigin(bareConfigPath) == url
+        ? const DartProvenance.proven(DartOrigin.external)
+        : conflict(ProvenanceOwner.gitMetadata, bareConfigPath);
   }
 
-  String _canonicalRoot(String root) =>
-      _resources.getFolder(root).resolveSymbolicLinksSync().path;
+  String _canonicalRoot(String root, ProvenanceOwner owner) {
+    try {
+      return _resources.getFolder(root).resolveSymbolicLinksSync().path;
+    } catch (_) {
+      throw _InputFailure(
+        ProvenanceCause(owner, ProvenanceFailure.pathFailure, root),
+      );
+    }
+  }
 
-  String? _owner(String file) {
+  ({String root, Map spec})? _owner(
+    String file,
+    Map<String, Map?> seen,
+    ProvenanceOwner owner,
+  ) {
     var folder = p.dirname(file);
     while (true) {
-      if (_manifest(folder) != null) return _canonicalRoot(folder);
+      final spec = _manifest(folder, seen, owner);
+      if (spec != null)
+        return (root: _canonicalRoot(folder, owner), spec: spec);
       final parent = p.dirname(folder);
       if (parent == folder) return null;
       folder = parent;
     }
   }
 
-  String? classify(
-    state.DirectiveUriWithFile uri,
-    String target,
-    String source,
-  ) {
+  DartProvenance classify(Uri actualUri, String target, String source) {
+    final seen = <String, Map?>{};
+    final configPath = _context.contextRoot.packagesFile?.path;
+    if (configPath == null) {
+      return DartProvenance.unresolved([
+        const ProvenanceCause(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+        ),
+      ]);
+    }
+    DartProvenance failure(
+      ProvenanceOwner owner,
+      ProvenanceFailure kind, [
+      String? path,
+    ]) => DartProvenance.unresolved([ProvenanceCause(owner, kind, path)]);
     try {
-      final configFile = _context.contextRoot.packagesFile!;
-      final config = jsonDecode(
-        _resources.getFile(configFile.path).readAsStringSync(),
+      final String configText = _read(
+        configPath,
+        ProvenanceOwner.packageConfig,
       );
-      if (config is! Map || config['configVersion'] != 2) return 'unresolved';
-      final candidates = <Map>[];
+      final Object? config;
+      try {
+        config = jsonDecode(configText);
+      } catch (_) {
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.parseFailure,
+          configPath,
+        );
+      }
+      if (config is! Map ||
+          config['configVersion'] != 2 ||
+          config['packages'] is! List) {
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.parseFailure,
+          configPath,
+        );
+      }
+      final candidates = <({Object? name, String root, String lib})>[];
       for (final entry in config['packages'] as List) {
         if (entry is! Map || entry['rootUri'] is! String) continue;
-        final rootUri = File(configFile.path).uri.resolve(entry['rootUri']);
+        final Uri rootUri;
+        try {
+          rootUri = File(configPath).uri.resolve(entry['rootUri'] as String);
+        } catch (_) {
+          return failure(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.mappingConflict,
+            configPath,
+          );
+        }
         if (rootUri.scheme != 'file') continue;
-        final libUri = Uri.directory(rootUri.toFilePath())
-            .resolve(entry['packageUri'] as String? ?? '');
+        final Uri libUri;
+        try {
+          libUri = Uri.directory(rootUri.toFilePath())
+              .resolve(entry['packageUri'] as String? ?? '');
+        } catch (_) {
+          return failure(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.mappingConflict,
+            configPath,
+          );
+        }
         if (libUri.scheme != 'file') continue;
         final libPath = p.normalize(libUri.toFilePath());
-        // Match the final physical target, including imports bypassing a
-        // configured root alias. An unrelated absent mapping proves nothing.
         final folder = _resources.getFolder(libPath);
-        if (!folder.exists) continue;
-        final lib = folder.resolveSymbolicLinksSync().path;
+        bool exists;
+        try {
+          exists = folder.exists;
+        } catch (_) {
+          return failure(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.readFailure,
+            libPath,
+          );
+        }
+        if (!exists) continue;
+        final lib = _canonicalRoot(libPath, ProvenanceOwner.packageConfig);
         if (!p.isWithin(lib, target)) continue;
-        final root = _canonicalRoot(p.normalize(rootUri.toFilePath()));
+        final root = _canonicalRoot(
+          p.normalize(rootUri.toFilePath()),
+          ProvenanceOwner.packageConfig,
+        );
         final name = entry['name'];
         final mapped = _context.driver.sourceFactory.packageMap?[name]?.path;
-        if (mapped == null || _canonicalRoot(mapped) != lib)
-          return 'unresolved';
-        candidates.add({'name': name, 'root': root, 'lib': lib});
+        if (mapped == null ||
+            _canonicalRoot(mapped, ProvenanceOwner.packageConfig) != lib) {
+          return failure(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.mappingConflict,
+            configPath,
+          );
+        }
+        candidates.add((name: name, root: root, lib: lib));
       }
-      if (candidates.isEmpty)
-        return uri.relativeUri.scheme == 'package' ? 'unresolved' : null;
+      if (candidates.isEmpty) {
+        return actualUri.scheme == 'package'
+            ? failure(
+                ProvenanceOwner.packageConfig,
+                ProvenanceFailure.mappingConflict,
+                configPath,
+              )
+            : const DartProvenance.notApplicable();
+      }
       final depth = candidates
-          .map((candidate) => p.split(candidate['lib'] as String).length)
+          .map((c) => p.split(c.lib).length)
           .reduce((a, b) => a > b ? a : b);
+      candidates.removeWhere((c) => p.split(c.lib).length != depth);
+      final solePhysicalCandidate = candidates.length == 1
+          ? candidates.single
+          : null;
+      final targetOwner = _owner(target, seen, ProvenanceOwner.targetManifest);
+      final targetRoot = targetOwner?.root;
+      final targetSpec = targetOwner?.spec;
       candidates.removeWhere(
-        (candidate) => p.split(candidate['lib'] as String).length != depth,
+        (c) => c.root != targetRoot || c.name != targetSpec?['name'],
       );
-      final targetOwner = _owner(target);
-      final targetSpec = targetOwner == null ? null : _manifest(targetOwner);
-      candidates.removeWhere(
-        (candidate) =>
-            candidate['root'] != targetOwner ||
-            candidate['name'] != targetSpec?['name'],
-      );
-      if (candidates.length != 1) return 'unresolved';
+      if (candidates.length != 1) {
+        if (candidates.isEmpty && solePhysicalCandidate != null) {
+          return failure(
+            ProvenanceOwner.targetManifest,
+            ProvenanceFailure.mappingConflict,
+            p.join(solePhysicalCandidate.root, 'pubspec.yaml'),
+          );
+        }
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+          configPath,
+        );
+      }
       final selected = candidates.single;
-      final root = selected['root'] as String;
-      final name = selected['name'];
-      if (uri.relativeUri.scheme == 'package' &&
-          uri.relativeUri.pathSegments.first != name)
-        return 'unresolved';
-      final spec = _manifest(root);
-      if (spec == null || spec['name'] != name || _owner(target) != root)
-        return 'unresolved';
-      final configRoot = _canonicalRoot(p.dirname(p.dirname(configFile.path)));
-      if (_owner(source) == root && root == configRoot) return 'local';
-      final members = _workspace(configRoot);
-      final overrides = <Map>[];
+      final root = selected.root;
+      final name = selected.name;
+      if (actualUri.scheme == 'package' &&
+          (actualUri.pathSegments.isEmpty ||
+              actualUri.pathSegments.first != name)) {
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+          configPath,
+        );
+      }
+      if (targetSpec == null) {
+        return failure(
+          ProvenanceOwner.targetManifest,
+          ProvenanceFailure.mappingConflict,
+          p.join(root, 'pubspec.yaml'),
+        );
+      }
+      final configRoot = _canonicalRoot(
+        p.dirname(p.dirname(configPath)),
+        ProvenanceOwner.packageConfig,
+      );
+      final sourceOwner = _owner(source, seen, ProvenanceOwner.sourceManifest);
+      if (sourceOwner?.root == root && root == configRoot) {
+        return const DartProvenance.proven(DartOrigin.local);
+      }
+      final members = _workspace(configRoot, seen);
+      final overrides = <_Declaration>[];
       for (final member in members.entries) {
         final values = member.value['dependency_overrides'];
-        if (values is Map && values.containsKey(name))
-          overrides.add({'value': values[name], 'root': member.key});
+        if (values is Map && values.containsKey(name)) {
+          overrides.add((
+            value: values[name],
+            root: member.key,
+            inputPath: member.value.inputFor('dependency_overrides'),
+            owner: ProvenanceOwner.sourceOverrides,
+          ));
+        }
       }
-      if (overrides.length > 1) return 'unresolved';
-      final sourceRoot = _owner(source) ?? configRoot;
-      final sourceSpec = _effective(sourceRoot);
+      if (overrides.length > 1) {
+        return DartProvenance.unresolved(
+          overrides.map(
+            (entry) => ProvenanceCause(
+              entry.owner,
+              ProvenanceFailure.mappingConflict,
+              entry.inputPath,
+            ),
+          ),
+        );
+      }
+      final sourceRoot = sourceOwner?.root ?? configRoot;
+      final sourceSpec = _effective(
+        sourceRoot,
+        seen,
+        ProvenanceOwner.sourceManifest,
+      );
       final dependencies = sourceSpec?['dependencies'];
       final devDependencies = sourceSpec?['dev_dependencies'];
-      final declaredRoot = overrides.isNotEmpty
-          ? overrides.single['root'] as String
-          : sourceRoot;
-      final declared = overrides.isNotEmpty
-          ? overrides.single['value']
-          : dependencies is Map && dependencies.containsKey(name)
-          ? dependencies[name]
-          : devDependencies is Map
-          ? devDependencies[name]
-          : null;
-      final declarations = [
-        declared,
+      final _Declaration? selectedDeclaration;
+      if (overrides.isNotEmpty) {
+        selectedDeclaration = overrides.single;
+      } else if (dependencies is Map && dependencies.containsKey(name)) {
+        selectedDeclaration = (
+          value: dependencies[name],
+          root: sourceRoot,
+          inputPath: sourceSpec!.inputFor('dependencies'),
+          owner: ProvenanceOwner.sourceManifest,
+        );
+      } else if (devDependencies is Map && devDependencies.containsKey(name)) {
+        selectedDeclaration = (
+          value: devDependencies[name],
+          root: sourceRoot,
+          inputPath: sourceSpec!.inputFor('dev_dependencies'),
+          owner: ProvenanceOwner.sourceManifest,
+        );
+      } else {
+        selectedDeclaration = null;
+      }
+      final declared = selectedDeclaration?.value;
+      final declaredRoot = selectedDeclaration?.root ?? sourceRoot;
+      final declaredInput =
+          selectedDeclaration?.inputPath ??
+          sourceSpec?.inputFor('dependencies') ??
+          p.join(sourceRoot, 'pubspec.yaml');
+      final declaredOwner =
+          selectedDeclaration?.owner ?? ProvenanceOwner.sourceManifest;
+      final declarations = <_Declaration>[
+        if (selectedDeclaration != null) selectedDeclaration,
         if (overrides.isEmpty)
-          for (final member in members.values)
+          for (final member in members.entries)
             for (final section in ['dependencies', 'dev_dependencies'])
-              if (member[section] is Map &&
-                  (member[section] as Map).containsKey(name))
-                member[section][name],
+              if (member.value[section] is Map &&
+                  (member.value[section] as Map).containsKey(name))
+                (
+                  value: (member.value[section] as Map)[name],
+                  root: member.key,
+                  inputPath: member.value.inputFor(section),
+                  owner: ProvenanceOwner.workspaceManifest,
+                ),
       ];
-      final installedVersion = semver.Version.parse(
-        spec['version'] as String? ?? '0.0.0',
-      );
+      final String versionPath = p.join(root, 'pubspec.yaml');
+      final semver.Version installedVersion;
+      try {
+        installedVersion = semver.Version.parse(
+          targetSpec['version'] as String? ?? '0.0.0',
+        );
+      } catch (_) {
+        return failure(
+          ProvenanceOwner.targetManifest,
+          ProvenanceFailure.versionConflict,
+          versionPath,
+        );
+      }
       for (final declaration in declarations) {
-        final constraint = declaration is Map
-            ? declaration['version']
-            : declaration;
-        if ((constraint != null && constraint is! String) ||
-            !semver.VersionConstraint.parse(constraint as String? ?? 'any')
-                .allows(installedVersion)) {
-          return 'unresolved';
+        final value = declaration.value;
+        final constraint = value is Map ? value['version'] : value;
+        try {
+          if ((constraint != null && constraint is! String) ||
+              !semver.VersionConstraint.parse(constraint as String? ?? 'any')
+                  .allows(installedVersion)) {
+            return failure(
+              declaration.owner,
+              ProvenanceFailure.versionConflict,
+              declaration.inputPath,
+            );
+          }
+        } catch (_) {
+          return failure(
+            declaration.owner,
+            ProvenanceFailure.versionConflict,
+            declaration.inputPath,
+          );
         }
       }
       final declaredSource = declared is Map
@@ -263,46 +593,126 @@ class DartPackages {
           : <String>[];
       if (members.containsKey(root) &&
           members[root]!['name'] == name &&
-          (root != configRoot || members.containsKey(_owner(source)))) {
-        if (declaredSource.contains('git') || declaredSource.contains('sdk'))
-          return 'unresolved';
+          (root != configRoot || members.containsKey(sourceOwner?.root))) {
+        if (declaredSource.contains('git') || declaredSource.contains('sdk')) {
+          return failure(
+            declaredOwner,
+            ProvenanceFailure.mappingConflict,
+            declaredInput,
+          );
+        }
         if (declared is Map &&
             declared['path'] != null &&
             (declared['path'] is! String ||
                 _canonicalRoot(
                       p.normalize(p.join(declaredRoot, declared['path'])),
+                      declaredOwner,
                     ) !=
-                    root))
-          return 'unresolved';
-        return 'local';
+                    root)) {
+          return failure(
+            declaredOwner,
+            ProvenanceFailure.mappingConflict,
+            declaredInput,
+          );
+        }
+        return const DartProvenance.proven(DartOrigin.local);
       }
-      final lock = _resources.getFile(p.join(configRoot, 'pubspec.lock'));
-      if (!lock.exists) return 'unresolved';
-      final content = yaml.loadYaml(lock.readAsStringSync());
+      final lockPath = p.join(configRoot, 'pubspec.lock');
+      final lock = _resources.getFile(lockPath);
+      bool lockExists;
+      try {
+        lockExists = lock.exists;
+      } catch (_) {
+        return failure(
+          ProvenanceOwner.lock,
+          ProvenanceFailure.readFailure,
+          lockPath,
+        );
+      }
+      if (!lockExists)
+        return failure(
+          ProvenanceOwner.lock,
+          ProvenanceFailure.missingLock,
+          lockPath,
+        );
+      final content = _yaml(lockPath, ProvenanceOwner.lock);
       final rows = content is Map ? content['packages'] : null;
       final row = rows is Map ? rows[name] : null;
-      if (row is! Map || row['version'] != (spec['version'] ?? '0.0.0'))
-        return 'unresolved';
+      if (row is! Map) {
+        return failure(
+          ProvenanceOwner.lock,
+          ProvenanceFailure.mappingConflict,
+          lockPath,
+        );
+      }
+      if (row['version'] != (targetSpec['version'] ?? '0.0.0')) {
+        return DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.versionConflict,
+            lockPath,
+          ),
+          ProvenanceCause(
+            ProvenanceOwner.targetManifest,
+            ProvenanceFailure.versionConflict,
+            versionPath,
+          ),
+        ]);
+      }
       if (declaredSource.length > 1 ||
-          (declaredSource.isNotEmpty && declaredSource.single != row['source']))
-        return 'unresolved';
+          (declaredSource.isNotEmpty &&
+              declaredSource.single != row['source'])) {
+        return DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.mappingConflict,
+            lockPath,
+          ),
+          ProvenanceCause(
+            declaredOwner,
+            ProvenanceFailure.mappingConflict,
+            declaredInput,
+          ),
+        ]);
+      }
       final description = row['description'];
       if (row['source'] == 'path' &&
           description is Map &&
           description['path'] is String &&
           description['relative'] is bool) {
         final path = description['path'] as String;
-        if (description['relative'] == p.isAbsolute(path)) return 'unresolved';
-        final expected = _canonicalRoot(p.normalize(p.join(configRoot, path)));
-        if (expected != root) return 'unresolved';
+        if (description['relative'] == p.isAbsolute(path)) {
+          return failure(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.mappingConflict,
+            lockPath,
+          );
+        }
+        final expected = _canonicalRoot(
+          p.normalize(p.join(configRoot, path)),
+          ProvenanceOwner.lock,
+        );
+        if (expected != root) {
+          return failure(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.mappingConflict,
+            lockPath,
+          );
+        }
         if (declared is Map &&
             declared['path'] is String &&
             _canonicalRoot(
                   p.normalize(p.join(declaredRoot, declared['path'])),
+                  declaredOwner,
                 ) !=
-                root)
-          return 'unresolved';
-        return 'local';
+                root) {
+          return failure(
+            declaredOwner,
+            ProvenanceFailure.mappingConflict,
+            declaredInput,
+          );
+        }
+        return const DartProvenance.proven(DartOrigin.local);
       }
       if (row['source'] == 'git' && description is Map) {
         final git = declared is Map ? declared['git'] : null;
@@ -311,9 +721,21 @@ class DartPackages {
             (requested['url'] != description['url'] ||
                 (requested['path'] ?? '.') != description['path'] ||
                 (requested['ref'] != null &&
-                    requested['ref'] != description['ref'])))
-          return 'unresolved';
-        return _gitInstance(description, root) ? 'external' : 'unresolved';
+                    requested['ref'] != description['ref']))) {
+          return DartProvenance.unresolved([
+            ProvenanceCause(
+              ProvenanceOwner.lock,
+              ProvenanceFailure.mappingConflict,
+              lockPath,
+            ),
+            ProvenanceCause(
+              declaredOwner,
+              ProvenanceFailure.mappingConflict,
+              declaredInput,
+            ),
+          ]);
+        }
+        return _gitInstance(description, root, lockPath);
       }
       final hosted = declared is Map ? declared['hosted'] : null;
       final hostedUrl = hosted is String
@@ -323,21 +745,48 @@ class DartPackages {
           : null;
       if (row['source'] == 'hosted' &&
           hostedUrl != null &&
-          (description is! Map || hostedUrl != description['url']))
-        return 'unresolved';
-      if (hosted is Map && hosted['name'] != null && hosted['name'] != name)
-        return 'unresolved';
+          (description is! Map || hostedUrl != description['url'])) {
+        return DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.mappingConflict,
+            lockPath,
+          ),
+          ProvenanceCause(
+            declaredOwner,
+            ProvenanceFailure.mappingConflict,
+            declaredInput,
+          ),
+        ]);
+      }
+      if (hosted is Map && hosted['name'] != null && hosted['name'] != name) {
+        return failure(
+          declaredOwner,
+          ProvenanceFailure.mappingConflict,
+          declaredInput,
+        );
+      }
       if (row['source'] == 'hosted' &&
           description is Map &&
           description['name'] == name &&
           _remote(description['url']) &&
           description['sha256'] is String &&
           RegExp(r'^[a-f0-9]{64}$').hasMatch(description['sha256'])) {
-        return 'external';
+        return const DartProvenance.proven(DartOrigin.external);
       }
-      return 'unresolved';
+      return failure(
+        ProvenanceOwner.lock,
+        ProvenanceFailure.mappingConflict,
+        lockPath,
+      );
+    } on _InputFailure catch (error) {
+      return DartProvenance.unresolved([error.cause]);
     } catch (_) {
-      return 'unresolved';
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.parseFailure,
+        configPath,
+      );
     }
   }
 }

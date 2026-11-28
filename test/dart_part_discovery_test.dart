@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
@@ -42,6 +43,57 @@ void main() {
             File('${outside.path}/owner.dart').uri.toString(),
       ),
       true,
+    );
+
+    // The part target is still compiler-known when its origin join fails.
+    // Keep that failure separate from the already ambiguous owner discovery.
+    final configFile = File('${root.path}/.dart_tool/package_config.json');
+    final config = jsonDecode(await configFile.readAsString()) as Map;
+    (config['packages'] as List).add({
+      'name': 'pretender',
+      'rootUri': '../lib/core/',
+      'packageUri': '',
+      'languageVersion': '3.13',
+    });
+    await configFile.writeAsString(jsonEncode(config));
+    await File('${root.path}/lib/orphan.dart').writeAsString('class Orphan {}');
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "library named_app; import '../orphan.dart'; export '../core/fallback.dart' if (dart.library.html) '${File('${outside.path}/bridge.dart').uri}'; part '../core/private.dart';",
+    );
+    final damaged = await Inspection().check(RepositorySelection(root.path));
+    expect(damaged.status, 'incomplete');
+    final damagedEdges = (damaged.payload['facts'] as Map)['edges'] as List;
+    expect(
+      damagedEdges,
+      isNotEmpty,
+      reason: jsonEncode({
+        'unknowns': (damaged.payload['unknowns'] as List).take(5).toList(),
+        'tool_errors': damaged.payload['tool_errors'],
+      }),
+    );
+    final partEdge = damagedEdges.singleWhere((e) => e['kind'] == 'part');
+    expect(partEdge['resolution'], {'kind': 'unresolved'});
+    expect(
+      damagedEdges.singleWhere(
+        (e) => e['specifier'] == '../orphan.dart',
+      )['resolution']['kind'],
+      'local',
+    );
+    final mainUnknowns = (damaged.payload['unknowns'] as List)
+        .where(
+          (u) =>
+              u['path'] == 'lib/app/main.dart' &&
+              jsonEncode(u['source_range']) ==
+                  jsonEncode(partEdge['source_range']),
+        )
+        .map((u) => u['code']);
+    expect(
+      mainUnknowns,
+      containsAll(['UNRESOLVED_IMPORT', 'DART_PART_OWNER_UNPROVEN']),
+    );
+    expect(
+      (damaged.payload['violations'] as List).map((v) => v['code']),
+      contains('LOCAL_TARGET_UNOWNED'),
     );
   });
 }

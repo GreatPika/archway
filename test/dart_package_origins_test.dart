@@ -51,6 +51,57 @@ void main() {
     final inputs = (report.payload['input_identity'] as Map)['inputs'] as List;
     expect(inputs.any((i) => i['location']['path'] == 'pubspec.lock'), true);
   });
+  test(
+    'a genuine hosted part_of agrees with its imported library origin',
+    () async {
+      final root = await hostedPartFixture();
+      final owner = File(
+        '${root.path}/lib/app/vendor/fe/lib/src/exhaustiveness/types.dart',
+      );
+      const packageUri =
+          'package:_fe_analyzer_shared/src/exhaustiveness/types.dart';
+      await File('${root.path}/lib/app/main.dart').writeAsString(
+        "import '$packageUri';\n"
+        "import '${owner.uri}' if (dart.library.io) '$packageUri';\n"
+        "export '$packageUri' if (dart.library.html) '${owner.uri}';\n",
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      final edges = (report.payload['facts'] as Map)['edges'] as List;
+      expect(
+        edges,
+        isNotEmpty,
+        reason: jsonEncode({
+          'unknowns': (report.payload['unknowns'] as List).take(5).toList(),
+          'tool_errors': report.payload['tool_errors'],
+        }),
+      );
+      final appEdges = edges.where((e) => e['source'] == 'lib/app/main.dart');
+      final part = edges.singleWhere(
+        (e) =>
+            e['kind'] == 'part_of' &&
+            e['source'] ==
+                'lib/app/vendor/fe/lib/src/exhaustiveness/shapes/bool.dart',
+      );
+      expect(appEdges, hasLength(5));
+      expect(appEdges.map((e) => e['kind']), [
+        'import',
+        'import',
+        'import',
+        'export',
+        'export',
+      ]);
+      expect(
+        appEdges.map((e) => e['resolution']['kind']),
+        everyElement('external'),
+      );
+      expect(
+        appEdges.where((e) => e['specifier'] == owner.uri.toString()),
+        hasLength(2),
+      );
+      expect(part['resolution']['kind'], 'external');
+      expect(report.payload['violations'], isEmpty);
+    },
+  );
   test('hosted instance inside broad ownership remains external through a relative URI', () async {
     final root = await hostedFixture();
     final configFile = File('${root.path}/.dart_tool/package_config.json');
@@ -64,7 +115,8 @@ void main() {
     // Installed sources are real; their development-only lints are outside
     // this fixture's prepared dependency closure.
     for (final entity in copied.listSync(recursive: true)) {
-      if (entity is File && entity.uri.pathSegments.last == 'analysis_options.yaml') {
+      if (entity is File &&
+          entity.uri.pathSegments.last == 'analysis_options.yaml') {
         await entity.writeAsString('{}');
       }
     }
@@ -183,6 +235,48 @@ Future<Directory> hostedFixture() async {
     '${await spec.readAsString()}dependencies:\n  collection: 1.19.1\n',
   );
   await prepare(root);
+  return root;
+}
+
+Future<Directory> hostedPartFixture() async {
+  final root = await dartFixture(
+    main: "import 'package:_fe_analyzer_shared/src/exhaustiveness/types.dart';",
+  );
+  final spec = File('${root.path}/pubspec.yaml');
+  await spec.writeAsString(
+    '${await spec.readAsString()}dependencies:\n  _fe_analyzer_shared: 111.0.0\n',
+  );
+  await prepare(root);
+  final configFile = File('${root.path}/.dart_tool/package_config.json');
+  final config = jsonDecode(await configFile.readAsString()) as Map;
+  final entry = (config['packages'] as List).singleWhere(
+    (e) => e['name'] == '_fe_analyzer_shared',
+  );
+  final installed = Directory(
+    configFile.uri.resolve(entry['rootUri']).toFilePath(),
+  );
+  final copied = Directory('${root.path}/lib/app/vendor/fe');
+  // Preserve the installed library/part bytes and the installed manifest.
+  await copyTree(
+    Directory('${installed.path}/lib/src/exhaustiveness'),
+    Directory('${copied.path}/lib/src/exhaustiveness'),
+  );
+  await File('${installed.path}/pubspec.yaml')
+      .copy('${copied.path}/pubspec.yaml');
+  entry['rootUri'] = '../lib/app/vendor/fe/';
+  await configFile.writeAsString(jsonEncode(config));
+  final policy = File('${root.path}/architecture.yaml');
+  await policy.writeAsString(
+    (await policy.readAsString())
+        .replaceFirst(
+          'package_roots: [./]',
+          'package_roots: [./, lib/app/vendor/fe/]',
+        )
+        .replaceFirst(
+          'exclude: []',
+          'exclude: [lib/app/vendor/fe/lib/src/exhaustiveness/types.dart]',
+        ),
+  );
   return root;
 }
 

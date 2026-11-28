@@ -31,6 +31,7 @@ Map<String, Object?> inspectionDiagnostic(
   String? pointer,
   String? project,
   Object? range,
+  List<String> recoveryHints = const [],
 }) => {
   'code': code,
   'severity': severity,
@@ -39,7 +40,7 @@ Map<String, Object?> inspectionDiagnostic(
   'source_range': range,
   'project_id': project,
   'path': path,
-  'recovery_hints': <String>[],
+  'recovery_hints': List<String>.unmodifiable(recoveryHints),
 };
 
 int _nullableCompare(Object? a, Object? b) => a == null

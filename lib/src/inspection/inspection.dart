@@ -147,6 +147,9 @@ class Inspection {
                 project: project.id,
                 path: issue['path'],
                 range: issue['source_range'],
+                recoveryHints:
+                    (issue['recovery_hints'] as List?)?.cast<String>() ??
+                    const [],
               ),
             );
           }
