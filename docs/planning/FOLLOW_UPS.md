@@ -115,157 +115,6 @@ because this outcome is the verified work inventory, not its implementation.
 - **Deferral:** Needs a focused discovery change and meaningful exhaustion proof;
   this is not a proposal to move the analyzer to another process.
 
-## Closed release work — 0.2.0
-
-These records retain the separate acceptance criteria and revision-bound receipts;
-FU-008 and FU-009 are no longer outstanding work.
-
-### FU-008 — Align the advertised install revision with the delivered implementation
-
-- **Status:** Closed for preview `0.2.0`, immutable `v0.2.0` at accepted commit
-  `01fe9a15fd199ca670558bca021e7e742029a0a5`.
-- **Result:** Package metadata, CLI version, changelog and installation links
-  agree on `0.2.0`. The [published preview](https://github.com/GreatPika/archway/releases/tag/v0.2.0)
-  supplies source archives, not a separate installer. The old `v0.1.0` remains at
-  `052c301140d7a2704769389327356565156fa70d`.
-
-- **Priority / source:** P1 to correct the install-reference discrepancy found
-  during the initial F6/R7 and delivery review, before further release claims.
-- **Owner:** Package release metadata and delivery documentation.
-- **Evidence:** At the initial review, as retained in baseline `65bed00`,
-  `README.md:10-13`, `contracts/compatibility/delivery.md:9-13` and
-  `CHANGELOG.md:3-13` described installation of `v0.1.0` as the current Dart-only
-  package. `git ls-remote --tags origin refs/tags/v0.1.0` during that review instead
-  resolved to `052c301`; its tree contained the old build hook, native assets and
-  bindings. The instructions at that baseline delivered an older implementation
-  than its filesystem contract described. This was a release-reference
-  discrepancy, not a task to repair or restore the old native implementation.
-- **Change / trigger:** Prepare a new version/revision reference for the intended
-  Dart-only implementation and reconcile README, changelog and delivery/install
-  instructions with what that exact revision supplies. Describe the filesystem
-  guarantee change accurately. Keep the already published tag immutable;
-  publication is a separate authorized action.
-- **Acceptance:** The documented exact Git descriptor resolves to the reviewed
-  implementation; package version, changelog, CLI version and installation
-  instructions agree. After authorized publication, actually install that remote
-  descriptor and run the required installed-command/lifecycle checks with source
-  unavailable. A text check for a matching tag string is insufficient.
-- **Completion evidence:** After publication, the exact public URL and
-  `v0.2.0` descriptor were actually installed on both local macOS SDKs and all
-  six tagged CI cells. Each installed-step receipt identified that public URL,
-  `ref: v0.2.0`, `resolved_ref: 01fe9a15fd199ca670558bca021e7e742029a0a5`
-  and `version: 0.2.0`; package, CLI and JSON tool versions agreed. Remote peeled
-  SHA checks matched before and after the commands. Source-unavailable command
-  checks, ordinary installed suites and uninstall passed. Shared exact-commit
-  lifecycle evidence and per-host results are recorded below under FU-009.
-
-### FU-009 — Obtain current automated package acceptance evidence
-
-- **Status:** Closed for the same accepted release commit
-  `01fe9a15fd199ca670558bca021e7e742029a0a5`; this is a separate acceptance
-  outcome from FU-008.
-- **Result:** The [candidate matrix](https://github.com/GreatPika/archway/actions/runs/46167671747)
-  and [published-tag matrix](https://github.com/GreatPika/archway/actions/runs/46168208565)
-  both passed all six declared host/SDK cells on that exact commit. The tag
-  matrix installed the actual public URL/tag rather than a local substitute.
-
-- **Priority / source:** P1 for delivery claims; evidence gap identified by F6
-  and the initial audit's unrun acceptance areas.
-- **Owner:** Package CI/release acceptance under
-  [automated platform checks](../spec/acceptance.md#automated-platform-checks)
-  and [CI guide](../../tool/ci/README.md).
-- **Evidence:** At review time, the latest published workflow run was
-  [41426774728](https://github.com/GreatPika/archway/actions/runs/41426774728)
-  on the old `665ce907` audit baseline, not the reviewed Dart-only revision.
-  Its Windows source-test failure prevented installed-package/lifecycle stages.
-  The failing DCM test/tool no longer exists, so that historical failure does not
-  establish a failure of current code. The package workflow retains the full
-  source, contract, installed-command and lifecycle sequence.
-- **Change / trigger:** Run that sequence on the exact intended release revision
-  for all declared CI hosts; record passes, failures and skips for that revision.
-  Resolve any newly reproduced failure at its owner. Record actual prepared
-  Dart/Flutter fixture coverage and skips. The separate manual OS/filesystem
-  matrix and its stable-release blocker were removed at the user's request;
-  this item retains the automated CI and package-route evidence.
-- **Acceptance:** Fresh evidence reaches installation, update, reinstall and
-  uninstall on every CI host; required installed command paths work with source
-  unavailable. Executable relocation is not required; the SDK-managed bundle
-  remains in place. Results identify their actual runner host and executed
-  cases; prepared Flutter coverage is reported separately from fixture skips.
-  Use the existing automated acceptance authorities without restoring removed
-  native process tests or adding manual OS/filesystem release gates.
-- **Completion evidence:** All six published-tag cells passed analysis,
-  the source suite, 301 aggregate contract tests, actual public-descriptor
-  installation, six ordinary installed process suites, and the SDK lifecycle.
-  The lifecycle installed a private predecessor, updated to the original accepted
-  commit, reinstalled that same commit, uninstalled, freshly installed it again
-  and uninstalled cleanly. All five source-unavailable stages per cell (the
-  public smoke and four lifecycle probes) passed seven command checks plus
-  `--version`. The final lifecycle receipt identified the accepted commit and
-  tree `b7b9a0d7aed61edf4cfb21a5b9d56a19ddd5f50d`.
-
-### Acceptance evidence for v0.2.0
-
-The accepted and published release is `v0.2.0` at
-`01fe9a15fd199ca670558bca021e7e742029a0a5`, tree
-`b7b9a0d7aed61edf4cfb21a5b9d56a19ddd5f50d`. This closure record is a later,
-administrative documentation update. It does not relabel its own HEAD as the
-tested release; every file outside this record remains identical to the accepted
-commit. The separate FU-008 and FU-009 outcomes reuse the receipts below.
-
-The final published-tag matrix observed these actual hosts and source results:
-
-| Observed host | Dart SDK | Source passed | Source skipped | Tagged CI job |
-| --- | --- | ---: | ---: | --- |
-| Windows Server 2025 Datacenter, 10.0.26100, x64 | 3.13.3 | 596 | 28 | [141050420022](https://github.com/GreatPika/archway/actions/runs/46168208565/job/141050420022) |
-| Windows Server 2025 Datacenter, 10.0.26100, x64 | 3.14.0 | 595 | 28 | [141050420254](https://github.com/GreatPika/archway/actions/runs/46168208565/job/141050420254) |
-| Ubuntu 24.04.5 LTS, x64 | 3.13.3 | 609 | 15 | [141050420263](https://github.com/GreatPika/archway/actions/runs/46168208565/job/141050420263) |
-| Ubuntu 24.04.5 LTS, x64 | 3.14.0 | 608 | 15 | [141050420269](https://github.com/GreatPika/archway/actions/runs/46168208565/job/141050420269) |
-| macOS 15.8.2, build 24H232, arm64 | 3.13.3 | 602 | 22 | [141050420234](https://github.com/GreatPika/archway/actions/runs/46168208565/job/141050420234) |
-| macOS 15.8.2, build 24H232, arm64 | 3.14.0 | 601 | 22 | [141050420209](https://github.com/GreatPika/archway/actions/runs/46168208565/job/141050420209) |
-
-Every cell passed the aggregate contracts (301 tests), public installed-command
-checks and all lifecycle stages. The six ordinary process suites covered CLI
-transport/schema, plan/query, catalogue/export, physical paths, prepared Dart
-inspection and resource types. Required source-unavailable probes exercised init
-writes, repeated-init conflict, linked-policy validation, owner query, prepared
-link-bearing Dart check, Mermaid file export and version output. The disposable
-original checkout, installation source and resolution cache were unavailable;
-the SDK-managed application bundle stayed in place. Ordinary process suites had
-their maintenance source available and are not claimed as source-unavailable.
-
-The genuine pinned Git fixture was prepared on all six hosts. The Flutter fixture
-was not prepared: the skip totals include 11 Flutter cases and host-specific
-cases. Skips are not passes, and these runs do not establish Flutter
-compatibility. Windows evidence validates the SDK batch template and runs its
-referenced native executable through Dart's process API; it does not certify
-arbitrary shell/batch invocation. No manual OS/filesystem gate was added.
-
-An earlier [candidate run](https://github.com/GreatPika/archway/actions/runs/46167169987)
-failed the Windows fixture's mixed-separator output-path extraction on
-`31dde93`. The owning test was corrected in `01fe9a1`; the final candidate and
-published-tag matrices passed, with no failing acceptance case deferred. Synthetic
-`installed_git` records printed by unit fixtures are not actual installation
-receipts; the acceptance above uses the installed step's real public-URL receipt
-and source-unavailable/lifecycle results.
-
-Local macOS 26.6.2 (build 25G83), arm64, additionally passed actual installation
-and the full lifecycle of the exact accepted commit with both SDKs. After tag
-publication, both SDKs also passed the actual public descriptor, its before/after
-remote peeled-SHA checks, source-unavailable probes, ordinary installed suites
-and clean uninstall. Commands used matching SDK binaries on PATH and an explicit
-prepared `PUB_CACHE`, from a clean checkout of the accepted commit:
-
-```sh
-dart run tool/installed_package_smoke.dart --install-git https://github.com/GreatPika/archway.git --ref v0.2.0 --expected-commit 01fe9a15fd199ca670558bca021e7e742029a0a5
-dart run tool/installation_lifecycle.dart
-```
-
-Local lifecycle receipts and the tagged CI lifecycle refer to the same original
-accepted commit; a second remote lifecycle was not needed. Administrative closure
-changes only this documentation record, so it does not repeat the source tests,
-installation cycles or CI matrix already verified for that release.
-
 ## Audit disposition
 
 Every F/R item is accounted for below; excluded and unmeasured concerns are not
@@ -279,7 +128,7 @@ silently promoted into required implementation work.
 | F3 — exact duplicate facts/violations | Implemented: Inspection finalizes complete-value uniqueness before report counts; real-analyzer regressions cover identical branches and distinct targets/spans. |
 | F4 — inconsistent `part_of` provenance | Implemented: proven part owners use the common physical-target provenance path; genuine hosted import/export branches and reciprocal part_of agree on external origin without false local violations. |
 | F5 — quadratic observations | FU-004; current algorithm confirmed, historical timing only. |
-| F6 — failed Windows DCM test / missing delivery evidence | Old test/tool removed; do not restore them. FU-008 and FU-009 are closed separately for `v0.2.0`: exact public install reference and fresh automated package/lifecycle evidence are recorded above. |
+| F6 — failed Windows DCM test / missing delivery evidence | Old test/tool removed; do not restore them. |
 | F7 — ignored native directory-close result | Excluded: native directory handles and their close result no longer exist. |
 | R1 — native manifest/source provenance | Excluded: manifests, binaries, ABI and verification tooling were removed. |
 | R2 — mutable map-based internal results | No independently demonstrated defect. Report finalization and common provenance acquisition are centralized. Private typed values or immutability remain implementation choices, not a wholesale rewrite task. |
@@ -287,18 +136,13 @@ silently promoted into required implementation work.
 | R4 — lost unresolved-origin reasons | Implemented: structured provenance causes retain actual input paths through CLI diagnostics, with safe recovery hints, independent membership uncertainty and complete-value ordering. |
 | R5 — dependency internal APIs | `analyzer/src` is documented intentional pinned integration (`docs/implementation/dart-check.md:10-17`); `yaml/src` is used in `policy_yaml.dart` with a pinned YAML version. Neither establishes a current defect. Reassess with a dependency upgrade and real analyzer/YAML regressions. |
 | R6 — Plan lookup / part discovery / synchronous cancellation | Discovery-budget discrepancy is FU-005. Linear Plan lookup has no measured product bottleneck; synchronous cancellation limits are already documented in `docs/implementation/runtime-failures.md:16-20`. No speculative indexing or process split. |
-| R7 — DCM and tag/main gates | DCM is no longer required by current AGENTS or CI. The old tag/main rule is not current authority. Do not reinstate either implicitly; the independently verified install-reference defect was closed by FU-008 for `v0.2.0`. |
+| R7 — DCM and tag/main gates | DCM is no longer required by current AGENTS or CI. The old tag/main rule is not current authority. Do not reinstate either implicitly. |
 | F5 supplement — repeated provenance metadata parsing | Cross-reference parsing remains unmeasured; within-call owner/manifest reuse is implemented with the common provenance fix. Profile after FU-004 on a target prepared project before considering broader reuse that preserves observations and revalidation. No speculative cache task. |
 
 Suggested order: FU-001 for current correctness; FU-004/FU-005
 for bounded discovery and scale.
-FU-008 and FU-009 are closed as separate outcomes for the exact accepted
-`v0.2.0` revision above. Their recorded results do not establish acceptance of a
-later source revision or collapse their distinct criteria into one outcome.
 
 ## Evidence recorded for the initial inventory
-
-These historical observations predate the release-cycle acceptance above.
 
 - Current source and normative contracts were reviewed by four focused
   codebase-research agents and the main reviewer. No product code was changed.
