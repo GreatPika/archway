@@ -16,6 +16,16 @@ universal OS cleanup guarantee is claimed.
 The executable owns and releases its SIGINT subscription. Cancellation during
 synchronous analyzer work is not instantaneous. Independently verified facts and
 violations remain in incomplete reports. Invalid policy prevents runtime launch.
+The same signal reaches Plan loading on direct policy commands and `check`.
+Pending policy type, byte-read and local-reference waits release the logical
+result as error/2 with POLICY_LOAD_CANCELLED, without awaiting physical I/O
+interruption. A pre-completed signal returns this early error; `check` then
+reports policy_valid and analysis_complete false. Once a valid Plan has loaded,
+Inspection cancellation remains incomplete/2 with INSPECTION_CANCELLED and
+retains independently acquired facts and violations. A byte array accepted
+before cancellation keeps its exact policy hash; cancellation before acceptance
+leaves that hash null. Synchronous policy parsing/validation reaches a stop
+boundary only when control next yields.
 After cleanup and output flush the entrypoint exits with its result code; this
 prevents an unconfirmed child handle keeping the CLI VM alive, but does not itself
 prove child termination. Broken streams/forced termination can prevent delivery.

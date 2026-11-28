@@ -99,7 +99,10 @@ class CLI {
       policyPath = path.posix.normalize(
         (options['--policy'] ?? 'architecture.yaml').replaceAll('\\', '/'),
       );
-      final loaded = await loadPlan(RepositorySelection(root, policyPath));
+      final loaded = await loadPlan(
+        RepositorySelection(root, policyPath),
+        cancelled: cancelled,
+      );
       policyHash = loaded.policyHash;
       status = loaded.status;
       exitCode = status == 'ok' ? 0 : 2;

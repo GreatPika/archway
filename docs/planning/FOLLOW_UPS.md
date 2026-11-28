@@ -34,31 +34,6 @@ release claim that depends on the result; P2 concrete correctness/performance
 work; P3 maintenance or diagnostic improvement. Implementation is deferred
 because this outcome is the verified work inventory, not its implementation.
 
-### FU-001 — Reject unsupported policy inputs and handle cancellation during loading
-
-- **Priority / source:** P2; F2.
-- **Owner:** Plan policy loading, with CLI/entrypoint cancellation routing.
-- **Evidence:** `lib/src/plan/policy_loader.dart:12-20` reads policy bytes without
-  checking the object type. `bin/archway.dart:12-14` consumes SIGINT, but
-  `lib/src/cli/cli.dart:88-103` only passes cancellation to Inspection; the other
-  policy commands call `loadPlan` without it. On current macOS arm64, a compiled
-  CLI reading an existing `architecture.yaml` FIFO remained alive without JSON
-  after two seconds, then another two seconds after SIGINT; the probe killed
-  and reaped its process.
-- **Change / trigger:** Reject pre-existing FIFO, device and other unsupported
-  policy objects at the loading boundary, preserving supported links to regular
-  policies. Carry cancellation through the loading stage for every policy-reading
-  command, including `check`; define a bounded failure/exit path without relying
-  on `Future.timeout` to cancel an outstanding OS read.
-- **Acceptance:** A real CLI process with a stable FIFO returns a structured
-  `POLICY_READ_FAILED` error and exit 2 within a bounded test deadline. SIGINT
-  during loading cannot leave that CLI process hanging. Regular policies,
-  supported policy links and ordinary command results retain their behavior.
-  Assert process completion and output, not just a cancellation callback. Do not
-  claim atomic protection against concurrent path replacement.
-- **Deferral:** Requires a Plan/CLI behavior change and process regression proof;
-  it is independent of the removed bridge.
-
 ### FU-004 — Index observations without losing contradictory baselines
 
 - **Priority / source:** P2 for growing projects; F5.
@@ -124,7 +99,7 @@ silently promoted into required implementation work.
 | --- | --- |
 | F1a — native post-create failure | Excluded: the native operation is removed; current Bootstrap records creation immediately after Dart exclusive creation (`bootstrap.dart:72-74`). |
 | F1b — invalid native result bypasses Bootstrap | Excluded: depends on the removed ABI/protocol. Current Dart filesystem failures have explicit residual handling (`bootstrap.dart:68-111`); no separate surviving defect was established. |
-| F2 — policy FIFO / cancellation | FU-001; reproduced on the current compiled CLI. |
+| F2 — policy FIFO / cancellation | Implemented under the active policy-loading cancellation contract: Plan admits regular targets and forwards cancellation through loading. Current process checks cover type, read and reference waits; installed and cross-platform acceptance remain owned by that contract. |
 | F3 — exact duplicate facts/violations | Implemented: Inspection finalizes complete-value uniqueness before report counts; real-analyzer regressions cover identical branches and distinct targets/spans. |
 | F4 — inconsistent `part_of` provenance | Implemented: proven part owners use the common physical-target provenance path; genuine hosted import/export branches and reciprocal part_of agree on external origin without false local violations. |
 | F5 — quadratic observations | FU-004; current algorithm confirmed, historical timing only. |
@@ -139,8 +114,7 @@ silently promoted into required implementation work.
 | R7 — DCM and tag/main gates | DCM is no longer required by current AGENTS or CI. The old tag/main rule is not current authority. Do not reinstate either implicitly. |
 | F5 supplement — repeated provenance metadata parsing | Cross-reference parsing remains unmeasured; within-call owner/manifest reuse is implemented with the common provenance fix. Profile after FU-004 on a target prepared project before considering broader reuse that preserves observations and revalidation. No speculative cache task. |
 
-Suggested order: FU-001 for current correctness; FU-004/FU-005
-for bounded discovery and scale.
+Suggested order: FU-004/FU-005 for bounded discovery and scale.
 
 ## Evidence recorded for the initial inventory
 

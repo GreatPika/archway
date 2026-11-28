@@ -9,6 +9,7 @@ Future<CapturedProcess> runProcess(
   required Duration timeout,
   String? workingDirectory,
   Map<String, String>? environment,
+  Future<void> Function(Process child)? onStart,
 }) async {
   final child = await Process.start(
     command.first,
@@ -36,6 +37,7 @@ Future<CapturedProcess> runProcess(
     return code;
   });
   try {
+    if (onStart != null) await onStart(child);
     final results = await Future.wait<Object?>([
       completion,
       child.stdin.close(),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,21 +10,55 @@ import 'policy_schema.dart';
 import 'policy_yaml.dart';
 import 'repository_path.dart';
 
-Future<PlanLoad> loadPlan(RepositorySelection selection) async {
+Future<PlanLoad> loadPlan(
+  RepositorySelection selection, {
+  Future<void>? cancelled,
+}) async {
+  final cancellation = _LoadCancellation(cancelled);
+  try {
+    return await _loadPlan(selection, cancellation);
+  } finally {
+    cancellation.close();
+  }
+}
+
+Future<PlanLoad> _loadPlan(
+  RepositorySelection selection,
+  _LoadCancellation cancellation,
+) async {
+  String? hash;
+  PlanLoad cancelledLoad() => PlanLoad('error', hash, null, const [
+    PolicyDiagnostic(
+      'POLICY_LOAD_CANCELLED',
+      'error',
+      'Policy loading was cancelled.',
+    ),
+  ]);
+  // Give an already-completed signal its delivery turn before starting I/O.
+  await Future<void>.value();
+  if (cancellation.cancelled) return cancelledLoad();
   final List<int> bytes;
   try {
     final native = '${selection.root}/${selection.policyPath}';
-    final type = await FileSystemEntity.type(native, followLinks: true);
+    final type = await cancellation.wait(
+      () => FileSystemEntity.type(native, followLinks: true),
+    );
+    if (cancellation.cancelled) return cancelledLoad();
     if (type != FileSystemEntityType.file) {
       throw FileSystemException('Policy target is not a regular file.', native);
     }
-    bytes = await File(native).readAsBytes();
+    final acquired = await cancellation.wait(
+      () => File(native).readAsBytes(),
+      onAccepted: (value) => hash = 'sha256:${sha256.convert(value)}',
+    );
+    if (cancellation.cancelled || acquired == null) return cancelledLoad();
+    bytes = acquired;
   } on FileSystemException catch (error) {
+    if (cancellation.cancelled) return cancelledLoad();
     return PlanLoad('error', null, null, [
       PolicyDiagnostic('POLICY_READ_FAILED', 'error', error.toString()),
     ]);
   }
-  final hash = 'sha256:${sha256.convert(bytes)}';
   dynamic policy;
   try {
     policy = parsePolicyYaml(utf8.decode(bytes));
@@ -101,18 +136,23 @@ Future<PlanLoad> loadPlan(RepositorySelection selection) async {
             {'http', 'https'}.contains(uri.scheme) &&
             uri.host.isNotEmpty;
         final ref = remote ? raw : _policyPath(raw, '/nodes/$i/contracts/$j');
-        if (contracts.add(ref) &&
-            !remote &&
-            !await File('${selection.root}/$ref').exists()) {
-          warnings.add(
-            PolicyDiagnostic(
-              'CONTRACT_NOT_FOUND',
-              'warning',
-              'Contract reference does not exist.',
-              '/nodes/$i/contracts/$j',
-              ref,
-            ),
+        if (contracts.add(ref) && !remote) {
+          if (cancellation.cancelled) return cancelledLoad();
+          final exists = await cancellation.wait(
+            () => File('${selection.root}/$ref').exists(),
           );
+          if (cancellation.cancelled) return cancelledLoad();
+          if (!exists!) {
+            warnings.add(
+              PolicyDiagnostic(
+                'CONTRACT_NOT_FOUND',
+                'warning',
+                'Contract reference does not exist.',
+                '/nodes/$i/contracts/$j',
+                ref,
+              ),
+            );
+          }
         }
       }
       nodes.add(
@@ -187,6 +227,7 @@ Future<PlanLoad> loadPlan(RepositorySelection selection) async {
       }
     }
     warnings.addAll(_cycleWarnings(nodes));
+    if (cancellation.cancelled) return cancelledLoad();
     return PlanLoad('ok', hash, plan, [
       ...warnings,
       if ((policy['projects'] as List).isEmpty && nodes.isEmpty)
@@ -207,6 +248,64 @@ class PlanLoad {
   final Plan? plan;
   final List<PolicyDiagnostic> diagnostics;
   const PlanLoad(this.status, this.policyHash, this.plan, this.diagnostics);
+}
+
+// A signal can outlive a load. Its one listener captures only this small holder;
+// the active wait callback is cleared on every completion and terminal exit.
+class _LoadCancellation {
+  bool cancelled = false;
+  void Function()? _wake;
+
+  _LoadCancellation(Future<void>? signal) {
+    signal?.then(
+      (_) => _cancel(),
+      onError: (Object _, StackTrace __) => _cancel(),
+    );
+  }
+
+  void _cancel() {
+    cancelled = true;
+    _wake?.call();
+  }
+
+  Future<T?> wait<T>(
+    Future<T> Function() start, {
+    void Function(T)? onAccepted,
+  }) {
+    if (cancelled) return Future<T?>.value(null);
+    final outcome = Completer<T?>();
+    void finish(T? value) {
+      if (outcome.isCompleted) return;
+      _wake = null;
+      outcome.complete(value);
+    }
+
+    _wake = () => finish(null);
+    try {
+      start().then(
+        (value) {
+          if (outcome.isCompleted) return;
+          if (cancelled) {
+            finish(null);
+            return;
+          }
+          onAccepted?.call(value);
+          finish(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (outcome.isCompleted) return;
+          _wake = null;
+          outcome.completeError(error, stack);
+        },
+      );
+    } catch (_) {
+      _wake = null;
+      rethrow;
+    }
+    return outcome.future;
+  }
+
+  void close() => _wake = null;
 }
 
 List<String> _policyPaths(

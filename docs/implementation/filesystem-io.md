@@ -20,6 +20,13 @@ error/2 and no policy hash. The type check and byte read are separate
 observations; concurrent replacement is outside the supported working-copy
 model.
 
+Cancellation delivered during the type, byte-read or local contract-reference
+wait ends the logical Plan load with `POLICY_LOAD_CANCELLED`, error/2 and no Plan.
+The policy hash is null before complete bytes have been accepted by the read
+wait; once accepted, their exact-byte hash survives later cancellation. This
+does not cancel an already-issued SDK request at the OS boundary. The loader
+starts no later filesystem operation after observing cancellation.
+
 Output checks and opening are separate operations. `File.create(exclusive: true)`
 reserves a new path, followed by a separate open for writing. An existing export
 needs explicit overwrite; intermediate links/non-directories and final links or

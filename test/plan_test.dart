@@ -1,11 +1,144 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('pre-completed load cancellation starts no policy admission', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-cancel-before-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    var typeRequests = 0;
+    final result = await IOOverrides.runZoned(
+      () => loadPlan(RepositorySelection(root.path), cancelled: Future.value()),
+      fseGetType: (path, followLinks) {
+        typeRequests++;
+        return Future.value(FileSystemEntityType.file);
+      },
+    );
+    expect(typeRequests, 0);
+    expect(result.status, 'error');
+    expect(result.policyHash, isNull);
+    expect(result.plan, isNull);
+    expect(result.diagnostics.single.code, 'POLICY_LOAD_CANCELLED');
+  });
+
+  for (final order in [
+    'accepted first',
+    'cancel first',
+    'completed before handler',
+  ]) {
+    test('cancelled byte acquisition keeps the right hash: $order', () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-cancel-order-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final policy =
+          'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+      final bytes = Uint8List.fromList(utf8.encode(policy));
+      await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
+      final cancellation = Completer<void>();
+      final read = Completer<Uint8List>();
+      final active = Completer<void>();
+      final resultFuture = IOOverrides.runZoned(
+        () => loadPlan(
+          RepositorySelection(root.path),
+          cancelled: cancellation.future,
+        ),
+        createFile: (path) => path == '${root.path}/architecture.yaml'
+            ? _ControlledReadFile(path, () {
+                if (!active.isCompleted) active.complete();
+                if (order == 'completed before handler') {
+                  final completed = Completer<Uint8List>.sync()
+                    ..complete(bytes);
+                  cancellation.complete();
+                  return completed.future;
+                }
+                return read.future;
+              })
+            : Zone.root.run(() => File(path)),
+      );
+      await active.future;
+      if (order == 'accepted first') {
+        read.complete(bytes);
+        cancellation.complete();
+      } else if (order == 'cancel first') {
+        cancellation.complete();
+        read.complete(bytes);
+      }
+      final result = await resultFuture;
+      expect(result.status, 'error');
+      expect(result.plan, isNull);
+      expect(result.diagnostics.single.code, 'POLICY_LOAD_CANCELLED');
+      expect(
+        result.policyHash,
+        order == 'accepted first' ? 'sha256:${sha256.convert(bytes)}' : null,
+      );
+    });
+  }
+
+  for (final lateError in [false, true]) {
+    test(
+      'cancelled loading retires later I/O and consumes late ${lateError ? 'error' : 'success'}',
+      () async {
+        final root = await Directory.systemTemp.createTemp(
+          'archway-cancel-late-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final policy =
+            'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\n';
+        final bytes = Uint8List.fromList(utf8.encode(policy));
+        await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
+        final cancellation = Completer<void>();
+        var referenceProbes = 0;
+        final uncaught = <Object>[];
+        final result = await runZonedGuarded<Future<PlanLoad>>(() async {
+          final read = Completer<Uint8List>();
+          final active = Completer<void>();
+          final loading = IOOverrides.runZoned(
+            () => loadPlan(
+              RepositorySelection(root.path),
+              cancelled: cancellation.future,
+            ),
+            createFile: (path) {
+              if (path == '${root.path}/architecture.yaml') {
+                return _ControlledReadFile(path, () {
+                  active.complete();
+                  return read.future;
+                });
+              }
+              if (path == '${root.path}/reference.md') referenceProbes++;
+              return Zone.root.run(() => File(path));
+            },
+          );
+          await active.future;
+          cancellation.complete();
+          final result = await loading;
+          if (lateError) {
+            read.completeError(StateError('late read failure'));
+          } else {
+            read.complete(bytes);
+          }
+          await Future<void>.delayed(Duration.zero);
+          return result;
+        }, (error, stack) => uncaught.add(error))!;
+        expect(result.status, 'error');
+        expect(result.plan, isNull);
+        expect(result.policyHash, isNull);
+        expect(referenceProbes, 0);
+        expect(uncaught, isEmpty);
+        final next = await loadPlan(RepositorySelection(root.path));
+        expect(next.status, 'ok');
+        expect(next.plan, isNotNull);
+      },
+    );
+  }
   test('loads exact empty policy bytes with counts and EMPTY_PLAN warning', () async {
     final root = await Directory.systemTemp.createTemp('archway-plan-');
     addTearDown(() => root.delete(recursive: true));
@@ -549,6 +682,20 @@ Future<PlanLoad> loadPolicy(Map<String, Object?> policy) async {
   await File('${root.path}/architecture.yaml')
       .writeAsString(jsonEncode(policy));
   return loadPlan(RepositorySelection(root.path));
+}
+
+class _ControlledReadFile implements File {
+  @override
+  final String path;
+  final Future<Uint8List> Function() read;
+
+  _ControlledReadFile(this.path, this.read);
+
+  @override
+  Future<Uint8List> readAsBytes() => read();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 // Observe requests, not harmless client construction, without opening a socket.

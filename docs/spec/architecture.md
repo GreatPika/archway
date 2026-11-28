@@ -3,7 +3,7 @@
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
-- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection)` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Plan has no dependency on Inspection or SDKs.
+- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Plan has no dependency on Inspection or SDKs.
 - **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. It loads Plan itself, enumerates the independent corpus, performs project/runtime discovery, runs the Dart analyzer adapter, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
 - **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
@@ -60,6 +60,17 @@ final input recheck; changed/cancellation diagnostics; completeness and report.
 Late changes do not erase independently acquired findings or trigger a second
 assignment pass. One runtime process guard and SDK preparation cache live for the
 whole check; cached preparation observations are attributed to each project.
+
+Plan owns one invocation-local cancellation observer across followed policy type,
+raw byte read and local contract-reference waits. CLI forwards the executable's
+signal to direct Plan loading; Inspection forwards that same signal to its Plan
+load before beginning evidence acquisition. Accepted complete bytes establish
+the exact hash before a later cancellation can stop Plan publication. The
+observer clears its active wake callback on each wait and terminal exit; an
+unresolved signal retains only a small holder. Cancellation stops later
+loader-issued work, while an already-issued SDK request may finish independently.
+After Plan publication, Inspection retains its existing incomplete-report
+cancellation ownership and reliable findings.
 
 `test/module_structure_test.dart` checks these dependency rules and concrete
 seams separately from behavioral acceptance. File size is not a correctness

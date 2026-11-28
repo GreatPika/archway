@@ -31,7 +31,7 @@ class Inspection {
   Inspection({this.startProcess, this.cancelled});
 
   Future<Report> check(RepositorySelection selection) async {
-    final loaded = await loadPlan(selection);
+    final loaded = await loadPlan(selection, cancelled: cancelled);
     final plan = loaded.plan;
     final diagnostics = loaded.diagnostics
         .map(

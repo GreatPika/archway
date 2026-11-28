@@ -48,56 +48,81 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     },
   );
-  test(
-    'completed cancellation remains effective across reused checks',
-    () async {
-      final root = await dartFixture();
-      var launches = 0;
-      final inspection = Inspection(
-        cancelled: Future.value(),
-        startProcess:
-            (
-              executable,
-              arguments, {
-              required workingDirectory,
-              required environment,
-            }) async {
-              launches++;
-              throw StateError('must not launch');
-            },
+  test('pre-completed cancellation remains an early load error across reused checks', () async {
+    final root = await dartFixture();
+    var launches = 0;
+    final inspection = Inspection(
+      cancelled: Future.value(),
+      startProcess:
+          (
+            executable,
+            arguments, {
+            required workingDirectory,
+            required environment,
+          }) async {
+            launches++;
+            throw StateError('must not launch');
+          },
+    );
+    for (var i = 0; i < 2; i++) {
+      final report = await inspection.check(RepositorySelection(root.path));
+      expect(report.status, 'error');
+      expect(report.exitCode, 2);
+      expect(report.policyHash, isNull);
+      expect(report.payload['policy_valid'], false);
+      expect(report.payload['analysis_complete'], false);
+      expect(report.toolVersions['dart_sdk'], isNull);
+      expect(
+        report.diagnostics.map((e) => e['code']),
+        contains('POLICY_LOAD_CANCELLED'),
       );
-      for (var i = 0; i < 2; i++) {
-        final report = await inspection.check(RepositorySelection(root.path));
-        expect(report.status, 'incomplete');
-        expect(report.toolVersions['dart_sdk'], isNull);
-        expect(
-          (report.payload['tool_errors'] as List).any(
-            (e) => e['message'].contains('cancelled'),
-          ),
-          true,
-        );
-      }
-      expect(launches, 0);
-    },
-  );
+    }
+    expect(launches, 0);
+  });
 
   test(
-    'cancellation cannot report a clean check even with no runtime needed',
+    'pre-completed cancellation cannot publish even an empty Plan',
     () async {
       final root = await dartFixture(
         policy: 'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(cancelled: Future.value())
           .check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
+      expect(report.status, 'error');
+      expect(report.policyHash, isNull);
       expect(report.payload['analysis_complete'], false);
+      expect(report.payload['policy_valid'], false);
       expect(report.toolVersions.values, everyElement(isNull));
       expect(
-        (report.payload['tool_errors'] as List).map((e) => e['code']),
-        contains('INSPECTION_CANCELLED'),
+        report.diagnostics.map((e) => e['code']),
+        contains('POLICY_LOAD_CANCELLED'),
       );
     },
   );
+
+  test('post-Plan cancellation retains independently acquired facts and violations', () async {
+    final root = await dartFixture();
+    final cancelled = Completer<void>();
+    final report = await runZoned(
+      () =>
+          Inspection(cancelled: cancelled.future)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
+    );
+    expect(report.status, 'incomplete');
+    expect(report.exitCode, 2);
+    expect(report.payload['policy_valid'], true);
+    expect(report.payload['analysis_complete'], false);
+    expect((report.payload['facts'] as Map)['edges'], hasLength(1));
+    expect(
+      (report.payload['violations'] as List).map((e) => e['code']),
+      contains('DEPENDENCY_NOT_ALLOWED'),
+    );
+    expect(
+      (report.payload['tool_errors'] as List).map((e) => e['code']),
+      contains('INSPECTION_CANCELLED'),
+    );
+  });
 
   for (final fault in [
     'stdout',
