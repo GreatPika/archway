@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' as yaml;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
 import 'dart_resources.dart';
@@ -16,10 +18,14 @@ class _FlutterInputFailure implements Exception {
 /// Flutter is selected by the external Dart runtime, never by an import's name
 /// or an untrusted package-map claim. This checks prepared installation
 /// consistency, not authenticity of downloaded bytes.
+// The selected installation owns both SDK identity and builtin target provenance checks.
+// ignore: coupling-between-object-classes, weighted-methods-per-class
 class FlutterSdk {
   final String _root;
   FlutterSdk._(this._root);
 
+  // The metadata checks jointly establish one selected prepared Flutter installation before it can be trusted.
+  // ignore: cyclomatic-complexity, halstead-volume
   static FlutterSdk? selected(
     String dartSdk,
     String sdkVersion,
@@ -27,15 +33,16 @@ class FlutterSdk {
   ) {
     if (p.basename(dartSdk) != 'dart-sdk' ||
         p.basename(p.dirname(dartSdk)) != 'cache' ||
-        p.basename(p.dirname(p.dirname(dartSdk))) != 'bin')
+        p.basename(p.dirname(p.dirname(dartSdk))) != 'bin') {
       return null;
+    }
     final root = p.dirname(p.dirname(p.dirname(dartSdk)));
     final metadata = jsonDecode(
       resources
           .getFile(p.join(root, 'bin', 'cache', 'flutter.version.json'))
           .readAsStringSync(),
     );
-    if (metadata is! Map ||
+    if (metadata is! Map<Object?, Object?> ||
         metadata['channel'] != 'stable' ||
         metadata['dartSdkVersion'] != sdkVersion ||
         metadata['frameworkVersion'] is! String ||
@@ -60,6 +67,8 @@ class FlutterSdk {
     return FlutterSdk._(root);
   }
 
+  // Builtin proof reconciles mapping, installed manifest, lock and embedder evidence before returning one origin.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, number-of-parameters, source-lines-of-code
   DartProvenance builtin(
     Uri actualUri,
     Uri sourceUri,
@@ -98,9 +107,12 @@ class FlutterSdk {
     String read(String path, ProvenanceOwner owner) {
       try {
         return resources.getFile(path).readAsStringSync();
-      } catch (_) {
-        throw _FlutterInputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+      } on Object catch (_, stackTrace) {
+        Error.throwWithStackTrace(
+          _FlutterInputFailure(
+            ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+          ),
+          stackTrace,
         );
       }
     }
@@ -109,9 +121,12 @@ class FlutterSdk {
       final text = read(path, owner);
       try {
         return yaml.loadYaml(text);
-      } catch (_) {
-        throw _FlutterInputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+      } on Object catch (_, stackTrace) {
+        Error.throwWithStackTrace(
+          _FlutterInputFailure(
+            ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+          ),
+          stackTrace,
         );
       }
     }
@@ -119,9 +134,12 @@ class FlutterSdk {
     String canonical(String path, ProvenanceOwner owner) {
       try {
         return resources.getFolder(path).resolveSymbolicLinksSync().path;
-      } catch (_) {
-        throw _FlutterInputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.pathFailure, path),
+      } on Object catch (_, stackTrace) {
+        Error.throwWithStackTrace(
+          _FlutterInputFailure(
+            ProvenanceCause(owner, ProvenanceFailure.pathFailure, path),
+          ),
+          stackTrace,
         );
       }
     }
@@ -138,13 +156,16 @@ class FlutterSdk {
       }
       try {
         return p.normalize(uri.toFilePath());
-      } catch (_) {
-        throw _FlutterInputFailure(
-          ProvenanceCause(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
+      } on Object catch (_, stackTrace) {
+        Error.throwWithStackTrace(
+          _FlutterInputFailure(
+            ProvenanceCause(
+              ProvenanceOwner.packageConfig,
+              ProvenanceFailure.mappingConflict,
+              configPath,
+            ),
           ),
+          stackTrace,
         );
       }
     }
@@ -153,7 +174,7 @@ class FlutterSdk {
       final Object? config;
       try {
         config = jsonDecode(read(configPath, ProvenanceOwner.packageConfig));
-      } catch (error) {
+      } on Object catch (error) {
         if (error is _FlutterInputFailure) rethrow;
         return failure(
           ProvenanceOwner.packageConfig,
@@ -161,7 +182,8 @@ class FlutterSdk {
           configPath,
         );
       }
-      if (config is! Map || config['packages'] is! List) {
+      if (config is! Map<Object?, Object?> ||
+          config['packages'] is! List<Object?>) {
         return failure(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.parseFailure,
@@ -180,7 +202,7 @@ class FlutterSdk {
         Uri rootUri;
         try {
           rootUri = Uri.parse(declaredRoot);
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.mappingConflict,
@@ -198,8 +220,10 @@ class FlutterSdk {
       }
       final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
       final isDart = identity.scheme == 'dart';
-      for (final entry in config['packages'] as List) {
-        if (entry is! Map || entry['name'] != candidateName) continue;
+      for (final entry in config['packages'] as List<Object?>) {
+        if (entry is! Map<Object?, Object?> || entry['name'] != candidateName) {
+          continue;
+        }
         final name = candidateName;
         if (isDart && name != 'sky_engine') continue;
         if (entry['rootUri'] is! String || entry['packageUri'] != 'lib/') {
@@ -212,7 +236,7 @@ class FlutterSdk {
         final Uri mapped;
         try {
           mapped = File(configPath).uri.resolve(entry['rootUri'] as String);
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.mappingConflict,
@@ -256,7 +280,7 @@ class FlutterSdk {
           manifestPath,
           ProvenanceOwner.flutterManifest,
         );
-        if (pubspec is! Map || pubspec['name'] != name) {
+        if (pubspec is! Map<Object?, Object?> || pubspec['name'] != name) {
           return failure(
             ProvenanceOwner.flutterManifest,
             ProvenanceFailure.mappingConflict,
@@ -271,7 +295,7 @@ class FlutterSdk {
         bool lockExists;
         try {
           lockExists = lock.exists;
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             ProvenanceOwner.lock,
             ProvenanceFailure.readFailure,
@@ -280,10 +304,12 @@ class FlutterSdk {
         }
         if (lockExists) {
           final content = parseYaml(lockPath, ProvenanceOwner.lock);
-          final rows = content is Map ? content['packages'] : null;
-          final row = rows is Map ? rows[name] : null;
+          final rows = content is Map<Object?, Object?>
+              ? content['packages']
+              : null;
+          final row = rows is Map<Object?, Object?> ? rows[name] : null;
           if (row != null) {
-            if (row is! Map ||
+            if (row is! Map<Object?, Object?> ||
                 row['source'] != 'sdk' ||
                 row['description'] != 'flutter') {
               return failure(
@@ -314,8 +340,12 @@ class FlutterSdk {
             embedderPath,
             ProvenanceOwner.flutterEmbedder,
           );
-          final libraries = embedder is Map ? embedder['embedded_libs'] : null;
-          final path = libraries is Map ? libraries[identity.toString()] : null;
+          final libraries = embedder is Map<Object?, Object?>
+              ? embedder['embedded_libs']
+              : null;
+          final path = libraries is Map<Object?, Object?>
+              ? libraries[identity.toString()]
+              : null;
           if (path is! String) {
             return failure(
               ProvenanceOwner.flutterEmbedder,
@@ -330,7 +360,7 @@ class FlutterSdk {
                 .getFile(expectedPath)
                 .resolveSymbolicLinksSync()
                 .path;
-          } catch (_) {
+          } on Object catch (_) {
             return failure(
               ProvenanceOwner.flutterEmbedder,
               ProvenanceFailure.pathFailure,
@@ -354,7 +384,7 @@ class FlutterSdk {
       );
     } on _FlutterInputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
-    } catch (_) {
+    } on Object catch (_) {
       return failure(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,

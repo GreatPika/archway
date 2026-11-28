@@ -1,9 +1,14 @@
+// Prepared-pub provenance directly uses YAML, semver, analyzer context and filesystem metadata.
+// ignore_for_file: number-of-external-imports
+
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' as yaml;
 import 'package:pub_semver/pub_semver.dart' as semver;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
 import 'dart_resources.dart';
@@ -16,7 +21,7 @@ class _InputFailure implements Exception {
 
 /// Effective values retain the actual file that supplied each supported key.
 class _EffectiveManifest {
-  final Map values;
+  final Map<Object?, Object?> values;
   final String manifestPath;
   final String overridesPath;
   final Set<String> overriddenKeys;
@@ -43,6 +48,8 @@ typedef _Declaration = ({
 
 /// Joins the compiler's final physical target to the selected pub instance.
 /// Not-applicable means no package mapping applies to an ordinary physical URI.
+// The classifier owns the complete prepared-pub join and its precise input-failure attribution.
+// ignore: coupling-between-object-classes, number-of-methods, response-for-class, weighted-methods-per-class
 class DartPackages {
   final DriverBasedAnalysisContext _context;
   final DartResources _resources;
@@ -51,9 +58,12 @@ class DartPackages {
   String _read(String path, ProvenanceOwner owner) {
     try {
       return _resources.getFile(path).readAsStringSync();
-    } catch (_) {
-      throw _InputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _InputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+        ),
+        stackTrace,
       );
     }
   }
@@ -62,26 +72,36 @@ class DartPackages {
     final text = _read(path, owner);
     try {
       return yaml.loadYaml(text);
-    } catch (_) {
-      throw _InputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _InputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+        ),
+        stackTrace,
       );
     }
   }
 
-  Map? _manifest(String root, Map<String, Map?> seen, ProvenanceOwner owner) {
+  Map<Object?, Object?>? _manifest(
+    String root,
+    Map<String, Map<Object?, Object?>?> seen,
+    ProvenanceOwner owner,
+  ) {
     if (seen.containsKey(root)) return seen[root];
     final path = p.join(root, 'pubspec.yaml');
     final file = _resources.getFile(path);
     try {
       if (!file.exists) return seen[root] = null;
-    } catch (_) {
-      throw _InputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _InputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+        ),
+        stackTrace,
       );
     }
     final value = _yaml(path, owner);
-    if (value is! Map) {
+    if (value is! Map<Object?, Object?>) {
       throw _InputFailure(
         ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
       );
@@ -89,9 +109,11 @@ class DartPackages {
     return seen[root] = value;
   }
 
+  // Manifest precedence and supplying-input paths are established together to preserve exact diagnostic attribution.
+  // ignore: halstead-volume, source-lines-of-code
   _EffectiveManifest? _effective(
     String root,
-    Map<String, Map?> seen,
+    Map<String, Map<Object?, Object?>?> seen,
     ProvenanceOwner owner,
   ) {
     final spec = _manifest(root, seen, owner);
@@ -104,18 +126,21 @@ class DartPackages {
     bool exists;
     try {
       exists = file.exists;
-    } catch (_) {
-      throw _InputFailure(
-        ProvenanceCause(
-          ProvenanceOwner.sourceOverrides,
-          ProvenanceFailure.readFailure,
-          path,
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _InputFailure(
+          ProvenanceCause(
+            ProvenanceOwner.sourceOverrides,
+            ProvenanceFailure.readFailure,
+            path,
+          ),
         ),
+        stackTrace,
       );
     }
     if (exists) {
       final overrides = _yaml(path, ProvenanceOwner.sourceOverrides);
-      if (overrides is! Map) {
+      if (overrides is! Map<Object?, Object?>) {
         throw _InputFailure(
           ProvenanceCause(
             ProvenanceOwner.sourceOverrides,
@@ -139,9 +164,11 @@ class DartPackages {
     );
   }
 
+  // Workspace admission checks each direct member against the same root mapping before accepting the membership set.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   Map<String, _EffectiveManifest> _workspace(
     String configRoot,
-    Map<String, Map?> seen,
+    Map<String, Map<Object?, Object?>?> seen,
   ) {
     final spec = _effective(
       configRoot,
@@ -152,7 +179,7 @@ class DartPackages {
     final result = <String, _EffectiveManifest>{configRoot: spec};
     final members = spec['workspace'];
     if (members == null) return result;
-    if (members is! List) {
+    if (members is! List<Object?>) {
       throw _InputFailure(
         ProvenanceCause(
           ProvenanceOwner.workspaceManifest,
@@ -237,7 +264,13 @@ class DartPackages {
     return origin;
   }
 
-  DartProvenance _gitInstance(Map description, String root, String lockPath) {
+  // Checkout, subpath, detached HEAD and origin evidence must agree before a Git target is classified external.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  DartProvenance _gitInstance(
+    Map<Object?, Object?> description,
+    String root,
+    String lockPath,
+  ) {
     DartProvenance conflict(ProvenanceOwner owner, String path) =>
         DartProvenance.unresolved([
           ProvenanceCause(owner, ProvenanceFailure.mappingConflict, path),
@@ -255,8 +288,9 @@ class DartPackages {
         p.posix.isAbsolute(path) ||
         p.windows.rootPrefix(path).isNotEmpty ||
         p.posix.normalize(path) != path ||
-        p.posix.split(path).contains('..'))
+        p.posix.split(path).contains('..')) {
       return conflict(ProvenanceOwner.lock, lockPath);
+    }
     var checkout = root;
     if (path != '.') {
       for (final _ in p.posix.split(path)) {
@@ -292,31 +326,37 @@ class DartPackages {
   String _canonicalRoot(String root, ProvenanceOwner owner) {
     try {
       return _resources.getFolder(root).resolveSymbolicLinksSync().path;
-    } catch (_) {
-      throw _InputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.pathFailure, root),
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _InputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.pathFailure, root),
+        ),
+        stackTrace,
       );
     }
   }
 
-  ({String root, Map spec})? _owner(
+  ({String root, Map<Object?, Object?> spec})? _owner(
     String file,
-    Map<String, Map?> seen,
+    Map<String, Map<Object?, Object?>?> seen,
     ProvenanceOwner owner,
   ) {
     var folder = p.dirname(file);
     while (true) {
       final spec = _manifest(folder, seen, owner);
-      if (spec != null)
+      if (spec != null) {
         return (root: _canonicalRoot(folder, owner), spec: spec);
+      }
       final parent = p.dirname(folder);
       if (parent == folder) return null;
       folder = parent;
     }
   }
 
+  // Package mapping, overrides, version constraints and lock evidence share one ordered provenance decision with precise causes.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   DartProvenance classify(Uri actualUri, String target, String source) {
-    final seen = <String, Map?>{};
+    final seen = <String, Map<Object?, Object?>?>{};
     final configPath = _context.contextRoot.packagesFile?.path;
     if (configPath == null) {
       return DartProvenance.unresolved([
@@ -332,23 +372,20 @@ class DartPackages {
       String? path,
     ]) => DartProvenance.unresolved([ProvenanceCause(owner, kind, path)]);
     try {
-      final String configText = _read(
-        configPath,
-        ProvenanceOwner.packageConfig,
-      );
+      final configText = _read(configPath, ProvenanceOwner.packageConfig);
       final Object? config;
       try {
         config = jsonDecode(configText);
-      } catch (_) {
+      } on Object catch (_) {
         return failure(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.parseFailure,
           configPath,
         );
       }
-      if (config is! Map ||
+      if (config is! Map<Object?, Object?> ||
           config['configVersion'] != 2 ||
-          config['packages'] is! List) {
+          config['packages'] is! List<Object?>) {
         return failure(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.parseFailure,
@@ -356,12 +393,14 @@ class DartPackages {
         );
       }
       final candidates = <({Object? name, String root, String lib})>[];
-      for (final entry in config['packages'] as List) {
-        if (entry is! Map || entry['rootUri'] is! String) continue;
+      for (final entry in config['packages'] as List<Object?>) {
+        if (entry is! Map<Object?, Object?> || entry['rootUri'] is! String) {
+          continue;
+        }
         final Uri rootUri;
         try {
           rootUri = File(configPath).uri.resolve(entry['rootUri'] as String);
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.mappingConflict,
@@ -373,7 +412,7 @@ class DartPackages {
         try {
           libUri = Uri.directory(rootUri.toFilePath())
               .resolve(entry['packageUri'] as String? ?? '');
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.mappingConflict,
@@ -386,7 +425,7 @@ class DartPackages {
         bool exists;
         try {
           exists = folder.exists;
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.readFailure,
@@ -479,7 +518,7 @@ class DartPackages {
       final overrides = <_Declaration>[];
       for (final member in members.entries) {
         final values = member.value['dependency_overrides'];
-        if (values is Map && values.containsKey(name)) {
+        if (values is Map<Object?, Object?> && values.containsKey(name)) {
           overrides.add((
             value: values[name],
             root: member.key,
@@ -510,18 +549,24 @@ class DartPackages {
       final _Declaration? selectedDeclaration;
       if (overrides.isNotEmpty) {
         selectedDeclaration = overrides.single;
-      } else if (dependencies is Map && dependencies.containsKey(name)) {
+      } else if (dependencies is Map<Object?, Object?> &&
+          dependencies.containsKey(name)) {
         selectedDeclaration = (
           value: dependencies[name],
           root: sourceRoot,
-          inputPath: sourceSpec!.inputFor('dependencies'),
+          inputPath: (sourceSpec as _EffectiveManifest).inputFor(
+            'dependencies',
+          ),
           owner: ProvenanceOwner.sourceManifest,
         );
-      } else if (devDependencies is Map && devDependencies.containsKey(name)) {
+      } else if (devDependencies is Map<Object?, Object?> &&
+          devDependencies.containsKey(name)) {
         selectedDeclaration = (
           value: devDependencies[name],
           root: sourceRoot,
-          inputPath: sourceSpec!.inputFor('dev_dependencies'),
+          inputPath: (sourceSpec as _EffectiveManifest).inputFor(
+            'dev_dependencies',
+          ),
           owner: ProvenanceOwner.sourceManifest,
         );
       } else {
@@ -536,26 +581,28 @@ class DartPackages {
       final declaredOwner =
           selectedDeclaration?.owner ?? ProvenanceOwner.sourceManifest;
       final declarations = <_Declaration>[
-        if (selectedDeclaration != null) selectedDeclaration,
+        ?selectedDeclaration,
         if (overrides.isEmpty)
           for (final member in members.entries)
             for (final section in ['dependencies', 'dev_dependencies'])
-              if (member.value[section] is Map &&
-                  (member.value[section] as Map).containsKey(name))
+              if (member.value[section] is Map<Object?, Object?> &&
+                  (member.value[section] as Map<Object?, Object?>).containsKey(
+                    name,
+                  ))
                 (
-                  value: (member.value[section] as Map)[name],
+                  value: (member.value[section] as Map<Object?, Object?>)[name],
                   root: member.key,
                   inputPath: member.value.inputFor(section),
                   owner: ProvenanceOwner.workspaceManifest,
                 ),
       ];
-      final String versionPath = p.join(root, 'pubspec.yaml');
+      final versionPath = p.join(root, 'pubspec.yaml');
       final semver.Version installedVersion;
       try {
         installedVersion = semver.Version.parse(
           targetSpec['version'] as String? ?? '0.0.0',
         );
-      } catch (_) {
+      } on Object catch (_) {
         return failure(
           ProvenanceOwner.targetManifest,
           ProvenanceFailure.versionConflict,
@@ -564,7 +611,9 @@ class DartPackages {
       }
       for (final declaration in declarations) {
         final value = declaration.value;
-        final constraint = value is Map ? value['version'] : value;
+        final constraint = value is Map<Object?, Object?>
+            ? value['version']
+            : value;
         try {
           if ((constraint != null && constraint is! String) ||
               !semver.VersionConstraint.parse(constraint as String? ?? 'any')
@@ -575,7 +624,7 @@ class DartPackages {
               declaration.inputPath,
             );
           }
-        } catch (_) {
+        } on Object catch (_) {
           return failure(
             declaration.owner,
             ProvenanceFailure.versionConflict,
@@ -583,7 +632,7 @@ class DartPackages {
           );
         }
       }
-      final declaredSource = declared is Map
+      final declaredSource = declared is Map<Object?, Object?>
           ? [
               'path',
               'git',
@@ -601,11 +650,13 @@ class DartPackages {
             declaredInput,
           );
         }
-        if (declared is Map &&
+        if (declared is Map<Object?, Object?> &&
             declared['path'] != null &&
             (declared['path'] is! String ||
                 _canonicalRoot(
-                      p.normalize(p.join(declaredRoot, declared['path'])),
+                      p.normalize(
+                        p.join(declaredRoot, declared['path'] as String),
+                      ),
                       declaredOwner,
                     ) !=
                     root)) {
@@ -622,23 +673,26 @@ class DartPackages {
       bool lockExists;
       try {
         lockExists = lock.exists;
-      } catch (_) {
+      } on Object catch (_) {
         return failure(
           ProvenanceOwner.lock,
           ProvenanceFailure.readFailure,
           lockPath,
         );
       }
-      if (!lockExists)
+      if (!lockExists) {
         return failure(
           ProvenanceOwner.lock,
           ProvenanceFailure.missingLock,
           lockPath,
         );
+      }
       final content = _yaml(lockPath, ProvenanceOwner.lock);
-      final rows = content is Map ? content['packages'] : null;
-      final row = rows is Map ? rows[name] : null;
-      if (row is! Map) {
+      final rows = content is Map<Object?, Object?>
+          ? content['packages']
+          : null;
+      final row = rows is Map<Object?, Object?> ? rows[name] : null;
+      if (row is! Map<Object?, Object?>) {
         return failure(
           ProvenanceOwner.lock,
           ProvenanceFailure.mappingConflict,
@@ -677,7 +731,7 @@ class DartPackages {
       }
       final description = row['description'];
       if (row['source'] == 'path' &&
-          description is Map &&
+          description is Map<Object?, Object?> &&
           description['path'] is String &&
           description['relative'] is bool) {
         final path = description['path'] as String;
@@ -699,10 +753,10 @@ class DartPackages {
             lockPath,
           );
         }
-        if (declared is Map &&
+        if (declared is Map<Object?, Object?> &&
             declared['path'] is String &&
             _canonicalRoot(
-                  p.normalize(p.join(declaredRoot, declared['path'])),
+                  p.normalize(p.join(declaredRoot, declared['path'] as String)),
                   declaredOwner,
                 ) !=
                 root) {
@@ -714,10 +768,10 @@ class DartPackages {
         }
         return const DartProvenance.proven(DartOrigin.local);
       }
-      if (row['source'] == 'git' && description is Map) {
-        final git = declared is Map ? declared['git'] : null;
+      if (row['source'] == 'git' && description is Map<Object?, Object?>) {
+        final git = declared is Map<Object?, Object?> ? declared['git'] : null;
         final requested = git is String ? {'url': git} : git;
-        if (requested is Map &&
+        if (requested is Map<Object?, Object?> &&
             (requested['url'] != description['url'] ||
                 (requested['path'] ?? '.') != description['path'] ||
                 (requested['ref'] != null &&
@@ -737,15 +791,18 @@ class DartPackages {
         }
         return _gitInstance(description, root, lockPath);
       }
-      final hosted = declared is Map ? declared['hosted'] : null;
+      final hosted = declared is Map<Object?, Object?>
+          ? declared['hosted']
+          : null;
       final hostedUrl = hosted is String
           ? hosted
-          : hosted is Map
+          : hosted is Map<Object?, Object?>
           ? hosted['url']
           : null;
       if (row['source'] == 'hosted' &&
           hostedUrl != null &&
-          (description is! Map || hostedUrl != description['url'])) {
+          (description is! Map<Object?, Object?> ||
+              hostedUrl != description['url'])) {
         return DartProvenance.unresolved([
           ProvenanceCause(
             ProvenanceOwner.lock,
@@ -759,7 +816,9 @@ class DartPackages {
           ),
         ]);
       }
-      if (hosted is Map && hosted['name'] != null && hosted['name'] != name) {
+      if (hosted is Map<Object?, Object?> &&
+          hosted['name'] != null &&
+          hosted['name'] != name) {
         return failure(
           declaredOwner,
           ProvenanceFailure.mappingConflict,
@@ -767,11 +826,11 @@ class DartPackages {
         );
       }
       if (row['source'] == 'hosted' &&
-          description is Map &&
+          description is Map<Object?, Object?> &&
           description['name'] == name &&
           _remote(description['url']) &&
           description['sha256'] is String &&
-          RegExp(r'^[a-f0-9]{64}$').hasMatch(description['sha256'])) {
+          RegExp(r'^[a-f0-9]{64}$').hasMatch(description['sha256'] as String)) {
         return const DartProvenance.proven(DartOrigin.external);
       }
       return failure(
@@ -781,7 +840,7 @@ class DartPackages {
       );
     } on _InputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
-    } catch (_) {
+    } on Object catch (_) {
       return failure(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,

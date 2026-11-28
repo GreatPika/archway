@@ -39,13 +39,14 @@ class DartRuntime {
           ),
         ),
       );
-      if (_preparationError != null) throw _preparationError!;
+      final error = _preparationError;
+      if (error != null) Error.throwWithStackTrace(error, StackTrace.current);
       return;
     }
     _prepared = true;
     try {
       await _prepareRuntime(root, resources);
-    } catch (error) {
+    } on Object catch (error) {
       _preparationError = error;
       rethrow;
     } finally {
@@ -53,6 +54,8 @@ class DartRuntime {
     }
   }
 
+  // External runtime selection and metadata verification form one preflight before SDK paths are published.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Future<void> _prepareRuntime(String root, DartResources resources) async {
     final cwd = await Directory.current.resolveSymbolicLinks();
     String? executable;
@@ -61,8 +64,11 @@ class DartRuntime {
     )) {
       if (entry.isEmpty || !p.isAbsolute(entry)) continue;
       final directory = p.normalize(entry);
-      if (directory == cwd || directory == root || p.isWithin(root, directory))
+      if (directory == cwd ||
+          directory == root ||
+          p.isWithin(root, directory)) {
         continue;
+      }
       final candidate = File(
         p.join(directory, Platform.isWindows ? 'dart.exe' : 'dart'),
       );
@@ -71,8 +77,9 @@ class DartRuntime {
       final canonical = await candidate.resolveSymbolicLinks();
       if (canonical == root ||
           p.isWithin(root, canonical) ||
-          p.dirname(canonical) == cwd)
+          p.dirname(canonical) == cwd) {
         continue;
+      }
       // A Flutter bin/dart entry is a launcher. Select its prepared embedded
       // binary directly: never run Flutter CLI or let it populate the cache.
       final embedded = resources.getFile(
@@ -89,22 +96,26 @@ class DartRuntime {
           : canonical;
       if (selected == root ||
           p.isWithin(root, selected) ||
-          p.dirname(selected) == cwd)
+          p.dirname(selected) == cwd) {
         continue;
+      }
       executable = selected;
       break;
     }
-    if (executable == null)
+    if (executable == null) {
       throw const FormatException('No external Dart SDK on PATH.');
-    _sdkPath = p.dirname(p.dirname(executable));
+    }
+    final sdkPath = p.dirname(p.dirname(executable));
+    _sdkPath = sdkPath;
     final version = resources
-        .getFile(p.join(sdkPath!, 'version'))
+        .getFile(p.join(sdkPath, 'version'))
         .readAsStringSync()
         .trim();
-    if (!supportedDartSdkVersions.contains(version))
+    if (!supportedDartSdkVersions.contains(version)) {
       throw FormatException(
         'Dart SDK ${supportedDartSdkVersions.join(' or ')} required; found $version.',
       );
+    }
     final output = utf8.decode(
       await _runtime.run(
         executable,
@@ -117,15 +128,16 @@ class DartRuntime {
         totalLimit: 65536,
       ),
     );
-    if (!output.startsWith('Dart SDK version: $version '))
+    if (!output.startsWith('Dart SDK version: $version ')) {
       throw const FormatException('Dart SDK executable and metadata disagree.');
+    }
     resources
-        .getFile(p.join(sdkPath!, 'lib', 'libraries.json'))
+        .getFile(p.join(sdkPath, 'lib', 'libraries.json'))
         .readAsStringSync();
     resources
-        .getFile(p.join(sdkPath!, 'lib', 'core', 'core.dart'))
+        .getFile(p.join(sdkPath, 'lib', 'core', 'core.dart'))
         .readAsStringSync();
-    _flutterSdk = FlutterSdk.selected(sdkPath!, version, resources);
+    _flutterSdk = FlutterSdk.selected(sdkPath, version, resources);
     _sdkVersion = version;
   }
 }

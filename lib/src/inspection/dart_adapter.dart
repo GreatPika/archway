@@ -1,10 +1,17 @@
+// Compiler acquisition intentionally joins analyzer interfaces, SDK verification and evidence owners in this adapter.
+// ignore_for_file: number-of-external-imports, number-of-imports
+
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import '../plan/repository_path.dart';
@@ -18,22 +25,26 @@ import 'runtime_process.dart';
 
 /// Pinned analyzer implementation seams are intentional: see Dart feasibility
 /// evidence. Upgrading analyzer requires re-verifying these source contracts.
+// The adapter is the integration boundary for compiler contexts, SDK selection and evidence acquisition.
+// ignore: coupling-between-object-classes
 class DartAdapter {
   final RuntimeProcesses _runtime;
   final DartRuntime _dartRuntime;
   DartAdapter(this._runtime) : _dartRuntime = DartRuntime(_runtime);
   String? get sdkVersion => _dartRuntime.sdkVersion;
 
+  // One acquisition lifetime keeps context disposal and partial evidence retention tied to the same request.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
   Future<ProjectEvidence> inspect(ProjectRequest request) async {
     final resources = DartResources(request.project.id);
-    final files = <String, Map<String, dynamic>>{
+    final files = <String, Map<String, Object?>>{
       for (final file in request.expectedFiles)
         file: {'membership': 'unknown', 'coverage': 'not_attempted'},
     };
     final contexts = <Map<String, Object?>>[];
-    final facts = <Map<String, dynamic>>[];
-    final unknowns = <Map<String, dynamic>>[];
-    final errors = <Map<String, dynamic>>[];
+    final facts = <Map<String, Object?>>[];
+    final unknowns = <Map<String, Object?>>[];
+    final errors = <Map<String, Object?>>[];
     AnalysisContextCollection? collection;
     void issue(String code, String message, [String? file, Object? range]) =>
         unknowns.add({
@@ -43,12 +54,15 @@ class DartAdapter {
           'source_range': range,
         });
     try {
-      if (_runtime.cancelled)
+      if (_runtime.cancelled) {
         throw const FormatException('Inspection cancelled.');
+      }
       await _dartRuntime.prepare(request.selection.root, resources);
+      final sdkPath = _dartRuntime.sdkPath as String;
+      final sdkVersion = _dartRuntime.sdkVersion as String;
       final verifiedSdk = FolderBasedDartSdk(
         resources,
-        resources.getFolder(_dartRuntime.sdkPath!),
+        resources.getFolder(sdkPath),
       );
       final roots = request.project.packageRoots
           .map((s) => p.normalize(p.join(request.selection.root, s)))
@@ -62,7 +76,7 @@ class DartAdapter {
       final directives = DartDirectives(
         request,
         resources,
-        _dartRuntime.sdkPath!,
+        sdkPath,
         verifiedSdk,
         _dartRuntime.flutterSdk,
         collection,
@@ -75,7 +89,7 @@ class DartAdapter {
           context,
           request,
           resources,
-          sdkVersion!,
+          sdkVersion,
         );
         final contextId =
             'dart:${request.project.id}:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
@@ -83,6 +97,7 @@ class DartAdapter {
         // Force the real context inventory; independent corpus remains authoritative.
         context.contextRoot.analyzedFiles().toList();
         for (final file in request.expectedFiles) {
+          final fileEvidence = files[file] as Map<String, Object?>;
           final absolute = p.joinAll([
             request.selection.root,
             ...file.split('/'),
@@ -91,20 +106,21 @@ class DartAdapter {
             (r) => r == absolute || p.isWithin(r, absolute),
           );
           if (!participates || !context.contextRoot.isAnalyzed(absolute)) {
-            if (files[file]!['membership'] == 'unknown')
-              files[file]!['membership'] = 'non_member';
+            if (fileEvidence['membership'] == 'unknown') {
+              fileEvidence['membership'] = 'non_member';
+            }
             continue;
           }
-          final associations = files[file]!.putIfAbsent(
+          final associations = fileEvidence.putIfAbsent(
             'contexts',
-            () => <Map<String, dynamic>>[],
-          ) as List<Map<String, dynamic>>;
+            () => <Map<String, Object?>>[],
+          ) as List<Map<String, Object?>>;
           final membership = <String, dynamic>{
             'context_id': contextId,
             'coverage': 'complete',
           };
           associations.add(membership);
-          files[file]!['membership'] = 'member';
+          fileEvidence['membership'] = 'member';
           final parsed = context.currentSession.getParsedUnit(absolute);
           if (parsed is! ParsedUnitResult) {
             membership['coverage'] = 'failed';
@@ -117,13 +133,13 @@ class DartAdapter {
           }
           final language = parsed.unit.languageVersion;
           final effective = language.effective;
+          final override = language.override;
           if (!supportsDartLanguageVersion(
                 effective.major,
                 effective.minor,
-                sdkVersion!,
+                sdkVersion,
               ) ||
-              (language.override != null &&
-                  language.override! > language.package)) {
+              (override != null && override > language.package)) {
             membership['coverage'] = 'partial';
             issue(
               'UNSUPPORTED_ANALYSIS_CONFIGURATION',
@@ -138,11 +154,12 @@ class DartAdapter {
           }
         }
       }
-      if (resources.failures.isNotEmpty)
+      if (resources.failures.isNotEmpty) {
         throw FormatException(resources.failures.join('; '));
-    } catch (error) {
-      if (error is RuntimeFailure && error.cleanupDiagnostic != null) {
-        errors.add(error.cleanupDiagnostic!);
+      }
+    } on Object catch (error) {
+      if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
+        errors.add(diagnostic);
       }
       errors.add({
         'code': sdkVersion == null

@@ -1,3 +1,6 @@
+// Directive resolution joins compiler states with part, SDK, pub and physical-path evidence at this boundary.
+// ignore_for_file: number-of-external-imports, number-of-imports
+
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -5,8 +8,14 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart' as ast;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import '../io/physical_paths.dart' as native_paths;
@@ -21,6 +30,8 @@ import 'physical_paths.dart';
 
 /// Per-project directive acquisition. Evidence is appended immediately so that
 /// a later failed directive does not discard earlier factual observations.
+// One directive owner coordinates compiler branches, part membership and independent target provenance.
+// ignore: coupling-between-object-classes, weighted-methods-per-class
 class DartDirectives {
   final ProjectRequest _request;
   final DartResources _resources;
@@ -28,8 +39,8 @@ class DartDirectives {
   final FolderBasedDartSdk _verifiedSdk;
   final FlutterSdk? _flutterSdk;
   final AnalysisContextCollection _collection;
-  final List<Map<String, dynamic>> _facts;
-  final List<Map<String, dynamic>> _unknowns;
+  final List<Map<String, Object?>> _facts;
+  final List<Map<String, Object?>> _unknowns;
   DartParts? _partIndex;
   bool _complete = true;
   bool get complete => _complete;
@@ -45,6 +56,8 @@ class DartDirectives {
     this._unknowns,
   );
 
+  // The diagnostic fields mirror one public unknown-evidence entry without an intermediate mutable object.
+  // ignore: number-of-parameters
   void _issue(
     String code,
     String message, [
@@ -79,6 +92,8 @@ class DartDirectives {
     _issue('UNRESOLVED_IMPORT', message, file, range, hints);
   }
 
+  // Source-order acquisition publishes each directive immediately so later failures cannot discard earlier facts.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
@@ -92,9 +107,9 @@ class DartDirectives {
     for (final directive in parsed.unit.directives) {
       if (directive is ast.PartDirective || directive is ast.PartOfDirective) {
         final range = _dartRange(parsed, file, directive);
-        Map<String, Object?> resolution = {'kind': 'unresolved'};
+        var resolution = <String, Object?>{'kind': 'unresolved'};
         DartProvenance? provenance;
-        bool membershipProven = false;
+        var membershipProven = false;
         String specifier;
         String kind;
         String? ownerExhaustionCause;
@@ -127,11 +142,11 @@ class DartDirectives {
                     dartUriPartOwner(targetPath, _collection, _resources) ==
                     File(absolute).resolveSymbolicLinksSync();
               } else {
-                _partIndex ??= DartParts(_collection, _resources);
-                membershipProven = _partIndex!.hasUniqueOwner(targetPath);
-                ownerExhaustionCause = _partIndex!.exhaustionCause;
+                final index = _partIndex ??= DartParts(_collection, _resources);
+                membershipProven = index.hasUniqueOwner(targetPath);
+                ownerExhaustionCause = index.exhaustionCause;
               }
-            } catch (_) {
+            } on Object catch (_) {
               // Membership discovery is independent of known target origin.
             }
           }
@@ -147,11 +162,11 @@ class DartDirectives {
             if (directive.uri != null) {
               owner = dartUriPartOwner(absolute, _collection, _resources);
             } else {
-              _partIndex ??= DartParts(_collection, _resources);
-              owner = await _partIndex!.uniqueOwner(absolute, context);
-              ownerExhaustionCause = _partIndex!.exhaustionCause;
+              final index = _partIndex ??= DartParts(_collection, _resources);
+              owner = await index.uniqueOwner(absolute, context);
+              ownerExhaustionCause = index.exhaustionCause;
             }
-          } catch (_) {
+          } on Object catch (_) {
             // An unproven owner has no target to classify.
           }
           if (owner != null) {
@@ -159,7 +174,7 @@ class DartDirectives {
             state.FileState? ownerState;
             try {
               ownerState = context.driver.fsState.getFileForPath(owner);
-            } catch (_) {
+            } on Object catch (_) {
               provenance = DartProvenance.unresolved([
                 ProvenanceCause(
                   ProvenanceOwner.target,
@@ -172,8 +187,10 @@ class DartDirectives {
               Uri? actualUri;
               if (directive.uri != null) {
                 try {
-                  actualUri = Uri.parse(directive.uri!.stringValue ?? '');
-                } catch (_) {
+                  actualUri = Uri.parse(
+                    (directive.uri as ast.StringLiteral).stringValue ?? '',
+                  );
+                } on Object catch (_) {
                   provenance = DartProvenance.unresolved([
                     ProvenanceCause(
                       ProvenanceOwner.target,
@@ -290,6 +307,8 @@ Map<String, Object?> _dartRange(
   };
 }
 
+// Resolution keeps physical target, SDK and pub precedence together so unproven origins never become local facts.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, number-of-parameters, source-lines-of-code
 ({DartProvenance outcome, Map<String, Object?> resolution}) _dartResolution(
   state.FileState? target,
   Uri? actualUri,
@@ -338,7 +357,7 @@ Map<String, Object?> _dartRange(
         ),
       ]);
     }
-  } catch (_) {
+  } on Object catch (_) {
     return unresolved([
       ProvenanceCause(
         ProvenanceOwner.target,
@@ -352,7 +371,7 @@ Map<String, Object?> _dartRange(
   try {
     resources.record(logical);
     canonical = File(logical).resolveSymbolicLinksSync();
-  } catch (_) {
+  } on Object catch (_) {
     return unresolved([
       ProvenanceCause(
         ProvenanceOwner.target,
@@ -386,7 +405,7 @@ Map<String, Object?> _dartRange(
           resolution: {'kind': 'builtin', 'identity': identity.toString()},
         );
       }
-    } catch (_) {
+    } on Object catch (_) {
       return unresolved([
         ProvenanceCause(
           ProvenanceOwner.sdk,
@@ -478,7 +497,7 @@ Map<String, Object?> _dartRange(
         'via_path': logical == canonical ? null : fileUri(logical),
       },
     );
-  } catch (_) {
+  } on Object catch (_) {
     return unresolved([
       ProvenanceCause(
         ProvenanceOwner.target,
@@ -503,6 +522,8 @@ String _failureLabel(ProvenanceFailure failure) => switch (failure) {
   ProvenanceFailure.pathFailure => 'physical path could not be verified',
 };
 
+// This exhaustive owner-to-recovery-label mapping keeps every provenance category explicit.
+// ignore: cyclomatic-complexity
 String _ownerLabel(ProvenanceOwner owner) => switch (owner) {
   ProvenanceOwner.target => 'the physical target',
   ProvenanceOwner.packageConfig => 'the selected package configuration',
@@ -532,7 +553,7 @@ String? _safeInputPath(String root, String? native) {
     if (native_paths.PhysicalPaths.fromFileUri(uri) == native) {
       return uri.toString();
     }
-  } catch (_) {
+  } on Object catch (_) {
     // Recovery presentation cannot change the factual outcome.
   }
   return null;

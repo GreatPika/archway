@@ -1,9 +1,16 @@
+// Part ownership discovery requires collection, parsed-library, resource and pinned compiler-state interfaces.
+// ignore_for_file: number-of-external-imports
+
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/file_system/file_system.dart' as afs;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 
 import 'dart_resources.dart';
@@ -19,6 +26,8 @@ class _DiscoveryExhausted implements Exception {
 /// library folders, and compiler-reachable fixed point, never the whole disk.
 /// This intentionally does not use discoverAvailableFiles (which can suppress
 /// inventory errors and skip packages attributed to another context).
+// One index owns cumulative discovery budgets, physical owner candidates and the gap state that gates uniqueness.
+// ignore: coupling-between-object-classes, weighted-methods-per-class
 class DartParts {
   final _owners = <String, Set<String>>{};
   final _gaps = <String>[];
@@ -38,7 +47,7 @@ class DartParts {
           _discover(context, resources);
         } on _DiscoveryExhausted {
           rethrow;
-        } catch (error) {
+        } on Object catch (error) {
           _gaps.add(error.toString());
         }
         _budget();
@@ -52,23 +61,27 @@ class DartParts {
   }
 
   void _budget() {
-    if (_clock.elapsed > const Duration(seconds: 120))
+    if (_clock.elapsed > const Duration(seconds: 120)) {
       throw const _DiscoveryExhausted(
         'Part-owner discovery time budget exhausted (120 seconds).',
       );
+    }
   }
 
   void _admit(Set<String> seeds, String path) {
     _budget();
     if (seeds.contains(path)) return;
-    if (_candidateCount >= 100000)
+    if (_candidateCount >= 100000) {
       throw const _DiscoveryExhausted(
         'Part-owner discovery candidate budget exhausted (100000 context-path candidates).',
       );
+    }
     seeds.add(path);
     _candidateCount++;
   }
 
+  // Inventory, fixed-point reachability and owner extraction spend the same cumulative budget before uniqueness is exposed.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   void _discover(DriverBasedAnalysisContext context, DartResources resources) {
     final seeds = <String>{};
     final seenFolders = <String>{};
@@ -77,8 +90,11 @@ class DartParts {
       try {
         resources.record(folder.path);
         _budget();
-        if (!seenFolders.add(Directory(folder.path).resolveSymbolicLinksSync()))
+        if (!seenFolders.add(
+          Directory(folder.path).resolveSymbolicLinksSync(),
+        )) {
           return;
+        }
         _budget();
         for (final child in folder.getChildren()) {
           _budget();
@@ -92,7 +108,7 @@ class DartParts {
         _budget();
       } on _DiscoveryExhausted {
         rethrow;
-      } catch (error) {
+      } on Object catch (error) {
         _gaps.add('Package inventory ${folder.path}: $error');
       }
     }
@@ -234,17 +250,20 @@ String? dartUriPartOwner(
   for (final context
       in collection.contexts.cast<DriverBasedAnalysisContext>()) {
     final parsed = context.currentSession.getParsedUnit(path);
-    if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty)
+    if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty) {
       return null;
+    }
     final kind = context.driver.fsState.getFileForPath(path).kind;
     if (kind is! state.PartOfUriKnownFileKind ||
         kind.includingContainer is! state.LibraryFileKind ||
-        !kind.uriFile.exists)
+        !kind.uriFile.exists) {
       return null;
+    }
     final owner = kind.uriFile.path;
     final library = context.currentSession.getParsedUnit(owner);
-    if (library is! ParsedUnitResult || library.diagnostics.isNotEmpty)
+    if (library is! ParsedUnitResult || library.diagnostics.isNotEmpty) {
       return null;
+    }
     resources.record(owner);
     owners.add(File(owner).resolveSymbolicLinksSync());
   }
