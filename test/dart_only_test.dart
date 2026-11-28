@@ -7,6 +7,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
+import 'support/json_values.dart';
+
+// Keep Dart-only CLI and corpus acceptance scenarios in one suite registration.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('init defaults to Dart without requiring a template option', () async {
     final root = await fixture(scope: []);
@@ -20,9 +24,9 @@ void main() {
     ], CliStreams(stdout, stderr));
     expect(code, 0);
     expect(stderr.toString(), isEmpty);
-    final result = jsonDecode(stdout.toString()) as Map;
-    expect(result['payload']['template'], 'dart');
-    expect(result['payload']['outcome'], 'planned');
+    final result = jsonObject(jsonDecode(stdout.toString()));
+    expect(jsonObject(result['payload'])['template'], 'dart');
+    expect(jsonObject(result['payload'])['outcome'], 'planned');
     expect(await root.list().length, 0);
   });
 
@@ -71,9 +75,9 @@ void main() {
         await File('${root.path}/src/$file').writeAsString('');
       }
       final report = await Inspection().check(RepositorySelection(root.path));
-      expect((report.payload['observed'] as Map)['files'], 1);
-      final coverage = report.payload['coverage'] as Map;
-      expect((coverage['files'] as List).map((f) => f['path']), [
+      expect(jsonObject(report.payload['observed'])['files'], 1);
+      final coverage = jsonObject(report.payload['coverage']);
+      expect(jsonObjects(coverage['files']).map((f) => f['path']), [
         'src/main.dart',
       ]);
       expect(report.toolVersions['node'], isNull);
@@ -88,9 +92,9 @@ void main() {
       final root = await fixture(scope: ['tools.ts']);
       await File('${root.path}/tools.ts').writeAsString('');
       final report = await Inspection().check(RepositorySelection(root.path));
-      expect((report.payload['observed'] as Map)['files'], 0);
+      expect(jsonObject(report.payload['observed'])['files'], 0);
       expect(
-        (report.payload['warnings'] as List).map((w) => w['code']),
+        jsonObjects(report.payload['warnings']).map((w) => w['code']),
         contains('UNSUPPORTED_SCOPE_FILE'),
       );
     },
@@ -108,8 +112,8 @@ Future<Directory> fixture({
       'version': 1,
       'projects': projects,
       'scope': scope,
-      'exclude': [],
-      'nodes': [],
+      'exclude': <String>[],
+      'nodes': <Object?>[],
     }),
   );
   return root;

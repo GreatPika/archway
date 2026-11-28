@@ -1,9 +1,11 @@
-import 'dart:convert';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
+
+import 'support/json_values.dart';
 
 Future<Directory> physicalFixture(
   String scope,
@@ -24,7 +26,10 @@ nodes: []
   return root;
 }
 
-Future<Map> checkPhysical(Directory root, int expectedExit) async {
+Future<Map<String, Object?>> checkPhysical(
+  Directory root,
+  int expectedExit,
+) async {
   final stdout = StringBuffer(), stderr = StringBuffer();
   final exit = await CLI().run([
     '--root',
@@ -34,13 +39,15 @@ Future<Map> checkPhysical(Directory root, int expectedExit) async {
   expect(exit, expectedExit, reason: stdout.toString());
   expect(stderr.toString(), '');
   expect(stdout.toString().split('\n'), hasLength(2));
-  final report = jsonDecode(stdout.toString()) as Map;
+  final report = jsonObject(jsonDecode(stdout.toString()));
   expect(report['exit_code'], expectedExit);
   expect(report['command'], 'check');
   expect(report['schema_version'], 1);
   return report;
 }
 
+// Keep native root and alias acceptance cases together with the physical CLI fixture.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
     'root canonicalization follows a relative Unicode link target',
@@ -222,7 +229,9 @@ try {
           () => checkPhysical(root, 2),
           zoneValues: {
             #archwayBeforeObservationCanonical: (String path) {
-              if (replaced || File(path).uri != source.uri) return;
+              if (replaced || File(path).uri != source.uri) {
+                return;
+              }
               replaced = true;
               final original = ancestor ? directory.path : source.path;
               final moved = '${root.path}/moved';
@@ -237,12 +246,13 @@ try {
         );
         expect(replaced, isTrue);
         expect(
-          report['payload'].toString(),
+          jsonObject(report['payload']).toString(),
           contains('Physical route changed during canonicalization'),
         );
-        expect(report['payload']['analysis_complete'], isFalse);
+        expect(jsonObject(report['payload'])['analysis_complete'], isFalse);
         expect(
-          (report['payload']['unknowns'] as List).map((d) => d['code']),
+          jsonObjects(jsonObject(report['payload'])['unknowns'])
+              .map((d) => d['code']),
           contains('CORPUS_ENUMERATION_FAILED'),
         );
       },
@@ -259,9 +269,10 @@ try {
         return;
       }
       final report = await checkPhysical(root, 2);
-      expect(report['payload']['analysis_complete'], isFalse);
+      expect(jsonObject(report['payload'])['analysis_complete'], isFalse);
       expect(
-        (report['payload']['unknowns'] as List).map((d) => d['code']),
+        jsonObjects(jsonObject(report['payload'])['unknowns'])
+            .map((d) => d['code']),
         contains('PHYSICAL_PATH_AMBIGUOUS'),
       );
     },
@@ -285,9 +296,10 @@ try {
       },
     );
     expect(report['status'], 'incomplete');
-    expect(report['payload']['analysis_complete'], false);
+    expect(jsonObject(report['payload'])['analysis_complete'], false);
     expect(
-      (report['payload']['unknowns'] as List).map((d) => d['code']),
+      jsonObjects(jsonObject(report['payload'])['unknowns'])
+          .map((d) => d['code']),
       contains('CORPUS_ENUMERATION_FAILED'),
     );
   });
@@ -302,13 +314,15 @@ try {
         () => checkPhysical(root, 2),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
-            if (File(path).uri == source.uri && source.existsSync())
+            if (File(path).uri == source.uri && source.existsSync()) {
               source.deleteSync();
+            }
           },
         },
       );
       expect(
-        (report['payload']['unknowns'] as List).map((d) => d['code']),
+        jsonObjects(jsonObject(report['payload'])['unknowns'])
+            .map((d) => d['code']),
         contains('CORPUS_ENUMERATION_FAILED'),
       );
     },
@@ -321,7 +335,7 @@ try {
     await Link('${root.path}/architecture.yaml').create('policy.actual.yaml');
     final report = await checkPhysical(root, 0);
     expect(
-      report['payload']['input_identity']['aliases'],
+      jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
       contains(
         equals({
           'observed_file_uri': File('${root.path}/architecture.yaml').uri
@@ -341,7 +355,7 @@ try {
       final report = await checkPhysical(root, 2);
       expect(report['status'], 'incomplete');
       expect(
-        (report['payload']['unknowns'] as List).single['code'],
+        jsonObjects(jsonObject(report['payload'])['unknowns']).single['code'],
         'PHYSICAL_PATH_AMBIGUOUS',
       );
     },
@@ -361,9 +375,12 @@ try {
         await Link('${root.path}/linked').create('absent-directory');
         final report = await checkPhysical(root, 2);
         expect(report['status'], 'incomplete');
-        expect(report['payload']['observed']['files'], 0);
         expect(
-          (report['payload']['unknowns'] as List).single['code'],
+          jsonObject(jsonObject(report['payload'])['observed'])['files'],
+          0,
+        );
+        expect(
+          jsonObjects(jsonObject(report['payload'])['unknowns']).single['code'],
           'SOURCE_SYMLINK',
         );
       }
@@ -376,8 +393,11 @@ try {
       final root = await physicalFixture('[./]', '[ignored/]');
       await Link('${root.path}/ignored').create('ignored');
       final report = await checkPhysical(root, 0);
-      expect(report['payload']['unknowns'], isEmpty);
-      expect(report['payload']['input_identity']['aliases'], isEmpty);
+      expect(jsonObject(report['payload'])['unknowns'], isEmpty);
+      expect(
+        jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
+        isEmpty,
+      );
     },
   );
 
@@ -393,7 +413,7 @@ try {
       await File('${root.path}/$name').writeAsString('');
       final report = await checkPhysical(root, 2);
       expect(report['status'], 'incomplete', reason: name);
-      expect(report['payload']['unknowns'], isNotEmpty);
+      expect(jsonObject(report['payload'])['unknowns'], isNotEmpty);
     }
   }, skip: Platform.isWindows);
 
@@ -402,11 +422,14 @@ try {
     await File('${root.path}/bad\\name.dart').writeAsString('class Fixture {}');
     final report = await checkPhysical(root, 2);
     expect(report['status'], 'incomplete');
-    expect(report['payload']['analysis_complete'], false);
-    expect(report['payload']['unknowns'], isNotEmpty);
-    expect(report['payload']['unknowns'][0]['path'], isNull);
+    expect(jsonObject(report['payload'])['analysis_complete'], false);
+    expect(jsonObject(report['payload'])['unknowns'], isNotEmpty);
     expect(
-      report['payload']['unknowns'][0]['message'],
+      jsonObjects(jsonObject(report['payload'])['unknowns'])[0]['path'],
+      isNull,
+    );
+    expect(
+      jsonObjects(jsonObject(report['payload'])['unknowns'])[0]['message'],
       contains('bad\\name.dart'),
     );
   }, skip: Platform.isWindows);
@@ -416,13 +439,16 @@ try {
     await Link('${root.path}/ignored').create('missing');
     final report = await checkPhysical(root, 0);
     expect(report['status'], 'ok');
-    expect(report['payload']['analysis_complete'], true);
-    expect(report['payload']['observed'], {
+    expect(jsonObject(report['payload'])['analysis_complete'], true);
+    expect(jsonObject(report['payload'])['observed'], {
       'files': 0,
       'analyzed_files': 0,
       'edges': 0,
     });
-    expect(report['payload']['unknowns'], isEmpty);
-    expect(report['payload']['input_identity']['aliases'], isEmpty);
+    expect(jsonObject(report['payload'])['unknowns'], isEmpty);
+    expect(
+      jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
+      isEmpty,
+    );
   });
 }

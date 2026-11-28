@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 
 import 'support/flutter_sdk_copy.dart';
 
+// Keep SDK-copy provenance mutations together in the fixture lifecycle suite.
+// ignore: halstead-volume
 void main() {
   test('Flutter copy isolates file changes and preserves ordinary links', () {
     final base = Directory.systemTemp.createTempSync('flutter-copy-test-');
@@ -15,8 +17,9 @@ void main() {
     Directory(p.join(source.path, '.git')).createSync();
     File(p.join(source.path, '.git', 'config')).writeAsStringSync('ignored');
     // Windows symlink creation requires an independently enabled host capability.
-    if (!Platform.isWindows)
+    if (!Platform.isWindows) {
       Link(p.join(source.path, 'alias')).createSync('dart');
+    }
     final copy = Directory(p.join(base.path, 'Flutter café SDK'));
     copyFlutterSdk(source, copy);
     final duplicate = File(p.join(copy.path, 'dart'));

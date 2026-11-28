@@ -6,7 +6,10 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'physical_paths_test.dart' show checkPhysical;
+import 'support/json_values.dart';
 
+// Keep explicit-scope and descent variants together for the same long-path identity contract.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   for (final explicit in [false, true]) {
     test(
@@ -19,7 +22,7 @@ void main() {
         // Fixture creation/cleanup uses the OS extended spelling independently.
         String fixturePath(String path) => Platform.isWindows
             ? (path.startsWith(r'\\')
-                  ? '\\\\?\\UNC\\${path.substring(2)}'
+                  ? '\\\\?\\UNC\\${path.replaceFirst(RegExp(r'^\\\\'), '')}'
                   : '\\\\?\\$path')
             : path;
         addTearDown(
@@ -47,17 +50,18 @@ exclude: []
 nodes: []
 ''');
         final report = await checkPhysical(root, 2);
-        final payload = report['payload'];
+        final payload = jsonObject(report['payload']);
         expect(
-          (payload['coverage']['files'] as List).map((row) => row['path']),
+          jsonObjects(jsonObject(payload['coverage'])['files'])
+              .map((row) => row['path']),
           paths,
         );
         expect(
-          (payload['unknowns'] as List).map((row) => row['code']),
+          jsonObjects(payload['unknowns']).map((row) => row['code']),
           everyElement('ANALYSIS_CONTEXT_MISSING'),
         );
         expect(payload['tool_errors'], isEmpty);
-        final identity = payload['input_identity'];
+        final identity = jsonObject(payload['input_identity']);
         expect(identity['rechecked'], true);
         expect(identity['changed_inputs'], isEmpty);
         expect(identity['aliases'], isEmpty);
@@ -81,19 +85,29 @@ nodes: []
         expect(await alias.target(), 'café.dart');
         final linked = await checkPhysical(root, 2);
         expect(
-          (linked['payload']['coverage']['files'] as List).map(
-            (row) => row['path'],
-          ),
+          jsonObjects(
+            jsonObject(jsonObject(linked['payload'])['coverage'])['files'],
+          ).map((row) => row['path']),
           paths,
         );
         expect(
-          (linked['payload']['unknowns'] as List)
+          jsonObjects(jsonObject(linked['payload'])['unknowns'])
               .where((row) => row['code'] == 'SOURCE_SYMLINK')
               .map((row) => row['path']),
           ['$relative/alias.dart'],
         );
-        expect(linked['payload']['input_identity']['rechecked'], true);
-        expect(linked['payload']['input_identity']['changed_inputs'], isEmpty);
+        expect(
+          jsonObject(
+            jsonObject(linked['payload'])['input_identity'],
+          )['rechecked'],
+          true,
+        );
+        expect(
+          jsonObject(
+            jsonObject(linked['payload'])['input_identity'],
+          )['changed_inputs'],
+          isEmpty,
+        );
         expect(jsonEncode(report), isNot(contains(r'\\\\?\\')));
       },
     );

@@ -6,6 +6,10 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
+import 'support/json_values.dart';
+
+// Keep compiler-fact and diagnostic scenarios together with their shared Dart fixture.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test(
     'prepared Dart import checks its physical boundary and CLI envelope',
@@ -34,19 +38,21 @@ void main() {
         root.path,
         'check',
       ], CliStreams(out, err));
-      final report = jsonDecode(out.toString()) as Map;
+      final report = jsonObject(jsonDecode(out.toString()));
       expect(exit, 1, reason: jsonEncode(report));
       expect(err.toString(), '');
       expect(out.toString().split('\n'), hasLength(2));
       expect(report['status'], 'negative');
       expect(report['exit_code'], 1);
-      expect(report['payload']['analysis_complete'], true);
-      expect(report['payload']['observed'], {
+      expect(jsonObject(report['payload'])['analysis_complete'], true);
+      expect(jsonObject(report['payload'])['observed'], {
         'files': 2,
         'analyzed_files': 2,
         'edges': 1,
       });
-      final edge = (report['payload']['facts']['edges'] as List).single;
+      final edge = jsonObjects(
+        jsonObject(jsonObject(report['payload'])['facts'])['edges'],
+      ).single;
       expect(edge['source'], 'lib/app/main.dart');
       expect(edge['source_range'], {
         'path': 'lib/app/main.dart',
@@ -63,14 +69,19 @@ void main() {
         'via_path': null,
       });
       expect(
-        (report['payload']['violations'] as List).single['code'],
+        jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
-      expect(report['payload']['unknowns'], isEmpty);
-      expect(report['payload']['tool_errors'], isEmpty);
-      expect(report['payload']['input_identity']['rechecked'], true);
+      expect(jsonObject(report['payload'])['unknowns'], isEmpty);
+      expect(jsonObject(report['payload'])['tool_errors'], isEmpty);
       expect(
-        report['tool_versions']['dart_sdk'],
+        jsonObject(
+          jsonObject(report['payload'])['input_identity'],
+        )['rechecked'],
+        true,
+      );
+      expect(
+        jsonObject(report['tool_versions'])['dart_sdk'],
         Platform.version.split(' ').first,
       );
     },
@@ -95,14 +106,14 @@ void main() {
       'analyzed_files': 3,
       'edges': 6,
     });
-    final edges = (report.payload['facts'] as Map)['edges'] as List;
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(
       edges.map(
         (e) => [
-          e['source_range']['start']['line'],
+          jsonObject(jsonObject(e['source_range'])['start'])['line'],
           e['kind'],
           e['specifier'],
-          e['resolution']['kind'],
+          jsonObject(e['resolution'])['kind'],
         ],
       ),
       [
@@ -115,8 +126,11 @@ void main() {
       ],
     );
     expect(
-      (report.payload['violations'] as List).map(
-        (d) => [d['source_range']['start']['line'], d['code']],
+      jsonObjects(report.payload['violations']).map(
+        (d) => [
+          jsonObject(jsonObject(d['source_range'])['start'])['line'],
+          d['code'],
+        ],
       ),
       [
         [1, 'DEPENDENCY_NOT_ALLOWED'],
@@ -125,8 +139,11 @@ void main() {
       ],
     );
     expect(
-      (report.payload['unknowns'] as List).map(
-        (d) => [d['source_range']['start']['line'], d['code']],
+      jsonObjects(report.payload['unknowns']).map(
+        (d) => [
+          jsonObject(jsonObject(d['source_range'])['start'])['line'],
+          d['code'],
+        ],
       ),
       [
         [4, 'UNRESOLVED_IMPORT'],
@@ -134,7 +151,7 @@ void main() {
       ],
     );
     expect(report.payload['tool_errors'], isEmpty);
-    expect((report.payload['input_identity'] as Map)['rechecked'], true);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
   test('every conditional export branch keeps known violations beside missing targets', () async {
@@ -145,29 +162,34 @@ void main() {
     expect(report.status, 'incomplete');
     expect(report.exitCode, 2);
     expect(
-      (report.payload['violations'] as List).single['code'],
+      jsonObjects(report.payload['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',
     );
-    final edges = (report.payload['facts'] as Map)['edges'] as List;
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.map((e) => e['specifier']), [
       '../core/missing.dart',
       '../core/private.dart',
     ]);
-    expect(edges.map((e) => e['resolution']['kind']), ['unresolved', 'local']);
+    expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
+      'unresolved',
+      'local',
+    ]);
     expect(
-      (report.payload['unknowns'] as List).map((e) => e['code']),
+      jsonObjects(report.payload['unknowns']).map((e) => e['code']),
       contains('UNRESOLVED_IMPORT'),
     );
-    final inputs = (report.payload['input_identity'] as Map)['inputs'] as List;
+    final inputs = jsonObjects(
+      jsonObject(report.payload['input_identity'])['inputs'],
+    );
     expect(
       inputs.any(
         (i) =>
-            i['location']['path'] == 'lib/core/missing.dart' &&
+            jsonObject(i['location'])['path'] == 'lib/core/missing.dart' &&
             i['presence'] == 'absent',
       ),
       true,
     );
-    expect((report.payload['input_identity'] as Map)['rechecked'], true);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
   test('multiple actual Dart contexts carry independently hashed option descriptors', () async {
@@ -201,8 +223,10 @@ void main() {
     }
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'ok', reason: jsonEncode(report.payload));
-    final coverage = report.payload['coverage'] as Map;
-    final contexts = (coverage['projects'] as List).single['contexts'] as List;
+    final coverage = jsonObject(report.payload['coverage']);
+    final contexts = jsonObjects(
+      jsonObjects(coverage['projects']).single['contexts'],
+    );
     expect(contexts, hasLength(2));
     expect(
       contexts.map((c) => c['context_id']),
@@ -217,10 +241,10 @@ void main() {
     );
     expect(
       contexts.singleWhere(
-        (c) => c['descriptor']['root'] == 'lib/app',
+        (c) => jsonObject(c['descriptor'])['root'] == 'lib/app',
       )['descriptor'],
       {
-        'excluded_paths': [],
+        'excluded_paths': <String>[],
         'included_paths': ['lib/app'],
         'options_paths': ['lib/app/analysis_options.yaml', 'shared.yaml'],
         'package_config_path': 'lib/app/.dart_tool/package_config.json',
@@ -228,7 +252,7 @@ void main() {
         'sdk_version': Platform.version.split(' ').first,
       },
     );
-    final rows = coverage['files'] as List;
+    final rows = jsonObjects(coverage['files']);
     expect(rows.every((f) => f['assignment'] == 'assigned'), true);
     expect(
       rows.map((f) => f['context_id']).toSet(),
@@ -251,18 +275,19 @@ void main() {
         reason: jsonEncode(report.payload['tool_errors']),
       );
       expect(report.payload['analysis_complete'], true);
-      final edges = (report.payload['facts'] as Map)['edges'] as List;
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
-        edges.map((e) => [e['source'], e['kind'], e['resolution']['path']]),
+        edges.map(
+          (e) => [e['source'], e['kind'], jsonObject(e['resolution'])['path']],
+        ),
         [
           ['lib/app/main.dart', 'part', 'lib/core/private.dart'],
           ['lib/core/private.dart', 'part_of', 'lib/app/main.dart'],
         ],
       );
       expect(
-        (report.payload['violations'] as List).map(
-          (d) => [d['path'], d['code']],
-        ),
+        jsonObjects(report.payload['violations'])
+            .map((d) => [d['path'], d['code']]),
         [
           ['lib/app/main.dart', 'DEPENDENCY_NOT_ALLOWED'],
           ['lib/core/private.dart', 'DEPENDENCY_NOT_ALLOWED'],
@@ -286,8 +311,8 @@ void main() {
       "library named_app; part '${File('${root.path}/lib/core/private.dart').uri}';",
     );
     final configFile = File('${root.path}/.dart_tool/package_config.json');
-    final config = jsonDecode(await configFile.readAsString()) as Map;
-    (config['packages'] as List).add({
+    final config = jsonObject(jsonDecode(await configFile.readAsString()));
+    jsonObjects(config['packages']).add({
       'name': 'other',
       'rootUri': dependency.uri.toString(),
       'packageUri': './',
@@ -297,14 +322,14 @@ void main() {
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
-      (report.payload['violations'] as List).single['code'],
+      jsonObjects(report.payload['violations']).single['code'],
       'LOCAL_TARGET_EXCLUDED',
     );
     expect(
-      (report.payload['unknowns'] as List).map((d) => d['code']),
+      jsonObjects(report.payload['unknowns']).map((d) => d['code']),
       contains('DART_PART_OWNER_UNPROVEN'),
     );
-    expect((report.payload['input_identity'] as Map)['rechecked'], true);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
   test(
@@ -318,10 +343,11 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
-        (report.payload['unknowns'] as List).map((d) => d['code']),
+        jsonObjects(report.payload['unknowns']).map((d) => d['code']),
         contains('UNRESOLVED_IMPORT'),
       );
-      final import = ((report.payload['facts'] as Map)['edges'] as List).first;
+      final import = jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .first;
       expect(import['resolution'], {'kind': 'unresolved'});
     },
   );
@@ -335,11 +361,11 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
-        (report.payload['tool_errors'] as List).map((d) => d['code']),
+        jsonObjects(report.payload['tool_errors']).map((d) => d['code']),
         contains('DART_ANALYSIS_FAILED'),
       );
       expect(
-        (report.payload['coverage'] as Map)['files'],
+        jsonObject(report.payload['coverage'])['files'],
         everyElement(containsPair('assignment', 'failed')),
       );
     },
@@ -354,8 +380,8 @@ void main() {
       () async {
         final root = await dartFixture();
         final configFile = File('${root.path}/.dart_tool/package_config.json');
-        final config = jsonDecode(await configFile.readAsString()) as Map;
-        config['packages'][0]['languageVersion'] = version;
+        final config = jsonObject(jsonDecode(await configFile.readAsString()));
+        jsonObjects(config['packages'])[0]['languageVersion'] = version;
         await configFile.writeAsString(jsonEncode(config));
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
@@ -371,13 +397,13 @@ void main() {
         main: "// @dart=3.13\nimport '../core/private.dart';\n",
       );
       final configFile = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonDecode(await configFile.readAsString()) as Map;
-      config['packages'][0]['languageVersion'] = '3.12';
+      final config = jsonObject(jsonDecode(await configFile.readAsString()));
+      jsonObjects(config['packages'])[0]['languageVersion'] = '3.12';
       await configFile.writeAsString(jsonEncode(config));
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     },
@@ -386,7 +412,7 @@ void main() {
     final root = await dartFixture(main: "import 'dart:io';\n");
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'ok');
-    final edges = (report.payload['facts'] as Map)['edges'] as List;
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.single['resolution'], {
       'kind': 'builtin',
       'identity': 'dart:io',
@@ -420,6 +446,8 @@ nodes:
     public: []
 ''';
 
+// Build policy, package metadata, and source files together before exposing the fixture.
+// ignore: halstead-volume
 Future<Directory> dartFixture({
   String? main,
   String? policy,

@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
@@ -7,7 +7,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/json_values.dart';
 
+// Keep compiler-independent Inspection outcomes together at the report boundary.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('invalid policy stops inspection before compiler discovery', () async {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
@@ -22,7 +25,10 @@ void main() {
       'analyzed_files': 0,
       'edges': 0,
     });
-    expect(report.payload['coverage'], {'files': [], 'projects': []});
+    expect(report.payload['coverage'], {
+      'files': <Object?>[],
+      'projects': <Object?>[],
+    });
     expect(report.toolVersions.values.every((v) => v == null), true);
   });
   test(
@@ -42,13 +48,15 @@ void main() {
       expect(exit, 0);
       expect(stderr.toString(), '');
       expect(stdout.toString().split('\n'), hasLength(2));
-      final output = jsonDecode(stdout.toString()) as Map;
+      final output = jsonObject(jsonDecode(stdout.toString()));
       expect(output['command'], 'check');
       expect(output['status'], 'ok');
       expect(output['exit_code'], 0);
       expect(output['payload'], containsPair('analysis_complete', true));
       expect(
-        (output['payload']['input_identity']['inputs'] as List).single['kind'],
+        jsonObjects(
+          jsonObject(jsonObject(output['payload'])['input_identity'])['inputs'],
+        ).single['kind'],
         'policy',
       );
     },
@@ -68,20 +76,21 @@ void main() {
         'edges': 2,
       });
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
       expect(
-        (report.payload['unknowns'] as List).map((d) => d['code']),
+        jsonObjects(report.payload['unknowns']).map((d) => d['code']),
         contains('UNRESOLVED_IMPORT'),
       );
-      final inputs =
-          (report.payload['input_identity'] as Map)['inputs'] as List;
+      final inputs = jsonObjects(
+        jsonObject(report.payload['input_identity'])['inputs'],
+      );
       expect(
         inputs.any(
           (i) =>
               i['presence'] == 'absent' &&
-              i['location']['path'] == 'lib/app/missing.dart',
+              jsonObject(i['location'])['path'] == 'lib/app/missing.dart',
         ),
         true,
       );
@@ -124,7 +133,9 @@ void main() {
       'analyzed_files': 0,
       'edges': 0,
     });
-    final projects = (report.payload['coverage'] as Map)['projects'] as List;
+    final projects = jsonObjects(
+      jsonObject(report.payload['coverage'])['projects'],
+    );
     expect(projects, hasLength(1));
     expect(projects.single['project_id'], 'app');
     expect(projects.single['adapter'], 'dart');
@@ -173,7 +184,7 @@ void main() {
     );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    final rows = (report.payload['coverage'] as Map)['files'] as List;
+    final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
     expect(
       rows.every(
         (f) =>
@@ -183,11 +194,11 @@ void main() {
       ),
       true,
     );
-    expect((rows.first['candidates'] as List).map((c) => c['project_id']), [
+    expect(jsonObjects(rows.first['candidates']).map((c) => c['project_id']), [
       'app',
       'other',
     ]);
-    expect((report.payload['facts'] as Map)['edges'], hasLength(2));
+    expect(jsonObject(report.payload['facts'])['edges'], hasLength(2));
   });
 
   test('empty projects and nodes cannot hide existing scoped code', () async {
@@ -202,11 +213,11 @@ void main() {
       'analyzed_files': 0,
       'edges': 0,
     });
-    expect((report.payload['violations'] as List).map((d) => d['code']), [
+    expect(jsonObjects(report.payload['violations']).map((d) => d['code']), [
       'SOURCE_UNOWNED',
       'SOURCE_UNOWNED',
     ]);
-    expect((report.payload['unknowns'] as List).map((d) => d['code']), [
+    expect(jsonObjects(report.payload['unknowns']).map((d) => d['code']), [
       'ANALYSIS_CONTEXT_MISSING',
       'ANALYSIS_CONTEXT_MISSING',
     ]);
@@ -222,10 +233,10 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(
-        (report.payload['violations'] as List).map((d) => d['code']).toSet(),
+        jsonObjects(report.payload['violations']).map((d) => d['code']).toSet(),
         {'SOURCE_UNOWNED', 'LOCAL_TARGET_EXCLUDED'},
       );
-      expect((report.payload['facts'] as Map)['edges'], hasLength(1));
+      expect(jsonObject(report.payload['facts'])['edges'], hasLength(1));
     },
   );
 
@@ -243,7 +254,7 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(
-        (report.payload['violations'] as List).map((d) => d['code']),
+        jsonObjects(report.payload['violations']).map((d) => d['code']),
         contains('DEPENDENCY_NOT_ALLOWED'),
       );
     },
@@ -258,7 +269,7 @@ void main() {
       );
       final root = await dartFixture(policy: privatePolicy);
       final denied = await Inspection().check(RepositorySelection(root.path));
-      final violation = (denied.payload['violations'] as List).single;
+      final violation = jsonObjects(denied.payload['violations']).single;
       expect(violation['code'], 'TARGET_NOT_PUBLIC');
       expect(violation['rule_pointer'], '/nodes/1/public');
       await File('${root.path}/architecture.yaml').writeAsString(

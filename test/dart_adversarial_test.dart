@@ -6,7 +6,10 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/json_values.dart';
 
+// Keep unsupported-input variants together at the prepared compiler boundary.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
   for (final alias in [false, true]) {
     test(
@@ -51,7 +54,8 @@ void main() {
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
-      ((report.payload['facts'] as Map)['edges'] as List).single['resolution'],
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .single['resolution'],
       {'kind': 'unresolved'},
     );
   });
@@ -73,8 +77,9 @@ void main() {
     () async {
       final root = await dartFixture();
       final file = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonDecode(await file.readAsString()) as Map;
-      (config['packages'] as List).add(Map.from(config['packages'][0] as Map));
+      final config = jsonObject(jsonDecode(await file.readAsString()));
+      final packages = jsonObjects(config['packages']);
+      packages.add(Map<String, Object?>.from(packages.first));
       await file.writeAsString(jsonEncode(config));
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
@@ -95,7 +100,8 @@ void main() {
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
-      ((report.payload['facts'] as Map)['edges'] as List).single['resolution'],
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .single['resolution'],
       {'kind': 'unresolved'},
     );
   });
@@ -125,11 +131,11 @@ void main() {
       expect(report.exitCode, 2);
       expect(report.payload['analysis_complete'], false);
       expect(
-        (report.payload['unknowns'] as List).map((d) => d['code']),
+        jsonObjects(report.payload['unknowns']).map((d) => d['code']),
         contains('UNSUPPORTED_ANALYSIS_CONFIGURATION'),
       );
       expect(
-        (report.payload['violations'] as List).single['code'],
+        jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     }
@@ -162,7 +168,9 @@ void main() {
             );
             addTearDown(socket.close);
           } on SocketException catch (error) {
-            if (error.osError?.errorCode != 9) rethrow;
+            if (error.osError?.errorCode != 9) {
+              rethrow;
+            }
             markTestSkipped(
               'Host refuses Unix-domain server socket binding (errno 9).',
             );
@@ -178,10 +186,10 @@ void main() {
         );
         expect(report.payload['analysis_complete'], true);
         expect(
-          (report.payload['input_identity'] as Map)['changed_inputs'],
+          jsonObject(report.payload['input_identity'])['changed_inputs'],
           isEmpty,
         );
-        expect((report.payload['input_identity'] as Map)['rechecked'], true);
+        expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
       },
       skip: !Platform.isLinux,
     );

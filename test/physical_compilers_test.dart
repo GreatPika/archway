@@ -1,12 +1,15 @@
-import 'dart:io';
 import 'dart:async';
+import 'dart:io';
 
-import 'package:test/test.dart';
 import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
 import 'physical_paths_test.dart' show checkPhysical;
+import 'support/json_values.dart';
 
+// Keep compiler-input alias and recheck scenarios together for native path comparisons.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test(
     'non-policy physical inputs retain repository locations and changes',
@@ -29,11 +32,12 @@ void main() {
               source.writeAsStringSync('class Changed {}'),
         },
       );
-      final payload = report['payload'];
-      expect(payload['facts']['edges'].single['resolution'], {
-        'kind': 'unresolved',
-      });
-      final identity = payload['input_identity'];
+      final payload = jsonObject(report['payload']);
+      expect(
+        jsonObjects(jsonObject(payload['facts'])['edges']).single['resolution'],
+        {'kind': 'unresolved'},
+      );
+      final identity = jsonObject(payload['input_identity']);
       final location = {'kind': 'repository', 'path': 'lib/ignored/[bad].dart'};
       expect(identity['inputs'], contains(containsPair('location', location)));
       expect(identity['changed_inputs'], contains(equals(location)));
@@ -58,18 +62,24 @@ void main() {
         },
       },
     );
-    expect(report['payload']['analysis_complete'], false);
-    expect(report['payload']['input_identity']['rechecked'], false);
+    expect(jsonObject(report['payload'])['analysis_complete'], false);
     expect(
-      report['payload']['input_identity']['changed_inputs'],
+      jsonObject(jsonObject(report['payload'])['input_identity'])['rechecked'],
+      false,
+    );
+    expect(
+      jsonObject(
+        jsonObject(report['payload'])['input_identity'],
+      )['changed_inputs'],
       contains(equals({'kind': 'repository', 'path': 'options.hop.yaml'})),
     );
     expect(
-      (report['payload']['tool_errors'] as List).map((d) => d['code']),
+      jsonObjects(jsonObject(report['payload'])['tool_errors'])
+          .map((d) => d['code']),
       contains('INPUT_RECHECK_FAILED'),
     );
     expect(
-      (report['payload']['violations'] as List).single['code'],
+      jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',
     );
   });
@@ -81,7 +91,9 @@ void main() {
     await Link('${root.path}/options.hop.yaml').create('options.actual.yaml');
     await Link('${root.path}/analysis_options.yaml').create('options.hop.yaml');
     final report = await checkPhysical(root, 1);
-    final aliases = report['payload']['input_identity']['aliases'] as List;
+    final aliases = jsonObjects(
+      jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
+    );
     for (final name in ['analysis_options.yaml', 'options.hop.yaml']) {
       expect(
         aliases,
@@ -127,14 +139,17 @@ void main() {
         }
         final report = await checkPhysical(root, Platform.isWindows ? 1 : 2);
         if (Platform.isWindows) {
-          final payload = report['payload'];
+          final payload = jsonObject(report['payload']);
           expect(report['status'], 'negative');
           expect(payload['analysis_complete'], true);
           expect(payload['tool_errors'], isEmpty);
-          expect(payload['input_identity']['rechecked'], true);
-          expect(payload['input_identity']['changed_inputs'], isEmpty);
+          expect(jsonObject(payload['input_identity'])['rechecked'], true);
           expect(
-            payload['input_identity']['inputs'],
+            jsonObject(payload['input_identity'])['changed_inputs'],
+            isEmpty,
+          );
+          expect(
+            jsonObject(payload['input_identity'])['inputs'],
             contains(
               allOf(
                 containsPair('location', {
@@ -150,7 +165,7 @@ void main() {
             ),
           );
           expect(
-            payload['input_identity']['aliases'],
+            jsonObject(payload['input_identity'])['aliases'],
             contains(
               equals({
                 'observed_file_uri': selected.uri.toString(),
@@ -162,7 +177,7 @@ void main() {
           expect(payload['violations'], isNotEmpty);
         } else {
           expect(report['status'], 'incomplete');
-          expect(report['payload']['tool_errors'], isNotEmpty);
+          expect(jsonObject(report['payload'])['tool_errors'], isNotEmpty);
         }
       },
     );
@@ -175,9 +190,10 @@ void main() {
         await File('${root.path}/$target').writeAsString('{}');
         await Link('${root.path}/analysis_options.yaml').create(target);
         final report = await checkPhysical(root, 1);
-        expect(report['payload']['analysis_complete'], true);
+        expect(jsonObject(report['payload'])['analysis_complete'], true);
         expect(
-          (report['payload']['violations'] as List).single['code'],
+          jsonObjects(jsonObject(report['payload'])['violations'])
+              .single['code'],
           'DEPENDENCY_NOT_ALLOWED',
         );
       },
@@ -227,9 +243,17 @@ void main() {
             },
           },
         );
-        expect(report['payload']['input_identity']['rechecked'], true);
-        final changed =
-            report['payload']['input_identity']['changed_inputs'] as List;
+        expect(
+          jsonObject(
+            jsonObject(report['payload'])['input_identity'],
+          )['rechecked'],
+          true,
+        );
+        final changed = jsonObjects(
+          jsonObject(
+            jsonObject(report['payload'])['input_identity'],
+          )['changed_inputs'],
+        );
         expect(
           changed.any(
             (value) =>
@@ -238,7 +262,8 @@ void main() {
           true,
         );
         expect(
-          (report['payload']['violations'] as List).single['code'],
+          jsonObjects(jsonObject(report['payload'])['violations'])
+              .single['code'],
           'DEPENDENCY_NOT_ALLOWED',
         );
       },
@@ -257,8 +282,9 @@ void main() {
         await source.writeAsString("import '${target.uri}';\n");
         final report = await checkPhysical(root, 1);
         expect(report['status'], 'negative');
-        final resolution =
-            (report['payload']['facts']['edges'] as List).single['resolution'];
+        final resolution = jsonObjects(
+          jsonObject(jsonObject(report['payload'])['facts'])['edges'],
+        ).single['resolution'];
         expect(resolution, {
           'kind': 'local',
           'path': null,
@@ -266,7 +292,8 @@ void main() {
           'via_path': null,
         });
         expect(
-          (report['payload']['violations'] as List).single['code'],
+          jsonObjects(jsonObject(report['payload'])['violations'])
+              .single['code'],
           'LOCAL_TARGET_OUTSIDE_SCOPE',
         );
       },
@@ -289,17 +316,25 @@ void main() {
         },
       );
       expect(report['status'], 'incomplete');
-      expect(report['payload']['input_identity']['rechecked'], true);
       expect(
-        report['payload']['input_identity']['changed_inputs'],
+        jsonObject(
+          jsonObject(report['payload'])['input_identity'],
+        )['rechecked'],
+        true,
+      );
+      expect(
+        jsonObject(
+          jsonObject(report['payload'])['input_identity'],
+        )['changed_inputs'],
         contains(equals({'kind': 'repository', 'path': alias})),
       );
       expect(
-        (report['payload']['unknowns'] as List).map((d) => d['code']),
+        jsonObjects(jsonObject(report['payload'])['unknowns'])
+            .map((d) => d['code']),
         contains('INPUT_CHANGED'),
       );
       expect(
-        (report['payload']['violations'] as List).single['code'],
+        jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
       );
     });
@@ -319,17 +354,25 @@ void main() {
         expect(linked.exitCode, 0);
         final report = await checkPhysical(root, 1);
         expect(report['status'], 'negative');
-        expect(report['payload']['analysis_complete'], true);
-        final edges = report['payload']['facts']['edges'] as List;
-        expect(edges.map((e) => e['resolution']['path']), [
+        expect(jsonObject(report['payload'])['analysis_complete'], true);
+        final edges = jsonObjects(
+          jsonObject(jsonObject(report['payload'])['facts'])['edges'],
+        );
+        expect(edges.map((e) => jsonObject(e['resolution'])['path']), [
           '$directory/app/shared.$extension',
           '$directory/core/private.$extension',
         ]);
         expect(
-          (report['payload']['violations'] as List).single['code'],
+          jsonObjects(jsonObject(report['payload'])['violations'])
+              .single['code'],
           'DEPENDENCY_NOT_ALLOWED',
         );
-        expect(report['payload']['input_identity']['aliases'], isEmpty);
+        expect(
+          jsonObject(
+            jsonObject(report['payload'])['input_identity'],
+          )['aliases'],
+          isEmpty,
+        );
       },
       skip: !Platform.isLinux,
     );

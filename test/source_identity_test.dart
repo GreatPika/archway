@@ -8,6 +8,8 @@ import 'package:test/test.dart';
 import '../tool/ci/source_identity.dart';
 import 'support/posix_executable_fixture.dart';
 
+// Keep Git source identity and runtime failure scenarios together at the process boundary.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   late Directory base;
   setUp(() => base = Directory.systemTemp.createTempSync('identity café-'));
