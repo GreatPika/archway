@@ -31,7 +31,7 @@ void main() {
   test(
     'hex trace accepts UTF-8, quotes and backslashes in executable paths',
     () {
-      validate(valid);
+      expect(() => validate(valid), returnsNormally);
     },
   );
   for (final entry in <String, String>{

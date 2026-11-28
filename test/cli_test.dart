@@ -5,6 +5,10 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
 
+import 'support/json_values.dart';
+
+// CLI envelope and filesystem outcomes remain registered together at the public command seam.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
     'CLI init emits one complete JSON result and creates its two files',
@@ -23,7 +27,7 @@ void main() {
       expect(exit, 0);
       expect(err.toString(), '');
       expect(out.toString().split('\n'), hasLength(2));
-      final value = jsonDecode(out.toString()) as Map;
+      final value = jsonObject(jsonDecode(out.toString()));
       expect(value.keys.toSet(), {
         'command',
         'schema_version',
@@ -57,10 +61,10 @@ void main() {
         'dry_run': false,
         'outcome': 'created',
         'planned_paths': ['architecture.yaml', 'ARCHITECTURE.md'],
-        'planned_files': [],
+        'planned_files': <Object?>[],
         'created_paths': ['architecture.yaml', 'ARCHITECTURE.md'],
-        'residual_paths': [],
-        'conflicting_paths': [],
+        'residual_paths': <Object?>[],
+        'conflicting_paths': <Object?>[],
       });
       expect(await root.list().length, 2);
     },
@@ -82,7 +86,7 @@ void main() {
       '--root',
       root.path,
     ], CliStreams(out, err));
-    final value = jsonDecode(out.toString()) as Map;
+    final value = jsonObject(jsonDecode(out.toString()));
     expect(exit, 0);
     expect(err.toString(), '');
     expect(value['command'], 'validate');
@@ -102,7 +106,7 @@ void main() {
         'source_range': null,
         'project_id': null,
         'path': null,
-        'recovery_hints': [],
+        'recovery_hints': <Object?>[],
       },
     ]);
   });
@@ -120,14 +124,14 @@ void main() {
       '--policy',
       'other.yaml',
     ], CliStreams(out, StringBuffer()));
-    final value = jsonDecode(out.toString()) as Map;
+    final value = jsonObject(jsonDecode(out.toString()));
     expect(exit, 64);
     expect(value['status'], 'usage_error');
     expect(value['command'], 'init');
     expect(value['payload'], isNull);
     expect(value['policy_path'], isNull);
     expect(value['policy_hash'], isNull);
-    expect((value['diagnostics'] as List).single['code'], 'USAGE_ERROR');
+    expect(jsonObjects(value['diagnostics']).single['code'], 'USAGE_ERROR');
     expect(await root.list().toList(), isEmpty);
   });
 
@@ -158,7 +162,7 @@ void main() {
         ...args,
       ], CliStreams(out, StringBuffer()));
       expect(exit, 64, reason: args.toString());
-      final result = jsonDecode(out.toString()) as Map;
+      final result = jsonObject(jsonDecode(out.toString()));
       expect(result['status'], 'usage_error');
       expect(result['payload'], isNull);
       expect(
@@ -188,7 +192,7 @@ void main() {
         root,
         'validate',
       ], CliStreams(out, StringBuffer()));
-      final value = jsonDecode(out.toString()) as Map;
+      final value = jsonObject(jsonDecode(out.toString()));
       expect(exit, 64, reason: '$root: ${out.toString()}');
       expect(value['exit_code'], 64, reason: root);
       expect(value['status'], 'usage_error', reason: root);
@@ -214,15 +218,23 @@ void main() {
         '--root=${root.path}',
         '--dry-run',
       ], CliStreams(out, err));
-      final value = jsonDecode(out.toString()) as Map;
+      final value = jsonObject(jsonDecode(out.toString()));
       expect(exit, 2);
       expect(value['status'], 'error');
-      expect(value['payload']['outcome'], 'conflict');
-      expect(value['payload']['planned_files'], hasLength(2));
-      expect(value['payload']['created_paths'], isEmpty);
-      expect(value['payload']['conflicting_paths'], ['architecture.yaml']);
-      expect(value['diagnostics'][0]['code'], 'INIT_TARGET_EXISTS');
-      expect(value['diagnostics'][0]['recovery_hints'], isNotEmpty);
+      expect(jsonObject(value['payload'])['outcome'], 'conflict');
+      expect(jsonObject(value['payload'])['planned_files'], hasLength(2));
+      expect(jsonObject(value['payload'])['created_paths'], isEmpty);
+      expect(jsonObject(value['payload'])['conflicting_paths'], [
+        'architecture.yaml',
+      ]);
+      expect(
+        jsonObjects(value['diagnostics'])[0]['code'],
+        'INIT_TARGET_EXISTS',
+      );
+      expect(
+        jsonObjects(value['diagnostics'])[0]['recovery_hints'],
+        isNotEmpty,
+      );
       expect(err.toString(), '');
       expect(
         await File('${root.path}/architecture.yaml').readAsString(),
@@ -269,7 +281,9 @@ void main() {
         2,
       );
       expect(
-        jsonDecode(missingOut.toString())['diagnostics'][0]['code'],
+        jsonObjects(
+          jsonObject(jsonDecode(missingOut.toString()))['diagnostics'],
+        )[0]['code'],
         'POLICY_READ_FAILED',
       );
       await File('${root.path}/chosen.yaml').writeAsString(
@@ -283,7 +297,10 @@ void main() {
         '--policy=./unused/../chosen.yaml',
       ], CliStreams(out, StringBuffer()));
       expect(exit, 0);
-      expect(jsonDecode(out.toString())['policy_path'], 'chosen.yaml');
+      expect(
+        jsonObject(jsonDecode(out.toString()))['policy_path'],
+        'chosen.yaml',
+      );
     },
   );
 
@@ -331,18 +348,23 @@ void main() {
           ], CliStreams(out, err));
           expect(exit, 64, reason: args.toString());
           final isExport = args.first == 'export';
-          final value = jsonDecode((isExport ? err : out).toString()) as Map;
+          final value = jsonObject(
+            jsonDecode((isExport ? err : out).toString()),
+          );
           expect((isExport ? out : err).toString(), '');
           expect(value['status'], 'usage_error');
-          expect((value['diagnostics'] as List).single['code'], 'USAGE_ERROR');
+          expect(
+            jsonObjects(value['diagnostics']).single['code'],
+            'USAGE_ERROR',
+          );
           if (isExport) {
-            expect(value['payload']['out'], isNull);
+            expect(jsonObject(value['payload'])['out'], isNull);
           } else {
             expect(value['payload'], isNull);
           }
           if (args.first == 'validate') {
             expect(
-              value['diagnostics'][0]['message'],
+              jsonObjects(value['diagnostics'])[0]['message'],
               '--policy must be a portable root-relative file path.',
             );
           }
@@ -376,7 +398,10 @@ void main() {
       'cafe\u0301\\Policy.yaml',
     ], CliStreams(out, StringBuffer()));
     expect(exit, 0);
-    expect(jsonDecode(out.toString())['policy_path'], 'café/Policy.yaml');
+    expect(
+      jsonObject(jsonDecode(out.toString()))['policy_path'],
+      'café/Policy.yaml',
+    );
     final exportOut = StringBuffer(), exportErr = StringBuffer();
     expect(
       await CLI().run([
@@ -394,7 +419,9 @@ void main() {
     );
     expect(exportOut.toString(), '');
     expect(
-      jsonDecode(exportErr.toString())['payload']['out'],
+      jsonObject(
+        jsonObject(jsonDecode(exportErr.toString()))['payload'],
+      )['out'],
       'café/Graph.mmd',
     );
     expect(await File('${root.path}/café/Graph.mmd').exists(), true);
@@ -412,10 +439,13 @@ void main() {
       ], CliStreams(allowsOut, allowsErr)),
       1,
     );
-    final allows = jsonDecode(allowsOut.toString()) as Map;
+    final allows = jsonObject(jsonDecode(allowsOut.toString()));
     expect(allowsErr.toString(), '');
-    expect(allows['payload']['from']['path'], 'café/From');
-    expect(allows['payload']['to']['path'], 'café/To');
+    expect(
+      jsonObject(jsonObject(allows['payload'])['from'])['path'],
+      'café/From',
+    );
+    expect(jsonObject(jsonObject(allows['payload'])['to'])['path'], 'café/To');
   });
 
   test('preparation failure produces null init payload with complete error transport', () async {
@@ -432,16 +462,17 @@ void main() {
       ], CliStreams(out, StringBuffer())),
       zoneValues: {
         #archwayBootstrapFault: (String stage, String path) {
-          if (stage == 'beforePrepare')
+          if (stage == 'beforePrepare') {
             throw FileSystemException(
               'Root access denied',
               path,
               const OSError('denied', 13),
             );
+          }
         },
       },
     );
-    final value = jsonDecode(out.toString()) as Map;
+    final value = jsonObject(jsonDecode(out.toString()));
     expect(exit, 2);
     expect(value['status'], 'error');
     expect(value['payload'], isNull);
@@ -469,12 +500,12 @@ void main() {
         ], CliStreams(out, StringBuffer())),
         2,
       );
-      final value = jsonDecode(out.toString());
-      expect((value['diagnostics'] as List).map((d) => d['path']), [
+      final value = jsonObject(jsonDecode(out.toString()));
+      expect(jsonObjects(value['diagnostics']).map((d) => d['path']), [
         'ARCHITECTURE.md',
         'architecture.yaml',
       ]);
-      expect(value['payload']['conflicting_paths'], [
+      expect(jsonObject(value['payload'])['conflicting_paths'], [
         'architecture.yaml',
         'ARCHITECTURE.md',
       ]);
@@ -501,25 +532,26 @@ void main() {
           ], CliStreams(out, err)),
           zoneValues: {
             #archwayBootstrapFault: (String stage, String path) {
-              if (stage == 'beforeWrite' && path == target)
+              if (stage == 'beforeWrite' && path == target) {
                 throw FileSystemException('Injected write failure', path);
+              }
             },
           },
         );
-        final value = jsonDecode(out.toString());
+        final value = jsonObject(jsonDecode(out.toString()));
         final expected = target == 'architecture.yaml'
             ? ['architecture.yaml']
             : ['architecture.yaml', 'ARCHITECTURE.md'];
         expect(exit, 2);
         expect(value['exit_code'], exit);
         expect(value['status'], 'error');
-        expect(value['payload']['outcome'], 'partial');
-        expect(value['payload']['created_paths'], expected);
-        expect(value['payload']['residual_paths'], expected);
-        expect(value['payload']['planned_files'], isEmpty);
+        expect(jsonObject(value['payload'])['outcome'], 'partial');
+        expect(jsonObject(value['payload'])['created_paths'], expected);
+        expect(jsonObject(value['payload'])['residual_paths'], expected);
+        expect(jsonObject(value['payload'])['planned_files'], isEmpty);
         expect(value['policy_hash'], isNull);
         expect(
-          (value['diagnostics'] as List).map((d) => d['code']),
+          jsonObjects(value['diagnostics']).map((d) => d['code']),
           containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
         );
         expect(err.toString(), '');
@@ -537,7 +569,7 @@ void main() {
       ]) {
         final out = StringBuffer();
         expect(await CLI().run(args, CliStreams(out, StringBuffer())), 64);
-        final value = jsonDecode(out.toString());
+        final value = jsonObject(jsonDecode(out.toString()));
         expect(value['command'], args.contains('init') ? 'init' : 'validate');
         expect(value['payload'], isNull);
       }

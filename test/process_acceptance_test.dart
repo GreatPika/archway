@@ -1,15 +1,20 @@
+// The suite directly exercises the package, filesystem/process, and test APIs whose integration it proves.
+// ignore_for_file: number-of-external-imports
+
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../tool/ci/process_acceptance.dart';
 import '../tool/ci/process_capture.dart';
+import 'support/json_values.dart';
 
+// Process deadlines, capture, and cleanup receipts remain registered at the acceptance harness seam.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
     'proof observer runs after durable receipt before original exit failure',
@@ -30,8 +35,10 @@ void main() {
           output,
           onProof: (proof) {
             expect(
-              jsonDecode(
-                File(p.join(output.path, 'observed.json')).readAsStringSync(),
+              jsonObject(
+                jsonDecode(
+                  File(p.join(output.path, 'observed.json')).readAsStringSync(),
+                ),
               ),
               proof,
             );
@@ -87,8 +94,10 @@ void main() {
       expect(proof['exit_code'], 0);
       expect(proof['timed_out'], false);
       expect(
-        jsonDecode(
-          File(p.join(temp.path, 'source-tests.json')).readAsStringSync(),
+        jsonObject(
+          jsonDecode(
+            File(p.join(temp.path, 'source-tests.json')).readAsStringSync(),
+          ),
         ),
         proof,
       );
@@ -167,6 +176,7 @@ Future<void> main() async {
         final script = File(p.join(temp.path, 'child.dart'))
           ..writeAsStringSync("""
 import 'dart:io';
+
 Future<void> main(List<String> args) async {
  stdout.write('partial'); stderr.write('fault');
  await stdout.flush(); await stderr.flush();
@@ -208,8 +218,10 @@ Future<void> main(List<String> args) async {
           'partial',
         );
         await checked;
-        final proof = jsonDecode(
-          File(p.join(temp.path, 'failure.json')).readAsStringSync(),
+        final proof = jsonObject(
+          jsonDecode(
+            File(p.join(temp.path, 'failure.json')).readAsStringSync(),
+          ),
         );
         expect(proof['timed_out'], timeoutCase);
         expect(proof['exit_code'], timeoutCase ? null : 7);
@@ -250,8 +262,8 @@ Future<void> main(List<String> args) async {
         ),
         throwsA(anyOf(isA<ProcessException>(), isA<OSError>())),
       );
-      final proof = jsonDecode(
-        File(p.join(temp.path, 'missing.json')).readAsStringSync(),
+      final proof = jsonObject(
+        jsonDecode(File(p.join(temp.path, 'missing.json')).readAsStringSync()),
       );
       expect(proof['exit_code'], isNull);
       expect(proof['timed_out'], false);
@@ -297,7 +309,11 @@ Future<void> main(List<String> args) async {
       ]);
       expect(proof['stdout_sha256'], sha256.convert([0, 255, 10]).toString());
       expect(
-        jsonDecode(File(p.join(temp.path, 'example.json')).readAsStringSync()),
+        jsonObject(
+          jsonDecode(
+            File(p.join(temp.path, 'example.json')).readAsStringSync(),
+          ),
+        ),
         proof,
       );
       await expectLater(

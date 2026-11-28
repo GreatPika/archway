@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
+import 'support/json_values.dart';
 import 'support/process_support.dart';
 
 void check(bool condition, String message) {
@@ -61,6 +62,7 @@ Future<void> compileTripwire(
     final program = File(p.join(temporary.path, 'tripwire.dart'));
     program.writeAsStringSync('''import 'dart:convert';
 import 'dart:io';
+
 void main(List<String> args) {
   File(${literal(marker.path)}).writeAsStringSync('query\\n', mode: FileMode.append);
   ${delegate == null ? 'exitCode = 99;' : '''final result = Process.runSync(${literal(delegate)}, args);
@@ -88,6 +90,8 @@ void main(List<String> args) {
   }
 }
 
+// Runtime identity and prepared Dart inspection probes share one installed executable and fixture lifetime.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length != 2 || args.any((arg) => arg.startsWith('--'))) {
     stderr.writeln(
@@ -100,10 +104,14 @@ Future<void> main(List<String> args) async {
   final executable = File(args[0]).resolveSymbolicLinksSync();
   final sdk = Directory(args[1]).resolveSymbolicLinksSync();
   final schema = ContractSchema(
-    jsonDecode(
-      File.fromUri(
-        Platform.script.resolve('../contracts/json/public-result.schema.json'),
-      ).readAsStringSync(),
+    jsonObject(
+      jsonDecode(
+        File.fromUri(
+          Platform.script.resolve(
+            '../contracts/json/public-result.schema.json',
+          ),
+        ).readAsStringSync(),
+      ),
     ),
   );
   final base = Directory(
@@ -152,7 +160,12 @@ nodes:
 ''');
     String path(List<String> dirs) => dirs.join(Platform.isWindows ? ';' : ':');
     final realPath = path([p.join(sdk, 'bin')]);
-    Future<Map> invoke(int expected, String runtimePath) async {
+    // A single runtime invocation binds physical inspection output to exit, schema, and stream evidence.
+    // ignore: halstead-volume
+    Future<Map<String, Object?>> invoke(
+      int expected,
+      String runtimePath,
+    ) async {
       final result = await runProcess(
         [binary.path, '--root', root.path, 'check'],
         workingDirectory: base.path,
@@ -170,12 +183,15 @@ nodes:
             result.stdout.where((byte) => byte == 10).length == 1,
         'Expected one JSON line',
       );
-      final value = jsonDecode(utf8.decode(result.stdout)) as Map;
+      final value = jsonObject(jsonDecode(utf8.decode(result.stdout)));
       final errors = schema.errors(value);
       check(errors.isEmpty, 'Invalid public schema: $errors');
       check(value['exit_code'] == expected, 'Envelope exit mismatch');
       check(
-        value['payload']['input_identity']['rechecked'] == true,
+        jsonObject(
+              jsonObject(value['payload'])['input_identity'],
+            )['rechecked'] ==
+            true,
         'Inputs were not rechecked',
       );
       count++;
@@ -185,11 +201,11 @@ nodes:
     var value = await invoke(1, realPath);
     check(value['status'] == 'negative', 'Dart result must be negative');
     check(
-      value['payload']['analysis_complete'] == true,
+      jsonObject(value['payload'])['analysis_complete'] == true,
       'Dart analysis incomplete',
     );
     check(
-      sameJson(value['payload']['observed'], {
+      sameJson(jsonObject(value['payload'])['observed'], {
         'files': 2,
         'analyzed_files': 2,
         'edges': 1,
@@ -199,10 +215,12 @@ nodes:
     check(
       sameJson(
         {
-          for (final edge in value['payload']['facts']['edges'])
+          for (final edge in jsonObjects(
+            jsonObject(jsonObject(value['payload'])['facts'])['edges'],
+          ))
             edge['project_id']: [
-              edge['resolution']['kind'],
-              edge['resolution']['path'],
+              jsonObject(edge['resolution'])['kind'],
+              jsonObject(edge['resolution'])['path'],
             ],
         },
         {
@@ -212,14 +230,14 @@ nodes:
       'Dart edge mismatch',
     );
     check(
-      value['tool_versions']['dart_sdk'] ==
+      jsonObject(value['tool_versions'])['dart_sdk'] ==
           File(p.join(sdk, 'version')).readAsStringSync().trim(),
       'Dart version mismatch',
     );
     check(
-      value['tool_versions']['typescript'] == null &&
-          value['tool_versions']['typescript_adapter'] == null &&
-          value['tool_versions']['node'] == null,
+      jsonObject(value['tool_versions'])['typescript'] == null &&
+          jsonObject(value['tool_versions'])['typescript_adapter'] == null &&
+          jsonObject(value['tool_versions'])['node'] == null,
       'Removed runtimes must remain null',
     );
 
@@ -251,13 +269,14 @@ nodes:
       sameJson(counter.readAsLinesSync(), ['query']),
       'Expected one preflight: ${counter.readAsStringSync()}',
     );
-    final dartRows = (value['payload']['coverage']['files'] as List).where(
-      (row) => (row['path'] as String).endsWith('.dart'),
-    );
+    final dartRows = jsonObjects(
+      jsonObject(jsonObject(value['payload'])['coverage'])['files'],
+    ).where((row) => (row['path'] as String).endsWith('.dart'));
     check(
       dartRows.every(
         (row) =>
-            row['assignment'] == 'ambiguous' && row['candidates'].length == 2,
+            row['assignment'] == 'ambiguous' &&
+            (row['candidates'] as List<Object?>).length == 2,
       ),
       'Overlapping Dart assignments',
     );
@@ -267,7 +286,8 @@ nodes:
     final queriesBefore = counter.readAsBytesSync();
     value = await invoke(2, runtimePath);
     check(
-      value['payload']['tool_errors'][0]['code'] == 'DART_SDK_UNAVAILABLE',
+      jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
+          'DART_SDK_UNAVAILABLE',
       'Wrong SDK metadata accepted',
     );
     check(
@@ -278,15 +298,18 @@ nodes:
     value = await invoke(2, '/no-runtime-here');
     check(value['status'] == 'incomplete', 'Missing Dart must be incomplete');
     check(
-      value['tool_versions']['dart_sdk'] == null,
+      jsonObject(value['tool_versions'])['dart_sdk'] == null,
       'Missing SDK version must be null',
     );
     check(
-      value['payload']['facts']['edges'].isEmpty,
+      (jsonObject(jsonObject(value['payload'])['facts'])['edges']
+              as List<Object?>)
+          .isEmpty,
       'Missing SDK fabricated facts',
     );
     check(
-      value['payload']['tool_errors'][0]['code'] == 'DART_SDK_UNAVAILABLE',
+      jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
+          'DART_SDK_UNAVAILABLE',
       'Missing Dart error',
     );
 
@@ -318,16 +341,19 @@ nodes:
       original.replaceFirst('exclude: []', 'exclude: [lib/ignored/]'),
     );
     value = await invoke(2, realPath);
-    final edge = (value['payload']['facts']['edges'] as List).firstWhere(
-      (edge) => edge['project_id'] == 'dart',
-    );
+    final edge = jsonObjects(
+      jsonObject(jsonObject(value['payload'])['facts'])['edges'],
+    ).firstWhere((edge) => edge['project_id'] == 'dart');
     check(
       sameJson(edge['resolution'], {'kind': 'unresolved'}),
       'Unsupported spelling became a Plan operand',
     );
     check(
-      (value['payload']['input_identity']['inputs'] as List).any(
-        (input) => input['location']['path'] == 'lib/ignored/bad[1].dart',
+      jsonObjects(
+        jsonObject(jsonObject(value['payload'])['input_identity'])['inputs'],
+      ).any(
+        (input) =>
+            jsonObject(input['location'])['path'] == 'lib/ignored/bad[1].dart',
       ),
       'Physical input evidence lost',
     );

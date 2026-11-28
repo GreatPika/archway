@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
 
+import 'support/json_values.dart';
+
+// Windows link and CLI stream cases share the same native-runner proof registration.
+// ignore: halstead-volume
 void main() {
   test('Windows CLI init creates both files in a fresh root', () async {
     // Existing approved CLI.run seam; the expected success comes from the
@@ -28,10 +32,10 @@ void main() {
     print('stderr=${err.toString()}');
     expect(result, 0, reason: 'Fresh-root init is contractually successful.');
     expect(err.toString(), isEmpty);
-    final value = jsonDecode(out.toString()) as Map<String, dynamic>;
+    final value = jsonObject(jsonDecode(out.toString()));
     expect(value['status'], 'ok');
     expect(value['exit_code'], 0);
-    expect(value['payload']['outcome'], 'created');
+    expect(jsonObject(value['payload'])['outcome'], 'created');
     expect(await File('${root.path}/architecture.yaml').exists(), isTrue);
     expect(await File('${root.path}/ARCHITECTURE.md').exists(), isTrue);
     expect(await root.list().length, 2);

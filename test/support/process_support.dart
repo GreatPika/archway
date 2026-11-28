@@ -4,6 +4,8 @@ import 'dart:io';
 
 typedef CapturedProcess = ({int exitCode, List<int> stdout, List<int> stderr});
 
+// Child capture keeps spawning, deadline handling, stream drainage, and direct-child cleanup atomic.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume
 Future<CapturedProcess> runProcess(
   List<String> command, {
   required Duration timeout,

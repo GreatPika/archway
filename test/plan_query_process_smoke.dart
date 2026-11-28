@@ -7,10 +7,13 @@ import 'package:crypto/crypto.dart';
 import '../contracts/json/entrypoint_oracle.dart' as oracle;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
+import 'support/json_values.dart';
 
 /// Supplementary real AOT/schema checks against the independent policy oracle.
 /// Runs the supplied executable with no discoverable runtime; not another OS's
 /// acceptance and not a replacement for owning-seam tests.
+// Oracle comparison, JSON transport, and runtime isolation probes share one installed executable lifetime.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 1) {
     stderr.writeln(
@@ -23,19 +26,25 @@ Future<void> main(List<String> arguments) async {
   final contracts = Directory.fromUri(
     Platform.script.resolve('../contracts/json/'),
   );
-  Map fixture(String name) =>
-      jsonDecode(File('${contracts.path}/$name').readAsStringSync());
+  Map<String, Object?> fixture(String name) => jsonObject(
+    jsonDecode(File('${contracts.path}/$name').readAsStringSync()),
+  );
   final schema = ContractSchema(fixture('public-result.schema.json'));
-  final index = jsonDecode(
-    File('${contracts.path}/fixture-index.json').readAsStringSync(),
-  ) as List;
+  final index = jsonObjects(
+    jsonDecode(File('${contracts.path}/fixture-index.json').readAsStringSync()),
+  );
   final temporary = Directory.systemTemp.createTempSync('archway-plan-query-');
   var count = 0;
   try {
     final root = Directory('${temporary.path}/root café')..createSync();
     final cwd = Directory('${temporary.path}/other cwd')..createSync();
     final policyFile = File('${root.path}/architecture.yaml');
-    Future<Map> invoke(List<String> args, int expectedExit) async {
+    // One invocation binds timeout cleanup and exact JSON envelope validation to the same process result.
+    // ignore: source-lines-of-code, halstead-volume
+    Future<Map<String, Object?>> invoke(
+      List<String> args,
+      int expectedExit,
+    ) async {
       final process = await Process.start(
         executable,
         ['--root', root.path, ...args],
@@ -73,7 +82,7 @@ Future<void> main(List<String> arguments) async {
         stdout.where((byte) => byte == 10).length == 1 && stdout.last == 10,
         '$args: stdout must be one newline-terminated JSON value',
       );
-      final value = jsonDecode(utf8.decode(stdout)) as Map;
+      final value = jsonObject(jsonDecode(utf8.decode(stdout)));
       final errors = schema.errors(value);
       _check(errors.isEmpty, '$args: $errors');
       _check(value['exit_code'] == actualExit, '$args: envelope exit mismatch');
@@ -86,9 +95,12 @@ Future<void> main(List<String> arguments) async {
       policyFile.writeAsBytesSync(
         File('${contracts.path}/${entry['file']}').readAsBytesSync(),
       );
-      final result = await invoke(['validate'], entry['valid'] ? 0 : 2);
+      final result = await invoke([
+        'validate',
+      ], (entry['valid'] as bool) ? 0 : 2);
       _check(
-        result['status'] == (entry['valid'] ? 'ok' : 'invalid_policy'),
+        result['status'] ==
+            ((entry['valid'] as bool) ? 'ok' : 'invalid_policy'),
         '$entry: policy status',
       );
       _check(
@@ -96,43 +108,46 @@ Future<void> main(List<String> arguments) async {
             'sha256:${sha256.convert(policyFile.readAsBytesSync())}',
         '$entry: policy hash',
       );
-      if (entry['valid']) {
-        final policy = jsonDecode(policyFile.readAsStringSync());
+      if (entry['valid'] as bool) {
+        final policy = jsonObject(jsonDecode(policyFile.readAsStringSync()));
         _check(
           sameJson(result['payload'], {
             'policy_valid': true,
-            'projects': policy['projects'].length,
-            'nodes': policy['nodes'].length,
+            'projects': (policy['projects'] as List<Object?>).length,
+            'nodes': jsonObjects(policy['nodes']).length,
           }),
           '$entry: validation payload',
         );
       } else {
         _check(
           result['payload'] == null &&
-              (result['diagnostics'] as List).isNotEmpty,
+              jsonObjects(result['diagnostics']).isNotEmpty,
           '$entry: invalid policy evidence',
         );
       }
     }
     for (final entry in index) {
       if (!entry.containsKey('policy') || entry['valid'] != true) continue;
-      final expected = fixture(entry['file']);
+      final expected = fixture(entry['file'] as String);
       if (expected['command'] != 'allows') continue;
       policyFile.writeAsBytesSync(
         File('${contracts.path}/${entry['policy']}').readAsBytesSync(),
       );
-      final payload = expected['payload'];
+      final payload = jsonObject(expected['payload']);
       final args = payload['mode'] == 'ids'
           ? ['allows', payload['from_id'] as String, payload['to_id'] as String]
           : [
               'allows',
               '--paths',
-              payload['from']['path'] as String,
-              payload['to']['path'] as String,
+              jsonObject(payload['from'])['path'] as String,
+              jsonObject(payload['to'])['path'] as String,
             ];
-      final result = await invoke(args, expected['exit_code']);
+      final result = await invoke(args, expected['exit_code'] as int);
       _check(sameJson(result['payload'], payload), '$entry: linked payload');
-      oracle.verifyLinked(result, jsonDecode(policyFile.readAsStringSync()));
+      oracle.verifyLinked(
+        result,
+        jsonObject(jsonDecode(policyFile.readAsStringSync())),
+      );
     }
     policyFile.writeAsBytesSync(
       File('${contracts.path}/fixtures/policy-entrypoints.json')

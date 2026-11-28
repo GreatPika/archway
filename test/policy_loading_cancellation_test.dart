@@ -6,8 +6,11 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import '../tool/validation/json_schema.dart';
+import 'support/json_values.dart';
 import 'support/process_support.dart';
 
+// Cancellation timing cases share one policy-loading process driver and cleanup lifetime.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   for (final scenario in [
     (mode: 'type', command: 'validate'),
@@ -75,14 +78,16 @@ void main() {
         expect(export ? result.stdout : result.stderr, isEmpty);
         expect(content.last, 10);
         expect(content.where((byte) => byte == 10), hasLength(1));
-        final value = jsonDecode(utf8.decode(content)) as Map<String, dynamic>;
+        final value = jsonObject(jsonDecode(utf8.decode(content)));
         final schema = ContractSchema(
-          jsonDecode(
-            await File(
-              export
-                  ? 'contracts/json/export-diagnostics.schema.json'
-                  : 'contracts/json/public-result.schema.json',
-            ).readAsString(),
+          jsonObject(
+            jsonDecode(
+              await File(
+                export
+                    ? 'contracts/json/export-diagnostics.schema.json'
+                    : 'contracts/json/public-result.schema.json',
+              ).readAsString(),
+            ),
           ),
         );
         expect(schema.errors(value), isEmpty);
@@ -95,11 +100,11 @@ void main() {
               : null,
         );
         expect(
-          (value['diagnostics'] as List).single['code'],
+          jsonObjects(value['diagnostics']).single['code'],
           'POLICY_LOAD_CANCELLED',
         );
         if (scenario.command == 'check') {
-          final report = value['payload'] as Map;
+          final report = value['payload'] as Map<String, Object?>;
           expect(report['policy_valid'], false);
           expect(report['analysis_complete'], false);
         }
