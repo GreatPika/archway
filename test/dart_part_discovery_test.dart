@@ -7,7 +7,10 @@ import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
 import 'support/dart_part_budget_fixture.dart';
+import 'support/json_values.dart';
 
+// Keep named-part ambiguity and exhaustion scenarios together at the Inspection seam.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('inactive conditional file-URI closure participates in named-part uniqueness', () async {
     final root = await dartFixture();
@@ -28,19 +31,23 @@ void main() {
     );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    final edges = (report.payload['facts'] as Map)['edges'] as List;
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
       'kind': 'unresolved',
     });
     expect(
-      edges.singleWhere((e) => e['kind'] == 'part')['resolution']['path'],
+      jsonObject(
+        edges.singleWhere((e) => e['kind'] == 'part')['resolution'],
+      )['path'],
       'lib/core/private.dart',
     );
-    final inputs = (report.payload['input_identity'] as Map)['inputs'] as List;
+    final inputs = jsonObjects(
+      jsonObject(report.payload['input_identity'])['inputs'],
+    );
     expect(
       inputs.any(
         (i) =>
-            i['location']['canonical_file_uri'] ==
+            jsonObject(i['location'])['canonical_file_uri'] ==
             File('${outside.path}/owner.dart').uri.toString(),
       ),
       true,
@@ -49,8 +56,8 @@ void main() {
     // The part target is still compiler-known when its origin join fails.
     // Keep that failure separate from the already ambiguous owner discovery.
     final configFile = File('${root.path}/.dart_tool/package_config.json');
-    final config = jsonDecode(await configFile.readAsString()) as Map;
-    (config['packages'] as List).add({
+    final config = jsonObject(jsonDecode(await configFile.readAsString()));
+    jsonObjects(config['packages']).add({
       'name': 'pretender',
       'rootUri': '../lib/core/',
       'packageUri': '',
@@ -63,24 +70,28 @@ void main() {
     );
     final damaged = await Inspection().check(RepositorySelection(root.path));
     expect(damaged.status, 'incomplete');
-    final damagedEdges = (damaged.payload['facts'] as Map)['edges'] as List;
+    final damagedEdges = jsonObjects(
+      jsonObject(damaged.payload['facts'])['edges'],
+    );
     expect(
       damagedEdges,
       isNotEmpty,
       reason: jsonEncode({
-        'unknowns': (damaged.payload['unknowns'] as List).take(5).toList(),
+        'unknowns': jsonObjects(damaged.payload['unknowns']).take(5).toList(),
         'tool_errors': damaged.payload['tool_errors'],
       }),
     );
     final partEdge = damagedEdges.singleWhere((e) => e['kind'] == 'part');
     expect(partEdge['resolution'], {'kind': 'unresolved'});
     expect(
-      damagedEdges.singleWhere(
-        (e) => e['specifier'] == '../orphan.dart',
-      )['resolution']['kind'],
+      jsonObject(
+        damagedEdges.singleWhere(
+          (e) => e['specifier'] == '../orphan.dart',
+        )['resolution'],
+      )['kind'],
       'local',
     );
-    final mainUnknowns = (damaged.payload['unknowns'] as List)
+    final mainUnknowns = jsonObjects(damaged.payload['unknowns'])
         .where(
           (u) =>
               u['path'] == 'lib/app/main.dart' &&
@@ -93,7 +104,7 @@ void main() {
       containsAll(['UNRESOLVED_IMPORT', 'DART_PART_OWNER_UNPROVEN']),
     );
     expect(
-      (damaged.payload['violations'] as List).map((v) => v['code']),
+      jsonObjects(damaged.payload['violations']).map((v) => v['code']),
       contains('LOCAL_TARGET_UNOWNED'),
     );
   });
@@ -115,18 +126,20 @@ void main() {
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.exitCode, 2);
-      final edges = (report.payload['facts'] as Map)['edges'] as List;
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
-        edges.singleWhere(
-          (edge) => edge['specifier'] == '../core/private.dart',
-        )['resolution']['path'],
+        jsonObject(
+          edges.singleWhere(
+            (edge) => edge['specifier'] == '../core/private.dart',
+          )['resolution'],
+        )['path'],
         'lib/core/private.dart',
       );
       expect(
-        (report.payload['violations'] as List).map((v) => v['code']),
+        jsonObjects(report.payload['violations']).map((v) => v['code']),
         contains('DEPENDENCY_NOT_ALLOWED'),
       );
-      final ownerUnknowns = (report.payload['unknowns'] as List)
+      final ownerUnknowns = jsonObjects(report.payload['unknowns'])
           .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN')
           .toList();
       expect(

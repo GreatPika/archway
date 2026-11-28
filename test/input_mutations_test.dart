@@ -1,16 +1,22 @@
+// The conflict suite spans the input ledger, report, CLI, and prepared compiler fixtures.
+// ignore_for_file: number-of-imports
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/input_observation.dart';
+import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'physical_paths_test.dart' show checkPhysical;
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'physical_paths_test.dart' show checkPhysical;
+import 'support/json_values.dart';
 
+// Keep conflict and recheck scenarios together to expose retained findings and conservation.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   group('observation conflicts', () {
     final root = Directory.systemTemp;
@@ -174,8 +180,9 @@ void main() {
             required workingDirectory,
             required environment,
           }) async {
-            if (arguments.contains('--version'))
+            if (arguments.contains('--version')) {
               appeared.writeAsStringSync('class Added {}');
+            }
             return Process.start(
               executable,
               arguments,
@@ -188,13 +195,13 @@ void main() {
     final payload = report.payload;
     expect(report.status, 'incomplete');
     expect(report.exitCode, 2);
-    expect((payload['input_identity'] as Map)['rechecked'], true);
+    expect(jsonObject(payload['input_identity'])['rechecked'], true);
     expect(
-      (payload['input_identity'] as Map)['changed_inputs'],
+      jsonObject(payload['input_identity'])['changed_inputs'],
       contains(equals({'kind': 'repository', 'path': 'lib/new.dart'})),
     );
     expect(
-      (payload['input_identity'] as Map)['inputs'],
+      jsonObject(payload['input_identity'])['inputs'],
       contains(
         allOf(
           containsPair('location', {
@@ -206,10 +213,10 @@ void main() {
         ),
       ),
     );
-    expect((payload['facts'] as Map)['edges'], isEmpty);
-    expect((payload['violations'] as List).single['code'], 'SOURCE_UNOWNED');
+    expect(jsonObject(payload['facts'])['edges'], isEmpty);
+    expect(jsonObjects(payload['violations']).single['code'], 'SOURCE_UNOWNED');
     expect(payload['observed'], {'files': 2, 'analyzed_files': 2, 'edges': 0});
-    for (final row in (payload['coverage'] as Map)['files']) {
+    for (final row in jsonObjects(jsonObject(payload['coverage'])['files'])) {
       expect(row['assignment'], 'failed');
       expect(row['analysis'], 'partial');
       expect(row['unresolved_project_ids'], ['app']);
@@ -232,22 +239,26 @@ void main() {
     expect(payload['tool_errors'], isEmpty);
     expect(payload['observed'], {'files': 8, 'analyzed_files': 8, 'edges': 2});
     expect(
-      (payload['facts'] as Map)['edges'].map((e) => e['project_id']).toSet(),
+      jsonObjects(jsonObject(payload['facts'])['edges'])
+          .map((e) => e['project_id'])
+          .toSet(),
       {'c', 'd'},
     );
     expect(
-      (payload['violations'] as List).map((e) => e['project_id']).toSet(),
+      jsonObjects(payload['violations']).map((e) => e['project_id']).toSet(),
       {'c', 'd'},
     );
-    for (final file in (payload['coverage'] as Map)['files']) {
-      if (!(file['path'] as String).startsWith('lib/')) continue;
+    for (final file in jsonObjects(jsonObject(payload['coverage'])['files'])) {
+      if (!(file['path'] as String).startsWith('lib/')) {
+        continue;
+      }
       expect(file['assignment'], 'failed');
       expect(file['analysis'], 'partial');
       expect(file['project_id'], isNull);
       expect(file['discovery_complete'], false);
       expect(file['unresolved_project_ids'], ['a', 'b']);
     }
-    expect((payload['input_identity'] as Map)['rechecked'], true);
+    expect(jsonObject(payload['input_identity'])['rechecked'], true);
     expectConservation(
       payload,
       expectedPaths: [
@@ -275,7 +286,7 @@ void main() {
     expect(report.exitCode, 2);
     expectConflict(report.payload);
     expect(
-      (report.payload['input_identity'] as Map)['aliases'],
+      jsonObject(report.payload['input_identity'])['aliases'],
       contains(
         equals({
           'observed_file_uri': shared.uri.toString(),
@@ -305,20 +316,23 @@ void main() {
     expect(report.status, 'incomplete');
     expect(report.exitCode, 2);
     expect(payload['analysis_complete'], false);
-    expect((payload['input_identity'] as Map)['rechecked'], true);
-    expect((payload['input_identity'] as Map)['atomic_snapshot'], false);
+    expect(jsonObject(payload['input_identity'])['rechecked'], true);
+    expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
     expect(
-      (payload['input_identity'] as Map)['changed_inputs'],
+      jsonObject(payload['input_identity'])['changed_inputs'],
       contains(equals({'kind': 'repository', 'path': 'configs/shared.yaml'})),
     );
-    expect((payload['facts'] as Map)['edges'].single['project_id'], 'c');
-    expect((payload['violations'] as List).single['project_id'], 'c');
+    expect(
+      jsonObjects(jsonObject(payload['facts'])['edges']).single['project_id'],
+      'c',
+    );
+    expect(jsonObjects(payload['violations']).single['project_id'], 'c');
     expect(payload['observed'], {'files': 6, 'analyzed_files': 4, 'edges': 1});
-    for (final row in (payload['coverage'] as Map)['files']) {
+    for (final row in jsonObjects(jsonObject(payload['coverage'])['files'])) {
       final id = (row['path'] as String).split('/')[1];
       expect(
-        (row['candidates'] as List).map((c) => c['project_id']),
-        id == 'b' ? [] : [id],
+        jsonObjects(row['candidates']).map((c) => c['project_id']),
+        id == 'b' ? <String>[] : [id],
       );
       expect(row['analysis'], id == 'b' ? 'not_attempted' : 'partial');
       expect(row['assignment'], 'failed');
@@ -326,7 +340,8 @@ void main() {
       expect(row['unresolved_project_ids'], ['a', 'b']);
     }
     expect(
-      (payload['tool_errors'] as List).map((e) => [e['code'], e['project_id']]),
+      jsonObjects(payload['tool_errors'])
+          .map((e) => [e['code'], e['project_id']]),
       [
         ['DART_ANALYSIS_FAILED', 'b'],
       ],
@@ -347,20 +362,23 @@ void main() {
         },
       },
     );
-    final payload = report['payload'];
+    final payload = jsonObject(report['payload']);
     expect(report['status'], 'incomplete');
     expect(payload['analysis_complete'], false);
-    expect(payload['input_identity']['rechecked'], false);
-    expect(payload['input_identity']['atomic_snapshot'], false);
+    expect(jsonObject(payload['input_identity'])['rechecked'], false);
+    expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
     expect(
-      payload['input_identity']['changed_inputs'],
+      jsonObject(payload['input_identity'])['changed_inputs'],
       contains(equals({'kind': 'repository', 'path': 'lib/core/private.dart'})),
     );
     expect(
-      payload['tool_errors'].map((d) => d['code']),
+      jsonObjects(payload['tool_errors']).map((d) => d['code']),
       contains('INPUT_RECHECK_FAILED'),
     );
-    expect(payload['violations'].single['code'], 'DEPENDENCY_NOT_ALLOWED');
+    expect(
+      jsonObjects(payload['violations']).single['code'],
+      'DEPENDENCY_NOT_ALLOWED',
+    );
     expect(payload['observed'], {'files': 2, 'analyzed_files': 2, 'edges': 1});
     expectConservation(payload);
   });
@@ -387,17 +405,20 @@ void main() {
         return;
       }
       final report = await checkPhysical(root, 2);
-      final payload = report['payload'];
+      final payload = jsonObject(report['payload']);
       expect(report['status'], 'incomplete');
       expect(payload['analysis_complete'], false);
       expect(
-        payload['unknowns'].map((d) => d['code']),
+        jsonObjects(payload['unknowns']).map((d) => d['code']),
         contains('CORPUS_ENUMERATION_FAILED'),
       );
-      expect(payload['input_identity']['rechecked'], true);
-      expect(payload['input_identity']['atomic_snapshot'], false);
-      expect(payload['input_identity']['changed_inputs'], isEmpty);
-      expect(payload['violations'].single['code'], 'DEPENDENCY_NOT_ALLOWED');
+      expect(jsonObject(payload['input_identity'])['rechecked'], true);
+      expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
+      expect(jsonObject(payload['input_identity'])['changed_inputs'], isEmpty);
+      expect(
+        jsonObjects(payload['violations']).single['code'],
+        'DEPENDENCY_NOT_ALLOWED',
+      );
       expect(payload['observed'], {
         'files': 2,
         'analyzed_files': 2,
@@ -422,8 +443,7 @@ void main() {
       () async {
         final root = await dartFixture(
           main:
-              "import '../core/private.dart';\n" +
-              (mutation == 'absent probe' ? "import './missing.dart';\n" : ''),
+              "import '../core/private.dart';\n${mutation == 'absent probe' ? "import './missing.dart';\n" : ''}",
         );
         for (final name in ['first.yaml', 'second.yaml']) {
           await File('${root.path}/$name').writeAsString('{}');
@@ -476,20 +496,20 @@ void main() {
           'payload',
         });
         expect(
-          report['tool_versions']['dart_sdk'],
+          jsonObject(report['tool_versions'])['dart_sdk'],
           Platform.version.split(' ').first,
         );
-        final payload = report['payload'];
+        final payload = jsonObject(report['payload']);
         expect(payload['analysis_complete'], false);
         expect(payload['tool_errors'], isEmpty);
-        expect(payload['input_identity']['rechecked'], true);
-        expect(payload['input_identity']['atomic_snapshot'], false);
+        expect(jsonObject(payload['input_identity'])['rechecked'], true);
+        expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
         expect(
-          payload['input_identity']['changed_inputs'],
+          jsonObject(payload['input_identity'])['changed_inputs'],
           contains(equals({'kind': 'repository', 'path': changedPath})),
         );
         expect(
-          payload['unknowns'].map((d) => d['code']),
+          jsonObjects(payload['unknowns']).map((d) => d['code']),
           contains('INPUT_CHANGED'),
         );
         expect(payload['observed'], {
@@ -497,10 +517,13 @@ void main() {
           'analyzed_files': 2,
           'edges': mutation == 'absent probe' ? 2 : 1,
         });
-        expect(payload['violations'].single['code'], 'DEPENDENCY_NOT_ALLOWED');
+        expect(
+          jsonObjects(payload['violations']).single['code'],
+          'DEPENDENCY_NOT_ALLOWED',
+        );
         if (mutation == 'absent probe') {
           expect(
-            payload['input_identity']['inputs'],
+            jsonObject(payload['input_identity'])['inputs'],
             contains(
               allOf(
                 containsPair('location', {
@@ -515,7 +538,7 @@ void main() {
         }
         if (mutation == 'alias mapping') {
           expect(
-            payload['input_identity']['aliases'],
+            jsonObject(payload['input_identity'])['aliases'],
             contains(
               equals({
                 'observed_file_uri': File('${root.path}/analysis_options.yaml')
@@ -544,8 +567,12 @@ Future<Report> checkBetweenProjects(
     zoneValues: {
       #archwayBeforeProjectInspection: (String id) {
         inspected.add(id);
-        if (id == 'b') beforeSecond();
-        if (id == 'c') beforeThird();
+        if (id == 'b') {
+          beforeSecond();
+        }
+        if (id == 'c') {
+          beforeThird();
+        }
       },
     },
   );
@@ -553,12 +580,15 @@ Future<Report> checkBetweenProjects(
   return report;
 }
 
+// Prepare the three suppliers and their shared input as one consistent conflict fixture.
+// ignore: source-lines-of-code, halstead-volume
 Future<Directory> projectsFixture({
   bool includeIndependentPackage = false,
 }) async {
   final root = await dartFixture();
-  if (!includeIndependentPackage)
+  if (!includeIndependentPackage) {
     await Directory('${root.path}/lib').delete(recursive: true);
+  }
   await Directory('${root.path}/configs').create();
   await File('${root.path}/configs/shared.yaml').writeAsString('{}');
   for (final id in ['a', 'b', 'c']) {
@@ -605,25 +635,35 @@ nodes:
   return root;
 }
 
-void expectConflict(Map payload) {
+// Check retained findings and every supplier projection together after the shared-input conflict.
+// ignore: halstead-volume, source-lines-of-code
+void expectConflict(Map<String, Object?> payload) {
   expect(payload['analysis_complete'], false);
   expect(payload['tool_errors'], isEmpty);
-  expect(payload['input_identity']['rechecked'], true);
-  expect(payload['input_identity']['atomic_snapshot'], false);
+  expect(jsonObject(payload['input_identity'])['rechecked'], true);
+  expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
   expect(
-    payload['input_identity']['changed_inputs'],
+    jsonObject(payload['input_identity'])['changed_inputs'],
     contains(equals({'kind': 'repository', 'path': 'configs/shared.yaml'})),
   );
-  expect(payload['unknowns'].map((d) => d['code']), contains('INPUT_CHANGED'));
-  expect(payload['observed'], {'files': 6, 'analyzed_files': 6, 'edges': 1});
-  expect(payload['facts']['edges'].single['project_id'], 'c');
   expect(
-    payload['violations'].map((d) => [d['code'], d['project_id']]).toList(),
+    jsonObjects(payload['unknowns']).map((d) => d['code']),
+    contains('INPUT_CHANGED'),
+  );
+  expect(payload['observed'], {'files': 6, 'analyzed_files': 6, 'edges': 1});
+  expect(
+    jsonObjects(jsonObject(payload['facts'])['edges']).single['project_id'],
+    'c',
+  );
+  expect(
+    jsonObjects(payload['violations'])
+        .map((d) => [d['code'], d['project_id']])
+        .toList(),
     [
       ['DEPENDENCY_NOT_ALLOWED', 'c'],
     ],
   );
-  for (final row in payload['coverage']['files']) {
+  for (final row in jsonObjects(jsonObject(payload['coverage'])['files'])) {
     final id = (row['path'] as String).split('/')[1];
     expect(row['assignment'], 'failed');
     expect(row['analysis'], 'partial');
@@ -631,9 +671,11 @@ void expectConflict(Map payload) {
     expect(row['unresolved_project_ids'], ['a', 'b']);
     expect(row['project_id'], isNull);
     expect(row['context_id'], isNull);
-    expect((row['candidates'] as List).map((c) => c['project_id']), [id]);
+    expect(jsonObjects(row['candidates']).map((c) => c['project_id']), [id]);
   }
-  for (final project in payload['coverage']['projects']) {
+  for (final project in jsonObjects(
+    jsonObject(payload['coverage'])['projects'],
+  )) {
     expect(project['adapter'], 'dart');
     expect(
       project['status'],
@@ -655,16 +697,18 @@ const projectPaths = [
   'packages/c/lib/private.dart',
 ];
 
+// Cross-check corpus, project, context, edge, and input counts as one conservation oracle.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void expectConservation(
-  Map payload, {
+  Map<String, Object?> payload, {
   List<String> expectedPaths = const [
     'lib/app/main.dart',
     'lib/core/private.dart',
   ],
 }) {
-  final files = payload['coverage']['files'] as List;
-  final projects = payload['coverage']['projects'] as List;
-  final edges = payload['facts']['edges'] as List;
+  final files = jsonObjects(jsonObject(payload['coverage'])['files']);
+  final projects = jsonObjects(jsonObject(payload['coverage'])['projects']);
+  final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
   expect(files.map((f) => f['path']).toList(), expectedPaths);
   final paths = files.map((f) => f['path']).toSet();
   expect(paths.length, files.length);
@@ -677,7 +721,7 @@ void expectConservation(
   });
   final contexts = {
     for (final project in projects)
-      for (final context in project['contexts'])
+      for (final context in jsonObjects(project['contexts']))
         '${project['project_id']}|${context['context_id']}',
   };
   for (final file in files) {
@@ -691,13 +735,13 @@ void expectConservation(
       expect(file['project_id'], isNull);
       expect(file['context_id'], isNull);
     }
-    for (final candidate in file['candidates']) {
+    for (final candidate in jsonObjects(file['candidates'])) {
       expect(
         contexts,
         contains('${candidate['project_id']}|${candidate['context_id']}'),
       );
     }
-    for (final unresolved in file['unresolved_project_ids']) {
+    for (final unresolved in file['unresolved_project_ids'] as List<Object?>) {
       expect(projects.map((p) => p['project_id']), contains(unresolved));
     }
   }
@@ -713,14 +757,14 @@ void expectConservation(
         }),
       ),
     );
-    expect(edge['source_range']['path'], edge['source']);
+    expect(jsonObject(edge['source_range'])['path'], edge['source']);
     expect(contexts, contains('${edge['project_id']}|${edge['context_id']}'));
   }
   for (final project in projects) {
     final members = files.where(
-      (f) => (f['candidates'] as List).any(
-        (c) => c['project_id'] == project['project_id'],
-      ),
+      (f) =>
+          jsonObjects(f['candidates'])
+              .any((c) => c['project_id'] == project['project_id']),
     );
     expect(project['files'], members.length);
     expect(
@@ -730,7 +774,7 @@ void expectConservation(
           .length,
     );
   }
-  final inputs = payload['input_identity']['inputs'] as List;
+  final inputs = jsonObjects(jsonObject(payload['input_identity'])['inputs']);
   expect(
     inputs
         .map((i) => '${i['kind']}|${jsonEncode(i['location'])}')
