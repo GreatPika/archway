@@ -5,10 +5,8 @@ description: Create, edit, or explicitly review a Change Contract when requested
 
 # Change Contract
 
-Run repository-relative `.agents/` commands from the target repository Git root.
-
 Select this workflow for the formal artifact, including an identified mandatory
-genuine mandatory gate established by the target project. An ordinary request to
+repository gate. An ordinary request to
 plan, research, clean up, or implement changes does not itself require a contract.
 
 ## Authority Preflight — Hard Gate
@@ -45,8 +43,7 @@ not silently return to authoring.
   both procedures and repair only the supplied active contract.
 
 All modes may inspect only the artifact, its declared sources, repository facts,
-read-only source-query surfaces, the standard planning map and active artifact
-placement, git status, the core artifact verifier, and the mechanical linter. Do not
+read-only source-query surfaces, git status, and the mechanical linter. Do not
 run implementation tests, builds, formatters, generators, migrations,
 dependency installation, or completion checks. The linter owns normal schema
 consumption; inspect the schema directly only to diagnose lint or change form.
@@ -54,19 +51,18 @@ consumption; inspect the schema directly only to diagnose lint or change form.
 blocker form; contract-lint tests plus active/template lint verify it.
 
 Only `create-or-update` and explicit `review-and-repair` may write, and then
-only the active contract. Do not edit requirements, architecture,
+only the active contract. Do not edit product requirements, architecture,
 implementation, tests, source-of-truth documentation, roadmap state, or
 historical artifacts while deciding implementability. If repair needs absent
-requirements, architecture, API, error-taxonomy, verification, or other source
+product, architecture, API, error-taxonomy, verification, or other source
 authority, leave the active contract byte-identical and return a `BLOCKED`
 validation artifact; never invent that decision.
 
 Terminal and output boundaries:
 
 - `create-or-update` succeeds only after lint and one fresh `contract_reviewer`
-  or clean generic reviewer under `authoring.md`'s role-dispatch rule receives
-  the closed task prompt and returns a complete `PASS` verdict against the
-  artifact and its declared sources.
+  agent receives exactly the closed prompt owned by `authoring.md` and returns
+  a complete `PASS` verdict against the artifact and its declared sources.
 - A source conflict or missing material decision returns one Contract Blocker
   as the user-visible artifact. Preserve every already-written draft, whether
   it predates the run or was written during it. A blocker never authorizes

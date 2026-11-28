@@ -27,8 +27,3 @@ installation acceptance; report what was actually verified.
 
 Specs and tickets live in [GitHub Issues](https://github.com/GreatPika/archway/issues).
 Close work only after its acceptance criteria pass and the changes are integrated.
-
-## Checks
-
-After preparation, run `dart --suppress-analytics analyze` and
-`dart --suppress-analytics test`. Fixture prerequisites are in the inspection guides.

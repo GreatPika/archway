@@ -96,12 +96,8 @@ architecture check passed, **not** that the application has no bugs.
 
 ## Contributing and architecture
 
-```sh
-dart pub get
-dart analyze
-dart test
-dart contracts/run_tests.dart
-```
+Follow the [local verification rules](.agents/rules/verification.md) for dependency
+and fixture preparation, Dart and contract checks, and local DCM rules and metrics.
 
 Optionally add a manual pointer in your project's `AGENTS.md`: “Follow ARCHITECTURE.md
 and validate dependencies with Archway.” Init never edits AGENTS.md or CI.

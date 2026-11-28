@@ -108,12 +108,6 @@ findings.
    - Connect it to admissible execution evidence if the guarantee matters.
    - Replace duplicated manual truth with one source of truth or generation.
 
-For changed test topology, derive proof ownership, support consumers, import
-and export boundaries, and the independent oracle from current target-project
-authorities and the final diff. Treat duplicated downstream proof or a
-production-derived expected result as ordinary Layer 2 candidates. Leave path
-and naming findings to Layer 3.
-
 ## Permanent Artifact Admissions Review
 
 Review every new failure family against all nine fields of its central

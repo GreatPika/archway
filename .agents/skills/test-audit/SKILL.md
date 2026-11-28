@@ -9,7 +9,7 @@ Three modes, one value bar. Authoring mode gates every new or changed test at
 write time. Audit mode runs focused sweeps of tests that re-assert source,
 duplicate stronger proof, couple behavior to implementation, or keep test-only
 production seams alive. Continue broad audits as separate coherent follow-up
-changes; optimize for confidence, not deletion count. Campaign mode prunes one
+PRs; optimize for confidence, not deletion count. Campaign mode prunes one
 whole subsystem's test surface (every test file a plugin or core area owns);
 before starting one, read [CAMPAIGN.md](CAMPAIGN.md).
 
@@ -148,9 +148,9 @@ the repository's testing policy for heavy proof.
 
 ## Landing and continuation
 
-Commit, push, open a PR, or land only when authorized. Land one coherent change at a time through the target project's normal
-workflow; after landing, refresh from the current integration branch and rerun
-read-only discovery for the next high-confidence batch.
+Commit, push, open a PR, or land only when authorized. Land one coherent PR at
+a time; after landing, refresh from current `main` and rerun read-only
+discovery for the next high-confidence batch.
 
 ## Handoff
 
@@ -162,4 +162,4 @@ Report:
 - focused and full proof actually run;
 - production versus test LOC;
 - PR and merge state;
-- named follow-ups recorded under `docs/planning/FOLLOW_UPS.md`.
+- named follow-ups.

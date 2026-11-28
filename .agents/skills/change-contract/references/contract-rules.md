@@ -58,15 +58,6 @@ A reviewer example, convenient repository pattern, candidate owner, or candidate
 
 Only local tactics inside closed semantic boundaries may remain open. Exact new test paths, fixture names/layout, selectors, private identifiers/helpers, injection hooks, regexes, AST visitors, source searches, and future commands remain open unless fixed by an upstream decision, existing owner, or mandatory resolution procedure.
 
-For structural scope, resolve production and test placement, proof ownership,
-support and import boundaries, and oracle constraints from the target project's
-current authorities. Preserve source-backed consequences in the existing
-`Source Inputs`, `Decision Trace`, `Repository Evidence`, `Boundaries`, unit
-owners, outcomes, and verification constraints. Structural scope alone does not
-require a contract; a target-project gate applies only when its current
-authority establishes it. An unresolved material axis blocks the contract
-through the normal rule above.
-
 ## 3. Classification, Keys, And Repository Evidence
 
 Read `contract-vocabulary.json` completely. Select exactly one primary `Profile` from `profiles` and every material `Obligations` token from `obligations`; use the no-obligation value alone only when no material obligation applies. Each unit selects a `Verification Profile` from the same profile vocabulary and may differ from the primary profile only for necessary supporting work. Exclude unrelated profiles and bundled independent changes.
@@ -124,7 +115,7 @@ Close every applicable order:
 Every acceptance outcome has a semantic key and four complete parts equivalent to Given/When/Then/And:
 
 - `Starting state`: bounded state, source-owned fact, or external input.
-- `System action`: meaningful user-visible, repository, build, dependency, or documentation action; a verification command is not the claimed action.
+- `System action`: meaningful product, repository, build, dependency, or documentation action; a verification command is not the claimed action.
 - `Observable result`: exact owner-observable value, route, issue, public API shape, unchanged state, rejection, absent forbidden surface, redacted/generated output, build/runtime result, or documentation result.
 - `Required side conditions`: all applicable compatibility, no-mutation, temporal, atomicity, quarantine, recognition, and source-truth constraints.
 
@@ -224,9 +215,9 @@ Include every contract-constraining source or repository decision, including aut
 
 ## 11. Verification Ownership And Gate
 
-Tests may consume but never own or mirror behavior, model, schema, architecture, or documentation truth. Reject copied inventories as authority, prose parsing as behavioral proof, feature-local general scanners, self-referential fixtures whose expected truth comes from the implementation under test, private-shape proof, and feature-local ownership when a stable central owner governs the failure family.
+Tests may consume but never own or mirror product, model, schema, architecture, or documentation truth. Reject copied inventories as authority, prose parsing as product proof, feature-local general scanners, self-referential fixtures whose expected truth comes from the implementation under test, private-shape proof, and feature-local ownership when a stable central owner governs the failure family.
 
-`Verification Gate` contains only changed-owner, cross-unit, repository, finding-disposition, diff-hygiene, canonical-route, and lifecycle closure not already owned by a Matrix row. It includes every known changed-owner check selected by [$change-verification](../../change-verification/SKILL.md), `Finding disposition`, and `git diff --check`; it also includes canonical-route integrity when routes change and active contract/source lifecycle closure when applicable. Never mechanically duplicate focused unit evidence. For `WORK_BUDGET_CLOSURE`, it closes only residual cross-unit coordination, never owner-level phase evidence.
+`Verification Gate` contains only changed-owner, cross-unit, repository, finding-disposition, diff-hygiene, canonical-route, and lifecycle closure not already owned by a Matrix row. It includes every known changed-owner check selected by [$change-verification](../../change-verification/SKILL.md), and `git diff --check`; it also includes canonical-route integrity when routes change and active contract/source lifecycle closure when applicable. Never mechanically duplicate focused unit evidence. For `WORK_BUDGET_CLOSURE`, it closes only residual cross-unit coordination, never owner-level phase evidence.
 
 Name each exact established command once in the Matrix or Gate, with working directory when material. New-coverage commands remain implementation-owned unless fixed upstream. Every Gate check names scope, admissible future evidence, and pass signal; vague/prose-only checks are not closure. There is no fixed command count.
 

@@ -303,10 +303,11 @@ and require architecture resolution. This prevents contract redesign around
 contradiction; H is not a current blocker.
 
 Active designs/historical research cease being durable owners after implementation.
-Tests consume, never own behavioral/model/schema/architecture/documentation truth. Every
+Tests consume, never own product/model/schema/architecture/documentation truth. Every
 meaning-changing impact is mandatory and explicit, never optional/later rediscovery.
 
-Contract Interface is a duplicate-free typed index. Read [the adjacent Change Contract vocabulary](../../change-contract/references/contract-vocabulary.json) for canonical Profile,
+Contract Interface is a duplicate-free typed index. Read the repository-root-relative
+`.agents/skills/change-contract/references/contract-vocabulary.json` for canonical Profile,
 Obligations and no-obligation token; never copy tokens into another owner. Use the
 no-obligation token alone. Sources/Requirements/Commitments/Assurance/Impacts/Stops
 each exactly project their canonical set before set equality: Impacts only top-level

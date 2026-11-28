@@ -1,20 +1,17 @@
 # Griller review contract
 
 Shared by Develop Solution and griller's developer instructions. Update this owner
-when admission, evidence or outcomes change. Read this contract before preparing
-or reviewing an interview packet.
+when admission, evidence or outcomes change. Skill integrity checks both routes
+and pressure-tests sender and receiver.
 
 ## Initial message
 
 Send every new interviewer one JSON object, without inherited chat context.
-All interviews use the same contract; there is no externally selected fresh mode.
+All interviews use the same contract; there is no externally selected fresh mode:
 
 ```json
 {"task":"Verbatim user outcome/constraints.","solution":"Proposed actions, ownership and lifetime.","sources":["current/source/path"]}
 ```
-
-For a generic fallback, shared role/skill initialization precedes this message
-and carries no task, proposed solution or prior review content.
 
 The sender supplies each field once: text task/solution and a list of source paths.
 Task quotes user requirements; solution contains
@@ -93,7 +90,7 @@ Return exactly one outcome, with `INVALID_HANDOFF` taking precedence:
   implementation route. READY remains scoped to the authorized selection.
 
 The lead remains the solution author; griller interviews and checks facts.
-A valid first interview reply contains the outcome and its current evidence/questions only.
+A valid first reply contains the outcome and its current evidence/questions only.
 For `READY`, the interviewee must also confirm shared understanding. New solution,
 selection premises or viable choices invalidate readiness and require a new isolated
 review after refinement. `READY` concerns the design, not unperformed implementation.

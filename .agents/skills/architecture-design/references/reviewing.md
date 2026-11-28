@@ -13,8 +13,7 @@ membership registers it as active. Invalid placement: return only
 INVALID_DESIGN_ARTIFACT findings in the §4 report and stop before semantic audit.
 
 Then run full `python3 .agents/skills/architecture-design/scripts/design_lint.py <artifact>`,
-never --checkpoint, and `python3 .agents/scripts/verify_artifacts.py --root .`.
-A form or placement failure: only INVALID_DESIGN_ARTIFACT findings, stop before semantics.
+never --checkpoint. Failure: only INVALID_DESIGN_ARTIFACT findings, stop before semantics.
 Never duplicate lint with prose parser. Success: read all of `design-rules.md`;
 independently read entire artifact, every declared S, current durable owners/direct
 consumers and surfaces verifying every E/R. Re-check locators, facts, decisions,
@@ -74,7 +73,7 @@ Continue after blockers to report all independent blocking obligations.
 BLOCKED: exactly one applicable route per finding; different findings may differ:
 - INVALID_DESIGN_ARTIFACT: deterministic form/unsupported value;
 - NEEDS_RESEARCH: missing/stale/contradictory/unverifiable fact;
-- NEEDS_USER_DECISION: unresolved user-visible or architecture choice;
+- NEEDS_USER_DECISION: unresolved product/architecture choice;
 - CONTRADICTS_REPO: selected form conflicts with current owner;
 - WRONG_OWNER: responsibility outside owner;
 - UNSAFE_SOURCE_OF_TRUTH: conflicting durable truth remains/created;
