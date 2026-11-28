@@ -5,6 +5,8 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
+// Policy syntax and normalization cases remain together under the Plan conformance oracle.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(
     'restricted YAML rejects syntax constructs before shape validation',
@@ -96,7 +98,7 @@ void main() {
       (
         {
           'projects': [
-            {'id': 'a', 'adapter': 'dart', 'package_roots': []},
+            {'id': 'a', 'adapter': 'dart', 'package_roots': <Object?>[]},
           ],
         },
         '/projects/0/package_roots',
@@ -104,7 +106,12 @@ void main() {
       (
         {
           'nodes': [
-            {'id': 'a', 'responsibility': 'A', 'owns': [], 'allows': []},
+            {
+              'id': 'a',
+              'responsibility': 'A',
+              'owns': <Object?>[],
+              'allows': <Object?>[],
+            },
           ],
         },
         '/nodes/0/public',
@@ -115,9 +122,9 @@ void main() {
             {
               'id': 'a',
               'responsibility': false,
-              'owns': [],
-              'public': [],
-              'allows': [],
+              'owns': <Object?>[],
+              'public': <Object?>[],
+              'allows': <Object?>[],
             },
           ],
         },
@@ -129,9 +136,9 @@ void main() {
             {
               'id': 'a\n',
               'responsibility': 'A',
-              'owns': [],
-              'public': [],
-              'allows': [],
+              'owns': <Object?>[],
+              'public': <Object?>[],
+              'allows': <Object?>[],
             },
           ],
         },
@@ -143,9 +150,9 @@ void main() {
             {
               'id': 'a',
               'responsibility': 'A',
-              'owns': [],
-              'public': [],
-              'allows': [],
+              'owns': <Object?>[],
+              'public': <Object?>[],
+              'allows': <Object?>[],
               'contracts': [1],
             },
           ],
@@ -157,10 +164,10 @@ void main() {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
           'version': 1,
-          'projects': [],
-          'scope': [],
-          'exclude': [],
-          'nodes': [],
+          'projects': <Object?>[],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
           ...changes,
         }),
       );
@@ -179,21 +186,23 @@ void main() {
       final file = File('${root.path}/architecture.yaml');
       final policy = <String, Object?>{
         'version': 1,
-        'projects': [],
+        'projects': <Object?>[],
         'scope': ['./'],
-        'exclude': [],
+        'exclude': <Object?>[],
         'nodes': [
           {
             'id': 'all',
             'responsibility': 'Everything',
             'owns': ['./'],
-            'public': [],
-            'allows': [],
+            'public': <Object?>[],
+            'allows': <Object?>[],
           },
         ],
       };
       await file.writeAsString(jsonEncode(policy));
-      final plan = (await loadPlan(RepositorySelection(root.path))).plan!;
+      final plan =
+          (await loadPlan(RepositorySelection(root.path))).plan ??
+          fail('Expected a loaded Plan.');
       for (final entry in {
         r'src\a.ts': 'src/a.ts',
         './src//x/../a.ts': 'src/a.ts',
@@ -252,8 +261,16 @@ void main() {
       );
       final result = await loadPlan(RepositorySelection(root.path));
       expect(result.status, 'ok');
-      expect(result.plan!.node('yes')!['responsibility'], 'Keep exact text.\n');
-      expect(result.plan!.node('yes')!['public'], ['src/future']);
+      expect(
+        ((result.plan ?? fail('Expected a loaded Plan.')).node('yes') ??
+            fail('Expected a declared node.'))['responsibility'],
+        'Keep exact text.\n',
+      );
+      expect(
+        ((result.plan ?? fail('Expected a loaded Plan.')).node('yes') ??
+            fail('Expected a declared node.'))['public'],
+        ['src/future'],
+      );
       expect(await root.list().length, 1);
     },
   );
@@ -267,7 +284,11 @@ void main() {
     );
     final valid = await loadPlan(RepositorySelection(root.path));
     expect(valid.status, 'ok');
-    expect(valid.plan!.node('app')!['responsibility'], '123');
+    expect(
+      ((valid.plan ?? fail('Expected a loaded Plan.')).node('app') ??
+          fail('Expected a declared node.'))['responsibility'],
+      '123',
+    );
     await file.writeAsString(
       'version: !!str 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
@@ -306,7 +327,8 @@ void main() {
       'sha256:0765490dc1fb311a1aaf9d836a3a29e936192532723a8d7dc2c337001c33f2c0',
     );
     expect(
-      result.plan!.node('app')!['responsibility'],
+      ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
+          fail('Expected a declared node.'))['responsibility'],
       '!<tag:yaml.org,2002:str> stays literal',
     );
   });
