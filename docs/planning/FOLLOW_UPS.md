@@ -34,36 +34,6 @@ release claim that depends on the result; P2 concrete correctness/performance
 work; P3 maintenance or diagnostic improvement. Implementation is deferred
 because this outcome is the verified work inventory, not its implementation.
 
-### FU-004 — Index observations without losing contradictory baselines
-
-- **Priority / source:** P2 for growing projects; F5.
-- **Owner:** `ObservedInputs` within Inspection.
-- **Evidence:** `lib/src/inspection/observations.dart:171-195` compares each
-  addition with the whole accumulated observation list, giving quadratic pair
-  traversal even for unrelated inputs. The audit measured this algorithm on its
-  older baseline; its timings are not a current whole-project benchmark.
-  `contracts/json/decision.md:132-138` requires retention of contradictory
-  observations and invalidation of affected projects/facts.
-- **Change / trigger:** Maintain invocation-local indexes for observed URI,
-  canonical identity URI and observed link-hop URI, comparing all potentially
-  conflicting records reached through those keys. Preserve incompatible baseline
-  observations and project attribution, including contradictions within a single
-  new observation: the same observed link-hop URI can carry different targets.
-  The existing `observations.followedBy([item])` comparison includes this
-  self-conflict check; indexing must retain it. Do not overwrite the earlier value
-  or introduce a persistent cache. Any duplicated index state needs a documented
-  invariant tying it to the retained observations.
-- **Acceptance:** Existing changed-input, alias and cross-project contradiction
-  cases retain their outcomes, including a final filesystem state matching an
-  earlier observation. Conflicting targets for the same link-hop URI within one
-  observation still invalidate that observation and its attributed project. An
-  isolated increasing-N benchmark demonstrates improved growth for unrelated
-  observations; then measure a real prepared project before making an end-to-end
-  performance claim. Use `test/input_mutations_test.dart` as existing behavioral
-  coverage rather than copying the same tests.
-- **Deferral:** An algorithm change must preserve identity semantics; the
-  inventory review does not implement or benchmark the replacement.
-
 ### FU-005 — Apply part-discovery budgets during initial inventory
 
 - **Priority / source:** P2; the concrete budget discrepancy within R6.
@@ -102,7 +72,7 @@ silently promoted into required implementation work.
 | F2 — policy FIFO / cancellation | Implemented under the active policy-loading cancellation contract: Plan admits regular targets and forwards cancellation through loading. Current process checks cover type, read and reference waits; installed and cross-platform acceptance remain owned by that contract. |
 | F3 — exact duplicate facts/violations | Implemented: Inspection finalizes complete-value uniqueness before report counts; real-analyzer regressions cover identical branches and distinct targets/spans. |
 | F4 — inconsistent `part_of` provenance | Implemented: proven part owners use the common physical-target provenance path; genuine hosted import/export branches and reciprocal part_of agree on external origin without false local violations. |
-| F5 — quadratic observations | FU-004; current algorithm confirmed, historical timing only. |
+| F5 — quadratic observations | Implemented: invocation-local indexes retain every observation, attribute all conflicting suppliers, and preserve independent rechecks and deterministic baselines. Focused mutation tests cover unchanged outcomes; `tool/benchmark_observations.dart` measures isolated add growth. Whole-project performance claims require separate prepared-project measurements. |
 | F6 — failed Windows DCM test / missing delivery evidence | Old test/tool removed; do not restore them. |
 | F7 — ignored native directory-close result | Excluded: native directory handles and their close result no longer exist. |
 | R1 — native manifest/source provenance | Excluded: manifests, binaries, ABI and verification tooling were removed. |
@@ -112,9 +82,9 @@ silently promoted into required implementation work.
 | R5 — dependency internal APIs | `analyzer/src` is documented intentional pinned integration (`docs/implementation/dart-check.md:10-17`); `yaml/src` is used in `policy_yaml.dart` with a pinned YAML version. Neither establishes a current defect. Reassess with a dependency upgrade and real analyzer/YAML regressions. |
 | R6 — Plan lookup / part discovery / synchronous cancellation | Discovery-budget discrepancy is FU-005. Linear Plan lookup has no measured product bottleneck; synchronous cancellation limits are already documented in `docs/implementation/runtime-failures.md:16-20`. No speculative indexing or process split. |
 | R7 — DCM and tag/main gates | DCM is no longer required by current AGENTS or CI. The old tag/main rule is not current authority. Do not reinstate either implicitly. |
-| F5 supplement — repeated provenance metadata parsing | Cross-reference parsing remains unmeasured; within-call owner/manifest reuse is implemented with the common provenance fix. Profile after FU-004 on a target prepared project before considering broader reuse that preserves observations and revalidation. No speculative cache task. |
+| F5 supplement — repeated provenance metadata parsing | Cross-reference parsing remains unmeasured; within-call owner/manifest reuse is implemented with the common provenance fix. Profile on a target prepared project before considering broader reuse that preserves observations and revalidation. No speculative cache task. |
 
-Suggested order: FU-004/FU-005 for bounded discovery and scale.
+Suggested order: FU-005 for bounded discovery.
 
 ## Evidence recorded for the initial inventory
 

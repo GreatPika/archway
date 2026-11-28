@@ -162,42 +162,51 @@ Future<InputObservation> observeInput(
 
 class ObservedInputs {
   final String root;
-  final observations = <InputObservation>[];
+  // add is the sole writer: retain every original row in insertion order for
+  // independent rechecks and first-wins output. The invocation-local indexes
+  // contain exactly the keys supplied by these rows. Compatible buckets retain
+  // every supplier; conflicted buckets release supplier references only after
+  // marking them all. Their two distinct signatures make every later supplier
+  // conflict, without propagating conflict through independent keys.
+  final _observations = <InputObservation>[];
+  final _observed = <String, _ObservationBucket>{};
+  final _canonical = <String, _ObservationBucket>{};
+  final _hops = <String?, _ObservationBucket>{};
   final changed = <String>{};
   final conflictedProjects = <String>{};
   bool rechecked = false;
   ObservedInputs(this.root);
 
   void add(InputObservation item) {
-    final conflicts = observations
-        .followedBy([item])
-        .where(
-          (other) =>
-              (other.observed == item.observed &&
-                  other.identity != item.identity) ||
-              (other.canonical != null &&
-                  other.canonical == item.canonical &&
-                  other.contentIdentity != item.contentIdentity) ||
-              other.symlinkHops.any(
-                (a) => item.symlinkHops.any(
-                  (b) =>
-                      a['observed_uri'] == b['observed_uri'] &&
-                      a['target'] != b['target'],
-                ),
-              ),
-        );
-    for (final other in conflicts) {
-      changed.add(item.observed);
-      changed.add(other.observed);
-      if (other.project != null) conflictedProjects.add(other.project!);
-      if (item.project != null) conflictedProjects.add(item.project!);
+    final identity = item.identity;
+    _observed
+        .putIfAbsent(item.observed, () => _ObservationBucket(identity))
+        .add(identity, item, _markConflicted);
+    final canonical = item.canonical;
+    if (canonical != null) {
+      final contentIdentity = item.contentIdentity;
+      _canonical
+          .putIfAbsent(canonical, () => _ObservationBucket(contentIdentity))
+          .add(contentIdentity, item, _markConflicted);
     }
-    observations.add(item);
+    // Process hops sequentially so a repeated key within this item can conflict.
+    for (final hop in item.symlinkHops) {
+      final target = hop['target'];
+      _hops
+          .putIfAbsent(hop['observed_uri'], () => _ObservationBucket(target))
+          .add(target, item, _markConflicted);
+    }
+    _observations.add(item);
+  }
+
+  void _markConflicted(InputObservation item) {
+    changed.add(item.observed);
+    if (item.project != null) conflictedProjects.add(item.project!);
   }
 
   Future<void> recheck() async {
     Object? failure;
-    for (final old in observations) {
+    for (final old in _observations) {
       // Hop-only helper evidence must not depend on redundant standalone input
       // rows, or on successful traversal through an earlier hop in the route.
       for (final hop in old.symlinkHops) {
@@ -240,7 +249,7 @@ class ObservedInputs {
   Map<String, Object?> toJson() {
     final baselines = <String, Map<String, Object?>>{};
     final aliases = <String, Map<String, Object?>>{};
-    for (final item in observations) {
+    for (final item in _observations) {
       final loc = location(item.canonical ?? item.observed);
       final kind = item.kind == 'directory' ? 'inventory' : item.role;
       baselines.putIfAbsent(
@@ -273,5 +282,31 @@ class ObservedInputs {
       'changed_inputs': changedKeys.map(location).toList(),
       'aliases': aliasKeys.map((k) => aliases[k]).toList(),
     };
+  }
+}
+
+class _ObservationBucket {
+  final String? _signature;
+  List<InputObservation>? _suppliers = [];
+
+  _ObservationBucket(this._signature);
+
+  void add(
+    String? signature,
+    InputObservation item,
+    void Function(InputObservation) markConflicted,
+  ) {
+    final suppliers = _suppliers;
+    if (suppliers == null) {
+      markConflicted(item);
+    } else if (signature == _signature) {
+      suppliers.add(item);
+    } else {
+      for (final supplier in suppliers) {
+        markConflicted(supplier);
+      }
+      _suppliers = null;
+      markConflicted(item);
+    }
   }
 }
