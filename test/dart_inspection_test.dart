@@ -10,7 +10,22 @@ void main() {
   test(
     'prepared Dart import checks its physical boundary and CLI envelope',
     () async {
-      final root = await dartFixture();
+      final languageVersion = Platform.version.split('.').take(2).join('.');
+      final root = await dartFixture(
+        languageVersion: languageVersion,
+        main: "// @dart=$languageVersion\nimport '../core/private.dart';\n",
+      );
+      final prepared = await Process.run(Platform.resolvedExecutable, [
+        '--suppress-analytics',
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: root.path);
+      expect(
+        prepared.exitCode,
+        0,
+        reason: '${prepared.stdout}\n${prepared.stderr}',
+      );
       final out = StringBuffer(), err = StringBuffer();
       final exit = await CLI().run([
         '--root',
@@ -33,8 +48,8 @@ void main() {
       expect(edge['source'], 'lib/app/main.dart');
       expect(edge['source_range'], {
         'path': 'lib/app/main.dart',
-        'start': {'line': 1, 'column': 1},
-        'end': {'line': 1, 'column': 31},
+        'start': {'line': 2, 'column': 1},
+        'end': {'line': 2, 'column': 31},
       });
       expect(edge['kind'], 'import');
       expect(edge['specifier'], '../core/private.dart');
@@ -52,7 +67,10 @@ void main() {
       expect(report['payload']['unknowns'], isEmpty);
       expect(report['payload']['tool_errors'], isEmpty);
       expect(report['payload']['input_identity']['rechecked'], true);
-      expect(report['tool_versions']['dart_sdk'], '3.13.3');
+      expect(
+        report['tool_versions']['dart_sdk'],
+        Platform.version.split(' ').first,
+      );
     },
   );
   test('every conditional export branch keeps known violations beside missing targets', () async {
@@ -122,18 +140,30 @@ void main() {
     final coverage = report.payload['coverage'] as Map;
     final contexts = (coverage['projects'] as List).single['contexts'] as List;
     expect(contexts, hasLength(2));
-    expect(contexts.map((c) => c['context_id']), [
-      'dart:app:33d15223d4196ae70ee9462ad92aac70a1607aa5d24b1c517e89831b9988dc76',
-      'dart:app:93d520db69f9009ed9fcc2367237f932da64bce9d5519b499287a56c42c18ed4',
-    ]);
-    expect(contexts.first['descriptor'], {
-      'excluded_paths': [],
-      'included_paths': ['lib/app'],
-      'options_paths': ['lib/app/analysis_options.yaml', 'shared.yaml'],
-      'package_config_path': 'lib/app/.dart_tool/package_config.json',
-      'root': 'lib/app',
-      'sdk_version': '3.13.3',
-    });
+    expect(
+      contexts.map((c) => c['context_id']),
+      unorderedEquals([
+        Platform.version.startsWith('3.14.0 ')
+            ? 'dart:app:cb42cdca20b01e6c8c4699b2e50bed2433b511f76c8c49dcc6d122c5e3a0b9bc'
+            : 'dart:app:33d15223d4196ae70ee9462ad92aac70a1607aa5d24b1c517e89831b9988dc76',
+        Platform.version.startsWith('3.14.0 ')
+            ? 'dart:app:157c265e7093ab871dfa1ecf0a340f928b1775e05c2b5ada9548cff107ababd2'
+            : 'dart:app:93d520db69f9009ed9fcc2367237f932da64bce9d5519b499287a56c42c18ed4',
+      ]),
+    );
+    expect(
+      contexts.singleWhere(
+        (c) => c['descriptor']['root'] == 'lib/app',
+      )['descriptor'],
+      {
+        'excluded_paths': [],
+        'included_paths': ['lib/app'],
+        'options_paths': ['lib/app/analysis_options.yaml', 'shared.yaml'],
+        'package_config_path': 'lib/app/.dart_tool/package_config.json',
+        'root': 'lib/app',
+        'sdk_version': Platform.version.split(' ').first,
+      },
+    );
     final rows = coverage['files'] as List;
     expect(rows.every((f) => f['assignment'] == 'assigned'), true);
     expect(
@@ -251,16 +281,24 @@ void main() {
     },
   );
 
-  test('unsupported package language versions cannot silently use the pinned parser', () async {
-    final root = await dartFixture();
-    final configFile = File('${root.path}/.dart_tool/package_config.json');
-    final config = jsonDecode(await configFile.readAsString()) as Map;
-    config['packages'][0]['languageVersion'] = '3.14';
-    await configFile.writeAsString(jsonEncode(config));
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'incomplete');
-    expect(report.payload['analysis_complete'], false);
-  });
+  for (final version in [
+    '3.15',
+    if (Platform.version.startsWith('3.13.3 ')) '3.14',
+  ]) {
+    test(
+      'unsupported package language $version cannot silently use the pinned parser',
+      () async {
+        final root = await dartFixture();
+        final configFile = File('${root.path}/.dart_tool/package_config.json');
+        final config = jsonDecode(await configFile.readAsString()) as Map;
+        config['packages'][0]['languageVersion'] = version;
+        await configFile.writeAsString(jsonEncode(config));
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        expect(report.payload['analysis_complete'], false);
+      },
+    );
+  }
 
   test(
     'a per-file language override cannot exceed its prepared package version',
@@ -318,7 +356,11 @@ nodes:
     public: []
 ''';
 
-Future<Directory> dartFixture({String? main, String? policy}) async {
+Future<Directory> dartFixture({
+  String? main,
+  String? policy,
+  String languageVersion = '3.13',
+}) async {
   final root = await Directory.systemTemp.createTemp('archway-dart-');
   addTearDown(() => root.delete(recursive: true));
   await Directory('${root.path}/lib/app').create(recursive: true);
@@ -326,8 +368,9 @@ Future<Directory> dartFixture({String? main, String? policy}) async {
   await Directory('${root.path}/.dart_tool').create();
   await File('${root.path}/architecture.yaml')
       .writeAsString(policy ?? dartPolicy);
-  await File('${root.path}/pubspec.yaml')
-      .writeAsString('name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n');
+  await File('${root.path}/pubspec.yaml').writeAsString(
+    'name: fixture\nenvironment:\n  sdk: ">=$languageVersion.0 <4.0.0"\n',
+  );
   await File('${root.path}/.dart_tool/package_config.json').writeAsString(
     jsonEncode({
       'configVersion': 2,
@@ -336,7 +379,7 @@ Future<Directory> dartFixture({String? main, String? policy}) async {
           'name': 'fixture',
           'rootUri': '../',
           'packageUri': 'lib/',
-          'languageVersion': '3.13',
+          'languageVersion': languageVersion,
         },
       ],
       'generator': 'pub',

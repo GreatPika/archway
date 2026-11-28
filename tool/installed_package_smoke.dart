@@ -8,7 +8,7 @@ import 'package:crypto/crypto.dart';
 
 import '../test/support/process_support.dart';
 
-// Pinned SDK 3.13.3 fixture contract, not a product launcher or general parser.
+// Supported SDK fixture contract, not a product launcher or general parser.
 String sdkWindowsBundleTarget(String script) {
   final match = RegExp(
     r'^@ECHO OFF\r?\nREM target_file_path_marker\r?\n"([^"\r\n]+)" %\*\r?\nEXIT /B %ERRORLEVEL%\r?\n$',

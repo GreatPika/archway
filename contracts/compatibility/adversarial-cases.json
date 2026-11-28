@@ -170,7 +170,7 @@
     {
       "id": "R04",
       "input": "Project declares a different analyzer dependency",
-      "expected": "Use embedded analyzer 14.5.0; never execute project plugins or substitute analyzer"
+      "expected": "Use embedded analyzer 14.7.0; never execute project plugins or substitute analyzer"
     },
     {
       "id": "R05",
@@ -229,7 +229,7 @@
     },
     {
       "id": "C01",
-      "input": "stable Flutter SDK embeds Dart3.13.3; prepared package_config, complete SDK cache",
+      "input": "stable Flutter SDK embeds supported Dart3.13.3 or Dart3.14.0; prepared package_config, complete SDK cache",
       "expected": "design-supported Flutter Dart analysis; record Flutter revision and resolve dart:ui; requires runtime certification before release"
     },
     {

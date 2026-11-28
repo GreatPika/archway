@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import 'git_executable.dart';
+
 Future<Map<String, Object>> sourceIdentity(
   Directory repo, {
   Map<String, String>? environment,
@@ -24,10 +26,11 @@ Future<Map<String, Object>> sourceIdentity(
   final gitEnvironment = Map<String, String>.from(
     environment ?? Platform.environment,
   )..removeWhere((key, _) => key.toUpperCase().startsWith('GIT_'));
+  final gitExecutable = preparationGit(environment: gitEnvironment);
   Future<String> git(List<String> arguments) async {
     final command = ['-C', repo.path, ...arguments];
     final (output, _) = await _capture(
-      'git',
+      gitExecutable,
       command,
       environment: gitEnvironment,
       timeout: gitTimeout,

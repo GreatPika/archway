@@ -340,7 +340,10 @@ void main() {
           'diagnostics',
           'payload',
         });
-        expect(report['tool_versions']['dart_sdk'], '3.13.3');
+        expect(
+          report['tool_versions']['dart_sdk'],
+          Platform.version.split(' ').first,
+        );
         final payload = report['payload'];
         expect(payload['analysis_complete'], false);
         expect(payload['tool_errors'], isEmpty);

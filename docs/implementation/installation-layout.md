@@ -1,6 +1,6 @@
 # Standard Dart installation
 
-The root pubspec declares the `archway` executable. Dart SDK 3.13.3 owns Git
+The root pubspec declares the `archway` executable. Dart SDK 3.13.3 or 3.14.0 owns Git
 package resolution, AOT compilation, install/update and uninstall. Use the
 single command in the [delivery contract](../../contracts/compatibility/delivery.md).
 There is no Archway-specific installer, build hook, bundled library or startup

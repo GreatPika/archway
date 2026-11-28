@@ -294,7 +294,7 @@ void main() {
           File(p.join(path, '.dart_tool/package_config.json'))
               .readAsStringSync(),
         );
-        expect(config['generatorVersion'], '3.13.3');
+        expect(config['generatorVersion'], Platform.version.split(' ').first);
         final names = (config['packages'] as List).map((e) => e['name']);
         expect(
           names,

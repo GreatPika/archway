@@ -7,7 +7,7 @@ projects; export the declared graph as Mermaid.
 
 ## Install
 
-Install Dart SDK **3.13.3** and Git, then install the tagged Dart CLI package:
+Install Dart SDK **3.13.3 or 3.14.0** and Git, then install the tagged Dart CLI package:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.1.0}}'
@@ -85,7 +85,7 @@ search. Commands return complete JSON and meaningful exit codes (0 success,
 
 Before `check`, prepare the project's dependencies yourself with its normal
 workflow. Archway never runs `pub get`, build scripts, project code or analyzer
-plugins. Dart analysis currently pins SDK 3.13.3 and analyzer 14.5.0. Existing
+plugins. Dart analysis supports SDK 3.13.3 and 3.14.0 with pinned analyzer 14.7.0. Existing
 prepared Flutter projects can use their matching embedded Dart SDK and package
 mappings; Flutter is not an Archway dependency or a newly certified integration.
 

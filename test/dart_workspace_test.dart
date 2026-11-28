@@ -77,7 +77,9 @@ void main() {
     expect(contexts, hasLength(1));
     expect(
       contexts.single['context_id'],
-      'dart:workspace:8852675619d5013923329f21f95857a24ffff10d47f45666729972a451a382c8',
+      Platform.version.startsWith('3.14.0 ')
+          ? 'dart:workspace:fc5b206db1584022937ebb2bb2cc1315cab1a9ec6dfa7c34e5c7e36b31c14776'
+          : 'dart:workspace:8852675619d5013923329f21f95857a24ffff10d47f45666729972a451a382c8',
     );
     expect(contexts.single['descriptor'], {
       'excluded_paths': [],
@@ -85,7 +87,7 @@ void main() {
       'options_paths': [],
       'package_config_path': '.dart_tool/package_config.json',
       'root': './',
-      'sdk_version': '3.13.3',
+      'sdk_version': Platform.version.split(' ').first,
     });
   });
   test(
@@ -161,30 +163,34 @@ void main() {
     );
   });
 
-  test('a custom embedder cannot relabel an ordinary SDK file as dart:ui', () async {
-    final root = await dartFixture(main: "import 'dart:ui';");
-    final sdk = Directory(Platform.resolvedExecutable).parent.parent.path;
-    final core = jsonEncode(File('$sdk/lib/core/core.dart').path);
-    await Directory('${root.path}/fake/lib').create(recursive: true);
-    await File('${root.path}/fake/lib/_embedder.yaml').writeAsString(
-      'embedded_libs:\n  "dart:core": $core\n  "dart:ui": $core\n',
-    );
-    final file = File('${root.path}/.dart_tool/package_config.json');
-    final config = jsonDecode(await file.readAsString()) as Map;
-    (config['packages'] as List).add({
-      'name': 'sky_engine',
-      'rootUri': '../fake/',
-      'packageUri': 'lib/',
-      'languageVersion': '3.13',
-    });
-    await file.writeAsString(jsonEncode(config));
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'incomplete');
-    expect(
-      ((report.payload['facts'] as Map)['edges'] as List).single['resolution'],
-      {'kind': 'unresolved'},
-    );
-  });
+  test(
+    'a custom embedder cannot relabel an ordinary SDK file as dart:ui',
+    () async {
+      final root = await dartFixture(main: "import 'dart:ui';");
+      final sdk = Directory(Platform.resolvedExecutable).parent.parent.path;
+      final core = jsonEncode(File('$sdk/lib/core/core.dart').path);
+      await Directory('${root.path}/fake/lib').create(recursive: true);
+      await File('${root.path}/fake/lib/_embedder.yaml').writeAsString(
+        'embedded_libs:\n  "dart:core": $core\n  "dart:ui": $core\n',
+      );
+      final file = File('${root.path}/.dart_tool/package_config.json');
+      final config = jsonDecode(await file.readAsString()) as Map;
+      (config['packages'] as List).add({
+        'name': 'sky_engine',
+        'rootUri': '../fake/',
+        'packageUri': 'lib/',
+        'languageVersion': '3.13',
+      });
+      await file.writeAsString(jsonEncode(config));
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(
+        ((report.payload['facts'] as Map)['edges'] as List)
+            .single['resolution'],
+        {'kind': 'unresolved'},
+      );
+    },
+  );
 
   test('URI parts cannot choose between conflicting context-specific package owners', () async {
     final root = await dartFixture(

@@ -12,6 +12,7 @@ import 'project_evidence.dart';
 import 'dart_resources.dart';
 import 'dart_runtime.dart';
 import 'dart_context.dart';
+import 'dart_compatibility.dart';
 import 'dart_directives.dart';
 import 'runtime_process.dart';
 
@@ -70,7 +71,12 @@ class DartAdapter {
       );
       for (final context
           in collection.contexts.cast<DriverBasedAnalysisContext>()) {
-        final descriptor = describeDartContext(context, request, resources);
+        final descriptor = describeDartContext(
+          context,
+          request,
+          resources,
+          sdkVersion!,
+        );
         final contextId =
             'dart:${request.project.id}:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
         contexts.add({'context_id': contextId, 'descriptor': descriptor});
@@ -111,11 +117,11 @@ class DartAdapter {
           }
           final language = parsed.unit.languageVersion;
           final effective = language.effective;
-          if (effective.major < 2 ||
-              (effective.major == 2 &&
-                  (effective.minor < 12 || effective.minor > 19)) ||
-              effective.major > 3 ||
-              (effective.major == 3 && effective.minor > 13) ||
+          if (!supportsDartLanguageVersion(
+                effective.major,
+                effective.minor,
+                sdkVersion!,
+              ) ||
               (language.override != null &&
                   language.override! > language.package)) {
             membership['coverage'] = 'partial';

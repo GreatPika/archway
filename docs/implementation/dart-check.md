@@ -7,7 +7,7 @@ resolution, generators, plugins, builds and Git execution belong to preparation.
 
 ## Compiler and ownership
 
-The baseline is Dart 3.13.3, analyzer 14.5.0, package_config 2.2.0 and
+The supported SDKs are Dart 3.13.3 and 3.14.0, with analyzer 14.7.0, package_config 2.2.0 and
 pub_semver 2.2.1. Check selects an external SDK once, verifies metadata and the
 executable version, and reads SDK libraries. Project-local runtimes and aliases
 to them are rejected. Each declared project owns one analyzer collection; actual
@@ -78,7 +78,7 @@ lint options with an empty mapping without changing library bytes.
 Select Flutter's embedded Dart SDK bin on external PATH; this route is supported
 on Windows too. The ordinary Flutter bin route is unsupported on Windows. On
 Linux it also selects that binary directly; check runs neither launcher nor
-Flutter CLI. Runtime must report Dart 3.13.3 with stable Flutter metadata,
+Flutter CLI. Runtime must report Dart 3.13.3 or 3.14.0 matching stable Flutter metadata,
 valid framework version/revision and engine stamp. Observed flutter.version.json
 bytes/hash bind private parsed metadata; public input_identity exposes manifest
 identities/hashes. This proves installation consistency, not byte authenticity.
@@ -106,6 +106,7 @@ because inspection does not execute plugins.
 ## Reproduction
 
 Run from the repository root with pinned Dart on PATH and prepared PUB_CACHE.
+Use the same SDK for the test driver and the external Dart selected on PATH.
 Set DART_SDK to the SDK root, EXE to the actual SDK-installed Archway executable,
 and ARCHWAY_PUB_GIT_FIXTURE to the genuine prepared Git fixture when exercising
 that optional provenance family. Flutter fixtures require their existing prepared

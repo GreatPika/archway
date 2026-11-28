@@ -19,6 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        sdk: ['3.13.3', '3.14.0']
+        os: [ubuntu-24.04, macos-15, windows-2025]
         include:
           - os: ubuntu-24.04
             target: linux-x64
@@ -38,8 +40,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Prepare pinned official Dart 3.13.3
-        run: ./tool/ci/setup_dart.ps1 -Target '${{ matrix.target }}'
+      - name: Prepare pinned official Dart ${{ matrix.sdk }}
+        run: ./tool/ci/setup_dart.ps1 -Target '${{ matrix.target }}' -Version '${{ matrix.sdk }}'
       - name: Use a physically canonical owned temporary root
         run: |
           # Host defaults can be aliases (Windows RUNNER~1, macOS /var).

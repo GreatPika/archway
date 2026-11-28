@@ -6,7 +6,7 @@ pub.dev (`publish_to: none`).
 
 ## One installation route
 
-With Dart SDK 3.13.3, install the root package through the SDK:
+With Dart SDK 3.13.3 or 3.14.0, install the root package through the SDK:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.1.0}}'

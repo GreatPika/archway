@@ -10,6 +10,9 @@ import '../../test/prepare_package_process_pub.dart';
 import 'source_identity.dart';
 import 'fixture_pins.dart';
 import 'preparation_process.dart';
+import 'git_executable.dart';
+
+export 'git_executable.dart' show preparationGit;
 
 Map<String, dynamic> flutterRecord(Map<String, dynamic> index, String target) {
   final pin = fixtureFlutterPins[target];
@@ -281,21 +284,6 @@ List<String> officialExtractionCommand(
   if (archive.endsWith('.zip'))
     return ['/usr/bin/unzip', '-q', archive, '-d', root];
   return ['/usr/bin/tar', '-xf', archive, '-C', root];
-}
-
-String preparationGit() {
-  final path = Platform.environment.entries
-      .firstWhere((e) => e.key.toLowerCase() == 'path')
-      .value;
-  for (final entry in path.split(Platform.isWindows ? ';' : ':')) {
-    if (entry.isEmpty) continue;
-    final file = File(p.join(entry, Platform.isWindows ? 'git.exe' : 'git'));
-    if (file.existsSync() &&
-        (Platform.isWindows || file.statSync().mode & 0x49 != 0)) {
-      return file.resolveSymbolicLinksSync();
-    }
-  }
-  throw StateError('Real Git executable required');
 }
 
 Future<Map<String, Object?>> prepareFixtures({

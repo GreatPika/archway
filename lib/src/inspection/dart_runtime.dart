@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'dart_resources.dart';
+import 'dart_compatibility.dart';
 import 'dart_flutter.dart';
 import 'runtime_process.dart';
 import 'input_observation.dart';
@@ -100,8 +101,10 @@ class DartRuntime {
         .getFile(p.join(sdkPath!, 'version'))
         .readAsStringSync()
         .trim();
-    if (version != '3.13.3')
-      throw FormatException('Dart SDK 3.13.3 required; found $version.');
+    if (!supportedDartSdkVersions.contains(version))
+      throw FormatException(
+        'Dart SDK ${supportedDartSdkVersions.join(' or ')} required; found $version.',
+      );
     final output = utf8.decode(
       await _runtime.run(
         executable,
@@ -114,7 +117,7 @@ class DartRuntime {
         totalLimit: 65536,
       ),
     );
-    if (!output.startsWith('Dart SDK version: 3.13.3 '))
+    if (!output.startsWith('Dart SDK version: $version '))
       throw const FormatException('Dart SDK executable and metadata disagree.');
     resources
         .getFile(p.join(sdkPath!, 'lib', 'libraries.json'))
@@ -122,7 +125,7 @@ class DartRuntime {
     resources
         .getFile(p.join(sdkPath!, 'lib', 'core', 'core.dart'))
         .readAsStringSync();
-    _flutterSdk = FlutterSdk.selected(sdkPath!, resources);
+    _flutterSdk = FlutterSdk.selected(sdkPath!, version, resources);
     _sdkVersion = version;
   }
 }

@@ -10,12 +10,14 @@ import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'dart_resources.dart';
+import 'dart_compatibility.dart';
 import 'physical_paths.dart';
 
 Map<String, Object?> describeDartContext(
   DriverBasedAnalysisContext context,
   ProjectRequest request,
   DartResources resources,
+  String sdkVersion,
 ) {
   String normalize(String path) {
     symlinkHops(path);
@@ -77,9 +79,11 @@ Map<String, Object?> describeDartContext(
           ? RegExp(r'^(2|3)\.([0-9]+)$').firstMatch(version)
           : null;
       if (match == null ||
-          (match[1] == '2'
-              ? int.parse(match[2]!) < 12 || int.parse(match[2]!) > 19
-              : int.parse(match[2]!) > 13)) {
+          !supportsDartLanguageVersion(
+            int.parse(match[1]!),
+            int.parse(match[2]!),
+            sdkVersion,
+          )) {
         throw const FormatException(
           'Unsupported prepared package language version.',
         );
@@ -148,6 +152,6 @@ Map<String, Object?> describeDartContext(
     'options_paths': paths(options),
     'package_config_path': normalize(packages.path),
     'root': normalize(context.contextRoot.root.path),
-    'sdk_version': '3.13.3',
+    'sdk_version': sdkVersion,
   };
 }

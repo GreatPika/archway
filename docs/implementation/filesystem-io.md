@@ -45,7 +45,7 @@ origin; use the [Dart origin guide](dart-check.md).
 
 ## Verification
 
-Use pinned Dart 3.13.3 and prepared dependencies. The source suite exercises
+Use supported Dart 3.13.3 or 3.14.0 and prepared dependencies. The source suite exercises
 ordinary links, case/NFC ambiguity, input changes, init conflicts/residuals and
 export behavior. Installed process suites exercise the actual executable and
 public streams. `test/dart_only_process_smoke.dart` copies only the executable
