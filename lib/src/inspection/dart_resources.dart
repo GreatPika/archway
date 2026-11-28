@@ -1,3 +1,6 @@
+// The tracing provider implements analyzer filesystem interfaces and records physical identity and hashes.
+// ignore_for_file: number-of-external-imports, number-of-imports
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -25,6 +28,8 @@ class DartResources implements afs.ResourceProvider {
   bool _recordingAliases = false;
   DartResources(this.project);
 
+  // Identity, directory inventory and alias observations are recorded together from one physical input observation.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   void record(String path, [List<int>? bytes]) {
     final route = PhysicalPaths.trace(path);
     final hops = route.hops;
@@ -36,11 +41,12 @@ class DartResources implements afs.ResourceProvider {
       kind = 'absent';
     } else {
       canonical = fileUri(File(path).resolveSymbolicLinksSync());
-      if (fileUri(route.path) != canonical)
+      if (fileUri(route.path) != canonical) {
         throw FileSystemException(
           'Physical pathname spelling is ambiguous',
           path,
         );
+      }
       if (type == FileSystemEntityType.file) {
         kind = 'file';
         hash = sha256.convert(bytes ?? File(path).readAsBytesSync()).toString();
@@ -110,11 +116,13 @@ class DartResources implements afs.ResourceProvider {
   @override
   afs.Folder? getStateLocation(String pluginId) => null;
   @override
-  dynamic noSuchMethod(Invocation i) => throw UnsupportedError(
-    'Untraced analyzer provider operation ${i.memberName}',
+  Never noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'Untraced analyzer provider operation ${invocation.memberName}',
   );
 }
 
+// The analyzer Resource interface requires these delegations to preserve traced physical identity on every operation.
+// ignore: number-of-methods
 abstract class _DartResource implements afs.Resource {
   @override
   final DartResources provider;
@@ -125,11 +133,15 @@ abstract class _DartResource implements afs.Resource {
   @override
   String get shortName => _base.shortName;
   @override
+  // Resource equality is fixed by physical path and wrapper kind, not provider state.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) =>
       other is _DartResource &&
       other.path == path &&
       other.runtimeType == runtimeType;
   @override
+  // The mutable observation provider does not participate in resource identity.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode => Object.hash(path, runtimeType);
   @override
   bool get exists {
@@ -150,8 +162,8 @@ abstract class _DartResource implements afs.Resource {
   }
 
   @override
-  dynamic noSuchMethod(Invocation i) => throw UnsupportedError(
-    'Untraced analyzer resource operation ${i.memberName}: $path',
+  Never noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'Untraced analyzer resource operation ${invocation.memberName}: $path',
   );
 }
 
@@ -195,7 +207,7 @@ class _DartFile extends _DartResource implements afs.File {
       final bytes = file.readAsBytesSync();
       provider.record(path, bytes);
       return bytes;
-    } catch (error) {
+    } on Object {
       provider.record(path);
       rethrow;
     }
@@ -205,6 +217,8 @@ class _DartFile extends _DartResource implements afs.File {
   String readAsStringSync() => utf8.decode(readAsBytesSync());
 }
 
+// The analyzer Folder interface requires these delegations to keep child access inside the tracing provider.
+// ignore: number-of-methods
 class _DartFolder extends _DartResource implements afs.Folder {
   _DartFolder(super.provider, afs.Folder super._base);
   afs.Folder get folder => _base as afs.Folder;
@@ -232,7 +246,7 @@ class _DartFolder extends _DartResource implements afs.Folder {
     try {
       provider.record(path);
       return folder.getChildren().map(provider._wrap).toList();
-    } catch (error) {
+    } on Object catch (error) {
       provider.failures.add('$path: $error');
       rethrow;
     }
