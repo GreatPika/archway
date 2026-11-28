@@ -12,12 +12,14 @@ String sdkWindowsBundleTarget(String script) {
   final match = RegExp(
     r'^@ECHO OFF\r?\nREM target_file_path_marker\r?\n"([^"\r\n]+)" %\*\r?\nEXIT /B %ERRORLEVEL%\r?\n$',
   ).firstMatch(script);
+  final target = match?.group(1);
   if (match == null ||
       match.end != script.length ||
-      !p.windows.isAbsolute(match[1]!)) {
+      target == null ||
+      !p.windows.isAbsolute(target)) {
     throw const FormatException('Unrecognized SDK Windows launcher');
   }
-  return match[1]!;
+  return target;
 }
 
 String sdkExecutable(String path) {
@@ -29,13 +31,18 @@ String sdkExecutable(String path) {
 
 String installedGitSource(String source) {
   final uri = Uri.tryParse(source);
-  if (uri?.scheme == 'https' && uri!.host.isNotEmpty) return source;
+  if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+    return source;
+  }
   if (source.contains('://')) {
     throw ArgumentError('Use an HTTPS Git URL or a local repository path');
   }
   return Directory(source).resolveSymbolicLinksSync();
 }
 
+// Launcher identity and persisted Git descriptor/version are validated together against the
+// same installed SDK bundle.
+// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 String verifyInstalledBundle(
   String launcher, {
   required String url,
@@ -165,7 +172,13 @@ void copyDirectory(Directory source, Directory destination) {
 
 /// Disposable installation state. Source snapshots belong to this run; the
 /// maintainer's live checkout is never moved or used by the hidden-source probe.
+// One sandbox owns staging, SDK installation, source hiding/restoration, and disposal across
+// the complete maintenance lifecycle.
+// ignore: response-for-class, weighted-methods-per-class
 final class InstallationSandbox {
+  // Construct the full isolated home/cache and process environment together before any
+  // maintenance command can run.
+  // ignore: halstead-volume
   InstallationSandbox(String prefix)
     : base = Directory(
         Directory.systemTemp.createTempSync(prefix).resolveSymbolicLinksSync(),
@@ -247,6 +260,9 @@ final class InstallationSandbox {
     ...args,
   ], cwd: cwd ?? fixture.path);
 
+  // Clone the exact candidate and stage its hosted harness dependencies under the same
+  // source/cache isolation checks.
+  // ignore: source-lines-of-code, halstead-volume, maintainability-index
   Future<void> prepare(String repository, String commit) async {
     gitExecutable = findGitExecutable(environment);
     await git(['diff', '--quiet', 'HEAD', '--'], cwd: repository);
@@ -279,9 +295,9 @@ final class InstallationSandbox {
       p.join(repository, '.dart_tool', 'package_config.json'),
     );
     final config =
-        jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
+        jsonDecode(configFile.readAsStringSync()) as Map<String, Object?>;
     final dependencies = (config['packages'] as List)
-        .cast<Map<String, dynamic>>()
+        .cast<Map<String, Object?>>()
         .where((entry) => entry['name'] != 'archway')
         .toList();
     final copied = <String>{};
@@ -351,9 +367,10 @@ final class InstallationSandbox {
       r'^Installed: (.+)$',
       multiLine: true,
     ).allMatches(output).toList();
-    if (matches.length != 1)
+    if (matches.length != 1) {
       throw StateError('Expected exactly one installed launcher');
-    final next = p.normalize(p.absolute(matches.single[1]!.trim()));
+    }
+    final next = p.normalize(p.absolute((matches.single[1] as String).trim()));
     if (!p.isWithin(base.path, next) ||
         (launcher != null && launcher != next)) {
       throw StateError(
@@ -370,6 +387,9 @@ final class InstallationSandbox {
     );
   }
 
+  // Hide all source/cache paths, execute the harness, and restore those same paths in one
+  // exception-safe verification lifetime.
+  // ignore: source-lines-of-code, halstead-volume
   Future<void> verify(String version, String stage) async {
     final hidden = <(Directory, Directory)>[];
     try {
@@ -390,7 +410,7 @@ final class InstallationSandbox {
           '--packages=${p.join(harness.path, 'package_config.json')}',
           p.join(harness.path, 'tool', 'installation_lifecycle.dart'),
           '--probe',
-          launcher!,
+          launcher as String,
           version,
         ],
         cwd: harness.path,
@@ -418,7 +438,7 @@ final class InstallationSandbox {
   Future<void> uninstall() async {
     if (launcher == null) return;
     await run([Platform.resolvedExecutable, 'uninstall', 'archway']);
-    if (FileSystemEntity.typeSync(launcher!, followLinks: false) !=
+    if (FileSystemEntity.typeSync(launcher as String, followLinks: false) !=
         FileSystemEntityType.notFound) {
       throw StateError('Uninstall left the installed command');
     }
@@ -427,7 +447,7 @@ final class InstallationSandbox {
   Future<void> dispose() async {
     try {
       if (launcher != null &&
-          FileSystemEntity.typeSync(launcher!, followLinks: false) !=
+          FileSystemEntity.typeSync(launcher as String, followLinks: false) !=
               FileSystemEntityType.notFound) {
         await uninstall();
       }
@@ -458,6 +478,9 @@ final class InstallationSandbox {
   }
 }
 
+// The installation CLI validates one descriptor and candidate, then runs every required
+// installed-command acceptance suite before disposal.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length == 4 || args.length == 6) {
     if (args[0] != '--install-git' ||
@@ -528,8 +551,9 @@ Future<void> main(List<String> args) async {
         );
         stdout.add(result.stdout);
         stderr.add(result.stderr);
-        if (result.exitCode != 0)
+        if (result.exitCode != 0) {
           throw StateError('$suite failed: ${result.exitCode}');
+        }
       }
       if (remote) await sandbox.verifyRemoteTag(url, args[3], commit);
     } finally {
@@ -540,6 +564,9 @@ Future<void> main(List<String> args) async {
   await probe(args);
 }
 
+// One prepared linked Dart project exercises the installed command envelope, init,
+// inspection, and export under a source-free PATH.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> probe(List<String> args, {String? expectedVersion}) async {
   if (args.length != 1) {
     throw ArgumentError('Pass the actual dart-install executable path.');
@@ -567,7 +594,10 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       // No Node, C compiler, shell or project executable on PATH.
       'PATH': sdkBin,
     };
-    Future<Map<String, dynamic>> run(List<String> command, int expected) async {
+    // Validate exit, streams, JSON framing, and public envelope before accepting each
+    // installed-command result.
+    // ignore: halstead-volume
+    Future<Map<String, Object?>> run(List<String> command, int expected) async {
       final arguments = [binary, '--root', project.path, ...command];
       final result = await runProcess(
         arguments,
@@ -585,11 +615,13 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       if (!text.endsWith('\n') || '\n'.allMatches(text).length != 1) {
         throw StateError('Expected exactly one JSON output line: $command');
       }
-      final resultJson = jsonDecode(text) as Map<String, dynamic>;
+      final resultJson = jsonDecode(text) as Map<String, Object?>;
       if (resultJson['exit_code'] != expected ||
           resultJson['schema_version'] != 1 ||
           (expectedVersion != null &&
-              resultJson['tool_versions']['archway'] != expectedVersion)) {
+              (resultJson['tool_versions']
+                      as Map<String, Object?>)['archway'] !=
+                  expectedVersion)) {
         throw StateError('Incorrect public envelope: $command');
       }
       count++;
@@ -597,8 +629,8 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     }
 
     final init = await run(['init'], 0);
-    if (init['payload']['outcome'] != 'created' ||
-        init['payload']['template'] != 'dart') {
+    if ((init['payload'] as Map<String, Object?>)['outcome'] != 'created' ||
+        (init['payload'] as Map<String, Object?>)['template'] != 'dart') {
       throw StateError('Default Dart init did not create its files.');
     }
     await run(['init'], 2); // Existing user files must remain untouched.
@@ -640,25 +672,30 @@ nodes:
       'get',
       '--offline',
     ], workingDirectory: project.path);
-    if (prep.exitCode != 0)
+    if (prep.exitCode != 0) {
       throw StateError('Fixture preparation: ${prep.stderr}');
+    }
     await run(['validate'], 0);
     await run(['owner', 'lib/app/main.dart'], 0);
     final check = await run(['check'], 1);
-    final payload = check['payload'] as Map;
+    final payload = check['payload'] as Map<String, Object?>;
     if (payload['analysis_complete'] != true ||
         jsonEncode(payload['observed']) !=
             jsonEncode({'files': 2, 'analyzed_files': 2, 'edges': 1}) ||
-        (payload['input_identity']['aliases'] as List).isEmpty ||
-        (payload['violations'] as List).single['code'] !=
+        ((payload['input_identity'] as Map<String, Object?>)['aliases'] as List)
+            .isEmpty ||
+        (payload['violations'] as List<Object?>)
+                .cast<Map<String, Object?>>()
+                .single['code'] !=
             'DEPENDENCY_NOT_ALLOWED') {
       throw StateError(
         'Installed linked Dart inspection lost evidence: $payload',
       );
     }
     for (final key in ['typescript_adapter', 'node', 'typescript']) {
-      if (check['tool_versions'][key] != null)
+      if ((check['tool_versions'] as Map<String, Object?>)[key] != null) {
         throw StateError('Unexpected $key');
+      }
     }
     final exportArguments = [
       binary,

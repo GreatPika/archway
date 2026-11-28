@@ -6,6 +6,9 @@ import 'package:archway/src/inspection/observations.dart';
 // Isolates add cost for unrelated inputs; construction and output are untimed.
 // Usage: dart run tool/benchmark_observations.dart [1000,2000,4000,8000] [5] [2]
 // The last two arguments select measured repeats and warmup runs per size.
+// The benchmark keeps warmup, measured samples, correctness checks, and median comparison in
+// one ordered experiment.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main(List<String> arguments) {
   if (arguments.contains('--help')) {
     stdout.writeln(

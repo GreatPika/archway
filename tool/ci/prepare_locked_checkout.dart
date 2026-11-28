@@ -18,7 +18,7 @@ Future<void> main(List<String> args) async {
     final code = await child.exitCode.timeout(const Duration(seconds: 180));
     completed = true;
     if (code != 0) throw ProcessException('dart pub get', [], '', code);
-  } catch (error) {
+  } on Object catch (error) {
     stderr.writeln('Locked checkout preparation failed: $error');
     exitCode = 1;
   } finally {
@@ -26,7 +26,7 @@ Future<void> main(List<String> args) async {
       child.kill(ProcessSignal.sigkill);
       try {
         await child.exitCode.timeout(const Duration(seconds: 5));
-      } catch (error) {
+      } on Object catch (error) {
         stderr.writeln('Unable to confirm pub preparation cleanup: $error');
         exitCode = 1;
       }

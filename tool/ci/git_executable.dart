@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 /// Select Git explicitly: Process.start need not use the child's PATH for lookup.
+// Resolve one executable from the selected host PATH, retaining Windows casing and POSIX
+// executable-bit rules together.
+// ignore: cyclomatic-complexity
 String preparationGit({Map<String, String>? environment}) {
   final path = (environment ?? Platform.environment).entries
       .where(

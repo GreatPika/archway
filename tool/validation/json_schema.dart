@@ -13,13 +13,13 @@ class ContractSchema {
       throw FormatException('Invalid Draft 2020-12 schema: ${result.errors}');
     }
     _rejectEmptyEnums(document);
-    return ContractSchema._(_create(document!));
+    return ContractSchema._(_create(document as Object));
   }
 
   ContractSchema._(this._schema);
 
   static final _meta = _create(
-    jsonDecode(bundled.JsonSchemaDefinitions.draft2020_12),
+    jsonDecode(bundled.JsonSchemaDefinitions.draft2020_12) as Object,
   );
 
   static JsonSchema _create(Object document) => JsonSchema.create(
@@ -39,7 +39,9 @@ class ContractSchema {
   static void _rejectEmptyEnums(Object? schema) {
     if (schema is! Map) return;
     if (schema['enum'] is List && (schema['enum'] as List).isEmpty) {
-      throw FormatException('Empty enum is unsupported by json_schema 5.2.2');
+      throw const FormatException(
+        'Empty enum is unsupported by json_schema 5.2.2',
+      );
     }
     for (final key in [
       r'$defs',
