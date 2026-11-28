@@ -3,22 +3,27 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 import '../../contracts/assignment/assignment_reference.dart';
 import '../../contracts/compatibility/lexical_reference.dart' show normalize;
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
-Map _read(String path) =>
-    jsonDecode(File('contracts/$path').readAsStringSync());
-Map _fixture(String name) => _read('json/fixtures/$name');
-Map _copy(Map value) => jsonDecode(jsonEncode(value));
+Map<String, Object?> _read(String path) =>
+    jsonObject(jsonDecode(File('contracts/$path').readAsStringSync()));
+Map<String, Object?> _fixture(String name) => _read('json/fixtures/$name');
+Map<String, Object?> _copy(Map<String, Object?> value) =>
+    jsonObject(jsonDecode(jsonEncode(value)));
 
+// Cross-contract mutations remain beside the shared schema-acceptance helper and their independent witnesses.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   final schema = ContractSchema(_read('json/public-result.schema.json'));
   void contractCase(
     String name,
     String fixture,
-    void Function(Map) edit, {
+    void Function(Map<String, Object?>) edit, {
     bool valid = false,
   }) {
     test(name, () {
@@ -41,22 +46,29 @@ void main() {
   contractCase(
     'fact-context-not-candidate',
     complete,
-    (x) => x['payload']['facts']['edges'][0]['context_id'] = 'typescript:other',
+    (x) => jsonObjects(
+      jsonObject(jsonObject(x['payload'])['facts'])['edges'],
+    )[0]['context_id'] = 'typescript:other',
   );
   contractCase(
     'absent-probe-with-present-hash',
     complete,
-    (x) => x['payload']['input_identity']['inputs'].add({
-      'kind': 'resolution',
-      'location': {'kind': 'repository', 'path': 'src/absent.ts'},
-      'presence': 'absent',
-      'hash': 'sha256:${'a' * 64}',
-    }),
+    (x) =>
+        (jsonObject(jsonObject(x['payload'])['input_identity'])['inputs']
+                as List<Object?>)
+            .add({
+              'kind': 'resolution',
+              'location': {'kind': 'repository', 'path': 'src/absent.ts'},
+              'presence': 'absent',
+              'hash': 'sha256:${'a' * 64}',
+            }),
   );
   contractCase(
     'assigned-incomplete-discovery',
     complete,
-    (x) => x['payload']['coverage']['files'][0]['discovery_complete'] = false,
+    (x) => jsonObjects(
+      jsonObject(jsonObject(x['payload'])['coverage'])['files'],
+    )[0]['discovery_complete'] = false,
   );
   for (final outcome in [
     'planned',
@@ -110,27 +122,33 @@ void main() {
   contractCase(
     'policy-hash-disagrees-input-identity',
     complete,
-    (x) => x['payload']['input_identity']['inputs'][0]['hash'] =
-        'sha256:${'f' * 64}',
+    (x) => jsonObject(
+      (jsonObject(jsonObject(x['payload'])['input_identity'])['inputs']
+          as List<Object?>)[0],
+    )['hash'] = 'sha256:${'f' * 64}',
   );
   contractCase(
     'assigned-with-unresolved-project',
     complete,
-    (x) => x['payload']['coverage']['files'][0]['unresolved_project_ids'] = [
-      'other',
-    ],
+    (x) => jsonObjects(
+      jsonObject(jsonObject(x['payload'])['coverage'])['files'],
+    )[0]['unresolved_project_ids'] = ['other'],
   );
   contractCase(
     'complete-with-unfinished-recheck',
     complete,
-    (x) => x['payload']['input_identity']['rechecked'] = false,
+    (x) => jsonObject(jsonObject(x['payload'])['input_identity'])['rechecked'] =
+        false,
   );
   contractCase(
     'complete-with-changed-source',
     complete,
-    (x) => x['payload']['input_identity']['changed_inputs'] = [
-      {'kind': 'repository', 'path': 'src/app/main.ts'},
-    ],
+    (x) =>
+        jsonObject(
+          jsonObject(x['payload'])['input_identity'],
+        )['changed_inputs'] = [
+          {'kind': 'repository', 'path': 'src/app/main.ts'},
+        ],
   );
   const rootLocation = {'kind': 'external', 'canonical_file_uri': 'file:///'};
   final rootInventory = {
@@ -142,27 +160,32 @@ void main() {
   contractCase(
     'public-external-filesystem-root-inventory',
     complete,
-    (x) => x['payload']['input_identity']['inputs'].add(_copy(rootInventory)),
+    (x) =>
+        (jsonObject(jsonObject(x['payload'])['input_identity'])['inputs']
+                as List<Object?>)
+            .add(_copy(rootInventory)),
     valid: true,
   );
   contractCase(
     'public-changed-external-filesystem-root-inventory',
     incomplete,
     (x) {
-      final identity = x['payload']['input_identity'];
-      identity['inputs'].add(_copy(rootInventory));
-      identity['changed_inputs'].add(_copy(rootLocation));
-      x['payload']['unknowns'][0]['code'] = 'INPUT_CHANGED';
-      x['payload']['unknowns'][0]['message'] = 'Root inventory changed';
+      final identity = jsonObject(jsonObject(x['payload'])['input_identity']);
+      (identity['inputs'] as List<Object?>).add(_copy(rootInventory));
+      (identity['changed_inputs'] as List<Object?>).add(_copy(rootLocation));
+      jsonObjects(jsonObject(x['payload'])['unknowns'])[0]['code'] =
+          'INPUT_CHANGED';
+      jsonObjects(jsonObject(x['payload'])['unknowns'])[0]['message'] =
+          'Root inventory changed';
     },
     valid: true,
   );
   contractCase(
     'public-changed-root-without-inventory-evidence',
     incomplete,
-    (x) => x['payload']['input_identity']['changed_inputs'] = [
-      _copy(rootLocation),
-    ],
+    (x) => jsonObject(
+      jsonObject(x['payload'])['input_identity'],
+    )['changed_inputs'] = [_copy(rootLocation)],
   );
   for (final kind in [
     'policy',
@@ -175,16 +198,16 @@ void main() {
     contractCase(
       'public-filesystem-root-not-$kind',
       complete,
-      (x) => x['payload']['input_identity']['inputs'].add({
-        ...rootInventory,
-        'kind': kind,
-      }),
+      (x) =>
+          (jsonObject(jsonObject(x['payload'])['input_identity'])['inputs']
+                  as List<Object?>)
+              .add({...rootInventory, 'kind': kind}),
     );
   }
   for (final kind in ['inventory', 'resolution']) {
     contractCase('public-filesystem-root-not-absent-$kind', incomplete, (x) {
-      final identity = x['payload']['input_identity'];
-      identity['inputs'].add({
+      final identity = jsonObject(jsonObject(x['payload'])['input_identity']);
+      (identity['inputs'] as List<Object?>).add({
         ...rootInventory,
         'kind': kind,
         'presence': 'absent',
@@ -196,8 +219,11 @@ void main() {
     contractCase(
       'public-edge-root-not-$field',
       complete,
-      (x) =>
-          x['payload']['facts']['edges'][0]['resolution'][field] = 'file:///',
+      (x) => jsonObject(
+        jsonObjects(
+          jsonObject(jsonObject(x['payload'])['facts'])['edges'],
+        )[0]['resolution'],
+      )[field] = 'file:///',
     );
   }
   for (final field in ['observed_file_uri', 'canonical_file_uri']) {
@@ -207,18 +233,26 @@ void main() {
         'canonical_file_uri': 'file:///repo/b.ts',
       };
       alias[field] = 'file:///';
-      x['payload']['input_identity']['aliases'] = [alias];
+      jsonObject(jsonObject(x['payload'])['input_identity'])['aliases'] = [
+        alias,
+      ];
     });
   }
   contractCase(
     'public-changed-root-requires-matching-inventory-location',
     incomplete,
     (x) {
-      x['payload']['input_identity']['inputs'].add({
-        ...rootInventory,
-        'location': {'kind': 'external', 'canonical_file_uri': 'file:///other'},
-      });
-      x['payload']['input_identity']['changed_inputs'] = [_copy(rootLocation)];
+      (jsonObject(jsonObject(x['payload'])['input_identity'])['inputs']
+              as List<Object?>)
+          .add({
+            ...rootInventory,
+            'location': {
+              'kind': 'external',
+              'canonical_file_uri': 'file:///other',
+            },
+          });
+      jsonObject(jsonObject(x['payload'])['input_identity'])['changed_inputs'] =
+          [_copy(rootLocation)];
     },
   );
 }

@@ -3,15 +3,21 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 import '../../contracts/compatibility/lexical_reference.dart' show normalize;
 import '../../contracts/json/entrypoint_oracle.dart';
 
+// The public-boundary truth table and classification-precedence witnesses share the same policy fixture.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
-  late Map policy;
+  late Map<String, Object?> policy;
   setUp(
-    () => policy = jsonDecode(
-      File('contracts/json/fixtures/policy-entrypoints.json')
-          .readAsStringSync(),
+    () => policy = jsonObject(
+      jsonDecode(
+        File('contracts/json/fixtures/policy-entrypoints.json')
+            .readAsStringSync(),
+      ),
     ),
   );
   group('PublicBoundary', () {
@@ -62,10 +68,10 @@ void main() {
     });
     test('test_same_owner_always', () {
       for (final public in [
-        [],
+        <String>[],
         ['src/pricing/index.ts'],
       ]) {
-        policy['nodes'][1]['public'] = public;
+        jsonObjects(policy['nodes'])[1]['public'] = public;
         expect(
           decide(policy, 'src/pricing/private.ts', 'src/pricing/other.ts'),
           ('allowed', 'same_owner'),
@@ -73,29 +79,32 @@ void main() {
       }
     });
     test('test_no_transitive_permission', () {
-      policy['nodes'].add({
+      (policy['nodes'] as List<Object?>).add({
         'id': 'third',
         'responsibility': 'Third',
         'owns': ['src/third/'],
-        'allows': [],
+        'allows': <String>[],
         'public': ['src/third/api.ts'],
       });
-      policy['nodes'][1]['allows'] = ['third'];
+      jsonObjects(policy['nodes'])[1]['allows'] = ['third'];
       expect(decide(policy, 'src/app/a.ts', 'src/third/api.ts'), (
         'denied',
         'not_allowed',
       ));
     });
     test('test_lexical_normalization_and_exactness', () {
-      policy['nodes'][1]['public'] = [
+      jsonObjects(policy['nodes'])[1]['public'] = [
         r'src\pricing\index.ts',
         './src/pricing/a/../index.ts',
         'src/pricing/index.ts',
       ];
       validatePublic(policy);
-      expect((policy['nodes'][1]['public'] as List).map(normalize).toSet(), {
-        'src/pricing/index.ts',
-      });
+      expect(
+        (jsonObjects(policy['nodes'])[1]['public'] as List<Object?>)
+            .map(normalize)
+            .toSet(),
+        {'src/pricing/index.ts'},
+      );
       expect(decide(policy, 'src/app/a.ts', 'src/pricing/index.ts'), (
         'allowed',
         'declared_allow',
@@ -144,7 +153,7 @@ void main() {
         'src/pricing/future.xyz',
         'src/pricing/API',
       ]) {
-        policy['nodes'][1]['public'] = [path];
+        jsonObjects(policy['nodes'])[1]['public'] = [path];
         validatePublic(policy);
         expect(decide(policy, 'src/app/a.ts', path), (
           'allowed',
@@ -185,7 +194,7 @@ void main() {
         ('src/unowned.ts', 'PUBLIC_PATH_NOT_OWNED'),
         ('../x', 'POLICY_PATH_INVALID'),
       ]) {
-        policy['nodes'][1]['public'] = [raw];
+        jsonObjects(policy['nodes'])[1]['public'] = [raw];
         expect(
           () => validatePublic(policy),
           throwsA(
@@ -202,8 +211,12 @@ void main() {
     test('test_cross_owner_truth_table', () {
       for (final allowed in [false, true]) {
         for (final public in [false, true]) {
-          policy['nodes'][0]['allows'] = allowed ? ['pricing'] : [];
-          policy['nodes'][1]['public'] = public ? ['src/pricing/x.ts'] : [];
+          jsonObjects(policy['nodes'])[0]['allows'] = allowed
+              ? ['pricing']
+              : [];
+          jsonObjects(policy['nodes'])[1]['public'] = public
+              ? ['src/pricing/x.ts']
+              : [];
           final expected = !allowed
               ? ('denied', 'not_allowed')
               : public

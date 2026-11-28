@@ -2,17 +2,26 @@ import '../../tool/validation/json_values.dart';
 import '../compatibility/lexical_reference.dart';
 
 /// Finite policy-only specification; no filesystem or compiler execution.
-(String?, String) ownership(Map policy, String raw) {
+// Exclusion, scope, and owner precedence are one finite policy classification decision.
+// ignore: halstead-volume
+(String?, String) ownership(Map<String, Object?> policy, String raw) {
   final path = normalize(raw);
-  if ((policy['exclude'] as List).any((x) => matches(normalize(x), path))) {
+  if ((policy['exclude'] as List<Object?>).any(
+    (x) => matches(normalize(x), path),
+  )) {
     return (null, 'excluded');
   }
-  if (!(policy['scope'] as List).any((x) => matches(normalize(x), path))) {
+  if (!(policy['scope'] as List<Object?>).any(
+    (x) => matches(normalize(x), path),
+  )) {
     return (null, 'outside_scope');
   }
   final owners = [
-    for (final node in policy['nodes'])
-      if ((node['owns'] as List).any((x) => matches(normalize(x), path)))
+    for (final node
+        in (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>())
+      if ((node['owns'] as List<Object?>).any(
+        (x) => matches(normalize(x), path),
+      ))
         node['id'] as String,
   ];
   _require(
@@ -22,13 +31,19 @@ import '../compatibility/lexical_reference.dart';
   return owners.isEmpty ? (null, 'unowned') : (owners.single, 'owned');
 }
 
+// Path and ID queries share one ordered finite permission decision and its ownership prerequisites.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 (String, String) decide(
-  Map policy,
+  Map<String, Object?> policy,
   String source,
   String target, {
   String mode = 'paths',
 }) {
-  final nodes = {for (final node in policy['nodes']) node['id']: node};
+  final nodes = {
+    for (final node
+        in (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>())
+      node['id'] as String: node,
+  };
   String? a, b;
   if (mode == 'ids') {
     _require(
@@ -53,11 +68,17 @@ import '../compatibility/lexical_reference.dart';
     if (a == null || b == null) return ('undetermined', 'ownership_unknown');
   }
   if (a == b) return ('allowed', 'same_owner');
-  if (!(nodes[a]['allows'] as List).contains(b))
+  if (!((nodes[a] as Map<String, Object?>)['allows'] as List<Object?>).contains(
+    b,
+  )) {
     return ('denied', 'not_allowed');
+  }
   if (mode == 'paths' &&
-      !(nodes[b]['public'] as List).map(normalize).contains(target))
+      !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
+          .map(normalize)
+          .contains(target)) {
     return ('denied', 'target_not_public');
+  }
   return ('allowed', 'declared_allow');
 }
 
@@ -65,23 +86,28 @@ void _require(bool valid, String message) {
   if (!valid) throw FormatException(message);
 }
 
-void validatePublic(Map policy) {
-  final nodes = policy['nodes'] as List;
+// The oracle validates each public path with its exact node/index diagnostic pointer.
+// ignore: halstead-volume
+void validatePublic(Map<String, Object?> policy) {
+  final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
   for (var i = 0; i < nodes.length; i++) {
-    final node = nodes[i] as Map;
+    final node = nodes[i];
     _require(
       node.containsKey('public'),
       'POLICY_SCHEMA_INVALID: /nodes/$i/public',
     );
-    final public = node['public'] as List;
+    final public = node['public'] as List<Object?>;
     for (var j = 0; j < public.length; j++) {
       final pointer = '/nodes/$i/public/$j';
       final raw = public[j];
       late String path;
       try {
         path = normalize(raw);
-      } on FormatException {
-        throw FormatException('POLICY_PATH_INVALID: $pointer');
+      } on FormatException catch (_, stackTrace) {
+        Error.throwWithStackTrace(
+          FormatException('POLICY_PATH_INVALID: $pointer'),
+          stackTrace,
+        );
       }
       _require(
         !path.endsWith('/') &&
@@ -99,11 +125,11 @@ void validatePublic(Map policy) {
   }
 }
 
-String? edgeViolation(Map policy, Map edge) {
+String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) {
   // Only a resolved, known local edge is eligible for a boundary decision.
-  final resolution = edge['resolution'];
+  final resolution = edge['resolution'] as Map<String, Object?>;
   if (resolution['kind'] != 'local') return null;
-  final target = resolution['path'];
+  final target = resolution['path'] as String?;
   if (target == null) return 'LOCAL_TARGET_OUTSIDE_SCOPE';
   final (_, state) = ownership(policy, target);
   if (state != 'owned') {
@@ -114,22 +140,27 @@ String? edgeViolation(Map policy, Map edge) {
     }[state];
   }
   // SOURCE_UNOWNED is a separate file diagnostic, not duplicated per edge.
-  if (ownership(policy, edge['source']).$1 == null) return null;
-  final (_, reason) = decide(policy, edge['source'], target);
+  if (ownership(policy, edge['source'] as String).$1 == null) return null;
+  final (_, reason) = decide(policy, edge['source'] as String, target);
   return {
     'not_allowed': 'DEPENDENCY_NOT_ALLOWED',
     'target_not_public': 'TARGET_NOT_PUBLIC',
   }[reason];
 }
 
-void verifyLinked(Map result, Map policy) {
+// Linked decisions and diagnostic multisets form one independent policy-evidence comparison.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
   validatePublic(policy);
-  final payload = result['payload'];
+  final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
-    final mode = payload['mode'];
+    final mode = payload['mode'] as String;
     final (source, target) = mode == 'ids'
-        ? (payload['from_id'], payload['to_id'])
-        : (payload['from']['path'], payload['to']['path']);
+        ? (payload['from_id'] as String, payload['to_id'] as String)
+        : (
+            (payload['from'] as Map<String, Object?>)['path'] as String,
+            (payload['to'] as Map<String, Object?>)['path'] as String,
+          );
     _require(
       (payload['policy_decision'], payload['reason']) ==
           decide(policy, source, target, mode: mode),
@@ -137,35 +168,40 @@ void verifyLinked(Map result, Map policy) {
     );
     if (mode == 'paths') {
       for (final side in ['from', 'to']) {
+        final endpoint = payload[side] as Map<String, Object?>;
         _require(
-          (payload[side]['owner_id'], payload[side]['ownership']) ==
-              ownership(policy, payload[side]['path']),
+          (endpoint['owner_id'], endpoint['ownership']) ==
+              ownership(policy, endpoint['path'] as String),
           'ownership differs from linked policy',
         );
       }
     }
   }
   if (result['command'] == 'check') {
-    final edges = payload['facts']['edges'] as List;
+    final facts = payload['facts'] as Map<String, Object?>;
+    final edges = (facts['edges'] as List<Object?>)
+        .cast<Map<String, Object?>>();
     // This finite fixture oracle covers owned sources only. File-level discovery
     // and compiler diagnostics are outside this linked-fixture comparison.
     _require(
-      edges.every((edge) => ownership(policy, edge['source']).$1 != null),
+      edges.every(
+        (edge) => ownership(policy, edge['source'] as String).$1 != null,
+      ),
       'linked fixture requires owned sources',
     );
-    final expected = <List>[];
+    final expected = <List<Object?>>[];
     for (final edge in edges) {
       final code = edgeViolation(policy, edge);
       if (code == null) continue;
       String? pointer;
       if (code == 'TARGET_NOT_PUBLIC' || code == 'DEPENDENCY_NOT_ALLOWED') {
         final path = code == 'TARGET_NOT_PUBLIC'
-            ? edge['resolution']['path']
-            : edge['source'];
+            ? (edge['resolution'] as Map<String, Object?>)['path'] as String
+            : edge['source'] as String;
         final owner = ownership(policy, path).$1;
-        final index = (policy['nodes'] as List).indexWhere(
-          (node) => node['id'] == owner,
-        );
+        final index = (policy['nodes'] as List<Object?>)
+            .cast<Map<String, Object?>>()
+            .indexWhere((node) => node['id'] == owner);
         pointer =
             '/nodes/$index/${code == 'TARGET_NOT_PUBLIC' ? 'public' : 'allows'}';
       }
@@ -178,7 +214,9 @@ void verifyLinked(Map result, Map policy) {
       ]);
     }
     final actual = [
-      for (final diagnostic in payload['violations'])
+      for (final diagnostic
+          in (payload['violations'] as List<Object?>)
+              .cast<Map<String, Object?>>())
         [
           diagnostic['code'],
           diagnostic['rule_pointer'],

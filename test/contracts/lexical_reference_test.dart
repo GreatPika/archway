@@ -2,6 +2,8 @@ import 'package:test/test.dart' hide matches;
 
 import '../../contracts/compatibility/lexical_reference.dart';
 
+// Portable matching, normalization, and rejection witnesses register together for the finite lexical oracle.
+// ignore: source-lines-of-code, halstead-volume
 void main() {
   group('LexicalReference', () {
     test('test_matching', () {
