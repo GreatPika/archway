@@ -6,17 +6,13 @@ a narrower scope.
 
 ## Complete review procedure
 
-1. Require a filesystem artifact to be a direct child of
-   `docs/planning/plans/` with a dated kebab-case filename. Directory membership
-   registers it as active. Run the core artifact verifier against the target
-   repository, then mechanical lint. For a filesystem artifact, pass its absolute path:
+1. Run mechanical lint first. For a filesystem artifact, pass its absolute path:
 
    ```bash
-   python3 .agents/scripts/verify_artifacts.py --root .
    python3 .agents/skills/change-contract/scripts/contract_lint.py /absolute/path/to/contract.md
    ```
 
-   For inline content, placement verification does not apply. Pipe the exact supplied bytes, without normalization,
+   For inline content, pipe the exact supplied bytes, without normalization,
    through standard input:
 
    ```bash

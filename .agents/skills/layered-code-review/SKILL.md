@@ -56,7 +56,7 @@ fixture rules when they are relevant to the touched area.
 
 For code or code-naming artifacts, read
 [Code naming](../../rules/naming.md) and apply C1–C8 within its task scope,
-including local bindings and named fields. This applies even when the
+including local bindings and record fields/labels. This applies even when the
 diff does not trigger Layer 3; existing finding-admission rules still apply.
 
 Before judging findings, identify internally:
@@ -72,11 +72,10 @@ Keep this evidence internal unless it directly supports a final finding.
 
 ### Semantic Evidence At The Current Stage
 
-For unresolved identity or relationship questions in the current layer, use
-available read-only host tools and inspect the relevant source, references, and
-consumers. Record tool limits and resolve disputed facts before admitting a
-finding. Retain complete assigned diff coverage. Do not preload later layers
-or batch across layers; preserve the reviewer's read-only authority.
+Known independent targets in the same workspace may share a batch at this
+stage only with an already available input collection. Do not preload later
+layers or batch across layers. This route preserves the reviewer's read-only
+authority: do not write request or report files or use file-output options.
 
 ### Authority Preflight — Hard Gate
 
@@ -129,7 +128,7 @@ Route and execute layers one at a time. For each triggered layer, read that laye
 
 1. Read [Layer 1 — Implementation Review](references/layer-1-implementation-review.md) for implementation diffs, committed ranges, unit reviews, or any artifact that changes runtime behavior, public behavior, build behavior, persistence, state, events, callbacks, validation, ownership boundaries, migration behavior, or integration behavior.
 2. After Layer 1 is complete, read [Layer 2 — Proof and Anti-Slop Review](references/layer-2-proof-and-slop-review.md) for every unit contract review and final committed-range review, even when the reviewed diff does not change tests or another proof artifact. For other review modes, read it when the reviewed work adds or modifies tests, guardrails, analyzers, docs, plans, design artifacts, verification claims, proof fixtures, generated truth, source-of-truth artifacts, completion or readiness claims, migration proof, compatibility proof, structural enforcement, negative proof, or any artifact that can create false confidence.
-3. After Layer 2 is complete or skipped, read [Layer 3 — Naming and Cohesion Review](references/layer-3-naming-and-cohesion-review.md) when the reviewed work adds, renames, moves, splits, merges, or reorganizes files or directories; changes fixture placement or test proof ownership; adds, moves, or renames top-level or member declarations, including private ones in existing files; removes public or boundary-facing symbols; changes shared test support or import/export boundaries; touches ownership boundaries; changes production ownership or structural policy; introduces umbrella names; or when the prompt asks for naming, cohesion, or placement review.
+3. After Layer 2 is complete or skipped, read [Layer 3 — Naming and Cohesion Review](references/layer-3-naming-and-cohesion-review.md) when the reviewed work adds, renames, moves, splits, merges, or reorganizes files or directories; changes fixture placement or test proof ownership; adds, moves, or renames top-level or member declarations, including private ones in existing files; removes public or boundary-facing symbols; changes shared test support or import/export boundaries; touches ownership boundaries; introduces umbrella names; or when the prompt asks for naming, cohesion, or placement review.
 4. After all other triggered layers are complete, read [Layer 4 — Synthesis and Output](references/layer-4-synthesis-and-output.md) last for every review. Deduplicate candidate findings by concrete failure mode and output findings grouped by layer.
 
 Whenever Layer 2 runs, apply `Outcome-Proof Fit`, including its mandatory contract-scoped audit when Layer 2 was routed because the review is a unit or final review. Report only actionable code-review style findings for artifacts that create false confidence, duplicated truth, weak guardrails, or self-referential proof.

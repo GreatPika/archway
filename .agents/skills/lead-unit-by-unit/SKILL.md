@@ -5,14 +5,8 @@ description: Use when the user asks to implement an accepted Change Contract. An
 
 # Lead Unit By Unit
 
-Run repository-relative `.agents/` commands from the target repository Git root.
-
 This workflow executes an accepted formal Change Contract. Resolve `PLAN_FILE`
 to that artifact before starting; an ordinary plan or to-do list is insufficient.
-Apply [Independent Role Dispatch](references/role-dispatch.md) to every worker
-and reviewer spawn below, including recovery and contract amendments.
-Named roles below denote assignments; the dispatch rule also permits their
-clean generic-child fallback when a role is not registered.
 
 ## Start With A Goal
 
@@ -55,7 +49,7 @@ findings, and dispositions across passes so unchanged zones retain their review
 results. Findings already rejected or accepted as advisory do not by themselves
 require another pass.
 
-Analyze every review finding through [$receiving-code-review](../receiving-code-review/SKILL.md) before
+Analyze every review finding through $receiving-code-review before
 making a decision or instructing a worker. For every accepted blocking finding,
 give the worker a concrete owner-level resolution rather than raw review text:
 the problem class, owning boundary or module, required fix level, constraints,
@@ -65,7 +59,10 @@ Do not expand the contract or spend effort on speculative or practically
 unreachable edge cases. Size the work to the demonstrated risk, expected
 frequency, impact, and maintenance cost; do not pursue formal perfection.
 
-Follow the target project's performance constraints. Inspect expected data sizes and hot paths before accepting repeated scans or costly operations; choose the simplest complexity that meets those constraints.
+Avoid unnecessary repeated full scans, quadratic or worse
+work, and expensive operations on hot paths. Choose the asymptotically and
+practically appropriate complexity for the expected data size; an O(n) pass is
+acceptable when processing all n items is necessary.
 
 Complete only after every unit is separately committed with current
 verification, every zone of the full committed range has current final review
@@ -93,9 +90,8 @@ Keep this Goal active until `Final Review And Closure` proves every completion c
   Freeze a unit while each review pass is running; only its worker may change it
   between passes for accepted fixes. Serialize staging and commits with explicit
   unit-owned paths, and recompute safe concurrency after every fix or commit.
-- Prefer the registered `unit_worker` role. When it is unavailable, dispatch a
-  clean generic child under Independent Role Dispatch with the same unit,
-  write scope, evidence obligations, and recovery continuity.
+- Use `.codex/agents/unit_worker.toml`; its model and reasoning effort are
+  authoritative and must not be overridden at spawn time.
 - Verify any alternative proposed by the worker and send an accept-or-reject
   decision with rationale before work diverges from the approved direction.
 - Use fresh zone reviewers and a fresh `lead_code_reviewer` for each final pass.
@@ -121,9 +117,8 @@ admission references as that unit's evidence obligations.
 If repository evidence invalidates the contract's implementation assumptions or
 the contract conflicts with mandatory repository constraints, stop with file-level
 evidence. The accepted change to current behavior is not itself a conflict.
-For structural work, follow the target repository's current owners and gates;
-the implementation cannot amend accepted scope. Do not otherwise rewrite the
-contract while implementing.
+Do not otherwise
+rewrite the contract while implementing.
 
 ### Bounded Contract Amendment
 
@@ -149,9 +144,9 @@ missing decision.
 ## Review Finding Protocol
 
 Before any implementation, worker instruction, or integration fix for a review
-finding, use **REQUIRED SUB-SKILL:**
-[$receiving-code-review](../receiving-code-review/SKILL.md) and apply its
-read-understand-verify-evaluate sequence. If it is unavailable, stop at this gate.
+finding, use **REQUIRED SUB-SKILL:** receiving-code-review and apply
+its read-understand-verify-evaluate sequence. If it is unavailable, stop at this
+gate.
 
 Give every individual finding in each reviewer report exactly one disposition:
 
@@ -182,8 +177,7 @@ the work instruction.
 
 Do not implement `ACCEPTED_ADVISORY` or `REJECTED` findings merely to close the
 review. Do not reject a concrete, evidence-backed, durable report solely for
-being outside the contract. Route it through `Finding disposition` in
-`$change-verification`, deduplicate it, or record it in
+being outside the contract. Route it through `$change-verification`, deduplicate it, or record it in
 `docs/planning/FOLLOW_UPS.md` without interrupting the unit.
 
 ## Unit Loop
@@ -251,8 +245,7 @@ After all units are committed:
    the latest commit containing all unit work. Spawn one fresh
    `lead_code_reviewer` with `fork_turns="none"`, using:
    `review all unit commits together from START_COMMIT to END_COMMIT against PLAN_FILE`
-   Include the Goal's sizing, delegation, and repeat-review rules and the
-   Independent Role Dispatch reference explicitly.
+   Include the Goal's sizing, delegation, and repeat-review rules explicitly.
    The review range is `START_COMMIT^..END_COMMIT`. Require
    verified, deduplicated findings and each zone's boundary, reviewed revision,
    and result, including zones with no findings. Keep this coordination state
@@ -269,13 +262,9 @@ After all units are committed:
 4. Only after the latest final review and all required evidence pass, mark all
    implemented units complete and move the plan with the same filename from
    `docs/planning/plans/` to `docs/history/plans/`. Do not edit
-   `docs/planning/README.md` unless its canonical map needs correction. Move a
-   linked active design to `docs/history/designs/` with the same filename only
-   when its own lifecycle is complete. Resumed work starts a new dated active
-   contract or design.
-5. Use [$change-verification](../change-verification/SKILL.md) on the terminal state,
-   including `python3 .agents/scripts/verify_artifacts.py --root .`
-   for artifact placement, index links, and lifecycle routes. Route required fixes
+   `docs/planning/README.md` or move a linked active design unless its own
+   lifecycle is complete.
+5. Use `$change-verification` on the terminal state. Route required fixes
    through the same worker ownership and `Review Finding Protocol`. If a repair
    changes implementation, tests, or other reviewed evidence, commit the repair,
    advance `END_COMMIT`, and repeat steps 2–3 for affected zones before rerunning

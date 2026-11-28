@@ -45,8 +45,7 @@ blocking status.
 
 Do not include numeric priority fields, confidence scores, correctness verdicts, or JSON.
 Do not emit `ACCEPTED_BLOCKING`, `ACCEPTED_ADVISORY`, or `REJECTED`; the lead
-owns those dispositions after applying the bundled
-[receiving-code-review skill](../../receiving-code-review/SKILL.md).
+owns those dispositions after applying `receiving-code-review`.
 
 ## Code Review Output Format
 

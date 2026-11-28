@@ -51,15 +51,6 @@ After receiving the research question:
 
 Use the `codebase_researcher` subagent for independent or broad factual investigation. For a narrow single-file or single-path question, the parent may perform the one task directly after reading the relevant files.
 
-Use the named role when registered. If it is unavailable, give a clean generic
-subagent the instructions in `.codex/agents/codebase_researcher.toml` and the
-specific task. Read that file from the target repository Git root and pass its
-instructions and supported model settings to the child. Require read-only
-investigation and exact file-and-line evidence. A role TOML file does not
-itself register a custom agent.
-If collaboration is unavailable, perform only a narrow task directly or report
-which independent investigation remains unverified.
-
 Routing rules:
 
 - When spawning a researcher, use a clean context. Do not fork the current chat
@@ -141,7 +132,7 @@ Use this structure:
 
 ### 1. [Component/Area Name]
 
-- **Location**: primary `path/to/file.ext:42`; include additional exact `path:line` references in the description when needed.
+- **Location**: primary `path/to/file.dart:42`; include additional exact `path:line` references in the description when needed.
 - **Description**: What it does
 - **Dependencies**: What it uses/imports
 - **Data flow**: Input -> Processing -> Output
@@ -152,8 +143,8 @@ Use this structure:
 
 ## Code References
 
-- `path/to/file.ext:42` - description
-- `path/to/file.ext:89` - description
+- `path/to/file.dart:42` - description
+- `path/to/file.dart:89` - description
 
 ## Search Coverage
 
@@ -205,7 +196,7 @@ The authentication system is poorly designed.
 Good:
 
 ```text
-The authentication system verifies tokens in middleware (`src/auth/middleware.ext:89`) before protected routes are invoked (`src/routes/protected_routes.ext:42`).
+The authentication system verifies tokens in middleware (`src/auth/middleware.dart:89`) before protected routes are invoked (`src/routes/protected_routes.dart:42`).
 ```
 
 Bad:
@@ -217,5 +208,5 @@ The code should use async/await instead of callbacks.
 Good:
 
 ```text
-The database queries use a callback-style API (`src/db/users.ext:156`). Error handling follows the `(error, result)` branch pattern at `src/db/users.ext:172`.
+The database queries use a callback-style API (`src/db/users.dart:156`). Error handling follows the `(error, result)` branch pattern at `src/db/users.dart:172`.
 ```

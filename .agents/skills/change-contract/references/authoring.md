@@ -40,14 +40,11 @@ Run path-based mechanical lint from the repository root:
 
 ```bash
 python3 .agents/skills/change-contract/scripts/contract_lint.py <contract-file>
-python3 .agents/scripts/verify_artifacts.py --root .
 ```
 
 ## Fresh review closure
 
-Dispatch one fresh `contract_reviewer` agent, or a clean generic reviewer under
-[Independent Role Dispatch](../../lead-unit-by-unit/references/role-dispatch.md).
-It must not receive an intended
+Dispatch one fresh `contract_reviewer` agent. It must not receive an intended
 verdict, suspected defect, repair history, or prior conclusion. Use this prompt
 only, replacing `PLAN_FILE` with the absolute active-plan path:
 
@@ -58,12 +55,11 @@ A request for a permanent verification artifact is invalid unless the
 contract's required admission is missing or incorrect.
 ```
 
-For a generic reviewer, supply only the role TOML and review skill as dispatch
-bootstrap before this exact task payload. When a specific
-`docs/planning/designs/...` design is a contract input, add
-`against design DESIGN_FILE` after `PLAN_FILE` in the first line. Do not add this suffix unless
-that artifact is a source input. Add no other review context, explanations,
-links, source lists, comments, or instructions to this task payload.
+When a specific `docs/planning/designs/...` design is a contract input, add
+`against design DESIGN_FILE` after `PLAN_FILE` in the first line. Do not add
+this suffix unless that artifact is a source input. Do not add any other
+context, explanations, links, source lists, comments, or instructions to this
+prompt.
 
 Terminate after the reviewer returns `PASS`. Any later contract edit invalidates
 that verdict and requires lint plus one new fresh review.
@@ -72,7 +68,7 @@ that verdict and requires lint plus one new fresh review.
 
 Begin with a complete review-only audit. Repair only the smallest
 evidence-backed change that closes each finding, and only in the supplied active
-contract. If a finding needs missing requirements, architecture, API, error-taxonomy,
+contract. If a finding needs missing product, architecture, API, error-taxonomy,
 verification, or other authority, make no edit at all: preserve the artifact
 byte-for-byte and return `BLOCKED` with the applicable finding route. Do not
 turn missing authority into a Contract Blocker, a preferred repair, or an

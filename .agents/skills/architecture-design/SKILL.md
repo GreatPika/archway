@@ -5,8 +5,6 @@ description: "Use when the requested outcome requires creating or editing an arc
 
 # Architecture Design
 
-Run repository-relative `.agents/` commands from the target repository Git root.
-
 Decide architecture for future Change Contract authoring; never implement, draft a
 Change Contract, or claim implementation evidence.
 
@@ -27,7 +25,6 @@ and section scopes that procedure specifies:
 ## Runtime boundary
 
 Only `authoring.md` permits artifact writes. Otherwise use read-only source queries
-and only `scripts/design_lint.py` plus the core artifact verifier for
-placement and index checks: no implementation tests, builds, formatters,
+and only `scripts/design_lint.py`: no implementation tests, builds, formatters,
 generators, migrations, installation, or completion checks. Read
 the relevant `references/design-artifact-schema.json` entry when a field's form is unclear.

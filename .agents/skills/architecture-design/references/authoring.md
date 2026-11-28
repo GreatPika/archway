@@ -5,11 +5,8 @@
 Create/update only one active `architecture-design/v4` artifact from
 `assets/design-artifact-template.md` at `docs/planning/designs/YYYY-MM-DD-topic.md`.
 Before review or any edit, apply the active-placement gate in `reviewing.md` §1.
-Directory membership registers the design; archiving uses the same filename in
-`docs/history/designs/` only after its own lifecycle closes. Resumed work starts
-a new dated active design.
-No other repository writes: planning map, research, solution output, Change Contract,
-implementation plan/code, requirement authority, ADR, or other files.
+No other repository writes: planning map, research, Change Contract,
+implementation plan/code, product truth, ADR, or other files.
 
 ## 2. Evidence and entry
 
@@ -34,7 +31,8 @@ when its evidence and comparison close every material axis under these criteria.
 A selected approach with open material decisions is not sufficient; retain its
 closed Ground and accepted decisions, then resolve only the remaining choices.
 
-For unresolved choices, follow [develop-solution](../../develop-solution/SKILL.md) as a bounded subtask of this authoring
+For unresolved choices, follow the repository-root-relative
+`.agents/skills/develop-solution/SKILL.md` as a bounded subtask of this authoring
 session. Carry the existing `S/E/R` basis, shared criteria, accepted decisions,
 scope, delegated decision authority and §1 write boundary into that process.
 Reuse sufficient Ground; investigate specific gaps. Its griller interview is
@@ -72,9 +70,7 @@ Optionally check a completed prefix with `scripts/design_lint.py <artifact> --ch
 repair and rerun that check. The suffix is unchecked.
 
 After complete authoring:
-1. Run full `python3 .agents/skills/architecture-design/scripts/design_lint.py <artifact>`
-   and `python3 .agents/scripts/verify_artifacts.py --root .`
-   to verify active placement, dated naming, and planning-map links.
+1. Run full `scripts/design_lint.py <artifact>`.
 2. Apply the entire `design-rules.md` §10 Final Consistency Check.
 3. Dispatch a fresh independent terminal reviewer.
 
@@ -84,8 +80,6 @@ all declared sources/current owners; prefix checks neither supply evidence nor r
 ## 5. Terminal review and finding admission
 
 Every terminal cycle dispatches one fresh `design_reviewer`, `fork_turns: none`,
-or a clean generic reviewer under
-[Independent Role Dispatch](../../lead-unit-by-unit/references/role-dispatch.md)
 for one complete audit, then retires it regardless of verdict. Reuse no reviewer and
 pass no prior findings, verdicts, diffs, or admissions. Supply the absolute artifact
 path and only original user-source inputs represented in S. Map each input to its S ID

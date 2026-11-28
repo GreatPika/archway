@@ -1,6 +1,6 @@
 # Test-pruning campaign
 
-Campaign mode prunes one subsystem's whole test surface in one coherent change: a plugin or
+Campaign mode prunes one subsystem's whole test surface in one PR: a plugin or
 one core area. The value bar, retention bar,
 candidate evidence, and validation in [SKILL.md](SKILL.md) apply to every
 lane. This file adds the order of work and the lessons of a full campaign.
@@ -9,7 +9,7 @@ Each step ends on its completion criterion; do not start the next step early.
 ## 1. Baseline
 
 Record the subsystem's test and support line counts and every test file's
-pass/fail state at a pinned integration-branch commit. Keep baseline failures in their own
+pass/fail state at a pinned `main` SHA. Keep baseline failures in their own
 list.
 
 Done when every in-scope test file has a recorded baseline result.
@@ -17,8 +17,8 @@ Done when every in-scope test file has a recorded baseline result.
 ## 2. Lanes and inventory
 
 Split the surface into **lanes** along production owner boundaries, not file
-prefixes. Include the subsystem's cases at shared core boundaries and its quality-assurance
-and end-to-end harness tests when the subsystem owns them.
+prefixes. Include the subsystem's cases at shared core boundaries and its QA
+and live-proof harness tests.
 
 Done when every test file and QA scenario the subsystem owns belongs to exactly
 one lane.
@@ -59,8 +59,9 @@ assertions to carry into keepers, and the test-only production seams unlocked.
 Edit lane by lane. Serialize changes to shared harnesses and support files
 through one owner. With each lane, remove the test-only production seams it
 unlocks: injection parameters, getters, reset exports, and indirection layers.
-Register moved suites in CI routing and test inventories. Put durable test-ownership rules in the subsystem's existing
-authoritative instructions, drawn from mistakes this campaign actually found.
+Register moved suites in CI routing and test inventories. Put durable
+test-ownership rules in the subsystem's
+`AGENTS.md`, drawn from mistakes this campaign actually found.
 
 Done when every lane plan is applied and each lane's keepers pass.
 
@@ -77,26 +78,27 @@ owner and confirm the keeper goes red. Then restore the source byte for byte.
 Done when every reported gap is restored or rejected with source evidence, and
 every restored contract has a caught mutation.
 
-## 7. Behavior defects
+## 7. Product defects
 
 A baseline failure that survives into a keeper is a bug report. Fix it at its
 owner as a separate commit, and prove it through the real user flow, with a
-**control** run that reverts the fix and shows the old behavior. Record unrelated behavior discrepancies as follow-ups in
-`docs/planning/FOLLOW_UPS.md` instead of fixing them in the campaign.
+**control** run that reverts the fix and shows the old behavior. Record
+unrelated product discrepancies you find as follow-ups instead of fixing them
+in the campaign.
 
 Done when each repaired defect has a failing control and a passing candidate
 on the same harness.
 
 ## 8. Reconcile and hand off
 
-Campaigns may outlive many integration commits. Reconcile against the
-project's current integration branch using its established merge policy. If
-that branch modified a file the campaign deleted, preserve any new contract in
-the keeper and confirm every new regression has a home. Rerun the subsystem
-suite and applicable end-to-end proof after reconciliation.
+Campaigns outlive many `main` commits. Merge `main` rather than rebasing a
+long, many-commit campaign. When `main` modified a file the campaign
+deleted, keep the deletion. Port the new contract into the keeper instead, and
+confirm every new regression `main` added still has a home. Rerun the whole
+subsystem suite and repeat live proof on the merged head.
 
 Expect review tooling to see a truncated file list on a diff this large.
-Record maintainer decisions for generic compatibility flags in the change evidence
+Record maintainer decisions for generic compatibility flags in the PR evidence
 rather than editing gates.
 
 Hand off with the [SKILL.md](SKILL.md) report, plus:

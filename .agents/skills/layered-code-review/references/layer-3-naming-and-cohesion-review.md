@@ -4,7 +4,7 @@ Use this layer for misleading file names, declarations placed under the wrong ow
 
 Run this after the normal code-review context is loaded when available. When invoked standalone, first load the current diff, changed file list, active plan, linked contracts, and relevant local naming or source-of-truth rules before reviewing. Do not replace repository naming rules; apply them to the reviewed diff.
 
-For code naming decisions, read [Code naming](../../../rules/naming.md) and
+For naming decisions, read [Code naming](../../../rules/naming.md) and
 apply C1–C8 within its task scope. This layer owns placement, cohesion, and
 finding admission; the shared reference owns naming criteria.
 
@@ -26,13 +26,6 @@ Use `Source-Of-Truth Singularity` when naming or placement depends on a governin
    and consumers.
    Require a concrete scenario before treating a mismatch as a finding.
 7. Report only actionable naming and cohesion findings, not taste preferences.
-
-## Structure Audit
-
-For production or test structure changes, independently derive expected names,
-owners, placement, proof-owner paths, and boundaries from the target repository's
-current authorities and the final diff. Record concrete mismatches as ordinary
-Layer 3 candidates. Layer 2 owns duplicated proof and oracle independence.
 
 ## Decision Test
 

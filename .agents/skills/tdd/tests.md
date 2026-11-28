@@ -1,48 +1,38 @@
 # Good and Bad Tests
 
-Use the real public interface and substitute only an external effect at a
-confirmed seam. The example concerns a file-selection operation whose caller
-receives either a selected file, cancellation, or an error.
+Use the real interface and substitute only the external plugin
+boundary.
 
-## Behavior-focused test
+## Good Tests
 
-```text
-Given: the external selector reports cancellation
-When: the caller invokes the public select-file operation
-Then: the caller receives the documented cancellation result
-```
+**Behavior-focused**: observe the result the caller receives, not the adapter's
+internal plugin call.
 
-This test observes a contract the caller uses. It survives changes to the
-adapter's internal calls. The test fixture restores any replaced process-wide
-selector after the scenario.
+Characteristics:
 
-## Implementation-detail test
+- Tests behavior users or callers care about.
+- Uses a public interface.
+- Survives an internal refactor of the adapter.
+- Describes what happens, not how it is implemented.
+- Has one logical outcome.
 
-```text
-Given: a mock external selector
-When: the public select-file operation runs
-Then: the mock's call counter equals one
-```
+## Bad Tests
 
-The test may stay green when cancellation, selected content, or error handling
-is wrong. A captured argument or call count can support a behavior assertion
-but should not be its only observed outcome.
+**Implementation-detail tests**: coupled to internal structure rather than the
+caller-visible result.
+
+The test may remain green even if cancellation, selected bytes, or error
+redaction is wrong. A captured argument or call count can support a behavior
+assertion, but it must not be the only observed outcome.
 
 Red flags:
 
-- mocking an internal collaborator;
-- testing a private method;
-- asserting only call counts or internal order;
-- breaking under a behavior-preserving refactor;
-- naming the implementation step rather than the promised behavior;
-- reading storage or dependency state instead of the public result.
+- Mocking an internal collaborator.
+- Testing a private method.
+- Asserting only call counts or order.
+- A test that breaks when a refactor preserves behavior.
+- A test name that describes how rather than what.
+- Reading plugin or storage state instead of the public result.
 
-## Tautological test
-
-```text
-Bad:  assert(result.status == result.status)
-Good: assert(result.status == documented_cancelled_status)
-```
-
-The good expectation comes from an independent contract value. The bad
-expectation repeats the result and cannot detect a regression.
+**Tautological tests**: their expected value comes from the result under test,
+so they pass by construction.

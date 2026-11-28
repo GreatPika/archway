@@ -1,0 +1,150 @@
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "**/*.mocks.dart"
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
+
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+# Adapted from iwb_canvas_engine for a standalone Dart package.
+include: package:lints/recommended.yaml
+
+linter:
+  rules:
+    # Constructors / factories / object creation
+    prefer_constructors_over_static_methods: true
+    prefer_initializing_formals: true
+    prefer_const_constructors: true
+    prefer_const_constructors_in_immutables: true
+
+    # Classes and mixins
+    avoid_classes_with_only_static_members: true
+    prefer_mixin: true
+
+    # Fields and members
+    prefer_final_fields: true
+    prefer_final_locals: true
+    use_setters_to_change_properties: true
+    avoid_setters_without_getters: true
+    avoid_returning_this: true
+    avoid_returning_null_for_void: true
+
+    # Types and API boundaries
+    always_declare_return_types: true
+    type_annotate_public_apis: true
+    prefer_typing_uninitialized_variables: true
+    omit_local_variable_types: true
+    avoid_types_on_closure_parameters: true
+    type_init_formals: true
+    use_function_type_syntax_for_parameters: true
+    prefer_generic_function_type_aliases: true
+    avoid_dynamic_calls: true
+
+    # Parameters
+    avoid_positional_boolean_parameters: true
+    always_put_required_named_parameters_first: true
+
+    # Equality
+    hash_and_equals: true
+    avoid_equals_and_hash_code_on_mutable_classes: true
+
+    # Conversion naming
+    use_to_and_as_if_applicable: true
+
+    # Override hygiene
+    annotate_overrides: true
+    avoid_renaming_method_parameters: true
+    avoid_shadowing_type_parameters: true
+
+    # Async / lifecycle
+    unawaited_futures: true
+    discarded_futures: true
+    avoid_void_async: true
+    cancel_subscriptions: true
+    close_sinks: true
+
+    # Error handling
+    only_throw_errors: true
+    avoid_catches_without_on_clauses: true
+    avoid_catching_errors: true
+
+    # Assertions
+    prefer_asserts_with_message: true
+
+dcm:
+  exclude:
+    metrics:
+      - docs/**
+      - .dart_tool/**
+      - build/**
+      - "**/*.g.dart"
+      - "**/*.freezed.dart"
+      - "**/*.mocks.dart"
+
+  # DCM Free accepts rule defaults; custom options require a paid plan.
+  rules:
+    - avoid-assignments-as-conditions
+    - avoid-dynamic
+    - avoid-duplicate-exports
+    - avoid-duplicate-named-imports
+    - avoid-unused-parameters
+    - avoid-non-null-assertion
+    - avoid-nullable-tostring
+    - avoid-passing-async-when-sync-expected
+    - avoid-redundant-async
+    - avoid-unrelated-type-assertions
+    - avoid-unnecessary-type-assertions
+    - avoid-unnecessary-type-casts
+    - avoid-collection-methods-with-unrelated-types
+    - avoid-misused-set-literals
+    - avoid-missed-calls
+    - avoid-commented-out-code
+    - avoid-cascade-after-if-null
+    - avoid-double-slash-imports
+    - avoid-duplicate-mixins
+    - avoid-empty-spread
+    - avoid-generics-shadowing
+    - avoid-throw-in-catch-block
+    - avoid-substring
+    - no-empty-block
+    - prefer-commenting-analyzer-ignores
+    - avoid-global-state
+    - missing-test-assertion
+
+  metrics:
+    cyclomatic-complexity:
+      threshold: 10
+    halstead-volume:
+      threshold: 1000
+    maintainability-index:
+      threshold: 0.5
+    maximum-nesting-level:
+      threshold: 4
+    number-of-parameters:
+      threshold: 4
+    source-lines-of-code:
+      threshold: 40
+    number-of-methods:
+      threshold: 10
+    number-of-imports:
+      threshold: 10
+    number-of-external-imports:
+      threshold: 5
+    weighted-methods-per-class:
+      threshold: 35
+    coupling-between-object-classes:
+      threshold: 12
+    response-for-class:
+      threshold: 40
+    depth-of-inheritance-tree:
+      threshold: 4

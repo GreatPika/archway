@@ -115,10 +115,9 @@ invalid state, owner, consumer, acceptance oracle, and evidence constraints.
 Do not treat exact regexes, fixture spelling, visitor implementation, or test
 paths as the semantic boundary.
 
-Review added or changed lint and metric suppressions against the target
-project's configured rules. Require the narrowest permitted scope, a concrete
-rationale, and preservation of a cohesive design. Flag broad or unsubstantiated
-suppressions.
+Review every added or changed metric suppression: it must target the exact
+reported metric at the permitted scope, carry a nearby rationale, and preserve
+a cohesive design. Flag broad or unsubstantiated suppressions.
 
 ## Implementation Candidate Format
 
