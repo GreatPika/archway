@@ -22,9 +22,17 @@ the same directed Plan predicate. URI parts need a parsed library container and
 reciprocal include in every declared context; conflicting mappings cannot pick the
 first owner. Named parts need a unique compatible owner found by inventorying
 analyzed files and selected package libraries, then following reachable directives
-to a fixed point. Discovery does not scan arbitrary disk. Its invocation-local
-index stops at 100,000 files or 120 seconds; gaps and exhaustion remain incomplete
-while independent facts survive.
+to a fixed point. Discovery does not scan arbitrary disk. During construction of
+one index for one project collection, each new absolute analyzer source path in a
+declared context spends one of 100,000 candidate slots. Repeated paths in that
+context are free; the allowance is cumulative across contexts. Admission covers
+analyzed and selected-package inventory, direct seed loading, pending and
+directive targets, and final owner extraction. Construction also checks a
+120-second elapsed limit at those boundaries and after synchronous operations;
+an operation already in progress is not interrupted. Analyzer-internal transitive
+work and filesystem operations are opaque to these limits. Upstream project
+inventory and later resolved-library owner queries are outside the construction
+bound. Gaps and exhaustion remain incomplete while independent facts survive.
 
 Actual options mappings and a fresh include-graph replay through the same
 SourceFactory determine context identities. Invalid graphs have no context ID.

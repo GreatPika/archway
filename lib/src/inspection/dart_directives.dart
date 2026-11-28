@@ -97,6 +97,7 @@ class DartDirectives {
         bool membershipProven = false;
         String specifier;
         String kind;
+        String? ownerExhaustionCause;
         if (directive is ast.PartDirective) {
           kind = 'part';
           specifier = directive.uri.stringValue ?? '';
@@ -128,6 +129,7 @@ class DartDirectives {
               } else {
                 _partIndex ??= DartParts(_collection, _resources);
                 membershipProven = _partIndex!.hasUniqueOwner(targetPath);
+                ownerExhaustionCause = _partIndex!.exhaustionCause;
               }
             } catch (_) {
               // Membership discovery is independent of known target origin.
@@ -147,6 +149,7 @@ class DartDirectives {
             } else {
               _partIndex ??= DartParts(_collection, _resources);
               owner = await _partIndex!.uniqueOwner(absolute, context);
+              ownerExhaustionCause = _partIndex!.exhaustionCause;
             }
           } catch (_) {
             // An unproven owner has no target to classify.
@@ -210,7 +213,7 @@ class DartDirectives {
           _complete = false;
           _issue(
             'DART_PART_OWNER_UNPROVEN',
-            'A unique compatible physical part owner is not proven.',
+            'A unique compatible physical part owner is not proven.${ownerExhaustionCause == null ? '' : ' $ownerExhaustionCause'}',
             file,
             range,
           );

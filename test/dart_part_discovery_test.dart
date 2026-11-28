@@ -6,6 +6,7 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
+import 'support/dart_part_budget_fixture.dart';
 
 void main() {
   test('inactive conditional file-URI closure participates in named-part uniqueness', () async {
@@ -96,4 +97,52 @@ void main() {
       contains('LOCAL_TARGET_UNOWNED'),
     );
   });
+
+  test(
+    'count exhaustion reports named uncertainty while retaining independent evidence',
+    () async {
+      final root = await dartFixture(
+        main: "library budgeted; import '../core/private.dart'; part '../core/member.dart';\n",
+      );
+      await File('${root.path}/lib/core/member.dart')
+          .writeAsString('part of budgeted; class Member {}');
+      await File('${root.path}/lib/core/uri_orphan.dart')
+          .writeAsString("part of '../app/missing.dart';");
+      final external = await createExternalBudgetPackage(100001);
+      addTearDown(() => external.delete(recursive: true));
+      await selectBudgetPackage(root, external);
+
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(report.exitCode, 2);
+      final edges = (report.payload['facts'] as Map)['edges'] as List;
+      expect(
+        edges.singleWhere(
+          (edge) => edge['specifier'] == '../core/private.dart',
+        )['resolution']['path'],
+        'lib/core/private.dart',
+      );
+      expect(
+        (report.payload['violations'] as List).map((v) => v['code']),
+        contains('DEPENDENCY_NOT_ALLOWED'),
+      );
+      final ownerUnknowns = (report.payload['unknowns'] as List)
+          .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN')
+          .toList();
+      expect(
+        ownerUnknowns
+            .where((issue) => issue['path'] == 'lib/app/main.dart')
+            .map((issue) => issue['message']),
+        contains(contains('candidate budget exhausted')),
+      );
+      final uriIssue = ownerUnknowns.singleWhere(
+        (issue) => issue['path'] == 'lib/core/uri_orphan.dart',
+      );
+      expect(uriIssue['message'], isNot(contains('budget exhausted')));
+    },
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
+        ? false
+        : 'opt-in 100001-file report case',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

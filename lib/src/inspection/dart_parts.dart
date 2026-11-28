@@ -8,6 +8,13 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 
 import 'dart_resources.dart';
 
+class _DiscoveryExhausted implements Exception {
+  final String cause;
+  const _DiscoveryExhausted(this.cause);
+  @override
+  String toString() => cause;
+}
+
 /// Uniqueness is over each declared context's analyzed files, prepared package
 /// library folders, and compiler-reachable fixed point, never the whole disk.
 /// This intentionally does not use discoverAvailableFiles (which can suppress
@@ -16,27 +23,50 @@ class DartParts {
   final _owners = <String, Set<String>>{};
   final _gaps = <String>[];
   final _clock = Stopwatch()..start();
-  var _visitedCount = 0;
+  var _candidateCount = 0;
+  String? _exhaustionCause;
+
+  String? get exhaustionCause => _exhaustionCause;
 
   DartParts(AnalysisContextCollection collection, DartResources resources) {
-    for (final context
-        in collection.contexts.cast<DriverBasedAnalysisContext>()) {
-      try {
-        _discover(context, resources);
-      } catch (error) {
-        _gaps.add(error.toString());
+    try {
+      _budget();
+      for (final context
+          in collection.contexts.cast<DriverBasedAnalysisContext>()) {
+        _budget();
+        try {
+          _discover(context, resources);
+        } on _DiscoveryExhausted {
+          rethrow;
+        } catch (error) {
+          _gaps.add(error.toString());
+        }
+        _budget();
       }
+    } on _DiscoveryExhausted catch (error) {
+      _exhaustionCause = error.cause;
+      _gaps.add(error.cause);
+    } finally {
+      _gaps.addAll(resources.failures);
     }
-    _gaps.addAll(resources.failures);
   }
 
   void _budget() {
-    if (_visitedCount > 100000 ||
-        _clock.elapsed > const Duration(seconds: 120)) {
-      throw const FormatException(
-        'Part-owner discovery resource budget exhausted.',
+    if (_clock.elapsed > const Duration(seconds: 120))
+      throw const _DiscoveryExhausted(
+        'Part-owner discovery time budget exhausted (120 seconds).',
       );
-    }
+  }
+
+  void _admit(Set<String> seeds, String path) {
+    _budget();
+    if (seeds.contains(path)) return;
+    if (_candidateCount >= 100000)
+      throw const _DiscoveryExhausted(
+        'Part-owner discovery candidate budget exhausted (100000 context-path candidates).',
+      );
+    seeds.add(path);
+    _candidateCount++;
   }
 
   void _discover(DriverBasedAnalysisContext context, DartResources resources) {
@@ -46,89 +76,130 @@ class DartParts {
       _budget();
       try {
         resources.record(folder.path);
+        _budget();
         if (!seenFolders.add(Directory(folder.path).resolveSymbolicLinksSync()))
           return;
+        _budget();
         for (final child in folder.getChildren()) {
+          _budget();
           if (child is afs.Folder) {
             walk(child);
           } else if (child is afs.File && child.path.endsWith('.dart')) {
-            seeds.add(child.path);
+            _admit(seeds, child.path);
           }
+          _budget();
         }
+        _budget();
+      } on _DiscoveryExhausted {
+        rethrow;
       } catch (error) {
         _gaps.add('Package inventory ${folder.path}: $error');
       }
     }
 
-    seeds.addAll(
-      context.contextRoot.analyzedFiles().where((f) => f.endsWith('.dart')),
-    );
+    _budget();
+    for (final file in context.contextRoot.analyzedFiles()) {
+      _budget();
+      if (file.endsWith('.dart')) _admit(seeds, file);
+    }
+    _budget();
     for (final folder
         in context.driver.sourceFactory.packageMap?.values ?? <afs.Folder>[]) {
+      _budget();
       walk(folder);
     }
+    _budget();
     for (final seed in seeds) {
       _budget();
       context.driver.fsState.getFileForPath(seed);
+      _budget();
     }
     final visited = <state.FileState>{};
     void follow(state.DirectiveUris uris) {
+      _budget();
       for (final uri in [uris.primary, ...uris.configurations]) {
+        _budget();
         if (uri is state.DirectiveUriWithFile) {
-          if (!uri.file.exists)
-            _gaps.add('Missing reachable source ${uri.file.path}');
+          final path = uri.file.path;
+          _admit(seeds, path);
+          if (!uri.file.exists) _gaps.add('Missing reachable source $path');
+          _budget();
         } else {
           // Summary-only sources are not covered by this physical SDK route.
           _gaps.add('Unproven reachable physical source $uri');
         }
       }
+      _budget();
     }
 
     while (true) {
-      final pending = context.driver.knownFiles
-          .where((f) => !visited.contains(f))
-          .toList();
+      _budget();
+      final pending = <state.FileState>[];
+      for (final file in context.driver.knownFiles) {
+        _budget();
+        if (!visited.contains(file)) {
+          _admit(seeds, file.path);
+          pending.add(file);
+        }
+      }
+      _budget();
       if (pending.isEmpty) break;
       for (final file in pending) {
-        _visitedCount++;
-        _budget();
+        _admit(seeds, file.path);
         visited.add(file);
         if (!file.exists) {
           _gaps.add('Missing discovered source ${file.path}');
           continue;
         }
+        _budget();
         final parsed = context.currentSession.getParsedUnit(file.path);
+        _budget();
         if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty) {
           _gaps.add('Incomplete parse ${file.path}');
         }
         final kind = file.kind;
+        _budget();
         for (final directive in kind.libraryImports) {
+          _budget();
           follow(directive.uris);
         }
         for (final directive in kind.libraryExports) {
+          _budget();
           follow(directive.uris);
         }
         for (final directive in kind.partIncludes) {
+          _budget();
           follow(directive.uris);
         }
+        _budget();
       }
     }
     for (final file in visited) {
+      _budget();
       if (!file.exists || file.kind is! state.LibraryFileKind) continue;
+      _budget();
       for (final part
           in file.kind.partIncludes.whereType<state.PartIncludeWithFile>()) {
+        _budget();
+        final targetPath = part.includedFile.path;
+        _admit(seeds, targetPath);
         if (!part.includedFile.exists) continue;
+        _budget();
         if (part.includedPart == null) {
           _gaps.add('Invalid containing library ${file.path}');
           continue;
         }
-        resources.record(part.includedFile.path);
-        final target = File(part.includedFile.path).resolveSymbolicLinksSync();
+        resources.record(targetPath);
+        _budget();
+        final target = File(targetPath).resolveSymbolicLinksSync();
+        _budget();
         _owners
             .putIfAbsent(target, () => {})
             .add(File(file.path).resolveSymbolicLinksSync());
+        _budget();
       }
     }
+    _budget();
   }
 
   bool hasUniqueOwner(String target) =>

@@ -1,0 +1,212 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/file_system/file_system.dart' as afs;
+import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+import 'package:archway/src/inspection/dart_parts.dart';
+import 'package:archway/src/inspection/dart_resources.dart';
+import 'package:test/test.dart';
+
+import 'dart_inspection_test.dart' show dartFixture;
+import 'support/dart_part_budget_fixture.dart';
+
+void main() {
+  test(
+    'analyzed candidates exhaust before seed preloads',
+    () async {
+      final root = await dartFixture();
+      final mass = await Directory('${root.path}/lib/mass').create();
+      for (var i = 0; i <= 100000; i++) {
+        File('${mass.path}/c${i.toString().padLeft(6, '0')}.dart').createSync();
+      }
+      final resources = DartResources('fixture');
+      final collection = AnalysisContextCollection(
+        includedPaths: [root.path],
+        resourceProvider: resources,
+        sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
+      );
+      final context = collection.contexts.single as DriverBasedAnalysisContext;
+      final beforeReads = resources.readPaths.length;
+      final beforeKnown = context.driver.knownFiles.map((f) => f.path).toSet();
+      final index = DartParts(collection, resources);
+      final analyzedReads = resources.readPaths
+          .skip(beforeReads)
+          .where((path) => path.startsWith('${mass.path}/'))
+          .toSet();
+      final analyzedKnown = context.driver.knownFiles
+          .map((f) => f.path)
+          .where(
+            (path) =>
+                path.startsWith('${mass.path}/') && !beforeKnown.contains(path),
+          )
+          .toSet();
+      expect(analyzedReads.length, 0);
+      expect(analyzedKnown.length, lessThanOrEqualTo(100000));
+      expect(index.exhaustionCause, contains('candidate budget exhausted'));
+    },
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
+        ? false
+        : 'opt-in 100001-file boundary case',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'selected unreferenced package candidates stop before direct load beyond the allowance',
+    () async {
+      final root = await dartFixture();
+      final external = await createExternalBudgetPackage(100001);
+      addTearDown(() => external.delete(recursive: true));
+      final lib = Directory('${external.path}/lib');
+      await selectBudgetPackage(root, external);
+      final resources = DartResources('fixture');
+      final collection = AnalysisContextCollection(
+        includedPaths: [root.path],
+        resourceProvider: resources,
+        sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
+      );
+      final context = collection.contexts.single as DriverBasedAnalysisContext;
+      final beforeReads = resources.readPaths.length;
+      final beforeKnown = context.driver.knownFiles.map((f) => f.path).toSet();
+      final index = DartParts(collection, resources);
+      final packageReads = resources.readPaths
+          .skip(beforeReads)
+          .where((path) => path.startsWith('${lib.path}/'))
+          .toSet();
+      final packageKnown = context.driver.knownFiles
+          .map((f) => f.path)
+          .where(
+            (path) =>
+                path.startsWith('${lib.path}/') && !beforeKnown.contains(path),
+          )
+          .toSet();
+      expect(packageReads.length, lessThanOrEqualTo(100000));
+      expect(packageKnown.length, lessThanOrEqualTo(100000));
+      expect(index.exhaustionCause, contains('candidate budget exhausted'));
+      expect(index.hasUniqueOwner('${lib.path}/c100000.dart'), false);
+    },
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
+        ? false
+        : 'opt-in 100001-file boundary case',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'all 100000 inventory seeds load before later reachable work',
+    () async {
+      final root = await dartFixture();
+      final mass = await Directory('${root.path}/lib/mass').create();
+      for (var i = 0; i < 99998; i++) {
+        File('${mass.path}/c${i.toString().padLeft(6, '0')}.dart').createSync();
+      }
+      final resources = DartResources('fixture');
+      final collection = AnalysisContextCollection(
+        includedPaths: [root.path],
+        resourceProvider: resources,
+        sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
+      );
+      final beforeReads = resources.readPaths.length;
+      final index = DartParts(collection, resources);
+      expect(
+        resources.readPaths
+            .skip(beforeReads)
+            .where((path) => path.startsWith('${mass.path}/'))
+            .toSet()
+            .length,
+        99998,
+      );
+      expect(index.exhaustionCause, contains('candidate budget exhausted'));
+    },
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
+        ? false
+        : 'opt-in 100000-file boundary case',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'overlapping analyzed and package paths keep a compatible named owner',
+    () async {
+      final root = await dartFixture(
+        main: "library budgeted; part '../core/member.dart';\n",
+      );
+      await File('${root.path}/lib/core/member.dart')
+          .writeAsString('part of budgeted; class Member {}');
+      final mass = await Directory('${root.path}/lib/mass').create();
+      for (var i = 0; i < 50001; i++) {
+        File('${mass.path}/c${i.toString().padLeft(6, '0')}.dart').createSync();
+      }
+      final resources = DartResources('fixture');
+      final collection = AnalysisContextCollection(
+        includedPaths: [root.path],
+        resourceProvider: resources,
+        sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
+      );
+      final index = DartParts(collection, resources);
+      expect(index.exhaustionCause, isNull);
+      expect(
+        resources.readPaths
+            .where((path) => path.startsWith('${mass.path}/'))
+            .toSet()
+            .length,
+        50001,
+      );
+      expect(index.hasUniqueOwner('${root.path}/lib/core/member.dart'), true);
+    },
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
+        ? false
+        : 'opt-in 50001-file overlap case',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'distinct contexts spend one cumulative allowance and stop later contexts',
+    () async {
+      final roots = <Directory>[];
+      for (var i = 0; i < 3; i++) {
+        roots.add(await dartFixture());
+      }
+      final external = await createExternalBudgetPackage(50000);
+      addTearDown(() => external.delete(recursive: true));
+      for (final root in roots) {
+        await selectBudgetPackage(root, external);
+      }
+      final resources = DartResources('fixture');
+      final collection = AnalysisContextCollection(
+        includedPaths: roots.map((root) => root.path).toList(),
+        resourceProvider: resources,
+        sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
+      );
+      final missingFolder = resources.getFolder(
+        '${roots.first.path}/missing-budget-folder',
+      );
+      expect(
+        () => missingFolder.getChildren(),
+        throwsA(isA<afs.FileSystemException>()),
+      );
+      final recordedFailure = resources.failures.single;
+      final contexts = collection.contexts
+          .cast<DriverBasedAnalysisContext>()
+          .toList();
+      expect(contexts, hasLength(3));
+      final lastContext = contexts.last;
+      final beforeLastKnown = lastContext.driver.knownFiles
+          .map((f) => f.path)
+          .toSet();
+      final beforeReads = resources.readPaths.length;
+      final index = DartParts(collection, resources);
+      expect(index.exhaustionCause, contains('candidate budget exhausted'));
+      expect(resources.failures, contains(recordedFailure));
+      final lastReads = resources.readPaths
+          .skip(beforeReads)
+          .where((path) => path.startsWith('${roots.last.path}/'));
+      expect(lastReads, isEmpty);
+      final lastKnown = lastContext.driver.knownFiles
+          .map((f) => f.path)
+          .toSet();
+      expect(lastKnown.difference(beforeLastKnown), isEmpty);
+    },
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
+        ? false
+        : 'opt-in multi-context boundary case',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+}
