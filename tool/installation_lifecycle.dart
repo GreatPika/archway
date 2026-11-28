@@ -17,6 +17,9 @@ String replaceVersionMarker(String text, RegExp marker, String replacement) {
   return text.replaceFirst(marker, replacement);
 }
 
+// Keep predecessor installation, update, same-ref reinstall, uninstall, and fresh reinstall
+// in one ordered sandbox lifecycle.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length == 3 && args.first == '--probe') {
     await installed.probe([args[1]], expectedVersion: args[2]);

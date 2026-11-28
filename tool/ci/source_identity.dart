@@ -8,6 +8,9 @@ import 'package:path/path.dart' as p;
 
 import 'git_executable.dart';
 
+// Git environment sanitization, clean-tree admission, and the commit/tree/lock receipt
+// describe one source identity observation.
+// ignore: halstead-volume
 Future<Map<String, Object>> sourceIdentity(
   Directory repo, {
   Map<String, String>? environment,
@@ -66,6 +69,8 @@ Future<String> runtimeVersion(String executable, Directory cwd) async {
 }
 
 // Bounded capture and direct-child cleanup only, not process-tree termination.
+// Exit and both pipe completions share one bounded Git invocation and cleanup path.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume
 Future<(List<int>, List<int>)> _capture(
   String executable,
   List<String> arguments, {

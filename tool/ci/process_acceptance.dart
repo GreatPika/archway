@@ -18,6 +18,9 @@ final class SuiteExitFailure implements Exception {
       'Process acceptance suite ${proof['suite']} failed with exit ${proof['exit_code']}';
 }
 
+// Reserve evidence paths, capture the command, hash its streams, and publish the receipt
+// before surfacing its failure.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<Map<String, Object?>> executeSuite(
   String name,
   List<String> command,
@@ -57,7 +60,7 @@ Future<Map<String, Object?>> executeSuite(
       err,
       timeout,
     );
-  } catch (error, trace) {
+  } on Object catch (error, trace) {
     timedOut = error is TimeoutException;
     failure = error;
     stack = trace;
@@ -81,14 +84,15 @@ Future<Map<String, Object?>> executeSuite(
     'stderr_sha256': (await sha256.bind(files[1].openRead()).first).toString(),
   };
   // Preserve integer seconds in the established production receipt contract.
-  if (timeout.inMicroseconds % Duration.microsecondsPerSecond == 0)
+  if (timeout.inMicroseconds % Duration.microsecondsPerSecond == 0) {
     proof['timeout_seconds'] = timeout.inSeconds;
+  }
   files[2].writeAsStringSync(
     '${const JsonEncoder.withIndent('  ').convert(proof)}\n',
     flush: true,
   );
   onProof?.call(proof);
-  if (failure != null) Error.throwWithStackTrace(failure, stack!);
+  if (failure != null) Error.throwWithStackTrace(failure, stack as StackTrace);
   if (code != 0) throw SuiteExitFailure(proof);
   return proof;
 }

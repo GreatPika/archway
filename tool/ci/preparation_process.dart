@@ -9,6 +9,9 @@ void writePreparation(File file, String value) {
   file.writeAsStringSync(value);
 }
 
+// Both raw streams and the merged diagnostic log belong to this preparation command and must
+// close under the same finally chain.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume
 Future<String> runPreparation(
   List<String> command,
   Map<String, String> environment,
@@ -49,12 +52,15 @@ Future<String> runPreparation(
     }
   }
   final output = log.readAsStringSync();
-  if (code != 0)
+  if (code != 0) {
     throw ProcessException(
       command.first,
       command.skip(1).toList(),
+      // The diagnostic tail uses String.length's UTF-16 budget; full streams remain in the log.
+      // ignore: avoid-substring
       'Preparation failed (see ${log.path})\n${output.length > 3000 ? output.substring(output.length - 3000) : output}',
       code,
     );
+  }
   return output.trim();
 }

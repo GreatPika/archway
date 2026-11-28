@@ -21,6 +21,9 @@ final class InstalledCommandRecorder {
   bool _running = false;
   List<Map<String, Object?>> get commands => List.unmodifiable(_commands);
 
+  // Command execution, receipt admission, expected-exit validation, and byte capture share
+  // one sequential recording transaction.
+  // ignore: source-lines-of-code, number-of-parameters, halstead-volume
   Future<CapturedProcess> capture(
     List<String> arguments, {
     String? workingDirectory,

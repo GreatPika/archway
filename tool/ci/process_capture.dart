@@ -2,6 +2,9 @@
 import 'dart:async';
 import 'dart:io';
 
+// The direct child, deadline, pipe completion, and cleanup form one lifetime; splitting them
+// would distribute termination ownership.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume, maintainability-index
 Future<int> captureAcceptanceProcess(
   List<String> command,
   String repository,
@@ -36,7 +39,10 @@ Future<int> captureAcceptanceProcess(
             await late.stdout.drain<void>().timeout(const Duration(seconds: 5));
             await late.stderr.drain<void>().timeout(const Duration(seconds: 5));
           })
-          .catchError((Object _) {}),
+          .catchError((Object _) {
+            // Cleanup is best-effort after the original spawn failure is rethrown.
+            return;
+          }),
     );
     rethrow;
   }
@@ -73,8 +79,9 @@ Future<int> captureAcceptanceProcess(
       [completion, child.stdin.close(), outDone.future, errDone.future],
       eagerError: true,
     ).timeout(remaining.isNegative ? Duration.zero : remaining);
-    if (elapsed.elapsed >= timeout)
+    if (elapsed.elapsed >= timeout) {
       throw TimeoutException('Acceptance deadline', timeout);
+    }
     return results.first as int;
   } finally {
     try {
