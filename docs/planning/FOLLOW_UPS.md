@@ -125,12 +125,13 @@ because this outcome is the verified work inventory, not its implementation.
   route and before further release claims; additional current finding while
   checking F6/R7 and delivery scope.
 - **Owner:** Package release metadata and delivery documentation.
-- **Evidence:** `README.md:10-13`, `contracts/compatibility/delivery.md:9-13` and
-  `CHANGELOG.md:3-13` describe installation of `v0.1.0` as the current Dart-only
-  package. `git ls-remote --tags origin refs/tags/v0.1.0` during this review instead
-  resolved to `052c301`; its tree contains the old build hook, native assets and
-  bindings. These instructions deliver an older implementation than the one
-  described by the current filesystem contract. This is a release-reference
+- **Evidence:** At the initial review, as retained in baseline `65bed00`,
+  `README.md:10-13`, `contracts/compatibility/delivery.md:9-13` and
+  `CHANGELOG.md:3-13` described installation of `v0.1.0` as the current Dart-only
+  package. `git ls-remote --tags origin refs/tags/v0.1.0` during that review instead
+  resolved to `052c301`; its tree contained the old build hook, native assets and
+  bindings. The instructions at that baseline delivered an older implementation
+  than its filesystem contract described. This was a release-reference
   discrepancy, not a task to repair or restore the old native implementation.
 - **Change / trigger:** Prepare a new version/revision reference for the intended
   Dart-only implementation and reconcile README, changelog and delivery/install
