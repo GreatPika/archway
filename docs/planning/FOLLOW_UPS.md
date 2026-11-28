@@ -59,32 +59,6 @@ because this outcome is the verified work inventory, not its implementation.
 - **Deferral:** Requires a Plan/CLI behavior change and process regression proof;
   it is independent of the removed bridge.
 
-### FU-003 — Classify proven part owners through the common provenance path
-
-- **Priority / source:** P2; F4, with the relevant part of R2.
-- **Owner:** Dart directive extraction and package provenance within Inspection.
-- **Evidence:** `lib/src/inspection/dart_directives.dart:114-135` proves a part
-  owner and writes `part_of` as `local` directly. Other directives use
-  `_dartResolution` at lines 225-283 and `DartPackages.classify`.
-  `lib/src/inspection/assessment.dart:166-198` can consequently report a false
-  local-target boundary violation. This conflicts with provenance rules in
-  `contracts/compatibility/package-provenance.md` and part semantics in
-  `contracts/entrypoints/language-notes.md`. The current code path was verified
-  statically; the audit's analyzer reproduction used manually prepared consistent
-  package metadata, not a genuine hosted-package installation.
-- **Change / trigger:** After proving the unique reciprocal part/library
-  relationship, classify the physical containing library through the same
-  provenance owner used by imports/exports/parts. Insufficient metadata must
-  yield unresolved/incomplete evidence. Keep proof of membership separate from
-  proof of package origin and from Plan's permission predicate.
-- **Acceptance:** Import and `part_of` targeting the same proven external
-  library agree on external origin and avoid a spurious
-  `LOCAL_TARGET_OUTSIDE_SCOPE`. Local, path and workspace parts stay local;
-  builtin origins follow their existing rules. Missing provenance or ambiguous
-  owners remain incomplete and preserve independently proven violations.
-- **Deferral:** Needs real analyzer/provenance regressions at the affected seam;
-  changing dictionary types alone is not a fix.
-
 ### FU-004 — Index observations without losing contradictory baselines
 
 - **Priority / source:** P2 for growing projects; F5.
@@ -140,31 +114,6 @@ because this outcome is the verified work inventory, not its implementation.
   ambiguity retain existing semantics.
 - **Deferral:** Needs a focused discovery change and meaningful exhaustion proof;
   this is not a proposal to move the analyzer to another process.
-
-### FU-007 — Retain actionable reasons for unresolved provenance
-
-- **Priority / source:** P3; R4.
-- **Owner:** Dart package/Flutter provenance and Inspection diagnostic handoff.
-- **Evidence:** `lib/src/inspection/dart_packages.dart:152-342` collapses several
-  metadata failures and exceptions into unresolved results;
-  `lib/src/inspection/dart_flutter.dart:114-150` exposes a boolean decision.
-  `dart_directives.dart:188-195` emits a generic `UNRESOLVED_IMPORT`, and
-  `report.dart:24-41` supplies empty recovery hints. The existing diagnostic
-  schema and `contracts/json/decision.md:86` already allow useful messages/hints.
-  The current fail-closed classification is retained; this is a diagnostic gap.
-- **Change / trigger:** Carry a private structured reason and relevant input path
-  from failed provenance joins/read operations to the existing public diagnostic
-  boundary. Distinguish missing lock evidence, contradictory versions/mappings
-  and read failures. Do not add a public origin category or expose file contents,
-  credentials or other sensitive metadata.
-- **Acceptance:** Prepared missing-lock and version/mapping-conflict cases remain
-  unresolved/incomplete but identify distinct actionable causes through the
-  existing schema. Read faults identify their cause and remain incomplete through
-  the appropriate unknown or tool-error channel. Independent known
-  edges/violations survive; deterministic output and appropriate redaction remain
-  intact.
-- **Deferral:** Requires a diagnostic data-flow change and failure-case proof;
-  no package authenticity or new public schema promise is added.
 
 ### FU-008 — Align the advertised install revision with the delivered implementation
 
@@ -233,21 +182,21 @@ silently promoted into required implementation work.
 | F1b — invalid native result bypasses Bootstrap | Excluded: depends on the removed ABI/protocol. Current Dart filesystem failures have explicit residual handling (`bootstrap.dart:68-111`); no separate surviving defect was established. |
 | F2 — policy FIFO / cancellation | FU-001; reproduced on the current compiled CLI. |
 | F3 — exact duplicate facts/violations | Implemented: Inspection finalizes complete-value uniqueness before report counts; real-analyzer regressions cover identical branches and distinct targets/spans. |
-| F4 — inconsistent `part_of` provenance | FU-003; current source/contract mismatch, historical analyzer reproduction only. |
+| F4 — inconsistent `part_of` provenance | Implemented: proven part owners use the common physical-target provenance path; genuine hosted import/export branches and reciprocal part_of agree on external origin without false local violations. |
 | F5 — quadratic observations | FU-004; current algorithm confirmed, historical timing only. |
 | F6 — failed Windows DCM test / missing delivery evidence | Old test/tool removed; do not restore them. Current delivery evidence belongs to FU-009; advertised revision mismatch is FU-008. |
 | F7 — ignored native directory-close result | Excluded: native directory handles and their close result no longer exist. |
 | R1 — native manifest/source provenance | Excluded: manifests, binaries, ABI and verification tooling were removed. |
-| R2 — mutable map-based internal results | No independently demonstrated defect. Report finalization is centralized; remaining provenance work belongs to FU-003. Private typed values or immutability are implementation choices, not a wholesale rewrite task. |
+| R2 — mutable map-based internal results | No independently demonstrated defect. Report finalization and common provenance acquisition are centralized. Private typed values or immutability remain implementation choices, not a wholesale rewrite task. |
 | R3 — duplicated path normalization | Implemented: CLI routes `--policy` through Plan's exact-file path normalizer, preserving its usage diagnostic; CLI path cases cover policy, output and path-mode operands. |
-| R4 — lost unresolved-origin reasons | FU-007; current diagnostic loss confirmed. |
+| R4 — lost unresolved-origin reasons | Implemented: structured provenance causes retain actual input paths through CLI diagnostics, with safe recovery hints, independent membership uncertainty and complete-value ordering. |
 | R5 — dependency internal APIs | `analyzer/src` is documented intentional pinned integration (`docs/implementation/dart-check.md:10-17`); `yaml/src` is used in `policy_yaml.dart` with a pinned YAML version. Neither establishes a current defect. Reassess with a dependency upgrade and real analyzer/YAML regressions. |
 | R6 — Plan lookup / part discovery / synchronous cancellation | Discovery-budget discrepancy is FU-005. Linear Plan lookup has no measured product bottleneck; synchronous cancellation limits are already documented in `docs/implementation/runtime-failures.md:16-20`. No speculative indexing or process split. |
 | R7 — DCM and tag/main gates | DCM is no longer required by current AGENTS or CI. The old tag/main rule is not current authority. Do not reinstate either implicitly; the independently verified install-reference defect is FU-008. |
-| F5 supplement — repeated provenance metadata parsing | Current repetition exists, but its end-to-end contribution is unmeasured. Profile after FU-004 on a target prepared project; only then consider invocation-local reuse that preserves all observations and revalidation. No speculative cache task. |
+| F5 supplement — repeated provenance metadata parsing | Cross-reference parsing remains unmeasured; within-call owner/manifest reuse is implemented with the common provenance fix. Profile after FU-004 on a target prepared project before considering broader reuse that preserves observations and revalidation. No speculative cache task. |
 
-Suggested order: FU-001/FU-003 for current correctness; FU-004/FU-005
-for bounded discovery and scale; FU-007 for diagnostics.
+Suggested order: FU-001 for current correctness; FU-004/FU-005
+for bounded discovery and scale.
 Prepare FU-008 alongside the fixes and close FU-009 on the exact candidate before
 making the corresponding release claims. These are separate outcomes, not a
 single accepted implementation contract.

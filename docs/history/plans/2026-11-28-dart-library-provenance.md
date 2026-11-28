@@ -118,7 +118,7 @@ Work Budget And Cost Displacement: During construction/import there is no new gl
 
 ## Execution Units
 
-### [ ] Unit 1: Unify Dart target provenance and preserve actionable failures
+### [x] Unit 1: Unify Dart target provenance and preserve actionable failures
 
 Owner: Inspection Dart provenance and direct dependency acquisition, including its diagnostic handoff.
 Boundary: Atomically replace the private package/Flutter/resolver result seam and all its directive/diagnostic consumers; keep membership discovery and Plan evaluation as independent existing authorities.
