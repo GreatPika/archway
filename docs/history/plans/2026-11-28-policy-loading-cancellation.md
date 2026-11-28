@@ -114,7 +114,7 @@ Work Budget And Cost Displacement: Construction/import/reset: one per-load signa
 
 ## Execution Units
 
-### [ ] Unit 1: Reject unsupported policy targets at the loading boundary
+### [x] Unit 1: Reject unsupported policy targets at the loading boundary
 
 Owner: Plan policy input admission, with CLI transport consumers.
 Boundary: The policy target before raw-byte acquisition; supported aliases and existing read-failure response semantics remain intact.
@@ -131,7 +131,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Complete cancellation across policy loading and its consumers
+### [x] Unit 2: Complete cancellation across policy loading and its consumers
 
 Owner: Plan load lifecycle and its atomic CLI/Inspection signal consumers; bin retains executable lifetime ownership.
 Boundary: A single load attempt from signal observation through Plan publication or cancellation, including all asynchronous policy/reference waits and the resulting public response.
