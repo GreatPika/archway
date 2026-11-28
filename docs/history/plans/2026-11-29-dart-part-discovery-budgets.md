@@ -106,7 +106,7 @@ Work Budget And Cost Displacement: Construction/import/reset admits at most 100,
 
 ## Execution Units
 
-### [ ] Unit 1: Bound named-part index construction from first candidate admission
+### [x] Unit 1: Bound named-part index construction from first candidate admission
 
 Owner: Inspection's DartParts discovery boundary and its existing named-membership consumer.
 Boundary: One project collection's read-only index construction, its operational description and direct verification; preserve independent compiler/provenance/observation owners.
@@ -131,7 +131,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Reset the follow-up inventory after the repaired work is complete
+### [x] Unit 2: Reset the follow-up inventory after the repaired work is complete
 
 Owner: The existing follow-up documentation inventory.
 Boundary: User-authorized reset of docs/planning/FOLLOW_UPS.md after the implementation and its acceptance are integrated.
