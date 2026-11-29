@@ -1,8 +1,8 @@
 {
   "policy_version": 2,
   "public_schema_version": 2,
-  "design_revision": 13,
-  "artifact_revision": 44,
+  "design_revision": 14,
+  "artifact_revision": 45,
   "files": {
     "README.md": "7b486936609ab8cb760d239bcf6b864975026b043fc3c65e54437357e83fbc01",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -11,9 +11,9 @@
     "assignment/empty-corpus-acceptance.json": "d687c63b029ab32d42207ad07fe837a457bc444b5d2c5d28aec4359e875a43d2",
     "assignment/fixtures.json": "b596cf56c5409db5d213ebe02ab49caf83faba2f6db60aa9c662d1d2488b6c74",
     "compatibility/adversarial-cases.json": "c8baa44e2734be88ae81f70d03beeba0b2c03a47a72975c456b2e15ef4c22ee1",
-    "compatibility/decisions.md": "0fbc3963d0f5e9be725d7aed4bbce980d42e669c71a4f7546ac9022ffbdd0f9b",
+    "compatibility/decisions.md": "91f064e0af73c6f4d7ca34e23503341d6563e5e5b8868e465c7fbc270180a5f7",
     "compatibility/delivery.md": "bff4e8e90022a3406be16a63e04f33cd4a70c797d7756a3897f2396b0c2938f0",
-    "compatibility/lexical_reference.dart": "928ee1290d7806938f1b8552d446b03be8aa4adee1bf89f06b654ad5b599224b",
+    "compatibility/lexical_reference.dart": "649d560a11a1938a889e89ab4cfdd151f38c18a6080e6b7827ea010549f59251",
     "compatibility/observation-acceptance.json": "3c1850e8bdaf342fac01f7105778a821c5b9b383b50a869c389f02876d2f8f81",
     "compatibility/package-provenance.md": "efa81df2b0e75351af02edff570eca1b1e1635527742f37c6b346457a12d6871",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",

@@ -24,10 +24,16 @@ String normalize(Object? raw) {
     if (part.endsWith(' ') || part.endsWith('.')) {
       throw const FormatException('trailing');
     }
-    if (RegExp(
-      r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$',
-      caseSensitive: false,
-    ).hasMatch(part.split('.').first)) {
+    final basename = part.split('.').first.toUpperCase();
+    if (const {
+          'COM¹',
+          'COM²',
+          'COM³',
+          'LPT¹',
+          'LPT²',
+          'LPT³',
+        }.contains(basename) ||
+        RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$').hasMatch(basename)) {
       throw const FormatException('device');
     }
     parts.add(part);

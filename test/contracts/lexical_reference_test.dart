@@ -49,6 +49,20 @@ void main() {
         expect(() => normalize(value), throwsFormatException, reason: value);
       }
     });
+    test('reserves only device basenames with superscript digits 1 to 3', () {
+      for (final value in ['src/cOm¹.dart', r'src\LpT²\main.dart', 'COM³']) {
+        expect(() => normalize(value), throwsFormatException, reason: value);
+      }
+      for (final value in [
+        'src/COM0.dart',
+        'src/LPT10/main.dart',
+        'src/CoM⁴.dart',
+        'src/Data¹.dart',
+        'src/ＣＯＭ².dart',
+      ]) {
+        expect(normalize(value), value, reason: value);
+      }
+    });
     test('test_normalization', () {
       const examples = {
         r'src\a.ts': 'src/a.ts',

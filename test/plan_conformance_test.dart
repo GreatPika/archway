@@ -338,6 +338,11 @@ void main() {
         'a/../b': 'b',
         r'a\b\': 'a/b/',
         'src/A.ts': 'src/A.ts',
+        'src/COM0.dart': 'src/COM0.dart',
+        'src/LPT10/main.dart': 'src/LPT10/main.dart',
+        'src/CoM⁴.dart': 'src/CoM⁴.dart',
+        'src/Data¹.dart': 'src/Data¹.dart',
+        'src/ＣＯＭ².dart': 'src/ＣＯＭ².dart',
       }.entries) {
         expect(plan.owner(entry.key).path, entry.value);
         expect(plan.owner(entry.key).ownerId, 'all');
@@ -353,6 +358,9 @@ void main() {
         r'\\?\C:\x',
         'src/CON.ts',
         'src/lpt1',
+        'src/cOm¹.dart',
+        r'src\LpT²\main.dart',
+        'COM³',
         'src/a.ts:secret',
         'a/evil.',
         'a/b ',

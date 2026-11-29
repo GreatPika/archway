@@ -33,7 +33,7 @@ String normalizeRepositoryPath(
     if (part.endsWith('.') ||
         part.endsWith(' ') ||
         RegExp(
-          r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)',
+          r'^(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³])(?:\.|$)',
           caseSensitive: false,
         ).hasMatch(part)) {
       throw const FormatException('Path contains a nonportable component.');
