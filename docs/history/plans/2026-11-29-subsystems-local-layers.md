@@ -8,7 +8,7 @@ Archway accepts unchanged policy-v1 documents and the designed policy-v2 subsyst
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `architecture-design` | docs/planning/designs/2026-11-29-subsystems-local-layers.md |
+| Design | `architecture-design` | docs/history/designs/2026-11-29-subsystems-local-layers.md |
 | Research | none | none |
 | PLAN | none | none |
 | Other | `user-request` | user request |
@@ -103,8 +103,8 @@ Obligations: `PUBLIC_API_CHANGE`, `SOURCE_OF_TRUTH_SINGULARITY`, `SEQUENCED_MIGR
 
 ## Repository Evidence
 
-- `docs/planning/designs/2026-11-29-subsystems-local-layers.md:1` / accepted handoff: disposition is READY_FOR_CONTRACT and the outcome resolves to R-001 -> consume its D, I, A, and H records without another architecture selection.
-- `docs/planning/designs/2026-11-29-subsystems-local-layers.md:497` / typed interface: the design indexes the six selected obligations and all commitments, assurances, impacts, and stops -> preserve each independent assurance route, including delivery authority.
+- `docs/history/designs/2026-11-29-subsystems-local-layers.md:1` / accepted handoff: disposition is READY_FOR_CONTRACT and the outcome resolves to R-001 -> consume its D, I, A, and H records without another architecture selection.
+- `docs/history/designs/2026-11-29-subsystems-local-layers.md:497` / typed interface: the design indexes the six selected obligations and all commitments, assurances, impacts, and stops -> preserve each independent assurance route, including delivery authority.
 - `lib/src/plan/plan.dart:100` / shared permission: same-owner and direct allows precede the exact-public check -> add local order at this owner, not in a command or adapter.
 - `lib/src/plan/policy_definition.dart:70` / decision value: the current result carries decision and reason without rule provenance -> add the applicable pointer once and migrate both real consumers atomically.
 - `lib/src/inspection/assessment.dart:197` / direct consumer: Inspection reconstructs allows/public pointers from owner indices -> replace that reconstruction when Plan starts supplying the explanation, without retaining a fallback second authority.
@@ -151,7 +151,7 @@ Work Budget And Cost Displacement: The design supplies algorithmic rationale and
 
 ## Execution Units
 
-### [ ] Unit 1: Make Plan own existing denial provenance
+### [x] Unit 1: Make Plan own existing denial provenance
 
 Owner: Plan permission decisions, consumed by the existing Inspection boundary.
 Boundary: The current policy1 allows/public decision and its real report consumer; no public response-shape change. Planning estimate: 100–200 total changed lines, mainly authored current-path code and owner cases. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -166,7 +166,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Make current envelope tests consume the owned schema
+### [x] Unit 2: Make current envelope tests consume the owned schema
 
 Owner: Existing CLI and input-mutation structural verification.
 Boundary: Transfer two copied complete envelope-key inventories to the existing schema consumer on the current JSON1 path. Planning estimate: 50–120 total changed lines in existing verification consumers. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -181,7 +181,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 3: Prepare exact versioned JSON conformance
+### [x] Unit 3: Prepare exact versioned JSON conformance
 
 Owner: Existing public-result/export schemas and finite semantic/reference consumers.
 Boundary: One bounded consumer expansion for the approved JSON2 metadata; production still emits only JSON1. Planning estimate: 300–500 total changed lines, primarily authored exact-version schema/reference work and its nearest conformance cases, with only the unsupported-version witness and derived receipt changing in the indexed corpus. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -197,7 +197,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 2 — produces: actual response tests consuming the owned schema; consumed as: current-path structural protection while that schema gains its bounded version branch.
 
-### [ ] Unit 4: Move the portable response corpus to JSON2
+### [x] Unit 4: Move the portable response corpus to JSON2
 
 Owner: Existing indexed query, operational, check and export examples and their direct process comparison consumer.
 Boundary: One mechanical transfer of all concrete response examples after exact-version conformance is ready, including the existing comparison consumer needed to keep the current writer usable; no product runtime behavior or schema expansion. Planning estimate: 450–550 total changed lines, predominantly mechanical headers, query metadata and derived receipts, with a bounded authored comparison adaptation. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -213,7 +213,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: exact JSON2 conformance and independently specified query metadata alongside bounded JSON1 acceptance; consumed as: the existing portable validation boundary for the complete concrete response corpus.
 
-### [ ] Unit 5: Switch the single writer to JSON2 and retire transitional acceptance
+### [x] Unit 5: Switch the single writer to JSON2 and retire transitional acceptance
 
 Owner: CLI response compatibility and its existing strict consumers.
 Boundary: One atomic writer/query/decoder cutover; remove the migration branch at the same safe point. Planning estimate: 200–400 total changed lines, mainly authored wiring, deletion of transitional acceptance, consumer updates and migration guidance. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -236,7 +236,7 @@ Depends On:
 - Unit 3 — produces: exact version-selected schemas and semantic consumers; consumed as: the replacement JSON2 conformance boundary.
 - Unit 4 — produces: a completely migrated concrete JSON2 corpus; consumed as: the retirement condition for JSON1 acceptance.
 
-### [ ] Unit 6: Activate unlayered subsystem forests through existing commands
+### [x] Unit 6: Activate unlayered subsystem forests through existing commands
 
 Owner: Plan hierarchy admission, publication and existing context/export consumers.
 Boundary: One usable hierarchy capability; layers remain an unknown closed-shape property. Forest admission, immutable parent/index construction, existing node/export consumers and their nearest independent proof form one activation boundary: separating them would expose partially validated policy2, defer owning proof, or require another transient dialect restriction. Keep that dependency-closed slice. Independent finite forest admission, real-check and cancellation witnesses remain with this activation as required by the accepted assurance routes; the finite reference is a verifier, not another production authority or an independently deferred feature. Revised planning estimate: 950–1100 total changed lines, including approximately 850–1000 authored and 80–100 mechanical/receipt lines. Partition actual review into bounded logical zones with explicit model/reference/transport interactions; mechanical volume does not excuse missing line coverage. This is a preliminary added-plus-removed estimate, not a measured guarantee; inspect actual semantic fan-out and full review coverage before landing rather than splitting proof or adding temporary mechanisms to meet a line count.
@@ -257,7 +257,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 5 — produces: one JSON2 writer with node context fields and shared provenance; consumed as: the unchanged response surface for actual hierarchy context and existing command results.
 
-### [ ] Unit 7: Activate complete local-layer admission and enforcement
+### [x] Unit 7: Activate complete local-layer admission and enforcement
 
 Owner: Plan local partition and permission predicate, with its real Inspection consumer.
 Boundary: Recognize layer-bearing input only when partition validity, rank/LCA decisions and diagnostic mapping work together. Planning estimate: 350–550 total changed lines, mainly partition/LCA enforcement and nearest evidence with a small derived receipt. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -280,7 +280,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 6 — produces: validated immutable forests, original positions, actual node ancestry and truthful declared export; consumed as: the parent/branch/publication basis for local partition admission and LCA enforcement.
 
-### [ ] Unit 8: Expose the complete subsystem catalogue
+### [x] Unit 8: Expose the complete subsystem catalogue
 
 Owner: CLI policy-only catalogue backed by published Plan hierarchy.
 Boundary: Zero-operand subsystem route with complete sorted rows and exact usage admission. Planning estimate: 150–300 total changed lines for one catalogue mode and its consumers/proof. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -299,7 +299,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 6 — produces: validated immutable subsystem IDs, responsibilities and parents; consumed as: the catalogue projection source.
 
-### [ ] Unit 9: Expose one complete subsystem detail record
+### [x] Unit 9: Expose one complete subsystem detail record
 
 Owner: CLI policy-only subsystem ID selection.
 Boundary: Extend the current catalogue route with exactly one subsystem ID and complete immediate context. Planning estimate: 180–350 total changed lines for one detail mode and its consumers/proof. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
@@ -319,7 +319,7 @@ Depends On:
 - Unit 7 — produces: fully admitted immutable local layers and member context; consumed as: the exact ordered layer projection.
 - Unit 8 — produces: the central subsystem catalogue route and subsystem identity projection; consumed as: the existing command extended with its ID selection mode.
 
-### [ ] Unit 10: Qualify the installed architecture workflow across both policy dialects
+### [x] Unit 10: Qualify the installed architecture workflow across both policy dialects
 
 Owner: Existing installed-command and delivery acceptance, a cross-owner packaged-artifact invariant.
 Boundary: Actual SDK-installed candidate, foreign cwd and disposable source isolation, using the existing smoke/lifecycle owner. Planning estimate: 150–300 total changed lines within the existing installed workflow. This is a preliminary added-plus-removed diff estimate, not a measured guarantee; the Review size gate requires re-slicing before landing an oversized result.
