@@ -155,7 +155,7 @@ Work Budget And Cost Displacement: Construction/loading retains scoped-root corp
 
 ## Execution Units
 
-### [ ] Unit 1: Make the physical corpus follow lexical file selection
+### [x] Unit 1: Make the physical corpus follow lexical file selection
 
 Owner: Inspection corpus, consuming Plan lexical semantics.
 Boundary: Scope-root admission, directory pruning, regular-file selection and observation collection.
@@ -171,7 +171,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Diagnose parents before sorting the published model
+### [x] Unit 2: Diagnose parents before sorting the published model
 
 Owner: Plan semantic admission and its normative ordering.
 Boundary: Parent references, forest validation and immutable model publication.
@@ -186,7 +186,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 3: Replace tag compatibility machinery with tag-free YAML
+### [x] Unit 3: Replace tag compatibility machinery with tag-free YAML
 
 Owner: Plan YAML admission and current parser compatibility guidance.
 Boundary: Text grammar before parsed policy shape validation.
@@ -202,7 +202,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 4: Remove graph-depth recursion from declared cycle diagnostics
+### [x] Unit 4: Remove graph-depth recursion from declared cycle diagnostics
 
 Owner: Plan declared dependency components.
 Boundary: One policy load's warning computation before publication.
@@ -218,7 +218,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 5: Make readiness part of the shared captured-process lifetime
+### [x] Unit 5: Make readiness part of the shared captured-process lifetime
 
 Owner: Test process capture and its sole readiness consumer.
 Boundary: Startup readiness through direct-child exit, stream completion and failure cleanup.
@@ -235,7 +235,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 6: Reuse one suite-local cancellation driver
+### [x] Unit 6: Reuse one suite-local cancellation driver
 
 Owner: Policy-loading signal suite preparation.
 Boundary: Temporary compiler output, existing fault driver and six scenario children.
@@ -251,7 +251,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 7: Finish the inherited-pipe fixture before deleting its files
+### [x] Unit 7: Finish the inherited-pipe fixture before deleting its files
 
 Owner: Metrics runner's held-pipe test fixture.
 Boundary: Test-created holder process and fixture teardown; production metrics process ownership is unchanged.
@@ -267,7 +267,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 8: Derive analysis compatibility from the actual language owners
+### [x] Unit 8: Derive analysis compatibility from the actual language owners
 
 Owner: Inspection SDK preparation and shared language compatibility.
 Boundary: Package execution requirements versus selected SDK identity and analyzer capability.
@@ -284,7 +284,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 9: Use standard Dart setup for minimum and stable CI samples
+### [x] Unit 9: Use standard Dart setup for minimum and stable CI samples
 
 Owner: Package CI SDK preparation and measured route coverage.
 Boundary: Existing three-host source/contract/install/lifecycle matrix.
