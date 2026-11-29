@@ -106,7 +106,11 @@ class Plan {
     if (from == to) return const PolicyDecision('allowed', 'same_owner');
     return source.allows.contains(to)
         ? const PolicyDecision('allowed', 'declared_allow')
-        : const PolicyDecision('denied', 'not_allowed');
+        : PolicyDecision(
+            'denied',
+            'not_allowed',
+            '/nodes/${source.policyIndex}/allows',
+          );
   }
 
   PolicyDecision allowsPaths(String from, String to) {
@@ -119,11 +123,13 @@ class Plan {
     }
     final module = allows(sourceId, targetId);
     if (module.reason != 'declared_allow') return module;
-    return nodes
-            .singleWhere((n) => n.id == target.ownerId)
-            .public
-            .contains(target.path)
+    final targetNode = nodes.singleWhere((n) => n.id == targetId);
+    return targetNode.public.contains(target.path)
         ? module
-        : const PolicyDecision('denied', 'target_not_public');
+        : PolicyDecision(
+            'denied',
+            'target_not_public',
+            '/nodes/${targetNode.policyIndex}/public',
+          );
   }
 }
