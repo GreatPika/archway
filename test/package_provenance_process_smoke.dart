@@ -1,10 +1,15 @@
 // Real AOT package provenance over prepared manager outputs. No preparation here.
+// Reuse schema, fixture pins and process support to keep the installed oracle independent.
+// ignore_for_file: number-of-imports
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:yaml/yaml.dart';
 
+import '../tool/ci/fixture_pins.dart';
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'dart_check_process_smoke.dart' show copyTree;
@@ -234,9 +239,7 @@ Future<void> main(List<String> args) async {
   );
   final spec = File(p.join(root, 'pubspec.yaml'));
   final originalSpec = spec.readAsStringSync();
-  spec.writeAsStringSync(
-    originalSpec.replaceFirst('collection: 1.19.1', 'collection: ^2.0.0'),
-  );
+  _stageHostedConflict(spec, originalSpec);
   await invoke(
     'pub-version-conflict',
     root,
@@ -282,5 +285,59 @@ Future<void> main(List<String> args) async {
   check(results.length == 7, 'Expected all seven Dart provenance cases');
   stdout.writeln(
     '${results.length} package provenance AOT process checks passed; host-only evidence.',
+  );
+}
+
+void _stageHostedConflict(File spec, String original) {
+  final dependencies = (loadYaml(original) as Map)['dependencies'] as YamlMap;
+  final row = dependencies.nodes['collection']!;
+  check(
+    row.value == fixtureCollectionVersion,
+    'Hosted dependency must match the admitted pin',
+  );
+  _verifyHostedCollection(spec.parent);
+  final version = Version.parse(fixtureCollectionVersion);
+  final conflict = '^${version.major + 1}.0.0';
+  spec.writeAsStringSync(
+    original.replaceRange(
+      row.span.start.offset,
+      row.span.end.offset,
+      jsonEncode(conflict),
+    ),
+  );
+  final written =
+      ((loadYaml(spec.readAsStringSync()) as YamlMap)['dependencies']
+              as YamlMap)['collection']
+          as String;
+  check(
+    written == conflict &&
+        written != row.value &&
+        !VersionConstraint.parse(written).allows(version),
+    'Staged collection dependency must exclude the admitted hosted version',
+  );
+}
+
+void _verifyHostedCollection(Directory root) {
+  final lock = loadYaml(
+    File(p.join(root.path, 'pubspec.lock')).readAsStringSync(),
+  ) as Map;
+  final locked = (lock['packages'] as YamlMap)['collection'] as Map;
+  final config = File(p.join(root.path, '.dart_tool', 'package_config.json'));
+  final package = jsonObjects(
+    jsonObject(jsonDecode(config.readAsStringSync()))['packages'],
+  ).singleWhere((entry) => entry['name'] == 'collection');
+  final directory = Directory.fromUri(
+    config.uri.resolve(package['rootUri'] as String),
+  );
+  final installed = loadYaml(
+    File.fromUri(directory.uri.resolve('pubspec.yaml')).readAsStringSync(),
+  ) as Map;
+  check(
+    locked['source'] == 'hosted' &&
+        (locked['description'] as YamlMap)['name'] == 'collection' &&
+        locked['version'] == fixtureCollectionVersion &&
+        installed['name'] == 'collection' &&
+        installed['version'] == fixtureCollectionVersion,
+    'Expected the admitted hosted collection dependency, lock and installed manifest',
   );
 }

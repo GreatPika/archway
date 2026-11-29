@@ -314,3 +314,197 @@ temporary root and the Flutter installation are gone. After the transition,
 dispose of the snapshot, private HOME, caches, extracts and outputs on both
 success and failure. Keep only diagnostic records and optionally the verified
 official archive bytes.
+
+### Published preview to exact candidate
+
+Only run after the selected full candidate SHA is the publicly visible tip of
+`refs/heads/archway-audit-remediation` at `https://github.com/GreatPika/archway.git`.
+A local checkout, local tag, acquisition from `main`, or Git URL rewrite does
+not qualify. Read the candidate branch before and after the transition; install
+by exact SHA, not by the moving branch name. Use the same disposable snapshot
+and fresh prep from the Flutter segment. Pass the exact receipt SHA-256 recorded
+there; this is a handoff of an already admitted run, not a second preparation.
+
+Save this block as `.dart_tool/local_preview_transition.dart` **in the
+disposable snapshot only**. From the snapshot run
+`"$DRIVER_DART" --suppress-analytics run .dart_tool/local_preview_transition.dart "$RUN/fixtures" "$CANDIDATE_SHA" "$RECEIPT_SHA256"`.
+Record stdout, stderr and the process exit. Record each actual remote branch
+and tag readback separately from the SDK install descriptor. A preview-only
+or local-path rehearsal is a separate observation, not a passed transition. The SDK sandbox stages only the existing driver's hosted
+dependencies; it must acquire the canonical Git sources itself. The version
+and query run from a foreign working directory using the absolute SDK bundle
+executable verified at each stage, never a PATH lookup. The old and new JSON
+contracts permit the same policy1 module grant but require distinct envelope
+versions; only the listed common observables are compared to independent
+expectations.
+
+```dart
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
+
+import '../test/support/json_values.dart';
+import '../test/support/process_support.dart';
+import '../tool/ci/source_identity.dart';
+import '../tool/installed_package_smoke.dart';
+import '../tool/validation/json_values.dart' show sameJson;
+
+// Keep each finite observation adjacent to its failure diagnosis.
+// ignore: avoid_positional_boolean_parameters
+void require(bool result, String message) {
+  if (!result) throw StateError(message);
+}
+
+String digest(File file) => sha256.convert(file.readAsBytesSync()).toString();
+
+Future<void> main(List<String> args) async {
+  final repo = Directory(Directory.current.resolveSymbolicLinksSync());
+  final fixtures = Directory(args[0]).resolveSymbolicLinksSync();
+  final candidate = args[1];
+  final receipt = File(p.join(fixtures, 'acceptance-fixtures.json'));
+  final m = jsonObject(jsonDecode(receipt.readAsStringSync()));
+  final source = await sourceIdentity(repo);
+  require(digest(receipt) == args[2] && source['commit'] == candidate &&
+      sameJson(source, m['source']), 'Different candidate or preparation');
+  final fixtureEnv = jsonObject(m['environment']).cast<String, String>();
+  final pub = p.join(fixtures, 'pub'), git = p.join(fixtures, 'git-fixture');
+  require(m['pub_fixture'] == pub && m['git_fixture'] == git &&
+      fixtureEnv['PUB_CACHE'] == p.join(fixtures, 'pub-cache') &&
+      fixtureEnv['ARCHWAY_PUB_GIT_FIXTURE'] == git, 'Unexpected fixture paths');
+  final driver = Platform.resolvedExecutable;
+  final driverCache = Platform.environment['PUB_CACHE'];
+  require(driverCache != null && !p.equals(driverCache, fixtureEnv['PUB_CACHE']!),
+      'Expected the separate locked driver cache');
+
+  const url = 'https://github.com/GreatPika/archway.git';
+  const publishedCandidate = 'refs/heads/archway-audit-remediation';
+  const preview = 'v0.2.0';
+  const previewCommit = '01fe9a15fd199ca670558bca021e7e742029a0a5';
+  final version = (loadYaml(File(p.join(repo.path, 'pubspec.yaml'))
+      .readAsStringSync()) as YamlMap)['version'] as String;
+  final install = InstallationSandbox('archway-preview-transition-');
+  stdout.writeln(jsonEncode({'transition_home': install.home.path,
+    'transition_cache': install.cache.path, 'driver': driver,
+    'candidate': candidate, 'receipt_sha256': args[2]}));
+  try {
+    await install.prepare(repo.path, candidate);
+    require(!Directory(p.join(install.cache.path, 'git')).existsSync(),
+        'Git cache was seeded before public acquisition');
+    final sample = RegExp(r'^\x60{3}yaml\r?\n(version: 1\r?\n[\s\S]*?)^\x60{3}\r?$',
+      multiLine: true).allMatches(File(p.join(repo.path, 'README.md'))
+          .readAsStringSync()).single.group(1)!;
+    final project = Directory(p.join(install.base.path, 'policy'))..createSync();
+    final foreign = Directory(p.join(install.base.path, 'foreign'))..createSync();
+    final input = File(p.join(project.path, 'architecture.yaml'))
+      ..writeAsBytesSync(utf8.encode(sample), flush: true);
+    final policyHash = digest(input);
+    bool samePolicy() => p.equals(input.resolveSymbolicLinksSync(), input.path) &&
+      digest(input) == policyHash;
+
+    Future<CapturedProcess> run(List<String> command, Map<String, String> env) async {
+      stdout.writeln(jsonEncode({'command': command, 'cwd': foreign.path}));
+      final result = await runProcess(command, workingDirectory: foreign.path,
+        environment: env, timeout: const Duration(minutes: 8));
+      stdout.add(result.stdout);
+      stderr.add(result.stderr);
+      stdout.writeln(jsonEncode({'process_exit': result.exitCode}));
+      require(result.exitCode == 0, 'Transition process failed');
+      return result;
+    }
+
+    Future<void> checkCandidateBranch(String when) async {
+      final remote = await install.git(['ls-remote', '--exit-code', url,
+        publishedCandidate], cwd: foreign.path);
+      final fields = remote.split(RegExp(r'\s+'));
+      require(fields.length == 2 && fields[0] == candidate &&
+          fields[1] == publishedCandidate,
+          'Canonical public candidate branch does not point to the selected SHA');
+      stdout.writeln(jsonEncode({'remote_candidate_branch_check': when,
+        'url': url, 'branch': fields[1], 'resolved_ref': fields[0]}));
+    }
+
+    Future<void> checkTag(String when) async {
+      await install.verifyRemoteTag(url, preview, previewCommit);
+      stdout.writeln(jsonEncode({'remote_tag_check': when, 'url': url,
+        'ref': preview, 'resolved_ref': previewCommit}));
+    }
+
+    Future<String> observe(String ref, String commit, String expected, int schema) async {
+      stdout.writeln(jsonEncode({'sdk_install': driver, 'url': url,
+        'ref': ref, 'commit': commit, 'home': install.home.path}));
+      final exe = await install.install(url: url, ref: ref,
+        commit: commit, version: expected);
+      verifyVersionOutput(await run([exe, '--version'], install.environment), expected);
+      require(samePolicy(), 'Policy path or bytes changed before query');
+      final result = await run([exe, '--root', project.path, 'allows', 'app', 'core'],
+        install.environment);
+      require(result.stderr.isEmpty, 'Unexpected installed query stderr');
+      final raw = utf8.decode(result.stdout);
+      require(raw.endsWith('\n') && !raw.startsWith('\ufeff') &&
+          raw.trimRight() == raw.substring(0, raw.length - 1),
+        'Expected a single UTF-8 JSON result followed by LF');
+      final frame = jsonObject(jsonDecode(raw));
+      final payload = jsonObject(frame['payload']);
+      final versions = jsonObject(frame['tool_versions']);
+      require(frame['schema_version'] is int && frame['schema_version'] == schema &&
+          frame['command'] == 'allows' && frame['status'] == 'ok' &&
+          frame['exit_code'] is int && frame['exit_code'] == result.exitCode &&
+          versions['archway'] == expected &&
+          frame['resolved_root'] == project.resolveSymbolicLinksSync() &&
+          frame['policy_path'] == 'architecture.yaml' &&
+          frame['policy_hash'] == 'sha256:$policyHash' && samePolicy() &&
+          payload['policy_only'] == true && payload['mode'] == 'ids' &&
+          payload['decision_scope'] == 'module' && payload['from_id'] == 'app' &&
+          payload['to_id'] == 'core' && payload['policy_decision'] == 'allowed' &&
+          payload['reason'] == 'declared_allow', 'Wrong installed decision or identity');
+      stdout.writeln(jsonEncode({'observed_schema': schema,
+        'package_and_frame_version': expected, 'executable': exe,
+        'policy': input.path, 'policy_sha256': policyHash}));
+      return exe;
+    }
+
+    await checkCandidateBranch('before transition');
+    await checkTag('before preview install');
+    final previous = await observe(preview, previewCommit, preview.substring(1), 1);
+    await checkTag('after preview acquisition');
+    final exe = await observe(candidate, candidate, version, 2);
+    require(!p.equals(previous, exe), 'The preview bundle was not replaced');
+    final output = p.join(install.base.path, 'provenance-output');
+    require(!Directory(output).existsSync(), 'Provenance output is not fresh');
+    final result = await run([driver,
+      '--packages=${p.join(repo.path, '.dart_tool', 'package_config.json')}',
+      p.join(repo.path, 'test', 'package_provenance_process_smoke.dart'),
+      exe, repo.path, pub, git, output], {
+      ...install.environment,
+      'PUB_CACHE': fixtureEnv['PUB_CACHE']!,
+      'PUB_HOSTED_URL': fixtureEnv['PUB_HOSTED_URL']!,
+      'PATH': fixtureEnv['PATH']!,
+    });
+    final passes = const LineSplitter().convert(utf8.decode(result.stdout))
+        .where((line) => line.startsWith('PASS '))
+        .map((line) => line.substring(5, line.indexOf(':'))).toList();
+    require(passes.length == 7 && passes.toSet().length == 7,
+        'Required installed provenance cases missing');
+    await checkCandidateBranch('after candidate and provenance');
+  } finally {
+    await install.dispose();
+  }
+  require(FileSystemEntity.typeSync(install.base.path, followLinks: false) ==
+    FileSystemEntityType.notFound, 'Transition Home was not disposed');
+  stdout.writeln('Transition installation removed: ${install.base.path}');
+  stdout.writeln('Published preview transition passed at $candidate.');
+}
+```
+
+Inspect the two `installed_git` records from the SDK identity owner alongside
+the actual version and query outputs. They bind the launcher to the persisted
+Archway root lock and installed package manifest by canonical URL, requested
+ref, resolved commit and package version. On Windows retain the additional
+batch-launcher evidence. Record the seven named `PASS` lines from the existing
+provenance smoke. Record cleanup for the complete route and exercise a failed
+attempt or cleanup control; a runner exception, leaked temporary root, or
+missing required record is not release evidence. Neither segment publishes
+anything.

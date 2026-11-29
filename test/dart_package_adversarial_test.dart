@@ -6,7 +6,12 @@ import 'dart:io';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+import '../tool/ci/fixture_pins.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
@@ -72,15 +77,18 @@ void main() {
         if (damage == 'missing lock') {
           await lock.delete();
         } else if (damage == 'version') {
-          await lock.writeAsString(
-            (await lock.readAsString()).replaceFirst('1.19.1', '9.9.9'),
+          await _replaceScalar(
+            lock,
+            ['packages', 'collection', 'version'],
+            fixtureCollectionVersion,
+            _otherHostedVersion,
           );
         } else if (damage == 'description name') {
-          await lock.writeAsString(
-            (await lock.readAsString()).replaceFirst(
-              'name: collection',
-              'name: other',
-            ),
+          await _replaceScalar(
+            lock,
+            ['packages', 'collection', 'description', 'name'],
+            'collection',
+            'other',
           );
         } else {
           final configFile = File(
@@ -140,36 +148,43 @@ void main() {
   }
 
   for (final input in ['pubspec.yaml', 'pubspec_overrides.yaml']) {
-    test(
-      'effective $input version conflict names its real declaration',
-      () async {
-        final root = await hostedFixture();
-        final file = File('${root.path}/$input');
-        final override =
-            'dependency_overrides:\n  collection:\n    version: 999.0.0\n';
-        await file.writeAsString(
-          input == 'pubspec.yaml'
-              ? '${await file.readAsString()}$override'
-              : override,
-        );
-        final report = await Inspection().check(RepositorySelection(root.path));
-        expect(report.status, 'incomplete');
-        final issue = jsonObjects(report.payload['unknowns'])
-            .singleWhere((u) => u['code'] == 'UNRESOLVED_IMPORT');
-        expect(issue['message'], contains('installed version conflicts'));
-        expect(issue['recovery_hints'], contains(contains(input)));
+    test('effective $input version conflict names its real declaration', () async {
+      final root = await hostedFixture();
+      final file = File('${root.path}/$input');
+      final override =
+          'dependency_overrides:\n  collection:\n    version: $_otherHostedVersion\n';
+      await file.writeAsString(
+        input == 'pubspec.yaml'
+            ? '${await file.readAsString()}$override'
+            : override,
+      );
+      final written =
+          _scalar(loadYaml(await file.readAsString()) as YamlMap, [
+                'dependency_overrides',
+                'collection',
+                'version',
+              ]).value
+              as String;
+      expect(written, _otherHostedVersion);
+      expect(
+        VersionConstraint.parse(written)
+            .allows(Version.parse(fixtureCollectionVersion)),
+        isFalse,
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      final issue = jsonObjects(report.payload['unknowns'])
+          .singleWhere((u) => u['code'] == 'UNRESOLVED_IMPORT');
+      expect(issue['message'], contains('installed version conflicts'));
+      expect(issue['recovery_hints'], contains(contains(input)));
+      expect(issue['recovery_hints'], contains(contains('package overrides')));
+      if (input == 'pubspec.yaml') {
         expect(
-          issue['recovery_hints'],
-          contains(contains('package overrides')),
+          jsonEncode(issue['recovery_hints']),
+          isNot(contains('pubspec_overrides.yaml')),
         );
-        if (input == 'pubspec.yaml') {
-          expect(
-            jsonEncode(issue['recovery_hints']),
-            isNot(contains('pubspec_overrides.yaml')),
-          );
-        }
-      },
-    );
+      }
+    });
   }
 
   test('workspace peer version conflict names that peer manifest', () async {
@@ -424,21 +439,26 @@ void main() {
       () async {
         final (root, checkout, _) = await isolatedGit();
         final lock = File('${root.path}/pubspec.lock');
-        final original = await lock.readAsString();
-        await lock.writeAsString(switch (damage) {
-          'local Git URL' => original.replaceFirst(
-            'https://github.com/dart-lang/core.git',
-            'file:///tmp/local-core',
+        final selected = await _verifiedGitPackage(root, checkout);
+        final (key, before, after) = switch (damage) {
+          'local Git URL' => ('url', fixtureGitUrl, 'file:///tmp/local-core'),
+          'wrong Git subpath' => (
+            'path',
+            fixtureGitPackageSubpath,
+            'fixture-other-path',
           ),
-          'wrong Git subpath' => original.replaceFirst(
-            'pkgs/path',
-            'pkgs/other',
+          _ => (
+            'resolved-ref',
+            fixtureGitRef,
+            '0000000000000000000000000000000000000000',
           ),
-          _ => original.replaceFirst(
-            'resolved-ref: "4d80610a878cdb3f9f10e6a16a2af6631251a3c6"',
-            'resolved-ref: "0000000000000000000000000000000000000000"',
-          ),
-        });
+        };
+        await _replaceScalar(
+          lock,
+          ['packages', 'path', 'description', key],
+          before,
+          after,
+        );
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(
@@ -458,10 +478,7 @@ void main() {
             contains('Check the source package manifest at pubspec.yaml.'),
           );
         }
-        expect(
-          jsonEncode(issue['recovery_hints']),
-          isNot(contains('${checkout.path}/pkgs/path/.git/HEAD')),
-        );
+        _rejectNestedHeadHint(issue['recovery_hints'], selected);
       },
       skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
           ? 'Requires prepared Git fixture.'
@@ -478,16 +495,11 @@ void main() {
               ? '${checkout.path}/.git/config'
               : '${cache.path}/config',
         );
-        final original = await file.readAsString();
-        final expectedOrigin = damage == 'checkout config'
-            ? cache.path
-            : 'https://github.com/dart-lang/core.git';
-        expect(original, contains(expectedOrigin));
-        await file.writeAsString(
-          original.replaceFirst(
-            expectedOrigin,
-            'https://example.invalid/other.git',
-          ),
+        final selected = await _verifiedGitPackage(root, checkout);
+        await _replaceGitOrigin(
+          file,
+          damage == 'checkout config' ? cache.path : fixtureGitUrl,
+          'https://example.invalid/other.git',
         );
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
@@ -498,10 +510,7 @@ void main() {
           issue['recovery_hints'],
           contains(contains(file.uri.toString())),
         );
-        expect(
-          jsonEncode(issue['recovery_hints']),
-          isNot(contains('${checkout.path}/pkgs/path/.git/HEAD')),
-        );
+        _rejectNestedHeadHint(issue['recovery_hints'], selected);
       },
       skip: Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] == null
           ? 'Requires prepared Git fixture.'
@@ -513,12 +522,28 @@ void main() {
       final root = await hostedFixture();
       final file = File('${root.path}/$input');
       const override =
-          'dependency_overrides:\n  collection:\n    hosted: https://other.example\n    version: 1.19.1\n';
+          'dependency_overrides:\n  collection:\n    hosted: https://other.example\n    version: $fixtureCollectionVersion\n';
       await file.writeAsString(
         input == 'pubspec.yaml'
             ? '${await file.readAsString()}$override'
             : override,
       );
+      final written =
+          _scalar(loadYaml(await file.readAsString()) as YamlMap, [
+                'dependency_overrides',
+                'collection',
+              ]).value
+              as Map;
+      expect(written['version'], fixtureCollectionVersion);
+      expect(written['hosted'], 'https://other.example');
+      final locked =
+          _scalar(
+                loadYaml(await File('${root.path}/pubspec.lock').readAsString())
+                    as YamlMap,
+                ['packages', 'collection', 'description'],
+              ).value
+              as Map;
+      expect(written['hosted'], isNot(locked['url']));
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
@@ -613,10 +638,11 @@ void main() {
     );
   });
 
+  final origin = Uri.parse(fixtureGitUrl);
   for (final remote in [
-    'ssh://git@github.com/dart-lang/core.git',
-    'git://github.com/dart-lang/core.git',
-    'git@github.com:dart-lang/core.git',
+    'ssh://git@${origin.authority}${origin.path}',
+    'git://${origin.authority}${origin.path}',
+    'git@${origin.host}:${origin.path.substring(1)}',
   ]) {
     test(
       'prepared Git metadata accepts remote spelling $remote',
@@ -624,19 +650,23 @@ void main() {
         final (root, _, cache) = await isolatedGit();
         // Adapt a real prepared instance's metadata only; this is a consistency
         // test, not a claim that the alternate transport was fetched here.
-        for (final path in [
-          '${root.path}/pubspec.yaml',
-          '${root.path}/pubspec.lock',
-          '${cache.path}/config',
-        ]) {
-          final file = File(path);
-          await file.writeAsString(
-            (await file.readAsString()).replaceAll(
-              'https://github.com/dart-lang/core.git',
-              remote,
-            ),
-          );
-        }
+        await _replaceScalar(
+          File('${root.path}/pubspec.yaml'),
+          ['dependencies', 'path', 'git', 'url'],
+          fixtureGitUrl,
+          remote,
+        );
+        await _replaceScalar(
+          File('${root.path}/pubspec.lock'),
+          ['packages', 'path', 'description', 'url'],
+          fixtureGitUrl,
+          remote,
+        );
+        await _replaceGitOrigin(
+          File('${cache.path}/config'),
+          fixtureGitUrl,
+          remote,
+        );
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
@@ -700,17 +730,18 @@ void main() {
         final (root, _, _) = await isolatedGit();
         // Change the declaration and lock together so mismatch alone cannot
         // account for rejection of a nonportable or escaping Git subpath.
-        for (final name in ['pubspec.yaml', 'pubspec.lock']) {
-          final file = File('${root.path}/$name');
-          final text = await file.readAsString();
-          expect(text, contains('pkgs/path'));
-          await file.writeAsString(
-            text.replaceFirst(
-              RegExp(r'path: (?:(?:"pkgs/path")|pkgs/path)'),
-              "path: '$subpath'",
-            ),
-          );
-        }
+        await _replaceScalar(
+          File('${root.path}/pubspec.yaml'),
+          ['dependencies', 'path', 'git', 'path'],
+          fixtureGitPackageSubpath,
+          subpath,
+        );
+        await _replaceScalar(
+          File('${root.path}/pubspec.lock'),
+          ['packages', 'path', 'description', 'path'],
+          fixtureGitPackageSubpath,
+          subpath,
+        );
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(
@@ -770,5 +801,87 @@ void main() {
         'DEPENDENCY_NOT_ALLOWED',
       );
     },
+  );
+}
+
+final _otherHostedVersion =
+    '${Version.parse(fixtureCollectionVersion).major + 1}.0.0';
+
+YamlNode _scalar(YamlMap root, List<String> path) {
+  YamlNode node = root;
+  for (final key in path) {
+    node = (node as YamlMap).nodes[key]!;
+  }
+  return node;
+}
+
+Future<void> _replaceScalar(
+  File file,
+  List<String> path,
+  String before,
+  String after,
+) async {
+  final text = await file.readAsString();
+  final row = _scalar(loadYaml(text) as YamlMap, path);
+  expect(row.value, before, reason: '${file.path}: $path');
+  expect(after, isNot(before));
+  await file.writeAsString(
+    text.replaceRange(
+      row.span.start.offset,
+      row.span.end.offset,
+      jsonEncode(after),
+    ),
+  );
+  expect(
+    _scalar(loadYaml(await file.readAsString()) as YamlMap, path).value,
+    after,
+    reason: '${file.path}: $path',
+  );
+}
+
+Future<void> _replaceGitOrigin(File file, String before, String after) async {
+  final text = await file.readAsString();
+  RegExpMatch origin(String input) => RegExp(
+    r'^\[remote "origin"\]\r?$\n(?:[ \t]+[^\r\n]*\r?\n)*?[ \t]+url[ \t]*=[ \t]*([^\r\n]+)',
+    multiLine: true,
+  ).allMatches(input).single;
+  final row = origin(text);
+  expect(row[1], before);
+  expect(after, isNot(before));
+  await file.writeAsString(
+    text.replaceRange(row.end - before.length, row.end, after),
+  );
+  expect(origin(await file.readAsString())[1], after);
+}
+
+Future<String> _verifiedGitPackage(Directory root, Directory checkout) async {
+  final lock = loadYaml(
+    await File('${root.path}/pubspec.lock').readAsString(),
+  ) as YamlMap;
+  final description =
+      _scalar(lock, ['packages', 'path', 'description']).value as Map;
+  expect(description['path'], fixtureGitPackageSubpath);
+  expect(description['resolved-ref'], fixtureGitRef);
+  expect(description['url'], fixtureGitUrl);
+  final config = File('${root.path}/.dart_tool/package_config.json');
+  final entry = jsonObjects(
+    jsonObject(jsonDecode(await config.readAsString()))['packages'],
+  ).singleWhere((entry) => entry['name'] == 'path');
+  final selected = Directory.fromUri(
+    config.uri.resolve(entry['rootUri'] as String),
+  );
+  final physical = await selected.resolveSymbolicLinks();
+  expect(
+    physical,
+    p.joinAll([checkout.path, ...fixtureGitPackageSubpath.split('/')]),
+  );
+  return physical;
+}
+
+void _rejectNestedHeadHint(Object? hints, String selected) {
+  final head = File(p.join(selected, '.git', 'HEAD'));
+  expect(
+    hints,
+    isNot(contains(anyOf(contains(head.path), contains(head.uri.toString())))),
   );
 }
