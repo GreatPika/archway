@@ -63,7 +63,8 @@ Scalar and mapping-form constraints use the locked pub_semver implementation.
 Missing or contradictory metadata cannot establish an external origin.
 
 Tests prepare hosted/path/workspace fixtures with the real offline pub resolver.
-The hosted cache must already contain collection 1.19.1. The Git fixture selected
+The hosted cache must already contain the selected `collection` version and its
+archive hash. The Git fixture selected
 by ARCHWAY_PUB_GIT_FIXTURE contains genuine generated lock/config, a pinned checkout,
 and an evidence directory with preparation commands/logs and artifact hashes.
 Preparation disables hooks and analytics and runs pub get separately. Check reads
@@ -74,16 +75,17 @@ lint options with an empty mapping without changing library bytes.
 
 ### Fixture provenance
 
-- Hosted package: https://pub.dev/packages/collection/versions/1.19.1
-- Archive: https://pub.dev/api/archives/collection-1.19.1.tar.gz
-- Archive SHA-256 from prepared pub lock/cache: `2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76`.
-- Installed pubspec SHA-256: `0558412e31aacf6a97e6b226e0f9f6b10ab5ae95c57a8a562ff579ee1609f913`.
-- BSD-3-Clause LICENSE SHA-256: `ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73`.
-- Git repository: https://github.com/dart-lang/core.git
-- Git fixture commit: `4d80610a878cdb3f9f10e6a16a2af6631251a3c6`; package subpath `pkgs/path`, version `1.9.2-wip`.
-- Official source: https://github.com/dart-lang/core/tree/4d80610a878cdb3f9f10e6a16a2af6631251a3c6/pkgs/path
-- BSD-3-Clause LICENSE SHA-256: `3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16`.
-- Git package pubspec SHA-256: `88dd9401b5dfd2bce9fae282119333b6490e342b0587a5e0a02a9e0528fb95ea`.
+- [Fixture pins](../../tool/ci/fixture_pins.dart) select the hosted collection
+  version and the Git URL, ref and package subpath. Follow the
+  [CI guide](../../tool/ci/README.md#optional-genuine-dart-and-flutter-fixtures)
+  for preparation.
+- Read the hosted archive checksum from the prepared hosted lock and matching
+  Pub cache hash, and hash the actual selected cached pubspec for its byte
+  digest. Read the Git pubspec hash from the preparation receipt and the
+  version from that verified checkout's selected package pubspec.
+- Historical BSD-3-Clause LICENSE evidence (not current pin inputs): hosted
+  collection `ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73`;
+  Git path `3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16`.
 
 - pub_semver 2.2.1 archive SHA-256: `261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24`.
 
@@ -103,10 +105,10 @@ Independent SDK evidence can suffice without a lock. dart:ui also needs the
 selected sky_engine embedder mapping; ordinary dart: targets use the selected
 FolderBasedDartSdk mapping. Other packages inherit no builtin origin.
 
-The prepared Flutter fixture uses Flutter stable 3.47.4 with embedded Dart 3.13.3,
-framework revision `9584c6713b324636289d067944a46fd6b49df14b`, SHA-256
-`5b45f0ceda99b9bebdc873e7e69f6450aeb4c30f454b505e2e62fc9255a907d3`.
-[Official archive index](https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json).
+The [reviewed fixture pins](../../tool/ci/fixture_pins.dart) own the stable
+Flutter and embedded Dart versions and each target's archive locator and
+checksum. Read the framework revision from the current preparation receipt's
+official release record rather than from a fixed example.
 The fixture pubspec names flutter_fixture, requires >=3.13.0 <4.0.0, depends on
 flutter from the SDK and dev-depends on flutter_test from the SDK. Prepare with
 dedicated HOME/PUB_CACHE and disabled analytics before inspection.
@@ -133,8 +135,9 @@ dart --suppress-analytics run test/dart_check_process_smoke.dart "$EXE" "$DART_S
 ```
 
 
-For the optional Flutter process
-check, set both FLUTTER_SDK to the prepared SDK root and ARCHWAY_FLUTTER_FIXTURE
+The [maintainer release evidence route](../../tool/ci/README.md#selected-local-release-evidence)
+requires actual source and installed Flutter probes. For the optional development
+process check, set both FLUTTER_SDK to the prepared SDK root and ARCHWAY_FLUTTER_FIXTURE
 to its prepared project, then run:
 
 ```sh

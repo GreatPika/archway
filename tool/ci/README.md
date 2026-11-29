@@ -28,11 +28,12 @@ acceptance. No separate manual matrix of OS versions or filesystems is required.
 
 ## Optional genuine Dart and Flutter fixtures
 
-Preparation is separate from inspection. `prepare_fixtures.dart` prepares pinned
-Flutter 3.47.4 / Dart 3.13.3 plus genuine hosted/path/workspace/Git fixtures. It
-requires Git, platform archive extraction tools, a clean tracked checkout and a
-fresh output directory. Its pinned Flutter fixture remains on Dart 3.13.3;
-that fixture pin is separate from the finite minimum/stable CI evidence samples:
+Preparation is separate from inspection. `prepare_fixtures.dart` prepares genuine
+Flutter and hosted/path/workspace/Git fixtures, using the reviewed versions and
+target archive tuples in [`fixture_pins.dart`](fixture_pins.dart). Their embedded
+Dart pin is separate from the finite minimum/stable CI evidence samples.
+Preparation requires Git, native archive extraction tools, a clean tracked
+checkout and a fresh output directory:
 
 ```sh
 dart run tool/ci/prepare_fixtures.dart --target macos-arm64 --output /absolute/fresh-fixtures
@@ -76,3 +77,240 @@ resolved SHA plus package/CLI versions. Hosted dependency bytes may be copied
 from the driver cache; Git source caches are never seeded. Local proof is not
 fresh remote acquisition. No fixture commits are published, and these checks do
 not authorize publication.
+
+## Selected local release evidence
+
+Select this procedure explicitly for a release candidate. It is not a CI job,
+dispatch, publish action or substitute for the ordinary installed/synthetic
+lifecycle checks. Run the Flutter segment and then the published-preview
+transition from the same exact candidate and the same prepared fixture roots.
+Neither a green partial segment nor a recorded skip in a required case closes
+the route.
+
+### Genuine Flutter segment
+
+Use a new disposable parent with enough disk for the archive, extracted SDK
+and one SDK copy. Set up private HOME/USERPROFILE, XDG directories and a fresh
+driver PUB_CACHE there. Keep the stable driver Dart's absolute path. Use the
+commands below from that environment (on Windows use equivalent PowerShell
+environment settings, absolute Dart executable and argument arrays; check
+`$LASTEXITCODE` after each command).
+
+```sh
+git clone --no-hardlinks --no-checkout "$CANDIDATE_REPOSITORY" "$RUN/snapshot"
+git -C "$RUN/snapshot" checkout --detach "$CANDIDATE_SHA"
+git -C "$RUN/snapshot" rev-parse HEAD HEAD^{tree}
+git -C "$RUN/snapshot" status --porcelain --untracked-files=all
+cd "$RUN/snapshot"
+"$DRIVER_DART" --suppress-analytics pub get --enforce-lockfile
+"$DRIVER_DART" --suppress-analytics run tool/ci/prepare_fixtures.dart \
+  --target "$HOST_TARGET" --output "$RUN/fixtures"
+```
+
+The clone must be fresh, its status empty before driver setup, and HEAD the
+selected full SHA. Record the observed SHA and tree separately from the prep
+receipt. Choose the target for the actual host and SDK ABI, not the desired
+release matrix. The destination must not exist before the one preparation call.
+Optionally add `--flutter-archive "$OFFICIAL_ARCHIVE"` for the selected official
+archive; preparation compares its bytes with the reviewed target hash before
+extraction. Never supply an old extract, old receipt, fixtures or pre-resolved
+Pub/Git caches. Record the actual command, fresh output path, and exit status.
+Retain diagnostics on failure, not a passed segment.
+
+After preparation exits zero, temporarily save the following as
+`.dart_tool/local_flutter_evidence.dart` **in the disposable snapshot only**.
+Run it with the same absolute driver Dart and three arguments:
+`"$DRIVER_DART" --suppress-analytics run .dart_tool/local_flutter_evidence.dart "$RUN/fixtures" "$CANDIDATE_SHA" "$HOST_TARGET"`.
+Capture stdout, stderr and the process exit in the run record. The recorder
+uses the owning suites' emitted identities rather than another list of cases.
+It uses the receipt's fixture selectors and embedded SDK, but revalidates the
+candidate's locked driver dependencies under that SDK in the same private
+driver cache, offline, against the bytes prepared by the first lock-enforced
+command. A missing cached package blocks the run rather than triggering another
+download. Keep the prepared fixture cache separate for provenance.
+
+```dart
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
+
+import '../test/support/json_values.dart';
+import '../test/support/process_support.dart';
+import '../tool/ci/fixture_pins.dart';
+import '../tool/ci/prepare_fixtures.dart';
+import '../tool/ci/source_identity.dart';
+import '../tool/installed_package_smoke.dart';
+import '../tool/validation/json_values.dart' show sameJson;
+
+void require(bool ok, String message) {
+  if (!ok) throw StateError(message);
+}
+
+Future<void> main(List<String> args) async {
+  final root = Directory(Directory(args[0]).resolveSymbolicLinksSync());
+  final candidate = args[1], target = args[2];
+  final repo = Directory(Directory.current.resolveSymbolicLinksSync());
+  final receipt = File(p.join(root.path, 'acceptance-fixtures.json'));
+  final m = jsonObject(jsonDecode(receipt.readAsStringSync()));
+  final source = await sourceIdentity(repo);
+  require(m['schema_version'] == 1 && source['commit'] == candidate &&
+      sameJson(source, m['source']) && m['target'] == target,
+      'Candidate, receipt source, or target mismatch');
+  final index = File(p.join(root.path, 'flutter-index.json'));
+  final release = flutterRecord(jsonObject(jsonDecode(index.readAsStringSync())), target);
+  final pins = jsonObject(m['pins']);
+  final git = jsonObject(pins['git']);
+  final flutterPin = jsonObject(pins['flutter']);
+  require(release.entries.every((e) => flutterPin[e.key] == e.value) &&
+      pins['dart'] == fixtureDartVersion &&
+      pins['collection'] == fixtureCollectionVersion &&
+      git['url'] == fixtureGitUrl && git['cache_origin'] == fixtureGitUrl &&
+      git['ref'] == fixtureGitRef && git['path'] == fixtureGitPackageSubpath,
+      'Receipt pins mismatch');
+  final ready = await fixtureReadiness(root);
+  require(sameJson(ready, m['readiness']), 'Fixture readiness mismatch');
+  final config = File(p.join(root.path, 'git-fixture', '.dart_tool',
+      'package_config.json'));
+  final entries = jsonObjects(jsonObject(jsonDecode(config.readAsStringSync()))['packages']);
+  final gitPackage = Directory.fromUri(config.uri.resolve(
+      entries.singleWhere((e) => e['name'] == 'path')['rootUri'] as String))
+      .resolveSymbolicLinksSync();
+  require(p.isWithin(p.join(root.path, 'pub-cache', 'git'), gitPackage) &&
+      await fixtureSha(File(p.join(gitPackage, 'pubspec.yaml'))) ==
+          git['package_pubspec_sha256'], 'Selected Git package or digest mismatch');
+
+  final env = jsonObject(m['environment']).cast<String, String>();
+  final windows = Platform.isWindows;
+  final flutter = p.join(root.path, 'flutter');
+  final fixture = p.join(root.path, 'flutter-fixture');
+  final sdk = p.join(flutter, 'bin', 'cache', 'dart-sdk');
+  require(m['dart_sdk'] == sdk && m['flutter_sdk'] == flutter &&
+      m['flutter_fixture'] == fixture &&
+      m['git_fixture'] == p.join(root.path, 'git-fixture') &&
+      m['pub_fixture'] == p.join(root.path, 'pub') &&
+      env['ARCHWAY_FLUTTER_FIXTURE'] == fixture &&
+      env['ARCHWAY_PUB_GIT_FIXTURE'] == p.join(root.path, 'git-fixture') &&
+      env['PUB_CACHE'] == p.join(root.path, 'pub-cache'),
+      'Receipt paths differ from this preparation');
+  final dart = p.join(sdk, 'bin', windows ? 'dart.exe' : 'dart');
+  final runtime = await runProcess([dart, '--version'],
+      timeout: const Duration(seconds: 30), environment: env);
+  final runtimeVersion = utf8.decode([...runtime.stdout, ...runtime.stderr]);
+  final runtimeTarget = target.replaceAll('-', '_');
+  require(runtime.exitCode == 0 &&
+      runtimeVersion.startsWith('Dart SDK version: $fixtureDartVersion ') &&
+      runtimeVersion.contains('on "$runtimeTarget"'), 'Embedded Dart or ABI mismatch');
+  final sdkManifest = jsonObject(jsonDecode(File(
+      p.join(flutter, 'bin', 'cache', 'flutter.version.json')).readAsStringSync()));
+  require(sdkManifest['frameworkVersion'] == fixtureFlutterVersion &&
+      sdkManifest['frameworkRevision'] == release['hash'] &&
+      sdkManifest['dartSdkVersion'] == fixtureDartVersion,
+      'Extracted Flutter release mismatch');
+  stdout.writeln(jsonEncode({
+    'candidate': candidate, 'prepared_source': m['source'],
+    'host': Platform.operatingSystem, 'target': target,
+    'driver_dart': Platform.version, 'embedded_dart': runtimeVersion.trim(),
+    'flutter_release': release, 'receipt_sha256': await fixtureSha(receipt),
+    'readiness': ready,
+  }));
+
+  Future<CapturedProcess> run(List<String> command, String working,
+      Map<String, String> environment) async {
+    stdout.writeln(jsonEncode({'command': command, 'cwd': working}));
+    final result = await runProcess(command, workingDirectory: working,
+        environment: environment, timeout: const Duration(minutes: 8));
+    stdout.add(result.stdout);
+    stderr.add(result.stderr);
+    require(result.exitCode == 0, 'Failed command: ${result.exitCode}');
+    return result;
+  }
+
+  final driverCache = Platform.environment['PUB_CACHE'];
+  require(driverCache != null && p.isAbsolute(driverCache) &&
+      !p.equals(driverCache, env['PUB_CACHE']!) &&
+      Directory(driverCache).existsSync(), 'Expected a separate private driver cache');
+  final driverEnv = {...env, 'PUB_CACHE': driverCache!};
+  final driverConfig = File(p.join(repo.path, '.dart_tool', 'package_config.json'));
+  final driverLock = File(p.join(repo.path, 'pubspec.lock'));
+  final lockSha = await fixtureSha(driverLock);
+  await run([dart, '--suppress-analytics', 'pub', 'get', '--offline', '--enforce-lockfile'],
+      repo.path, driverEnv);
+  final configSha = await fixtureSha(driverConfig);
+  require(await fixtureSha(driverLock) == lockSha, 'Candidate lock changed');
+  stdout.writeln('Embedded Dart driver package config: ${driverConfig.path} ($configSha)');
+
+  final sourceRun = await run([dart, '--suppress-analytics', 'test',
+    '--reporter', 'json', 'test/dart_flutter_test.dart'], repo.path, driverEnv);
+  final names = <int, String>{}, results = <String, bool>{};
+  final frames = const LineSplitter().convert(utf8.decode(sourceRun.stdout))
+      .map((line) => jsonObject(jsonDecode(line))).toList();
+  for (final frame in frames) {
+    if (frame['type'] == 'testStart') {
+      final test = jsonObject(frame['test']);
+      names[test['id'] as int] = test['name'] as String;
+    }
+    if (frame['type'] == 'testDone' && frame['hidden'] == false) {
+      final name = names[frame['testID']]!;
+      require(frame['result'] == 'success' && !results.containsKey(name) &&
+          frame['skipped'] is bool, 'Bad or duplicate result: $name');
+      results[name] = frame['skipped'] as bool;
+    }
+  }
+  const dispatch = 'rejected synthetic Flutter candidate permits complete Git pub proof';
+  require(frames.last['type'] == 'done' && frames.last['success'] == true &&
+      results.remove(dispatch) == windows && results.length == 10 &&
+      results.values.every((skipped) => !skipped), 'Required source cases missing');
+  stdout.writeln(jsonEncode({'source_passed': results.keys.toList(),
+    'synthetic_dispatch': windows ? 'intentional Windows skip' : 'passed'}));
+
+  final install = InstallationSandbox('archway-flutter-release-');
+  stdout.writeln('Private Flutter installation: ${install.base.path}');
+  try {
+    final version = (loadYaml(File(p.join(repo.path, 'pubspec.yaml'))
+        .readAsStringSync()) as Map)['version'] as String;
+    final exe = await install.install(url: repo.path, ref: candidate,
+        commit: candidate, version: version);
+    verifyVersionOutput(await run([exe, '--version'], install.base.path,
+        install.environment), version);
+    final aot = await run([dart, '--suppress-analytics', 'run',
+      p.join(repo.path, 'test', 'dart_flutter_process_smoke.dart'),
+      exe, flutter, fixture], repo.path, driverEnv);
+    final lines = const LineSplitter().convert(utf8.decode(aot.stdout));
+    final passed = lines.where((line) => line.startsWith('PASS flutter ')).toSet();
+    require(passed.length == 5 &&
+        lines.where((line) => line.startsWith('PASS flutter ')).length == 5,
+        'Required installed Flutter cases missing');
+    String onePath(String prefix) =>
+        lines.singleWhere((line) => line.startsWith(prefix)).substring(prefix.length);
+    final sdkCopy = onePath('SDK copy: ');
+    final copyRoot = onePath('SDK copy removed: ');
+    require(p.dirname(sdkCopy) == copyRoot && p.dirname(copyRoot) == root.path &&
+        p.basename(copyRoot).startsWith('archway-flutter-process-') &&
+        FileSystemEntity.typeSync(copyRoot, followLinks: false) ==
+            FileSystemEntityType.notFound,
+        'SDK copy was not in the owning scratch root or was not removed');
+  } finally {
+    await install.dispose();
+  }
+  require(!install.base.existsSync(), 'Flutter installation was not disposed');
+  require(await fixtureSha(driverLock) == lockSha &&
+      await fixtureSha(driverConfig) == configSha, 'Locked driver inputs changed');
+  stdout.writeln('Flutter segment passed on $target at $candidate.');
+}
+```
+
+The Flutter candidate install is local to this segment and is not a public Git
+acquisition claim. The Windows SDK launcher is a validated batch file; the
+process invocation uses its verified executable target, with the embedded
+`dart.exe` selected by the owning smoke. The ordinary Flutter-bin control in
+the source suite checks the distinct platform rule. Do not infer an
+unexecuted host from another host's result.
+
+Keep the fresh fixture roots for the transition; do not prepare again. Record
+the single scratch SDK copy made by the owning AOT suite and verify that its
+temporary root and the Flutter installation are gone. After the transition,
+dispose of the snapshot, private HOME, caches, extracts and outputs on both
+success and failure. Keep only diagnostic records and optionally the verified
+official archive bytes.

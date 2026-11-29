@@ -9,6 +9,7 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../tool/ci/fixture_pins.dart';
 import 'dart_inspection_test.dart' show dartPolicy;
 import 'dart_package_mutations_test.dart' show isolatedGit;
 import 'dart_package_origins_test.dart' show copyTree;
@@ -254,7 +255,12 @@ void main() {
     () async {
       final (root, checkout, _) = await isolatedGit();
       final package = Directory('${checkout.path}/packages/path');
-      await copyTree(Directory('${checkout.path}/pkgs/path'), package);
+      await copyTree(
+        Directory(
+          p.joinAll([checkout.path, ...fixtureGitPackageSubpath.split('/')]),
+        ),
+        package,
+      );
       final configFile = File('${root.path}/.dart_tool/package_config.json');
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
       jsonObjects(config['packages'])
@@ -265,7 +271,7 @@ void main() {
         final file = File('${root.path}/$name');
         await file.writeAsString(
           (await file.readAsString()).replaceFirst(
-            'pkgs/path',
+            fixtureGitPackageSubpath,
             'packages/path',
           ),
         );

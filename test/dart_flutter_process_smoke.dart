@@ -74,9 +74,15 @@ Future<void> main(List<String> args) async {
   );
   final trace = Platform.environment['ARCHWAY_SYSCALL_TRACE'] == '1';
   var count = 0;
+  void passed(String scenario, int processExit) {
+    count++;
+    stdout.writeln('PASS flutter $scenario (exit $processExit)');
+  }
+
   try {
     final sdk = Directory(p.join(base.path, 'Flutter café SDK'));
     copyFlutterSdk(Directory(flutter), sdk);
+    stdout.writeln('SDK copy: ${sdk.path}');
     final marker = File(p.join(base.path, 'launcher-executed'));
     for (final name
         in Platform.isWindows
@@ -219,7 +225,6 @@ nodes:
           root: root.path,
         );
       }
-      count++;
       return value;
     }
 
@@ -271,6 +276,7 @@ nodes:
       'Flutter manifest hash mismatch',
     );
 
+    passed('baseline', 1);
     final embedder = File(
       p.join(sdk.path, 'bin/cache/pkg/sky_engine/lib/_embedder.yaml'),
     );
@@ -301,6 +307,7 @@ nodes:
       'Dot-segment analysis incomplete',
     );
 
+    passed('normalized embedder', 1);
     embedder.deleteSync();
     value = await invoke(2);
     check(
@@ -325,6 +332,7 @@ nodes:
       'Missing embedder absence evidence',
     );
 
+    passed('missing embedder', 2);
     embedder.writeAsBytesSync(embedderBytes);
     final uiSource = File(
       p.join(sdk.path, 'bin/cache/pkg/sky_engine/lib/ui/ui.dart'),
@@ -338,6 +346,7 @@ nodes:
     check(!uiSource.existsSync(), 'Missing SDK source repaired');
     checkViolation(value);
 
+    passed('missing SDK source', 2);
     final metadata = jsonObject(jsonDecode(manifest.readAsStringSync()));
     metadata['channel'] = 'beta';
     manifest.deleteSync();
@@ -352,8 +361,10 @@ nodes:
           .any((e) => e['code'] == 'DART_SDK_UNAVAILABLE'),
       'Missing SDK error',
     );
+    passed('refused SDK metadata', 2);
   } finally {
     base.deleteSync(recursive: true);
+    stdout.writeln('SDK copy removed: ${base.path}');
   }
   stdout.writeln(
     '$count real Flutter AOT checks passed; no launcher execution '

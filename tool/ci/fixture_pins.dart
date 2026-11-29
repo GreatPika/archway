@@ -2,6 +2,7 @@
 const fixtureDartVersion = '3.13.3';
 const fixtureFlutterVersion = '3.47.4';
 const fixtureGitUrl = 'https://github.com/dart-lang/core.git';
+const fixtureGitPackageSubpath = 'pkgs/path';
 const fixtureGitRef = '4d80610a878cdb3f9f10e6a16a2af6631251a3c6';
 const fixtureCollectionVersion = '1.19.1';
 const fixtureFlutterPins = <String, ({String archive, String sha256})>{

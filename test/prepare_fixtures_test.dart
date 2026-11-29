@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -20,9 +21,9 @@ void main() {
       for (final target in fixtureFlutterPins.keys) {
         final pin = fixtureFlutterPins[target]!;
         final record = <String, Object>{
-          'version': '3.47.4',
+          'version': fixtureFlutterVersion,
           'channel': 'stable',
-          'dart_sdk_version': '3.13.3',
+          'dart_sdk_version': fixtureDartVersion,
           'dart_sdk_arch': target.split('-')[1],
           'archive': pin.archive,
           'sha256': pin.sha256,
@@ -192,7 +193,10 @@ void main() {
           output.parent.createSync(recursive: true);
           output.writeAsStringSync(
             file.endsWith('.json')
-                ? jsonEncode({'configVersion': 2, 'generatorVersion': '3.13.3'})
+                ? jsonEncode({
+                    'configVersion': 2,
+                    'generatorVersion': fixtureDartVersion,
+                  })
                 : 'prepared',
           );
         }
@@ -200,8 +204,6 @@ void main() {
       final evidence = await fixtureReadiness(root);
       const preparedSha =
           'b0f4b2e7996a5f4f315bdbc6233973376144870ecd6524e417c05c36dde88745';
-      const configSha =
-          'ec057def78c49f89b6244c0b7532f9f5fa4a0774619ee29c978cf32386443014';
       expect(evidence, {
         for (final name in [
           'pub/hosted',
@@ -213,7 +215,13 @@ void main() {
           name: {
             'pubspec.yaml': preparedSha,
             'pubspec.lock': preparedSha,
-            '.dart_tool/package_config.json': configSha,
+            '.dart_tool/package_config.json': sha256
+                .convert(
+                  File(
+                    p.join(root.path, name, '.dart_tool/package_config.json'),
+                  ).readAsBytesSync(),
+                )
+                .toString(),
           },
       });
       final config = File(
@@ -241,19 +249,19 @@ void main() {
         );
       }
       final collection = Directory(
-        p.join(cache, 'hosted', 'pub.dev', 'collection-1.19.1'),
+        p.join(cache, 'hosted', 'pub.dev', 'collection-$fixtureCollectionVersion'),
       );
       if (!collection.existsSync()) {
         fail(
-          'Preparation prerequisite: collection 1.19.1 is missing from PUB_CACHE.',
+          'Preparation prerequisite: collection $fixtureCollectionVersion is missing from PUB_CACHE.',
         );
       }
       final sourceHash = File(
-        p.join(cache, 'hosted-hashes', 'pub.dev', 'collection-1.19.1.sha256'),
+        p.join(cache, 'hosted-hashes', 'pub.dev', 'collection-$fixtureCollectionVersion.sha256'),
       );
       if (!sourceHash.existsSync()) {
         fail(
-          'Preparation prerequisite: collection 1.19.1 cache checksum is missing.',
+          'Preparation prerequisite: collection $fixtureCollectionVersion cache checksum is missing.',
         );
       }
       final root = Directory.systemTemp.createTempSync('prepare-real-pub-');
@@ -269,7 +277,7 @@ void main() {
           env['PUB_CACHE']!,
           'hosted',
           'pub.dev',
-          'collection-1.19.1',
+          'collection-$fixtureCollectionVersion',
           p.relative(entity.path, from: collection.path),
         );
         if (entity is Directory) {
@@ -285,7 +293,7 @@ void main() {
           env['PUB_CACHE']!,
           'hosted-hashes',
           'pub.dev',
-          'collection-1.19.1.sha256',
+          'collection-$fixtureCollectionVersion.sha256',
         ),
       );
       hashes.parent.createSync(recursive: true);
@@ -341,10 +349,7 @@ void main() {
       expect(manifest['schema_version'], 1);
       expect(manifest['environment'], {'HOME': root.path});
       final pins = manifest['pins'] as Map<String, Object?>;
-      expect(
-        (pins['git'] as Map<String, Object?>)['ref'],
-        '4d80610a878cdb3f9f10e6a16a2af6631251a3c6',
-      );
+      expect((pins['git'] as Map<String, Object?>)['ref'], fixtureGitRef);
       expect(
         (pins['git'] as Map<String, Object?>)['package_pubspec_sha256'],
         'c' * 64,

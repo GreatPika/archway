@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../tool/ci/fixture_pins.dart';
 
 import 'dart_package_origins_test.dart'
     show hostedFixture, copyTree, gitFixture;
@@ -276,17 +279,23 @@ Future<(Directory, Directory, Directory)> isolatedGit() async {
   final config = jsonObject(jsonDecode(await file.readAsString()));
   final entry = jsonObjects(config['packages'])
       .singleWhere((e) => e['name'] == 'path');
-  final original = Directory(
-    Uri.parse(entry['rootUri'] as String).toFilePath(),
+  final original = Directory(Uri.parse(entry['rootUri'] as String).toFilePath())
+      .resolveSymbolicLinksSync();
+  final subpath = fixtureGitPackageSubpath.split('/');
+  final components = p.split(original);
+  final originalCheckout = p.joinAll(
+    components.take(components.length - subpath.length),
   );
+  expect(p.joinAll([originalCheckout, ...subpath]), original);
   final checkout = await Directory(
     await Directory.systemTemp.resolveSymbolicLinks(),
   ).createTemp('archway-git-copy-');
   addTearDown(() => checkout.delete(recursive: true));
   final cache = Directory('${checkout.path}/bare-cache');
   await cache.create();
-  await copyTree(original, Directory('${checkout.path}/pkgs/path'));
-  final originalGit = '${original.parent.parent.path}/.git';
+  final selected = Directory(p.joinAll([checkout.path, ...subpath]));
+  await copyTree(Directory(original), selected);
+  final originalGit = p.join(originalCheckout, '.git');
   await Directory('${checkout.path}/.git').create();
   await File('$originalGit/HEAD').copy('${checkout.path}/.git/HEAD');
   final content = await File('$originalGit/config').readAsString();
@@ -295,7 +304,7 @@ Future<(Directory, Directory, Directory)> isolatedGit() async {
   await File('$origin/config').copy('${cache.path}/config');
   await File('${checkout.path}/.git/config')
       .writeAsString(content.replaceFirst(origin, cache.path));
-  entry['rootUri'] = Directory('${checkout.path}/pkgs/path').uri.toString();
+  entry['rootUri'] = selected.uri.toString();
   await file.writeAsString(jsonEncode(config));
   return (root, checkout, cache);
 }

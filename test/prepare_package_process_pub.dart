@@ -87,7 +87,7 @@ Future<void> prepareGitFixture(
     'name: fixture\nenvironment:\n  sdk: ^3.13.0\n'
     'dependencies:\n  path:\n    git:\n'
     '      url: $fixtureGitUrl\n      ref: $fixtureGitRef\n'
-    '      path: pkgs/path\n',
+    '      path: $fixtureGitPackageSubpath\n',
   );
   await runPreparation(
     [dart, '--suppress-analytics', 'pub', 'get'],
