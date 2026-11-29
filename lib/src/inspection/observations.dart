@@ -75,7 +75,7 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
 
 // One observation couples route/canonical identity with kind-specific content
 // evidence; publishing any partial observation would weaken later revalidation.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<InputObservation> observeInput(
   String native,
   String role, [
@@ -138,35 +138,41 @@ Future<InputObservation> observeInput(
     );
   }
   if (type == FileSystemEntityType.directory) {
-    final entries = <List<String>>[];
-    final names = <String>{};
-    await for (final entry in observedDirectoryEntries(native)) {
-      (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
-          ?.call(entry.path);
-      final kind = await FileSystemEntity.type(entry.path, followLinks: false);
-      final name = p.basename(entry.path);
-      if (!listedEntryMatches(entry, kind) ||
-          !names.add(name) ||
-          utf8.decode(utf8.encode('x$name')) != 'x$name') {
-        throw FileSystemException(
-          'Directory entry is unrepresentable or changed',
-          native,
-        );
-      }
-      entries.add([name, inventoryEntryKind(kind)]);
-    }
-    entries.sort((a, b) => comparePlanText(a[0], b[0]));
     return InputObservation(
       'directory',
       observed,
       canonical,
-      sha256.convert(utf8.encode(jsonEncode(entries))).toString(),
+      await _directoryHash(native),
       role,
       project,
       hops,
     );
   }
   throw FileSystemException('Unsupported filesystem input', native);
+}
+
+// Validate and order the complete immediate inventory before hashing it; an
+// unrepresentable or changed entry must fail before an observation is published.
+Future<String> _directoryHash(String native) async {
+  final entries = <List<String>>[];
+  final names = <String>{};
+  await for (final entry in observedDirectoryEntries(native)) {
+    (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
+        ?.call(entry.path);
+    final kind = await FileSystemEntity.type(entry.path, followLinks: false);
+    final name = p.basename(entry.path);
+    if (!listedEntryMatches(entry, kind) ||
+        !names.add(name) ||
+        utf8.decode(utf8.encode('x$name')) != 'x$name') {
+      throw FileSystemException(
+        'Directory entry is unrepresentable or changed',
+        native,
+      );
+    }
+    entries.add([name, inventoryEntryKind(kind)]);
+  }
+  entries.sort((a, b) => comparePlanText(a[0], b[0]));
+  return sha256.convert(utf8.encode(jsonEncode(entries))).toString();
 }
 
 class ObservedInputs {

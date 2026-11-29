@@ -25,7 +25,7 @@ export 'report.dart' show Report;
 
 // This facade coordinates acquisition, assessment, and revalidation in their
 // required order; the leaf owners supply the work rather than a second pipeline.
-// ignore: response-for-class, weighted-methods-per-class
+// ignore: response-for-class
 class Inspection {
   final Future<Process> Function(
     String,
@@ -69,59 +69,7 @@ class Inspection {
       'node': null,
       'typescript': null,
     };
-    final policyHash = loaded.policyHash;
-    if (policyHash != null) {
-      final policyUri = fileUri(p.join(selection.root, selection.policyPath));
-      InputObservation? physical;
-      if (plan != null) {
-        try {
-          physical = await observeInput(
-            PhysicalPaths.fromFileUri(Uri.parse(policyUri)),
-            'policy',
-          );
-        } on Object catch (error) {
-          errors.add(
-            inspectionDiagnostic(
-              'INPUT_OBSERVATION_FAILED',
-              error.toString(),
-              path: selection.policyPath,
-            ),
-          );
-        }
-      }
-      inputs.add(
-        InputObservation(
-          'file',
-          policyUri,
-          physical?.canonical ?? policyUri,
-          policyHash.replaceFirst('sha256:', ''),
-          'policy',
-          null,
-          physical?.symlinkHops ?? [],
-        ),
-      );
-      if (physical != null) {
-        inputs.add(physical);
-        try {
-          for (final hop in physical.symlinkHops) {
-            inputs.add(
-              await observeInput(
-                PhysicalPaths.fromFileUri(Uri.parse(hop['observed_uri']!)),
-                'policy',
-              ),
-            );
-          }
-        } on Object catch (error) {
-          errors.add(
-            inspectionDiagnostic(
-              'INPUT_OBSERVATION_FAILED',
-              error.toString(),
-              path: selection.policyPath,
-            ),
-          );
-        }
-      }
-    }
+    await _observePolicy(selection, loaded, inputs, errors);
     var complete = false;
     if (plan != null) {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
@@ -150,32 +98,7 @@ class Inspection {
           for (final input in result.observations) {
             inputs.add(input);
           }
-          for (final issue in result.unknowns) {
-            unknowns.add(
-              inspectionDiagnostic(
-                issue['code'] as String,
-                issue['message'] as String,
-                project: project.id,
-                path: issue['path'] as String?,
-                range: issue['source_range'],
-                recoveryHints:
-                    (issue['recovery_hints'] as List<Object?>?)
-                        ?.cast<String>() ??
-                    const [],
-              ),
-            );
-          }
-          for (final issue in result.toolErrors) {
-            errors.add(
-              inspectionDiagnostic(
-                issue['code'] as String,
-                issue['message'] as String,
-                project: project.id,
-                path: issue['path'] as String?,
-                range: issue['source_range'],
-              ),
-            );
-          }
+          _recordProjectDiagnostics(project.id, result, unknowns, errors);
         }
       }
       if (orderedProjects.any((p) => p.adapter == 'dart')) {
@@ -270,6 +193,103 @@ class Inspection {
       },
       diagnostics,
       versions,
+    );
+  }
+}
+
+// Publish the accepted-byte baseline before physical and hop evidence so any
+// disagreement remains visible; failures retain that baseline and their order.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+Future<void> _observePolicy(
+  RepositorySelection selection,
+  PlanLoad loaded,
+  ObservedInputs inputs,
+  List<Map<String, Object?>> errors,
+) async {
+  final policyHash = loaded.policyHash;
+  if (policyHash != null) {
+    final policyUri = fileUri(p.join(selection.root, selection.policyPath));
+    InputObservation? physical;
+    if (loaded.plan != null) {
+      try {
+        physical = await observeInput(
+          PhysicalPaths.fromFileUri(Uri.parse(policyUri)),
+          'policy',
+        );
+      } on Object catch (error) {
+        errors.add(
+          inspectionDiagnostic(
+            'INPUT_OBSERVATION_FAILED',
+            error.toString(),
+            path: selection.policyPath,
+          ),
+        );
+      }
+    }
+    inputs.add(
+      InputObservation(
+        'file',
+        policyUri,
+        physical?.canonical ?? policyUri,
+        policyHash.replaceFirst('sha256:', ''),
+        'policy',
+        null,
+        physical?.symlinkHops ?? [],
+      ),
+    );
+    if (physical != null) {
+      inputs.add(physical);
+      try {
+        for (final hop in physical.symlinkHops) {
+          inputs.add(
+            await observeInput(
+              PhysicalPaths.fromFileUri(Uri.parse(hop['observed_uri']!)),
+              'policy',
+            ),
+          );
+        }
+      } on Object catch (error) {
+        errors.add(
+          inspectionDiagnostic(
+            'INPUT_OBSERVATION_FAILED',
+            error.toString(),
+            path: selection.policyPath,
+          ),
+        );
+      }
+    }
+  }
+}
+
+void _recordProjectDiagnostics(
+  String projectId,
+  ProjectEvidence result,
+  List<Map<String, Object?>> unknowns,
+  List<Map<String, Object?>> errors,
+) {
+  for (final issue in result.unknowns) {
+    unknowns.add(
+      inspectionDiagnostic(
+        issue['code'] as String,
+        issue['message'] as String,
+        project: projectId,
+        path: issue['path'] as String?,
+        range: issue['source_range'],
+        recoveryHints:
+            (issue['recovery_hints'] as List<Object?>?)?.cast<String>() ??
+            const [],
+      ),
+    );
+  }
+  for (final issue in result.toolErrors) {
+    errors.add(
+      inspectionDiagnostic(
+        issue['code'] as String,
+        issue['message'] as String,
+        project: projectId,
+        path: issue['path'] as String?,
+        range: issue['source_range'],
+      ),
     );
   }
 }
