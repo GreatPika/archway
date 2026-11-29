@@ -60,7 +60,9 @@ origin; use the [Dart origin guide](dart-check.md).
 
 ## Verification
 
-Use supported Dart 3.13.3 or 3.14.0 and prepared dependencies. The source suite exercises
+Use a stable Dart SDK satisfying the package manifest and prepared dependencies;
+analysis additionally requires the [language capability boundary](dart-check.md).
+Record the actual SDK and host. The source suite exercises
 ordinary links, case/NFC ambiguity, input changes, init conflicts/residuals and
 export behavior. Installed process suites exercise the actual executable and
 public streams, init, linked-policy reads, check and file export through the

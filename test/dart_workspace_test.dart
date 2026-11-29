@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
@@ -58,20 +59,19 @@ void main() {
           .single['contexts'],
     );
     expect(contexts, hasLength(1));
-    expect(
-      contexts.single['context_id'],
-      Platform.version.startsWith('3.14.0 ')
-          ? 'dart:workspace:fc5b206db1584022937ebb2bb2cc1315cab1a9ec6dfa7c34e5c7e36b31c14776'
-          : 'dart:workspace:8852675619d5013923329f21f95857a24ffff10d47f45666729972a451a382c8',
-    );
-    expect(contexts.single['descriptor'], {
+    final descriptor = {
       'excluded_paths': <Object?>[],
       'included_paths': ['packages/app', 'packages/core'],
       'options_paths': <Object?>[],
       'package_config_path': '.dart_tool/package_config.json',
       'root': './',
       'sdk_version': Platform.version.split(' ').first,
-    });
+    };
+    expect(contexts.single['descriptor'], descriptor);
+    expect(
+      contexts.single['context_id'],
+      'dart:workspace:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}',
+    );
   });
   test(
     'a stale common workspace map cannot borrow the container package identity',

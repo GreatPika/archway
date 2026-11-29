@@ -7,12 +7,20 @@ pub.dev (`publish_to: none`).
 
 ## One installation route
 
-With Dart SDK 3.13.3 or 3.14.0, install the root package through the SDK:
+Current source revisions require a stable Dart SDK satisfying their root pubspec
+execution constraint. The following command selects the immutable v0.2.0 preview,
+whose historical installation guidance uses Dart 3.13.3 or 3.14.0:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.2.0}}'
 archway --help
 ```
+
+This command selects the immutable published preview. Current source revisions
+admit analysis SDKs by verified stable identity and the bundled analyzer's
+language capability under [compatibility decisions](decisions.md), independently
+of the manifest's CLI execution range. Historical release compatibility and
+finite fixture/platform measurements are not a current SDK allowlist.
 
 The SDK accepts a pubspec Git descriptor. Dart owns dependency resolution,
 AOT compilation, installation location and the generated command. Follow its

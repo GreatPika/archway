@@ -54,8 +54,12 @@ Mermaid export renders every declared flat module and only direct declared permi
 ## Delivery
 
 The root package is installed with the standard Dart SDK Git descriptor command
-in [package delivery](../../contracts/compatibility/delivery.md). Supported SDK analysis versions
-are 3.13.3 and 3.14.0; embedded analyzer is pinned to 14.7.0. Prepared Flutter compatibility is retained
+in [package delivery](../../contracts/compatibility/delivery.md). The package manifest
+owns CLI execution constraints. Analysis admits verified stable SDK versions
+whose language fits the selected SDK and pinned analyzer 14.7.0's own capability;
+prepared-package and file languages share that bound, and per-file overrides
+cannot exceed their package language. Capability admission is not certification
+of future SDKs or unexecuted platforms. Prepared Flutter compatibility is retained
 without a Flutter dependency or new certification claim.
 
 The executable package and test infrastructure use Dart without custom C/FFI

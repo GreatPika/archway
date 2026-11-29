@@ -7,12 +7,17 @@ projects; export the declared graph as Mermaid.
 
 ## Install
 
-Install Dart SDK **3.13.3 or 3.14.0** and Git, then install the tagged Dart CLI package:
+For the immutable **v0.2.0 preview** below, install Dart SDK **3.13.3 or 3.14.0**
+and Git, then install the tagged Dart CLI package:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.2.0}}'
 archway --help
 ```
+
+Current unreleased sources follow the root [pubspec execution constraint](pubspec.yaml)
+and the analysis capability boundary below. The command above selects the
+published tag, whose historical compatibility is unchanged.
 
 If Dart reports that its installation bin directory is not on PATH, apply the
 PATH instruction printed by Dart. The SDK manages installation and the command;
@@ -131,7 +136,12 @@ restrictions. Init continues producing policy1.
 
 Before `check`, prepare the project's dependencies yourself with its normal
 workflow. Archway never runs `pub get`, build scripts, project code or analyzer
-plugins. Dart analysis supports SDK 3.13.3 and 3.14.0 with pinned analyzer 14.7.0. Existing
+plugins. Current source revisions admit stable SDK versions by verified identity
+and language capability, with pinned analyzer 14.7.0. Package and file languages
+must fit both the selected SDK and the analyzer's own current language ceiling;
+file overrides must also fit their prepared package. This ceiling is an admission
+bound, not certification of future SDKs or unexecuted platforms. The immutable
+tag above retains its [historical compatibility](CHANGELOG.md#020). Existing
 prepared Flutter projects can use their matching embedded Dart SDK and package
 mappings; Flutter is not an Archway dependency or a newly certified integration.
 
