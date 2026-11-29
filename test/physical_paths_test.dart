@@ -384,7 +384,78 @@ try {
           'SOURCE_SYMLINK',
         );
       }
+      for (final (scope, exclude, path, directory) in [
+        ('[lib/main.dart]', '[lib/main.dart/]', 'lib/main.dart', false),
+        ('[./]', '[lib]', 'lib', true),
+      ]) {
+        final root = await physicalFixture(scope, exclude);
+        final outside = await physicalFixture('[]', '[]');
+        final target = File('${outside.path}/main.dart');
+        await target.writeAsString('class Outside {}');
+        if (!directory) await Directory('${root.path}/lib').create();
+        await Link('${root.path}/$path')
+            .create(directory ? outside.path : target.path);
+        final report = await checkPhysical(root, 2);
+        expect(report['status'], 'incomplete');
+        final payload = jsonObject(report['payload']);
+        expect(payload['analysis_complete'], false);
+        expect(payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        final unknown = jsonObjects(payload['unknowns']).single;
+        expect(unknown['code'], 'SOURCE_SYMLINK');
+        expect(unknown['path'], path);
+      }
     },
+  );
+
+  test(
+    'FIFO corpus admission respects exact exclusion before rejecting its kind',
+    () async {
+      for (final (scope, exclude, selected) in [
+        ('[lib/]', '[lib/pipe.dart]', false),
+        ('[lib/pipe.dart]', '[lib/pipe.dart]', false),
+        ('[lib/]', '[]', true),
+        ('[lib/pipe.dart]', '[]', true),
+      ]) {
+        final root = await physicalFixture(scope, exclude);
+        await Directory('${root.path}/lib').create();
+        final pipe = '${root.path}/lib/pipe.dart';
+        final created = await Process.run('mkfifo', [pipe]);
+        expect(created.exitCode, 0, reason: '${created.stderr}');
+        expect(
+          await FileSystemEntity.type(pipe, followLinks: false),
+          FileSystemEntityType.pipe,
+        );
+        final report = await checkPhysical(
+          root,
+          selected ? 2 : 0,
+        ).timeout(const Duration(seconds: 5));
+        expect(report['status'], selected ? 'incomplete' : 'ok');
+        final payload = jsonObject(report['payload']);
+        expect(payload['analysis_complete'], !selected);
+        expect(payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        expect(
+          jsonObjects(payload['unknowns']).map((d) => d['code']),
+          selected ? ['CORPUS_ENUMERATION_FAILED'] : <String>[],
+        );
+        if (selected) {
+          expect(
+            jsonObjects(payload['unknowns']).single['path'],
+            'lib/pipe.dart',
+          );
+        }
+      }
+    },
+    skip: Platform.isWindows
+        ? 'Requires POSIX mkfifo filesystem evidence.'
+        : false,
   );
 
   test(
