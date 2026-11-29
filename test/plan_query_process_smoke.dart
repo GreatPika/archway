@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +7,7 @@ import '../contracts/json/entrypoint_oracle.dart' as oracle;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
+import 'support/process_support.dart';
 
 /// Supplementary real AOT/schema checks against the independent policy oracle.
 /// Runs the supplied executable with no discoverable runtime; not another OS's
@@ -39,40 +39,19 @@ Future<void> main(List<String> arguments) async {
     final root = Directory('${temporary.path}/root café')..createSync();
     final cwd = Directory('${temporary.path}/other cwd')..createSync();
     final policyFile = File('${root.path}/architecture.yaml');
-    // One invocation binds timeout cleanup and exact JSON envelope validation to the same process result.
-    // ignore: source-lines-of-code, halstead-volume
+    // One invocation validates the exact JSON envelope, schema, and exit status before publishing output.
     Future<Map<String, Object?>> invoke(
       List<String> args,
       int expectedExit,
     ) async {
-      final process = await Process.start(
-        executable,
-        ['--root', root.path, ...args],
+      final result = await runProcess(
+        [executable, '--root', root.path, ...args],
+        timeout: const Duration(seconds: 10),
         workingDirectory: cwd.path,
         environment: {...Platform.environment, 'PATH': '/no-runtime-here'},
       );
-      await process.stdin.close();
-      final completion = Future.wait<Object>([
-        process.exitCode,
-        process.stdout.fold<List<int>>(
-          [],
-          (bytes, chunk) => bytes..addAll(chunk),
-        ),
-        process.stderr.fold<List<int>>(
-          [],
-          (bytes, chunk) => bytes..addAll(chunk),
-        ),
-      ]);
-      final outputs = await completion.timeout(
-        const Duration(seconds: 10),
-        onTimeout: () async {
-          process.kill(ProcessSignal.sigkill);
-          await process.exitCode;
-          throw TimeoutException('Plan/query process timed out: $args');
-        },
-      );
-      final actualExit = outputs[0] as int;
-      final stdout = outputs[1] as List<int>, stderr = outputs[2] as List<int>;
+      final actualExit = result.exitCode;
+      final stdout = result.stdout, stderr = result.stderr;
       _check(
         actualExit == expectedExit,
         '$args: exit $actualExit, stdout=$stdout, stderr=$stderr',

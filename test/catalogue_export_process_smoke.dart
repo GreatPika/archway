@@ -9,8 +9,7 @@ import 'package:path/path.dart' as p;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
-
-typedef _Captured = ({int code, List<int> out, List<int> err});
+import 'support/process_support.dart';
 
 // Catalogue and export probes share one executable, policy fixture, and cleanup lifetime.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
@@ -56,44 +55,16 @@ Future<void> main(List<String> arguments) async {
       _check(errors.isEmpty, 'Invalid schema: $errors');
     }
 
-    // Capture parameters describe one child invocation; stream and deadline evidence must retain the same lifetime.
-    // ignore: number-of-parameters
-    Future<_Captured> capture(
-      String program,
+    Future<CapturedProcess> capture(
       List<String> args, {
       String? directory,
       Map<String, String>? env,
-      Duration? timeout = const Duration(seconds: 10),
-    }) async {
-      final child = await Process.start(
-        program,
-        args,
-        workingDirectory: directory,
-        environment: env ?? Platform.environment,
-        includeParentEnvironment: false,
-      );
-      final out = <int>[], err = <int>[];
-      final completion = Future.wait<Object?>([
-        child.exitCode,
-        child.stdout.forEach(out.addAll),
-        child.stderr.forEach(err.addAll),
-        child.stdin.close(),
-      ]);
-      List<Object?> result;
-      try {
-        result = await (timeout == null
-            ? completion
-            : completion.timeout(timeout));
-      } on TimeoutException catch (_, stack) {
-        child.kill(ProcessSignal.sigkill);
-        await completion.timeout(const Duration(seconds: 2));
-        Error.throwWithStackTrace(
-          TimeoutException('$args timed out; stdout=$out; stderr=$err'),
-          stack,
-        );
-      }
-      return (code: result.first as int, out: out, err: err);
-    }
+    }) => runProcess(
+      [executable, ...args],
+      timeout: const Duration(seconds: 10),
+      workingDirectory: directory,
+      environment: env ?? Platform.environment,
+    );
 
     List<String> command(Directory selected, List<String> args) => [
       '--root',
@@ -102,26 +73,25 @@ Future<void> main(List<String> arguments) async {
     ];
     // One invocation verifies stdout, stderr, exit status, and the schema before publishing captured output.
     // ignore: source-lines-of-code, halstead-volume
-    Future<_Captured> invoke(List<String> args, int expected) async {
+    Future<CapturedProcess> invoke(List<String> args, int expected) async {
       final result = await capture(
-        executable,
         command(root, args),
         directory: cwd.path,
         env: environment,
       );
-      _check(result.code == expected, '$args: $result');
+      _check(result.exitCode == expected, '$args: $result');
       if (args.first == 'export') {
         if (expected != 0) {
-          _check(result.out.isEmpty, '$args: unexpected stdout');
+          _check(result.stdout.isEmpty, '$args: unexpected stdout');
         }
-        if (result.err.isNotEmpty) {
+        if (result.stderr.isNotEmpty) {
           _check(
-            result.err.where((byte) => byte == 10).length == 1 &&
-                result.err.last == 10,
+            result.stderr.where((byte) => byte == 10).length == 1 &&
+                result.stderr.last == 10,
             '$args: expected one export JSON line',
           );
-          validate(export, result.err);
-          final value = decoded(result.err);
+          validate(export, result.stderr);
+          final value = decoded(result.stderr);
           _check(
             value['exit_code'] == expected,
             '$args: envelope exit mismatch',
@@ -132,15 +102,15 @@ Future<void> main(List<String> arguments) async {
           );
         }
       } else {
-        _check(result.err.isEmpty, '$args: unexpected stderr');
+        _check(result.stderr.isEmpty, '$args: unexpected stderr');
         _check(
-          result.out.where((byte) => byte == 10).length == 1 &&
-              result.out.last == 10,
+          result.stdout.where((byte) => byte == 10).length == 1 &&
+              result.stdout.last == 10,
           '$args: expected one public JSON line',
         );
-        validate(public, result.out);
+        validate(public, result.stdout);
         _check(
-          decoded(result.out)['exit_code'] == expected,
+          decoded(result.stdout)['exit_code'] == expected,
           '$args: envelope exit mismatch',
         );
       }
@@ -153,13 +123,17 @@ Future<void> main(List<String> arguments) async {
           .readAsBytesSync(),
     );
     final empty = await invoke(['export', '--format', 'mermaid'], 0);
-    _check(utf8.decode(empty.out).endsWith('flowchart LR\n'), 'Empty diagram');
     _check(
-      jsonObjects(decoded(empty.err)['diagnostics'])[0]['code'] == 'EMPTY_PLAN',
+      utf8.decode(empty.stdout).endsWith('flowchart LR\n'),
+      'Empty diagram',
+    );
+    _check(
+      jsonObjects(decoded(empty.stderr)['diagnostics'])[0]['code'] ==
+          'EMPTY_PLAN',
       'Empty-plan warning',
     );
     _check(
-      sameJson(decoded((await invoke(['node'], 0)).out)['payload'], {
+      sameJson(decoded((await invoke(['node'], 0)).stdout)['payload'], {
         'mode': 'catalogue',
         'nodes': <Object?>[],
         'total': 0,
@@ -189,7 +163,7 @@ Future<void> main(List<String> arguments) async {
         'nodes': nodes.reversed.toList(),
       }),
     );
-    final catalogue = decoded((await invoke(['node'], 0)).out);
+    final catalogue = decoded((await invoke(['node'], 0)).stdout);
     _check(
       jsonObjects(jsonObject(catalogue['payload'])['nodes']).length == 1001 &&
           jsonObject(catalogue['payload'])['omitted'] == 0,
@@ -218,7 +192,11 @@ Future<void> main(List<String> arguments) async {
       (9223372036854775807, 9223372036854775807, 0),
     ]) {
       final page = decoded(
-        (await invoke(['node', '--offset=$offset', '--limit=$limit'], 0)).out,
+        (await invoke([
+          'node',
+          '--offset=$offset',
+          '--limit=$limit',
+        ], 0)).stdout,
       )['payload'];
       _check(
         sameJson(
@@ -238,7 +216,7 @@ Future<void> main(List<String> arguments) async {
       );
     }
     final diagram = await invoke(['export', '--format', 'mermaid'], 0);
-    final text = utf8.decode(diagram.out);
+    final text = utf8.decode(diagram.stdout);
     _check(
       ' --> '.allMatches(text).length == 1001 &&
           '["'.allMatches(text).length == 1001,
@@ -247,30 +225,30 @@ Future<void> main(List<String> arguments) async {
     _check(text.contains('n1000 --> n0\n'), 'Cycle-closing diagram edge');
     _check(
       sameJson(
-        (await invoke(['export', '--format=mermaid'], 0)).out,
-        diagram.out,
+        (await invoke(['export', '--format=mermaid'], 0)).stdout,
+        diagram.stdout,
       ),
       'Equivalent format spelling changed diagram bytes',
     );
     _check(
-      jsonObjects(decoded(diagram.err)['diagnostics'])[0]['code'] ==
+      jsonObjects(decoded(diagram.stderr)['diagnostics'])[0]['code'] ==
           'POLICY_CYCLE',
       'Cycle warning',
     );
     final fileArgs = ['export', '--format', 'mermaid', '--out', 'graph.mmd'];
     await invoke(fileArgs, 0);
     _check(
-      sameJson(at('graph.mmd').readAsBytesSync(), diagram.out),
+      sameJson(at('graph.mmd').readAsBytesSync(), diagram.stdout),
       'Created diagram bytes',
     );
     await invoke(fileArgs, 2);
     _check(
-      sameJson(at('graph.mmd').readAsBytesSync(), diagram.out),
+      sameJson(at('graph.mmd').readAsBytesSync(), diagram.stdout),
       'Conflict changed output',
     );
     await invoke([...fileArgs, '--overwrite'], 0);
     _check(
-      sameJson(at('graph.mmd').readAsBytesSync(), diagram.out),
+      sameJson(at('graph.mmd').readAsBytesSync(), diagram.stdout),
       'Overwritten diagram bytes',
     );
     final link = Link(at('link.mmd').path)..createSync('missing-target');
@@ -282,9 +260,9 @@ Future<void> main(List<String> arguments) async {
       'link.mmd',
     ], 2);
     _check(
-      jsonObjects(decoded(conflict.err)['diagnostics']).last['code'] ==
+      jsonObjects(decoded(conflict.stderr)['diagnostics']).last['code'] ==
           'EXPORT_TARGET_EXISTS',
-      'Dangling link conflict: ${utf8.decode(conflict.err)}',
+      'Dangling link conflict: ${utf8.decode(conflict.stderr)}',
     );
     _check(
       link.existsSync() && !at('missing-target').existsSync(),
@@ -325,7 +303,7 @@ Future<void> main(List<String> arguments) async {
     Directory(at('nested').path).createSync();
     final rootAlias = Link(p.join(base.path, 'selected-root-link'))
       ..createSync(root.path);
-    final selected = await capture(executable, [
+    final selected = await capture([
       '--root',
       rootAlias.path,
       'export',
@@ -335,12 +313,12 @@ Future<void> main(List<String> arguments) async {
       'nested/graph.mmd',
     ], env: environment);
     _check(
-      selected.code == 0 && selected.out.isEmpty,
+      selected.exitCode == 0 && selected.stdout.isEmpty,
       'Selected root alias transport: $selected',
     );
-    validate(export, selected.err);
+    validate(export, selected.stderr);
     _check(
-      sameJson(at('nested/graph.mmd').readAsBytesSync(), diagram.out),
+      sameJson(at('nested/graph.mmd').readAsBytesSync(), diagram.stdout),
       'Selected alias output bytes',
     );
     count++;
@@ -375,23 +353,22 @@ Future<void> main(List<String> arguments) async {
     final outcomes = await Future.wait([
       for (var i = 0; i < 8; i++)
         capture(
-          executable,
           command(root, ['export', '--format', 'mermaid', '--out', 'race.mmd']),
           env: environment,
         ),
     ]);
-    final codes = outcomes.map((result) => result.code).toList()..sort();
+    final codes = outcomes.map((result) => result.exitCode).toList()..sort();
     _check(
       sameJson(codes, [0, 2, 2, 2, 2, 2, 2, 2]),
       'Race must have exactly one winner: $codes',
     );
     _check(
-      sameJson(at('race.mmd').readAsBytesSync(), diagram.out),
+      sameJson(at('race.mmd').readAsBytesSync(), diagram.stdout),
       'Racing loser truncated winner',
     );
     for (final outcome in outcomes) {
-      _check(outcome.out.isEmpty, 'Race emitted stdout');
-      validate(export, outcome.err);
+      _check(outcome.stdout.isEmpty, 'Race emitted stdout');
+      validate(export, outcome.stderr);
     }
     count += 8;
     for (final args in [
@@ -412,7 +389,7 @@ Future<void> main(List<String> arguments) async {
       '--out',
       'invalid.mmd',
     ], 2);
-    final value = decoded(invalid.err);
+    final value = decoded(invalid.stderr);
     _check(
       value['status'] == 'invalid_policy' && value['policy_hash'] != null,
       'Malformed policy retains hash',
@@ -421,25 +398,25 @@ Future<void> main(List<String> arguments) async {
     policy.deleteSync();
     _check(
       decoded(
-            (await invoke(['export', '--format', 'mermaid'], 2)).err,
+            (await invoke(['export', '--format', 'mermaid'], 2)).stderr,
           )['status'] ==
           'error',
       'Missing policy status',
     );
-    final missing = await capture(executable, [
+    final missing = await capture([
       '--root',
       at('missing').path,
       'export',
       '--format',
       'mermaid',
-    ], timeout: null);
+    ]);
     _check(
-      missing.code == 64 && missing.out.isEmpty,
+      missing.exitCode == 64 && missing.stdout.isEmpty,
       'Missing root transport: $missing',
     );
-    validate(export, missing.err);
+    validate(export, missing.stderr);
     _check(
-      sameJson(decoded(missing.err)['payload'], {
+      sameJson(decoded(missing.stderr)['payload'], {
         'format': 'mermaid',
         'out': null,
       }),
