@@ -83,6 +83,15 @@ Use `--root /path/to/project` from another directory. There is no upward policy
 search. Commands return complete JSON and meaningful exit codes (0 success,
 1 negative, 2 invalid/incomplete/error, 64 usage); Mermaid export is text.
 
+The current source emits JSON `schema_version: 2` on every ordinary result and
+export diagnostic envelope, including early failures and initialization. Both
+`allows` modes include nullable `rule_pointer`; policy1 node details include
+`parent_id: null` and `ancestor_ids: []`. Update strict JSON consumers before
+upgrading the CLI, or keep the previous release pinned. Input policy1 and init's
+policy1 output retain their semantics. JSON schema versions are independent of
+package release versions; this change does not publish a release or provide an
+automatic policy migration.
+
 Before `check`, prepare the project's dependencies yourself with its normal
 workflow. Archway never runs `pub get`, build scripts, project code or analyzer
 plugins. Dart analysis supports SDK 3.13.3 and 3.14.0 with pinned analyzer 14.7.0. Existing

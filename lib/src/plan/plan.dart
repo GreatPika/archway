@@ -49,6 +49,8 @@ class Plan {
     return {
       'id': value.id,
       'responsibility': value.responsibility,
+      'parent_id': null,
+      'ancestor_ids': <String>[],
       'owns': value.owns,
       'public': value.public,
       'contracts': value.contracts,

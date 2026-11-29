@@ -43,7 +43,7 @@ Exact grammar, envelopes and command-specific status/exit combinations are in [t
 
 ## Safe initialization and export
 
-Init defaults to Dart and accepts optional --template dart; other templates are usage errors. It creates exactly `architecture.yaml` and `ARCHITECTURE.md`. The policy has valid empty arrays; the Dart template changes comments only. Dry-run reports complete contents without writes but still reports conflicts. Both targets are checked and created exclusively. After a write failure, init leaves created paths in place and reports residual files for manual recovery. Crash-atomic two-file writes are not promised. Existing policy/guide recovery requires an explicit user decision; no force, merge or overwrite behavior exists. Init conservatively refuses ASCII-case variants of either fixed output name on every OS before any write, including files, directories and dangling links. This narrow init rule does not change general policy/corpus case identity. Dry-run performs no writes. A legacy ARCHITECTURE_AGENT.md is left untouched; it is not migrated or treated as an output alias. The schema_version 1 init filename enum contains architecture.yaml and ARCHITECTURE.md.
+Init defaults to Dart and accepts optional --template dart; other templates are usage errors. It creates exactly `architecture.yaml` and `ARCHITECTURE.md`. The policy has valid empty arrays; the Dart template changes comments only. Dry-run reports complete contents without writes but still reports conflicts. Both targets are checked and created exclusively. After a write failure, init leaves created paths in place and reports residual files for manual recovery. Crash-atomic two-file writes are not promised. Existing policy/guide recovery requires an explicit user decision; no force, merge or overwrite behavior exists. Init conservatively refuses ASCII-case variants of either fixed output name on every OS before any write, including files, directories and dangling links. This narrow init rule does not change general policy/corpus case identity. Dry-run performs no writes. A legacy ARCHITECTURE_AGENT.md is left untouched; it is not migrated or treated as an output alias. The schema_version 2 init filename enum contains architecture.yaml and ARCHITECTURE.md.
 
 The guide covers selecting/recovering the root/policy, agreeing a plan before code, querying exact context, checking each proposed file dependency, running full check and application tests, and separately approving policy changes. It never weakens policy automatically. The quickstart offers a manual AGENTS.md pointer; init does not change AGENTS.md, CI or editor settings.
 
@@ -61,7 +61,13 @@ bridges, bundled libraries or build hooks. Dart's filesystem APIs supply entry
 types, link target text and canonical paths. Checks assume an ordinary working
 copy: type checks, exclusive creation and subsequent opening are separate
 operations, with no guarantee against concurrent path replacement or exact raw
-OS link-byte interpretation. Policy/schema version 1 and nullable legacy
-tool-version keys remain compatible for Dart clients; TS project declarations
-are unsupported. Target-platform and installation acceptance remain measured
+OS link-byte interpretation. Input policy1 and nullable legacy tool-version
+keys retain their semantics; TS project declarations are unsupported. All ordinary,
+early/error/init and export diagnostic JSON envelopes use schema_version 2,
+independently of policy and package release versions. Both allows modes require
+nullable rule_pointer; policy1 node details require null parent_id and empty
+ancestor_ids. Strict JSON consumers must update version handling and required-field
+validation before upgrading the CLI or retain the previous pinned release.
+Initialization still creates policy1; there is no automatic policy migration or
+legacy JSON writer. Target-platform and installation acceptance remain measured
 separately from implementation.

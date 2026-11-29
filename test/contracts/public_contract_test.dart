@@ -26,7 +26,7 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
-  test('envelope version selects exact query and export shapes', () {
+  test('JSON2 requires exact query and export shapes and rejects JSON1', () {
     for (final (name, schema) in [
       ('node-id', 'public-result'),
       ('node-path', 'public-result'),
@@ -53,18 +53,6 @@ void main() {
           ? <String, Object?>{'parent_id': null, 'ancestor_ids': <String>[]}
           : <String, Object?>{};
       final target = node ?? payload;
-      for (final key in metadata.keys) {
-        target.remove(key);
-      }
-      value['schema_version'] = 1;
-      expect(validators[schema]!.errors(value), isEmpty, reason: name);
-      for (final entry in metadata.entries) {
-        target[entry.key] = entry.value;
-        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
-        target.remove(entry.key);
-      }
-      target.addAll(metadata);
-      value['schema_version'] = 2;
       expect(validators[schema]!.errors(value), isEmpty, reason: name);
       for (final entry in metadata.entries) {
         target.remove(entry.key);
@@ -80,6 +68,12 @@ void main() {
         expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
         target.addAll(metadata);
       }
+      for (final key in metadata.keys) {
+        target.remove(key);
+      }
+      value['schema_version'] = 1;
+      expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+      target.addAll(metadata);
       for (final version in <Object>[3, '2', 2.5]) {
         value['schema_version'] = version;
         expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
@@ -121,9 +115,6 @@ void main() {
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
       expect(() => verifyLinked(value, policy), throwsFormatException);
-      value['schema_version'] = 1;
-      payload.remove('rule_pointer');
-      expect(() => verifyLinked(value, policy), returnsNormally);
     }
   });
   test('JSON2 linked node details retain policy1 root ancestry', () {
@@ -154,10 +145,6 @@ void main() {
         expect(() => verifyLinked(value, policy), throwsFormatException);
         node[key] = original;
       }
-      value['schema_version'] = 1;
-      node.remove('parent_id');
-      node.remove('ancestor_ids');
-      expect(() => verifyLinked(value, policy), returnsNormally);
     }
   });
   test('export definitions are locally referenced and all reachable', () {

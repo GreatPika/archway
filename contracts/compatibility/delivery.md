@@ -1,7 +1,8 @@
 # Dart package delivery contract
 
 Archway 0.2.0 is a Dart executable package distributed as a preview.
-Policy and public schema versions remain 1. The package is not published to
+Input policy version remains 1; the current source emits public JSON schema
+version 2, independently of the package release version. The package is not published to
 pub.dev (`publish_to: none`).
 
 ## One installation route
@@ -41,10 +42,17 @@ These checks assume an ordinary working copy. They do not guarantee protection
 against concurrent path replacement, handle-relative no-follow writes, exact raw
 OS link-byte interpretation or an atomic filesystem snapshot. The previous
 private ABI/assets are removed, with no replacement public API or asset override.
-Policy and public JSON layouts/versions stay compatible. Legacy init outcome and
-diagnostic names remain; `rolled_back` means no created path remains after
-failure, rather than automatic removal. Existing policies need no migration;
-consumers relying on the retired filesystem guarantees must account for this
+Input policy1 retains its semantics and needs no migration; initialization still
+creates policy1. The current CLI uses JSON schema_version 2 for all ordinary,
+early/error/init and export diagnostic envelopes. This changes the public JSON
+layout/version: both allows modes require nullable rule_pointer, and node
+details require null parent_id and empty ancestor_ids for policy1. Strict JSON
+consumers must update version handling and field validation before upgrading,
+or retain the previous pinned release. Public schema and package release versions
+are independent; this change does not publish or authorize a new release.
+There is one current JSON writer, with no compatibility flag or automatic policy
+migration. Legacy init outcome and diagnostic names remain; `rolled_back` means no created path remains after
+failure, rather than automatic removal. Consumers relying on the retired filesystem guarantees must account for this
 behavior change before updating.
 
 ## Required evidence

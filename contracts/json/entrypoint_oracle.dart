@@ -176,10 +176,10 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
   validatePublic(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
-    _verifyAllowsDecision(payload, policy, result['schema_version'] as num);
+    _verifyAllowsDecision(payload, policy);
     if (payload['mode'] == 'paths') _verifyEndpointOwnership(payload, policy);
   }
-  if (result['schema_version'] == 2 && result['command'] == 'node') {
+  if (result['command'] == 'node') {
     final node = payload['node'] as Map<String, Object?>?;
     if (node != null) {
       _require(
@@ -195,7 +195,6 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
 void _verifyAllowsDecision(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
-  num version,
 ) {
   final mode = payload['mode'] as String;
   final (source, target) = mode == 'ids'
@@ -210,12 +209,10 @@ void _verifyAllowsDecision(
         (expected.$1, expected.$2),
     'decision differs from linked policy',
   );
-  if (version == 2) {
-    _require(
-      payload['rule_pointer'] == expected.$3,
-      'rule pointer differs from linked policy',
-    );
-  }
+  _require(
+    payload['rule_pointer'] == expected.$3,
+    'rule pointer differs from linked policy',
+  );
 }
 
 void _verifyEndpointOwnership(

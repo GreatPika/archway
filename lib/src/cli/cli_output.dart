@@ -129,7 +129,7 @@ class CliOutcome {
 
   Map<String, Object?> toJson() => {
     'command': identity.command,
-    'schema_version': 1,
+    'schema_version': 2,
     'tool_versions': {
       'archway': archwayVersion,
       'dart_adapter': null,
