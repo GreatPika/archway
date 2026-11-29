@@ -28,7 +28,7 @@ void main() {
         );
         addTearDown(() => root.delete(recursive: true));
         final policy = scenario.mode == 'reference'
-            ? 'version: 2\nsubsystems: [{id: group, responsibility: Group}]\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    parent: group\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\n'
+            ? 'version: 2\nsubsystems: [{id: group, responsibility: Group, layers: [{id: only, members: [app]}]}]\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    parent: group\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\n'
             : 'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
         await File('${root.path}/architecture.yaml').writeAsString(policy);
         if (scenario.mode == 'read') {

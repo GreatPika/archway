@@ -6,7 +6,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'dart_inspection_test.dart' show dartFixture, dartPolicy, layeredPolicy;
 import 'support/json_values.dart';
 
 // Keep compiler-independent Inspection outcomes together at the report boundary.
@@ -69,10 +69,10 @@ void main() {
     'a known violation survives an unresolved import in an incomplete report',
     () async {
       final root = await dartFixture(
-        main: "import '../core/private.dart';\nimport './missing.dart';\n",
-        policy: dartPolicy.replaceFirst(
-          'nodes:\n  - id: app',
-          'nodes:\n  - id: z_app',
+        main: "export '../core/private.dart';\nimport './missing.dart';\n",
+        policy: layeredPolicy.replaceFirst(
+          'owns: [lib/core/]\n    allows: []\n    public: []',
+          'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]',
         ),
       );
       final report = await Inspection().check(RepositorySelection(root.path));
@@ -84,11 +84,11 @@ void main() {
       });
       expect(
         jsonObjects(report.payload['violations']).single['code'],
-        'DEPENDENCY_NOT_ALLOWED',
+        'LAYER_DEPENDENCY_NOT_ALLOWED',
       );
       expect(
         jsonObjects(report.payload['violations']).single['rule_pointer'],
-        '/nodes/0/allows',
+        '/subsystems/1/layers',
       );
       expect(
         jsonObjects(report.payload['unknowns']).map((d) => d['code']),
@@ -237,17 +237,29 @@ void main() {
   test(
     'target exclusion precedes module permission even for an unowned source',
     () async {
-      final policy = dartPolicy
-          .replaceFirst('exclude: []', 'exclude: [lib/core/]')
-          .replaceFirst('owns: [lib/app/]', 'owns: []');
-      final root = await dartFixture(policy: policy);
+      final policy = layeredPolicy
+          .replaceFirst('exclude: []', 'exclude: [lib/ignored/]')
+          .replaceFirst('owns: [lib/app/]', 'owns: [lib/app/known.dart]');
+      final root = await dartFixture(
+        policy: policy,
+        main: "import '../ignored/target.dart';",
+      );
+      await Directory('${root.path}/lib/ignored').create();
+      await File('${root.path}/lib/ignored/target.dart')
+          .writeAsString('class Ignored {}');
+      await File('${root.path}/lib/app/known.dart')
+          .writeAsString("import '../core/private.dart';");
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(
         jsonObjects(report.payload['violations']).map((d) => d['code']).toSet(),
-        {'SOURCE_UNOWNED', 'LOCAL_TARGET_EXCLUDED'},
+        {
+          'SOURCE_UNOWNED',
+          'LOCAL_TARGET_EXCLUDED',
+          'LAYER_DEPENDENCY_NOT_ALLOWED',
+        },
       );
-      expect(jsonObject(report.payload['facts'])['edges'], hasLength(1));
+      expect(jsonObject(report.payload['facts'])['edges'], hasLength(2));
     },
   );
 

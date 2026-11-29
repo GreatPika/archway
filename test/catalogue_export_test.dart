@@ -155,6 +155,39 @@ void main() {
         );
         expect(await File('${root.path}/$output').readAsString(), expected);
       }
+      final modules = jsonObjects(policy['nodes']);
+      for (final module in modules.where((m) => m['id'] != 'leaf')) {
+        module['parent'] = 'group';
+      }
+      policy['subsystems'] = [
+        {
+          'id': 'group',
+          'responsibility': 'Group',
+          'layers': [
+            {
+              'id': 'first',
+              'members': ['core'],
+            },
+            {
+              'id': 'last',
+              'members': ['app'],
+            },
+          ],
+        },
+      ];
+      await file.writeAsString(jsonEncode(policy));
+      final layered = await loadPlan(RepositorySelection(root.path));
+      expect(layered.plan?.allows('app', 'core').reason, 'layer_not_allowed');
+      expect(await run(root, ['export', '--format=mermaid']), (
+        0,
+        result.$2
+            .replaceFirst(
+              'Declared policy permissions',
+              'Declared allows before layer restrictions',
+            )
+            .replaceFirst('$hash', '${layered.policyHash}'),
+        '',
+      ));
       policy['subsystems'] = [
         {'id': 'group', 'responsibility': 'Group', 'parent': 'group'},
       ];

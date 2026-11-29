@@ -79,6 +79,8 @@ import '../compatibility/lexical_reference.dart';
       '/nodes/${nodes.keys.toList().indexOf(a)}/allows',
     );
   }
+  final layer = _layerPointer(policy, a, b);
+  if (layer != null) return ('denied', 'layer_not_allowed', layer);
   if (mode == 'paths' &&
       !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
           .map(normalize)
@@ -92,13 +94,59 @@ import '../compatibility/lexical_reference.dart';
   return ('allowed', 'declared_allow', null);
 }
 
+// Compare root-first routes in this finite specification, independently of the
+// production upward LCA walk. Layer identifiers have no meaning across scopes.
+// Keep route comparison in one independent finite permission specification.
+// ignore: halstead-volume
+String? _layerPointer(Map<String, Object?> policy, String a, String b) {
+  final entities = [
+    ...(policy['nodes'] as List<Object?>).cast<Map<String, Object?>>(),
+    ...((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+        .cast<Map<String, Object?>>(),
+  ];
+  List<Object?> route(String id) {
+    final result = <Object?>[id];
+    var parent = entities.singleWhere((e) => e['id'] == id)['parent'];
+    while (parent != null) {
+      result.insert(0, parent);
+      parent = entities.singleWhere((e) => e['id'] == parent)['parent'];
+    }
+    return result;
+  }
+
+  final source = route(a), target = route(b);
+  var common = 0;
+  while (common < source.length &&
+      common < target.length &&
+      source[common] == target[common]) {
+    common++;
+  }
+  if (common == 0) return null;
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final index = subsystems.indexWhere((s) => s['id'] == source[common - 1]);
+  final layers = subsystems[index]['layers'] as List<Object?>?;
+  if (layers == null) return null;
+  int rank(Object? child) => layers.indexWhere(
+    (g) => ((g as Map<String, Object?>)['members'] as List<Object?>).contains(
+      child,
+    ),
+  );
+  return rank(source[common]) > rank(target[common])
+      ? '/subsystems/$index/layers'
+      : null;
+}
+
 void _require(bool valid, String message) {
   if (!valid) throw FormatException(message);
 }
 
 /// Finite hierarchy admission precedes the existing exact-public checks.
 void validatePolicy(Map<String, Object?> policy) {
-  if (policy['version'] == 2) _validateForest(policy);
+  if (policy['version'] == 2) {
+    _validateForest(policy);
+    _validateLayers(policy);
+  }
   validatePublic(policy);
 }
 
@@ -140,6 +188,52 @@ void _validateForest(Map<String, Object?> policy) {
       parent = subsystems.singleWhere((s) => s['id'] == parent)['parent'];
     }
     _require(parent != start, 'SUBSYSTEM_PARENT_CYCLE: /subsystems/$i/parent');
+  }
+}
+
+// Finite membership checks enumerate declarations rather than production indexes.
+// The finite partition pass retains original diagnostic order as one decision.
+// ignore: halstead-volume
+void _validateLayers(Map<String, Object?> policy) {
+  final entities = [
+    ...(policy['nodes'] as List<Object?>).cast<Map<String, Object?>>(),
+    ...(policy['subsystems'] as List<Object?>).cast<Map<String, Object?>>(),
+  ];
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  for (final (i, subsystem) in subsystems.indexed) {
+    final groups = subsystem['layers'] as List<Object?>?;
+    if (groups == null) continue;
+    final prefix = '/subsystems/$i/layers';
+    final layerIds = <Object?>[], members = <Object?>[];
+    for (final (j, value) in groups.indexed) {
+      final group = value as Map<String, Object?>;
+      _require(
+        !layerIds.contains(group['id']),
+        'DUPLICATE_LAYER_ID: $prefix/$j/id',
+      );
+      layerIds.add(group['id']);
+      for (final (k, member) in (group['members'] as List<Object?>).indexed) {
+        final pointer = '$prefix/$j/members/$k';
+        _require(
+          entities.any((e) => e['id'] == member),
+          'UNKNOWN_ARCHITECTURE_ID: $pointer',
+        );
+        _require(
+          entities.singleWhere((e) => e['id'] == member)['parent'] ==
+              subsystem['id'],
+          'LAYER_MEMBER_NOT_CHILD: $pointer',
+        );
+        _require(!members.contains(member), 'DUPLICATE_LAYER_MEMBER: $pointer');
+        members.add(member);
+      }
+    }
+    _require(
+      entities
+          .where((e) => e['parent'] == subsystem['id'])
+          .every((e) => members.contains(e['id'])),
+      'LAYER_MEMBERSHIP_INCOMPLETE: $prefix',
+    );
   }
 }
 
@@ -213,6 +307,7 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   return (
     {
       'not_allowed': 'DEPENDENCY_NOT_ALLOWED',
+      'layer_not_allowed': 'LAYER_DEPENDENCY_NOT_ALLOWED',
       'target_not_public': 'TARGET_NOT_PUBLIC',
     }[reason],
     pointer,

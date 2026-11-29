@@ -7,7 +7,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, hierarchyPolicy;
+import 'dart_inspection_test.dart' show dartFixture, layeredPolicy;
 
 // Runtime failure recovery, cancellation, and unreaped-child probes share one lifetime-proof suite.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
@@ -108,7 +108,7 @@ void main() {
   );
 
   test('post-Plan cancellation retains independently acquired facts and violations', () async {
-    final root = await dartFixture(policy: hierarchyPolicy);
+    final root = await dartFixture(policy: layeredPolicy);
     final cancelled = Completer<void>();
     final report = await runZoned(
       () =>
@@ -126,7 +126,11 @@ void main() {
     );
     expect(
       jsonObjects(report.payload['violations']).map((e) => e['code']),
-      contains('DEPENDENCY_NOT_ALLOWED'),
+      contains('LAYER_DEPENDENCY_NOT_ALLOWED'),
+    );
+    expect(
+      jsonObjects(report.payload['violations']).single['rule_pointer'],
+      '/subsystems/1/layers',
     );
     expect(
       jsonObjects(report.payload['tool_errors']).map((e) => e['code']),

@@ -25,6 +25,23 @@ void main() {
       final group = {'id': 'group', 'responsibility': 'Group'};
       for (final (changes, pointer) in <(Map<String, Object?>, String?)>[
         ({}, null),
+        (
+          {
+            'subsystems': [
+              {
+                ...group,
+                'layers': [
+                  {
+                    'id': 'only',
+                    'members': ['child'],
+                  },
+                ],
+              },
+              {'id': 'child', 'responsibility': 'Child', 'parent': 'group'},
+            ],
+          },
+          null,
+        ),
         ({'subsystems': <Object?>[]}, null),
         ({'version': 1}, '/subsystems'),
         ({'subsystems': null}, '/subsystems'),

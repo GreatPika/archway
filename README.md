@@ -92,13 +92,19 @@ policy1 output retain their semantics. JSON schema versions are independent of
 package release versions; this change does not publish a release or provide an
 automatic policy migration.
 
-The current source also accepts unlayered policy2 forests. To convert manually,
+The current source also accepts policy2 forests with optional local layers. To convert manually,
 change `version` to `2` and add `subsystems: []`; this preserves permissions.
 Add subsystem declarations with `id`, `responsibility`, and optional `parent`,
 then optional module `parent` references. Only modules own files and declare
 permissions. `node ID` reports `parent_id` and outermost-to-parent `ancestor_ids`;
-neighbors remain raw declarations. Layers and the subsystem query command are
-pending and rejected. Mermaid stays flat; every policy2 export labels declared
+neighbors remain raw declarations. A subsystem may declare nonempty ordered
+`layers: [{id: upper, members: [A]}, {id: lower, members: [B]}]` partitioning
+all immediate module/subsystem children exactly once. Order permits first to
+later (and equal) ranks: A → B passes order, B → A fails. Cross-owner access
+still needs a direct `allows` grant, and file access needs the exact public
+target. Only the lowest common ancestor's layers govern each pair; layer names
+are local and containment grants no inherited permission. The subsystem query
+command remains pending and rejected. Mermaid stays flat; every policy2 export labels declared
 allows before layer restrictions. Init continues producing policy1.
 
 Before `check`, prepare the project's dependencies yourself with its normal
