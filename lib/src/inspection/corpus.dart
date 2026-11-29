@@ -30,7 +30,10 @@ Future<List<String>> enumerateCorpus(
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<void> visit(String relative, {bool descend = true}) async {
     if (!visited.add('$relative|$descend')) return;
-    final native = p.join(inputs.root, relative == './' ? '' : relative);
+    final native = p.join(
+      inputs.root,
+      repositoryPathKind(relative) == RepositoryPathKind.root ? '' : relative,
+    );
     try {
       if (normalizeRepositoryPath(relative) != relative ||
           unicode.nfc(relative) != relative) {
@@ -114,8 +117,10 @@ Future<List<String>> enumerateCorpus(
     try {
       if (await _admitScope(scope, plan.exclude, inputs, unknowns)) {
         await visit(
-          scope == './' ? './' : scope.replaceFirst(RegExp(r'/$'), ''),
-          descend: scope.endsWith('/'),
+          repositoryPathKind(scope) == RepositoryPathKind.root
+              ? './'
+              : scope.replaceFirst(RegExp(r'/$'), ''),
+          descend: repositoryPathKind(scope) != RepositoryPathKind.exact,
         );
       }
     } on Object catch (error) {
@@ -133,8 +138,11 @@ Future<List<String>> enumerateCorpus(
 
 bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
   (pattern) =>
-      pattern.endsWith('/') &&
-      repositoryPathMatches(pattern, path.endsWith('/') ? path : '$path/'),
+      repositoryPathKind(pattern) != RepositoryPathKind.exact &&
+      repositoryPathMatches(
+        pattern,
+        repositoryPathKind(path) != RepositoryPathKind.exact ? path : '$path/',
+      ),
 );
 
 // Inventory each selected prefix before accepting its physical spelling.

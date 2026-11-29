@@ -311,21 +311,21 @@ void _validateAllows(List<PlanNode> nodes, List<Object?> definitions) {
 }
 
 void _validateOwnership(List<PlanNode> nodes, List<Object?> definitions) {
+  // Original policy indexes are in [0, nodes.length); this absence value cannot
+  // win a strictly-earlier probe. The index lives only through this validation.
+  final claims = _OwnershipClaims(nodes.length);
+  for (final node in nodes) {
+    for (final path in node.owns) {
+      claims.add(path, node.policyIndex, repositoryPathKind(path));
+    }
+  }
   for (final node in nodes) {
     final entries =
         (definitions[node.policyIndex] as Map<Object?, Object?>)['owns']
             as List<Object?>;
     for (var j = 0; j < entries.length; j++) {
       final candidate = normalizeRepositoryPath(entries[j] as String);
-      if (nodes
-          .where((other) => other.policyIndex < node.policyIndex)
-          .any(
-            (other) => other.owns.any(
-              (path) =>
-                  repositoryPathMatches(path, candidate) ||
-                  repositoryPathMatches(candidate, path),
-            ),
-          )) {
+      if (claims.intersects(candidate, node.policyIndex)) {
         throw _PolicyValidationError(
           PolicyDiagnostic(
             'OWNERSHIP_OVERLAP',
@@ -338,6 +338,146 @@ void _validateOwnership(List<PlanNode> nodes, List<Object?> definitions) {
     }
   }
 }
+
+// Each edge borrows a range in an existing canonical claim. Only terminals and
+// true divergences allocate nodes; repeated claims allocate no additional edge.
+class _OwnershipEdge {
+  final String claim;
+  int start;
+  final int end;
+  int terminalMinimum;
+  int subtreeMinimum;
+  RepositoryPathKind? terminalKind;
+  _OwnershipEdge? _firstChild;
+  Map<int, _OwnershipEdge>? _otherChildren;
+
+  _OwnershipEdge(this.claim, this.start, this.end, int absent)
+    : terminalMinimum = absent,
+      subtreeMinimum = absent;
+
+  _OwnershipEdge? child(int head) {
+    final first = _firstChild;
+    return first != null && first.claim.codeUnitAt(first.start) == head
+        ? first
+        : _otherChildren?[head];
+  }
+
+  void putChild(int head, _OwnershipEdge edge) {
+    final first = _firstChild;
+    if (first == null || first.claim.codeUnitAt(first.start) == head) {
+      _firstChild = edge;
+    } else {
+      (_otherChildren ??= <int, _OwnershipEdge>{})[head] = edge;
+    }
+  }
+}
+
+// Ordinal summaries answer overlap without visiting descendants or module pairs.
+// Root claims are separate: './' is universal, not a literal radix prefix.
+class _OwnershipClaims {
+  final int absent;
+  final _OwnershipEdge root;
+  int rootMinimum;
+
+  _OwnershipClaims(this.absent)
+    : root = _OwnershipEdge('', 0, 0, absent),
+      rootMinimum = absent;
+
+  // Keep splitting and summary maintenance in one monotone character walk.
+  // The incoming position and edge cursor never restart or copy path prefixes.
+  // ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
+  void add(String claim, int index, RepositoryPathKind kind) {
+    root.subtreeMinimum = _earlier(root.subtreeMinimum, index);
+    if (kind == RepositoryPathKind.root) {
+      rootMinimum = _earlier(rootMinimum, index);
+      return;
+    }
+    var node = root;
+    var position = 0;
+    while (position < claim.length) {
+      final head = claim.codeUnitAt(position);
+      final edge = node.child(head);
+      if (edge == null) {
+        node.putChild(head, _terminal(claim, position, index, kind));
+        return;
+      }
+      var cursor = edge.start;
+      while (cursor < edge.end &&
+          position < claim.length &&
+          edge.claim.codeUnitAt(cursor) == claim.codeUnitAt(position)) {
+        cursor++;
+        position++;
+      }
+      if (cursor != edge.end) {
+        final split = _OwnershipEdge(edge.claim, edge.start, cursor, absent)
+          ..subtreeMinimum = _earlier(edge.subtreeMinimum, index);
+        node.putChild(head, split);
+        edge.start = cursor;
+        split.putChild(edge.claim.codeUnitAt(cursor), edge);
+        if (position == claim.length) {
+          split.terminalMinimum = index;
+          split.terminalKind = kind;
+        } else {
+          split.putChild(
+            claim.codeUnitAt(position),
+            _terminal(claim, position, index, kind),
+          );
+        }
+        return;
+      }
+      edge.subtreeMinimum = _earlier(edge.subtreeMinimum, index);
+      node = edge;
+    }
+    node.terminalMinimum = _earlier(node.terminalMinimum, index);
+    node.terminalKind = kind;
+  }
+
+  _OwnershipEdge _terminal(
+    String claim,
+    int start,
+    int index,
+    RepositoryPathKind kind,
+  ) => _OwnershipEdge(claim, start, claim.length, absent)
+    ..terminalMinimum = index
+    ..subtreeMinimum = index
+    ..terminalKind = kind;
+
+  // A matched earlier directory is already a hit. Without one, an exact probe
+  // ending inside an edge is not equal; a directory probe can cover that subtree.
+  // ignore: cyclomatic-complexity, halstead-volume
+  bool intersects(String candidate, int index) {
+    if (rootMinimum < index) return true;
+    final kind = repositoryPathKind(candidate);
+    if (kind == RepositoryPathKind.root) return root.subtreeMinimum < index;
+    var node = root;
+    var position = 0;
+    while (position < candidate.length) {
+      final edge = node.child(candidate.codeUnitAt(position));
+      if (edge == null) return false;
+      var cursor = edge.start;
+      while (cursor < edge.end &&
+          position < candidate.length &&
+          edge.claim.codeUnitAt(cursor) == candidate.codeUnitAt(position)) {
+        cursor++;
+        position++;
+      }
+      if (position == candidate.length) {
+        return kind == RepositoryPathKind.directory
+            ? edge.subtreeMinimum < index
+            : cursor == edge.end && edge.terminalMinimum < index;
+      }
+      if (cursor != edge.end) return false;
+      if (edge.terminalKind == RepositoryPathKind.directory &&
+          edge.terminalMinimum < index) {
+        return true;
+      }
+      node = edge;
+    }
+    return false;
+  }
+}
+
+int _earlier(int left, int right) => left < right ? left : right;
 
 void _validatePublic(Plan plan, List<Object?> definitions) {
   for (final node in plan.nodes) {
