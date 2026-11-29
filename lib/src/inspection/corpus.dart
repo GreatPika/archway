@@ -10,8 +10,9 @@ import 'physical_paths.dart';
 import 'project_evidence.dart';
 import 'report.dart';
 
-// Prefix admission and traversal share this invocation's visited paths and
-// observation recorder, including failures that must remain in the corpus result.
+// Prefix admission precedes traversal; both retain observations in the same
+// invocation recorder, including failures that must remain in the corpus result.
+// The local recursive visitor retains one files/visited lifetime and its failures.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<List<String>> enumerateCorpus(
   Plan plan,
@@ -92,48 +93,8 @@ Future<List<String>> enumerateCorpus(
 
   for (final scope in plan.scope) {
     if (excluded(scope)) continue;
-    // Inventory each selected prefix before accepting its physical spelling.
-    // NFC equality cannot silently substitute a different directory entry.
-    var prefix = inputs.root;
-    String? refusal;
     try {
-      for (final segment
-          in scope.split('/').where((s) => s.isNotEmpty && s != '.')) {
-        if (await FileSystemEntity.type(prefix, followLinks: false) !=
-            FileSystemEntityType.directory) {
-          break;
-        }
-        inputs.add(await observeInput(prefix, 'inventory'));
-        final entries = await observedDirectoryEntries(prefix).toList();
-        final matches = entries.where(
-          (entry) => unicode.nfc(p.basename(entry.path)) == segment,
-        );
-        if (matches.length > 1 ||
-            (matches.isNotEmpty &&
-                p.basename(matches.single.path) != segment)) {
-          refusal = 'PHYSICAL_PATH_AMBIGUOUS';
-          break;
-        }
-        prefix = p.join(prefix, segment);
-        final type = await FileSystemEntity.type(prefix, followLinks: false);
-        if (type == FileSystemEntityType.link) {
-          refusal = 'SOURCE_SYMLINK';
-          break;
-        }
-        if (type != FileSystemEntityType.notFound && matches.isEmpty) {
-          refusal = 'PHYSICAL_PATH_AMBIGUOUS';
-          break;
-        }
-      }
-      if (refusal != null) {
-        unknowns.add(
-          inspectionDiagnostic(
-            refusal,
-            'Selected scope has an unsafe physical identity.',
-            path: scope,
-          ),
-        );
-      } else {
+      if (await _admitScope(scope, inputs, unknowns)) {
         await visit(
           scope == './' ? './' : scope.replaceFirst(RegExp(r'/$'), ''),
           descend: scope.endsWith('/'),
@@ -150,4 +111,55 @@ Future<List<String>> enumerateCorpus(
     }
   }
   return files.toList()..sort(comparePlanText);
+}
+
+// Inventory each selected prefix before accepting its physical spelling.
+// NFC equality cannot silently substitute a different directory entry. Refusal
+// precedence and prefix inventory belong to the same physical-admission walk.
+// ignore: halstead-volume, cyclomatic-complexity
+Future<bool> _admitScope(
+  String scope,
+  ObservedInputs inputs,
+  List<Map<String, Object?>> unknowns,
+) async {
+  var prefix = inputs.root;
+  String? refusal;
+  for (final segment
+      in scope.split('/').where((s) => s.isNotEmpty && s != '.')) {
+    if (await FileSystemEntity.type(prefix, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      break;
+    }
+    inputs.add(await observeInput(prefix, 'inventory'));
+    final entries = await observedDirectoryEntries(prefix).toList();
+    final matches = entries.where(
+      (entry) => unicode.nfc(p.basename(entry.path)) == segment,
+    );
+    if (matches.length > 1 ||
+        (matches.isNotEmpty && p.basename(matches.single.path) != segment)) {
+      refusal = 'PHYSICAL_PATH_AMBIGUOUS';
+      break;
+    }
+    prefix = p.join(prefix, segment);
+    final type = await FileSystemEntity.type(prefix, followLinks: false);
+    if (type == FileSystemEntityType.link) {
+      refusal = 'SOURCE_SYMLINK';
+      break;
+    }
+    if (type != FileSystemEntityType.notFound && matches.isEmpty) {
+      refusal = 'PHYSICAL_PATH_AMBIGUOUS';
+      break;
+    }
+  }
+  if (refusal != null) {
+    unknowns.add(
+      inspectionDiagnostic(
+        refusal,
+        'Selected scope has an unsafe physical identity.',
+        path: scope,
+      ),
+    );
+    return false;
+  }
+  return true;
 }
