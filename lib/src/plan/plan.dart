@@ -3,7 +3,7 @@ import 'repository_path.dart';
 
 // Public context, ownership and permission queries share one immutable model.
 // Keep the conjunctive decision at this owner rather than split its authority.
-// ignore: weighted-methods-per-class
+// ignore: weighted-methods-per-class, number-of-methods
 class Plan {
   int get projectCount => projects.length;
   final List<PlanProject> projects;
@@ -86,6 +86,20 @@ class Plan {
           .map(neighbor)
           .toList(),
     };
+  }
+
+  Map<String, Object?> subsystemCatalogue() {
+    final sorted = [...subsystems]..sort((a, b) => a.id.compareTo(b.id));
+    final rows = sorted
+        .map(
+          (s) => {
+            'id': s.id,
+            'responsibility': s.responsibility,
+            'parent_id': s.parentId,
+          },
+        )
+        .toList();
+    return {'mode': 'catalogue', 'subsystems': rows, 'total': rows.length};
   }
 
   Map<String, Object?> catalogue({int offset = 0, int? limit}) {

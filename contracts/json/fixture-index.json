@@ -771,5 +771,11 @@
     "schema": "public-result",
     "valid": false,
     "policy": "fixtures/policy-layers.json"
+  },
+  {
+    "file": "fixtures/subsystem-catalogue.json",
+    "schema": "public-result",
+    "valid": true,
+    "policy": "fixtures/policy-hierarchy.json"
   }
 ]

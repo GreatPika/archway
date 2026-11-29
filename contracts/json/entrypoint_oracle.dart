@@ -327,7 +327,37 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
       _verifyNodeAncestry(node, policy);
     }
   }
+  if (result['command'] == 'subsystem') {
+    _verifySubsystemCatalogue(payload, policy);
+  }
   if (result['command'] == 'check') _verifyCheckDiagnostics(payload, policy);
+}
+
+void _verifySubsystemCatalogue(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final declarations = {
+    for (final s
+        in ((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+            .cast<Map<String, Object?>>())
+      s['id']: s,
+  };
+  final rows = (payload['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  _require(
+    rows.length == declarations.length,
+    'complete linked subsystem catalogue',
+  );
+  for (final row in rows) {
+    final declared = declarations.remove(row['id']);
+    _require(
+      declared != null &&
+          row['responsibility'] == declared['responsibility'] &&
+          row['parent_id'] == declared['parent'],
+      'subsystem context differs from linked policy',
+    );
+  }
 }
 
 void _verifyAllowsDecision(

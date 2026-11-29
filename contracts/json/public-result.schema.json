@@ -8,6 +8,7 @@
         "validate",
         "owner",
         "node",
+        "subsystem",
         "allows",
         "check",
         "init",
@@ -1786,6 +1787,57 @@
           "$ref": "#/$defs/root_inventory_location"
         }
       ]
+    },
+    "subsystem_catalogue": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "catalogue"
+        },
+        "subsystems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "responsibility": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "responsibility",
+              "parent_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mode",
+        "subsystems",
+        "total"
+      ],
+      "additionalProperties": false
     }
   },
   "oneOf": [
@@ -2293,6 +2345,57 @@
           "type": "null"
         }
       }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "subsystem"
+        },
+        "status": {
+          "const": "ok"
+        },
+        "exit_code": {
+          "const": 0
+        },
+        "payload": {
+          "$ref": "#/$defs/subsystem_catalogue"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "subsystem"
+        },
+        "status": {
+          "enum": [
+            "error",
+            "invalid_policy"
+          ]
+        },
+        "exit_code": {
+          "const": 2
+        },
+        "payload": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "subsystem"
+        },
+        "status": {
+          "const": "usage_error"
+        },
+        "exit_code": {
+          "const": 64
+        },
+        "payload": {
+          "type": "null"
+        }
+      }
     }
   ],
   "allOf": [
@@ -2391,6 +2494,7 @@
                   "validate",
                   "owner",
                   "node",
+                  "subsystem",
                   "allows",
                   "check"
                 ]
