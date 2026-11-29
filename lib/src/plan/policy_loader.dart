@@ -270,12 +270,12 @@ Plan _validatedPlan(
 ) {
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
-  nodes.sort((a, b) => a.id.compareTo(b.id));
   final subsystems = _policySubsystems(policy);
   final forestError = validateForest(nodes, subsystems);
   if (forestError != null) throw _PolicyValidationError(forestError);
   final layerError = validateLayers(nodes, subsystems);
   if (layerError != null) throw _PolicyValidationError(layerError);
+  nodes.sort((a, b) => a.id.compareTo(b.id));
   final plan = Plan.validated(
     projects,
     _policyPaths(policy['scope'] as List<Object?>, '/scope'),
