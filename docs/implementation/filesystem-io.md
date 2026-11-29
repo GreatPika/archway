@@ -46,13 +46,21 @@ path remains, including failure before creation; it does not promise deletion.
   ambiguity cannot choose an owner. Hardlinks remain distinct paths.
 - Missing or duplicate decoded inventory names fail before traversal. Exact
   distinctions between malformed raw names are outside the SDK text boundary.
-- Ordered link-hop witnesses precede canonicalization, including intermediate
-  routes and absent child probes. Dot segments follow filesystem-order expansion.
+- For Inspection inputs, ordered link-hop witnesses precede canonicalization,
+  including intermediate routes and absent child probes. Dot segments follow
+  filesystem-order expansion.
 - Conflicting route observations invalidate affected discovery/facts; stable
   distinct routes to the same target are allowed. Independently known violations
   survive changed-input reporting.
 - Every recorded observation is independently rechecked. This covers an
   observation window, with `atomic_snapshot` false.
+
+For CLI root selection, native resolution runs first on the original path so the
+CLI can distinguish missing targets from operational failures. After native
+resolution succeeds, Archway still traces the original route before admitting
+the resolved directory. Admission errors are returned before policy reads or
+command effects. Admission does not establish access to the directory contents;
+failures during later filesystem operations retain their command diagnostics.
 
 Dart resource reads reject stable nonregular entries before synchronous opening.
 Physical containment or package spelling alone never proves external package

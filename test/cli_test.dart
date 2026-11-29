@@ -200,6 +200,110 @@ void main() {
   });
 
   test(
+    'selected root aliases preserve native usage and access classification',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('archway-root-alias-');
+      addTearDown(() => temp.delete(recursive: true));
+      final selected = await Directory('${temp.path}/selected').create();
+      await File('${selected.path}/architecture.yaml').writeAsString(
+        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      );
+      await File('${temp.path}/file').create();
+      for (final (name, target) in [
+        ('dangling', 'absent'),
+        ('file-alias', 'file'),
+        ('directory-alias', 'selected'),
+        ('cycle', 'cycle'),
+      ]) {
+        await Link('${temp.path}/$name').create(target);
+      }
+
+      Future<void> expectRoot(
+        String name,
+        int expectedExit,
+        String status,
+        String? root, {
+        String? diagnostic,
+      }) async {
+        final out = StringBuffer();
+        final exit = await CLI().run([
+          '--root',
+          '${temp.path}/$name',
+          'validate',
+        ], CliStreams(out, StringBuffer()));
+        final value = jsonObject(jsonDecode(out.toString()));
+        expect(exit, expectedExit, reason: '$name: $out');
+        expect(value['exit_code'], expectedExit, reason: name);
+        expect(value['status'], status, reason: name);
+        expect(value['command'], 'validate', reason: name);
+        expect(value['resolved_root'], root, reason: name);
+        if (diagnostic != null) {
+          expect(value['payload'], isNull, reason: name);
+          expect(
+            jsonObjects(value['diagnostics']).single['code'],
+            diagnostic,
+            reason: name,
+          );
+        }
+      }
+
+      for (final name in ['dangling', 'file-alias']) {
+        await expectRoot(
+          name,
+          64,
+          'usage_error',
+          null,
+          diagnostic: 'USAGE_ERROR',
+        );
+      }
+      await expectRoot(
+        'directory-alias',
+        0,
+        'ok',
+        await selected.resolveSymbolicLinks(),
+      );
+      await expectRoot(
+        'cycle',
+        2,
+        'error',
+        null,
+        diagnostic: 'ROOT_ACCESS_FAILED',
+      );
+
+      final denied = await Directory('${temp.path}/denied').create();
+      final child = await Directory('${denied.path}/child').create();
+      await Link('${temp.path}/denied-alias').create('denied/child');
+      Future<void> chmod(String mode) async {
+        final result = await Process.run('chmod', [mode, denied.path]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+      }
+
+      await chmod('000');
+      try {
+        // Privileged runners may still resolve this route. Check the native
+        // fixture separately so that success cannot count as denial evidence.
+        try {
+          await child.resolveSymbolicLinks();
+        } on FileSystemException catch (error) {
+          expect(error.osError?.errorCode, 13, reason: error.toString());
+          await expectRoot(
+            'denied-alias',
+            2,
+            'error',
+            null,
+            diagnostic: 'ROOT_ACCESS_FAILED',
+          );
+          return;
+        }
+        print('ROOT_DENIAL_CONTROL_SKIPPED: native traversal permitted');
+      } finally {
+        await chmod('700');
+      }
+    },
+    skip: Platform.isWindows ? 'Requires POSIX link and chmod fixtures' : false,
+  );
+
+  test(
     'CLI dry-run conflict returns complete planned contents and error exit',
     () async {
       final root = await Directory.systemTemp.createTemp(

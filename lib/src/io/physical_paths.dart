@@ -39,11 +39,12 @@ class PhysicalPaths {
 
   static String readLinkTarget(String link) => Link(link).targetSync();
 
-  // Async wrapping keeps trace failures on the same Future error channel.
-  // ignore: avoid-redundant-async
   static Future<String> canonical(String native) async {
+    // Preserve the OS error for a failed native root lookup. A successful
+    // lookup still requires verification of the original alias route.
+    final resolved = await File(native).resolveSymbolicLinks();
     trace(native);
-    return File(native).resolveSymbolicLinks();
+    return resolved;
   }
 
   // Alias witnesses and the recursive walk share one hop budget and cycle set
