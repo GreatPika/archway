@@ -199,7 +199,8 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
   if (target['kind'] != 'local') return null;
   final source = edge['source'] as String;
   final path = target['path'] as String?;
-  final ownership = path == null ? 'outside_scope' : plan.owner(path).ownership;
+  final pair = path == null ? null : plan.localPathPermission(source, path);
+  final ownership = pair?.target.ownership ?? 'outside_scope';
   String? code, pointer;
   if (ownership != 'owned') {
     code = switch (ownership) {
@@ -207,16 +208,14 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
       'outside_scope' => 'LOCAL_TARGET_OUTSIDE_SCOPE',
       _ => 'LOCAL_TARGET_UNOWNED',
     };
-  } else if (plan.owner(source).ownerId != null && path != null) {
-    final decision = plan.allowsPaths(source, path);
-    if (decision.decision == 'denied') {
-      code = switch (decision.reason) {
-        'target_not_public' => 'TARGET_NOT_PUBLIC',
-        'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
-        _ => 'DEPENDENCY_NOT_ALLOWED',
-      };
-      pointer = decision.rulePointer;
-    }
+  } else if (pair?.decision case final decision?
+      when decision.decision == 'denied') {
+    code = switch (decision.reason) {
+      'target_not_public' => 'TARGET_NOT_PUBLIC',
+      'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
+      _ => 'DEPENDENCY_NOT_ALLOWED',
+    };
+    pointer = decision.rulePointer;
   }
   return code == null
       ? null

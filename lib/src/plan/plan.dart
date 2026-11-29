@@ -1,6 +1,12 @@
 import 'policy_definition.dart';
 import 'repository_path.dart';
 
+typedef PathPermission = ({
+  Ownership from,
+  Ownership to,
+  PolicyDecision decision,
+});
+
 // Public context, ownership and permission queries share one immutable model.
 // Keep the conjunctive decision at this owner rather than split its authority.
 // ignore: weighted-methods-per-class, number-of-methods
@@ -46,8 +52,9 @@ class Plan {
 
   bool containsNode(String id) => _nodesById.containsKey(id);
 
-  Ownership owner(String raw) {
-    final path = normalizeRepositoryPath(raw);
+  Ownership owner(String raw) => _classifyPath(normalizeRepositoryPath(raw));
+
+  Ownership _classifyPath(String path) {
     if (exclude.any((p) => repositoryPathMatches(p, path))) {
       return Ownership(path, 'excluded', null);
     }
@@ -190,9 +197,35 @@ class Plan {
         : PolicyDecision('denied', 'layer_not_allowed', layerPointer);
   }
 
-  PolicyDecision allowsPaths(String from, String to) {
-    final source = owner(normalizeRepositoryPath(from, file: true));
-    final target = owner(normalizeRepositoryPath(to, file: true));
+  PolicyDecision allowsPaths(String from, String to) =>
+      pathPermission(from, to).decision;
+
+  PathPermission pathPermission(String from, String to) {
+    final source = _classifyPath(normalizeRepositoryPath(from, file: true));
+    final target = _classifyPath(normalizeRepositoryPath(to, file: true));
+    return (
+      from: source,
+      to: target,
+      decision: _filePermission(source, target),
+    );
+  }
+
+  /// Evidence can name non-file paths. Skip the source for an unowned target,
+  /// and admit the original file spellings only after finding both owners.
+  ({Ownership target, PolicyDecision? decision}) localPathPermission(
+    String from,
+    String to,
+  ) {
+    final target = owner(to);
+    if (target.ownerId == null) return (target: target, decision: null);
+    final source = owner(from);
+    if (source.ownerId == null) return (target: target, decision: null);
+    normalizeRepositoryPath(from, file: true);
+    normalizeRepositoryPath(to, file: true);
+    return (target: target, decision: _filePermission(source, target));
+  }
+
+  PolicyDecision _filePermission(Ownership source, Ownership target) {
     final sourceId = source.ownerId;
     final targetId = target.ownerId;
     if (sourceId == null || targetId == null) {
