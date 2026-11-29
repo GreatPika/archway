@@ -295,6 +295,67 @@ void main() {
     },
   );
 
+  test('subsystem detail contracts reject contradictory linked context', () {
+    final correct = jsonObject(
+      jsonDecode(
+        File('${directory.path}/fixtures/subsystem-id.json').readAsStringSync(),
+      ),
+    );
+    final policy = jsonObject(
+      jsonDecode(
+        File('${directory.path}/fixtures/policy-context.json')
+            .readAsStringSync(),
+      ),
+    );
+    expect(validators['public-result']!.errors(correct), isEmpty);
+    invariants(correct);
+    verifyLinked(correct, policy);
+    for (final mutation in [
+      'parent',
+      'ancestors',
+      'missing',
+      'kind',
+      'responsibility',
+      'layers',
+      'absent',
+      'members',
+    ]) {
+      final value = jsonObject(jsonDecode(jsonEncode(correct)));
+      final detail = jsonObject(jsonObject(value['payload'])['subsystem']);
+      switch (mutation) {
+        case 'parent':
+          detail['parent_id'] = 'inner';
+        case 'ancestors':
+          detail['ancestor_ids'] = ['a', 'z'];
+        case 'missing':
+          detail['children'] = [jsonObjects(detail['children']).first];
+        case 'kind':
+          jsonObjects(detail['children']).first['kind'] = 'module';
+        case 'responsibility':
+          detail['responsibility'] = 'Different';
+        case 'layers':
+          detail['layers'] = jsonObjects(detail['layers']).reversed.toList();
+        case 'absent':
+          detail['layers'] = null;
+        case 'members':
+          jsonObjects(detail['layers']).first['members'] = ['inner'];
+      }
+      expect(
+        validators['public-result']!.errors(value),
+        isEmpty,
+        reason: mutation,
+      );
+      expect(
+        () {
+          invariants(value);
+          verifyLinked(value, policy);
+        },
+        throwsFormatException,
+        reason: mutation,
+      );
+    }
+  });
+
   test('rejects semantic catalogue arithmetic after schema validation', () {
     final value = jsonObject(
       jsonDecode(

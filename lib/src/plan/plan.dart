@@ -102,6 +102,35 @@ class Plan {
     return {'mode': 'catalogue', 'subsystems': rows, 'total': rows.length};
   }
 
+  Map<String, Object?>? subsystem(String id) {
+    final value = _subsystemsById[id];
+    if (value == null) return null;
+    return {
+      'id': value.id,
+      'responsibility': value.responsibility,
+      'parent_id': value.parentId,
+      'ancestor_ids': _ancestorIds(value.parentId, _subsystemsById),
+      'children': [
+        for (final childId in childrenByParent[id] ?? <String>[])
+          {
+            'id': childId,
+            'kind': _nodesById.containsKey(childId) ? 'module' : 'subsystem',
+            'responsibility':
+                _nodesById[childId]?.responsibility ??
+                _subsystemsById[childId]!.responsibility,
+          },
+      ],
+      'layers': value.layers
+          ?.map(
+            (group) => {
+              'id': group.id,
+              'members': [...group.members]..sort(),
+            },
+          )
+          .toList(),
+    };
+  }
+
   Map<String, Object?> catalogue({int offset = 0, int? limit}) {
     if (offset < 0 || (limit != null && limit < 1)) {
       throw ArgumentError('Invalid catalogue pagination.');

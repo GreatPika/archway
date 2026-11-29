@@ -7,14 +7,7 @@ void invariants(Map<String, Object?> result) {
   final command = result['command'];
   if (p is! Map<String, Object?>) return;
   if (command == 'node') _nodeInvariants(p);
-  if (command == 'subsystem') {
-    final rows = (p['subsystems'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    _require(p['total'] == rows.length, 'total = complete subsystem catalogue');
-    _sortedUnique([
-      for (final row in rows) row['id'],
-    ], 'unique sorted subsystems');
-  }
+  if (command == 'subsystem') _subsystemInvariants(p);
   if (command == 'allows') _allowsInvariants(p);
   if (command == 'init') _initInvariants(p);
   if (command == 'check') {
@@ -24,6 +17,33 @@ void invariants(Map<String, Object?> result) {
     _severityInvariants(p);
   }
   _visitRanges(result);
+}
+
+void _subsystemInvariants(Map<String, Object?> p) {
+  if (p['mode'] == 'catalogue') {
+    final rows = (p['subsystems'] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    _require(p['total'] == rows.length, 'total = complete subsystem catalogue');
+    _sortedUnique([
+      for (final row in rows) row['id'],
+    ], 'unique sorted subsystems');
+  }
+  if (p['mode'] == 'id') {
+    final detail = p['subsystem'] as Map<String, Object?>;
+    _sortedUnique([
+      for (final child
+          in (detail['children'] as List<Object?>).cast<Map<String, Object?>>())
+        child['id'],
+    ], 'unique sorted immediate children');
+    for (final group
+        in (detail['layers'] as List<Object?>? ?? <Object?>[])
+            .cast<Map<String, Object?>>()) {
+      _sortedUnique(
+        group['members'] as List<Object?>,
+        'unique sorted layer members',
+      );
+    }
+  }
 }
 
 void _nodeInvariants(Map<String, Object?> p) {

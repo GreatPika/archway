@@ -109,8 +109,12 @@ are local and containment grants no inherited permission.
 `archway subsystem` returns every declared subsystem, including empty ones,
 sorted by ID with responsibility, nullable parent_id and total. Policy1 returns
 an empty catalogue; the implicit root has no record. Global root/read-policy
-options work, while operands, path and pagination options are rejected before
-policy acquisition. This query needs no code or SDK; ID detail remains pending.
+options work. `archway subsystem ID` returns responsibility, parent and outermost-to-parent
+ancestors, ID-sorted immediate children with module/subsystem kinds, and declared
+ordered layers with ID-sorted members (`null` when absent). Empty children remain
+visible; descendants and source code are not expanded. Unknown or module IDs return
+UNKNOWN_SUBSYSTEM_ID/error2. Path/pagination flags and extra operands are usage
+errors before policy acquisition. Both queries need no code or SDK.
 Mermaid stays flat; every policy2 export labels declared allows before layer
 restrictions. Init continues producing policy1.
 

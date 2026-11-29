@@ -115,8 +115,8 @@ class Invocation {
     final expected = command == 'allows'
         ? 2
         : command == 'owner' ||
-              (command == 'node' &&
-                  !options.containsKey('--path') &&
+              ((command == 'node' && !options.containsKey('--path') ||
+                      command == 'subsystem') &&
                   operands.isNotEmpty)
         ? 1
         : 0;
@@ -236,7 +236,7 @@ String invocationHelp(String? command) => switch (command) {
   'validate' => 'archway [--root ROOT] validate [--policy PATH]\nValidates the declared policy without compiler runtimes.',
   'owner' => 'archway [--root ROOT] owner [--policy PATH] PATH\nReturns lexical ownership for an existing or future path.',
   'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
-  'subsystem' => 'archway [--root ROOT] subsystem [--policy PATH]\nReturns the complete ID-sorted subsystem catalogue without compiler runtimes.',
+  'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
   'check' => 'archway [--root ROOT] check [--policy PATH]\nChecks the independently enumerated source corpus against declared boundaries.',
   'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nQueries direct module permission or exact-file public access without resolving or inspecting files.',
   'export' => 'archway [--root ROOT] export [--policy PATH] --format mermaid [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid goes to stdout or the file; JSON diagnostics go to stderr.',
