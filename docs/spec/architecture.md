@@ -32,8 +32,17 @@ projects containing Dart parts remains supported.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns acquired evidence and evaluates policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
-  independent source scope. `observations.dart` captures/rechecks physical input
-  identity; `input_observation.dart` holds its immutable factual value without
+  independent source scope. `observations.dart` owns the effect-free physical
+  admission decisions, decoded inventory validation and complete observation
+  assembly shared by the native async acquisition and `dart_resources.dart`'s
+  synchronous analyzer acquisition. Each concrete transport owns its native
+  operations and progression, including both sides of the independent endpoint
+  resolver bracket; there is no shared I/O driver. The existing I/O raw-route
+  trace remains independent of these Inspection decisions. Compiler aliases
+  retain actual separate observation rows, not promoted outer hop metadata.
+  The same observation owner rechecks every original ledger row and its ordered
+  dedicated hop witnesses independently, even after an earlier failure;
+  `input_observation.dart` holds its immutable factual value without
   filesystem operations. `project_evidence.dart` owns request/evidence values
   and source-kind classification. Assessment is independent of I/O and analyzer
   implementation, including through repository-owned imports.

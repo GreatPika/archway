@@ -5,13 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/file_system/physical_file_system.dart';
 
 import '../io/physical_paths.dart';
-import '../plan/repository_path.dart';
 import 'input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
@@ -34,58 +32,51 @@ class DartResources implements afs.ResourceProvider {
     final route = PhysicalPaths.trace(path);
     final hops = route.hops;
     final type = FileSystemEntity.typeSync(path);
-    final observed = fileUri(path);
-    String? canonical, hash;
-    String kind;
-    if (type == FileSystemEntityType.notFound) {
-      kind = 'absent';
+    final kind = observationKind(type);
+    String? canonical;
+    String? inventoryHash;
+    if (kind == 'absent') {
+      requireResolvableAbsence(
+        path,
+        FileSystemEntity.typeSync(path, followLinks: false),
+      );
     } else {
       canonical = fileUri(File(path).resolveSymbolicLinksSync());
-      if (fileUri(route.path) != canonical) {
-        throw FileSystemException(
-          'Physical pathname spelling is ambiguous',
-          path,
-        );
+      if (needsCanonicalBracket(route.path, canonical)) {
+        final beforeEndpoint = PhysicalPaths.trace(route.path);
+        final beforeOriginal = PhysicalPaths.trace(path);
+        requireUnchangedRoute(path, route, beforeEndpoint, beforeOriginal);
+        final endpoint = fileUri(File(route.path).resolveSymbolicLinksSync());
+        requireCanonicalAgreement(path, canonical, endpoint);
+        final afterEndpoint = PhysicalPaths.trace(route.path);
+        final afterOriginal = PhysicalPaths.trace(path);
+        requireUnchangedRoute(path, route, afterEndpoint, afterOriginal);
       }
-      if (type == FileSystemEntityType.file) {
-        kind = 'file';
-        hash = sha256.convert(bytes ?? File(path).readAsBytesSync()).toString();
-      } else if (type == FileSystemEntityType.directory) {
-        kind = 'directory';
-        final names = <String>{};
-        final entries = Directory(path).listSync(followLinks: false).map((
-          entry,
-        ) {
-          final name = p.basename(entry.path);
-          final type = FileSystemEntity.typeSync(
-            entry.path,
-            followLinks: false,
-          );
-          if (!listedEntryMatches(entry, type) ||
-              !names.add(name) ||
-              utf8.decode(utf8.encode('x$name')) != 'x$name') {
-            throw FileSystemException(
-              'Directory entry is unrepresentable or changed',
-              path,
-            );
-          }
-          return [name, inventoryEntryKind(type)];
-        }).toList()..sort((a, b) => comparePlanText(a[0], b[0]));
-        hash = sha256.convert(utf8.encode(jsonEncode(entries))).toString();
+      requireSupportedObservation(kind, path, analyzer: true);
+      if (kind == 'file') {
+        bytes ??= File(path).readAsBytesSync();
       } else {
-        throw FileSystemException('Unsupported analyzer input type', path);
+        final inventory = ObservationInventory(path);
+        for (final entry in Directory(path).listSync(followLinks: false)) {
+          inventory.add(
+            entry,
+            FileSystemEntity.typeSync(entry.path, followLinks: false),
+          );
+        }
+        inventoryHash = inventory.completeHash();
       }
     }
-    final role = path.endsWith('.dart') ? 'source' : 'config';
-    final item = InputObservation(
-      kind,
-      observed,
-      canonical,
-      hash,
-      role,
-      project,
-      hops,
+    final item = completeObservation(
+      native: path,
+      kind: kind,
+      canonical: canonical,
+      role: path.endsWith('.dart') ? 'source' : 'config',
+      project: project,
+      hops: hops,
+      bytes: bytes,
+      inventoryHash: inventoryHash,
     );
+    final observed = item.observed;
     if (_seen.add('$observed|${item.identity}')) observations.add(item);
     if (!_recordingAliases && hops.isNotEmpty) {
       _recordingAliases = true;
@@ -200,17 +191,18 @@ class _DartFile extends _DartResource implements afs.File {
     // Reject devices/FIFOs/sockets before a potentially blocking synchronous open.
     // This checks the observed type; it is not an atomic guard against replacement.
     if (FileSystemEntity.typeSync(path) != FileSystemEntityType.file) {
-      provider.record(path);
       throw FileSystemException('Analyzer input is not a regular file', path);
     }
+    final Uint8List bytes;
     try {
-      final bytes = file.readAsBytesSync();
-      provider.record(path, bytes);
-      return bytes;
+      bytes = file.readAsBytesSync();
     } on Object {
       provider.record(path);
       rethrow;
     }
+    // An observation refusal must not fall back to another content acquisition.
+    provider.record(path, bytes);
+    return bytes;
   }
 
   @override
