@@ -24,9 +24,10 @@ Future<List<String>> enumerateCorpus(
   final visited = <String>{};
   bool excluded(String path) =>
       plan.exclude.any((pattern) => repositoryPathMatches(pattern, path));
-  // Each visited path couples physical-kind admission with its source/inventory
-  // observation before descending, so linked or failed inputs cannot look clean.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+  // Keep physical-kind admission, its source/inventory observation and descent
+  // in one ordered walk, so linked or failed inputs cannot look clean and the
+  // observation cannot be separated from the branch that admits its kind.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<void> visit(String relative, {bool descend = true}) async {
     if (!visited.add('$relative|$descend')) return;
     final native = p.join(inputs.root, relative == './' ? '' : relative);
@@ -128,9 +129,10 @@ bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
 );
 
 // Inventory each selected prefix before accepting its physical spelling.
-// NFC equality cannot silently substitute a different directory entry. Refusal
-// precedence and prefix inventory belong to the same physical-admission walk.
-// ignore: halstead-volume, cyclomatic-complexity
+// Keep inventory, kind admission and refusal precedence in the same ordered walk
+// before advancing, preserving absent-prefix evidence and skipping excluded aliases.
+// NFC equality cannot silently substitute a different directory entry.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<bool> _admitScope(
   String scope,
   List<String> exclude,
