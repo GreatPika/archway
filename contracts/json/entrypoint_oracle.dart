@@ -148,98 +148,125 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) {
   }[reason];
 }
 
-// Linked decisions and diagnostic multisets form one independent policy-evidence comparison.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
   validatePublic(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
-    final mode = payload['mode'] as String;
-    final (source, target) = mode == 'ids'
-        ? (payload['from_id'] as String, payload['to_id'] as String)
-        : (
-            (payload['from'] as Map<String, Object?>)['path'] as String,
-            (payload['to'] as Map<String, Object?>)['path'] as String,
-          );
-    _require(
-      (payload['policy_decision'], payload['reason']) ==
-          decide(policy, source, target, mode: mode),
-      'decision differs from linked policy',
-    );
-    if (mode == 'paths') {
-      for (final side in ['from', 'to']) {
-        final endpoint = payload[side] as Map<String, Object?>;
-        _require(
-          (endpoint['owner_id'], endpoint['ownership']) ==
-              ownership(policy, endpoint['path'] as String),
-          'ownership differs from linked policy',
-        );
-      }
-    }
+    _verifyAllowsDecision(payload, policy);
+    if (payload['mode'] == 'paths') _verifyEndpointOwnership(payload, policy);
   }
-  if (result['command'] == 'check') {
-    final facts = payload['facts'] as Map<String, Object?>;
-    final edges = (facts['edges'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    // This finite fixture oracle covers owned sources only. File-level discovery
-    // and compiler diagnostics are outside this linked-fixture comparison.
+  if (result['command'] == 'check') _verifyCheckDiagnostics(payload, policy);
+}
+
+void _verifyAllowsDecision(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final mode = payload['mode'] as String;
+  final (source, target) = mode == 'ids'
+      ? (payload['from_id'] as String, payload['to_id'] as String)
+      : (
+          (payload['from'] as Map<String, Object?>)['path'] as String,
+          (payload['to'] as Map<String, Object?>)['path'] as String,
+        );
+  _require(
+    (payload['policy_decision'], payload['reason']) ==
+        decide(policy, source, target, mode: mode),
+    'decision differs from linked policy',
+  );
+}
+
+void _verifyEndpointOwnership(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  for (final side in ['from', 'to']) {
+    final endpoint = payload[side] as Map<String, Object?>;
     _require(
-      edges.every(
-        (edge) => ownership(policy, edge['source'] as String).$1 != null,
-      ),
-      'linked fixture requires owned sources',
+      (endpoint['owner_id'], endpoint['ownership']) ==
+          ownership(policy, endpoint['path'] as String),
+      'ownership differs from linked policy',
     );
-    final expected = <List<Object?>>[];
-    for (final edge in edges) {
-      final code = edgeViolation(policy, edge);
-      if (code == null) continue;
-      String? pointer;
-      if (code == 'TARGET_NOT_PUBLIC' || code == 'DEPENDENCY_NOT_ALLOWED') {
-        final path = code == 'TARGET_NOT_PUBLIC'
-            ? (edge['resolution'] as Map<String, Object?>)['path'] as String
-            : edge['source'] as String;
-        final owner = ownership(policy, path).$1;
-        final index = (policy['nodes'] as List<Object?>)
-            .cast<Map<String, Object?>>()
-            .indexWhere((node) => node['id'] == owner);
-        pointer =
-            '/nodes/$index/${code == 'TARGET_NOT_PUBLIC' ? 'public' : 'allows'}';
-      }
-      expected.add([
-        code,
-        pointer,
-        edge['source'],
-        edge['source_range'],
-        edge['project_id'],
-      ]);
+  }
+}
+
+void _verifyCheckDiagnostics(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final facts = payload['facts'] as Map<String, Object?>;
+  final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
+  // This finite fixture oracle covers owned sources only. File-level discovery
+  // and compiler diagnostics are outside this linked-fixture comparison.
+  _require(
+    edges.every(
+      (edge) => ownership(policy, edge['source'] as String).$1 != null,
+    ),
+    'linked fixture requires owned sources',
+  );
+  final expected = _edgeDiagnostics(policy, edges);
+  final actual = [
+    for (final diagnostic
+        in (payload['violations'] as List<Object?>)
+            .cast<Map<String, Object?>>())
+      [
+        diagnostic['code'],
+        diagnostic['rule_pointer'],
+        diagnostic['path'],
+        diagnostic['source_range'],
+        diagnostic['project_id'],
+      ],
+  ];
+  _compareDiagnosticMultisets(expected, actual);
+}
+
+List<List<Object?>> _edgeDiagnostics(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> edges,
+) {
+  final expected = <List<Object?>>[];
+  for (final edge in edges) {
+    final code = edgeViolation(policy, edge);
+    if (code == null) continue;
+    String? pointer;
+    if (code == 'TARGET_NOT_PUBLIC' || code == 'DEPENDENCY_NOT_ALLOWED') {
+      final path = code == 'TARGET_NOT_PUBLIC'
+          ? (edge['resolution'] as Map<String, Object?>)['path'] as String
+          : edge['source'] as String;
+      final owner = ownership(policy, path).$1;
+      final index = (policy['nodes'] as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .indexWhere((node) => node['id'] == owner);
+      pointer =
+          '/nodes/$index/${code == 'TARGET_NOT_PUBLIC' ? 'public' : 'allows'}';
     }
-    final actual = [
-      for (final diagnostic
-          in (payload['violations'] as List<Object?>)
-              .cast<Map<String, Object?>>())
-        [
-          diagnostic['code'],
-          diagnostic['rule_pointer'],
-          diagnostic['path'],
-          diagnostic['source_range'],
-          diagnostic['project_id'],
-        ],
-    ];
-    // Compare multisets, retaining duplicate diagnostics as evidence mismatches.
-    final remaining = [...expected];
-    for (final diagnostic in actual) {
-      final index = remaining.indexWhere(
-        (value) => sameJson(value, diagnostic),
-      );
-      _require(
-        index >= 0,
-        'diagnostic evidence differs from linked resolved-edge policy',
-      );
-      remaining.removeAt(index);
-    }
+    expected.add([
+      code,
+      pointer,
+      edge['source'],
+      edge['source_range'],
+      edge['project_id'],
+    ]);
+  }
+  return expected;
+}
+
+void _compareDiagnosticMultisets(
+  List<List<Object?>> expected,
+  List<List<Object?>> actual,
+) {
+  // Compare multisets, retaining duplicate diagnostics as evidence mismatches.
+  final remaining = [...expected];
+  for (final diagnostic in actual) {
+    final index = remaining.indexWhere((value) => sameJson(value, diagnostic));
     _require(
-      remaining.isEmpty,
+      index >= 0,
       'diagnostic evidence differs from linked resolved-edge policy',
     );
+    remaining.removeAt(index);
   }
+  _require(
+    remaining.isEmpty,
+    'diagnostic evidence differs from linked resolved-edge policy',
+  );
 }

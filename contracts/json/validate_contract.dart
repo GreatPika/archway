@@ -2,228 +2,285 @@ import '../../tool/validation/json_values.dart';
 
 /// Structural JSON Schema validation and these semantic invariants are separate.
 /// This finite specification does not execute Archway or certify compilers.
-// The finite oracle checks related envelope, coverage, identity, and edge invariants against the same result.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void invariants(Map<String, Object?> result) {
   final p = result['payload'];
   final command = result['command'];
   if (p is! Map<String, Object?>) return;
-  if (command == 'node') {
-    if (p['mode'] != 'catalogue' && p['node'] != null) {
-      _sortedUnique(
-        (p['node'] as Map<String, Object?>)['public'] as List<Object?>,
-        'unique sorted normalized public',
-      );
-    }
-    if (p['mode'] == 'catalogue') {
-      _require(
-        p['total'] ==
-            (p['nodes'] as List<Object?>).length + (p['omitted'] as num),
-        'total = returned + omitted',
-      );
-      _sortedUnique([
-        for (final node
-            in (p['nodes'] as List<Object?>).cast<Map<String, Object?>>())
-          node['id'],
-      ], 'unique sorted catalogue');
-    }
-    if (p['mode'] == 'path') {
-      _require(
-        (p['node'] != null) ==
-            ((p['ownership'] as Map<String, Object?>)['ownership'] == 'owned'),
-        'node presence follows ownership',
-      );
-    }
-  }
-  if (command == 'allows') {
-    final from = p['from'] as Map<String, Object?>?;
-    final to = p['to'] as Map<String, Object?>?;
-    final same = p['mode'] == 'ids'
-        ? p['from_id'] == p['to_id']
-        : (from as Map<String, Object?>)['owner_id'] != null &&
-              from['owner_id'] == (to as Map<String, Object?>)['owner_id'];
-    if (same) {
-      _require(p['policy_decision'] == 'allowed', 'same owner is allowed');
-    }
-    _require(
-      (p['reason'] == 'same_owner') == same,
-      'same_owner reason exactly matches ownership',
-    );
-  }
-  if (command == 'init') {
-    final created = (p['created_paths'] as List<Object?>).toSet();
-    _require(
-      created.containsAll(p['residual_paths'] as List<Object?>),
-      'residual subset of created',
-    );
-    _require(
-      created
-          .intersection((p['conflicting_paths'] as List<Object?>).toSet())
-          .isEmpty,
-      'never create existing target',
-    );
-    _require(
-      p['dry_run'] != true ||
-          sameJson([
-            for (final file
-                in (p['planned_files'] as List<Object?>)
-                    .cast<Map<String, Object?>>())
-              file['path'],
-          ], p['planned_paths']),
-      'dry-run contains each planned file in order',
-    );
-  }
+  if (command == 'node') _nodeInvariants(p);
+  if (command == 'allows') _allowsInvariants(p);
+  if (command == 'init') _initInvariants(p);
   if (command == 'check') {
-    final observed = p['observed'] as Map<String, Object?>;
-    final coverage = p['coverage'] as Map<String, Object?>;
-    final files = (coverage['files'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    final projects = (coverage['projects'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    final facts = p['facts'] as Map<String, Object?>;
-    final edges = (facts['edges'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    _require(observed['files'] == files.length, 'corpus count');
-    _require(
-      observed['analyzed_files'] ==
-          files
-              .where(
-                (file) => ['complete', 'partial'].contains(file['analysis']),
-              )
-              .length,
-      'analyzed count',
-    );
-    _require(observed['edges'] == edges.length, 'edge count');
-    for (final edge in edges) {
-      final range = edge['source_range'] as Map<String, Object?>;
-      _require(
-        _positionOrder(
-              range['start'] as Map<String, Object?>,
-              range['end'] as Map<String, Object?>,
-            ) <
-            0,
-        'nonempty edge span',
-      );
-      _require(range['path'] == edge['source'], 'edge range source match');
-    }
-    _require(
-      (observed['analyzed_files'] as num) <= (observed['files'] as num),
-      'analyzed <= corpus',
-    );
-    _require(p['projects'] == projects.length, 'project count');
-    final known = {
-      for (final project in projects)
-        for (final context
-            in (project['contexts'] as List<Object?>)
-                .cast<Map<String, Object?>>())
-          (project['project_id'], context['context_id']),
-    };
-    for (final file in files) {
-      _require(
-        (file['candidates'] as List<Object?>)
-            .cast<Map<String, Object?>>()
-            .every(
-              (candidate) => known.contains((
-                candidate['project_id'],
-                candidate['context_id'],
-              )),
-            ),
-        'candidate descriptor exists',
-      );
-    }
-    _require(
-      edges.every(
-        (edge) => known.contains((edge['project_id'], edge['context_id'])),
-      ),
-      'edge descriptor exists',
-    );
-    final byPath = {for (final file in files) file['path']: file};
-    for (final edge in edges) {
-      _require(byPath.containsKey(edge['source']), 'edge source in corpus');
-      _require(
-        ((byPath[edge['source']] as Map<String, Object?>)['candidates']
-                as List<Object?>)
-            .cast<Map<String, Object?>>()
-            .any(
-              (candidate) => sameJson(candidate, {
-                'project_id': edge['project_id'],
-                'context_id': edge['context_id'],
-              }),
-            ),
-        'fact context must be source candidate',
-      );
-    }
-    if (p['policy_valid'] == true) {
-      _require(
-        ((p['input_identity'] as Map<String, Object?>)['inputs']
-                as List<Object?>)
-            .cast<Map<String, Object?>>()
-            .any(
-              (input) =>
-                  input['kind'] == 'policy' &&
-                  input['presence'] == 'present' &&
-                  input['hash'] == result['policy_hash'],
-            ),
-        'valid policy evidence matches envelope hash',
-      );
-    }
-    for (final file in files) {
-      if (file['assignment'] == 'assigned') {
-        _require(
-          sameJson(file['candidates'], [
-            {
-              'project_id': file['project_id'],
-              'context_id': file['context_id'],
-            },
-          ]),
-          'selected candidate',
-        );
-      }
-    }
-    if (p['analysis_complete'] == true) {
-      _require(
-        files.every(
-          (file) =>
-              file['assignment'] == 'assigned' &&
-              file['analysis'] == 'complete',
-        ),
-        'complete file coverage',
-      );
-      _require(
-        projects.every((project) => project['status'] == 'complete'),
-        'complete projects',
-      );
-      _require(
-        (p['input_identity'] as Map<String, Object?>)['rechecked'] == true &&
-            ((p['input_identity'] as Map<String, Object?>)['changed_inputs']
-                    as List<Object?>)
-                .isEmpty,
-        'complete stable identity',
-      );
-    }
-    if (result['status'] == 'incomplete') {
-      _require(
-        (p['unknowns'] as List<Object?>).isNotEmpty ||
-            (p['tool_errors'] as List<Object?>).isNotEmpty,
-        'incomplete requires reason',
-      );
-    }
-    _require(
-      (p['warnings'] as List<Object?>).cast<Map<String, Object?>>().every(
-        (d) => d['severity'] == 'warning',
-      ),
-      'warning severity',
-    );
-    for (final key in ['violations', 'unknowns', 'tool_errors']) {
-      _require(
-        (p[key] as List<Object?>).cast<Map<String, Object?>>().every(
-          (d) => d['severity'] == 'error',
-        ),
-        'error severity',
-      );
-    }
+    _coverageAndFactInvariants(p);
+    _policyHashInvariant(result, p);
+    _completenessInvariants(result, p);
+    _severityInvariants(p);
   }
   _visitRanges(result);
+}
+
+void _nodeInvariants(Map<String, Object?> p) {
+  if (p['mode'] != 'catalogue' && p['node'] != null) {
+    _sortedUnique(
+      (p['node'] as Map<String, Object?>)['public'] as List<Object?>,
+      'unique sorted normalized public',
+    );
+  }
+  if (p['mode'] == 'catalogue') {
+    _require(
+      p['total'] ==
+          (p['nodes'] as List<Object?>).length + (p['omitted'] as num),
+      'total = returned + omitted',
+    );
+    _sortedUnique([
+      for (final node
+          in (p['nodes'] as List<Object?>).cast<Map<String, Object?>>())
+        node['id'],
+    ], 'unique sorted catalogue');
+  }
+  if (p['mode'] == 'path') {
+    _require(
+      (p['node'] != null) ==
+          ((p['ownership'] as Map<String, Object?>)['ownership'] == 'owned'),
+      'node presence follows ownership',
+    );
+  }
+}
+
+void _allowsInvariants(Map<String, Object?> p) {
+  final from = p['from'] as Map<String, Object?>?;
+  final to = p['to'] as Map<String, Object?>?;
+  final same = p['mode'] == 'ids'
+      ? p['from_id'] == p['to_id']
+      : (from as Map<String, Object?>)['owner_id'] != null &&
+            from['owner_id'] == (to as Map<String, Object?>)['owner_id'];
+  if (same) {
+    _require(p['policy_decision'] == 'allowed', 'same owner is allowed');
+  }
+  _require(
+    (p['reason'] == 'same_owner') == same,
+    'same_owner reason exactly matches ownership',
+  );
+}
+
+void _initInvariants(Map<String, Object?> p) {
+  final created = (p['created_paths'] as List<Object?>).toSet();
+  _require(
+    created.containsAll(p['residual_paths'] as List<Object?>),
+    'residual subset of created',
+  );
+  _require(
+    created
+        .intersection((p['conflicting_paths'] as List<Object?>).toSet())
+        .isEmpty,
+    'never create existing target',
+  );
+  _require(
+    p['dry_run'] != true ||
+        sameJson([
+          for (final file
+              in (p['planned_files'] as List<Object?>)
+                  .cast<Map<String, Object?>>())
+            file['path'],
+        ], p['planned_paths']),
+    'dry-run contains each planned file in order',
+  );
+}
+
+// This coordinator checks coverage arithmetic and preserves the rejection order
+// across counts, edge spans, descriptor references, and source candidates.
+// ignore: halstead-volume
+void _coverageAndFactInvariants(Map<String, Object?> p) {
+  final observed = p['observed'] as Map<String, Object?>;
+  final coverage = p['coverage'] as Map<String, Object?>;
+  final files = (coverage['files'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final projects = (coverage['projects'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final facts = p['facts'] as Map<String, Object?>;
+  final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
+  _require(observed['files'] == files.length, 'corpus count');
+  _require(
+    observed['analyzed_files'] ==
+        files
+            .where((file) => ['complete', 'partial'].contains(file['analysis']))
+            .length,
+    'analyzed count',
+  );
+  _require(observed['edges'] == edges.length, 'edge count');
+  _edgeSpanInvariants(edges);
+  _require(
+    (observed['analyzed_files'] as num) <= (observed['files'] as num),
+    'analyzed <= corpus',
+  );
+  _require(p['projects'] == projects.length, 'project count');
+  _descriptorReferences(files, projects, edges);
+  _sourceCandidateReferences(files, edges);
+}
+
+void _edgeSpanInvariants(List<Map<String, Object?>> edges) {
+  for (final edge in edges) {
+    final range = edge['source_range'] as Map<String, Object?>;
+    _require(
+      _positionOrder(
+            range['start'] as Map<String, Object?>,
+            range['end'] as Map<String, Object?>,
+          ) <
+          0,
+      'nonempty edge span',
+    );
+    _require(range['path'] == edge['source'], 'edge range source match');
+  }
+}
+
+void _descriptorReferences(
+  List<Map<String, Object?>> files,
+  List<Map<String, Object?>> projects,
+  List<Map<String, Object?>> edges,
+) {
+  final known = {
+    for (final project in projects)
+      for (final context
+          in (project['contexts'] as List<Object?>)
+              .cast<Map<String, Object?>>())
+        (project['project_id'], context['context_id']),
+  };
+  for (final file in files) {
+    _require(
+      (file['candidates'] as List<Object?>).cast<Map<String, Object?>>().every(
+        (candidate) =>
+            known.contains((candidate['project_id'], candidate['context_id'])),
+      ),
+      'candidate descriptor exists',
+    );
+  }
+  _require(
+    edges.every(
+      (edge) => known.contains((edge['project_id'], edge['context_id'])),
+    ),
+    'edge descriptor exists',
+  );
+}
+
+void _sourceCandidateReferences(
+  List<Map<String, Object?>> files,
+  List<Map<String, Object?>> edges,
+) {
+  final byPath = {for (final file in files) file['path']: file};
+  for (final edge in edges) {
+    _require(byPath.containsKey(edge['source']), 'edge source in corpus');
+    _require(
+      ((byPath[edge['source']] as Map<String, Object?>)['candidates']
+              as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .any(
+            (candidate) => sameJson(candidate, {
+              'project_id': edge['project_id'],
+              'context_id': edge['context_id'],
+            }),
+          ),
+      'fact context must be source candidate',
+    );
+  }
+}
+
+void _policyHashInvariant(Map<String, Object?> result, Map<String, Object?> p) {
+  if (p['policy_valid'] == true) {
+    _require(
+      ((p['input_identity'] as Map<String, Object?>)['inputs'] as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .any(
+            (input) =>
+                input['kind'] == 'policy' &&
+                input['presence'] == 'present' &&
+                input['hash'] == result['policy_hash'],
+          ),
+      'valid policy evidence matches envelope hash',
+    );
+  }
+}
+
+void _completenessInvariants(
+  Map<String, Object?> result,
+  Map<String, Object?> p,
+) {
+  final coverage = p['coverage'] as Map<String, Object?>;
+  final files = (coverage['files'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final projects = (coverage['projects'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  _selectedCandidateInvariants(files);
+  _completeAnalysisInvariants(p, files, projects);
+  _incompleteStatusInvariant(result, p);
+}
+
+void _selectedCandidateInvariants(List<Map<String, Object?>> files) {
+  for (final file in files) {
+    if (file['assignment'] == 'assigned') {
+      _require(
+        sameJson(file['candidates'], [
+          {'project_id': file['project_id'], 'context_id': file['context_id']},
+        ]),
+        'selected candidate',
+      );
+    }
+  }
+}
+
+void _completeAnalysisInvariants(
+  Map<String, Object?> p,
+  List<Map<String, Object?>> files,
+  List<Map<String, Object?>> projects,
+) {
+  if (p['analysis_complete'] == true) {
+    _require(
+      files.every(
+        (file) =>
+            file['assignment'] == 'assigned' && file['analysis'] == 'complete',
+      ),
+      'complete file coverage',
+    );
+    _require(
+      projects.every((project) => project['status'] == 'complete'),
+      'complete projects',
+    );
+    _require(
+      (p['input_identity'] as Map<String, Object?>)['rechecked'] == true &&
+          ((p['input_identity'] as Map<String, Object?>)['changed_inputs']
+                  as List<Object?>)
+              .isEmpty,
+      'complete stable identity',
+    );
+  }
+}
+
+void _incompleteStatusInvariant(
+  Map<String, Object?> result,
+  Map<String, Object?> p,
+) {
+  if (result['status'] == 'incomplete') {
+    _require(
+      (p['unknowns'] as List<Object?>).isNotEmpty ||
+          (p['tool_errors'] as List<Object?>).isNotEmpty,
+      'incomplete requires reason',
+    );
+  }
+}
+
+void _severityInvariants(Map<String, Object?> p) {
+  _require(
+    (p['warnings'] as List<Object?>).cast<Map<String, Object?>>().every(
+      (d) => d['severity'] == 'warning',
+    ),
+    'warning severity',
+  );
+  for (final key in ['violations', 'unknowns', 'tool_errors']) {
+    _require(
+      (p[key] as List<Object?>).cast<Map<String, Object?>>().every(
+        (d) => d['severity'] == 'error',
+      ),
+      'error severity',
+    );
+  }
 }
 
 int _positionOrder(Map<String, Object?> start, Map<String, Object?> end) {

@@ -19,7 +19,7 @@
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "entrypoints/language-notes.md": "e2f3ad2c3fef1006ac15ce8413dca3058185d5ff22c296e254f2ec798a479ce9",
     "json/decision.md": "20c943f9354902e6beda52a694c28c087e40c19e6681e697f48dacf4e0b48ed0",
-    "json/entrypoint_oracle.dart": "7d3aa4017b6f51ae835ebf8f6755f4cddcdf443f497f8f51b42079774c45b011",
+    "json/entrypoint_oracle.dart": "13bbbdb0016c5a37b4e3aca6dfe5b2ac4df38f1f1e532bee9cd8445e756df00e",
     "json/export-diagnostics.schema.json": "357386fe4807b39e7d5a62eab8737299fda3cce800297dfd51b29103c2fc3bcb",
     "json/fixture-index.json": "9a754a61d084c68bb57da4c85741d38bb7238b2ccd0d67c912b0c282273547a9",
     "json/fixtures/allows-error.json": "200e465b36d1c4de4c42d9d5bcb1a207365065395f4b25fd798e1924d0fcde62",
@@ -167,7 +167,7 @@
     "json/fixtures/validate-usage.json": "9e81854181c615114b200b814363b91ef420d439f5a35f3d87db6fe36a957d3e",
     "json/policy.schema.json": "f0468efa4240246cd760f12aeed1e4bc718aa21919cbde3a20f1bc231c202f68",
     "json/public-result.schema.json": "fd045abadb2620d09dd257919d6b55ce570f6e8361e1ec4c7a1b93514012d90d",
-    "json/validate_contract.dart": "c40f5c32815cbd0d542a1aa4d788e8361de2e6c53713728d1d62576536f8c1ce",
+    "json/validate_contract.dart": "d639b7c20df312a25ddcfb07f79152d36decc2bfbea50031ab3022ba93f1a301",
     "run_tests.dart": "34d860f71e48df3a66ddaaf7187af762be429740d5281705f008991bdaef0a25"
   }
 }
