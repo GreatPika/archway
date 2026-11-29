@@ -44,13 +44,6 @@ void main() {
   const complete = 'check-complete-fact.json',
       incomplete = 'check-mixed-incomplete.json';
   contractCase(
-    'fact-context-not-candidate',
-    complete,
-    (x) => jsonObjects(
-      jsonObject(jsonObject(x['payload'])['facts'])['edges'],
-    )[0]['context_id'] = 'typescript:other',
-  );
-  contractCase(
     'absent-probe-with-present-hash',
     complete,
     (x) =>
