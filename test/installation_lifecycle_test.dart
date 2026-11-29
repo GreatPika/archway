@@ -63,19 +63,82 @@ void main() {
     'predecessor edits exactly one version marker, preserving all other bytes',
     () {
       const original = 'name: archway\nversion: 0.1.0\nother: untouched\n';
-      final marker = RegExp(r'^version: [^\r\n]+$', multiLine: true);
       expect(
-        replaceVersionMarker(original, marker, 'version: $predecessorVersion'),
+        replacePackageVersion(original, predecessorVersion),
         'name: archway\nversion: 0.0.0-test\nother: untouched\n',
       );
       expect(
-        () => replaceVersionMarker('name: only\n', marker, ''),
-        throwsStateError,
+        () => replacePackageVersion('name: only\n', predecessorVersion),
+        throwsFormatException,
       );
       expect(
-        () => replaceVersionMarker('$original$original', marker, ''),
+        () => replacePackageVersion('$original$original', predecessorVersion),
+        throwsFormatException,
+      );
+    },
+  );
+  test(
+    'predecessor refuses an alias rather than editing a resolved scalar',
+    () {
+      const manifest = 'release: &release 0.2.0\nversion: *release\n';
+      expect(
+        () => replacePackageVersion(manifest, predecessorVersion),
         throwsStateError,
       );
+    },
+  );
+  test('predecessor replaces the literal span without touching quoting neighbors', () {
+    const original =
+        "name: archway\r\nversion: '01.02.03-01.dev+pre.02' # keep\r\nother: untouched\r\n";
+    expect(
+      replacePackageVersion(original, predecessorVersion),
+      'name: archway\r\nversion: 0.0.0-test # keep\r\nother: untouched\r\n',
+    );
+    for (final manifest in [
+      'release: &release 0.2.0\nversion: *release\n',
+      'version: &release 0.2.0\nother: *release\n',
+      'defaults: &defaults {version: 0.2.0}\n<<: *defaults\n',
+      'name: archway\n',
+      'version: 0.2.0\nversion: 0.3.0\n',
+      'version: [broken\n',
+      'version: 42\n',
+      'version: not-a-pub-version\n',
+    ]) {
+      expect(
+        () => replacePackageVersion(manifest, predecessorVersion),
+        throwsA(anything),
+        reason: manifest,
+      );
+    }
+  });
+  test('predecessor owns direct BOM, indented and flow-root scalar spans', () {
+    for (final (source, expected) in [
+      ('\ufeffversion: 0.2.0\r\n', '\ufeffversion: 0.0.0-test\r\n'),
+      ('  version: 0.2.0\n', '  version: 0.0.0-test\n'),
+      (
+        '{version: 0.2.0, other: untouched}\n',
+        '{version: 0.0.0-test, other: untouched}\n',
+      ),
+    ]) {
+      expect(replacePackageVersion(source, predecessorVersion), expected);
+    }
+  });
+  test(
+    'predecessor refuses a Pub-equal release with a different raw spelling',
+    () {
+      for (final version in ['00.00.00-test', '0.0.0-test']) {
+        expect(
+          () =>
+              replacePackageVersion('version: $version\n', predecessorVersion),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'Release version must differ from predecessor',
+            ),
+          ),
+        );
+      }
     },
   );
   test('version evidence requires exact output, success, and empty stderr', () {
