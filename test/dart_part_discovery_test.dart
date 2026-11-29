@@ -5,11 +5,11 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture;
+import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
 import 'support/dart_part_budget_fixture.dart';
 import 'support/json_values.dart';
 
-// Keep named-part ambiguity and exhaustion scenarios together at the Inspection seam.
+// Keep part-owner ambiguity and discovery exhaustion together at the Inspection seam.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('inactive conditional file-URI closure participates in named-part uniqueness', () async {
@@ -158,4 +158,44 @@ void main() {
         : 'opt-in 100001-file report case',
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  test('URI parts cannot choose between conflicting context-specific package owners', () async {
+    final root = await dartFixture(
+      policy: dartPolicy.replaceFirst(
+        'package_roots: [./]',
+        'package_roots: [lib/app, lib/core]',
+      ),
+    );
+    final part = File('${root.path}/lib/core/private.dart');
+    await part.writeAsString("part of 'package:owner/main.dart';");
+    for (final name in ['app', 'core']) {
+      await Directory('${root.path}/lib/$name/.dart_tool').create();
+      await File('${root.path}/lib/$name/.dart_tool/package_config.json')
+          .writeAsString(
+            jsonEncode({
+              'configVersion': 2,
+              'packages': [
+                {
+                  'name': 'owner',
+                  'rootUri': '../',
+                  'packageUri': './',
+                  'languageVersion': '3.13',
+                },
+              ],
+            }),
+          );
+      await File('${root.path}/lib/$name/main.dart')
+          .writeAsString("part '${part.uri}';");
+    }
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
+      'kind': 'unresolved',
+    });
+    expect(
+      jsonObjects(report.payload['unknowns']).map((u) => u['code']),
+      contains('DART_PART_OWNER_UNPROVEN'),
+    );
+  });
 }

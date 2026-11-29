@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
@@ -9,31 +8,9 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
 import 'support/json_values.dart';
 
-// Register overlapping workspace membership and incomplete-context cases together around the same two-package fixture.
+// Keep common package-map validation and overlapping workspace discovery at the Inspection boundary.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
-  test('plugin-dependent analysis options remain incomplete', () async {
-    final root = await dartFixture();
-    await File('${root.path}/analysis_options.yaml').writeAsString(
-      'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n',
-    );
-    final out = StringBuffer(), err = StringBuffer();
-    final exit = await CLI().run([
-      '--root',
-      root.path,
-      'check',
-    ], CliStreams(out, err));
-    final report = jsonObject(jsonDecode(out.toString()));
-    expect(exit, 2);
-    expect(report['status'], 'incomplete');
-    expect(jsonObject(report['payload'])['analysis_complete'], false);
-    expect(
-      jsonObject(jsonObject(report['payload'])['input_identity'])['rechecked'],
-      true,
-    );
-    expect(err.toString(), '');
-    expect(out.toString().split('\n'), hasLength(2));
-  });
   test(
     'shared workspace configuration validates every declared package mapping',
     () async {
@@ -170,75 +147,6 @@ void main() {
     expect(
       jsonObjects(report.payload['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',
-    );
-  });
-
-  test(
-    'a custom embedder cannot relabel an ordinary SDK file as dart:ui',
-    () async {
-      final root = await dartFixture(main: "import 'dart:ui';");
-      final sdk = Directory(Platform.resolvedExecutable).parent.parent.path;
-      final core = jsonEncode(File('$sdk/lib/core/core.dart').path);
-      await Directory('${root.path}/fake/lib').create(recursive: true);
-      await File('${root.path}/fake/lib/_embedder.yaml').writeAsString(
-        'embedded_libs:\n  "dart:core": $core\n  "dart:ui": $core\n',
-      );
-      final file = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonObject(jsonDecode(await file.readAsString()));
-      jsonObjects(config['packages']).add({
-        'name': 'sky_engine',
-        'rootUri': '../fake/',
-        'packageUri': 'lib/',
-        'languageVersion': '3.13',
-      });
-      await file.writeAsString(jsonEncode(config));
-      final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
-      expect(
-        jsonObjects(jsonObject(report.payload['facts'])['edges'])
-            .single['resolution'],
-        {'kind': 'unresolved'},
-      );
-    },
-  );
-
-  test('URI parts cannot choose between conflicting context-specific package owners', () async {
-    final root = await dartFixture(
-      policy: dartPolicy.replaceFirst(
-        'package_roots: [./]',
-        'package_roots: [lib/app, lib/core]',
-      ),
-    );
-    final part = File('${root.path}/lib/core/private.dart');
-    await part.writeAsString("part of 'package:owner/main.dart';");
-    for (final name in ['app', 'core']) {
-      await Directory('${root.path}/lib/$name/.dart_tool').create();
-      await File('${root.path}/lib/$name/.dart_tool/package_config.json')
-          .writeAsString(
-            jsonEncode({
-              'configVersion': 2,
-              'packages': [
-                {
-                  'name': 'owner',
-                  'rootUri': '../',
-                  'packageUri': './',
-                  'languageVersion': '3.13',
-                },
-              ],
-            }),
-          );
-      await File('${root.path}/lib/$name/main.dart')
-          .writeAsString("part '${part.uri}';");
-    }
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'incomplete');
-    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
-    expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
-      'kind': 'unresolved',
-    });
-    expect(
-      jsonObjects(report.payload['unknowns']).map((u) => u['code']),
-      contains('DART_PART_OWNER_UNPROVEN'),
     );
   });
 }

@@ -10,7 +10,7 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartFixture;
 import 'support/dart_part_budget_fixture.dart';
 
-// Keep opt-in admission, direct-load, and elapsed-budget witnesses in one suite.
+// Keep opt-in candidate-count admission, direct-load deduplication, and cumulative allowance witnesses together.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
