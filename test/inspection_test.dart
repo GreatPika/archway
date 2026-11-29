@@ -11,7 +11,9 @@ import 'dart_inspection_test.dart' show dartFixture, dartPolicy, layeredPolicy;
 import 'support/json_values.dart';
 
 // Keep compiler-independent Inspection outcomes together at the report boundary.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Branches register fixture variants and their report expectations in this owning
+// suite; they do not represent production decision logic.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test('invalid policy stops inspection before compiler discovery', () async {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
