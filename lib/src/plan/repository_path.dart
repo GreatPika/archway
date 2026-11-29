@@ -47,9 +47,21 @@ String normalizeRepositoryPath(
   return segments.join('/') + (directory || value.endsWith('/') ? '/' : '');
 }
 
+/// Shape only: callers retain ownership of normalization and physical admission.
+enum RepositoryPathKind { root, directory, exact }
+
+RepositoryPathKind repositoryPathKind(String path) => path == './'
+    ? RepositoryPathKind.root
+    : path.endsWith('/')
+    ? RepositoryPathKind.directory
+    : RepositoryPathKind.exact;
+
 bool repositoryPathMatches(String pattern, String path) =>
-    pattern == './' ||
-    (pattern.endsWith('/') ? path.startsWith(pattern) : pattern == path);
+    switch (repositoryPathKind(pattern)) {
+      RepositoryPathKind.root => true,
+      RepositoryPathKind.directory => path.startsWith(pattern),
+      RepositoryPathKind.exact => pattern == path,
+    };
 
 /// Stable code-point ordering for normalized policy paths and text.
 int comparePlanText(String a, String b) {
