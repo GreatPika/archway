@@ -23,8 +23,7 @@ Future<List<String>> enumerateCorpus(
   final files = <String>{};
   final visited = <String>{};
   bool excluded(String path) =>
-      plan.owner(path).ownership == 'excluded' ||
-      plan.exclude.contains('$path/');
+      plan.exclude.any((pattern) => repositoryPathMatches(pattern, path));
   // Each visited path couples physical-kind admission with its source/inventory
   // observation before descending, so linked or failed inputs cannot look clean.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
@@ -36,9 +35,11 @@ Future<List<String>> enumerateCorpus(
           unicode.nfc(relative) != relative) {
         throw const FormatException('Noncanonical source spelling.');
       }
-      if (excluded(relative)) return;
       final type = await FileSystemEntity.type(native, followLinks: false);
       if (type == FileSystemEntityType.link) {
+        if (excluded(relative) || _excludedDirectory(plan.exclude, relative)) {
+          return;
+        }
         unknowns.add(
           inspectionDiagnostic(
             'SOURCE_SYMLINK',
@@ -49,6 +50,7 @@ Future<List<String>> enumerateCorpus(
         return;
       }
       if (type == FileSystemEntityType.directory) {
+        if (_excludedDirectory(plan.exclude, relative)) return;
         inputs.add(await observeInput(native, 'inventory'));
         if (!descend) return;
         final entries = await observedDirectoryEntries(native).toList();
@@ -59,6 +61,12 @@ Future<List<String>> enumerateCorpus(
           );
         }
       } else if (type == FileSystemEntityType.file) {
+        if ({
+          'excluded',
+          'outside_scope',
+        }.contains(plan.owner(relative).ownership)) {
+          return;
+        }
         if (sourceLanguage(relative) != null) {
           files.add(relative);
           inputs.add(await observeInput(native, 'source'));
@@ -94,7 +102,7 @@ Future<List<String>> enumerateCorpus(
   for (final scope in plan.scope) {
     if (excluded(scope)) continue;
     try {
-      if (await _admitScope(scope, inputs, unknowns)) {
+      if (await _admitScope(scope, plan.exclude, inputs, unknowns)) {
         await visit(
           scope == './' ? './' : scope.replaceFirst(RegExp(r'/$'), ''),
           descend: scope.endsWith('/'),
@@ -113,12 +121,19 @@ Future<List<String>> enumerateCorpus(
   return files.toList()..sort(comparePlanText);
 }
 
+bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
+  (pattern) =>
+      pattern.endsWith('/') &&
+      repositoryPathMatches(pattern, path.endsWith('/') ? path : '$path/'),
+);
+
 // Inventory each selected prefix before accepting its physical spelling.
 // NFC equality cannot silently substitute a different directory entry. Refusal
 // precedence and prefix inventory belong to the same physical-admission walk.
 // ignore: halstead-volume, cyclomatic-complexity
 Future<bool> _admitScope(
   String scope,
+  List<String> exclude,
   ObservedInputs inputs,
   List<Map<String, Object?>> unknowns,
 ) async {
@@ -142,6 +157,14 @@ Future<bool> _admitScope(
     }
     prefix = p.join(prefix, segment);
     final type = await FileSystemEntity.type(prefix, followLinks: false);
+    if ((type == FileSystemEntityType.directory ||
+            type == FileSystemEntityType.link) &&
+        _excludedDirectory(
+          exclude,
+          repositoryRelativePath(inputs.root, prefix) as String,
+        )) {
+      return false;
+    }
     if (type == FileSystemEntityType.link) {
       refusal = 'SOURCE_SYMLINK';
       break;
