@@ -1,7 +1,9 @@
 // Maintainer-only SDK install/update/reinstall/uninstall of the original commit.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import 'installed_package_smoke.dart' as installed;
@@ -10,11 +12,72 @@ export 'installed_package_smoke.dart'
 
 const predecessorVersion = '0.0.0-test';
 
-String replaceVersionMarker(String text, RegExp marker, String replacement) {
-  if (marker.allMatches(text).length != 1) {
-    throw StateError('Expected exactly one release version marker');
+// Only this literal's source span belongs to the top-level version key. A YAML
+// alias points at somebody else's span, even when its decoded value is valid.
+String replacePackageVersion(String manifest, String replacement) {
+  final admitted = _packageVersion(manifest);
+  final document = admitted.document;
+  if (admitted.parsed == Version.parse(replacement)) {
+    throw StateError('Release version must differ from predecessor');
   }
-  return text.replaceFirst(marker, replacement);
+  final key = document.nodes.keys.cast<YamlNode>().singleWhere(
+    (key) => key.value == 'version',
+  );
+  final value = document.nodes[key]!;
+  final literal = value.span.text;
+  if (value is! YamlScalar ||
+      value.span.start.line != key.span.end.line ||
+      value.span.end.line != value.span.start.line ||
+      value.span.start.offset <= key.span.end.offset ||
+      !(literal == value.value ||
+          literal.startsWith("'") ||
+          literal.startsWith('"'))) {
+    throw StateError('Predecessor requires a directly owned version literal');
+  }
+  return manifest.replaceRange(
+    value.span.start.offset,
+    value.span.end.offset,
+    replacement,
+  );
+}
+
+// Pub admits the decoded manifest string; keep its spelling rather than Version's
+// normalized rendering. Acquisition and derivation never enter the product CLI.
+({YamlMap document, String version, Version parsed}) _packageVersion(
+  String manifest,
+) {
+  final document = loadYamlNode(manifest);
+  if (document is! YamlMap || document['version'] is! String) {
+    throw const FormatException('Package version must be a YAML string');
+  }
+  final version = document['version'] as String;
+  final parsed = Version.parse(version);
+  return (document: document, version: version, parsed: parsed);
+}
+
+String _renderPackageVersion(String version) =>
+    '// Generated from pubspec.yaml; do not edit.\n'
+    "const packageVersion = '$version';\n";
+
+void _preparePackageVersion(Directory root, {required bool check}) {
+  final version = _packageVersion(
+    File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
+  );
+  final output = File(p.join(root.path, 'lib/src/cli/package_version.g.dart'));
+  final expected = _renderPackageVersion(version.version);
+  if (check) {
+    if (!output.existsSync()) {
+      throw StateError('Package version derivative is missing; refresh it');
+    }
+    final bytes = output.readAsBytesSync();
+    final expectedBytes = utf8.encode(expected);
+    if (bytes.length != expectedBytes.length ||
+        bytes.indexed.any((entry) => entry.$2 != expectedBytes[entry.$1])) {
+      throw StateError('Package version derivative is stale; refresh it');
+    }
+    return;
+  }
+  output.writeAsStringSync(expected);
 }
 
 // Each observable transition uses its exact candidate SHA and version; one sandbox
@@ -25,9 +88,21 @@ Future<void> main(List<String> args) async {
     await installed.probe([args[1]], expectedVersion: args[2]);
     return;
   }
+  if (args.length == 1 &&
+      {
+        '--refresh-package-version',
+        '--check-package-version',
+      }.contains(args[0])) {
+    _preparePackageVersion(
+      Directory.current,
+      check: args[0] == '--check-package-version',
+    );
+    return;
+  }
   if (args.isNotEmpty) throw ArgumentError('No arguments expected');
   final source = File.fromUri(Platform.script).parent.parent
       .resolveSymbolicLinksSync();
+  _preparePackageVersion(Directory(source), check: true);
   final sandbox = installed.InstallationSandbox('archway-lifecycle-');
   try {
     final git = installed.findGitExecutable(Platform.environment);
@@ -80,45 +155,46 @@ Future<void> main(List<String> args) async {
   }
 }
 
-// Validate and rewrite both release markers, then admit the exact staged paths
-// before committing; the returned SHA and release version describe this synthesis.
+// Admit original freshness and scalar ownership, then prepare both exact outputs
+// before mutation. Only manifest and compiled derivative belong to this commit.
 // ignore: halstead-volume
 Future<({String commit, String release})> _createPredecessor(
   installed.InstallationSandbox sandbox,
 ) async {
+  _preparePackageVersion(sandbox.fixture, check: true);
   final pubspec = File(p.join(sandbox.fixture.path, 'pubspec.yaml'));
-  final cli = File(
-    p.join(sandbox.fixture.path, 'lib', 'src', 'cli', 'cli_output.dart'),
+  final generated = File(
+    p.join(sandbox.fixture.path, 'lib/src/cli/package_version.g.dart'),
   );
-  final pubspecText = pubspec.readAsStringSync();
-  final cliText = cli.readAsStringSync();
-  final release = (loadYaml(pubspecText) as Map)['version'] as String;
-  if (release == predecessorVersion ||
-      !cliText.contains("const archwayVersion = '$release';")) {
-    throw StateError('Release version markers must agree');
-  }
-  pubspec.writeAsStringSync(
-    replaceVersionMarker(
-      pubspecText,
-      RegExp(r'^version: [^\r\n]+$', multiLine: true),
-      'version: $predecessorVersion',
-    ),
-  );
-  cli.writeAsStringSync(
-    replaceVersionMarker(
-      cliText,
-      RegExp(r"^const archwayVersion = '[^']+';", multiLine: true),
-      "const archwayVersion = '$predecessorVersion';",
-    ),
-  );
-  await sandbox.git(['add', 'pubspec.yaml', 'lib/src/cli/cli_output.dart']);
+  final pubspecBytes = pubspec.readAsBytesSync();
+  final pubspecText = utf8.decode(pubspecBytes);
+  final release = _packageVersion(pubspecText).version;
+  final predecessor = replacePackageVersion(pubspecText, predecessorVersion);
+  final compiled = _renderPackageVersion(_packageVersion(predecessor).version);
+  // UTF-8 decoding discards a BOM; retain that original byte prefix outside
+  // the admitted scalar span rather than silently normalizing the manifest.
+  pubspec.writeAsBytesSync([
+    if (pubspecBytes.length >= 3 &&
+        pubspecBytes[0] == 0xef &&
+        pubspecBytes[1] == 0xbb &&
+        pubspecBytes[2] == 0xbf)
+      ...pubspecBytes.take(3),
+    ...utf8.encode(predecessor),
+  ]);
+  generated.writeAsStringSync(compiled);
+  await sandbox.git([
+    'add',
+    'pubspec.yaml',
+    'lib/src/cli/package_version.g.dart',
+  ]);
   final changed = (await sandbox.git([
     'diff',
     '--cached',
     '--name-only',
   ])).split('\n')..sort();
-  if (changed.join('\n') != 'lib/src/cli/cli_output.dart\npubspec.yaml') {
-    throw StateError('Predecessor changed more than release markers');
+  if (changed.join('\n') !=
+      'lib/src/cli/package_version.g.dart\npubspec.yaml') {
+    throw StateError('Predecessor changed more than release identity');
   }
   await sandbox.git(['commit', '-m', 'Temporary lifecycle predecessor']);
   final commit = await sandbox.git(['rev-parse', 'HEAD']);

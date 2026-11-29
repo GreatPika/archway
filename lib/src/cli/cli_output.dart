@@ -5,8 +5,9 @@ import '../inspection/report.dart';
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
 import 'export_file.dart';
+import 'package_version.g.dart';
 
-const archwayVersion = '0.2.0';
+const archwayVersion = packageVersion;
 
 class CliStreams {
   final StringSink stdout;

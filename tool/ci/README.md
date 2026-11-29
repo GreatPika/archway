@@ -74,6 +74,29 @@ in place and the driver uses only external hosted dependencies. The live
 maintainer checkout is not moved. Ordinary process suites keep their source
 available and do not claim hidden-source evidence.
 
+### Preparing package release identity
+
+Edit only the top-level `version` string in `pubspec.yaml` for a package version
+change. From the repository root, explicitly refresh its checked-in compiled
+scalar, then run the same read-only freshness check used before lifecycle setup:
+
+```sh
+dart run tool/installation_lifecycle.dart --refresh-package-version
+dart run tool/installation_lifecycle.dart --check-package-version
+```
+
+Do not hand-edit `lib/src/cli/package_version.g.dart`. Refresh preserves the
+manifest string's Pub-admitted spelling, does not refresh schemas or receipts,
+and exits before any lifecycle checkout, sandbox or capture. The check refuses
+missing or stale compiled output without writing. Normal compilation consumes
+only the checked-in scalar; Archway never reads the manifest to discover its
+version. Keep changelog history and the package workflow checks above intact.
+The private lifecycle predecessor edits only a directly owned version literal
+and regenerates that same scalar before staging those exact two files; aliases
+or merged values are not editable predecessor sources. Source-unavailable
+command probes still use the existing staged harness and standard SDK bundle,
+with no generation, manifest lookup or extra preparation in the probe path.
+
 Non-tag jobs install the current SHA from the local disposable Git snapshot.
 Tag jobs instead install the advertised HTTPS URL/tag, compare its remote peeled
 SHA before and after, and validate the installed root lock's URL, ref and
