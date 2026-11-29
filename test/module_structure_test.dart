@@ -13,112 +13,16 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 // These checks protect implementation ownership, not a public embedding API.
-// The dependency inventory is checked against one owning module-boundary policy in a single suite.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// The admitted graph is checked against one owning policy in the normal suite.
 void main() {
-  final imports = readProductionGraph(Directory.current).edges;
-  Set<String> dependencies(String start, [Set<String>? seen]) {
-    final result = seen ?? <String>{};
-    for (final target in imports[start] ?? <String>{}) {
-      if (result.add(target) && imports.containsKey(target)) {
-        dependencies(target, result);
-      }
-    }
-    return result;
-  }
-
+  final graph = readProductionGraph(Directory.current);
   _admissionTests();
-  test(
-    'production files are independent libraries without handwritten parts',
-    () {
-      expect(imports, contains('bin/archway.dart'));
-    },
-  );
-  test('production import and export graph is acyclic', () {
-    for (final name in imports.keys) {
-      expect(dependencies(name), isNot(contains(name)), reason: name);
-    }
-  });
-  test(
-    'policy model and evidence assessment are independent of acquisition',
-    () {
-      for (final name in [
-        'lib/src/plan/plan.dart',
-        'lib/src/inspection/assessment.dart',
-      ]) {
-        expect(imports, contains(name));
-        final reachable = dependencies(name);
-        expect(
-          reachable.where(
-            (s) =>
-                s == 'dart:io' ||
-                s.contains('package:analyzer/') ||
-                s.endsWith('/policy_loader.dart') ||
-                s.endsWith('/corpus.dart') ||
-                s.endsWith('/observations.dart') ||
-                s.endsWith('/runtime_process.dart') ||
-                s.contains('/cli/'),
-          ),
-          isEmpty,
-          reason: '$name reaches acquisition or transport',
-        );
-      }
-    },
-  );
-  test('Dart facts cannot import policy evaluation or transport', () {
-    final adapters = imports.keys.where(
-      (s) => s.startsWith('lib/src/inspection/dart_'),
-    );
-    expect(adapters, isNotEmpty);
-    for (final name in adapters) {
-      expect(
-        dependencies(name).where(
-          (s) =>
-              s == 'lib/src/plan/plan.dart' ||
-              s.endsWith('/policy_loader.dart') ||
-              s.endsWith('/assessment.dart') ||
-              s.endsWith('/report.dart') ||
-              s.endsWith('/inspection.dart') ||
-              s.contains('/cli/'),
-        ),
-        isEmpty,
-        reason: name,
-      );
-    }
-  });
-  test('responsibility seams exist and retain directional dependencies', () {
-    for (final name in [
-      'lib/src/plan/policy_loader.dart',
-      'lib/src/plan/policy_yaml.dart',
-      'lib/src/plan/policy_schema.dart',
-      'lib/src/plan/policy_definition.dart',
-      'lib/src/plan/repository_path.dart',
-      'lib/src/inspection/assessment.dart',
-      'lib/src/inspection/corpus.dart',
-      'lib/src/inspection/input_observation.dart',
-      'lib/src/inspection/dart_runtime.dart',
-      'lib/src/inspection/dart_context.dart',
-      'lib/src/inspection/dart_directives.dart',
-      'lib/src/cli/invocation.dart',
-      'lib/src/cli/cli_output.dart',
-      'lib/src/cli/mermaid.dart',
-    ]) {
-      expect(imports, contains(name), reason: 'Missing owning library $name');
-    }
-    expect(
-      dependencies('lib/src/inspection/dart_context.dart').where(
-        (s) =>
-            s.endsWith('/runtime_process.dart') ||
-            s.endsWith('/dart_runtime.dart'),
-      ),
-      isEmpty,
-    );
-    expect(
-      dependencies('lib/src/inspection/runtime_process.dart')
-          .where((s) => s.startsWith('package:analyzer/')),
-      isEmpty,
-    );
-    checkProductionDirections(imports);
+  _policyTests();
+  _capabilityTests();
+  _localGraphTests();
+  _reachabilityTests();
+  test('production graph obeys the closed role and capability policy', () {
+    expect(productionFailures(graph), isEmpty);
   });
 }
 
@@ -210,11 +114,23 @@ Set<String> _sourceEdges(
   return edges;
 }
 
+String? _owner(String name) {
+  if (name == 'bin/archway.dart') return 'executable';
+  for (final owner in ['cli', 'inspection', 'bootstrap', 'plan', 'io']) {
+    if (name.startsWith('lib/src/$owner/')) return owner;
+  }
+  return null;
+}
+
 void checkProductionDirections(Map<String, Set<String>> imports) {
+  final failures = _directionFailures(imports);
+  if (failures.isNotEmpty) throw StateError(failures.first);
+}
+
+List<String> _directionFailures(Map<String, Set<String>> imports) {
+  final failures = <String>[];
   for (final entry in imports.entries) {
-    if (entry.key.startsWith('bin/')) continue;
-    final path = entry.key.split('/');
-    final owner = path.length > 2 ? path[2] : '';
+    final owner = _owner(entry.key);
     final allowed = switch (owner) {
       'cli' => {'cli', 'plan', 'inspection', 'bootstrap', 'io'},
       'inspection' => {'inspection', 'plan', 'io'},
@@ -223,13 +139,372 @@ void checkProductionDirections(Map<String, Set<String>> imports) {
       'io' => {'io'},
       _ => <String>{},
     };
-    for (final target in entry.value.where((s) => imports.containsKey(s))) {
-      final path = target.split('/');
-      if (!allowed.contains(path.length > 2 ? path[2] : '')) {
-        throw StateError('direction: ${entry.key} -> $target');
+    for (final target in entry.value.where(imports.containsKey)) {
+      final permitted = owner == 'executable'
+          ? target == 'lib/src/cli/cli.dart'
+          : allowed.contains(_owner(target));
+      if (!permitted) {
+        failures.add('direction: ${entry.key} -> $target');
       }
     }
   }
+  return failures;
+}
+
+// This is the sole external-entry authority. Roles are exact lib/src-relative
+// source identities, not directory grants or dependency-package permissions.
+const _externalGrants = <String, Set<String>>{
+  'dart:async': {
+    'bin/archway.dart',
+    'bootstrap/bootstrap.dart',
+    'plan/policy_loader.dart',
+    'inspection/inspection.dart',
+    'inspection/observations.dart',
+    'inspection/runtime_process.dart',
+  },
+  'dart:convert': {
+    'cli/cli_output.dart',
+    'plan/policy_loader.dart',
+    'io/file_output.dart',
+    'inspection/dart_adapter.dart',
+    'inspection/dart_context.dart',
+    'inspection/dart_flutter.dart',
+    'inspection/dart_packages.dart',
+    'inspection/dart_resources.dart',
+    'inspection/dart_runtime.dart',
+    'inspection/input_observation.dart',
+    'inspection/observations.dart',
+    'inspection/report.dart',
+  },
+  'dart:typed_data': {
+    'inspection/dart_resources.dart',
+    'inspection/runtime_process.dart',
+  },
+  'dart:io': {
+    'bin/archway.dart',
+    'cli/cli.dart',
+    'cli/cli_output.dart',
+    'cli/export_file.dart',
+    'bootstrap/bootstrap.dart',
+    'plan/policy_loader.dart',
+    'io/file_output.dart',
+    'io/physical_paths.dart',
+    'inspection/inspection.dart',
+    'inspection/corpus.dart',
+    'inspection/observations.dart',
+    'inspection/physical_paths.dart',
+    'inspection/dart_context.dart',
+    'inspection/dart_directives.dart',
+    'inspection/dart_flutter.dart',
+    'inspection/dart_packages.dart',
+    'inspection/dart_parts.dart',
+    'inspection/dart_resources.dart',
+    'inspection/dart_runtime.dart',
+    'inspection/dart_target_resolver.dart',
+    'inspection/runtime_process.dart',
+  },
+  'package:path/path.dart': {
+    'bootstrap/bootstrap.dart',
+    'cli/export_file.dart',
+    'io/physical_paths.dart',
+    'inspection/inspection.dart',
+    'inspection/corpus.dart',
+    'inspection/dart_adapter.dart',
+    'inspection/dart_context.dart',
+    'inspection/dart_directives.dart',
+    'inspection/dart_flutter.dart',
+    'inspection/dart_packages.dart',
+    'inspection/dart_resources.dart',
+    'inspection/dart_runtime.dart',
+    'inspection/dart_target_resolver.dart',
+    'inspection/observations.dart',
+    'inspection/physical_paths.dart',
+    'inspection/project_evidence.dart',
+    'inspection/runtime_process.dart',
+  },
+  'package:crypto/crypto.dart': {
+    'plan/policy_loader.dart',
+    'inspection/dart_adapter.dart',
+    'inspection/dart_resources.dart',
+    'inspection/observations.dart',
+  },
+  'package:unorm_dart/unorm_dart.dart': {
+    'plan/repository_path.dart',
+    'inspection/corpus.dart',
+    'inspection/physical_paths.dart',
+    'inspection/dart_directives.dart',
+    'inspection/dart_target_resolver.dart',
+  },
+  'package:yaml/yaml.dart': {
+    'plan/policy_yaml.dart',
+    'inspection/dart_context.dart',
+    'inspection/dart_flutter.dart',
+    'inspection/dart_packages.dart',
+  },
+  'package:yaml/src/parser.dart': {'plan/policy_yaml.dart'},
+  'package:yaml/src/event.dart': {'plan/policy_yaml.dart'},
+  'package:package_config/package_config_types.dart': {
+    'inspection/dart_context.dart',
+  },
+  'package:pub_semver/pub_semver.dart': {
+    'inspection/dart_compatibility.dart',
+    'inspection/dart_packages.dart',
+  },
+};
+const _analyzerRoles = {
+  'inspection/dart_adapter.dart',
+  'inspection/dart_compatibility.dart',
+  'inspection/dart_context.dart',
+  'inspection/dart_directives.dart',
+  'inspection/dart_flutter.dart',
+  'inspection/dart_packages.dart',
+  'inspection/dart_parts.dart',
+  'inspection/dart_resources.dart',
+  'inspection/dart_target_resolver.dart',
+};
+const _adapter = 'lib/src/inspection/dart_adapter.dart';
+
+String _role(String name) =>
+    name.startsWith('lib/src/') ? name.substring(8) : name;
+bool _analyzer(String name) => name.startsWith('package:analyzer/');
+
+Set<String> _adapterClosure(Map<String, Set<String>> edges) {
+  final seen = <String>{};
+  final pending = [if (edges.containsKey(_adapter)) _adapter];
+  while (pending.isNotEmpty) {
+    final name = pending.removeLast();
+    if (!seen.add(name)) continue;
+    for (final target in edges[name]!) {
+      if (edges.containsKey(target) && !seen.contains(target)) {
+        pending.add(target);
+      }
+    }
+  }
+  return seen.where((name) => _owner(name) == 'inspection').toSet();
+}
+
+const _requiredSeams = {
+  'plan/plan.dart',
+  'plan/policy_loader.dart',
+  'plan/policy_yaml.dart',
+  'plan/policy_schema.dart',
+  'plan/policy_definition.dart',
+  'plan/repository_path.dart',
+  'inspection/assessment.dart',
+  'inspection/corpus.dart',
+  'inspection/input_observation.dart',
+  'inspection/dart_runtime.dart',
+  'inspection/dart_context.dart',
+  'inspection/dart_directives.dart',
+  'cli/invocation.dart',
+  'cli/cli_output.dart',
+  'cli/mermaid.dart',
+};
+
+bool _dartSource(String name, Set<String> rooted) =>
+    rooted.contains(name) || name.startsWith('lib/src/inspection/dart_');
+
+bool _callback(String source, String target, Set<String> rooted) {
+  // The independent cycle rule owns self-loops.
+  if (source == target) return false;
+  return (_owner(source) == 'cli' && target == 'lib/src/cli/cli.dart') ||
+      (_owner(source) == 'inspection' &&
+          target == 'lib/src/inspection/inspection.dart') ||
+      (_owner(source) == 'plan' &&
+          target == 'lib/src/plan/policy_loader.dart') ||
+      (_dartSource(source, rooted) && target == _adapter);
+}
+
+// Leaf-first Kahn ordering accounts for every node, including disconnected ones.
+// Each local edge enters/removes one pending dependency; no source-root restarts.
+List<String>? _acyclicOrder(Map<String, Set<String>> edges) {
+  final remaining = {for (final source in edges.keys) source: 0};
+  final parents = {for (final source in edges.keys) source: <String>[]};
+  for (final entry in edges.entries) {
+    for (final target in entry.value.where(edges.containsKey)) {
+      remaining[entry.key] = remaining[entry.key]! + 1;
+      parents[target]!.add(entry.key);
+    }
+  }
+  final pending = [
+    for (final entry in remaining.entries)
+      if (entry.value == 0) entry.key,
+  ];
+  final order = <String>[];
+  while (pending.isNotEmpty) {
+    final target = pending.removeLast();
+    order.add(target);
+    for (final source in parents[target]!) {
+      remaining[source] = remaining[source]! - 1;
+      if (remaining[source] == 0) pending.add(source);
+    }
+  }
+  return order.length == edges.length ? order : null;
+}
+
+// A fixed set of responsibility/entry families bounds each node's summary.
+// Witnesses retain actual canonical targets; no per-source transitive traversal
+// or unbounded descendant set is needed, including disconnected Dart sources.
+enum _Reach {
+  yaml,
+  io,
+  analyzer,
+  loader,
+  query,
+  assessment,
+  report,
+  filesystem,
+  corpus,
+  observations,
+  physicalPaths,
+  adapter,
+  context,
+  compatibility,
+  directives,
+  flutter,
+  packages,
+  parts,
+  resources,
+  resolver,
+  runtime,
+  process,
+}
+
+_Reach? _targetFamily(String target) {
+  if (target == 'dart:io') return _Reach.io;
+  if (_analyzer(target)) return _Reach.analyzer;
+  if (target.startsWith('package:yaml/')) return _Reach.yaml;
+  return switch (_role(target)) {
+    'plan/policy_loader.dart' => _Reach.loader,
+    'plan/plan.dart' => _Reach.query,
+    'inspection/assessment.dart' => _Reach.assessment,
+    'inspection/report.dart' => _Reach.report,
+    'io/file_output.dart' || 'io/physical_paths.dart' => _Reach.filesystem,
+    'inspection/corpus.dart' => _Reach.corpus,
+    'inspection/observations.dart' => _Reach.observations,
+    'inspection/physical_paths.dart' => _Reach.physicalPaths,
+    'inspection/dart_adapter.dart' => _Reach.adapter,
+    'inspection/dart_context.dart' => _Reach.context,
+    'inspection/dart_compatibility.dart' => _Reach.compatibility,
+    'inspection/dart_directives.dart' => _Reach.directives,
+    'inspection/dart_flutter.dart' => _Reach.flutter,
+    'inspection/dart_packages.dart' => _Reach.packages,
+    'inspection/dart_parts.dart' => _Reach.parts,
+    'inspection/dart_resources.dart' => _Reach.resources,
+    'inspection/dart_target_resolver.dart' => _Reach.resolver,
+    'inspection/dart_runtime.dart' => _Reach.runtime,
+    'inspection/runtime_process.dart' => _Reach.process,
+    _ => null,
+  };
+}
+
+const _assessmentAcquisition = {
+  _Reach.yaml,
+  _Reach.io,
+  _Reach.analyzer,
+  _Reach.loader,
+  _Reach.filesystem,
+  _Reach.corpus,
+  _Reach.observations,
+  _Reach.physicalPaths,
+  _Reach.adapter,
+  _Reach.context,
+  _Reach.compatibility,
+  _Reach.directives,
+  _Reach.flutter,
+  _Reach.packages,
+  _Reach.parts,
+  _Reach.resources,
+  _Reach.resolver,
+  _Reach.runtime,
+  _Reach.process,
+};
+const _dartEvaluation = {
+  _Reach.loader,
+  _Reach.query,
+  _Reach.assessment,
+  _Reach.report,
+};
+
+List<String> _reachFailures(
+  Map<String, Set<String>> edges,
+  List<String> order,
+  Set<String> rooted,
+) {
+  final summaries = <String, Map<_Reach, String>>{};
+  final failures = <String>[];
+  for (final source in order) {
+    final reachable = <_Reach, String>{};
+    for (final target in edges[source]!) {
+      final family = _targetFamily(target);
+      if (family != null) reachable.putIfAbsent(family, () => target);
+      final descendants = summaries[target];
+      if (descendants != null) {
+        for (final entry in descendants.entries) {
+          reachable.putIfAbsent(entry.key, () => entry.value);
+        }
+      }
+    }
+    summaries[source] = reachable;
+    for (final entry in reachable.entries) {
+      final family = entry.key;
+      final witness = '$source -> ${entry.value}';
+      if (source == 'lib/src/plan/plan.dart' && family == _Reach.yaml) {
+        failures.add('plan-query: $witness');
+      }
+      if (source == 'lib/src/inspection/assessment.dart' &&
+          _assessmentAcquisition.contains(family)) {
+        failures.add('assessment: $witness');
+      }
+      if (_dartSource(source, rooted) && _dartEvaluation.contains(family)) {
+        failures.add('dart-direction: $witness');
+      }
+      if (source == 'lib/src/inspection/dart_context.dart' &&
+          (family == _Reach.runtime || family == _Reach.process)) {
+        failures.add('context-preparation: $witness');
+      }
+      if (source == 'lib/src/inspection/runtime_process.dart' &&
+          family == _Reach.analyzer) {
+        failures.add('process-analyzer: $witness');
+      }
+    }
+  }
+  return failures;
+}
+
+List<String> productionFailures(ProductionGraph graph) {
+  final edges = graph.edges;
+  final directions = _directionFailures(edges);
+  if (directions.isNotEmpty) return directions;
+  final rooted = _adapterClosure(edges);
+  final failures = <String>[
+    for (final role in _requiredSeams)
+      if (!edges.containsKey('lib/src/$role')) 'seam: lib/src/$role',
+  ];
+  for (final entry in edges.entries) {
+    for (final target in entry.value.where(edges.containsKey)) {
+      if (_callback(entry.key, target, rooted)) {
+        failures.add('callback: ${entry.key} -> $target');
+      }
+    }
+    for (final target in entry.value.where(
+      (target) => !edges.containsKey(target),
+    )) {
+      final role = _role(entry.key);
+      final allowed =
+          _owner(entry.key) != null &&
+          (_analyzer(target)
+              ? _analyzerRoles.contains(role) && rooted.contains(entry.key)
+              : (_externalGrants[target]?.contains(role) ?? false));
+      if (!allowed) failures.add('capability: ${entry.key} -> $target');
+    }
+  }
+  final order = _acyclicOrder(edges);
+  if (order == null) failures.add('cycle: production namespace graph');
+  if (failures.isEmpty && order != null) {
+    failures.addAll(_reachFailures(edges, order, rooted));
+  }
+  return failures;
 }
 
 class _AdmissionFailure extends StateError {
@@ -865,4 +1140,520 @@ class _UnavailableKind extends _ObservedAccess {
         )
         .toList();
   }
+}
+
+// Policy controls are physical temporary sources admitted by the same AST scanner.
+Directory _policyFixture() {
+  final root = _fixture();
+  for (final name in readProductionGraph(Directory.current).edges.keys) {
+    _write(root, name, 'library;');
+  }
+  return root;
+}
+
+void _edge(
+  Directory root,
+  String source,
+  String target, {
+  bool export = false,
+}) {
+  final uri = target.startsWith('lib/') || target.startsWith('bin/')
+      ? p.posix.relative(target, from: p.posix.dirname(source))
+      : target;
+  _write(root, source, "${export ? 'export' : 'import'} '$uri';");
+}
+
+void _policyTests() {
+  test(
+    'local policy refuses unowned endpoints executable siblings and lookalikes',
+    () {
+      for (final (source, target) in [
+        ('bin/archway.dart', 'lib/src/cli/invocation.dart'),
+        ('lib/src/cli/cli.dart', 'bin/archway.dart'),
+        ('lib/src/cli/cli.dart', 'lib/src/unknown/helper.dart'),
+        ('lib/src/unknown/helper.dart', 'lib/src/plan/plan.dart'),
+        ('lib/other/cli/helper.dart', 'lib/src/plan/plan.dart'),
+        ('lib/src/cli_extra/helper.dart', 'lib/src/plan/plan.dart'),
+        ('bin/nested/archway.dart', 'lib/src/cli/cli.dart'),
+      ]) {
+        final root = _policyFixture();
+        _write(root, source, 'library;');
+        _write(root, target, 'library;');
+        checkProductionDirections(readProductionGraph(root).edges);
+        _edge(root, source, target);
+        expect(
+          () => checkProductionDirections(readProductionGraph(root).edges),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'direct owner verdict',
+              'direction: $source -> $target',
+            ),
+          ),
+          reason: '$source -> $target',
+        );
+      }
+    },
+  );
+}
+
+List<String> _verdict(Directory root) =>
+    productionFailures(readProductionGraph(root));
+
+void _attach(Directory root, String source) {
+  const adapter = 'lib/src/inspection/dart_adapter.dart';
+  if (source != adapter) _edge(root, adapter, source);
+}
+
+void _capabilityTests() {
+  for (final (source, uri) in [
+    ('lib/src/bootstrap/bootstrap.dart', 'package:path/path.dart'),
+    ('lib/src/plan/policy_loader.dart', 'package:crypto/crypto.dart'),
+    ('lib/src/plan/repository_path.dart', 'package:unorm_dart/unorm_dart.dart'),
+    (
+      'lib/src/inspection/dart_context.dart',
+      'package:package_config/package_config_types.dart',
+    ),
+    (
+      'lib/src/inspection/dart_compatibility.dart',
+      'package:pub_semver/pub_semver.dart',
+    ),
+    ('lib/src/plan/policy_yaml.dart', 'package:yaml/yaml.dart'),
+  ]) {
+    test('exact capability entry $uri has no package wildcard', () {
+      final root = _policyFixture();
+      _edge(root, source, uri);
+      expect(_verdict(root), isEmpty);
+      final sibling = '${uri.substring(0, uri.indexOf('/'))}/ungranted.dart';
+      _edge(root, source, sibling);
+      expect(_verdict(root), ['capability: $source -> $sibling']);
+    });
+  }
+  for (final internal in [
+    'package:yaml/src/parser.dart',
+    'package:yaml/src/event.dart',
+  ]) {
+    test('Plan syntax alone admits pinned YAML internal $internal', () {
+      final root = _policyFixture();
+      _edge(root, 'lib/src/plan/policy_yaml.dart', internal);
+      expect(_verdict(root), isEmpty);
+      for (final leaf in [
+        'dart_context.dart',
+        'dart_flutter.dart',
+        'dart_packages.dart',
+      ]) {
+        final source = 'lib/src/inspection/$leaf';
+        _edge(root, source, 'package:yaml/yaml.dart');
+        expect(_verdict(root), isEmpty, reason: source);
+        _edge(root, source, internal);
+        expect(_verdict(root), ['capability: $source -> $internal']);
+        _write(root, source, 'library;');
+      }
+    });
+  }
+  for (final (source, uri) in [
+    ('lib/src/bootstrap/bootstrap.dart', 'dart:async'),
+    ('lib/src/bootstrap/bootstrap.dart', 'dart:io'),
+    ('lib/src/bootstrap/bootstrap.dart', 'package:path/path.dart'),
+    ('lib/src/io/file_output.dart', 'dart:io'),
+    ('lib/src/io/physical_paths.dart', 'dart:io'),
+  ]) {
+    test('exact file privilege $source $uri does not extend to helpers', () {
+      final root = _policyFixture();
+      _edge(root, source, uri);
+      expect(_verdict(root), isEmpty);
+      final helper = '${p.posix.dirname(source)}/ordinary.dart';
+      _edge(root, helper, uri);
+      expect(_verdict(root), ['capability: $helper -> $uri']);
+    });
+  }
+  for (final uri in [
+    'dart:async',
+    'dart:convert',
+    'dart:typed_data',
+    'dart:io',
+    'dart:math',
+    'package:path/path.dart',
+    'package:crypto/crypto.dart',
+    'package:unorm_dart/unorm_dart.dart',
+    'package:yaml/yaml.dart',
+    'package:package_config/package_config_types.dart',
+    'package:pub_semver/pub_semver.dart',
+    'package:analyzer/dart/ast/ast.dart',
+    'package:unknown/unknown.dart',
+  ]) {
+    test('ordinary Plan values have no ungranted capability $uri', () {
+      final root = _policyFixture();
+      const source = 'lib/src/plan/policy_definition.dart';
+      _edge(root, source, uri);
+      expect(_verdict(root), ['capability: $source -> $uri']);
+    });
+  }
+  test('external export uses the same capability rule and unowned sources gain none', () {
+    final root = _policyFixture();
+    const uri = 'dart:convert';
+    const source = 'lib/src/inspection/report.dart';
+    _edge(root, source, uri, export: true);
+    expect(_verdict(root), isEmpty);
+    for (final source in [
+      'lib/src/plan/policy_definition.dart',
+      'lib/unowned.dart',
+      'bin/archway.dart',
+      'lib/src/cli/cli_output_extra.dart',
+    ]) {
+      _edge(root, source, uri, export: true);
+      expect(_verdict(root), ['capability: $source -> $uri']);
+      _write(root, source, 'library;');
+    }
+  });
+  test('analyzer requires exact anchor and actual adapter attachment', () {
+    const uri = 'package:analyzer/dart/ast/ast.dart';
+    final root = _policyFixture();
+    const source = 'lib/src/inspection/dart_context.dart';
+    _edge(root, source, uri);
+    expect(_verdict(root), ['capability: $source -> $uri']);
+    _attach(root, source);
+    expect(_verdict(root), isEmpty);
+    for (final source in [
+      'lib/src/inspection/ordinary.dart',
+      'lib/src/inspection/dart_helper.dart',
+      'lib/src/inspection/dart_provenance.dart',
+      'lib/src/inspection/nested/dart_context.dart',
+    ]) {
+      _write(root, 'lib/src/inspection/dart_context.dart', 'library;');
+      _edge(root, source, uri);
+      _write(root, 'lib/src/inspection/dart_adapter.dart', 'library;');
+      expect(_verdict(root), ['capability: $source -> $uri']);
+      _attach(root, source);
+      expect(_verdict(root), ['capability: $source -> $uri']);
+      _write(root, source, 'library;');
+    }
+  });
+}
+
+void _localGraphTests() {
+  test('every local owner direction is closed with admitted neighbors', () {
+    const owners = ['cli', 'inspection', 'bootstrap', 'plan', 'io'];
+    for (final sourceOwner in owners) {
+      for (final targetOwner in owners) {
+        final root = _policyFixture();
+        final source = 'lib/src/$sourceOwner/source.dart';
+        final target = 'lib/src/$targetOwner/target.dart';
+        _write(root, target, 'library;');
+        _edge(root, source, target);
+        final allowed = switch (sourceOwner) {
+          'cli' => true,
+          'inspection' => ['inspection', 'plan', 'io'].contains(targetOwner),
+          'bootstrap' => ['bootstrap', 'io'].contains(targetOwner),
+          'plan' => targetOwner == 'plan',
+          _ => targetOwner == 'io',
+        };
+        expect(
+          _verdict(root),
+          allowed ? isEmpty : ['direction: $source -> $target'],
+        );
+      }
+    }
+    final root = _policyFixture();
+    const executable = 'bin/archway.dart';
+    const lookalike = 'lib/src/cli/nested/cli.dart';
+    _write(root, lookalike, 'library;');
+    _edge(root, executable, 'lib/src/cli/cli.dart');
+    expect(_verdict(root), isEmpty);
+    _edge(root, executable, lookalike);
+    final graph = readProductionGraph(root);
+    expect(graph.edges[executable], {lookalike});
+    expect(productionFailures(graph), ['direction: $executable -> $lookalike']);
+  });
+  for (final (source, target) in [
+    ('lib/src/cli/helper.dart', 'lib/src/cli/cli.dart'),
+    ('lib/src/inspection/helper.dart', 'lib/src/inspection/inspection.dart'),
+    (
+      'lib/src/inspection/dart_helper.dart',
+      'lib/src/inspection/dart_adapter.dart',
+    ),
+    ('lib/src/plan/helper.dart', 'lib/src/plan/policy_loader.dart'),
+    ('lib/src/plan/plan.dart', 'lib/src/plan/policy_loader.dart'),
+  ]) {
+    test('same-owner callback is refused $source -> $target', () {
+      final root = _policyFixture();
+      _edge(root, source, 'lib/src/plan/policy_definition.dart');
+      expect(_verdict(root), isEmpty);
+      _edge(root, source, target);
+      expect(_verdict(root), ['callback: $source -> $target']);
+    });
+  }
+  for (final self in [false, true]) {
+    test(
+      'local graph rejects ${self ? 'self-loop' : 'two-node cycle'} independently',
+      () {
+        final root = _policyFixture();
+        const a = 'lib/src/plan/a.dart';
+        const b = 'lib/src/plan/b.dart';
+        _edge(root, a, b);
+        _write(root, b, 'library;');
+        expect(_verdict(root), isEmpty);
+        _edge(root, b, self ? b : a);
+        expect(_verdict(root), contains(startsWith('cycle:')));
+      },
+    );
+  }
+  for (final seam in [
+    'plan/plan.dart',
+    'plan/policy_loader.dart',
+    'plan/policy_yaml.dart',
+    'plan/policy_schema.dart',
+    'plan/policy_definition.dart',
+    'plan/repository_path.dart',
+    'inspection/assessment.dart',
+    'inspection/corpus.dart',
+    'inspection/input_observation.dart',
+    'inspection/dart_runtime.dart',
+    'inspection/dart_context.dart',
+    'inspection/dart_directives.dart',
+    'cli/invocation.dart',
+    'cli/cli_output.dart',
+    'cli/mermaid.dart',
+  ]) {
+    test('required seam survives deletion of its last reference $seam', () {
+      final root = _policyFixture();
+      expect(_verdict(root), isEmpty);
+      File(p.join(root.path, 'lib/src/$seam')).deleteSync();
+      expect(_verdict(root), contains('seam: lib/src/$seam'));
+    });
+  }
+  test('ordinary non-anchor removal leaves no exhaustive source list', () {
+    final root = _policyFixture();
+    _write(root, 'lib/src/plan/ordinary.dart', 'library;');
+    _edge(root, 'lib/src/plan/plan.dart', 'lib/src/plan/ordinary.dart');
+    expect(_verdict(root), isEmpty);
+    _write(root, 'lib/src/plan/plan.dart', 'library;');
+    File(p.join(root.path, 'lib/src/plan/ordinary.dart')).deleteSync();
+    expect(_verdict(root), isEmpty);
+  });
+}
+
+void _expectReach(Directory root, String stage, String source, String target) {
+  final verdict = _verdict(root);
+  expect(verdict, contains('$stage: $source -> $target'));
+  expect(
+    verdict.where(
+      (failure) =>
+          !failure.startsWith('assessment:') &&
+          !failure.startsWith('dart-direction:') &&
+          !failure.startsWith('plan-query:') &&
+          !failure.startsWith('context-preparation:') &&
+          !failure.startsWith('process-analyzer:'),
+    ),
+    isEmpty,
+    reason:
+        'The reach witness must pass every prior admission and direct rule.',
+  );
+}
+
+void _reachabilityTests() {
+  test(
+    'Plan query cannot reach authorized YAML syntax over admitted Plan edges',
+    () {
+      final root = _policyFixture();
+      const query = 'lib/src/plan/plan.dart';
+      const syntax = 'lib/src/plan/policy_yaml.dart';
+      const yaml = 'package:yaml/yaml.dart';
+      _edge(root, syntax, yaml);
+      _edge(root, query, 'lib/src/plan/policy_definition.dart');
+      expect(_verdict(root), isEmpty);
+      _edge(root, query, syntax);
+      _expectReach(root, 'plan-query', query, yaml);
+    },
+  );
+  for (final target in [
+    'plan/policy_loader.dart',
+    'io/file_output.dart',
+    'io/physical_paths.dart',
+    'inspection/corpus.dart',
+    'inspection/observations.dart',
+    'inspection/physical_paths.dart',
+    'inspection/dart_adapter.dart',
+    'inspection/dart_context.dart',
+    'inspection/dart_compatibility.dart',
+    'inspection/dart_directives.dart',
+    'inspection/dart_flutter.dart',
+    'inspection/dart_packages.dart',
+    'inspection/dart_parts.dart',
+    'inspection/dart_resources.dart',
+    'inspection/dart_target_resolver.dart',
+    'inspection/dart_runtime.dart',
+    'inspection/runtime_process.dart',
+  ]) {
+    test('Assessment refuses acquired role $target on admitted edges', () {
+      final root = _policyFixture();
+      const source = 'lib/src/inspection/assessment.dart';
+      const bridge = 'lib/src/inspection/ordinary.dart';
+      _edge(root, source, bridge);
+      _write(root, bridge, 'library;');
+      expect(_verdict(root), isEmpty);
+      _edge(root, bridge, 'lib/src/$target');
+      _expectReach(root, 'assessment', source, 'lib/src/$target');
+    });
+  }
+  for (final (owner, uri) in [
+    ('lib/src/plan/policy_loader.dart', 'dart:io'),
+    ('lib/src/plan/policy_yaml.dart', 'package:yaml/yaml.dart'),
+    (
+      'lib/src/inspection/dart_context.dart',
+      'package:analyzer/dart/ast/ast.dart',
+    ),
+  ]) {
+    test('Assessment independently refuses reachable external $uri', () {
+      final root = _policyFixture();
+      const source = 'lib/src/inspection/assessment.dart';
+      _edge(root, owner, uri);
+      if (uri.startsWith('package:analyzer/')) _attach(root, owner);
+      expect(_verdict(root), isEmpty);
+      _edge(root, source, owner);
+      _expectReach(root, 'assessment', source, uri);
+    });
+  }
+  for (final target in [
+    'lib/src/plan/policy_loader.dart',
+    'lib/src/plan/plan.dart',
+    'lib/src/inspection/assessment.dart',
+    'lib/src/inspection/report.dart',
+  ]) {
+    for (final rooted in [false, true]) {
+      test(
+        '${rooted ? 'rooted nonprefix' : 'detached dart_'} facts refuse $target',
+        () {
+          final root = _policyFixture();
+          final source = rooted
+              ? 'lib/src/inspection/ordinary.dart'
+              : 'lib/src/inspection/dart_helper.dart';
+          _edge(root, source, 'lib/src/plan/policy_definition.dart');
+          if (rooted) _attach(root, source);
+          expect(_verdict(root), isEmpty);
+          _edge(root, source, target);
+          final graph = readProductionGraph(root);
+          expect(_adapterClosure(graph.edges).contains(source), rooted);
+          _expectReach(root, 'dart-direction', source, target);
+        },
+      );
+    }
+  }
+  for (final source in [
+    'lib/src/inspection/project_evidence.dart',
+    'lib/src/inspection/input_observation.dart',
+  ]) {
+    test('exact rooted pure value source retains Dart direction $source', () {
+      final root = _policyFixture();
+      _attach(root, source);
+      _edge(root, 'lib/src/inspection/assessment.dart', source);
+      _edge(root, source, 'lib/src/plan/repository_path.dart');
+      expect(_verdict(root), isEmpty);
+      const target = 'lib/src/plan/policy_loader.dart';
+      _edge(root, source, target);
+      expect(
+        _adapterClosure(readProductionGraph(root).edges),
+        contains(source),
+      );
+      _expectReach(root, 'dart-direction', source, target);
+      _expectReach(
+        root,
+        'assessment',
+        'lib/src/inspection/assessment.dart',
+        target,
+      );
+    });
+  }
+  for (final target in [
+    'lib/src/plan/plan.dart',
+    'lib/src/inspection/report.dart',
+  ]) {
+    test('real detached provenance remains constrained against $target', () {
+      final root = _policyFixture();
+      const source = 'lib/src/inspection/dart_provenance.dart';
+      _edge(root, source, target);
+      expect(readProductionGraph(root).edges, contains(source));
+      expect(
+        _adapterClosure(readProductionGraph(root).edges),
+        isNot(contains(source)),
+      );
+      _expectReach(root, 'dart-direction', source, target);
+    });
+  }
+  for (final target in [
+    'lib/src/inspection/dart_runtime.dart',
+    'lib/src/inspection/runtime_process.dart',
+  ]) {
+    test('context independently refuses preparation $target', () {
+      final root = _policyFixture();
+      const source = 'lib/src/inspection/dart_context.dart';
+      const bridge = 'lib/src/inspection/ordinary.dart';
+      _edge(root, source, bridge);
+      _write(root, bridge, 'library;');
+      expect(_verdict(root), isEmpty);
+      _edge(root, bridge, target);
+      _expectReach(root, 'context-preparation', source, target);
+    });
+  }
+  test(
+    'process independently refuses analyzer through rooted authorized context',
+    () {
+      final root = _policyFixture();
+      const process = 'lib/src/inspection/runtime_process.dart';
+      const context = 'lib/src/inspection/dart_context.dart';
+      const analyzer = 'package:analyzer/dart/ast/ast.dart';
+      _edge(root, context, analyzer);
+      _attach(root, context);
+      expect(_verdict(root), isEmpty);
+      _edge(root, process, context);
+      _expectReach(root, 'process-analyzer', process, analyzer);
+    },
+  );
+  test('pure values encoding policy lexical and adapter runtime neighbors stay usable', () {
+    final root = _policyFixture();
+    _edge(
+      root,
+      'lib/src/inspection/assessment.dart',
+      'lib/src/inspection/project_evidence.dart',
+    );
+    _edge(
+      root,
+      'lib/src/inspection/project_evidence.dart',
+      'lib/src/inspection/input_observation.dart',
+    );
+    _edge(root, 'lib/src/inspection/input_observation.dart', 'dart:convert');
+    _attach(root, 'lib/src/inspection/project_evidence.dart');
+    _write(
+      root,
+      'lib/src/inspection/assessment.dart',
+      "import 'project_evidence.dart'; import 'report.dart'; import '../plan/plan.dart';",
+    );
+    _write(
+      root,
+      'lib/src/inspection/report.dart',
+      "import 'dart:convert'; import '../plan/repository_path.dart';",
+    );
+    _write(
+      root,
+      'lib/src/inspection/dart_adapter.dart',
+      "import 'project_evidence.dart'; import 'dart_runtime.dart';",
+    );
+    _edge(
+      root,
+      'lib/src/inspection/dart_runtime.dart',
+      'lib/src/inspection/runtime_process.dart',
+    );
+    _edge(root, 'lib/src/inspection/runtime_process.dart', 'dart:io');
+    _edge(
+      root,
+      'lib/src/plan/plan.dart',
+      'lib/src/plan/policy_definition.dart',
+    );
+    _edge(
+      root,
+      'lib/src/plan/policy_definition.dart',
+      'lib/src/plan/repository_path.dart',
+    );
+    expect(_verdict(root), isEmpty);
+  });
 }
