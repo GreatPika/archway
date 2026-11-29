@@ -1,7 +1,12 @@
 # Archway Dart-only implementation contract
 
-Policy and public schema versions remain 1. Valid Dart policies retain their
-semantics; TypeScript project declarations are unsupported. Legacy nullable
+Policy version remains 1 and the current CLI emits JSON1. During the bounded
+consumer migration, the existing schemas/reference accept exact JSON1 and JSON2
+shapes selected only by envelope `schema_version`. JSON2 adds allows provenance
+and policy1 node root ancestry; it enables no new policy dialect or command.
+Remove JSON1 conformance acceptance when the single production writer switches
+to JSON2; there is no second writer or compatibility flag. Valid Dart policies
+retain their semantics; TypeScript project declarations are unsupported. Legacy nullable
 `tool_versions.typescript_adapter`, `node` and `typescript` keys remain present
 and null. Private helper delivery/protocol is removed.
 

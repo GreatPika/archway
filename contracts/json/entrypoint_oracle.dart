@@ -33,7 +33,7 @@ import '../compatibility/lexical_reference.dart';
 
 // Path and ID queries share one ordered finite permission decision and its ownership prerequisites.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
-(String, String) decide(
+(String, String, String?) decide(
   Map<String, Object?> policy,
   String source,
   String target, {
@@ -65,21 +65,31 @@ import '../compatibility/lexical_reference.dart';
     _require(!source.endsWith('/') && !target.endsWith('/'), 'USAGE_ERROR');
     a = ownership(policy, source).$1;
     b = ownership(policy, target).$1;
-    if (a == null || b == null) return ('undetermined', 'ownership_unknown');
+    if (a == null || b == null) {
+      return ('undetermined', 'ownership_unknown', null);
+    }
   }
-  if (a == b) return ('allowed', 'same_owner');
+  if (a == b) return ('allowed', 'same_owner', null);
   if (!((nodes[a] as Map<String, Object?>)['allows'] as List<Object?>).contains(
     b,
   )) {
-    return ('denied', 'not_allowed');
+    return (
+      'denied',
+      'not_allowed',
+      '/nodes/${nodes.keys.toList().indexOf(a)}/allows',
+    );
   }
   if (mode == 'paths' &&
       !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
           .map(normalize)
           .contains(target)) {
-    return ('denied', 'target_not_public');
+    return (
+      'denied',
+      'target_not_public',
+      '/nodes/${nodes.keys.toList().indexOf(b)}/public',
+    );
   }
-  return ('allowed', 'declared_allow');
+  return ('allowed', 'declared_allow', null);
 }
 
 void _require(bool valid, String message) {
@@ -125,35 +135,59 @@ void validatePublic(Map<String, Object?> policy) {
   }
 }
 
-String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) {
+String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
+    _edgeDecision(policy, edge).$1;
+
+(String?, String?) _edgeDecision(
+  Map<String, Object?> policy,
+  Map<String, Object?> edge,
+) {
   // Only a resolved, known local edge is eligible for a boundary decision.
   final resolution = edge['resolution'] as Map<String, Object?>;
-  if (resolution['kind'] != 'local') return null;
+  if (resolution['kind'] != 'local') return (null, null);
   final target = resolution['path'] as String?;
-  if (target == null) return 'LOCAL_TARGET_OUTSIDE_SCOPE';
+  if (target == null) return ('LOCAL_TARGET_OUTSIDE_SCOPE', null);
   final (_, state) = ownership(policy, target);
   if (state != 'owned') {
-    return {
-      'excluded': 'LOCAL_TARGET_EXCLUDED',
-      'outside_scope': 'LOCAL_TARGET_OUTSIDE_SCOPE',
-      'unowned': 'LOCAL_TARGET_UNOWNED',
-    }[state];
+    return (
+      {
+        'excluded': 'LOCAL_TARGET_EXCLUDED',
+        'outside_scope': 'LOCAL_TARGET_OUTSIDE_SCOPE',
+        'unowned': 'LOCAL_TARGET_UNOWNED',
+      }[state],
+      null,
+    );
   }
   // SOURCE_UNOWNED is a separate file diagnostic, not duplicated per edge.
-  if (ownership(policy, edge['source'] as String).$1 == null) return null;
-  final (_, reason) = decide(policy, edge['source'] as String, target);
-  return {
-    'not_allowed': 'DEPENDENCY_NOT_ALLOWED',
-    'target_not_public': 'TARGET_NOT_PUBLIC',
-  }[reason];
+  if (ownership(policy, edge['source'] as String).$1 == null) {
+    return (null, null);
+  }
+  final (_, reason, pointer) = decide(policy, edge['source'] as String, target);
+  return (
+    {
+      'not_allowed': 'DEPENDENCY_NOT_ALLOWED',
+      'target_not_public': 'TARGET_NOT_PUBLIC',
+    }[reason],
+    pointer,
+  );
 }
 
 void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
   validatePublic(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
-    _verifyAllowsDecision(payload, policy);
+    _verifyAllowsDecision(payload, policy, result['schema_version'] as num);
     if (payload['mode'] == 'paths') _verifyEndpointOwnership(payload, policy);
+  }
+  if (result['schema_version'] == 2 && result['command'] == 'node') {
+    final node = payload['node'] as Map<String, Object?>?;
+    if (node != null) {
+      _require(
+        node['parent_id'] == null &&
+            (node['ancestor_ids'] as List<Object?>).isEmpty,
+        'node ancestry differs from linked policy',
+      );
+    }
   }
   if (result['command'] == 'check') _verifyCheckDiagnostics(payload, policy);
 }
@@ -161,6 +195,7 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
 void _verifyAllowsDecision(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
+  num version,
 ) {
   final mode = payload['mode'] as String;
   final (source, target) = mode == 'ids'
@@ -169,11 +204,18 @@ void _verifyAllowsDecision(
           (payload['from'] as Map<String, Object?>)['path'] as String,
           (payload['to'] as Map<String, Object?>)['path'] as String,
         );
+  final expected = decide(policy, source, target, mode: mode);
   _require(
     (payload['policy_decision'], payload['reason']) ==
-        decide(policy, source, target, mode: mode),
+        (expected.$1, expected.$2),
     'decision differs from linked policy',
   );
+  if (version == 2) {
+    _require(
+      payload['rule_pointer'] == expected.$3,
+      'rule pointer differs from linked policy',
+    );
+  }
 }
 
 void _verifyEndpointOwnership(
@@ -226,20 +268,8 @@ List<List<Object?>> _edgeDiagnostics(
 ) {
   final expected = <List<Object?>>[];
   for (final edge in edges) {
-    final code = edgeViolation(policy, edge);
+    final (code, pointer) = _edgeDecision(policy, edge);
     if (code == null) continue;
-    String? pointer;
-    if (code == 'TARGET_NOT_PUBLIC' || code == 'DEPENDENCY_NOT_ALLOWED') {
-      final path = code == 'TARGET_NOT_PUBLIC'
-          ? (edge['resolution'] as Map<String, Object?>)['path'] as String
-          : edge['source'] as String;
-      final owner = ownership(policy, path).$1;
-      final index = (policy['nodes'] as List<Object?>)
-          .cast<Map<String, Object?>>()
-          .indexWhere((node) => node['id'] == owner);
-      pointer =
-          '/nodes/$index/${code == 'TARGET_NOT_PUBLIC' ? 'public' : 'allows'}';
-    }
     expected.add([
       code,
       pointer,

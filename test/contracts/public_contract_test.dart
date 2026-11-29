@@ -9,8 +9,8 @@ import '../../contracts/json/entrypoint_oracle.dart';
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
-// Fixture registration keeps structural and semantic acceptance checks together for each indexed contract case.
-// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, maintainability-index
+// Table-driven fixture and exact-version cases keep structural and semantic acceptance at one conformance boundary.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, maintainability-index, cyclomatic-complexity
 void main() {
   final directory = Directory('contracts/json');
   final validators = {
@@ -26,6 +26,140 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('envelope version selects exact query and export shapes', () {
+    for (final (name, schema) in [
+      ('node-id', 'public-result'),
+      ('node-path', 'public-result'),
+      ('node-unmatched', 'public-result'),
+      ('allows-ids-denied', 'public-result'),
+      ('allows-paths-allowed', 'public-result'),
+      ('allows-paths-undetermined', 'public-result'),
+      ('export-ok', 'export-diagnostics'),
+    ]) {
+      final value = jsonObject(
+        jsonDecode(
+          File('${directory.path}/fixtures/$name.json').readAsStringSync(),
+        ),
+      );
+      final payload = jsonObject(value['payload']);
+      final node = payload['node'] as Map<String, Object?>?;
+      final metadata = value['command'] == 'allows'
+          ? <String, Object?>{
+              'rule_pointer': payload['policy_decision'] == 'denied'
+                  ? '/nodes/0/allows'
+                  : null,
+            }
+          : node != null
+          ? <String, Object?>{'parent_id': null, 'ancestor_ids': <String>[]}
+          : <String, Object?>{};
+      final target = node ?? payload;
+      for (final key in metadata.keys) {
+        target.remove(key);
+      }
+      value['schema_version'] = 1;
+      expect(validators[schema]!.errors(value), isEmpty, reason: name);
+      for (final entry in metadata.entries) {
+        target[entry.key] = entry.value;
+        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+        target.remove(entry.key);
+      }
+      target.addAll(metadata);
+      value['schema_version'] = 2;
+      expect(validators[schema]!.errors(value), isEmpty, reason: name);
+      for (final entry in metadata.entries) {
+        target.remove(entry.key);
+        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+        target[entry.key] = 7;
+        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+        target[entry.key] = entry.value;
+      }
+      if (metadata.containsKey('rule_pointer')) {
+        target['rule_pointer'] = metadata['rule_pointer'] == null
+            ? '/nodes/0/allows'
+            : null;
+        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+        target.addAll(metadata);
+      }
+      for (final version in <Object>[3, '2', 2.5]) {
+        value['schema_version'] = version;
+        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+      }
+    }
+  });
+  test('JSON2 linked allows provenance follows original policy order', () {
+    final policy = jsonObject(
+      jsonDecode(
+        File('${directory.path}/fixtures/policy-entrypoints.json')
+            .readAsStringSync(),
+      ),
+    );
+    policy['nodes'] = jsonObjects(policy['nodes']).reversed.toList();
+    for (final (name, pointer) in <(String, String?)>[
+      ('allows-private-deep-import', '/nodes/0/public'),
+      ('allows-private-and-graph-denied', '/nodes/0/allows'),
+      ('allows-ids-denied', '/nodes/0/allows'),
+      ('allows-ids-allowed', null),
+      ('allows-same-owner-private', null),
+      ('allows-unowned-source', null),
+    ]) {
+      final value = jsonObject(
+        jsonDecode(
+          File('${directory.path}/fixtures/$name.json').readAsStringSync(),
+        ),
+      );
+      final payload = jsonObject(value['payload']);
+      if (name == 'allows-ids-denied') {
+        payload['from_id'] = 'pricing';
+        payload['to_id'] = 'app';
+      }
+      value['schema_version'] = 2;
+      payload['rule_pointer'] = pointer;
+      expect(validators['public-result']!.errors(value), isEmpty);
+      expect(() => verifyLinked(value, policy), returnsNormally);
+      value['schema_version'] = 2.0;
+      expect(validators['public-result']!.errors(value), isEmpty);
+      expect(() => verifyLinked(value, policy), returnsNormally);
+      payload['rule_pointer'] = '/nodes/1/allows';
+      expect(() => verifyLinked(value, policy), throwsFormatException);
+      value['schema_version'] = 1;
+      payload.remove('rule_pointer');
+      expect(() => verifyLinked(value, policy), returnsNormally);
+    }
+  });
+  test('JSON2 linked node details retain policy1 root ancestry', () {
+    final policy = jsonObject(
+      jsonDecode(
+        File('${directory.path}/fixtures/policy-entrypoints.json')
+            .readAsStringSync(),
+      ),
+    );
+    for (final name in ['node-id', 'node-path']) {
+      final value = jsonObject(
+        jsonDecode(
+          File('${directory.path}/fixtures/$name.json').readAsStringSync(),
+        ),
+      );
+      final node = jsonObject(jsonObject(value['payload'])['node']);
+      value['schema_version'] = 2;
+      node.addAll({'parent_id': null, 'ancestor_ids': <String>[]});
+      expect(validators['public-result']!.errors(value), isEmpty);
+      expect(() => verifyLinked(value, policy), returnsNormally);
+      for (final (key, wrong) in <(String, Object)>[
+        ('parent_id', 'invented'),
+        ('ancestor_ids', ['invented']),
+      ]) {
+        final original = node[key];
+        node[key] = wrong;
+        expect(validators['public-result']!.errors(value), isEmpty);
+        expect(() => verifyLinked(value, policy), throwsFormatException);
+        node[key] = original;
+      }
+      value['schema_version'] = 1;
+      node.remove('parent_id');
+      node.remove('ancestor_ids');
+      expect(() => verifyLinked(value, policy), returnsNormally);
+    }
+  });
   test('export definitions are locally referenced and all reachable', () {
     final schema = jsonObject(
       jsonDecode(

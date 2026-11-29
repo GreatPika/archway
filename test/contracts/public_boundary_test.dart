@@ -74,7 +74,7 @@ void main() {
         jsonObjects(policy['nodes'])[1]['public'] = public;
         expect(
           decide(policy, 'src/pricing/private.ts', 'src/pricing/other.ts'),
-          ('allowed', 'same_owner'),
+          ('allowed', 'same_owner', null),
         );
       }
     });
@@ -90,6 +90,7 @@ void main() {
       expect(decide(policy, 'src/app/a.ts', 'src/third/api.ts'), (
         'denied',
         'not_allowed',
+        '/nodes/0/allows',
       ));
     });
     test('test_lexical_normalization_and_exactness', () {
@@ -108,6 +109,7 @@ void main() {
       expect(decide(policy, 'src/app/a.ts', 'src/pricing/index.ts'), (
         'allowed',
         'declared_allow',
+        null,
       ));
       for (final target in [
         'src/pricing/index.ts/child',
@@ -117,6 +119,7 @@ void main() {
         expect(decide(policy, 'src/app/a.ts', target), (
           'denied',
           'target_not_public',
+          '/nodes/1/public',
         ), reason: target);
       }
     });
@@ -158,6 +161,7 @@ void main() {
         expect(decide(policy, 'src/app/a.ts', path), (
           'allowed',
           'declared_allow',
+          null,
         ), reason: path);
       }
     });
@@ -218,10 +222,10 @@ void main() {
               ? ['src/pricing/x.ts']
               : [];
           final expected = !allowed
-              ? ('denied', 'not_allowed')
+              ? ('denied', 'not_allowed', '/nodes/0/allows')
               : public
-              ? ('allowed', 'declared_allow')
-              : ('denied', 'target_not_public');
+              ? ('allowed', 'declared_allow', null)
+              : ('denied', 'target_not_public', '/nodes/1/public');
           expect(
             decide(policy, 'src/app/main.ts', 'src/pricing/x.ts'),
             expected,
@@ -229,7 +233,9 @@ void main() {
           );
           expect(
             decide(policy, 'app', 'pricing', mode: 'ids'),
-            allowed ? ('allowed', 'declared_allow') : ('denied', 'not_allowed'),
+            allowed
+                ? ('allowed', 'declared_allow', null)
+                : ('denied', 'not_allowed', '/nodes/0/allows'),
           );
         }
       }
