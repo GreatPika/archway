@@ -38,12 +38,12 @@ void main() {
       expect((workflow['permissions'] as YamlMap)['contents'], 'read');
     },
   );
-  test('changelog starts with the package release and retains history', () {
+  test('latest release matches the package and retains history', () {
     final headings = RegExp(r'^## (.+)$', multiLine: true)
         .allMatches(File('CHANGELOG.md').readAsStringSync())
         .map((m) => m[1])
         .toList();
-    expect(headings.first, version);
+    expect(headings.where((entry) => entry != 'Unreleased').first, version);
     expect(headings, contains('0.1.0'));
     expect(headings.toSet().length, headings.length);
   });
