@@ -74,9 +74,9 @@ class ContractSchema {
     }
   }
 
-  List<String> errors(Object? instance) => _schema
-      .validate(instance)
-      .errors
-      .map((error) => error.toString())
-      .toList();
+  List<ValidationError> violations(Object? instance) =>
+      _schema.validate(instance).errors;
+
+  List<String> errors(Object? instance) =>
+      violations(instance).map((error) => error.toString()).toList();
 }

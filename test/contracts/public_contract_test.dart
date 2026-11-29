@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as path;
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
@@ -194,42 +195,20 @@ void main() {
     expect(validators['public-result']!.errors(value), isEmpty);
     expect(() => invariants(value), returnsNormally);
   });
+  _fixtureEvidenceControls(directory, index, validators);
   group('JSON contract fixtures', () {
+    late Map<String, Map<String, Object?>> rows;
+    setUpAll(() {
+      rows = _requireFixtureCoverage(directory, index);
+    });
     for (final row in index) {
       test(row['file'] as String, () {
-        final value = jsonObject(
-          jsonDecode(
-            File('${directory.path}/${row['file']}').readAsStringSync(),
-          ),
-        );
-        final errors = validators[row['schema']]!.errors(value);
-        Object? semantic;
-        if (errors.isEmpty) {
-          try {
-            if (row['schema'] == 'policy') {
-              validatePolicy(value);
-            } else {
-              invariants(value);
-            }
-            if (row.containsKey('policy')) {
-              verifyLinked(
-                value,
-                jsonObject(
-                  jsonDecode(
-                    File('${directory.path}/${row['policy']}')
-                        .readAsStringSync(),
-                  ),
-                ),
-              );
-            }
-          } on FormatException catch (error) {
-            semantic = error;
-          }
-        }
-        expect(
-          errors.isEmpty && semantic == null,
-          row['valid'],
-          reason: 'schema errors: $errors; semantics: $semantic',
+        final policy = _qualifiedPolicy(row, rows, directory, validators);
+        _expectFixture(
+          row,
+          _readFixture(directory, row['file'] as String),
+          validators,
+          policy,
         );
       });
     }
@@ -375,3 +354,497 @@ void main() {
     expect(() => invariants(value), throwsFormatException);
   });
 }
+
+Map<String, Map<String, Object?>> _requireFixtureCoverage(
+  Directory directory,
+  Iterable<Map<String, Object?>> index,
+) {
+  final fixtures = Directory('${directory.path}/fixtures');
+  final physical = {
+    for (final entry in fixtures.listSync(recursive: true, followLinks: false))
+      if (entry is File && entry.path.endsWith('.json'))
+        path.split(path.relative(entry.path, from: directory.path)).join('/'),
+  };
+  final rows = <String, Map<String, Object?>>{};
+  for (final row in index) {
+    final file = row['file'] as String;
+    expect(
+      rows.containsKey(file),
+      isFalse,
+      reason: 'duplicate fixture row: $file',
+    );
+    rows[file] = row;
+  }
+  final indexed = rows.keys.toSet();
+  expect(
+    indexed.difference(physical),
+    isEmpty,
+    reason: 'indexed fixture paths must name physical JSON files',
+  );
+  expect(
+    physical.difference(indexed),
+    isEmpty,
+    reason: 'unindexed physical JSON fixtures',
+  );
+  return rows;
+}
+
+Map<String, Object?> _readFixture(Directory directory, String file) =>
+    jsonObject(jsonDecode(File('${directory.path}/$file').readAsStringSync()));
+
+Map<String, Object?>? _qualifiedPolicy(
+  Map<String, Object?> row,
+  Map<String, Map<String, Object?>> rows,
+  Directory directory,
+  Map<String, ContractSchema> validators,
+) {
+  if (!row.containsKey('policy')) return null;
+  final file = row['policy'] as String;
+  final policyRow = rows[file];
+  expect(
+    (policyRow?['schema'], policyRow?['valid']),
+    ('policy', true),
+    reason: 'linked backing must be an indexed positive policy: $file',
+  );
+  final policy = _readFixture(directory, file);
+  expect(
+    _firstRejection(policy, 'policy', validators, null),
+    isNull,
+    reason:
+        'linked backing policy must independently pass schema and semantics: $file',
+  );
+  return policy;
+}
+
+enum _Stage { schema, own, linked }
+
+typedef _SchemaIssue = ({String instancePath, String schemaPath});
+typedef _Rejection = ({_Stage stage, Object cause});
+
+_Rejection? _firstRejection(
+  Map<String, Object?> value,
+  String schema,
+  Map<String, ContractSchema> validators,
+  Map<String, Object?>? policy,
+) {
+  final validator =
+      validators[schema] ?? fail('unknown fixture schema: $schema');
+  final structural = validator.violations(value);
+  if (structural.isNotEmpty) {
+    return (
+      stage: _Stage.schema,
+      cause: <_SchemaIssue>[
+        for (final error in structural)
+          (instancePath: error.instancePath, schemaPath: error.schemaPath),
+      ],
+    );
+  }
+  try {
+    if (schema == 'policy') {
+      validatePolicy(value);
+    } else {
+      invariants(value);
+    }
+  } on FormatException catch (error) {
+    return (stage: _Stage.own, cause: error);
+  }
+  try {
+    if (policy != null) verifyLinked(value, policy);
+  } on FormatException catch (error) {
+    return (stage: _Stage.linked, cause: error);
+  }
+  return null;
+}
+
+typedef _RejectFixture = _Rejection? Function(Map<String, Object?>);
+
+void _expectFixture(
+  Map<String, Object?> row,
+  Map<String, Object?> value,
+  Map<String, ContractSchema> validators,
+  Map<String, Object?>? policy,
+) {
+  final schema = row['schema'] as String;
+  _Rejection? reject(Map<String, Object?> result) =>
+      _firstRejection(result, schema, validators, policy);
+  final actual = reject(value);
+  if (row['valid'] as bool) {
+    expect(row.containsKey('rejection'), isFalse);
+    expect(actual, isNull, reason: 'positive fixture must pass every stage');
+    return;
+  }
+  final rejection = jsonObject(row['rejection']);
+  final stage = _Stage.values.byName(rejection['stage'] as String);
+  final rule = rejection['rule'] as String;
+  if (actual == null) fail('expected $stage for $rule, but no stage rejected');
+  expect(actual.stage, stage, reason: 'expected $stage for $rule; got $actual');
+  _expectRuleEvidence(rejection, actual.cause, rule);
+  _expectOriginalField(rejection, value, rule);
+  if (rejection.containsKey('changes')) {
+    _expectFixtureRepair(value, rejection['changes'], reject, rule);
+  }
+  if (rejection['isolated'] case final Map<String, Object?> witness) {
+    _expectIsolatedSchemaWitness(value, witness, reject, rule);
+  }
+}
+
+void _expectOriginalField(
+  Map<String, Object?> rejection,
+  Map<String, Object?> value,
+  String rule,
+) {
+  if (rejection['observed'] case final Map<String, Object?> observed) {
+    final at = observed['at'] as List<Object?>;
+    final (parent, key) = _fixtureLocation(value, at);
+    expect(
+      _fixtureChild(parent, key),
+      observed['value'],
+      reason: '$rule at $at',
+    );
+  }
+}
+
+// Some established fixtures violate adjacent cross-field conditions as well.
+// Remove the competing reasons without fixing the target, then repair only it.
+void _expectIsolatedSchemaWitness(
+  Map<String, Object?> value,
+  Map<String, Object?> witness,
+  _RejectFixture reject,
+  String rule,
+) {
+  final isolated = _afterFixtureChanges(value, witness['setup'], rule);
+  expect(
+    reject(isolated)?.stage,
+    _Stage.schema,
+    reason: '$rule must still reject without the competing defects',
+  );
+  _expectFixtureRepair(isolated, witness['changes'], reject, rule);
+}
+
+void _expectFixtureRepair(
+  Map<String, Object?> value,
+  Object? changes,
+  _RejectFixture reject,
+  String rule,
+) {
+  final corrected = _afterFixtureChanges(value, changes, rule);
+  expect(
+    reject(corrected),
+    isNull,
+    reason: 'correcting only $rule must pass every stage',
+  );
+}
+
+Map<String, Object?> _afterFixtureChanges(
+  Map<String, Object?> value,
+  Object? edits,
+  String rule,
+) {
+  final changed = jsonObject(jsonDecode(jsonEncode(value)));
+  final changes = jsonObjects(edits);
+  expect(changes, isNotEmpty, reason: rule);
+  for (final change in changes) {
+    _correctFixtureField(changed, change, rule);
+  }
+  return changed;
+}
+
+void _expectRuleEvidence(
+  Map<String, Object?> rejection,
+  Object cause,
+  String rule,
+) {
+  if (rejection['schema_paths'] case final List<Object?> paths) {
+    expect(paths, hasLength(2), reason: rule);
+    expect(
+      cause,
+      contains((instancePath: paths[0], schemaPath: paths[1])),
+      reason: rule,
+    );
+  } else if (rejection['own_invariant'] case final String invariant) {
+    expect(
+      cause,
+      isA<ContractInvariantFailure>().having(
+        (error) => error.invariant.name,
+        'invariant',
+        invariant,
+      ),
+      reason: rule,
+    );
+  } else if (rejection['entrypoint_rule'] case final String entrypointRule) {
+    expect(
+      cause,
+      isA<EntrypointRuleFailure>().having(
+        (error) => error.rule.name,
+        'entrypoint rule',
+        entrypointRule,
+      ),
+      reason: rule,
+    );
+  } else {
+    expect(rejection['changes'], isA<List<Object?>>(), reason: rule);
+  }
+}
+
+// A witness names only an existing fixture field (or an absent map key).
+// Its exact old value must be present before the local fix can count as proof.
+void _correctFixtureField(
+  Map<String, Object?> corrected,
+  Map<String, Object?> change,
+  String rule,
+) {
+  final path = change['at'] as List<Object?>;
+  final (parent, key) = _fixtureLocation(corrected, path);
+  final reason = '$rule at $path';
+  final old = _fixtureChild(parent, key);
+  expect(old, change['before'], reason: reason);
+  if (parent is Map<String, Object?> && key is String) {
+    expect(
+      parent.containsKey(key),
+      change.containsKey('before'),
+      reason: reason,
+    );
+    if (change.containsKey('after')) {
+      parent[key] = change['after'];
+    } else {
+      parent.remove(key);
+    }
+  } else if (parent is List<Object?> && key is int) {
+    expect(change.containsKey('before'), isTrue, reason: reason);
+    if (change.containsKey('after')) {
+      parent[key] = change['after'];
+    } else {
+      parent.removeAt(key);
+    }
+  } else {
+    fail('unsupported fixture location: $path');
+  }
+}
+
+(Object?, Object?) _fixtureLocation(
+  Map<String, Object?> fixture,
+  List<Object?> keys,
+) {
+  var parent = fixture as Object?;
+  for (final segment in keys.take(keys.length - 1)) {
+    parent = _fixtureChild(parent, segment);
+  }
+  return (parent, keys.last);
+}
+
+Object? _fixtureChild(Object? parent, Object? key) => switch ((parent, key)) {
+  (final Map<String, Object?> map, final String name) => map[name],
+  (final List<Object?> list, final int index) => list[index],
+  _ => fail('invalid fixture witness position: $key'),
+};
+
+void _fixtureEvidenceControls(
+  Directory directory,
+  Iterable<Map<String, Object?>> index,
+  Map<String, ContractSchema> validators,
+) {
+  group('Finite fixture evidence controls', () {
+    _fixtureMembershipControls();
+    _backingPolicyControls(validators);
+    _fixtureRejectionControls(directory, index, validators);
+  });
+}
+
+Matcher _fixtureFailure(String reason) => throwsA(
+  isA<TestFailure>().having(
+    (failure) => failure.message,
+    'reason',
+    contains(reason),
+  ),
+);
+
+Directory _temporaryFixtures() {
+  final root = Directory.systemTemp.createTempSync('archway-finite-fixtures-');
+  addTearDown(() => root.deleteSync(recursive: true));
+  Directory('${root.path}/fixtures/nested').createSync(recursive: true);
+  return root;
+}
+
+void _fixtureMembershipControls() {
+  test(
+    'an unindexed nested JSON file is not hidden by a missing indexed file',
+    () {
+      final root = _temporaryFixtures();
+      const actual = 'fixtures/nested/actual.json';
+      const stale = 'fixtures/nested/stale.json';
+      File('${root.path}/$actual').writeAsStringSync('{}');
+      expect(
+        () => _requireFixtureCoverage(root, []),
+        _fixtureFailure('unindexed physical JSON fixtures'),
+      );
+      expect(
+        () => _requireFixtureCoverage(root, [
+          {'file': actual},
+          {'file': stale},
+        ]),
+        _fixtureFailure('indexed fixture paths must name physical JSON files'),
+      );
+      expect(
+        _requireFixtureCoverage(root, [
+          {'file': actual},
+        ]).keys,
+        [actual],
+      );
+    },
+  );
+
+  test('duplicate rows cannot use up the space of an omitted fixture', () {
+    final root = _temporaryFixtures();
+    const file = 'fixtures/example.json';
+    File('${root.path}/$file').writeAsStringSync('{}');
+    File('${root.path}/fixtures/nested/omitted.json').writeAsStringSync('{}');
+    expect(
+      () => _requireFixtureCoverage(root, [
+        {'file': file},
+        {'file': file},
+      ]),
+      _fixtureFailure('duplicate fixture row'),
+    );
+  });
+}
+
+void _backingPolicyControls(Map<String, ContractSchema> validators) {
+  test(
+    'linked context requires indexed positive policy, regardless of bytes',
+    () {
+      final root = _temporaryFixtures();
+      const file = 'fixtures/policy.json';
+      File('${root.path}/$file')
+          .writeAsStringSync(jsonEncode(_backingPolicy()));
+      for (final backing in <Map<String, Object?>?>[
+        null,
+        {'file': file, 'schema': 'public-result', 'valid': true},
+        {'file': file, 'schema': 'policy', 'valid': false},
+      ]) {
+        expect(
+          () => _qualifiedPolicy(
+            {'policy': file},
+            {file: ?backing},
+            root,
+            validators,
+          ),
+          _fixtureFailure('indexed positive policy'),
+        );
+      }
+    },
+  );
+
+  test(
+    'positive backing flag does not hide schema or semantic policy errors',
+    () {
+      final root = _temporaryFixtures();
+      const file = 'fixtures/policy.json';
+      final disk = File('${root.path}/$file');
+      Map<String, Object?>? qualify() => _qualifiedPolicy(
+        {'policy': file},
+        {
+          file: {'file': file, 'schema': 'policy', 'valid': true},
+        },
+        root,
+        validators,
+      );
+      final good = _backingPolicy();
+      disk.writeAsStringSync(jsonEncode(good));
+      expect(qualify(), good);
+      disk.writeAsStringSync(jsonEncode({...good, 'unknown_key': true}));
+      expect(
+        qualify,
+        _fixtureFailure('independently pass schema and semantics'),
+      );
+      disk.writeAsStringSync(jsonEncode(_backingPolicy(public: ['src/'])));
+      expect(
+        qualify,
+        _fixtureFailure('independently pass schema and semantics'),
+      );
+    },
+  );
+}
+
+Map<String, Object?> _backingPolicy({
+  List<String> public = const ['src/a.dart'],
+}) => {
+  'version': 1,
+  'projects': <Object?>[],
+  'scope': ['src/'],
+  'exclude': <Object?>[],
+  'nodes': [
+    {
+      'id': 'component',
+      'responsibility': 'Example module',
+      'owns': ['src/'],
+      'allows': <Object?>[],
+      'public': public,
+    },
+  ],
+};
+
+void _fixtureRejectionControls(
+  Directory directory,
+  Iterable<Map<String, Object?>> index,
+  Map<String, ContractSchema> validators,
+) {
+  Map<String, Object?> owner() =>
+      _readFixture(directory, 'fixtures/owner-owned.json');
+
+  test('a structural rejection cannot satisfy a later linked rejection', () {
+    const file = 'fixtures/invalid-linked-layer-pointer.json';
+    final rows = _requireFixtureCoverage(directory, index);
+    final row = rows[file] ?? fail('stage control requires a linked fixture');
+    final policy = _qualifiedPolicy(row, rows, directory, validators);
+    final result = _readFixture(directory, file);
+    _expectFixture(row, result, validators, policy);
+    result.remove('command');
+    expect(
+      () => _expectFixture(row, result, validators, policy),
+      _fixtureFailure('expected _Stage.linked'),
+    );
+  });
+
+  test(
+    'another invalid path cannot prove the specific absolute-path defect',
+    () {
+      final otherPath = owner();
+      jsonObject(otherPath['payload'])['path'] = '../other.dart';
+      expect(
+        () => _expectFixture(_absolutePathCase, otherPath, validators, null),
+        _fixtureFailure('relative path at [payload, path]'),
+      );
+    },
+  );
+
+  test(
+    'fixing the exact field must restore validity, not merely change it',
+    () {
+      final result = owner();
+      final payload = jsonObject(result['payload']);
+      payload['path'] = '/abs.dart';
+      _expectFixture(_absolutePathCase, result, validators, null);
+      payload['owner_id'] = null;
+      expect(
+        () => _expectFixture(_absolutePathCase, result, validators, null),
+        _fixtureFailure('correcting only relative path must pass every stage'),
+      );
+    },
+  );
+}
+
+const _absolutePathCase = {
+  'schema': 'public-result',
+  'valid': false,
+  'rejection': {
+    'stage': 'schema',
+    'rule': 'relative path',
+    'changes': [
+      {
+        'at': ['payload', 'path'],
+        'before': '/abs.dart',
+        'after': 'src/a.dart',
+      },
+    ],
+  },
+};
