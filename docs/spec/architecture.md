@@ -67,9 +67,17 @@ those declarations and share the Plan lifetime. Parent lookup uses the same
 indexed declarations; ancestry walks parents in O(H), without ancestor tables,
 all-pairs or persistent caches. Forest validation is O(N), checks all references
 before cycles and selects the least original index in any cycle. Subsystems
-have no physical ownership, grants or adapter role. Layers and subsystem query
-commands remain pending. Pure hierarchy admission adds no asynchronous boundary.
-`policy_forest.dart` owns parent-reference and cycle admission within Plan.
+have no physical ownership, grants or adapter role. `policy_forest.dart` owns
+parent-reference, cycle and subsequent complete local-partition admission in
+O(N + L), using original group/member order and constant-time parent lookup.
+Immutable ordered groups derive one child-to-local-rank index before publication.
+Plan.allows composes direct grants with one O(H) LCA parent walk; allowsPaths
+then applies exact target public membership. Only the LCA's branch ranks matter:
+source <= target passes; implicit-root and unlayered boundaries pass. Plan owns
+the sole denial reason and original pointer; Inspection only maps its code.
+No inherited grants, all-pairs tables or per-query scans of layer groups exist.
+The subsystem query command remains pending. Pure hierarchy/layer admission
+adds no asynchronous boundary.
 
 Plan owns one invocation-local cancellation observer across followed policy type,
 raw byte read and local contract-reference waits. CLI forwards the executable's

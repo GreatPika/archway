@@ -189,15 +189,37 @@ bool _nonemptyString(Object? value) => value is String && value.isNotEmpty;
 String _pointerKey(String key) =>
     key.replaceAll('~', '~0').replaceAll('/', '~1');
 
+// Closed subsystem and nested-group shape errors retain one original traversal.
+// ignore: halstead-volume
 String? _validateSubsystem(Object? value, String pointer) {
   final error = _validateFields(
     value,
     ['id', 'responsibility'],
-    ['parent'],
+    ['parent', 'layers'],
     pointer,
   );
   if (error != null) return error;
-  return _validateEntity(value as Map<Object?, Object?>, pointer);
+  final subsystem = value as Map<Object?, Object?>;
+  final entityError = _validateEntity(subsystem, pointer);
+  if (entityError != null) return entityError;
+  if (!subsystem.containsKey('layers')) return null;
+  final layers = subsystem['layers'];
+  if (layers is! List<Object?> || layers.isEmpty) return '$pointer/layers';
+  for (var i = 0; i < layers.length; i++) {
+    final location = '$pointer/layers/$i';
+    final error = _validateFields(layers[i], ['id', 'members'], [], location);
+    if (error != null) return error;
+    final group = layers[i] as Map<Object?, Object?>;
+    if (!_identifier(group['id'])) return '$location/id';
+    final membersError = _validateArray(
+      group['members'],
+      _identifier,
+      '$location/members',
+      nonempty: true,
+    );
+    if (membersError != null) return membersError;
+  }
+  return null;
 }
 
 String? _validateEntity(Map<Object?, Object?> entity, String pointer) {

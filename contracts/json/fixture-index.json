@@ -754,5 +754,22 @@
     "schema": "public-result",
     "valid": true,
     "policy": "fixtures/policy-hierarchy.json"
+  },
+  {
+    "file": "fixtures/policy-layers.json",
+    "schema": "policy",
+    "valid": true
+  },
+  {
+    "file": "fixtures/allows-layer-denied.json",
+    "schema": "public-result",
+    "valid": true,
+    "policy": "fixtures/policy-layers.json"
+  },
+  {
+    "file": "fixtures/invalid-linked-layer-pointer.json",
+    "schema": "public-result",
+    "valid": false,
+    "policy": "fixtures/policy-layers.json"
   }
 ]

@@ -1,6 +1,6 @@
 # Archway public machine contract
 
-Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy1 and unlayered policy2 are accepted. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
+Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy1 and policy2 with local layers are accepted. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
 
 ## Transport and versioning
 
@@ -13,7 +13,7 @@ command is the recognized command even when its arguments are invalid; null only
 The public-result and export-diagnostics schemas/reference accept only
 schema_version 2. JSON2 requires nullable rule_pointer in both allows modes: a
 denial points at the original /nodes/sourceIndex/allows or
-/nodes/targetIndex/public location; success and undetermined ownership use null.
+/nodes/targetIndex/public location, or /subsystems/lcaIndex/layers; success and undetermined ownership use null.
 Full node details require parent_id and ancestor_ids; policy1 nodes have null
 parent_id and empty ancestor_ids. Unmatched node remains null. Export payloads
 are unchanged. Input policy1 retains its semantics and initialization still
@@ -44,7 +44,7 @@ Successful policy commands require root, policy path and policy hash. Errors req
 - owner: normalized path, ownership owned/excluded/outside_scope/unowned, owner_id only for owned. Exclusion takes priority.
 - node catalogue: mode catalogue; sorted nodes with id/responsibility/owns_count; total, omitted, offset, limit. offset defaults 0; limit defaults null (all). Explicit limit is an integer >= 1; offset is an integer >= 0. omitted = total minus returned length, counting entries before offset and after the returned window. Offset beyond total yields an empty list, not an error. Pagination flags on detail node are usage errors.
 - node ID: mode id and full node; unknown ID is error/2, null payload, UNKNOWN_NODE_ID. node --path: mode path, full ownership result and node, with node null for unmatched. Detailed node contains id, responsibility, normalized owns, sorted unique public exact-file paths, contract references, allows and allowed_dependents neighbor arrays. No source contents, recursive traversal or hidden truncation.
-- allows IDs: mode ids, policy_only true, decision_scope module, from_id/to_id, policy_decision allowed or denied, and reason. Both IDs must exist. Same ID is always allowed (reason same_owner); a direct allows edge gives allowed/declared_allow; otherwise denied/not_allowed. This is module graph permission only and says nothing about any target file. Paths mode has decision_scope file, replaces IDs with from/to ownership results, and evaluates exact normalized file paths. Directory-prefix, root and syntactically directory operands (final . or ..) are usage_error/64. If either path is not owned, decision is undetermined with reason ownership_unknown. Same owner is allowed/same_owner without public membership. Different owners require a direct allows edge first (otherwise denied/not_allowed), then exact target membership in the target owner public list (otherwise denied/target_not_public); success is allowed/declared_allow. policy_only remains true: no stat, existence, compiler, symbol or runtime claim is made. Denied and undetermined both exit 1 and remain distinguishable.
+- allows IDs: mode ids, policy_only true, decision_scope module, from_id/to_id, policy_decision allowed or denied, and reason. Both IDs must exist. Same ID is always allowed (reason same_owner); missing direct allows gives denied/not_allowed; with a direct grant, a failed local layer gate gives denied/layer_not_allowed, otherwise allowed/declared_allow. This is module graph permission only and says nothing about any target file. Paths mode has decision_scope file, replaces IDs with from/to ownership results, and evaluates exact normalized file paths. Directory-prefix, root and syntactically directory operands (final . or ..) are usage_error/64. If either path is not owned, decision is undetermined with reason ownership_unknown. Same owner is allowed/same_owner without public membership. Different owners require a direct allows edge first (otherwise denied/not_allowed), then the local layer gate (otherwise denied/layer_not_allowed), then exact target membership in the target owner public list (otherwise denied/target_not_public); success is allowed/declared_allow. policy_only remains true: no stat, existence, compiler, symbol or runtime claim is made. Denied and undetermined both exit 1 and remain distinguishable.
 - check: policy_valid, analysis_complete, violations, unknowns, warnings, tool_errors; observed files/analyzed_files/edges; coverage projects/files; facts.edges; input_identity; scope/exclude; projects/nodes. The corpus is .dart-only; explicit non-Dart scope files produce UNSUPPORTED_SCOPE_FILE warnings, and directory scopes ignore other extensions. Every corpus file appears exactly once. analyzed_files counts complete or partial file analyses. edges counts the full facts.edges list (including external/builtin/unresolved evidence), not only violations. Projects are all declared projects, including zero-file projects. Complete implies all files assigned and complete, all project coverage complete, no unknowns/tool_errors, all identity rechecks finished and no observed changes. policy_valid is independent of analysis_complete; malformed policy has empty corpus/facts, zero counts and no adapter launch. An empty bootstrap with scope: [] can be complete with EMPTY_PLAN after all required identity checks. An empty project/node plan with existing scoped code is incomplete: retain each corpus file, SOURCE_UNOWNED and the relevant missing-context or unsupported-source diagnostic. Enumeration gaps make analysis incomplete even when zero files are known.
 
 Coverage assignment is separate from analysis. candidates are explicit project_id/context_id pairs. assigned means exactly one supported known candidate with discovery certain; selected project_id/context_id must equal it. missing means no known candidate, ambiguous means multiple, unsupported or failed records configuration/discovery trouble. Uncertain discovery may retain known candidates without claiming assigned; each file also exposes discovery_complete and sorted unresolved_project_ids, so failed discovery is machine-readable; diagnostic project_id identifies each failed project. A context-discovery failure cannot be hidden because another candidate was found.
@@ -97,7 +97,7 @@ policy.schema.json validates parsed YAML, not the YAML text grammar. Required ro
 Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, custom tags, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments are allowed. Arrays remain arrays. Reject absolute policy paths, control characters and reserved glob metacharacters * ? [ ] { }; raw relative . and .. are normalized according to the matrix, rejecting only escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
 
 Policy2 additionally requires a subsystems array. Each subsystem requires only
-id and nonempty responsibility, with optional parent. Modules may also declare
+id and nonempty responsibility, with optional parent and layers. Modules may also declare
 parent. Parent is a non-null subsystem ID; omission means the implicit root,
 which has no query ID and does not reserve the string root. Subsystem IDs share
 the module namespace; projects remain separate. Modules are admitted first:
@@ -115,7 +115,34 @@ raw allows/allowed_dependents stay declared neighbors. Published Plan queries
 remain stable across returned collection mutation and later file changes; only a
 fresh load selects a new generation. Existing accepted-byte/cancellation and
 Inspection recheck boundaries remain unchanged. Policy1 rejects hierarchy keys.
-Layers and the subsystem query command remain pending and are rejected.
+The subsystem query command remains pending and is rejected.
+
+Optional layers is a nonempty ordered array of closed {id,members} groups;
+id uses the existing identifier grammar, and members is a nonempty identifier
+array. Groups partition every immediate module/subsystem child exactly once,
+including empty subsystems; an empty subsystem must omit layers. Forest references
+and cycles are validated before semantic membership. In original subsystem/group/
+member order, duplicate local group IDs use DUPLICATE_LAYER_ID at the second id;
+unknown members use UNKNOWN_ARCHITECTURE_ID, known nonchildren (including
+grandchildren) LAYER_MEMBER_NOT_CHILD, and repeated members DUPLICATE_LAYER_MEMBER
+at the original member. Only after valid members, missing children use
+LAYER_MEMBERSHIP_INCOMPLETE at /subsystems/i/layers. Empty layers/members is
+POLICY_SCHEMA_INVALID at that array. Group IDs are local, not shared entity IDs.
+
+For different modules the gate uses only their lowest common ancestor subsystem
+and its two immediate child branches. Implicit-root and unlayered LCAs pass;
+otherwise source rank <= target rank passes, including equal/skipped ranks.
+Thus layers [{id: upper, members: [A]}, {id: lower, members: [B]}] permits A to B
+by order, never the reverse. Direct grants remain required and nontransitive;
+no containment or layer expands permission. Same-owner always passes. Missing
+grant precedes layer denial, which precedes target_not_public. Check maps
+layer_not_allowed to LAYER_DEPENDENCY_NOT_ALLOWED at the original LCA layers
+pointer; target classification still precedes policy evaluation. For S layers
+[X,Y], X layers [base,detail] and y in Y: detail to base is denied by X,
+detail to y passes S, and y to detail is denied by S. Moves recalculate the LCA
+and require partition updates; moves inside one outer branch preserve its outer
+comparison. Raw declared cycles still warn, without a layer-conflict warning.
+Mermaid and node neighbors retain raw declarations, even edges denied by layers.
 Manual conversion changes version to 2 and adds subsystems: [], preserving
 permission semantics; init continues producing policy1. Policy1 Mermaid text
 stays stable; every policy2 export labels declared allows before layer
@@ -123,7 +150,7 @@ restrictions, retaining only flat modules and raw direct edges.
 
 ## Diagnostic baseline and validation boundary
 
-Diagnostics always carry code/severity/message/rule_pointer/source_range/project_id/path/recovery_hints; inapplicable contextual fields are null. rule_pointer is RFC6901 over the parsed policy. recovery_hints are literal display strings, never executable instructions. Typical stable codes: USAGE_ERROR, UNKNOWN_NODE_ID, POLICY_READ_FAILED, POLICY_PARSE_ERROR, POLICY_SCHEMA_INVALID, POLICY_VERSION_UNSUPPORTED, EMPTY_PLAN, CONTRACT_NOT_FOUND, POLICY_CYCLE, DEPENDENCY_NOT_ALLOWED, TARGET_NOT_PUBLIC, PUBLIC_PATH_NOT_FILE, PUBLIC_PATH_EXCLUDED, PUBLIC_PATH_OUTSIDE_SCOPE, PUBLIC_PATH_NOT_OWNED, POLICY_PATH_INVALID, LOCAL_TARGET_EXCLUDED, LOCAL_TARGET_OUTSIDE_SCOPE, LOCAL_TARGET_UNOWNED, SOURCE_UNOWNED, UNRESOLVED_IMPORT, UNSUPPORTED_SOURCE_KIND, ANALYSIS_CONTEXT_MISSING, ANALYSIS_CONTEXT_AMBIGUOUS, UNSUPPORTED_ANALYSIS_CONFIGURATION, ANALYSIS_CONTEXT_DISCOVERY_FAILED, SOURCE_SYMLINK, INPUT_CHANGED, DART_SDK_UNAVAILABLE, INIT_TARGET_EXISTS, INIT_WRITE_FAILED, INIT_ROLLBACK_FAILED, EXPORT_TARGET_EXISTS, EXPORT_WRITE_FAILED. Later specific codes can be added without deleting these meanings.
+Diagnostics always carry code/severity/message/rule_pointer/source_range/project_id/path/recovery_hints; inapplicable contextual fields are null. rule_pointer is RFC6901 over the parsed policy. recovery_hints are literal display strings, never executable instructions. Typical stable codes: USAGE_ERROR, UNKNOWN_NODE_ID, POLICY_READ_FAILED, POLICY_PARSE_ERROR, POLICY_SCHEMA_INVALID, POLICY_VERSION_UNSUPPORTED, EMPTY_PLAN, CONTRACT_NOT_FOUND, POLICY_CYCLE, DEPENDENCY_NOT_ALLOWED, LAYER_DEPENDENCY_NOT_ALLOWED, TARGET_NOT_PUBLIC, PUBLIC_PATH_NOT_FILE, PUBLIC_PATH_EXCLUDED, PUBLIC_PATH_OUTSIDE_SCOPE, PUBLIC_PATH_NOT_OWNED, POLICY_PATH_INVALID, LOCAL_TARGET_EXCLUDED, LOCAL_TARGET_OUTSIDE_SCOPE, LOCAL_TARGET_UNOWNED, SOURCE_UNOWNED, UNRESOLVED_IMPORT, UNSUPPORTED_SOURCE_KIND, ANALYSIS_CONTEXT_MISSING, ANALYSIS_CONTEXT_AMBIGUOUS, UNSUPPORTED_ANALYSIS_CONFIGURATION, ANALYSIS_CONTEXT_DISCOVERY_FAILED, SOURCE_SYMLINK, INPUT_CHANGED, DART_SDK_UNAVAILABLE, INIT_TARGET_EXISTS, INIT_WRITE_FAILED, INIT_ROLLBACK_FAILED, EXPORT_TARGET_EXISTS, EXPORT_WRITE_FAILED. Later specific codes can be added without deleting these meanings.
 
 JSON Schema validates shape, enums and expressible implications. Cross-field arithmetic, sortedness, uniqueness by key, range ordering, candidate identity, residual subsets and direct policy predicates additionally require semantic conformance checks; the schema alone cannot certify them. `test/contracts/public_contract_test.dart` exercises `validate_contract.dart` with illustrative semantic checks and adversarial fixtures, not a complete validator for Archway implementations. The actual implementation acceptance suite must enforce every normative requirement here, the assignment/path matrix. Passing these contract fixtures closes a design-consistency gate only; it is not evidence that Dart, paths or process handling work on real platforms.
 

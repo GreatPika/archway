@@ -274,6 +274,8 @@ Plan _validatedPlan(
   final subsystems = _policySubsystems(policy);
   final forestError = validateForest(nodes, subsystems);
   if (forestError != null) throw _PolicyValidationError(forestError);
+  final layerError = validateLayers(nodes, subsystems);
+  if (layerError != null) throw _PolicyValidationError(layerError);
   final plan = Plan.validated(
     projects,
     _policyPaths(policy['scope'] as List<Object?>, '/scope'),
@@ -543,5 +545,14 @@ List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
       value['responsibility'] as String,
       value['parent'] as String?,
       i,
+      value['layers'] == null
+          ? null
+          : [
+              for (final group in value['layers'] as List<Object?>)
+                PlanLayer(
+                  (group as Map<Object?, Object?>)['id'] as String,
+                  (group['members'] as List<Object?>).cast<String>(),
+                ),
+            ],
     ),
 ];

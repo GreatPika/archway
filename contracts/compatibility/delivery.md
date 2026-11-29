@@ -1,7 +1,7 @@
 # Dart package delivery contract
 
 Archway 0.2.0 is a Dart executable package distributed as a preview.
-Input policy1 and unlayered policy2 are accepted; the current source emits public JSON schema
+Input policy1 and policy2 with local layers are accepted; the current source emits public JSON schema
 version 2, independently of the package release version. The package is not published to
 pub.dev (`publish_to: none`).
 
@@ -45,7 +45,12 @@ private ABI/assets are removed, with no replacement public API or asset override
 Input policy1 retains its semantics and needs no migration; initialization still
 creates policy1. Manual conversion changes version to 2 and adds subsystems: [];
 optional parents express containment without changing ownership or permissions.
-Node details expose actual ancestry. Layers and the subsystem command are pending.
+Node details expose actual ancestry. Optional layers partition immediate children
+with local ordered groups: first-to-later/equal branch rank at the LCA constrains,
+but never grants, direct permission; file access also needs exact public.
+Layer denial precedes private-target denial, after missing direct grants. Layer
+names are local, with no inheritance or transitive expansion. The subsystem
+command is pending.
 Policy2 Mermaid remains flat and labels declared allows before layer restrictions,
 including an empty subsystem list. Source/finite checks do not establish installed
 policy2 acceptance; the actual installed workflow must qualify the candidate.

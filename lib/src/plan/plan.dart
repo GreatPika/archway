@@ -1,6 +1,9 @@
 import 'policy_definition.dart';
 import 'repository_path.dart';
 
+// Public context, ownership and permission queries share one immutable model.
+// Keep the conjunctive decision at this owner rather than split its authority.
+// ignore: weighted-methods-per-class
 class Plan {
   int get projectCount => projects.length;
   final List<PlanProject> projects;
@@ -12,6 +15,7 @@ class Plan {
   final List<PlanSubsystem> subsystems;
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
+  final Map<String, int> _layerRanks;
   final Map<String?, List<String>> childrenByParent;
 
   /// Internal construction seam for normalized, schema-checked policy values.
@@ -33,7 +37,12 @@ class Plan {
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
        }),
-       childrenByParent = _children(nodes, subsystems);
+       childrenByParent = _children(nodes, subsystems),
+       _layerRanks = Map.unmodifiable({
+         for (final s in subsystems)
+           for (final (rank, group) in (s.layers ?? <PlanLayer>[]).indexed)
+             for (final child in group.members) child: rank,
+       });
 
   bool containsNode(String id) => _nodesById.containsKey(id);
 
@@ -120,13 +129,22 @@ class Plan {
       throw ArgumentError('Unknown node ID.');
     }
     if (from == to) return const PolicyDecision('allowed', 'same_owner');
-    return source.allows.contains(to)
+    if (!source.allows.contains(to)) {
+      return PolicyDecision(
+        'denied',
+        'not_allowed',
+        '/nodes/${source.policyIndex}/allows',
+      );
+    }
+    final layerPointer = _layerDenial(
+      source,
+      target,
+      _subsystemsById,
+      _layerRanks,
+    );
+    return layerPointer == null
         ? const PolicyDecision('allowed', 'declared_allow')
-        : PolicyDecision(
-            'denied',
-            'not_allowed',
-            '/nodes/${source.policyIndex}/allows',
-          );
+        : PolicyDecision('denied', 'layer_not_allowed', layerPointer);
   }
 
   PolicyDecision allowsPaths(String from, String to) {
@@ -175,4 +193,40 @@ List<String> _ancestorIds(String? parentId, Map<String, PlanSubsystem> byId) {
     ancestors.add(id);
   }
   return List.unmodifiable(ancestors.reversed);
+}
+
+// One parent walk per endpoint finds only the governing LCA and its branches.
+// Ranks derive once from the admitted declarations, never from query ordering.
+String? _layerDenial(
+  PlanNode source,
+  PlanNode target,
+  Map<String, PlanSubsystem> subsystems,
+  Map<String, int> ranks,
+) {
+  final branches = <String, String>{};
+  var branch = source.id;
+  for (
+    var parent = source.parentId;
+    parent != null;
+    parent = subsystems[parent]!.parentId
+  ) {
+    branches[parent] = branch;
+    branch = parent;
+  }
+  branch = target.id;
+  for (
+    var parent = target.parentId;
+    parent != null;
+    parent = subsystems[parent]!.parentId
+  ) {
+    final sourceBranch = branches[parent];
+    if (sourceBranch != null) {
+      final lca = subsystems[parent]!;
+      return lca.layers != null && ranks[sourceBranch]! > ranks[branch]!
+          ? '/subsystems/${lca.policyIndex}/layers'
+          : null;
+    }
+    branch = parent;
+  }
+  return null;
 }

@@ -9,14 +9,14 @@ import 'package:test/test.dart';
 import 'support/json_values.dart';
 
 // Keep compiler-fact and diagnostic scenarios together with their shared Dart fixture.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(
     'prepared Dart import checks its physical boundary and CLI envelope',
     () async {
       final languageVersion = Platform.version.split('.').take(2).join('.');
       final root = await dartFixture(
-        policy: hierarchyPolicy,
+        policy: layeredPolicy,
         languageVersion: languageVersion,
         main:
             "// @dart=$languageVersion\nimport '../core/private.dart' "
@@ -71,7 +71,12 @@ void main() {
       });
       expect(
         jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
-        'DEPENDENCY_NOT_ALLOWED',
+        'LAYER_DEPENDENCY_NOT_ALLOWED',
+      );
+      expect(
+        jsonObjects(jsonObject(report['payload'])['violations'])
+            .single['rule_pointer'],
+        '/subsystems/1/layers',
       );
       expect(jsonObject(report['payload'])['unknowns'], isEmpty);
       expect(jsonObject(report['payload'])['tool_errors'], isEmpty);
@@ -261,42 +266,71 @@ void main() {
     );
   });
 
-  test(
-    'named parts retain physical source owners and directed public policy',
-    () async {
-      final root = await dartFixture(
-        main: "library named_app; part '../core/private.dart';\n",
-      );
-      await File('${root.path}/lib/core/private.dart')
-          .writeAsString('part of named_app; class Thing {}\n');
-      final report = await Inspection().check(RepositorySelection(root.path));
-      expect(
-        report.status,
-        'negative',
-        reason: jsonEncode(report.payload['tool_errors']),
-      );
-      expect(report.payload['analysis_complete'], true);
-      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
-      expect(
-        edges.map(
-          (e) => [e['source'], e['kind'], jsonObject(e['resolution'])['path']],
-        ),
-        [
-          ['lib/app/main.dart', 'part', 'lib/core/private.dart'],
-          ['lib/core/private.dart', 'part_of', 'lib/app/main.dart'],
-        ],
-      );
-      expect(
-        jsonObjects(report.payload['violations'])
-            .map((d) => [d['path'], d['code']]),
-        [
-          ['lib/app/main.dart', 'DEPENDENCY_NOT_ALLOWED'],
-          ['lib/core/private.dart', 'DEPENDENCY_NOT_ALLOWED'],
-        ],
-      );
-    },
-  );
-
+  for (final direction in ['direct', 'part', 'part_of']) {
+    test(
+      'named parts retain physical source owners and directed public policy: $direction',
+      () async {
+        var policy = layeredPolicy
+            .replaceFirst(
+              '    allows: []\n    public: []',
+              '    allows: [app]\n    public: [lib/core/private.dart]',
+            )
+            .replaceFirst('    public: []', '    public: [lib/app/main.dart]');
+        if (direction == 'part_of') {
+          policy = policy
+              .replaceFirst('first, members: [core]', 'first, members: [inner]')
+              .replaceFirst('last, members: [inner]', 'last, members: [core]');
+        }
+        final root = await dartFixture(
+          policy: direction == 'direct' ? dartPolicy : policy,
+          main: "library named_app; part '../core/private.dart';\n",
+        );
+        await File('${root.path}/lib/core/private.dart')
+            .writeAsString('part of named_app; class Thing {}\n');
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(
+          report.status,
+          'negative',
+          reason: jsonEncode(report.payload['tool_errors']),
+        );
+        expect(report.payload['analysis_complete'], true);
+        final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+        expect(
+          edges.map(
+            (e) => [
+              e['source'],
+              e['kind'],
+              jsonObject(e['resolution'])['path'],
+            ],
+          ),
+          [
+            ['lib/app/main.dart', 'part', 'lib/core/private.dart'],
+            ['lib/core/private.dart', 'part_of', 'lib/app/main.dart'],
+          ],
+        );
+        expect(
+          jsonObjects(report.payload['violations'])
+              .map((d) => [d['path'], d['code']]),
+          [
+            if (direction != 'part_of')
+              [
+                'lib/app/main.dart',
+                direction == 'direct'
+                    ? 'DEPENDENCY_NOT_ALLOWED'
+                    : 'LAYER_DEPENDENCY_NOT_ALLOWED',
+              ],
+            if (direction != 'part')
+              [
+                'lib/core/private.dart',
+                direction == 'direct'
+                    ? 'DEPENDENCY_NOT_ALLOWED'
+                    : 'LAYER_DEPENDENCY_NOT_ALLOWED',
+              ],
+          ],
+        );
+      },
+    );
+  }
   test('an unimported prepared dependency prevents a false unique part owner', () async {
     final root = await dartFixture(
       main: "library named_app; part '../core/private.dart';\n",
@@ -395,17 +429,33 @@ void main() {
     'a per-file language override cannot exceed its prepared package version',
     () async {
       final root = await dartFixture(
+        policy: layeredPolicy,
         main: "// @dart=3.13\nimport '../core/private.dart';\n",
       );
       final configFile = File('${root.path}/.dart_tool/package_config.json');
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
       jsonObjects(config['packages'])[0]['languageVersion'] = '3.12';
       await configFile.writeAsString(jsonEncode(config));
+      await File('${root.path}/lib/app/unsupported.dart')
+          .writeAsString('// @dart=3.15\nclass FutureLanguage {}');
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
         jsonObjects(report.payload['violations']).single['code'],
-        'DEPENDENCY_NOT_ALLOWED',
+        'LAYER_DEPENDENCY_NOT_ALLOWED',
+      );
+      expect(
+        jsonObjects(report.payload['unknowns']).any(
+          (d) =>
+              d['code'] == 'UNSUPPORTED_ANALYSIS_CONFIGURATION' &&
+              d['path'] == 'lib/app/main.dart',
+        ),
+        true,
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .any((d) => d['path'] == 'lib/app/unsupported.dart'),
+        true,
       );
     },
   );
@@ -497,4 +547,16 @@ final hierarchyPolicy = dartPolicy
     .replaceFirst(
       'nodes:\n  - id: app',
       'nodes:\n  - id: app\n    parent: inner',
+    );
+
+// Direct grants exist; the outer local order takes precedence over publicity.
+final layeredPolicy = hierarchyPolicy
+    .replaceFirst('allows: []', 'allows: [core]')
+    .replaceFirst(
+      '    responsibility: Core',
+      '    parent: outer\n    responsibility: Core',
+    )
+    .replaceFirst(
+      '{id: outer, responsibility: Outer}',
+      '{id: outer, responsibility: Outer, layers: [{id: first, members: [core]}, {id: last, members: [inner]}]}',
     );

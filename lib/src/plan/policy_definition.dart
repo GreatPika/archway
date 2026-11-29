@@ -37,12 +37,21 @@ class PlanSubsystem {
   final String responsibility;
   final String? parentId;
   final int policyIndex;
-  const PlanSubsystem(
+  final List<PlanLayer>? layers;
+  PlanSubsystem(
     this.id,
     this.responsibility,
     this.parentId,
-    this.policyIndex,
-  );
+    this.policyIndex, [
+    List<PlanLayer>? layers,
+  ]) : layers = layers == null ? null : List.unmodifiable(layers);
+}
+
+class PlanLayer {
+  final String id;
+  final List<String> members;
+  PlanLayer(this.id, List<String> members)
+    : members = List.unmodifiable(members);
 }
 
 class PlanNode {

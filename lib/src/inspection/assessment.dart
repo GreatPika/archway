@@ -210,8 +210,11 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
   } else if (plan.owner(source).ownerId != null && path != null) {
     final decision = plan.allowsPaths(source, path);
     if (decision.decision == 'denied') {
-      final private = decision.reason == 'target_not_public';
-      code = private ? 'TARGET_NOT_PUBLIC' : 'DEPENDENCY_NOT_ALLOWED';
+      code = switch (decision.reason) {
+        'target_not_public' => 'TARGET_NOT_PUBLIC',
+        'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
+        _ => 'DEPENDENCY_NOT_ALLOWED',
+      };
       pointer = decision.rulePointer;
     }
   }

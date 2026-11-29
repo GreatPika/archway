@@ -514,7 +514,8 @@
           "enum": [
             "same_owner",
             "declared_allow",
-            "not_allowed"
+            "not_allowed",
+            "layer_not_allowed"
           ]
         },
         "rule_pointer": {
@@ -558,6 +559,7 @@
               "reason": {
                 "enum": [
                   "not_allowed",
+                  "layer_not_allowed",
                   "target_not_public"
                 ]
               }
@@ -664,6 +666,7 @@
             "same_owner",
             "declared_allow",
             "not_allowed",
+            "layer_not_allowed",
             "target_not_public",
             "ownership_unknown"
           ]
@@ -746,6 +749,7 @@
               "reason": {
                 "enum": [
                   "not_allowed",
+                  "layer_not_allowed",
                   "target_not_public"
                 ]
               }

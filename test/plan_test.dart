@@ -17,6 +17,372 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'local layers partition immediate children before Plan publication',
+    () async {
+      final policy = layerPolicy();
+      final loaded = await loadPolicy(policy);
+      expect(loaded.status, 'ok');
+      expect(loaded.plan?.node('a')?['ancestor_ids'], ['z']);
+      for (final (groups, code, pointer) in <(Object?, String, String)>[
+        ([], 'POLICY_SCHEMA_INVALID', '/subsystems/0/layers'),
+        (
+          [
+            {'id': 'one', 'members': <Object?>[]},
+          ],
+          'POLICY_SCHEMA_INVALID',
+          '/subsystems/0/layers/0/members',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['a'],
+              'extra': true,
+            },
+          ],
+          'POLICY_SCHEMA_INVALID',
+          '/subsystems/0/layers/0/extra',
+        ),
+        (
+          [
+            {'id': 'one'},
+          ],
+          'POLICY_SCHEMA_INVALID',
+          '/subsystems/0/layers/0/members',
+        ),
+        (
+          [
+            {
+              'id': '1bad',
+              'members': ['a'],
+            },
+          ],
+          'POLICY_SCHEMA_INVALID',
+          '/subsystems/0/layers/0/id',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': [null],
+            },
+          ],
+          'POLICY_SCHEMA_INVALID',
+          '/subsystems/0/layers/0/members/0',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['a'],
+            },
+            {
+              'id': 'one',
+              'members': ['b', 'empty'],
+            },
+          ],
+          'DUPLICATE_LAYER_ID',
+          '/subsystems/0/layers/1/id',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['a', 'absent'],
+            },
+          ],
+          'UNKNOWN_ARCHITECTURE_ID',
+          '/subsystems/0/layers/0/members/1',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['z'],
+            },
+          ],
+          'LAYER_MEMBER_NOT_CHILD',
+          '/subsystems/0/layers/0/members/0',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['root_module'],
+            },
+          ],
+          'LAYER_MEMBER_NOT_CHILD',
+          '/subsystems/0/layers/0/members/0',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['grandchild'],
+            },
+          ],
+          'LAYER_MEMBER_NOT_CHILD',
+          '/subsystems/0/layers/0/members/0',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['b', 'a', 'b'],
+            },
+          ],
+          'DUPLICATE_LAYER_MEMBER',
+          '/subsystems/0/layers/0/members/2',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['b'],
+            },
+            {
+              'id': 'two',
+              'members': ['b', 'a', 'empty'],
+            },
+          ],
+          'DUPLICATE_LAYER_MEMBER',
+          '/subsystems/0/layers/1/members/0',
+        ),
+        (
+          [
+            {
+              'id': 'one',
+              'members': ['a', 'b'],
+            },
+          ],
+          'LAYER_MEMBERSHIP_INCOMPLETE',
+          '/subsystems/0/layers',
+        ),
+      ]) {
+        final candidate = layerPolicy();
+        (candidate['subsystems'] as List<Map<String, Object?>>)
+                .first['layers'] =
+            groups;
+        final result = await loadPolicy(candidate);
+        expect(result.status, 'invalid_policy', reason: '$groups');
+        expect(result.plan, isNull);
+        expect(result.diagnostics.single.code, code);
+        expect(result.diagnostics.single.rulePointer, pointer);
+        if (code != 'POLICY_SCHEMA_INVALID') {
+          expect(
+            () => reference.validatePolicy(candidate),
+            throwsA(
+              isA<FormatException>().having(
+                (e) => e.message,
+                'partition diagnostic',
+                '$code: $pointer',
+              ),
+            ),
+          );
+        }
+      }
+      final originalOrder = layerPolicy();
+      final ordered = originalOrder['subsystems'] as List<Map<String, Object?>>;
+      ordered.first['layers'] = [
+        {
+          'id': 'one',
+          'members': ['absent'],
+        },
+      ];
+      ordered.last['layers'] = [
+        {
+          'id': 'one',
+          'members': ['other_absent'],
+        },
+      ];
+      final firstError = await loadPolicy(originalOrder);
+      expect(firstError.diagnostics.single.code, 'UNKNOWN_ARCHITECTURE_ID');
+      expect(
+        firstError.diagnostics.single.rulePointer,
+        '/subsystems/0/layers/0/members/0',
+      );
+      final invalidForest = layerPolicy();
+      final subsystems =
+          invalidForest['subsystems'] as List<Map<String, Object?>>;
+      subsystems.first['layers'] = [
+        {
+          'id': 'one',
+          'members': ['absent'],
+        },
+      ];
+      subsystems.last['parent'] = 'missing';
+      final rejected = await loadPolicy(invalidForest);
+      expect(rejected.plan, isNull);
+      expect(rejected.diagnostics.single.code, 'UNKNOWN_SUBSYSTEM_ID');
+      expect(rejected.diagnostics.single.rulePointer, '/subsystems/1/parent');
+    },
+  );
+  test(
+    'direct grant local order and exact public compose in both modes',
+    () async {
+      // Hand-enumerated conjunction; ID decisions do not inspect target publicity.
+      for (final (grant, order, public, idReason, pathReason, pointer) in [
+        (false, false, false, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
+        (false, false, true, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
+        (false, true, false, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
+        (false, true, true, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
+        (
+          true,
+          false,
+          false,
+          'layer_not_allowed',
+          'layer_not_allowed',
+          '/subsystems/0/layers',
+        ),
+        (
+          true,
+          false,
+          true,
+          'layer_not_allowed',
+          'layer_not_allowed',
+          '/subsystems/0/layers',
+        ),
+        (
+          true,
+          true,
+          false,
+          'declared_allow',
+          'target_not_public',
+          '/nodes/0/public',
+        ),
+        (true, true, true, 'declared_allow', 'declared_allow', null),
+      ]) {
+        final policy = layerPolicy();
+        final nodes = policy['nodes'] as List<Map<String, Object?>>;
+        nodes[1]['allows'] = grant ? ['b'] : <Object?>[];
+        nodes[0]['public'] = public ? ['src/b/api'] : <Object?>[];
+        (policy['subsystems'] as List<Map<String, Object?>>).first['layers'] = [
+          {
+            'id': 'first',
+            'members': [order ? 'a' : 'b', 'empty'],
+          },
+          {
+            'id': 'last',
+            'members': [order ? 'b' : 'a'],
+          },
+        ];
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok');
+        final plan = loaded.plan ?? fail('Expected a complete partition.');
+        expect(
+          loaded.diagnostics.map((d) => d.code),
+          grant ? ['POLICY_CYCLE'] : isEmpty,
+        );
+        final ids = plan.allows('a', 'b');
+        final paths = plan.allowsPaths('src/a/future', 'src/b/api');
+        expect(
+          (ids.decision, ids.reason, ids.rulePointer),
+          (
+            idReason == 'declared_allow' ? 'allowed' : 'denied',
+            idReason,
+            idReason == 'declared_allow' ? null : pointer,
+          ),
+        );
+        expect(
+          (paths.decision, paths.reason, paths.rulePointer),
+          (
+            pathReason == 'declared_allow' ? 'allowed' : 'denied',
+            pathReason,
+            pointer,
+          ),
+        );
+        expect(reference.decide(policy, 'a', 'b', mode: 'ids'), (
+          ids.decision,
+          ids.reason,
+          ids.rulePointer,
+        ));
+        expect(reference.decide(policy, 'src/a/future', 'src/b/api'), (
+          paths.decision,
+          paths.reason,
+          paths.rulePointer,
+        ));
+        expect(
+          (plan.allows('a', 'a').reason, plan.allows('a', 'a').rulePointer),
+          ('same_owner', null),
+        );
+        expect(
+          plan.allowsPaths('src/a/one', 'src/a/private').reason,
+          'same_owner',
+        );
+        expect(() => plan.allows('a', 'z'), throwsArgumentError);
+        final unknown = plan.allowsPaths('src/unowned', 'src/b/api');
+        expect(
+          (unknown.decision, unknown.reason, unknown.rulePointer),
+          ('undetermined', 'ownership_unknown', null),
+        );
+      }
+    },
+  );
+  test(
+    'nested layers use only the LCA including equal skipped and moved branches',
+    () async {
+      for (final (move, pairs) in <(String, List<(String, String, String?)>)>[
+        (
+          'original',
+          [
+            ('detail', 'base', '/subsystems/1/layers'),
+            ('detail', 'y', null),
+            ('y', 'detail', '/subsystems/0/layers'),
+            ('peer', 'detail', null),
+            ('root', 'detail', null),
+            ('detail', 'root', null),
+          ],
+        ),
+        (
+          'within',
+          [
+            ('detail', 'base', '/subsystems/1/layers'),
+            ('detail', 'y', null),
+            ('y', 'detail', '/subsystems/0/layers'),
+          ],
+        ),
+        (
+          'across',
+          [
+            ('detail', 'base', '/subsystems/0/layers'),
+            ('detail', 'y', null),
+            ('y', 'detail', null),
+            ('base', 'detail', null),
+          ],
+        ),
+        (
+          'unlayered',
+          [('y', 'detail', null), ('detail', 'base', '/subsystems/1/layers')],
+        ),
+      ]) {
+        final policy = nestedLayerPolicy(move);
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok');
+        final plan = loaded.plan ?? fail('Expected a valid moved partition.');
+        for (final (from, to, pointer) in pairs) {
+          expect(
+            reference.decide(policy, from, to, mode: 'ids'),
+            pointer == null
+                ? ('allowed', 'declared_allow', null)
+                : ('denied', 'layer_not_allowed', pointer),
+          );
+          for (final decision in [
+            plan.allows(from, to),
+            plan.allowsPaths('src/$from/private', 'src/$to/api'),
+          ]) {
+            expect(
+              (decision.decision, decision.reason, decision.rulePointer),
+              pointer == null
+                  ? ('allowed', 'declared_allow', null)
+                  : ('denied', 'layer_not_allowed', pointer),
+              reason: '$move: $from -> $to',
+            );
+          }
+        }
+      }
+    },
+  );
+  test(
     'unlayered hierarchy preserves module ownership and node ancestry',
     () async {
       final result = await loadPolicy({
@@ -210,39 +576,27 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-generation-');
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/architecture.yaml');
-      final policy = <String, Object?>{
-        'version': 2,
-        'projects': <Object?>[],
-        'scope': ['src/'],
-        'exclude': <Object?>[],
-        'nodes': [
-          {
-            'id': 'app',
-            'responsibility': 'App',
-            'owns': ['src/app/'],
-            'public': <Object?>[],
-            'allows': ['core'],
-            'parent': 'group',
-          },
-          {
-            'id': 'core',
-            'responsibility': 'Core',
-            'owns': ['src/core/'],
-            'public': ['src/core/api'],
-            'allows': <Object?>[],
-          },
-        ],
-        'subsystems': [
-          {'id': 'group', 'responsibility': 'Group'},
-        ],
-      };
+      final policy = layerPolicy();
       await file.writeAsString(jsonEncode(policy));
       final loaded = await loadPlan(RepositorySelection(root.path));
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected a published hierarchy.');
-      final original = jsonEncode(plan.node('app'));
-      final context = plan.node('app') ?? fail('Expected module context.');
+      expect(plan.allows('a', 'b').decision, 'allowed');
+      expect(
+        (plan.allows('b', 'a').reason, plan.allows('b', 'a').rulePointer),
+        ('layer_not_allowed', '/subsystems/0/layers'),
+      );
+      final original = jsonEncode(plan.node('a'));
+      final context = plan.node('a') ?? fail('Expected module context.');
       for (final mutate in <void Function()>[
+        () => plan.subsystems.singleWhere((s) => s.id == 'z').layers?.clear(),
+        () => plan.subsystems
+            .singleWhere((s) => s.id == 'z')
+            .layers
+            ?.first
+            .members
+            .clear(),
+        () => plan.childrenByParent['z']?.clear(),
         () => plan.nodes.clear(),
         () => plan.nodes.first.allows.clear(),
         () => (context['ancestor_ids'] as List<String>).clear(),
@@ -256,22 +610,40 @@ void main() {
         }
       }
       context['parent_id'] = null;
-      final app = (policy['nodes'] as List<Map<String, Object?>>).first;
-      app.remove('parent');
-      app['allows'] = <Object?>[];
-      app['owns'] = ['src/moved/'];
+      final layers =
+          (policy['subsystems'] as List<Map<String, Object?>>).first['layers']
+              as List<Map<String, Object?>>;
+      (layers[0]['members'] as List<String>)[0] = 'b';
+      (layers[1]['members'] as List<String>)[0] = 'a';
+      final definitions = policy['nodes'] as List<Map<String, Object?>>;
+      definitions[1]['owns'] = ['src/moved/'];
+      definitions[1]['public'] = ['src/moved/api'];
+      definitions.last['parent'] = 'empty';
       await file.writeAsString(jsonEncode(policy));
-      expect(jsonEncode(plan.node('app')), original);
-      expect(plan.owner('src/app/future').ownerId, 'app');
+      expect(jsonEncode(plan.node('a')), original);
+      expect(plan.owner('src/a/future').ownerId, 'a');
       expect(
-        plan.allowsPaths('src/app/future', 'src/core/api').decision,
-        'allowed',
+        plan.subsystems.singleWhere((s) => s.id == 'z').layers?.first.members,
+        ['a'],
+      );
+      expect(plan.allowsPaths('src/a/future', 'src/b/api').decision, 'allowed');
+      expect(
+        (plan.allows('b', 'a').reason, plan.allows('b', 'a').rulePointer),
+        ('layer_not_allowed', '/subsystems/0/layers'),
       );
       final fresh = await loadPlan(RepositorySelection(root.path));
       expect(fresh.policyHash, isNot(loaded.policyHash));
-      expect(fresh.plan?.node('app')?['ancestor_ids'], isEmpty);
-      expect(fresh.plan?.owner('src/app/future').ownership, 'unowned');
-      expect(fresh.plan?.allows('app', 'core').reason, 'not_allowed');
+      expect(plan.node('root_module')?['ancestor_ids'], isEmpty);
+      expect(fresh.plan?.node('root_module')?['ancestor_ids'], ['z', 'empty']);
+      expect(fresh.plan?.owner('src/a/future').ownership, 'unowned');
+      expect(
+        (
+          fresh.plan?.allows('a', 'b').reason,
+          fresh.plan?.allows('a', 'b').rulePointer,
+        ),
+        ('layer_not_allowed', '/subsystems/0/layers'),
+      );
+      expect(fresh.plan?.allows('b', 'a').reason, 'declared_allow');
     },
   );
   test('pre-completed load cancellation starts no policy admission', () async {
@@ -1047,3 +1419,105 @@ class _RecordingHttpClient implements HttpClient {
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+Map<String, Object?> layerPolicy() => {
+  'version': 2,
+  'projects': <Object?>[],
+  'scope': ['src/'],
+  'exclude': <Object?>[],
+  'nodes': [
+    for (final id in ['b', 'a', 'grandchild', 'root_module'])
+      {
+        'id': id,
+        'responsibility': id,
+        'owns': ['src/$id/'],
+        'public': ['src/$id/api'],
+        'allows': ['a', 'b'],
+        if (id != 'root_module') 'parent': id == 'grandchild' ? 'empty' : 'z',
+      },
+  ],
+  'subsystems': <Map<String, Object?>>[
+    {
+      'id': 'z',
+      'responsibility': 'Z',
+      'layers': [
+        {
+          'id': 'upper',
+          'members': ['a'],
+        },
+        {
+          'id': 'lower',
+          'members': ['b', 'empty'],
+        },
+      ],
+    },
+    {'id': 'empty', 'responsibility': 'Empty', 'parent': 'z'},
+  ],
+};
+
+// One declarative fixture expresses the hand-specified within/across moves.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+Map<String, Object?> nestedLayerPolicy(String move) => {
+  'version': 2,
+  'projects': <Object?>[],
+  'scope': ['src/'],
+  'exclude': <Object?>[],
+  'nodes': [
+    for (final id in ['base', 'detail', 'peer', 'y', 'root'])
+      {
+        'id': id,
+        'responsibility': id,
+        'owns': ['src/$id/'],
+        'public': ['src/$id/api'],
+        'allows': ['base', 'detail', 'peer', 'y', 'root'],
+        if (id != 'root')
+          'parent': id == 'y' || (id == 'detail' && move == 'across')
+              ? 'Y'
+              : id == 'detail' && move == 'within'
+              ? 'Q'
+              : 'X',
+      },
+  ],
+  'subsystems': [
+    {
+      'id': 'S',
+      'responsibility': 'S',
+      if (move != 'unlayered')
+        'layers': [
+          {
+            'id': 'first',
+            'members': ['X'],
+          },
+          {
+            'id': 'gap',
+            'members': ['empty'],
+          },
+          {
+            'id': 'last',
+            'members': ['Y'],
+          },
+        ],
+    },
+    {
+      'id': 'X',
+      'responsibility': 'X',
+      'parent': 'S',
+      'layers': [
+        {
+          'id': 'first',
+          'members': ['base'],
+        },
+        {
+          'id': 'last',
+          'members': [
+            'peer',
+            if (move != 'across') move == 'within' ? 'Q' : 'detail',
+          ],
+        },
+      ],
+    },
+    {'id': 'Y', 'responsibility': 'Y', 'parent': 'S'},
+    {'id': 'empty', 'responsibility': 'Empty', 'parent': 'S'},
+    if (move == 'within') {'id': 'Q', 'responsibility': 'Q', 'parent': 'X'},
+  ],
+};

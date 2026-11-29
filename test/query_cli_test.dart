@@ -171,6 +171,45 @@ void main() {
         jsonObject(undetermined['payload'])['reason'],
         'ownership_unknown',
       );
+      final policyFile = File('${root.path}/architecture.yaml');
+      final layered = jsonObject(jsonDecode(await policyFile.readAsString()));
+      layered.addAll({
+        'version': 2,
+        'subsystems': [
+          {
+            'id': 'scope',
+            'responsibility': 'Scope',
+            'layers': [
+              {
+                'id': 'first',
+                'members': ['core'],
+              },
+              {
+                'id': 'last',
+                'members': ['app'],
+              },
+            ],
+          },
+        ],
+      });
+      for (final node in jsonObjects(layered['nodes'])) {
+        node['parent'] = 'scope';
+      }
+      await policyFile.writeAsString(jsonEncode(layered));
+      for (final args in [
+        ['allows', 'app', 'core'],
+        ['allows', '--paths', 'src/app/new', 'src/core/api'],
+      ]) {
+        final value = await invoke(root, args);
+        expect((value['status'], value['exit_code']), ('negative', 1));
+        expect(
+          jsonObject(value['payload']),
+          allOf(
+            containsPair('reason', 'layer_not_allowed'),
+            containsPair('rule_pointer', '/subsystems/0/layers'),
+          ),
+        );
+      }
       final unknown = await invoke(root, ['allows', 'missing', 'core']);
       expect(unknown['status'], 'error');
       expect(unknown['payload'], isNull);
