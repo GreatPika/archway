@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 
 import 'plan.dart';
 import 'policy_definition.dart';
+import 'policy_forest.dart';
 import 'policy_schema.dart';
 import 'policy_yaml.dart';
 import 'repository_path.dart';
@@ -150,15 +151,24 @@ Map<Object?, Object?> _checkedPolicy(List<int> bytes) {
 }
 
 void _validateUniqueIds(Map<Object?, Object?> policy) {
-  for (final kind in ['projects', 'nodes']) {
-    final ids = <String>{};
+  final architectureIds = <String>{};
+  for (final kind in [
+    'projects',
+    'nodes',
+    if (policy['version'] == 2) 'subsystems',
+  ]) {
+    final ids = kind == 'projects' ? <String>{} : architectureIds;
     final values = (policy[kind] as List<Object?>)
         .cast<Map<Object?, Object?>>();
     for (var i = 0; i < values.length; i++) {
       if (!ids.add(values[i]['id'] as String)) {
         throw _PolicyValidationError(
           PolicyDiagnostic(
-            kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_PROJECT_ID',
+            kind == 'nodes'
+                ? 'DUPLICATE_NODE_ID'
+                : kind == 'projects'
+                ? 'DUPLICATE_PROJECT_ID'
+                : 'DUPLICATE_ARCHITECTURE_ID',
             'error',
             'Duplicate ID ${values[i]['id']}.',
             '/$kind/$i/id',
@@ -248,6 +258,7 @@ PlanNode _policyNode(
   ),
   _strings(contracts.toList()),
   index,
+  definition['parent'] as String?,
 );
 
 // Construct the private ownership view only after reference validation, then
@@ -260,11 +271,16 @@ Plan _validatedPlan(
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
   nodes.sort((a, b) => a.id.compareTo(b.id));
+  final subsystems = _policySubsystems(policy);
+  final forestError = validateForest(nodes, subsystems);
+  if (forestError != null) throw _PolicyValidationError(forestError);
   final plan = Plan.validated(
     projects,
     _policyPaths(policy['scope'] as List<Object?>, '/scope'),
     _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
     nodes,
+    policyVersion: policy['version'] as int,
+    subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
   _validatePublic(plan, definitions);
@@ -518,3 +534,14 @@ List<PolicyDiagnostic> _cycleWarnings(List<PlanNode> nodes) {
   }
   return warnings;
 }
+
+List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
+  for (final (i, value)
+      in ((policy['subsystems'] ?? <Object?>[]) as List<Object?>).indexed)
+    PlanSubsystem(
+      (value as Map<Object?, Object?>)['id'] as String,
+      value['responsibility'] as String,
+      value['parent'] as String?,
+      i,
+    ),
+];

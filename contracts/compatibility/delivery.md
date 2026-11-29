@@ -1,7 +1,7 @@
 # Dart package delivery contract
 
 Archway 0.2.0 is a Dart executable package distributed as a preview.
-Input policy version remains 1; the current source emits public JSON schema
+Input policy1 and unlayered policy2 are accepted; the current source emits public JSON schema
 version 2, independently of the package release version. The package is not published to
 pub.dev (`publish_to: none`).
 
@@ -43,7 +43,13 @@ against concurrent path replacement, handle-relative no-follow writes, exact raw
 OS link-byte interpretation or an atomic filesystem snapshot. The previous
 private ABI/assets are removed, with no replacement public API or asset override.
 Input policy1 retains its semantics and needs no migration; initialization still
-creates policy1. The current CLI uses JSON schema_version 2 for all ordinary,
+creates policy1. Manual conversion changes version to 2 and adds subsystems: [];
+optional parents express containment without changing ownership or permissions.
+Node details expose actual ancestry. Layers and the subsystem command are pending.
+Policy2 Mermaid remains flat and labels declared allows before layer restrictions,
+including an empty subsystem list. Source/finite checks do not establish installed
+policy2 acceptance; the actual installed workflow must qualify the candidate.
+The current CLI uses JSON schema_version 2 for all ordinary,
 early/error/init and export diagnostic envelopes. This changes the public JSON
 layout/version: both allows modes require nullable rule_pointer, and node
 details require null parent_id and empty ancestor_ids for policy1. Strict JSON

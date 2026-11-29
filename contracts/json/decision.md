@@ -1,6 +1,6 @@
 # Archway public machine contract
 
-Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy version remains 1. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
+Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy1 and unlayered policy2 are accepted. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
 
 ## Transport and versioning
 
@@ -92,9 +92,34 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 
 ## Policy shape and parser rules
 
-policy.schema.json validates parsed YAML, not the YAML text grammar. Required root keys: version, projects, scope, exclude, nodes; unknown keys fail. version is integer 1. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and node IDs are unique within separate namespaces. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
+policy.schema.json validates parsed YAML, not the YAML text grammar. Required root keys: version, projects, scope, exclude, nodes; unknown keys fail. version is integer 1 or 2. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and module IDs are each unique; project IDs remain separate from architecture IDs. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
 
 Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, custom tags, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments are allowed. Arrays remain arrays. Reject absolute policy paths, control characters and reserved glob metacharacters * ? [ ] { }; raw relative . and .. are normalized according to the matrix, rejecting only escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
+
+Policy2 additionally requires a subsystems array. Each subsystem requires only
+id and nonempty responsibility, with optional parent. Modules may also declare
+parent. Parent is a non-null subsystem ID; omission means the implicit root,
+which has no query ID and does not reserve the string root. Subsystem IDs share
+the module namespace; projects remain separate. Modules are admitted first:
+duplicate modules retain DUPLICATE_NODE_ID at the later /nodes/i/id; duplicate
+or module-colliding subsystems use DUPLICATE_ARCHITECTURE_ID at /subsystems/i/id.
+All parent references are validated before cycles: unknown parents use
+UNKNOWN_SUBSYSTEM_ID, module parents PARENT_NOT_SUBSYSTEM, at the original parent
+field. Cycles use SUBSYSTEM_PARENT_CYCLE at the parent field of the least original
+subsystem index participating in any cycle. Invalid admission publishes no Plan,
+starts no adapter and writes no export. Empty subsystems are valid; EMPTY_PLAN
+still depends only on project and module counts. Only modules own paths, count as
+nodes and declare allows/public/contracts. No grants or ownership are inherited.
+Node parent_id is nullable and ancestor_ids runs outermost to immediate parent;
+raw allows/allowed_dependents stay declared neighbors. Published Plan queries
+remain stable across returned collection mutation and later file changes; only a
+fresh load selects a new generation. Existing accepted-byte/cancellation and
+Inspection recheck boundaries remain unchanged. Policy1 rejects hierarchy keys.
+Layers and the subsystem query command remain pending and are rejected.
+Manual conversion changes version to 2 and adds subsystems: [], preserving
+permission semantics; init continues producing policy1. Policy1 Mermaid text
+stays stable; every policy2 export labels declared allows before layer
+restrictions, retaining only flat modules and raw direct edges.
 
 ## Diagnostic baseline and validation boundary
 

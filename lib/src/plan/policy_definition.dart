@@ -32,9 +32,23 @@ class Ownership {
   };
 }
 
+class PlanSubsystem {
+  final String id;
+  final String responsibility;
+  final String? parentId;
+  final int policyIndex;
+  const PlanSubsystem(
+    this.id,
+    this.responsibility,
+    this.parentId,
+    this.policyIndex,
+  );
+}
+
 class PlanNode {
   final String id;
   final String responsibility;
+  final String? parentId;
   final List<String> owns;
   final List<String> public;
   final List<String> allows;
@@ -47,11 +61,12 @@ class PlanNode {
     List<String> public,
     List<String> allows,
     List<String> contracts,
-    this.policyIndex,
-  ) : owns = List.unmodifiable(owns),
-      public = List.unmodifiable(public),
-      allows = List.unmodifiable(allows),
-      contracts = List.unmodifiable(contracts);
+    this.policyIndex, [
+    this.parentId,
+  ]) : owns = List.unmodifiable(owns),
+       public = List.unmodifiable(public),
+       allows = List.unmodifiable(allows),
+       contracts = List.unmodifiable(contracts);
 }
 
 class PlanProject {

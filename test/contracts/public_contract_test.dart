@@ -117,33 +117,45 @@ void main() {
       expect(() => verifyLinked(value, policy), throwsFormatException);
     }
   });
-  test('JSON2 linked node details retain policy1 root ancestry', () {
-    final policy = jsonObject(
-      jsonDecode(
-        File('${directory.path}/fixtures/policy-entrypoints.json')
-            .readAsStringSync(),
-      ),
-    );
-    for (final name in ['node-id', 'node-path']) {
-      final value = jsonObject(
+  test('linked node details follow the selected policy forest', () {
+    for (final version in [1, 2]) {
+      final policy = jsonObject(
         jsonDecode(
-          File('${directory.path}/fixtures/$name.json').readAsStringSync(),
+          File('${directory.path}/fixtures/policy-entrypoints.json')
+              .readAsStringSync(),
         ),
       );
-      final node = jsonObject(jsonObject(value['payload'])['node']);
-      value['schema_version'] = 2;
-      node.addAll({'parent_id': null, 'ancestor_ids': <String>[]});
-      expect(validators['public-result']!.errors(value), isEmpty);
-      expect(() => verifyLinked(value, policy), returnsNormally);
-      for (final (key, wrong) in <(String, Object)>[
-        ('parent_id', 'invented'),
-        ('ancestor_ids', ['invented']),
-      ]) {
-        final original = node[key];
-        node[key] = wrong;
+      policy['version'] = version;
+      if (version == 2) {
+        policy['subsystems'] = [
+          {'id': 'inner', 'responsibility': 'Inner', 'parent': 'outer'},
+          {'id': 'outer', 'responsibility': 'Outer'},
+        ];
+        jsonObjects(policy['nodes']).first['parent'] = 'inner';
+      }
+      expect(validators['policy']!.errors(policy), isEmpty);
+      for (final name in ['node-id', 'node-path']) {
+        final value = jsonObject(
+          jsonDecode(
+            File('${directory.path}/fixtures/$name.json').readAsStringSync(),
+          ),
+        );
+        final node = jsonObject(jsonObject(value['payload'])['node']);
+        node.addAll({
+          'parent_id': version == 2 ? 'inner' : null,
+          'ancestor_ids': version == 2 ? ['outer', 'inner'] : <String>[],
+        });
         expect(validators['public-result']!.errors(value), isEmpty);
-        expect(() => verifyLinked(value, policy), throwsFormatException);
-        node[key] = original;
+        expect(() => verifyLinked(value, policy), returnsNormally);
+        for (final (key, wrong) in <(String, Object)>[
+          ('parent_id', 'invented'),
+          ('ancestor_ids', ['inner', 'outer']),
+        ]) {
+          final original = node[key];
+          node[key] = wrong;
+          expect(() => verifyLinked(value, policy), throwsFormatException);
+          node[key] = original;
+        }
       }
     }
   });
@@ -195,7 +207,7 @@ void main() {
         if (errors.isEmpty) {
           try {
             if (row['schema'] == 'policy') {
-              validatePublic(value);
+              validatePolicy(value);
             } else {
               invariants(value);
             }

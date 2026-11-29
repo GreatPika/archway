@@ -1,13 +1,16 @@
 # Archway Dart-only implementation contract
 
-Policy version remains 1 and the current CLI emits only JSON2, including early
+Policy1 and unlayered policy2 forests are accepted; the current CLI emits only JSON2, including early
 failures, initialization and export diagnostics. The existing schemas/reference
 accept only schema_version 2. Both allows modes require nullable rule_pointer;
 policy1 node details require null parent_id and empty ancestor_ids. Strict JSON
 consumers must update before upgrading the CLI or retain the previous pinned
 release. Policy and package release versions are independent of the response
 version. There is one writer, with no compatibility flag or automatic policy
-migration; this cutover enables no new policy dialect or command. Valid Dart policies
+migration. Policy2 requires subsystems, with optional module/subsystem parents;
+only modules own files and permissions. Layers and the subsystem command remain
+pending and rejected. Manual conversion changes version to 2 and adds
+subsystems: [], preserving permission semantics. Valid Dart policies
 retain their semantics; TypeScript project declarations are unsupported. Legacy nullable
 `tool_versions.typescript_adapter`, `node` and `typescript` keys remain present
 and null. Private helper delivery/protocol is removed.

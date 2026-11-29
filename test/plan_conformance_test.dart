@@ -5,9 +5,96 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
+import '../tool/validation/json_schema.dart';
+
 // Policy syntax and normalization cases remain together under the Plan conformance oracle.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'forest shape admission agrees with the portable versioned contract',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-forest-shape-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final schema = ContractSchema(
+        jsonDecode(
+          await File('contracts/json/policy.schema.json').readAsString(),
+        ) as Map<String, Object?>,
+      );
+      final group = {'id': 'group', 'responsibility': 'Group'};
+      for (final (changes, pointer) in <(Map<String, Object?>, String?)>[
+        ({}, null),
+        ({'subsystems': <Object?>[]}, null),
+        ({'version': 1}, '/subsystems'),
+        ({'subsystems': null}, '/subsystems'),
+        (
+          {
+            'subsystems': [
+              {...group, 'parent': null},
+            ],
+          },
+          '/subsystems/0/parent',
+        ),
+        (
+          {
+            'subsystems': [
+              {...group, 'parent': 1},
+            ],
+          },
+          '/subsystems/0/parent',
+        ),
+        (
+          {
+            'subsystems': [
+              {...group, 'responsibility': ''},
+            ],
+          },
+          '/subsystems/0/responsibility',
+        ),
+        (
+          {
+            'subsystems': [
+              {...group, 'id': '1bad'},
+            ],
+          },
+          '/subsystems/0/id',
+        ),
+        for (final key in ['layers', 'owns', 'allows', 'public', 'contracts'])
+          (
+            {
+              'subsystems': [
+                {...group, key: <Object?>[]},
+              ],
+            },
+            '/subsystems/0/$key',
+          ),
+      ]) {
+        final policy = {
+          'version': 2,
+          'projects': <Object?>[],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
+          'subsystems': [group],
+          ...changes,
+        };
+        await File('${root.path}/architecture.yaml')
+            .writeAsString(jsonEncode(policy));
+        final result = await loadPlan(RepositorySelection(root.path));
+        expect(schema.errors(policy).isEmpty, pointer == null);
+        expect(result.status, pointer == null ? 'ok' : 'invalid_policy');
+        if (pointer == null) {
+          expect(result.plan?.nodeCount, 0);
+          expect(result.diagnostics.single.code, 'EMPTY_PLAN');
+        } else {
+          expect(result.plan, isNull);
+          expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+          expect(result.diagnostics.single.rulePointer, pointer);
+        }
+      }
+    },
+  );
   test(
     'restricted YAML rejects syntax constructs before shape validation',
     () async {
@@ -60,6 +147,7 @@ void main() {
     final cases = <(Map<String, Object?>, String)>[
       ({'version': '1'}, '/version'),
       ({'version': 1.0}, '/version'),
+      ({'version': 2.0, 'subsystems': <Object?>[]}, '/version'),
       ({'scope': 'src/'}, '/scope'),
       (
         {
@@ -69,6 +157,22 @@ void main() {
       ),
       ({'nodes': {}}, '/nodes'),
       ({'extra': true}, '/extra'),
+      (
+        {
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': <Object?>[],
+              'allows': <Object?>[],
+              'public': <Object?>[],
+              'parent': 'group',
+            },
+          ],
+        },
+        '/nodes/0/parent',
+      ),
+
       (
         {
           'projects': [42],

@@ -14,17 +14,17 @@ Acceptance fixtures define expected behavior; they are not evidence of recorded 
 
 | Seam | Must catch | Does not establish alone |
 | --- | --- | --- |
-| loadPlan and returned Plan queries | YAML/parser errors; empty plan; portable lexical paths; future overlaps; required public; direct versus transitive permission; owned/excluded/outside/unowned; sealed modules; exact pointers; catalogue/pagination/hash | Compiler extraction, physical target identity, process behavior or installed executable |
+| loadPlan and returned Plan queries | YAML/parser errors; v1/v2 closed shapes, shared IDs, all parent references and least-original cycle pointers; immutable published ancestry across alias/file mutation; empty plan; portable lexical paths; future overlaps; required public; direct versus transitive permission; owned/excluded/outside/unowned; sealed modules; exact pointers; catalogue/pagination/hash | Compiler extraction, physical target identity, process behavior or installed executable |
 | Inspection.check on real projects | Corpus independent of compiler exclusions; zero/multiple/unknown contexts; unsupported kinds; final compiler targets; provenance; boundary precedence; public/re-export/parts/conditional branches; stable identity and input conflicts; known violations retained under incompleteness | CLI argument/stream contract and target OS coverage unless executed there |
 | Bootstrap.initialize with temporary roots | Exactly two files; dry-run contents; preflight conflicts; exclusive-create race; second-write failure; failure without automatic deletion and explicit residual paths | Forced-crash atomicity, which is not promised; all platform filesystem semantics |
-| CLI.run with captured streams | Grammar and options; complete deterministic JSON; status/exit precedence; clean stdout/stderr; help/version; declared safe Mermaid; command routing with the same predicates | Standalone AOT execution, external-runtime discovery, actual process cleanup or clean-machine installation |
+| CLI.run with captured streams | Grammar and options; complete deterministic JSON; status/exit precedence; clean stdout/stderr; help/version; declared safe Mermaid with v1 bytes and v2 pre-layer caption even for subsystems:[]; actual hierarchy node context; command routing with the same predicates | Standalone AOT execution, external-runtime discovery, actual process cleanup or clean-machine installation |
 
 Fault-test dependencies exercise failure behavior through these seams. Real compiler, process, platform and installed-package runs are additional acceptance evidence, not substitute mocks or new public interfaces.
 
 ## Required evidence families
 
 - Public schema plus semantic checks: all positive/negative fixtures, sorting, deduplication, exact-byte policy hash, references, range order, count arithmetic, candidate/descriptors, status/exit mapping, public-node detail, linked policy/edge predicates and independent policy/result versions.
-- Real Dart: prepared contexts/workspaces/nested packages; every supported conditional branch; import/export/part/part-of; missing inputs; Flutter import/dart:ui/parts/generated imports/cache absence. Retain physical source owners and independent facts.
+- Real Dart: prepared hierarchy checks and retained findings under cancellation/input recheck; prepared contexts/workspaces/nested packages; every supported conditional branch; import/export/part/part-of; missing inputs; Flutter import/dart:ui/parts/generated imports/cache absence. Retain physical source owners and independent facts.
 - Physical paths/provenance: symlink/junction refusal in corpus, supported resolver aliases, canonical containment, Unicode/case collisions, unchanged hardlink path semantics, installed versus repository/path provenance, missing/contradictory lock joins and real package-manager fixtures.
 - Revalidation: changed bytes, absent target appearance, changed inventories, alias retargeting, cross-project contradictory observations, invalidation of affected facts and discovery while preserving independent violations. Empty/partly inaccessible corpus cannot claim false success.
 - Runtime: missing/wrong SDK, bounded preflight output, timeout/cancellation, exit plus EOF, bounded reap, and stopping later launches when termination is unconfirmed. Preserve independent project evidence.
@@ -61,7 +61,7 @@ local tests do not authorize them. `publish_to: none` remains set for this Git-d
 
 ## Scope boundaries
 
-No hierarchy, HTML viewer/editor, symbol/dataflow control, new language, multiple assigned contexts per file, persistent inspection/result cache, daemon/server, MCP, plugin system, public embedding API, brew installer, custom dependency/bootstrap installer, automatic AGENTS/CI/editor changes, or automatically weakened policy. Application tests remain separate from architecture checks.
+Layers and subsystem query commands remain pending. No HTML viewer/editor, symbol/dataflow control, new language, multiple assigned contexts per file, persistent inspection/result cache, daemon/server, MCP, plugin system, public embedding API, brew installer, custom dependency/bootstrap installer, automatic AGENTS/CI/editor changes, or automatically weakened policy. Application tests remain separate from architecture checks.
 
 Filesystem evidence is limited to the types, link text and canonical paths exposed
 by `dart:io`. Stable output links and nonregular files are rejected before opening;

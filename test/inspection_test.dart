@@ -15,9 +15,12 @@ void main() {
   test('invalid policy stops inspection before compiler discovery', () async {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
     addTearDown(() => root.delete(recursive: true));
-    await File('${root.path}/architecture.yaml').writeAsString('version: 9');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: [{id: loop, responsibility: Loop, parent: loop}]\n',
+    );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'invalid_policy');
+    expect(report.diagnostics.single['code'], 'SUBSYSTEM_PARENT_CYCLE');
     expect(report.payload['policy_valid'], false);
     expect(report.payload['analysis_complete'], false);
     expect(report.payload['observed'], {

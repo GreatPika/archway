@@ -92,6 +92,15 @@ policy1 output retain their semantics. JSON schema versions are independent of
 package release versions; this change does not publish a release or provide an
 automatic policy migration.
 
+The current source also accepts unlayered policy2 forests. To convert manually,
+change `version` to `2` and add `subsystems: []`; this preserves permissions.
+Add subsystem declarations with `id`, `responsibility`, and optional `parent`,
+then optional module `parent` references. Only modules own files and declare
+permissions. `node ID` reports `parent_id` and outermost-to-parent `ancestor_ids`;
+neighbors remain raw declarations. Layers and the subsystem query command are
+pending and rejected. Mermaid stays flat; every policy2 export labels declared
+allows before layer restrictions. Init continues producing policy1.
+
 Before `check`, prepare the project's dependencies yourself with its normal
 workflow. Archway never runs `pub get`, build scripts, project code or analyzer
 plugins. Dart analysis supports SDK 3.13.3 and 3.14.0 with pinned analyzer 14.7.0. Existing

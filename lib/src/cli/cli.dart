@@ -201,7 +201,7 @@ CliOutcome _allowsQuery(
   final paths = invocation.options.containsKey('--paths');
   final unknown = paths
       ? null
-      : [from, to].where((id) => plan.node(id) == null).firstOrNull;
+      : [from, to].where((id) => !plan.containsNode(id)).firstOrNull;
   if (unknown != null) return _unknownNode(identity, unknown, diagnostics);
   final decision = paths ? plan.allowsPaths(from, to) : plan.allows(from, to);
   return CliOutcome(

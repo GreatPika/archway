@@ -3,7 +3,7 @@
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
-- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
+- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
 - **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. It loads Plan itself, enumerates the independent corpus, performs project/runtime discovery, runs the Dart analyzer adapter, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
 - **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
@@ -60,6 +60,16 @@ final input recheck; changed/cancellation diagnostics; completeness and report.
 Late changes do not erase independently acquired findings or trigger a second
 assignment pass. One runtime process guard and SDK preparation cache live for the
 whole check; cached preparation observations are attributed to each project.
+
+Plan retains the actual policy dialect, immutable module/subsystem declarations and
+original policy indexes. Sparse ID and immediate-child views derive once from
+those declarations and share the Plan lifetime. Parent lookup uses the same
+indexed declarations; ancestry walks parents in O(H), without ancestor tables,
+all-pairs or persistent caches. Forest validation is O(N), checks all references
+before cycles and selects the least original index in any cycle. Subsystems
+have no physical ownership, grants or adapter role. Layers and subsystem query
+commands remain pending. Pure hierarchy admission adds no asynchronous boundary.
+`policy_forest.dart` owns parent-reference and cycle admission within Plan.
 
 Plan owns one invocation-local cancellation observer across followed policy type,
 raw byte read and local contract-reference waits. CLI forwards the executable's
