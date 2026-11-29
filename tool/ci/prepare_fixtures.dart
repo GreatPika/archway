@@ -1,6 +1,7 @@
 // Maintainer-only preparation of genuine fixtures, never called by inspection.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -532,22 +533,19 @@ Future<String> _verifyGitFixture(
 }
 
 // Admission and source revalidation guard the completed phase receipts and final publication.
-// ignore: halstead-volume
+// Keep the caller-observed ABI explicit alongside the existing preparation inputs.
+// ignore: halstead-volume, number-of-parameters
 Future<Map<String, Object?>> prepareFixtures({
   required String target,
+  required Abi executionAbi,
   required Directory output,
   required Directory repository,
   File? flutterArchive,
 }) async {
-  final host = Platform.isLinux
-      ? 'linux-x64'
-      : Platform.isMacOS
-      ? 'macos-arm64'
-      : Platform.isWindows
-      ? 'windows-x64'
-      : 'unsupported';
-  if (!fixtureFlutterPins.containsKey(target) || target != host) {
-    throw ArgumentError('Fixture target differs from actual host');
+  if (fixtureFlutterPins[target]?.abi != executionAbi) {
+    throw ArgumentError(
+      'Fixture target does not match execution ABI: $target ($executionAbi)',
+    );
   }
   final source = await sourceIdentity(repository);
   final root = output.absolute;
@@ -599,6 +597,7 @@ Future<void> main(List<String> args) async {
     }
     final manifest = await prepareFixtures(
       target: options['--target'] as String,
+      executionAbi: Abi.current(),
       output: Directory(options['--output'] as String),
       repository: File.fromUri(Platform.script).parent.parent.parent,
       flutterArchive: options['--flutter-archive'] == null

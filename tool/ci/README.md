@@ -39,8 +39,12 @@ checkout and a fresh output directory:
 dart run tool/ci/prepare_fixtures.dart --target macos-arm64 --output /absolute/fresh-fixtures
 ```
 
-Use `linux-x64` or `windows-x64` on those hosts. Preparation records commands,
-hashes and readiness evidence. Select `git-fixture` through
+Choose a target in [`fixture_pins.dart`](fixture_pins.dart) whose exact ABI
+matches the Dart process running the command. Preparation rejects an unknown
+target or a mismatching execution ABI before source or archive work and output
+creation. It does not detect the physical CPU or whether Dart is emulated;
+admission does not establish platform or emulation acceptance. Preparation
+records commands, hashes and readiness evidence. Select `git-fixture` through
 `ARCHWAY_PUB_GIT_FIXTURE` and `flutter-fixture` through
 `ARCHWAY_FLUTTER_FIXTURE`; use the prepared embedded Dart SDK on PATH for Flutter
 checks. Missing optional fixture coverage is a skip, not a pass or product
@@ -109,8 +113,11 @@ cd "$RUN/snapshot"
 
 The clone must be fresh, its status empty before driver setup, and HEAD the
 selected full SHA. Record the observed SHA and tree separately from the prep
-receipt. Choose the target for the actual host and SDK ABI, not the desired
-release matrix. The destination must not exist before the one preparation call.
+receipt. Choose `HOST_TARGET` from [`fixture_pins.dart`](fixture_pins.dart) by
+the exact ABI of the driver Dart process, not physical host hardware or the
+desired release matrix. This gate does not detect emulation or certify platform
+or emulation acceptance. The destination must not exist before the one
+preparation call.
 Optionally add `--flutter-archive "$OFFICIAL_ARCHIVE"` for the selected official
 archive; preparation compares its bytes with the reviewed target hash before
 extraction. Never supply an old extract, old receipt, fixtures or pre-resolved
