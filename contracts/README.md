@@ -13,8 +13,10 @@ children and constrain direct grants by first-to-later/equal LCA branch rank;
 file access additionally needs exact public membership. No grants are inherited.
 The zero-operand subsystem command returns the complete ID-sorted catalogue
 with responsibility, nullable parent_id and total; policy1 returns an empty list.
-Operands, path and pagination options are usage errors before effects. Subsystem
-ID detail remains pending. Manual conversion changes version to 2 and adds
+One optional ID returns complete ancestry, typed immediate children and declared
+ordered layers (null when absent), with members sorted by ID. Unknown/module IDs
+return UNKNOWN_SUBSYSTEM_ID/error2/null payload. Extra operands, path and
+pagination options are usage errors before effects. Manual conversion changes version to 2 and adds
 subsystems: [], preserving permission semantics. Valid Dart policies
 retain their semantics; TypeScript project declarations are unsupported. Legacy nullable
 `tool_versions.typescript_adapter`, `node` and `typescript` keys remain present

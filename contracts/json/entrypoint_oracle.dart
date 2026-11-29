@@ -328,9 +328,75 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
     }
   }
   if (result['command'] == 'subsystem') {
-    _verifySubsystemCatalogue(payload, policy);
+    if (payload['mode'] == 'catalogue') {
+      _verifySubsystemCatalogue(payload, policy);
+    } else {
+      _verifySubsystemDetail(
+        payload['subsystem'] as Map<String, Object?>,
+        policy,
+      );
+    }
   }
   if (result['command'] == 'check') _verifyCheckDiagnostics(payload, policy);
+}
+
+// Finite declaration comparison checks complete context independently of Plan.
+void _verifySubsystemDetail(
+  Map<String, Object?> detail,
+  Map<String, Object?> policy,
+) {
+  final subsystems = ((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final declaration = subsystems
+      .where((s) => s['id'] == detail['id'])
+      .firstOrNull;
+  _require(declaration != null, 'selected declared subsystem');
+  final selected = declaration as Map<String, Object?>;
+  _verifyAncestry(detail, selected, policy);
+  _require(
+    detail['responsibility'] == selected['responsibility'],
+    'selected subsystem responsibility',
+  );
+  _require(
+    sameJson(detail['children'], _subsystemChildren(policy, selected['id'])) &&
+        sameJson(detail['layers'], _subsystemLayers(selected)),
+    'complete immediate children and declared ordered layers',
+  );
+}
+
+List<Object?>? _subsystemLayers(Map<String, Object?> selected) {
+  return (selected['layers'] as List<Object?>?)?.map((raw) {
+    final group = raw as Map<String, Object?>;
+    return {
+      'id': group['id'],
+      'members': [...group['members'] as List<Object?>]
+        ..sort((a, b) => (a as String).compareTo(b as String)),
+    };
+  }).toList();
+}
+
+List<Object?> _subsystemChildren(Map<String, Object?> policy, Object? id) {
+  final children = <Object?>[];
+  for (final (kind, entities) in [
+    ('module', policy['nodes']),
+    ('subsystem', policy['subsystems'] ?? <Object?>[]),
+  ]) {
+    for (final e in (entities as List<Object?>).cast<Map<String, Object?>>()) {
+      if (e['parent'] == id) {
+        children.add({
+          'id': e['id'],
+          'kind': kind,
+          'responsibility': e['responsibility'],
+        });
+      }
+    }
+  }
+  children.sort(
+    (a, b) => ((a as Map<String, Object?>)['id'] as String).compareTo(
+      (b as Map<String, Object?>)['id'] as String,
+    ),
+  );
+  return children;
 }
 
 void _verifySubsystemCatalogue(
@@ -474,6 +540,14 @@ void _verifyNodeAncestry(
   final declaration = (policy['nodes'] as List<Object?>)
       .cast<Map<String, Object?>>()
       .singleWhere((value) => value['id'] == node['id']);
+  _verifyAncestry(node, declaration, policy);
+}
+
+void _verifyAncestry(
+  Map<String, Object?> node,
+  Map<String, Object?> declaration,
+  Map<String, Object?> policy,
+) {
   final subsystems = (policy['subsystems'] ?? <Object?>[]) as List<Object?>;
   final ancestors = <String>[];
   var parent = declaration['parent'] as String?;
@@ -489,6 +563,6 @@ void _verifyNodeAncestry(
     node['parent_id'] == declaration['parent'] &&
         (node['ancestor_ids'] as List<Object?>).join('/') ==
             ancestors.join('/'),
-    'node ancestry differs from linked policy',
+    'ancestry differs from linked policy',
   );
 }

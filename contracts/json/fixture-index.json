@@ -777,5 +777,28 @@
     "schema": "public-result",
     "valid": true,
     "policy": "fixtures/policy-hierarchy.json"
+  },
+  {
+    "file": "fixtures/policy-context.json",
+    "schema": "policy",
+    "valid": true
+  },
+  {
+    "file": "fixtures/subsystem-id.json",
+    "schema": "public-result",
+    "valid": true,
+    "policy": "fixtures/policy-context.json"
+  },
+  {
+    "file": "fixtures/subsystem-unlayered.json",
+    "schema": "public-result",
+    "valid": true,
+    "policy": "fixtures/policy-context.json"
+  },
+  {
+    "file": "fixtures/invalid-linked-subsystem-kind.json",
+    "schema": "public-result",
+    "valid": false,
+    "policy": "fixtures/policy-context.json"
   }
 ]

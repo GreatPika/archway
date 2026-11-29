@@ -173,12 +173,7 @@ CliOutcome _query(
   ),
   'allows' => _allowsQuery(invocation, plan, identity, diagnostics),
   'node' => _nodeQuery(invocation, plan, identity, diagnostics),
-  'subsystem' => CliOutcome(
-    identity,
-    CliStatus.ok,
-    plan.subsystemCatalogue(),
-    diagnostics,
-  ),
+  'subsystem' => _subsystemQuery(invocation, plan, identity, diagnostics),
   _ => throw StateError('Unadmitted query command: ${invocation.command}.'),
 };
 
@@ -275,6 +270,37 @@ CliOutcome _nodeQuery(
       : CliOutcome(identity, CliStatus.ok, {
           'mode': 'id',
           'node': node,
+        }, diagnostics);
+}
+
+CliOutcome _subsystemQuery(
+  Invocation invocation,
+  Plan plan,
+  CliIdentity identity,
+  List<Map<String, Object?>> diagnostics,
+) {
+  if (invocation.operands.isEmpty) {
+    return CliOutcome(
+      identity,
+      CliStatus.ok,
+      plan.subsystemCatalogue(),
+      diagnostics,
+    );
+  }
+  final id = invocation.operands.single;
+  final subsystem = plan.subsystem(id);
+  return subsystem == null
+      ? CliOutcome(identity, CliStatus.error, null, [
+          ...diagnostics,
+          cliDiagnostic(
+            'UNKNOWN_SUBSYSTEM_ID',
+            'error',
+            'Unknown subsystem ID: $id.',
+          ),
+        ])
+      : CliOutcome(identity, CliStatus.ok, {
+          'mode': 'id',
+          'subsystem': subsystem,
         }, diagnostics);
 }
 

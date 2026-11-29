@@ -1,0 +1,39 @@
+{
+  "command": "subsystem",
+  "schema_version": 2,
+  "tool_versions": {
+    "archway": "1.0.0-design",
+    "dart_adapter": null,
+    "typescript_adapter": null,
+    "dart_sdk": null,
+    "node": null,
+    "typescript": null
+  },
+  "resolved_root": "/repo",
+  "policy_path": "architecture.yaml",
+  "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "ok",
+  "exit_code": 0,
+  "diagnostics": [],
+  "payload": {
+    "mode": "id",
+    "subsystem": {
+      "id": "inner",
+      "responsibility": "Inner",
+      "parent_id": "outer",
+      "ancestor_ids": [
+        "z",
+        "a",
+        "outer"
+      ],
+      "children": [
+        {
+          "id": "app",
+          "kind": "module",
+          "responsibility": "Compose application"
+        }
+      ],
+      "layers": null
+    }
+  }
+}

@@ -96,7 +96,6 @@ void main() {
         expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
         expect(await Directory('${root.path}/src').exists(), isFalse);
         for (final args in [
-          ['inner'],
           ['inner', 'extra'],
           ['--path', 'src/app/future.dart'],
           ['--limit=1'],
@@ -128,6 +127,110 @@ void main() {
       }
     },
   );
+
+  test('subsystem detail returns complete immediate policy context', () async {
+    final root = await queryRoot();
+    final file = File('${root.path}/architecture.yaml');
+    final policy = jsonObject(jsonDecode(await file.readAsString()));
+    policy['version'] = 2;
+    policy['subsystems'] = [
+      {'id': 'root', 'responsibility': 'Declared root'},
+      {'id': 'z', 'responsibility': 'Outer'},
+      {'id': 'a', 'responsibility': 'Parent', 'parent': 'z'},
+      {
+        'id': 'selected',
+        'responsibility': 'Selected',
+        'parent': 'a',
+        'layers': [
+          {
+            'id': 'z-first',
+            'members': ['empty', 'core'],
+          },
+          {
+            'id': 'a-last',
+            'members': ['app'],
+          },
+        ],
+      },
+      {'id': 'empty', 'responsibility': 'Empty', 'parent': 'selected'},
+    ];
+    for (final node in jsonObjects(policy['nodes'])) {
+      node['parent'] = 'selected';
+    }
+    await file.writeAsString(jsonEncode(policy));
+    final value = await invoke(root, [
+      'subsystem',
+      'selected',
+      '--policy=architecture.yaml',
+    ]);
+    expect(value['status'], 'ok');
+    expect(value['command'], 'subsystem');
+    expect(value['schema_version'], 2);
+    expect(value['exit_code'], 0);
+    expect(value['resolved_root'], await root.resolveSymbolicLinks());
+    expect(value['policy_path'], 'architecture.yaml');
+    expect(
+      value['policy_hash'],
+      'sha256:${sha256.convert(await file.readAsBytes())}',
+    );
+    expect(value['payload'], {
+      'mode': 'id',
+      'subsystem': {
+        'id': 'selected',
+        'responsibility': 'Selected',
+        'parent_id': 'a',
+        'ancestor_ids': ['z', 'a'],
+        'children': [
+          {'id': 'app', 'kind': 'module', 'responsibility': 'App'},
+          {'id': 'core', 'kind': 'module', 'responsibility': 'Core'},
+          {'id': 'empty', 'kind': 'subsystem', 'responsibility': 'Empty'},
+        ],
+        'layers': [
+          {
+            'id': 'z-first',
+            'members': ['core', 'empty'],
+          },
+          {
+            'id': 'a-last',
+            'members': ['app'],
+          },
+        ],
+      },
+    });
+    for (final id in ['empty', 'root']) {
+      final detail = jsonObject(
+        jsonObject(
+          (await invoke(root, ['subsystem', id]))['payload'],
+        )['subsystem'],
+      );
+      expect(detail['children'], isEmpty);
+      expect(detail['layers'], isNull);
+      expect(
+        detail['ancestor_ids'],
+        id == 'root' ? <String>[] : ['z', 'a', 'selected'],
+      );
+    }
+    for (final id in ['missing', 'app']) {
+      final unknown = await invoke(root, ['subsystem', id]);
+      expect(unknown['status'], 'error');
+      expect(unknown['exit_code'], 2);
+      expect(unknown['payload'], isNull);
+      expect(
+        jsonObjects(unknown['diagnostics']).last['code'],
+        'UNKNOWN_SUBSYSTEM_ID',
+      );
+      expect(unknown['policy_hash'], value['policy_hash']);
+    }
+    expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
+    expect(await Directory('${root.path}/src').exists(), isFalse);
+    final v1root = await queryRoot();
+    final implicit = await invoke(v1root, ['subsystem', 'root']);
+    expect(implicit['exit_code'], 2);
+    expect(
+      jsonObjects(implicit['diagnostics']).last['code'],
+      'UNKNOWN_SUBSYSTEM_ID',
+    );
+  });
 
   test('node details identify direct neighbors by id and owned path', () async {
     for (final version in [1, 2]) {

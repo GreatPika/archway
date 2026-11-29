@@ -1788,6 +1788,52 @@
         }
       ]
     },
+    "subsystem_id": {
+      "type": "object",
+      "properties": {
+        "mode": {"const": "id"},
+        "subsystem": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "string", "minLength": 1},
+            "responsibility": {"type": "string", "minLength": 1},
+            "parent_id": {"type": ["string", "null"], "minLength": 1},
+            "ancestor_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string", "minLength": 1},
+                  "kind": {"enum": ["module", "subsystem"]},
+                  "responsibility": {"type": "string", "minLength": 1}
+                },
+                "required": ["id", "kind", "responsibility"],
+                "additionalProperties": false
+              }
+            },
+            "layers": {
+              "anyOf": [
+                {"type": "null"},
+                {"type": "array", "minItems": 1, "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {"type": "string", "minLength": 1},
+                    "members": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+                  },
+                  "required": ["id", "members"],
+                  "additionalProperties": false
+                }}
+              ]
+            }
+          },
+          "required": ["id", "responsibility", "parent_id", "ancestor_ids", "children", "layers"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["mode", "subsystem"],
+      "additionalProperties": false
+    },
     "subsystem_catalogue": {
       "type": "object",
       "properties": {
@@ -2358,7 +2404,7 @@
           "const": 0
         },
         "payload": {
-          "$ref": "#/$defs/subsystem_catalogue"
+          "oneOf": [{"$ref": "#/$defs/subsystem_catalogue"}, {"$ref": "#/$defs/subsystem_id"}]
         }
       }
     },
