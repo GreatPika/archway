@@ -122,6 +122,8 @@ Future<void> main(List<String> arguments) async {
               jsonObject(payload['to'])['path'] as String,
             ];
       final result = await invoke(args, expected['exit_code'] as int);
+      // Retire this expected-payload adaptation with the Unit 5 JSON2 writer.
+      if (result['schema_version'] == 1) payload.remove('rule_pointer');
       _check(sameJson(result['payload'], payload), '$entry: linked payload');
       oracle.verifyLinked(
         result,

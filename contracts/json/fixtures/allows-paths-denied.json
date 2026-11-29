@@ -1,6 +1,6 @@
 {
   "command": "allows",
-  "schema_version": 1,
+  "schema_version": 2,
   "tool_versions": {
     "archway": "1.0.0-design",
     "dart_adapter": null,
@@ -30,6 +30,7 @@
       "ownership": "owned",
       "owner_id": "pricing"
     },
-    "policy_decision": "denied"
+    "policy_decision": "denied",
+    "rule_pointer": "/nodes/0/allows"
   }
 }
