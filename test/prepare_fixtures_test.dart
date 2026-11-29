@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -401,20 +402,53 @@ void main() {
   );
 
   test(
-    'preparation rejects an unsupported target before allocating output',
+    'preparation admits only exact reviewed ABIs before source or output work',
     () async {
-      final root = Directory.systemTemp.createTempSync('prepare-host-');
+      final root = Directory.systemTemp.createTempSync('prepare-abi-');
       addTearDown(() => root.deleteSync(recursive: true));
-      final output = Directory(p.join(root.path, 'output'));
-      await expectLater(
-        prepareFixtures(
-          target: 'unsupported',
-          output: output,
-          repository: Directory.current,
-        ),
-        throwsArgumentError,
-      );
-      expect(output.existsSync(), isFalse);
+      final git = preparationGit();
+      final repository = Directory(p.join(root.path, 'missing-repository'));
+      const expected = {
+        'linux-x64': Abi.linuxX64,
+        'macos-arm64': Abi.macosArm64,
+        'windows-x64': Abi.windowsX64,
+      };
+      for (final target in [...expected.keys, 'unsupported']) {
+        for (final executionAbi in Abi.values) {
+          final parent = Directory(p.join(root.path, '$target-$executionAbi'));
+          final output = Directory(p.join(parent.path, 'output'));
+          final sourceFailure = isA<ProcessException>()
+              .having((error) => error.executable, 'executable', git)
+              .having((error) => error.arguments, 'arguments', [
+                '-C',
+                repository.path,
+                'status',
+                '--porcelain',
+                '--untracked-files=no',
+              ])
+              .having((error) => error.errorCode, 'exit status', isNot(0));
+          await expectLater(
+            prepareFixtures(
+              target: target,
+              executionAbi: executionAbi,
+              output: output,
+              repository: repository,
+              flutterArchive: File(p.join(root.path, 'missing-archive')),
+            ),
+            throwsA(
+              expected[target] == executionAbi
+                  ? sourceFailure
+                  : isA<ArgumentError>().having(
+                      (error) => error.message,
+                      'admission failure',
+                      contains('execution ABI'),
+                    ),
+            ),
+            reason: '$target with $executionAbi',
+          );
+          expect(parent.existsSync(), isFalse, reason: '$target/$executionAbi');
+        }
+      }
     },
   );
   test('archive extraction chooses only native tools for reviewed formats', () {
