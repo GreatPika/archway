@@ -609,6 +609,11 @@ void main() {
           /* Immutable aliases may reject mutation. */
         }
       }
+      expect(plan.subsystem('z')?['children'], [
+        {'id': 'a', 'kind': 'module', 'responsibility': 'a'},
+        {'id': 'b', 'kind': 'module', 'responsibility': 'b'},
+        {'id': 'empty', 'kind': 'subsystem', 'responsibility': 'Empty'},
+      ]);
       context['parent_id'] = null;
       final layers =
           (policy['subsystems'] as List<Map<String, Object?>>).first['layers']
