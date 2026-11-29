@@ -284,6 +284,8 @@ void main() {
       expect((result.plan ?? fail('Expected a loaded Plan.')).node('app'), {
         'id': 'app',
         'responsibility': 'App',
+        'parent_id': null,
+        'ancestor_ids': <Object?>[],
         'owns': ['src/app/'],
         'public': ['src/app/index.ts'],
         'contracts': <Object?>[],

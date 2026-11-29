@@ -38,7 +38,7 @@ void main() {
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
       expect(value['command'], 'init');
-      expect(value['schema_version'], 1);
+      expect(value['schema_version'], 2);
       expect(value['resolved_root'], await root.resolveSymbolicLinks());
       expect(value['policy_path'], isNull);
       expect(value['policy_hash'], isNull);

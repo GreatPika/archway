@@ -215,6 +215,7 @@ CliOutcome _allowsQuery(
       if (paths) 'to': plan.owner(to).toJson() else 'to_id': to,
       'policy_decision': decision.decision,
       'reason': decision.reason,
+      'rule_pointer': decision.rulePointer,
     },
     diagnostics,
   );

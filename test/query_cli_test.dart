@@ -48,6 +48,8 @@ void main() {
       'node': {
         'id': 'core',
         'responsibility': 'Core',
+        'parent_id': null,
+        'ancestor_ids': <Object?>[],
         'owns': ['src/core/'],
         'public': ['src/core/api'],
         'contracts': <Object?>[],
@@ -83,6 +85,10 @@ void main() {
     'allows distinguishes module permission from file access and uncertainty',
     () async {
       final root = await queryRoot();
+      final file = File('${root.path}/architecture.yaml');
+      final policy = jsonObject(jsonDecode(await file.readAsString()));
+      policy['nodes'] = jsonObjects(policy['nodes']).reversed.toList();
+      await file.writeAsString(jsonEncode(policy));
       final module = await invoke(root, ['allows', 'app', 'core']);
       expect(module['status'], 'ok');
       expect(module['payload'], {
@@ -93,18 +99,20 @@ void main() {
         'to_id': 'core',
         'policy_decision': 'allowed',
         'reason': 'declared_allow',
+        'rule_pointer': null,
       });
       final denied = await invoke(root, ['allows', 'core', 'app']);
       expect(denied['exit_code'], 1);
       expect(jsonObject(denied['payload'])['reason'], 'not_allowed');
-      final file = await invoke(root, [
+      expect(jsonObject(denied['payload'])['rule_pointer'], '/nodes/0/allows');
+      final allowedFile = await invoke(root, [
         'allows',
         '--paths',
         'src/app/new',
         'src/core/api',
       ]);
-      expect(file['status'], 'ok');
-      expect(file['payload'], {
+      expect(allowedFile['status'], 'ok');
+      expect(allowedFile['payload'], {
         'mode': 'paths',
         'policy_only': true,
         'decision_scope': 'file',
@@ -120,6 +128,7 @@ void main() {
         },
         'policy_decision': 'allowed',
         'reason': 'declared_allow',
+        'rule_pointer': null,
       });
       final private = await invoke(root, [
         'allows',
@@ -129,6 +138,7 @@ void main() {
       ]);
       expect(private['exit_code'], 1);
       expect(jsonObject(private['payload'])['reason'], 'target_not_public');
+      expect(jsonObject(private['payload'])['rule_pointer'], '/nodes/0/public');
       final undetermined = await invoke(root, [
         'allows',
         '--paths',
@@ -136,6 +146,10 @@ void main() {
         'src/core/api',
       ]);
       expect(undetermined['status'], 'negative');
+      expect(
+        jsonObject(undetermined['payload']),
+        containsPair('rule_pointer', null),
+      );
       expect(
         jsonObject(undetermined['payload'])['policy_decision'],
         'undetermined',

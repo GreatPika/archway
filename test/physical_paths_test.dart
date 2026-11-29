@@ -42,7 +42,7 @@ Future<Map<String, Object?>> checkPhysical(
   final report = jsonObject(jsonDecode(stdout.toString()));
   expect(report['exit_code'], expectedExit);
   expect(report['command'], 'check');
-  expect(report['schema_version'], 1);
+  expect(report['schema_version'], 2);
   return report;
 }
 

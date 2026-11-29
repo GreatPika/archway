@@ -670,7 +670,7 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       }
       final resultJson = jsonDecode(text) as Map<String, Object?>;
       if (resultJson['exit_code'] != expected ||
-          resultJson['schema_version'] != 1 ||
+          resultJson['schema_version'] != 2 ||
           (expectedVersion != null &&
               (resultJson['tool_versions']
                       as Map<String, Object?>)['archway'] !=

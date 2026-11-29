@@ -1,6 +1,6 @@
 # Archway public machine contract
 
-Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy version remains 1. The current production CLI emits schema_version 1. Nodes without the required public field are not accepted.
+Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy version remains 1. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
 
 ## Transport and versioning
 
@@ -10,19 +10,18 @@ The envelope is command, schema_version, tool_versions, resolved_root, policy_pa
 
 command is the recognized command even when its arguments are invalid; null only for missing/unrecognized command. Explicit --help and --version are text-only informational modes, exit 0, outside JSON command results; neither loads a policy or starts an adapter. No undocumented JSON flag is required. v1 supports only the specified JSON default and Mermaid transport for operational results.
 
-The existing public-result and export-diagnostics schemas/reference temporarily
-accept exact schema_version 1 and 2 shapes during consumer preparation. Only the
-envelope version selects the shape; policy version and field presence never do.
-JSON1 forbids the new metadata. JSON2 requires nullable rule_pointer in both
-allows modes: a denial points at the original /nodes/sourceIndex/allows or
+The public-result and export-diagnostics schemas/reference accept only
+schema_version 2. JSON2 requires nullable rule_pointer in both allows modes: a
+denial points at the original /nodes/sourceIndex/allows or
 /nodes/targetIndex/public location; success and undetermined ownership use null.
-Full node details require parent_id and ancestor_ids; current policy1 nodes have
-null parent_id and empty ancestor_ids. Unmatched node remains null. Export
-payloads are unchanged. No new policy dialect or command is enabled here.
-Remove JSON1 schema/reference acceptance with the single production writer's
-JSON2 cutover; no legacy writer, second schema owner or compatibility flag is
-introduced. Strict consumers must update before upgrading that CLI or retain
-the previous pinned release.
+Full node details require parent_id and ancestor_ids; policy1 nodes have null
+parent_id and empty ancestor_ids. Unmatched node remains null. Export payloads
+are unchanged. Input policy1 retains its semantics and initialization still
+creates policy1; no new policy dialect or command is enabled by this cutover.
+Strict JSON consumers must update their version handling and required-field
+validation before upgrading the CLI, or retain the previous pinned release.
+There is one current writer and schema owner, with no legacy writer,
+compatibility flag or automatic policy migration.
 
 ## Exact status/exit mapping
 
@@ -66,7 +65,7 @@ Normalized output paths use /, no empty/. /.. segments, with ./ as the sole root
 
 Dart is the default; optional --template dart is accepted; other templates are usage errors; --dry-run is a boolean, --policy is forbidden. Other writes/overwrite options are unsupported. planned_paths always lists exactly architecture.yaml then ARCHITECTURE.md. dry-run includes both complete planned_files contents in that order; normal invocation uses an empty planned_files array. The template changes comments, not semantic policy fields.
 
-The schema_version 1 init filename enum contains architecture.yaml and
+The schema_version 2 init filename enum contains architecture.yaml and
 ARCHITECTURE.md. ARCHITECTURE_AGENT.md is not an output name or alias.
 
 Before writing, list the selected root without following child links and check
@@ -81,7 +80,7 @@ an output alias: leave it untouched, without migration, deletion or merging.
 
 outcome planned: dry-run true, no created/residual/conflicting paths. outcome created: dry-run false, created_paths contains both files, residual_paths empty. created_paths means files whose exclusive creation succeeded during this invocation, even if they were subsequently removed. residual_paths identifies created paths still present, or whose presence cannot be confirmed, after failure; successful output files are not "residual". A path may have been replaced since creation and must be inspected manually.
 
-outcome conflict: an existing target was found before writing; created/residual empty, conflicting_paths names existing targets. A race causing exclusive-create conflict after an earlier successful creation instead returns rolled_back or partial, with conflicting_paths allowed to identify the raced target. The legacy outcome rolled_back means no created path remains after failure, including failure before any creation; it does not imply automatic deletion. outcome partial means at least one created path remains or cannot be confirmed absent; residual is a subset of created. Init never automatically deletes created paths after failure. Report INIT_WRITE_FAILED and INIT_ROLLBACK_FAILED for residual paths, retaining those schema-version-1 diagnostic names for compatibility. Dry-run still checks target conflicts and reports conflict/2, with planned contents for inspection. Crash atomicity and protection against concurrent path replacement are not promised; no JSON output is promised after forced termination or broken stdout.
+outcome conflict: an existing target was found before writing; created/residual empty, conflicting_paths names existing targets. A race causing exclusive-create conflict after an earlier successful creation instead returns rolled_back or partial, with conflicting_paths allowed to identify the raced target. The legacy outcome rolled_back means no created path remains after failure, including failure before any creation; it does not imply automatic deletion. outcome partial means at least one created path remains or cannot be confirmed absent; residual is a subset of created. Init never automatically deletes created paths after failure. Report INIT_WRITE_FAILED and INIT_ROLLBACK_FAILED for residual paths, retaining those legacy diagnostic names for compatibility. Dry-run still checks target conflicts and reports conflict/2, with planned contents for inspection. Crash atomicity and protection against concurrent path replacement are not promised; no JSON output is promised after forced termination or broken stdout.
 
 If the root cannot be accessed before a plan can be prepared, init error/2 has null payload and diagnostic, policy_path/hash null. Otherwise all operational init failures return the outcome payload. This explicitly separates pre-operation errors from attempted writes.
 
