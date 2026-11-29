@@ -15,10 +15,6 @@ dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref:
 archway --help
 ```
 
-Current unreleased sources follow the root [pubspec execution constraint](pubspec.yaml)
-and the analysis capability boundary below. The command above selects the
-published tag, whose historical compatibility is unchanged.
-
 If Dart reports that its installation bin directory is not on PATH, apply the
 PATH instruction printed by Dart. The SDK manages installation and the command;
 there is no Archway installer, npm wrapper or first-run download.
@@ -41,7 +37,8 @@ replacement. Installation checks and acceptance limits are in the
 
 ## First project
 
-From your project directory:
+With the published v0.2.0 preview installed, run this from your Dart project
+directory:
 
 ```sh
 archway init
@@ -49,7 +46,9 @@ archway init
 
 This creates `architecture.yaml` and `ARCHITECTURE.md` without overwriting
 anything. The initial policy is intentionally empty: agree ownership and allowed
-dependencies before filling it in. For example:
+dependencies before filling it in. Replace the contents of `architecture.yaml`
+with a policy for your project. This example assumes entry points under `lib/app/`
+and a public API at `lib/core/api.dart`:
 
 ```yaml
 version: 1
@@ -75,28 +74,62 @@ nodes:
 `app` may import `lib/core/api.dart`, not core's private files. Permissions are
 explicit, direct and nontransitive. Same-owner references are allowed.
 
+Before `check`, prepare the project's dependencies with its normal workflow
+(such as `dart pub get` for a Dart package). Archway does not prepare your project.
+Use a new output path for the Mermaid file.
+
 ```sh
 archway validate
 archway owner lib/app/future.dart
 archway node core
-archway subsystem
 archway allows --paths lib/app/main.dart lib/core/api.dart
 archway check
 archway export --format mermaid --out architecture.mmd
 ```
 
 Use `--root /path/to/project` from another directory. There is no upward policy
-search. Commands return complete JSON and meaningful exit codes (0 success,
-1 negative, 2 invalid/incomplete/error, 64 usage); Mermaid export is text.
+search. The preview emits JSON schema 1 for command results (0 success,
+1 negative, 2 invalid/incomplete/error, 64 usage). Mermaid export writes the
+graph as text and sends JSON diagnostics to stderr.
 
-The current source emits JSON `schema_version: 2` on every ordinary result and
-export diagnostic envelope, including early failures and initialization. Both
-`allows` modes include nullable `rule_pointer`; policy1 node details include
-`parent_id: null` and `ancestor_ids: []`. Update strict JSON consumers before
-upgrading the CLI, or keep the previous release pinned. Parsed policy1 and init's
-policy1 output retain their semantic rules. JSON schema versions are independent of
-package release versions; this change does not publish a release or provide an
-automatic policy migration.
+## Unreleased changes in the current source
+
+This section is for a build from current source, not the published v0.2.0
+preview. Use a stable Dart SDK satisfying the
+[package's execution constraint](pubspec.yaml).
+The preview does not have the `subsystem` command.
+
+### The same policy, a new JSON response
+
+Keep the version 1 `architecture.yaml` from the example above unchanged. From
+the same project directory, run this once with the v0.2.0 launcher and once
+with a launcher built from current source:
+
+```sh
+archway validate
+```
+
+Both runs succeed (exit 0). In this comparison the JSON responses showed:
+
+| Executable | Top-level `schema_version` | `tool_versions.archway` | `status` |
+| --- | --- | --- | --- |
+| Published v0.2.0 | `1` | `"0.2.0"` | `"ok"` |
+| Current source | `2` | `"0.2.0"` | `"ok"` |
+
+The policy is still version 1, and `archway --version` can print `archway 0.2.0`
+for both builds. For Git installations, [check the resolved revision of the
+launcher you actually run](docs/implementation/installation-layout.md#identify-the-selected-git-installation).
+
+Current source uses JSON schema 2 for ordinary responses, including early
+failures and init, and for export diagnostics. Strict consumers should select a
+validator using `schema_version` and update their field checks against the
+[current JSON2 contract](contracts/json/decision.md#transport-and-versioning),
+or [stay pinned to the preview](#install) while they still need JSON1. There is
+no output compatibility flag or automatic policy migration. An ordinary
+tag-free version 1 policy keeps its permission semantics and init still
+creates version 1 policies.
+
+### Policy syntax
 
 The current source requires tag-free YAML for both policy1 and policy2. Every
 explicit tag, including `!`, `!!str`, custom and verbatim tags, and every `%TAG`
@@ -107,10 +140,14 @@ numbers, and quote values intended as strings: `!!str 123` becomes `"123"`, whil
 `!!int 1` becomes `1` and `!!seq []` becomes `[]`. Review intended types instead
 of blindly stripping tags; there is no automatic migration or scalar coercion.
 This is an incompatible syntax change in unreleased sources; the published
-`v0.2.0` tag and parsed policy/public JSON shapes are unchanged.
+`v0.2.0` tag is unchanged. This YAML restriction does not itself change the
+parsed policy shapes or the current JSON2 response shapes.
 
-The current source also accepts policy2 forests with optional local layers. To convert manually,
-change `version` to `2` and add `subsystems: []`; this preserves permissions.
+### Subsystems and local layers
+
+The current source also accepts policy2 forests with optional local layers. To
+convert manually, change `version` to `2` and add `subsystems: []`; this preserves
+permissions.
 Add subsystem declarations with `id`, `responsibility`, and optional `parent`,
 then optional module `parent` references. Only modules own files and declare
 permissions. `node ID` reports `parent_id` and outermost-to-parent `ancestor_ids`;
@@ -122,10 +159,18 @@ still needs a direct `allows` grant, and file access needs the exact public
 target. Only the lowest common ancestor's layers govern each pair; layer names
 are local and containment grants no inherited permission.
 
-`archway subsystem` returns every declared subsystem, including empty ones,
-sorted by ID with responsibility, nullable parent_id and total. Policy1 returns
-an empty catalogue; the implicit root has no record. Global root/read-policy
-options work. `archway subsystem ID` returns responsibility, parent and outermost-to-parent
+From the same project, with the current-source launcher:
+
+```sh
+archway subsystem
+```
+
+For the unchanged version 1 policy above this produces a JSON2 catalogue
+with an empty subsystem list. For a version 2 policy, the command returns
+every declared subsystem, including empty ones, sorted by ID, with each
+subsystem's responsibility and nullable parent ID, plus the total. The implicit
+root has no record. Global root/read-policy options work.
+`archway subsystem ID` returns responsibility, parent and outermost-to-parent
 ancestors, ID-sorted immediate children with module/subsystem kinds, and declared
 ordered layers with ID-sorted members (`null` when absent). Empty children remain
 visible; descendants and source code are not expanded. Unknown or module IDs return
@@ -134,8 +179,10 @@ errors before policy acquisition. Both queries need no code or SDK.
 Mermaid stays flat; every policy2 export labels declared allows before layer
 restrictions. Init continues producing policy1.
 
-Before `check`, prepare the project's dependencies yourself with its normal
-workflow. Archway never runs `pub get`, build scripts, project code or analyzer
+### Analysis SDKs
+
+Prepare the project's dependencies before running `check` with current source
+as well. Archway never runs `pub get`, build scripts, project code or analyzer
 plugins. Current source revisions admit stable SDK versions by verified identity
 and language capability, with pinned analyzer 14.7.0. Package and file languages
 must fit both the selected SDK and the analyzer's own current language ceiling;

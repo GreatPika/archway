@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Accept version 2 policies with subsystems and optional local layers. Use
+  `archway subsystem` for the catalogue and `archway subsystem ID` for a
+  subsystem's ancestry, immediate children and local layers. The published
+  v0.2.0 preview does not have these commands.
+- Emit JSON schema 2 for ordinary responses, including early failures and init,
+  and for export diagnostics, even when reading a version 1 policy. The
+  response schema version is independent of the policy and package versions.
+  Update strict consumers to handle JSON2 before upgrading, or stay pinned to
+  v0.2.0 for JSON1. See the [side-by-side example](README.md#the-same-policy-a-new-json-response).
+  Initialization still creates version 1 policies.
 - Admit prepared stable Dart SDK patches by identity and language capability
   instead of an exact-version list. The package manifest owns CLI execution
   requirements; the selected SDK and locked analyzer jointly bound SDK,
