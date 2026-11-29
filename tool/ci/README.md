@@ -36,9 +36,10 @@ Flutter dependency. CI separately prepares its genuine pinned Git fixture with
 
 ## Process and installation evidence
 
-Dart process capture retains raw streams, deadlines, direct-child completion and
-failure receipts. It does not establish descendant ownership through Job Objects
-or process groups. Ordinary filesystem tests cover links, inventories, regular
+Fixture preparation captures raw stdout and stderr under a deadline, waits for
+direct-child completion, and retains a merged diagnostic log on failure. Process
+cleanup does not establish descendant ownership through Job Objects or process
+groups. Ordinary filesystem tests cover links, inventories, regular
 file output, conflicts and residuals; raw malformed-name/native syscall faults
 are outside the supported working-copy model.
 

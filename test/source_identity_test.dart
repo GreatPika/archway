@@ -8,8 +8,8 @@ import 'package:test/test.dart';
 import '../tool/ci/source_identity.dart';
 import 'support/posix_executable_fixture.dart';
 
-// Keep Git source identity and runtime failure scenarios together at the process boundary.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Keep clean-tree, Git environment, and direct-child failure scenarios at the source boundary.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   late Directory base;
   setUp(() => base = Directory.systemTemp.createTempSync('identity café-'));
@@ -89,7 +89,7 @@ void main() {
         .absolute;
     final result = await Process.run(
       Platform.resolvedExecutable,
-      [child.path, 'source', repo.path],
+      [child.path, repo.path],
       environment: redirected,
       includeParentEnvironment: false,
     );
@@ -189,93 +189,5 @@ void main() {
       });
     },
     skip: Platform.isWindows ? 'POSIX controlled Git fixture' : false,
-  );
-
-  test('runtime identity uses assembler cwd for relative PATH', () async {
-    final caller = Directory(p.join(base.path, 'caller'));
-    final repo = Directory(p.join(base.path, 'repository'));
-    for (final (directory, identity) in [
-      (caller, 'caller runtime'),
-      (repo, 'build runtime'),
-    ]) {
-      final compiler = File(p.join(directory.path, 'compiler/runtime'))
-        ..parent.createSync(recursive: true);
-      await writePosixExecutableFixture(
-        compiler,
-        '#!/bin/sh\nprintf "$identity\\n"\n',
-      );
-      setPosixMode(compiler.path, '755');
-    }
-    final child = File('test/support/installation_identity_child.dart')
-        .absolute;
-    final result = await Process.run(
-      Platform.resolvedExecutable,
-      [child.path, 'runtime', repo.path],
-      workingDirectory: caller.path,
-      environment: {'PATH': 'compiler'},
-    );
-    expect(result.exitCode, 0, reason: '${result.stderr}');
-    expect(result.stdout, 'build runtime\n');
-    expect(result.stderr, isEmpty);
-  }, skip: Platform.isWindows ? 'Unix assembler PATH/cwd semantics' : false);
-
-  test('runtime identity observes the actual runtime executable', () async {
-    expect(
-      await runtimeVersion(Platform.resolvedExecutable, base),
-      startsWith('Dart SDK version: '),
-    );
-  });
-
-  test('runtime identity combines streams and rejects nonzero exits', () async {
-    final executable = File(p.join(base.path, 'runtime'));
-    await writePosixExecutableFixture(
-      executable,
-      '#!/bin/sh\nprintf "output\\n"\nprintf "error\\n" >&2\n',
-    );
-    setPosixMode(executable.path, '755');
-    expect(await runtimeVersion(executable.path, base), 'output\nerror');
-    await writePosixExecutableFixture(
-      executable,
-      '#!/bin/sh\nprintf "failed\\n" >&2\nexit 17\n',
-    );
-    await expectLater(
-      runtimeVersion(executable.path, base),
-      throwsA(isA<ProcessException>().having((e) => e.errorCode, 'exit', 17)),
-    );
-  }, skip: Platform.isWindows ? 'POSIX runtime script fixture' : false);
-
-  test(
-    'runtime identity normalizes newlines in each stream before joining',
-    () async {
-      final executable = File(p.join(base.path, 'runtime'));
-      await writePosixExecutableFixture(
-        executable,
-        '#!/bin/sh\nprintf "  a\\r\\nb\\r\\n\\r\\nc\\r"\n'
-        'printf "\\nd\\re\\r\\n  " >&2\n',
-      );
-      setPosixMode(executable.path, '755');
-      expect(await runtimeVersion(executable.path, base), 'a\nb\n\nc\n\nd\ne');
-    },
-    skip: Platform.isWindows ? 'POSIX runtime script fixture' : false,
-  );
-
-  test(
-    'runtime identity times out for its direct child',
-    () async {
-      final pidFile = File(p.join(base.path, 'runtime.pid'));
-      final executable = File(p.join(base.path, 'runtime'));
-      await writePosixExecutableFixture(
-        executable,
-        '#!/bin/sh\nprintf "\$\$" > runtime.pid\nexec /bin/sleep 120\n',
-      );
-      setPosixMode(executable.path, '755');
-      await expectLater(
-        runtimeVersion(executable.path, base),
-        throwsA(isA<TimeoutException>()),
-      );
-      expect(pidFile.existsSync(), isTrue);
-    },
-    timeout: const Timeout(Duration(seconds: 45)),
-    skip: Platform.isWindows ? 'POSIX direct-child timeout fixture' : false,
   );
 }

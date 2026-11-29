@@ -1,4 +1,4 @@
-// Build provenance for clean tracked sources and the actual preparation runtime.
+// Build provenance for clean tracked preparation sources.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -57,33 +57,20 @@ Future<Map<String, Object>> sourceIdentity(
   };
 }
 
-/// Observe --version from the same cwd used by preparation, including PATH.
-Future<String> runtimeVersion(String executable, Directory cwd) async {
-  final (output, errors) = await _capture(executable, [
-    '--version',
-  ], workingDirectory: cwd.path);
-  // Python text-mode capture normalizes each stream before concatenation.
-  String text(List<int> bytes) =>
-      utf8.decode(bytes).replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-  return (text(output) + text(errors)).trim();
-}
-
 // Bounded capture and direct-child cleanup only, not process-tree termination.
 // Exit and both pipe completions share one bounded Git invocation and cleanup path.
-// ignore: source-lines-of-code, number-of-parameters, halstead-volume
+// ignore: source-lines-of-code, halstead-volume
 Future<(List<int>, List<int>)> _capture(
   String executable,
   List<String> arguments, {
-  String? workingDirectory,
-  Map<String, String>? environment,
-  Duration timeout = const Duration(seconds: 30),
+  required Map<String, String> environment,
+  required Duration timeout,
 }) async {
   final child = await Process.start(
     executable,
     arguments,
-    workingDirectory: workingDirectory,
     environment: environment,
-    includeParentEnvironment: environment == null,
+    includeParentEnvironment: false,
   );
   final output = <int>[], errors = <int>[];
   final outputDone = Completer<void>(), errorsDone = Completer<void>();
