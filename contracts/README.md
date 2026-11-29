@@ -35,10 +35,13 @@ and null. Private helper delivery/protocol is removed.
 | Re-exports, conditional URIs and parts | `entrypoints/language-notes.md` | language acceptance scenarios and real Dart tests |
 
 From the repository root, prepare dependencies with `dart pub get`, then run
-`dart contracts/run_tests.dart`. The aggregate runner verifies every bundle file's
-SHA-256 against `manifest.json` before its explicit suite inventory. Regenerate
-that inventory after amendments; retain policy/public version metadata and advance
-artifact/design revisions appropriately.
+`dart run contracts/run_tests.dart`. The runner checks file coverage and SHA-256
+against `manifest.json`, then uses normal recursive Dart test discovery in
+`test/contracts`. To verify only the bundle receipt without running tests, use
+`dart run contracts/run_tests.dart --manifest-only`. CI verifies the receipt
+first, then exercises conformance through normal full-source test discovery.
+Regenerate the receipt inventory after bundle amendments; retain policy/public
+version metadata and advance artifact/design revisions appropriately.
 
 Schemas define structure; normative text defines semantic constraints, ordering,
 identity, arithmetic and ownership. Finite fixtures are not proof of real analyzer,

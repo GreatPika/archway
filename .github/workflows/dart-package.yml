@@ -103,14 +103,14 @@ jobs:
           dart run test/prepare_package_process_pub.dart --git $fixture $dart
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Git fixture preparation failed.' }
           "ARCHWAY_PUB_GIT_FIXTURE=$fixture" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Verify contract manifest
+        run: |
+          dart --suppress-analytics run contracts/run_tests.dart --manifest-only
+          if ($LASTEXITCODE -ne 0) { throw 'Contract manifest verification failed.' }
       - name: Run full source suite
         run: |
           dart --suppress-analytics test --concurrency=2 -r expanded
           if ($LASTEXITCODE -ne 0) { throw 'Source tests failed.' }
-      - name: Verify aggregate contracts
-        run: |
-          dart contracts/run_tests.dart
-          if ($LASTEXITCODE -ne 0) { throw 'Contract verification failed.' }
       - name: Install this Git revision and check the real installed command
         run: |
           $candidate = git rev-parse HEAD
