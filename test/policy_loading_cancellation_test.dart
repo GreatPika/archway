@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -62,16 +61,9 @@ void main() {
           ],
           workingDirectory: Directory.current.path,
           timeout: const Duration(seconds: 2),
-          onStart: (child) async {
-            for (var attempt = 0; attempt < 1000; attempt++) {
-              if (await marker.exists()) {
-                expect(child.kill(ProcessSignal.sigint), true);
-                return;
-              }
-              await Future<void>.delayed(const Duration(milliseconds: 10));
-            }
-            throw TimeoutException('${scenario.mode} did not become active');
-          },
+          startupTimeout: const Duration(seconds: 10),
+          isReady: marker.exists,
+          onReady: (child) => expect(child.kill(ProcessSignal.sigint), true),
         );
         expect(result.exitCode, 2);
         final content = export ? result.stderr : result.stdout;
