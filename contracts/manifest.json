@@ -2,7 +2,7 @@
   "policy_version": 2,
   "public_schema_version": 2,
   "design_revision": 9,
-  "artifact_revision": 38,
+  "artifact_revision": 39,
   "files": {
     "README.md": "5a81c1bdd694e237448ade511fe67de596101e86f817346e1cbd42a0a6540477",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -160,7 +160,7 @@
     "json/fixtures/policy-invalid-typescript.json": "e3b18efb34a8b2b5471acda56f8ecd54a16d718c768c41160e8b0344daa5cf38",
     "json/fixtures/policy-invalid-unknown-adapter.json": "8e1acb0e29b1a3c19b27767f1a95d8a0a452492ae3d58771fd2cda2a04cfe9d6",
     "json/fixtures/policy-invalid-unknown-key.json": "656c307cd74d0fd8abd550c5475e56370864d3cfc019fa8c10851544a1162431",
-    "json/fixtures/policy-invalid-version.json": "cf4fe11cc3da44864b6764e20ca6a888f2313a8b4f19b0d113660ddf6e84214c",
+    "json/fixtures/policy-invalid-version.json": "f9768f9c868048a44190eb7d0557765bf39c6daa5ca980a76e5b16b7a3a5e1b4",
     "json/fixtures/policy-layers.json": "43848fe13cf0ac104386bd04ea11351c583291cdac2935aec3f5cb111a28d168",
     "json/fixtures/policy-mixed.json": "06f0ed1cc304e3d778305d472b7f2bebf872069f5774594d15548e2ef379c68b",
     "json/fixtures/policy-public-empty.json": "b3e803ea7f64346d396452c123fb1ed5ddf560c8e0756df97b7169eab7138543",
