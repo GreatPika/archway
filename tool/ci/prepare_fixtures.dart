@@ -120,9 +120,8 @@ Map<String, String> preparationEnvironment(
 Future<String> fixtureSha(File file) async =>
     (await sha256.bind(file.openRead()).first).toString();
 
-// Retries, byte limits, checksum verification, partial-file removal, and client closure share
-// this single download lifetime.
-// ignore: source-lines-of-code, number-of-parameters, halstead-volume, maximum-nesting-level, cyclomatic-complexity
+// Preserve the public retry-delay and byte-limit controls at the download boundary.
+// ignore: number-of-parameters
 Future<void> downloadFixture(
   Uri url,
   File path, {
@@ -130,55 +129,60 @@ Future<void> downloadFixture(
   Future<void> Function(Duration) delay = Future<void>.delayed,
   int maxBytes = 4 * 1024 * 1024 * 1024,
 }) async {
-  const timeout = Duration(seconds: 180);
   for (var attempt = 0; attempt < 3; attempt++) {
-    final client = HttpClient()..connectionTimeout = timeout;
-    client.findProxy = (uri) => HttpClient.findProxyFromEnvironment(uri);
-    var retry = false;
+    final status = await _downloadFixtureAttempt(url, path, expected, maxBytes);
+    if (status == HttpStatus.ok) return;
+    if (![502, 503, 504].contains(status) || attempt == 2) {
+      throw HttpException('HTTP $status', uri: url);
+    }
+    await delay(Duration(seconds: attempt + 1));
+  }
+}
+
+// One attempt owns the client, output handle, bounded bytes, checksum, and failure cleanup.
+// ignore: halstead-volume
+Future<int> _downloadFixtureAttempt(
+  Uri url,
+  File path,
+  String? expected,
+  int maxBytes,
+) async {
+  const timeout = Duration(seconds: 180);
+  final client = HttpClient()..connectionTimeout = timeout;
+  client.findProxy = (uri) => HttpClient.findProxyFromEnvironment(uri);
+  var complete = false;
+  try {
+    final request = await client.getUrl(url).timeout(timeout);
+    // All production URLs name official sources directly; fail closed on redirects.
+    request.followRedirects = false;
+    final response = await request.close().timeout(timeout);
+    if (response.statusCode != HttpStatus.ok) return response.statusCode;
+    if (response.contentLength > maxBytes) {
+      throw const FormatException('Download exceeds byte limit');
+    }
+    final output = path.openSync(mode: FileMode.write);
     try {
-      final request = await client.getUrl(url).timeout(timeout);
-      // All production URLs name official sources directly; fail closed on redirects.
-      request.followRedirects = false;
-      final response = await request.close().timeout(timeout);
-      if (response.statusCode != HttpStatus.ok) {
-        if (![502, 503, 504].contains(response.statusCode) || attempt == 2) {
-          throw HttpException('HTTP ${response.statusCode}', uri: url);
-        }
-        retry = true;
-      } else {
-        if (response.contentLength > maxBytes) {
+      var size = 0;
+      await for (final bytes in response.timeout(timeout)) {
+        size += bytes.length;
+        if (size > maxBytes) {
           throw const FormatException('Download exceeds byte limit');
         }
-        final output = path.openSync(mode: FileMode.write);
-        try {
-          var size = 0;
-          await for (final bytes in response.timeout(timeout)) {
-            size += bytes.length;
-            if (size > maxBytes) {
-              throw const FormatException('Download exceeds byte limit');
-            }
-            output.writeFromSync(bytes);
-          }
-        } finally {
-          output.closeSync();
-        }
-        if (expected != null && await fixtureSha(path) != expected) {
-          throw FormatException(
-            'Archive checksum mismatch: ${p.basename(path.path)}',
-          );
-        }
-        return;
+        output.writeFromSync(bytes);
       }
-    } catch (_) {
-      if (path.existsSync()) path.deleteSync();
-      rethrow;
     } finally {
-      client.close(force: true);
+      output.closeSync();
     }
-    if (retry) {
-      if (path.existsSync()) path.deleteSync();
-      await delay(Duration(seconds: attempt + 1));
+    if (expected != null && await fixtureSha(path) != expected) {
+      throw FormatException(
+        'Archive checksum mismatch: ${p.basename(path.path)}',
+      );
     }
+    complete = true;
+    return HttpStatus.ok;
+  } finally {
+    client.close(force: true);
+    if (!complete && path.existsSync()) path.deleteSync();
   }
 }
 
@@ -298,60 +302,32 @@ List<String> officialExtractionCommand(
   return ['/usr/bin/tar', '-xf', archive, '-C', root];
 }
 
-// The ordered official SDK and package preparation pipeline retains its provenance checks
-// before publishing one readiness manifest.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-Future<Map<String, Object?>> prepareFixtures({
-  required String target,
-  required Directory output,
-  required Directory repository,
+typedef _PreparedSdk = ({
+  String dart,
+  Map<String, String> environment,
+  Map<String, Object?> flutterRelease,
+});
+
+typedef _PreparedPackages = ({
+  Map<String, String> environment,
+  String gitPubspecSha,
+  Map<String, Map<String, String>> readiness,
+});
+
+// Publish an SDK receipt only after official archive, extraction, runtime, and metadata agree.
+// ignore: source-lines-of-code, halstead-volume
+Future<_PreparedSdk> _prepareSdk(
+  Directory root,
+  String target,
+  String git,
   File? flutterArchive,
-}) async {
-  final host = Platform.isLinux
-      ? 'linux-x64'
-      : Platform.isMacOS
-      ? 'macos-arm64'
-      : Platform.isWindows
-      ? 'windows-x64'
-      : 'unsupported';
-  if (!fixtureFlutterPins.containsKey(target) || target != host) {
-    throw ArgumentError('Fixture target differs from actual host');
-  }
-  final source = await sourceIdentity(repository);
-  final root = output.absolute;
-  if (FileSystemEntity.typeSync(root.path, followLinks: false) !=
-      FileSystemEntityType.notFound) {
-    throw FileSystemException('Fixture output already exists', root.path);
-  }
-  root.createSync(recursive: true);
-  final canonical = Directory(root.resolveSymbolicLinksSync());
-  String path(String name) => p.joinAll([canonical.path, ...name.split('/')]);
+) async {
+  String path(String name) => p.joinAll([root.path, ...name.split('/')]);
   final flutter = path('flutter'),
       dart = path(
         'flutter/bin/cache/dart-sdk/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
       );
-  final git = preparationGit();
-  final env = preparationEnvironment(canonical, dart, flutter, git: git);
-  Future<String> run(List<String> command, String log, {String? cwd}) =>
-      runPreparation(
-        command,
-        env,
-        File(path('logs/$log.log')),
-        cwd: cwd == null ? canonical : Directory(cwd),
-      );
-  Future<void> unpack(File archive, String digest, String log) async {
-    if (await fixtureSha(archive) != digest) {
-      throw const FormatException('Official archive checksum mismatch');
-    }
-    await runPreparation(
-      officialExtractionCommand(archive.path, canonical.path, target, env),
-      env,
-      File(path('logs/$log.log')),
-      cwd: canonical,
-      timeout: const Duration(seconds: 300),
-    );
-  }
-
+  final environment = preparationEnvironment(root, dart, flutter, git: git);
   final index = File(path('flutter-index.json'));
   await downloadFixture(
     Uri.parse('${flutterBase}releases_${target.split('-')[0]}.json'),
@@ -372,11 +348,22 @@ Future<Map<String, Object?>> prepareFixtures({
       expected: record['sha256'] as String,
     );
   }
-  await unpack(archive, record['sha256'] as String, 'flutter-extraction');
-  if (!(await run([
-    dart,
-    '--version',
-  ], 'dart-version')).startsWith('Dart SDK version: $fixtureDartVersion ')) {
+  if (await fixtureSha(archive) != record['sha256']) {
+    throw const FormatException('Official archive checksum mismatch');
+  }
+  await runPreparation(
+    officialExtractionCommand(archive.path, root.path, target, environment),
+    environment,
+    File(path('logs/flutter-extraction.log')),
+    cwd: root,
+    timeout: const Duration(seconds: 300),
+  );
+  if (!(await runPreparation(
+    [dart, '--version'],
+    environment,
+    File(path('logs/dart-version.log')),
+    cwd: root,
+  )).startsWith('Dart SDK version: $fixtureDartVersion ')) {
     throw const FormatException('Wrong embedded Dart runtime');
   }
   final sdk = jsonDecode(
@@ -388,17 +375,38 @@ Future<Map<String, Object?>> prepareFixtures({
       'Extracted Flutter SDK metadata differs from pins',
     );
   }
-  await run([
-    dart,
-    '--suppress-analytics',
-    'pub',
-    'cache',
-    'add',
-    'collection',
-    '--version',
-    fixtureCollectionVersion,
-  ], 'collection-cache');
-  await preparePubFixtures(Directory(path('pub')), dart, env);
+  return (
+    dart: dart,
+    environment: Map<String, String>.unmodifiable(environment),
+    flutterRelease: Map<String, Object?>.unmodifiable(record),
+  );
+}
+
+// Resolve all package families and prove their readiness before returning a complete receipt.
+// ignore: source-lines-of-code, halstead-volume
+Future<_PreparedPackages> _preparePackageFixtures(
+  Directory root,
+  _PreparedSdk sdk,
+  String git,
+) async {
+  String path(String name) => p.joinAll([root.path, ...name.split('/')]);
+  final environment = sdk.environment;
+  await runPreparation(
+    [
+      sdk.dart,
+      '--suppress-analytics',
+      'pub',
+      'cache',
+      'add',
+      'collection',
+      '--version',
+      fixtureCollectionVersion,
+    ],
+    environment,
+    File(path('logs/collection-cache.log')),
+    cwd: root,
+  );
+  await preparePubFixtures(Directory(path('pub')), sdk.dart, environment);
   const spec = 'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n';
   writePreparation(
     File(path('git-fixture/pubspec.yaml')),
@@ -409,12 +417,43 @@ Future<Map<String, Object?>> prepareFixtures({
     '${spec.replaceFirst('name: fixture', 'name: flutter_fixture')}dependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
   );
   for (final name in ['git-fixture', 'flutter-fixture']) {
-    await run(
-      [dart, '--suppress-analytics', 'pub', 'get'],
-      name,
-      cwd: path(name),
+    await runPreparation(
+      [sdk.dart, '--suppress-analytics', 'pub', 'get'],
+      environment,
+      File(path('logs/$name.log')),
+      cwd: Directory(path(name)),
     );
   }
+  final gitPubspecSha = await _verifyGitFixture(root, environment, git);
+  final readiness = await fixtureReadiness(root);
+  return (
+    environment: Map<String, String>.unmodifiable({
+      ...environment,
+      'ARCHWAY_PUB_GIT_FIXTURE': path('git-fixture'),
+      'ARCHWAY_FLUTTER_FIXTURE': path('flutter-fixture'),
+    }),
+    gitPubspecSha: gitPubspecSha,
+    readiness: Map<String, Map<String, String>>.unmodifiable({
+      for (final entry in readiness.entries)
+        entry.key: Map<String, String>.unmodifiable(entry.value),
+    }),
+  );
+}
+
+// The selected package, checkout, bare-cache origin, and lock form one provenance proof.
+// ignore: source-lines-of-code, halstead-volume
+Future<String> _verifyGitFixture(
+  Directory root,
+  Map<String, String> environment,
+  String git,
+) async {
+  String path(String name) => p.joinAll([root.path, ...name.split('/')]);
+  Future<String> run(List<String> command, String log) => runPreparation(
+    command,
+    environment,
+    File(path('logs/$log.log')),
+    cwd: root,
+  );
   final config = jsonDecode(
     File(path('git-fixture/.dart_tool/package_config.json')).readAsStringSync(),
   ) as Map<String, Object?>;
@@ -469,10 +508,38 @@ Future<Map<String, Object?>> prepareFixtures({
   ].every(lock.contains)) {
     throw const FormatException('Git lock does not preserve pinned provenance');
   }
-  env.addAll({
-    'ARCHWAY_PUB_GIT_FIXTURE': path('git-fixture'),
-    'ARCHWAY_FLUTTER_FIXTURE': path('flutter-fixture'),
-  });
+  return fixtureSha(File(p.join(package, 'pubspec.yaml')));
+}
+
+// Admission and source revalidation guard the completed phase receipts and final publication.
+// ignore: halstead-volume
+Future<Map<String, Object?>> prepareFixtures({
+  required String target,
+  required Directory output,
+  required Directory repository,
+  File? flutterArchive,
+}) async {
+  final host = Platform.isLinux
+      ? 'linux-x64'
+      : Platform.isMacOS
+      ? 'macos-arm64'
+      : Platform.isWindows
+      ? 'windows-x64'
+      : 'unsupported';
+  if (!fixtureFlutterPins.containsKey(target) || target != host) {
+    throw ArgumentError('Fixture target differs from actual host');
+  }
+  final source = await sourceIdentity(repository);
+  final root = output.absolute;
+  if (FileSystemEntity.typeSync(root.path, followLinks: false) !=
+      FileSystemEntityType.notFound) {
+    throw FileSystemException('Fixture output already exists', root.path);
+  }
+  root.createSync(recursive: true);
+  final canonical = Directory(root.resolveSymbolicLinksSync());
+  final git = preparationGit();
+  final sdk = await _prepareSdk(canonical, target, git, flutterArchive);
+  final packages = await _preparePackageFixtures(canonical, sdk, git);
   if (jsonEncode(await sourceIdentity(repository)) != jsonEncode(source)) {
     throw StateError('Source changed during fixture preparation');
   }
@@ -480,13 +547,13 @@ Future<Map<String, Object?>> prepareFixtures({
     root: canonical,
     target: target,
     source: source,
-    environment: env,
-    flutter: record,
-    gitPubspecSha: await fixtureSha(File(p.join(package, 'pubspec.yaml'))),
-    readiness: await fixtureReadiness(canonical),
+    environment: packages.environment,
+    flutter: sdk.flutterRelease,
+    gitPubspecSha: packages.gitPubspecSha,
+    readiness: packages.readiness,
   );
   writePreparation(
-    File(path('acceptance-fixtures.json')),
+    File(p.join(canonical.path, 'acceptance-fixtures.json')),
     '${const JsonEncoder.withIndent('  ').convert(manifest)}\n',
   );
   return manifest;
