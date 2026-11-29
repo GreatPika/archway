@@ -7,9 +7,6 @@ import '../io/file_output.dart';
 
 /// Owns startup file contents and the two-file initialization operation.
 class Bootstrap {
-  // Initialization keeps conflict preflight, exclusive two-file writes and
-  // residual diagnostics in one ordered operation.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<InitResult> initialize(
     String root,
     String template,
@@ -20,108 +17,129 @@ class Bootstrap {
         'Only the Dart initialization template is supported.',
       );
     }
-    _fault('beforePrepare', root);
-    root = await Directory(root).resolveSymbolicLinks();
-    if (!await Directory(root).exists()) {
-      throw FileSystemException('Root is not a directory', root);
-    }
-    // Listing reports inaccessible roots instead of silently treating a failed
-    // stat as absence. Names alone suffice, including directories/dangling links.
-    final present = <String, List<String>>{};
-    await for (final entry in Directory(root).list(followLinks: false)) {
-      final name = entry.path.split(Platform.pathSeparator).last;
-      // Only init's two fixed ASCII names use this conservative collision rule.
-      final folded = name.replaceAllMapped(
-        RegExp('[A-Z]'),
-        (match) => (match[0] as String).toLowerCase(),
-      );
-      (present[folded] ??= []).add(name);
-    }
-    final conflicts = [
-      for (final path in const ['architecture.yaml', 'ARCHITECTURE.md'])
-        if (present.containsKey(path.toLowerCase())) path,
-    ];
-    final files = [
-      PlannedFile(
-        'architecture.yaml',
-        '# Archway: $template template\nversion: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-      ),
-      const PlannedFile('ARCHITECTURE.md', _guide),
-    ];
+    root = await _prepareRoot(root);
+    final conflicts = await _findTargetConflicts(root);
     if (conflicts.isNotEmpty || dryRun) {
       return InitResult(
         template: template,
         dryRun: dryRun,
         outcome: conflicts.isEmpty ? 'planned' : 'conflict',
-        conflictingPaths: conflicts,
-        plannedFiles: dryRun ? files : const [],
-        diagnostics: [
-          for (final path in conflicts)
-            InitDiagnostic(
-              'INIT_TARGET_EXISTS',
-              'A startup target already exists: ${(present[path.toLowerCase()]!..sort()).join(', ')}. Init never overwrites or merges it.',
-              path,
-            ),
+        conflictingPaths: [
+          for (final conflict in conflicts) conflict.path as String,
         ],
+        plannedFiles: dryRun ? _startupFiles.toList() : const [],
+        diagnostics: conflicts,
       );
     }
-    final created = <String>[];
-    String? currentPath;
-    FileSystemException? failure;
-    final residual = <String>[];
-    try {
-      for (final file in files) {
-        currentPath = file.path;
-        _fault('beforeCreate', file.path);
-        final target = File(p.join(root, file.path));
-        target.createSync(exclusive: true);
-        created.add(file.path);
-        _fault('beforeWrite', file.path);
-        writeFileOutput(target, file.content);
-      }
-    } on FileSystemException catch (error) {
-      failure = error;
-      try {
-        final remaining = Directory(root)
-            .listSync(followLinks: false)
-            .map((entry) => p.basename(entry.path))
-            .toSet();
-        residual.addAll(created.where(remaining.contains));
-      } on FileSystemException {
-        // An unreadable directory cannot establish that a created path is gone.
-        residual.addAll(created);
-      }
+    return _createStartupFiles(root, template);
+  }
+}
+
+Future<String> _prepareRoot(String root) async {
+  _fault('beforePrepare', root);
+  root = await Directory(root).resolveSymbolicLinks();
+  if (!await Directory(root).exists()) {
+    throw FileSystemException('Root is not a directory', root);
+  }
+  return root;
+}
+
+Future<List<InitDiagnostic>> _findTargetConflicts(String root) async {
+  // Listing reports inaccessible roots instead of silently treating a failed
+  // stat as absence. Names alone suffice, including directories/dangling links.
+  final present = <String, List<String>>{};
+  await for (final entry in Directory(root).list(followLinks: false)) {
+    final name = entry.path.split(Platform.pathSeparator).last;
+    // Only init's two fixed ASCII names use this conservative collision rule.
+    final folded = name.replaceAllMapped(
+      RegExp('[A-Z]'),
+      (match) => (match[0] as String).toLowerCase(),
+    );
+    (present[folded] ??= []).add(name);
+  }
+  return [
+    for (final file in _startupFiles)
+      if (present[file.path.toLowerCase()] case final matches?)
+        InitDiagnostic(
+          'INIT_TARGET_EXISTS',
+          'A startup target already exists: ${(matches..sort()).join(', ')}. Init never overwrites or merges it.',
+          file.path,
+        ),
+  ];
+}
+
+// Exclusive creation records its path before writing; the same operation keeps
+// the failing path and reports residuals without deleting or restoring files.
+// ignore: halstead-volume
+InitResult _createStartupFiles(String root, String template) {
+  final created = <String>[];
+  String? currentPath;
+  try {
+    for (final file in _startupFiles) {
+      currentPath = file.path;
+      _fault('beforeCreate', file.path);
+      final target = File(p.join(root, file.path));
+      target.createSync(exclusive: true);
+      created.add(file.path);
+      _fault('beforeWrite', file.path);
+      writeFileOutput(target, file.content);
     }
-    final error = failure;
-    if (error != null) {
-      return InitResult(
-        template: template,
-        dryRun: false,
-        outcome: residual.isEmpty ? 'rolled_back' : 'partial',
-        createdPaths: created,
-        residualPaths: residual,
-        conflictingPaths: error is PathExistsException && currentPath != null
-            ? [currentPath]
-            : const [],
-        diagnostics: [
-          InitDiagnostic('INIT_WRITE_FAILED', error.toString(), currentPath),
-          for (final path in residual)
-            InitDiagnostic(
-              'INIT_ROLLBACK_FAILED',
-              'Init leaves created paths in place after failure. Inspect this residual path and decide manually whether to remove or recover it.',
-              path,
-            ),
-        ],
-      );
-    }
+  } on FileSystemException catch (error) {
+    final residual = _remainingCreatedPaths(root, created);
     return InitResult(
       template: template,
       dryRun: false,
-      outcome: 'created',
-      createdPaths: files.map((f) => f.path).toList(),
+      outcome: residual.isEmpty ? 'rolled_back' : 'partial',
+      createdPaths: created,
+      residualPaths: residual,
+      conflictingPaths: error is PathExistsException && currentPath != null
+          ? [currentPath]
+          : const [],
+      diagnostics: _writeDiagnostics(error, currentPath, residual),
     );
   }
+  return InitResult(
+    template: template,
+    dryRun: false,
+    outcome: 'created',
+    createdPaths: created,
+  );
 }
+
+List<String> _remainingCreatedPaths(String root, List<String> created) {
+  try {
+    final remaining = Directory(root)
+        .listSync(followLinks: false)
+        .map((entry) => p.basename(entry.path))
+        .toSet();
+    return created.where(remaining.contains).toList();
+  } on FileSystemException {
+    // An unreadable directory cannot establish that a created path is gone.
+    return created.toList();
+  }
+}
+
+List<InitDiagnostic> _writeDiagnostics(
+  FileSystemException error,
+  String? currentPath,
+  List<String> residual,
+) => [
+  InitDiagnostic('INIT_WRITE_FAILED', error.toString(), currentPath),
+  for (final path in residual)
+    InitDiagnostic(
+      'INIT_ROLLBACK_FAILED',
+      'Init leaves created paths in place after failure. Inspect this residual path and decide manually whether to remove or recover it.',
+      path,
+    ),
+];
+
+const _startupFiles = [
+  PlannedFile(
+    'architecture.yaml',
+    '# Archway: dart template\nversion: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+  ),
+  PlannedFile('ARCHITECTURE.md', _guide),
+];
 
 class PlannedFile {
   final String path;
@@ -148,10 +166,8 @@ class InitResult {
     this.conflictingPaths = const [],
     this.diagnostics = const [],
   });
-  List<String> get plannedPaths => const [
-    'architecture.yaml',
-    'ARCHITECTURE.md',
-  ];
+  List<String> get plannedPaths =>
+      List<String>.unmodifiable(_startupFiles.map((file) => file.path));
 }
 
 const _guide = '''# Architecture agent workflow
