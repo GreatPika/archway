@@ -1,27 +1,75 @@
 import '../plan/repository_path.dart';
 
-// The grammar owner keeps option admission, operand counts and normalization
-// together.
+const _readCommands = {
+  'validate',
+  'owner',
+  'node',
+  'allows',
+  'check',
+  'export',
+};
+
+// Arity and command admission share one option grammar. Command recovery uses
+// the same arity as lexical scanning, including when admission later fails.
+const _optionGrammar = {
+  '--root': (value: true, commands: Invocation.commands),
+  '--policy': (value: true, commands: _readCommands),
+  '--template': (value: true, commands: {'init'}),
+  '--dry-run': (value: false, commands: {'init'}),
+  '--path': (value: true, commands: {'node'}),
+  '--paths': (value: false, commands: {'allows'}),
+  '--limit': (value: true, commands: {'node'}),
+  '--offset': (value: true, commands: {'node'}),
+  '--format': (value: true, commands: {'export'}),
+  '--out': (value: true, commands: {'export'}),
+  '--overwrite': (value: false, commands: {'export'}),
+};
+
+typedef _Argument = ({String text, bool option, bool equals, String? value});
+
+// Delimiter handling, equals syntax and one-value consumption form one lexical
+// state machine. Its tokens also recover command identity after admission fails.
+// ignore: cyclomatic-complexity, halstead-volume
+List<_Argument> _scan(List<String> args) {
+  final result = <_Argument>[];
+  var ended = false;
+  for (var i = 0; i < args.length; i++) {
+    final arg = args[i];
+    if (!ended && arg == '--') {
+      ended = true;
+      continue;
+    }
+    final option = !ended && arg.startsWith('-');
+    final equals = option ? arg.indexOf('=') : -1;
+    final text = equals < 0 ? arg : arg.replaceRange(equals, arg.length, '');
+    var value = equals < 0 ? null : arg.replaceRange(0, equals + 1, '');
+    if (option &&
+        equals < 0 &&
+        _optionGrammar[text]?.value == true &&
+        i + 1 < args.length &&
+        !args[i + 1].startsWith('--')) {
+      value = args[++i];
+    }
+    result.add((text: text, option: option, equals: equals >= 0, value: value));
+  }
+  return result;
+}
+
+// One mutable invocation owns the ordered admission stages: later normalization
+// deliberately cannot replace the earlier grammar error or partial metadata.
+// Splitting that state across stage owners would duplicate the invocation.
 // ignore: weighted-methods-per-class
 class Invocation {
   String? command;
   final options = <String, String>{};
   final operands = <String>[];
-  static const commands = {
-    'init',
-    'validate',
-    'owner',
-    'node',
-    'allows',
-    'check',
-    'export',
-  };
+  static const commands = {'init', ..._readCommands};
+
   Map<String, Object?> get exportPayload {
     String? out;
     try {
-      if (options['--out'] != null) {
-        out = normalizeRepositoryPath(options['--out']!, file: true);
-      }
+      final raw = options['--out'];
+      if (raw != null) out = normalizeRepositoryPath(raw, file: true);
     } on FormatException {
       // Invalid or unavailable parsing is explicitly null in diagnostics.
     }
@@ -31,178 +79,129 @@ class Invocation {
     };
   }
 
-  // Recover command identity even when an earlier global option is invalid.
-  String? _recognizeCommand(List<String> args) {
-    var ended = false;
-    for (var i = 0; i < args.length; i++) {
-      final arg = args[i];
-      if (!ended && arg == '--') {
-        ended = true;
-        continue;
-      }
-      if (!ended && arg.startsWith('-')) {
-        if ({
-              '--root',
-              '--policy',
-              '--template',
-              '--path',
-              '--limit',
-              '--offset',
-              '--format',
-              '--out',
-            }.contains(arg) &&
-            i + 1 < args.length &&
-            !args[i + 1].startsWith('--')) {
-          i++;
-        }
-        continue;
-      }
-      return commands.contains(arg) ? arg : null;
-    }
-    return null;
+  void parse(List<String> args) {
+    final scanned = _scan(args);
+    final recognized = scanned.where((arg) => !arg.option).firstOrNull?.text;
+    command = commands.contains(recognized) ? recognized : null;
+    _acceptArguments(scanned);
+    _normalizeQueryPaths();
+    _admitOptions();
+    _admitExport();
+    _admitPagination();
+    _normalizeSelection();
+    _admitInit();
   }
 
-  // One ordered grammar pass preserves command recognition, duplicate flags
-  // and option precedence before normalization.
-  // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
-  void parse(List<String> args) {
-    command = _recognizeCommand(args);
+  // Command admission precedes operand arity, whose node modes depend on the
+  // scanned --path option and whether an ID operand was provided.
+  // ignore: cyclomatic-complexity
+  void _acceptArguments(List<_Argument> args) {
     var commandSeen = false;
-    var ended = false;
-    for (var i = 0; i < args.length; i++) {
-      final arg = args[i];
-      if (!ended && arg == '--') {
-        ended = true;
-        continue;
-      }
-      if (!ended && arg.startsWith('-')) {
-        final equals = arg.indexOf('=');
-        final flag = equals < 0
-            ? arg
-            : arg.replaceRange(equals, arg.length, '');
-        if (!{
-          '--root',
-          '--policy',
-          '--template',
-          '--dry-run',
-          '--path',
-          '--paths',
-          '--limit',
-          '--offset',
-          '--format',
-          '--out',
-          '--overwrite',
-        }.contains(flag)) {
-          throw FormatException('Unsupported option: $flag.');
-        }
-        if (!commandSeen && flag != '--root') {
-          throw const FormatException('Only --root may precede the command.');
-        }
-        if (options.containsKey(flag)) {
-          throw FormatException('Repeated option: $flag.');
-        }
-        if (flag == '--paths' && operands.isNotEmpty) {
-          throw const FormatException(
-            '--paths requires two following operands.',
-          );
-        }
-        if (flag == '--dry-run' || flag == '--paths' || flag == '--overwrite') {
-          if (equals >= 0) throw FormatException('$flag takes no value.');
-          options[flag] = '';
-        } else {
-          if (equals >= 0) {
-            options[flag] = arg.replaceRange(0, equals + 1, '');
-          } else {
-            if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
-              throw FormatException('Missing value for $flag.');
-            }
-            options[flag] = args[++i];
-          }
-          if (options[flag]!.isEmpty) {
-            throw FormatException('Empty value for $flag.');
-          }
-        }
+    for (final arg in args) {
+      if (arg.option) {
+        _acceptOption(arg, commandSeen);
       } else if (!commandSeen) {
-        if (!commands.contains(arg)) {
-          throw FormatException('Unknown command: $arg.');
+        if (!commands.contains(arg.text)) {
+          throw FormatException('Unknown command: ${arg.text}.');
         }
-        command = arg;
+        command = arg.text;
         commandSeen = true;
       } else {
-        operands.add(arg);
+        operands.add(arg.text);
       }
     }
     if (command == null) throw const FormatException('A command is required.');
-    if (!{
-      'init',
-      'validate',
-      'owner',
-      'node',
-      'allows',
-      'check',
-      'export',
-    }.contains(command)) {
-      throw FormatException(
-        '$command is not implemented in this development build.',
-      );
-    }
-    if (operands.length !=
-        (command == 'allows'
-            ? 2
-            : command == 'owner' ||
-                  (command == 'node' &&
-                      !options.containsKey('--path') &&
-                      operands.isNotEmpty)
-            ? 1
-            : 0)) {
+    final expected = command == 'allows'
+        ? 2
+        : command == 'owner' ||
+              (command == 'node' &&
+                  !options.containsKey('--path') &&
+                  operands.isNotEmpty)
+        ? 1
+        : 0;
+    if (operands.length != expected) {
       throw const FormatException('Wrong number of operands.');
     }
+  }
+
+  // Keep option admission and mutation ordered: unsupported, placement,
+  // duplicate, --paths position, then value arity and availability.
+  // ignore: cyclomatic-complexity
+  void _acceptOption(_Argument arg, bool commandSeen) {
+    final flag = arg.text;
+    final grammar = _optionGrammar[flag];
+    if (grammar == null) throw FormatException('Unsupported option: $flag.');
+    if (!commandSeen && flag != '--root') {
+      throw const FormatException('Only --root may precede the command.');
+    }
+    if (options.containsKey(flag)) {
+      throw FormatException('Repeated option: $flag.');
+    }
+    if (flag == '--paths' && operands.isNotEmpty) {
+      throw const FormatException('--paths requires two following operands.');
+    }
+    if (!grammar.value) {
+      if (arg.equals) throw FormatException('$flag takes no value.');
+      options[flag] = '';
+    } else {
+      final value = arg.value;
+      if (value == null) throw FormatException('Missing value for $flag.');
+      options[flag] = value;
+      if (value.isEmpty) throw FormatException('Empty value for $flag.');
+    }
+  }
+
+  void _normalizeQueryPaths() {
     if (command == 'owner') operands[0] = normalizeRepositoryPath(operands[0]);
     if (command == 'allows' && options.containsKey('--paths')) {
       for (var i = 0; i < operands.length; i++) {
         operands[i] = normalizeRepositoryPath(operands[i], file: true);
       }
     }
-    if (options.containsKey('--path')) {
-      options['--path'] = normalizeRepositoryPath(options['--path']!);
-    }
-    final allowed = command == 'init'
-        ? {'--root', '--template', '--dry-run'}
-        : {
-            '--root',
-            '--policy',
-            if (command == 'node') ...{'--path', '--limit', '--offset'},
-            if (command == 'allows') '--paths',
-            if (command == 'export') ...{'--format', '--out', '--overwrite'},
-          };
-    if (options.keys.any((flag) => !allowed.contains(flag))) {
+    final target = options['--path'];
+    if (target != null) options['--path'] = normalizeRepositoryPath(target);
+  }
+
+  void _admitOptions() {
+    if (options.keys.any(
+      (flag) => _optionGrammar[flag]?.commands.contains(command) != true,
+    )) {
       throw FormatException('An option is incompatible with $command.');
     }
     if (options.containsKey('--overwrite') && !options.containsKey('--out')) {
       throw const FormatException('--overwrite requires --out.');
     }
-    if (options.containsKey('--out')) {
-      options['--out'] = normalizeRepositoryPath(options['--out']!, file: true);
+  }
+
+  void _admitExport() {
+    final out = options['--out'];
+    if (out != null) {
+      options['--out'] = normalizeRepositoryPath(out, file: true);
     }
     if (command == 'export' && options['--format'] != 'mermaid') {
       throw const FormatException('export requires --format mermaid.');
     }
-    if (command == 'node') {
-      for (final flag in ['--limit', '--offset']) {
-        final raw = options[flag];
-        if (raw == null) continue;
-        final number = int.tryParse(raw);
-        if (operands.isNotEmpty ||
-            options.containsKey('--path') ||
-            !RegExp(r'^[0-9]+$').hasMatch(raw) ||
-            number == null ||
-            number < (flag == '--limit' ? 1 : 0)) {
-          throw const FormatException(
-            'Pagination requires nonnegative catalogue integers and a positive limit.',
-          );
-        }
+  }
+
+  void _admitPagination() {
+    if (command != 'node') return;
+    for (final flag in ['--limit', '--offset']) {
+      final raw = options[flag];
+      if (raw == null) continue;
+      final number = int.tryParse(raw);
+      if (operands.isNotEmpty ||
+          options.containsKey('--path') ||
+          !RegExp(r'^[0-9]+$').hasMatch(raw) ||
+          number == null ||
+          number < (flag == '--limit' ? 1 : 0)) {
+        throw const FormatException(
+          'Pagination requires nonnegative catalogue integers and a positive limit.',
+        );
       }
     }
+  }
+
+  void _normalizeSelection() {
     final root = options['--root'];
     if (root != null && RegExp(r'[\x00-\x1f\x7f]').hasMatch(root)) {
       throw const FormatException('--root contains control characters.');
@@ -220,11 +219,13 @@ class Invocation {
         );
       }
     }
-    if (command == 'init') {
-      options.putIfAbsent('--template', () => 'dart');
-      if (options['--template'] != 'dart') {
-        throw const FormatException('init supports only --template dart.');
-      }
+  }
+
+  void _admitInit() {
+    if (command != 'init') return;
+    options.putIfAbsent('--template', () => 'dart');
+    if (options['--template'] != 'dart') {
+      throw const FormatException('init supports only --template dart.');
     }
   }
 }

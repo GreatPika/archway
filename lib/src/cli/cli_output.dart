@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
+import '../inspection/report.dart';
 import '../plan/repository_path.dart';
+import 'export_file.dart';
 
 const archwayVersion = '0.2.0';
 
@@ -57,97 +60,171 @@ int cliFailure(
   Map<String, Object?>? exportPayload,
   String? root,
 }) {
-  final exit = usage ? 64 : 2;
-  final output = command == 'export' ? streams.stderr : streams.stdout;
-  output.writeln(
-    jsonEncode({
-      'command': command,
-      'schema_version': 1,
-      'tool_versions': {
-        'archway': archwayVersion,
-        'dart_adapter': null,
-        'typescript_adapter': null,
-        'dart_sdk': null,
-        'node': null,
-        'typescript': null,
-      },
-      'resolved_root': root,
-      'policy_path': null,
-      'policy_hash': null,
-      'status': usage ? 'usage_error' : 'error',
-      'exit_code': exit,
-      'diagnostics': [cliDiagnostic(code, 'error', message)],
-      'payload': command == 'export'
+  return CliRenderer(streams).write(
+    CliOutcome(
+      CliIdentity(command, root),
+      usage ? CliStatus.usageError : CliStatus.error,
+      command == 'export'
           ? exportPayload ?? {'format': null, 'out': null}
           : null,
-    }),
+      [cliDiagnostic(code, 'error', message)],
+    ),
   );
-  return exit;
 }
 
-// Explicit transport fields produce one sorted public envelope and preserve
-// export stream selection at the rendering boundary.
-// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity
-int writeCliResult({
-  required CliStreams streams,
-  required String? command,
-  required String root,
-  required String? policyPath,
-  required String? policyHash,
-  required String status,
-  required int exitCode,
-  required List<Map<String, Object?>> diagnostics,
-  required Map<String, Object?> inspectionVersions,
-  required Object? payload,
-  required String? mermaid,
-  required bool exportToStdout,
-  required Map<String, Object?> exportPayload,
-}) {
-  diagnostics.sort((a, b) {
-    for (final key in [
-      'path',
-      'code',
-      'rule_pointer',
-      'project_id',
-      'message',
-    ]) {
-      final av = a[key] as String?;
-      final bv = b[key] as String?;
-      final comparison = av == null
-          ? (bv == null ? 0 : -1)
-          : bv == null
-          ? 1
-          : comparePlanText(av, bv);
-      if (comparison != 0) return comparison;
-    }
-    return 0;
-  });
-  if (command == 'export' && exitCode == 0 && exportToStdout) {
-    streams.stdout.write(mermaid as String);
+/// The admitted invocation and policy identity attached to one result.
+class CliIdentity {
+  final String? command;
+  final String? root;
+  final String? policyPath;
+  final String? policyHash;
+  const CliIdentity(
+    this.command,
+    this.root, [
+    this.policyPath,
+    this.policyHash,
+  ]);
+}
+
+/// Public completion states bind their wire name to the required exit code.
+enum CliStatus {
+  ok('ok', 0),
+  negative('negative', 1),
+  invalidPolicy('invalid_policy', 2),
+  incomplete('incomplete', 2),
+  error('error', 2),
+  usageError('usage_error', 64);
+
+  final String wireName;
+  final int exitCode;
+  const CliStatus(this.wireName, this.exitCode);
+
+  factory CliStatus.parse(String status) =>
+      values.singleWhere((value) => value.wireName == status);
+}
+
+/// A completed public result. Exit status and transport data cannot diverge.
+class CliOutcome {
+  final CliIdentity identity;
+  final CliStatus status;
+  final Object? payload;
+  final List<Map<String, Object?>> diagnostics;
+  final Map<String, Object?> toolVersions;
+
+  CliOutcome(
+    this.identity,
+    this.status,
+    this.payload,
+    List<Map<String, Object?>> diagnostics,
+  ) : diagnostics = List.unmodifiable(diagnostics),
+      toolVersions = const {};
+
+  CliOutcome.inspection(this.identity, Report report)
+    : status = CliStatus.parse(report.status),
+      payload = report.payload,
+      diagnostics = List.unmodifiable(report.diagnostics),
+      toolVersions = Map.unmodifiable(report.toolVersions);
+
+  int get exitCode => status.exitCode;
+
+  Map<String, Object?> toJson() => {
+    'command': identity.command,
+    'schema_version': 1,
+    'tool_versions': {
+      'archway': archwayVersion,
+      'dart_adapter': null,
+      'typescript_adapter': null,
+      'dart_sdk': null,
+      'node': null,
+      'typescript': null,
+      ...toolVersions,
+    },
+    'resolved_root': identity.root,
+    'policy_path': identity.policyPath,
+    'policy_hash': identity.policyHash,
+    'status': status.wireName,
+    'exit_code': exitCode,
+    'diagnostics': [...diagnostics]..sort(_compareDiagnostics),
+    'payload': payload,
+  };
+}
+
+int _compareDiagnostics(Map<String, Object?> a, Map<String, Object?> b) {
+  for (final key in ['path', 'code', 'rule_pointer', 'project_id', 'message']) {
+    final av = a[key] as String?;
+    final bv = b[key] as String?;
+    final comparison = av == null
+        ? (bv == null ? 0 : -1)
+        : bv == null
+        ? 1
+        : comparePlanText(av, bv);
+    if (comparison != 0) return comparison;
   }
-  if (command == 'export' && diagnostics.isEmpty) return exitCode;
-  final output = command == 'export' ? streams.stderr : streams.stdout;
-  output.writeln(
-    jsonEncode({
-      'command': command,
-      'schema_version': 1,
-      'tool_versions': {
-        'archway': archwayVersion,
-        'dart_adapter': null,
-        'typescript_adapter': null,
-        'dart_sdk': null,
-        'node': null,
-        'typescript': null,
-        ...inspectionVersions,
-      },
-      'resolved_root': root,
-      'policy_path': policyPath,
-      'policy_hash': policyHash,
-      'status': status,
-      'exit_code': exitCode,
-      'diagnostics': diagnostics,
-      'payload': command == 'export' ? exportPayload : payload,
-    }),
-  );
-  return exitCode;
+  return 0;
+}
+
+/// Publishes completed results and owns export's file/stdout/stderr protocol.
+class CliRenderer {
+  final CliStreams streams;
+  const CliRenderer(this.streams);
+
+  int write(CliOutcome result) {
+    final exporting = result.identity.command == 'export';
+    if (!exporting || result.diagnostics.isNotEmpty) {
+      final output = exporting ? streams.stderr : streams.stdout;
+      output.writeln(jsonEncode(result.toJson()));
+    }
+    return result.exitCode;
+  }
+
+  Future<int> export(CliOutcome result, CliExport content) async {
+    final completed = content.out == null
+        ? result
+        : await _writeExport(result, content);
+    if (completed.exitCode == 0 && content.out == null) {
+      streams.stdout.write(content.mermaid);
+    }
+    return write(completed);
+  }
+
+  Future<CliOutcome> _writeExport(CliOutcome result, CliExport content) async {
+    final out = content.out;
+    if (out == null) return result;
+    try {
+      await writeExport(content.root, out, content.mermaid, content.overwrite);
+      return result;
+    } on FileSystemException catch (error) {
+      return _exportFailure(
+        result,
+        out,
+        error,
+        error is ExportTargetExists || error is PathExistsException
+            ? 'EXPORT_TARGET_EXISTS'
+            : 'EXPORT_WRITE_FAILED',
+      );
+      // Unsupported filesystem operations must remain CLI failure envelopes.
+      // ignore: avoid_catching_errors
+    } on UnsupportedError catch (error) {
+      return _exportFailure(result, out, error, 'EXPORT_WRITE_FAILED');
+    }
+  }
+}
+
+CliOutcome _exportFailure(
+  CliOutcome result,
+  String out,
+  Object error,
+  String code,
+) => CliOutcome(result.identity, CliStatus.error, result.payload, [
+  ...result.diagnostics,
+  cliDiagnostic(code, 'error', error.toString(), path: out),
+]);
+
+/// A rendered diagram with its admitted root and selected transport.
+class CliExport {
+  final String root;
+  final String mermaid;
+  final String? out;
+  final bool overwrite;
+  const CliExport(this.root, this.mermaid, this.out, this.overwrite);
 }
