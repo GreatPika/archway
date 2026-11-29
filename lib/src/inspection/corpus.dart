@@ -38,7 +38,12 @@ Future<List<String>> enumerateCorpus(
       }
       final type = await FileSystemEntity.type(native, followLinks: false);
       if (type == FileSystemEntityType.link) {
-        if (excluded(relative) || _excludedDirectory(plan.exclude, relative)) {
+        // A link can hide either a source file or a container of descendants.
+        // Prune only when both lexical possibilities are outside the corpus.
+        if (_excludedDirectory(plan.exclude, relative) &&
+            (excluded(relative) ||
+                (sourceLanguage(relative) == null &&
+                    !plan.scope.contains(relative)))) {
           return;
         }
         unknowns.add(
@@ -48,6 +53,16 @@ Future<List<String>> enumerateCorpus(
             path: relative,
           ),
         );
+        return;
+      }
+      // Known noncontainers share lexical selection before kind-specific reads
+      // or refusal; missing paths still retain their resolution observation.
+      if (type != FileSystemEntityType.directory &&
+          type != FileSystemEntityType.notFound &&
+          {
+            'excluded',
+            'outside_scope',
+          }.contains(plan.owner(relative).ownership)) {
         return;
       }
       if (type == FileSystemEntityType.directory) {
@@ -62,12 +77,6 @@ Future<List<String>> enumerateCorpus(
           );
         }
       } else if (type == FileSystemEntityType.file) {
-        if ({
-          'excluded',
-          'outside_scope',
-        }.contains(plan.owner(relative).ownership)) {
-          return;
-        }
         if (sourceLanguage(relative) != null) {
           files.add(relative);
           inputs.add(await observeInput(native, 'source'));
@@ -130,7 +139,7 @@ bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
 
 // Inventory each selected prefix before accepting its physical spelling.
 // Keep inventory, kind admission and refusal precedence in the same ordered walk
-// before advancing, preserving absent-prefix evidence and skipping excluded aliases.
+// before advancing, preserving absent-prefix evidence and pruning known directories.
 // NFC equality cannot silently substitute a different directory entry.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<bool> _admitScope(
@@ -159,8 +168,7 @@ Future<bool> _admitScope(
     }
     prefix = p.join(prefix, segment);
     final type = await FileSystemEntity.type(prefix, followLinks: false);
-    if ((type == FileSystemEntityType.directory ||
-            type == FileSystemEntityType.link) &&
+    if (type == FileSystemEntityType.directory &&
         _excludedDirectory(
           exclude,
           repositoryRelativePath(inputs.root, prefix) as String,

@@ -921,7 +921,7 @@ version: 1
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]
-exclude: [lib/core/alias.dart]
+exclude: [lib/core/alias.dart, lib/core/alias.dart/]
 nodes:
   - {id: app, responsibility: Application, owns: [lib/app/], allows: [], public: []}
   - {id: core, responsibility: Core, owns: [lib/core/], allows: [], public: []}
@@ -1058,7 +1058,7 @@ version: 2
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]
-exclude: [lib/core/alias.dart]
+exclude: [lib/core/alias.dart, lib/core/alias.dart/]
 subsystems:
   - id: system
     responsibility: System
