@@ -173,6 +173,12 @@ CliOutcome _query(
   ),
   'allows' => _allowsQuery(invocation, plan, identity, diagnostics),
   'node' => _nodeQuery(invocation, plan, identity, diagnostics),
+  'subsystem' => CliOutcome(
+    identity,
+    CliStatus.ok,
+    plan.subsystemCatalogue(),
+    diagnostics,
+  ),
   _ => throw StateError('Unadmitted query command: ${invocation.command}.'),
 };
 

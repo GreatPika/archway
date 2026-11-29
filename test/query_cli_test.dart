@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Owner, node, and allows queries share one CLI envelope and policy-fixture proof suite.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Policy-only queries and their admission tables share one CLI envelope and fixture lifetime.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(
     'owner emits full normalized ownership and negative unmatched transport',
@@ -39,6 +40,95 @@ void main() {
       }
     },
   );
+  test(
+    'subsystem catalogue is complete policy-only context with strict admission',
+    () async {
+      for (final version in [1, 2]) {
+        final root = await queryRoot();
+        final file = File('${root.path}/architecture.yaml');
+        if (version == 2) {
+          final policy = jsonObject(jsonDecode(await file.readAsString()));
+          policy['version'] = 2;
+          policy['subsystems'] = [
+            {'id': 'root', 'responsibility': 'Empty root-level subsystem'},
+            {'id': 'outer', 'responsibility': 'Outer'},
+            {
+              'id': 'inner',
+              'responsibility': 'Empty nested subsystem',
+              'parent': 'outer',
+            },
+          ];
+          await file.writeAsString(jsonEncode(policy));
+        }
+        final value = await invoke(root, [
+          'subsystem',
+          '--policy=architecture.yaml',
+        ]);
+        expect(value['schema_version'], 2);
+        expect(value['command'], 'subsystem');
+        expect(value['status'], 'ok');
+        expect(value['exit_code'], 0);
+        expect(value['resolved_root'], await root.resolveSymbolicLinks());
+        expect(value['policy_path'], 'architecture.yaml');
+        expect(
+          value['policy_hash'],
+          'sha256:${sha256.convert(await file.readAsBytes())}',
+        );
+        expect(value['payload'], {
+          'mode': 'catalogue',
+          'subsystems': version == 1
+              ? <Object?>[]
+              : [
+                  {
+                    'id': 'inner',
+                    'responsibility': 'Empty nested subsystem',
+                    'parent_id': 'outer',
+                  },
+                  {'id': 'outer', 'responsibility': 'Outer', 'parent_id': null},
+                  {
+                    'id': 'root',
+                    'responsibility': 'Empty root-level subsystem',
+                    'parent_id': null,
+                  },
+                ],
+          'total': version == 1 ? 0 : 3,
+        });
+        expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
+        expect(await Directory('${root.path}/src').exists(), isFalse);
+        for (final args in [
+          ['inner'],
+          ['inner', 'extra'],
+          ['--path', 'src/app/future.dart'],
+          ['--limit=1'],
+          ['--offset', '0'],
+          ['--paths'],
+          ['--unknown'],
+          ['--out', 'output.mmd'],
+          ['--dry-run'],
+        ]) {
+          final rejected = await invoke(root, [
+            'subsystem',
+            '--policy=missing.yaml',
+            ...args,
+          ]);
+          expect(rejected['command'], 'subsystem');
+          expect(rejected['status'], 'usage_error');
+          expect(rejected['exit_code'], 64);
+          expect(rejected['resolved_root'], isNull);
+          expect(rejected['policy_hash'], isNull);
+          expect(rejected['payload'], isNull);
+        }
+        expect(
+          await root
+              .list()
+              .map((entry) => entry.uri.pathSegments.last)
+              .toList(),
+          ['architecture.yaml'],
+        );
+      }
+    },
+  );
+
   test('node details identify direct neighbors by id and owned path', () async {
     for (final version in [1, 2]) {
       final root = await queryRoot();

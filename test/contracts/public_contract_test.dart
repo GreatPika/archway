@@ -234,6 +234,67 @@ void main() {
       });
     }
   });
+  test(
+    'subsystem catalogue consumers reject incomplete or contradictory context',
+    () {
+      final correct = jsonObject(
+        jsonDecode(
+          File('${directory.path}/fixtures/subsystem-catalogue.json')
+              .readAsStringSync(),
+        ),
+      );
+      final policy = jsonObject(
+        jsonDecode(
+          File('${directory.path}/fixtures/policy-hierarchy.json')
+              .readAsStringSync(),
+        ),
+      );
+      final rejected = <String>[];
+      for (final mutation in [
+        'total',
+        'order',
+        'duplicate',
+        'parent',
+        'responsibility',
+        'missing',
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        final payload = jsonObject(value['payload']);
+        final rows = jsonObjects(payload['subsystems']);
+        switch (mutation) {
+          case 'total':
+            payload['total'] = 3;
+          case 'order':
+            payload['subsystems'] = rows.reversed.toList();
+          case 'duplicate':
+            payload['subsystems'] = [rows.first, rows.first];
+          case 'parent':
+            rows.first['parent_id'] = null;
+          case 'responsibility':
+            rows.first['responsibility'] = 'Different';
+          case 'missing':
+            payload['subsystems'] = [rows.first];
+            payload['total'] = 1;
+        }
+        expect(validators['public-result']!.errors(value), isEmpty);
+        try {
+          invariants(value);
+          verifyLinked(value, policy);
+        } on FormatException {
+          rejected.add(mutation);
+        }
+      }
+      expect(rejected, [
+        'total',
+        'order',
+        'duplicate',
+        'parent',
+        'responsibility',
+        'missing',
+      ]);
+    },
+  );
+
   test('rejects semantic catalogue arithmetic after schema validation', () {
     final value = jsonObject(
       jsonDecode(

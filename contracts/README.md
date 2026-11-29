@@ -11,7 +11,10 @@ migration. Policy2 requires subsystems, with optional module/subsystem parents;
 only modules own files and permissions. Optional local layers partition immediate
 children and constrain direct grants by first-to-later/equal LCA branch rank;
 file access additionally needs exact public membership. No grants are inherited.
-The subsystem command remains pending and rejected. Manual conversion changes version to 2 and adds
+The zero-operand subsystem command returns the complete ID-sorted catalogue
+with responsibility, nullable parent_id and total; policy1 returns an empty list.
+Operands, path and pagination options are usage errors before effects. Subsystem
+ID detail remains pending. Manual conversion changes version to 2 and adds
 subsystems: [], preserving permission semantics. Valid Dart policies
 retain their semantics; TypeScript project declarations are unsupported. Legacy nullable
 `tool_versions.typescript_adapter`, `node` and `typescript` keys remain present

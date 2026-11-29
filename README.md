@@ -74,6 +74,7 @@ explicit, direct and nontransitive. Same-owner references are allowed.
 archway validate
 archway owner lib/app/future.dart
 archway node core
+archway subsystem
 archway allows --paths lib/app/main.dart lib/core/api.dart
 archway check
 archway export --format mermaid --out architecture.mmd
@@ -103,9 +104,15 @@ all immediate module/subsystem children exactly once. Order permits first to
 later (and equal) ranks: A → B passes order, B → A fails. Cross-owner access
 still needs a direct `allows` grant, and file access needs the exact public
 target. Only the lowest common ancestor's layers govern each pair; layer names
-are local and containment grants no inherited permission. The subsystem query
-command remains pending and rejected. Mermaid stays flat; every policy2 export labels declared
-allows before layer restrictions. Init continues producing policy1.
+are local and containment grants no inherited permission.
+
+`archway subsystem` returns every declared subsystem, including empty ones,
+sorted by ID with responsibility, nullable parent_id and total. Policy1 returns
+an empty catalogue; the implicit root has no record. Global root/read-policy
+options work, while operands, path and pagination options are rejected before
+policy acquisition. This query needs no code or SDK; ID detail remains pending.
+Mermaid stays flat; every policy2 export labels declared allows before layer
+restrictions. Init continues producing policy1.
 
 Before `check`, prepare the project's dependencies yourself with its normal
 workflow. Archway never runs `pub get`, build scripts, project code or analyzer

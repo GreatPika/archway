@@ -3,7 +3,7 @@
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
-- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
+- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
 - **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. It loads Plan itself, enumerates the independent corpus, performs project/runtime discovery, runs the Dart analyzer adapter, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
 - **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
@@ -76,7 +76,10 @@ then applies exact target public membership. Only the LCA's branch ranks matter:
 source <= target passes; implicit-root and unlayered boundaries pass. Plan owns
 the sole denial reason and original pointer; Inspection only maps its code.
 No inherited grants, all-pairs tables or per-query scans of layer groups exist.
-The subsystem query command remains pending. Pure hierarchy/layer admission
+Plan.subsystemCatalogue projects all declarations once per request, sorting a
+copy by ID without modifying original declarations or indexes. CLI admits only
+the zero-operand subsystem read command and uses the existing policy loader and
+JSON writer; subsystem detail remains pending. Pure hierarchy/layer admission
 adds no asynchronous boundary.
 
 Plan owns one invocation-local cancellation observer across followed policy type,
