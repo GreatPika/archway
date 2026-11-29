@@ -38,22 +38,10 @@ List<String> verifyManifest(Directory root) {
   ];
 }
 
-// Explicit suite ownership prevents a renamed or missing group being omitted.
-const contractTests = [
-  'test/contracts/json_schema_test.dart',
-  'test/contracts/json_values_test.dart',
-  'test/contracts/public_contract_test.dart',
-  'test/contracts/public_boundary_test.dart',
-  'test/contracts/assignment_test.dart',
-  'test/contracts/lexical_reference_test.dart',
-  'test/contracts/cross_contract_test.dart',
-  'test/contracts/entrypoint_regressions_test.dart',
-  'test/contracts/contract_runner_test.dart',
-];
-
 /// Run finite conformance checks, not Archway/compiler/platform certification.
 Future<int> runContractChecks(
   Directory root, {
+  bool manifestOnly = false,
   Future<int> Function()? executeTests,
 }) async {
   try {
@@ -62,6 +50,7 @@ Future<int> runContractChecks(
       stderr.writeln('Contract manifest failed: ${errors.join('; ')}');
       return 1;
     }
+    if (manifestOnly) return 0;
     final status = await (executeTests?.call() ?? _runTests(root));
     return status == 0 ? 0 : 1;
   } on Object catch (error) {
@@ -73,13 +62,25 @@ Future<int> runContractChecks(
 Future<int> _runTests(Directory root) async {
   final process = await Process.start(
     Platform.resolvedExecutable,
-    ['test', ...contractTests],
+    ['test', 'test/contracts'],
     workingDirectory: root.absolute.parent.path,
     mode: ProcessStartMode.inheritStdio,
   );
   return process.exitCode;
 }
 
-Future<void> main() async {
-  exitCode = await runContractChecks(File.fromUri(Platform.script).parent);
+Future<void> main(List<String> arguments) async {
+  final manifestOnly =
+      arguments.length == 1 && arguments.single == '--manifest-only';
+  if (arguments.isNotEmpty && !manifestOnly) {
+    stderr.writeln(
+      'Usage: dart run contracts/run_tests.dart [--manifest-only]',
+    );
+    exitCode = 1;
+    return;
+  }
+  exitCode = await runContractChecks(
+    File.fromUri(Platform.script).parent,
+    manifestOnly: manifestOnly,
+  );
 }

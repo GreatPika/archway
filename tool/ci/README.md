@@ -15,9 +15,12 @@ the SDK on PATH and exports `DART_HOME`; the workflow derives `DART_SDK` from
 that root and replaces the action's default `PUB_CACHE` with a physically
 canonical, isolated cache under `RUNNER_TEMP`. The owned fixture temporary root
 is canonicalized separately. Jobs run lock-enforced dependencies, `dart analyze`,
-the full source suite, aggregate contracts, installed-command checks and the SDK
-installation lifecycle. The repository contains no C/FFI bridge, bundled library,
-build hook or compiler
+contract manifest verification, the full source suite, installed-command checks
+and the SDK installation lifecycle. The receipt-only check
+(`dart --suppress-analytics run contracts/run_tests.dart --manifest-only`) must pass
+before source tests start. The full source suite discovers contract tests along
+with the rest of the source tests; there is no separate conformance dispatch.
+The repository contains no C/FFI bridge, bundled library, build hook or compiler
 fixture preparation. CI has read-only repository permissions. Main and version
 tags run the matrix. Actual candidate results establish the executed platform
 and installed-route evidence; workflow configuration alone does not establish
