@@ -17,9 +17,9 @@ String replaceVersionMarker(String text, RegExp marker, String replacement) {
   return text.replaceFirst(marker, replacement);
 }
 
-// Keep predecessor installation, update, same-ref reinstall, uninstall, and fresh reinstall
-// in one ordered sandbox lifecycle.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Each observable transition uses its exact candidate SHA and version; one sandbox
+// lifetime owns predecessor install, update, reinstall, uninstall, and fresh install.
+// ignore: source-lines-of-code, halstead-volume
 Future<void> main(List<String> args) async {
   if (args.length == 3 && args.first == '--probe') {
     await installed.probe([args[1]], expectedVersion: args[2]);
@@ -40,46 +40,12 @@ Future<void> main(List<String> args) async {
     ]);
     await sandbox.prepare(source, original);
     final originalTree = await sandbox.git(['rev-parse', '$original^{tree}']);
-    final pubspec = File(p.join(sandbox.fixture.path, 'pubspec.yaml'));
-    final cli = File(
-      p.join(sandbox.fixture.path, 'lib', 'src', 'cli', 'cli_output.dart'),
-    );
-    final pubspecText = pubspec.readAsStringSync();
-    final cliText = cli.readAsStringSync();
-    final release = (loadYaml(pubspecText) as Map)['version'] as String;
-    if (release == predecessorVersion ||
-        !cliText.contains("const archwayVersion = '$release';")) {
-      throw StateError('Release version markers must agree');
-    }
-    pubspec.writeAsStringSync(
-      replaceVersionMarker(
-        pubspecText,
-        RegExp(r'^version: [^\r\n]+$', multiLine: true),
-        'version: $predecessorVersion',
-      ),
-    );
-    cli.writeAsStringSync(
-      replaceVersionMarker(
-        cliText,
-        RegExp(r"^const archwayVersion = '[^']+';", multiLine: true),
-        "const archwayVersion = '$predecessorVersion';",
-      ),
-    );
-    await sandbox.git(['add', 'pubspec.yaml', 'lib/src/cli/cli_output.dart']);
-    final changed = (await sandbox.git([
-      'diff',
-      '--cached',
-      '--name-only',
-    ])).split('\n')..sort();
-    if (changed.join('\n') != 'lib/src/cli/cli_output.dart\npubspec.yaml') {
-      throw StateError('Predecessor changed more than release markers');
-    }
-    await sandbox.git(['commit', '-m', 'Temporary lifecycle predecessor']);
-    final predecessor = await sandbox.git(['rev-parse', 'HEAD']);
+    final predecessor = await _createPredecessor(sandbox);
+    final release = predecessor.release;
     await sandbox.install(
       url: sandbox.fixture.path,
-      ref: predecessor,
-      commit: predecessor,
+      ref: predecessor.commit,
+      commit: predecessor.commit,
       version: predecessorVersion,
     );
     await sandbox.verify(predecessorVersion, 'initial install');
@@ -112,4 +78,49 @@ Future<void> main(List<String> args) async {
   } finally {
     await sandbox.dispose();
   }
+}
+
+// Validate and rewrite both release markers, then admit the exact staged paths
+// before committing; the returned SHA and release version describe this synthesis.
+// ignore: halstead-volume
+Future<({String commit, String release})> _createPredecessor(
+  installed.InstallationSandbox sandbox,
+) async {
+  final pubspec = File(p.join(sandbox.fixture.path, 'pubspec.yaml'));
+  final cli = File(
+    p.join(sandbox.fixture.path, 'lib', 'src', 'cli', 'cli_output.dart'),
+  );
+  final pubspecText = pubspec.readAsStringSync();
+  final cliText = cli.readAsStringSync();
+  final release = (loadYaml(pubspecText) as Map)['version'] as String;
+  if (release == predecessorVersion ||
+      !cliText.contains("const archwayVersion = '$release';")) {
+    throw StateError('Release version markers must agree');
+  }
+  pubspec.writeAsStringSync(
+    replaceVersionMarker(
+      pubspecText,
+      RegExp(r'^version: [^\r\n]+$', multiLine: true),
+      'version: $predecessorVersion',
+    ),
+  );
+  cli.writeAsStringSync(
+    replaceVersionMarker(
+      cliText,
+      RegExp(r"^const archwayVersion = '[^']+';", multiLine: true),
+      "const archwayVersion = '$predecessorVersion';",
+    ),
+  );
+  await sandbox.git(['add', 'pubspec.yaml', 'lib/src/cli/cli_output.dart']);
+  final changed = (await sandbox.git([
+    'diff',
+    '--cached',
+    '--name-only',
+  ])).split('\n')..sort();
+  if (changed.join('\n') != 'lib/src/cli/cli_output.dart\npubspec.yaml') {
+    throw StateError('Predecessor changed more than release markers');
+  }
+  await sandbox.git(['commit', '-m', 'Temporary lifecycle predecessor']);
+  final commit = await sandbox.git(['rev-parse', 'HEAD']);
+  return (commit: commit, release: release);
 }

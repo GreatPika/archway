@@ -40,9 +40,8 @@ String installedGitSource(String source) {
   return Directory(source).resolveSymbolicLinksSync();
 }
 
-// Launcher identity and persisted Git descriptor/version are validated together against the
-// same installed SDK bundle.
-// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// URL, ref, full commit, and version are independent persisted identity inputs.
+// ignore: number-of-parameters
 String verifyInstalledBundle(
   String launcher, {
   required String url,
@@ -50,6 +49,30 @@ String verifyInstalledBundle(
   required String commit,
   required String version,
 }) {
+  final (:distribution, :executable) = _verifySdkBundleTarget(launcher, commit);
+  _verifyPersistedGitIdentity(
+    distribution,
+    url: url,
+    ref: ref,
+    commit: commit,
+    version: version,
+  );
+  _writeInstalledBundleEvidence(
+    launcher,
+    distribution,
+    executable,
+    url: url,
+    ref: ref,
+    commit: commit,
+    version: version,
+  );
+  return executable;
+}
+
+({String distribution, String executable}) _verifySdkBundleTarget(
+  String launcher,
+  String commit,
+) {
   if (!RegExp(r'^[0-9a-f]{40}$').hasMatch(commit)) {
     throw ArgumentError('Expected a full Git commit SHA');
   }
@@ -77,6 +100,19 @@ String verifyInstalledBundle(
       'SDK launcher target differs from the expected Git bundle',
     );
   }
+  return (distribution: distribution, executable: executable);
+}
+
+// One admission guard binds every expected descriptor field to the same persisted
+// root lock record and executable manifest; each identity input remains explicit.
+// ignore: number-of-parameters, cyclomatic-complexity
+void _verifyPersistedGitIdentity(
+  String distribution, {
+  required String url,
+  required String ref,
+  required String commit,
+  required String version,
+}) {
   final lock = loadYaml(
     File(p.join(distribution, 'pubspec.lock')).readAsStringSync(),
   ) as YamlMap;
@@ -102,6 +138,19 @@ String verifyInstalledBundle(
       'Installed root package does not match the expected Git descriptor, commit and version',
     );
   }
+}
+
+// Bind four independent Git identity fields to the admitted launcher, bundle, and executable.
+// ignore: number-of-parameters
+void _writeInstalledBundleEvidence(
+  String launcher,
+  String distribution,
+  String executable, {
+  required String url,
+  required String ref,
+  required String commit,
+  required String version,
+}) {
   stdout.writeln(
     jsonEncode({
       'installed_git': {
@@ -127,7 +176,6 @@ String verifyInstalledBundle(
       }),
     );
   }
-  return executable;
 }
 
 void verifyVersionOutput(CapturedProcess result, String expected) {
@@ -173,11 +221,11 @@ void copyDirectory(Directory source, Directory destination) {
 /// Disposable installation state. Source snapshots belong to this run; the
 /// maintainer's live checkout is never moved or used by the hidden-source probe.
 // One sandbox owns staging, SDK installation, source hiding/restoration, and disposal across
-// the complete maintenance lifecycle.
-// ignore: response-for-class, weighted-methods-per-class
+// the complete maintenance lifecycle; splitting state would divide cleanup responsibility.
+// ignore: number-of-methods, response-for-class, weighted-methods-per-class
 final class InstallationSandbox {
   // Construct the full isolated home/cache and process environment together before any
-  // maintenance command can run.
+  // maintenance command can run, with all inherited Git and user/cache overrides removed.
   // ignore: halstead-volume
   InstallationSandbox(String prefix)
     : base = Directory(
@@ -260,11 +308,13 @@ final class InstallationSandbox {
     ...args,
   ], cwd: cwd ?? fixture.path);
 
-  // Clone the exact candidate and stage its hosted harness dependencies under the same
-  // source/cache isolation checks.
-  // ignore: source-lines-of-code, halstead-volume, maintainability-index
   Future<void> prepare(String repository, String commit) async {
     gitExecutable = findGitExecutable(environment);
+    await _stageCandidate(repository, commit);
+    _stageHarness(repository);
+  }
+
+  Future<void> _stageCandidate(String repository, String commit) async {
     await git(['diff', '--quiet', 'HEAD', '--'], cwd: repository);
     if (await git(['rev-parse', 'HEAD'], cwd: repository) != commit) {
       throw StateError(
@@ -287,7 +337,12 @@ final class InstallationSandbox {
       fixture.path,
     ], cwd: base.path);
     await git(['checkout', '--detach', commit]);
+  }
 
+  // Keep source-free package mapping, hosted-only dependency admission, and staged
+  // harness files together so no product source mapping enters the probe.
+  // ignore: halstead-volume
+  void _stageHarness(String repository) {
     driverCache =
         Platform.environment['PUB_CACHE'] ??
         (throw StateError('Set PUB_CACHE to the prepared driver cache'));
@@ -312,28 +367,7 @@ final class InstallationSandbox {
       }
       entry['rootUri'] = uri.toString();
       if (copied.add(source.path)) {
-        copyDirectory(
-          source,
-          Directory(
-            p.join(cache.path, p.relative(source.path, from: driverCache)),
-          ),
-        );
-        final host = p.basename(source.parent.path);
-        final hash = File(
-          p.join(
-            driverCache,
-            'hosted-hashes',
-            host,
-            '${p.basename(source.path)}.sha256',
-          ),
-        );
-        if (hash.existsSync()) {
-          final target = File(
-            p.join(cache.path, 'hosted-hashes', host, p.basename(hash.path)),
-          );
-          target.parent.createSync(recursive: true);
-          hash.copySync(target.path);
-        }
+        _copyHostedDependency(source);
       }
     }
     config['packages'] = dependencies;
@@ -348,6 +382,29 @@ final class InstallationSandbox {
     }
     File(p.join(harness.path, 'package_config.json'))
         .writeAsStringSync(jsonEncode(config));
+  }
+
+  void _copyHostedDependency(Directory source) {
+    copyDirectory(
+      source,
+      Directory(p.join(cache.path, p.relative(source.path, from: driverCache))),
+    );
+    final host = p.basename(source.parent.path);
+    final hash = File(
+      p.join(
+        driverCache,
+        'hosted-hashes',
+        host,
+        '${p.basename(source.path)}.sha256',
+      ),
+    );
+    if (hash.existsSync()) {
+      final target = File(
+        p.join(cache.path, 'hosted-hashes', host, p.basename(hash.path)),
+      );
+      target.parent.createSync(recursive: true);
+      hash.copySync(target.path);
+    }
   }
 
   Future<String> install({
@@ -387,21 +444,18 @@ final class InstallationSandbox {
     );
   }
 
-  // Hide all source/cache paths, execute the harness, and restore those same paths in one
-  // exception-safe verification lifetime.
-  // ignore: source-lines-of-code, halstead-volume
+  // One immutable inventory drives hiding and both absence checks; only completed
+  // renames enter the reverse-order restoration journal in this exception-safe lifetime.
+  // ignore: halstead-volume
   Future<void> verify(String version, String stage) async {
+    final sources = List<Directory>.unmodifiable([original, fixture, cache]);
     final hidden = <(Directory, Directory)>[];
     try {
-      for (final source in [original, fixture, cache]) {
+      for (final source in sources) {
         final target = source.renameSync('${source.path}-hidden');
         hidden.add((source, target));
       }
-      if ([
-        original,
-        fixture,
-        cache,
-      ].any((directory) => directory.existsSync())) {
+      if (sources.any((directory) => directory.existsSync())) {
         throw StateError('Installation source remains available');
       }
       await run(
@@ -420,11 +474,7 @@ final class InstallationSandbox {
           'PATH': p.dirname(Platform.resolvedExecutable),
         },
       );
-      if ([
-        original,
-        fixture,
-        cache,
-      ].any((directory) => directory.existsSync())) {
+      if (sources.any((directory) => directory.existsSync())) {
         throw StateError('Probe recreated an installation source path');
       }
       stdout.writeln('Source-unavailable passed: $stage ($version)');
@@ -478,9 +528,9 @@ final class InstallationSandbox {
   }
 }
 
-// The installation CLI validates one descriptor and candidate, then runs every required
-// installed-command acceptance suite before disposal.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Admit one CLI descriptor and candidate, bracket installation/probes with remote
+// tag checks, and dispose the sandbox through one finally block.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<void> main(List<String> args) async {
   if (args.length == 4 || args.length == 6) {
     if (args[0] != '--install-git' ||
@@ -524,37 +574,7 @@ Future<void> main(List<String> args) async {
         version: version,
       );
       await sandbox.verify(version, 'installed Git descriptor');
-      final sdk = p.dirname(p.dirname(Platform.resolvedExecutable));
-      for (final suite in [
-        'cli',
-        'plan_query',
-        'catalogue_export',
-        'physical_path',
-        'dart_check',
-        'dart_resource',
-      ]) {
-        final result = await runProcess(
-          [
-            Platform.resolvedExecutable,
-            'run',
-            p.join(repository, 'test', '${suite}_process_smoke.dart'),
-            bundle,
-            if ([
-              'physical_path',
-              'dart_check',
-              'dart_resource',
-            ].contains(suite))
-              sdk,
-          ],
-          timeout: const Duration(minutes: 5),
-          workingDirectory: repository,
-        );
-        stdout.add(result.stdout);
-        stderr.add(result.stderr);
-        if (result.exitCode != 0) {
-          throw StateError('$suite failed: ${result.exitCode}');
-        }
-      }
+      await _verifyInstalledProcessSuites(repository, bundle);
       if (remote) await sandbox.verifyRemoteTag(url, args[3], commit);
     } finally {
       await sandbox.dispose();
@@ -564,8 +584,41 @@ Future<void> main(List<String> args) async {
   await probe(args);
 }
 
-// One prepared linked Dart project exercises the installed command envelope, init,
-// inspection, and export under a source-free PATH.
+Future<void> _verifyInstalledProcessSuites(
+  String repository,
+  String bundle,
+) async {
+  final sdk = p.dirname(p.dirname(Platform.resolvedExecutable));
+  for (final suite in [
+    'cli',
+    'plan_query',
+    'catalogue_export',
+    'physical_path',
+    'dart_check',
+    'dart_resource',
+  ]) {
+    final result = await runProcess(
+      [
+        Platform.resolvedExecutable,
+        'run',
+        p.join(repository, 'test', '${suite}_process_smoke.dart'),
+        bundle,
+        if (['physical_path', 'dart_check', 'dart_resource'].contains(suite))
+          sdk,
+      ],
+      timeout: const Duration(minutes: 5),
+      workingDirectory: repository,
+    );
+    stdout.add(result.stdout);
+    stderr.add(result.stderr);
+    if (result.exitCode != 0) {
+      throw StateError('$suite failed: ${result.exitCode}');
+    }
+  }
+}
+
+// Keep init -> linked policy -> prepared corpus -> inspection -> export ordered
+// under one temporary-directory finally; the nested run admits every JSON result.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> probe(List<String> args, {String? expectedVersion}) async {
   if (args.length != 1) {
@@ -595,7 +648,7 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       'PATH': sdkBin,
     };
     // Validate exit, streams, JSON framing, and public envelope before accepting each
-    // installed-command result.
+    // installed-command result, using this probe's cwd, environment, and version.
     // ignore: halstead-volume
     Future<Map<String, Object?>> run(List<String> command, int expected) async {
       final arguments = [binary, '--root', project.path, ...command];
@@ -640,8 +693,59 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     );
     await Link(policy.path).create(p.basename(actualPolicy.path));
     await run(['validate'], 0);
-    File file(String relative) => File(p.join(project.path, relative));
-    file('architecture.yaml').writeAsStringSync('''
+    await _prepareLinkedDartCorpus(project);
+    await run(['validate'], 0);
+    await run(['owner', 'lib/app/main.dart'], 0);
+    final check = await run(['check'], 1);
+    _verifyLinkedDartEvidence(check);
+    await _verifyInstalledExport(binary, project, cwd, environment);
+    count++;
+    stdout.writeln(
+      '$count installed-package checks passed; Dart-only PATH, '
+      'Unicode/spaced cwd, prepared linked Dart corpus, init/query/export.',
+    );
+  } finally {
+    await base.delete(recursive: true);
+  }
+}
+
+Future<void> _verifyInstalledExport(
+  String binary,
+  Directory project,
+  Directory cwd,
+  Map<String, String> environment,
+) async {
+  final exportArguments = [
+    binary,
+    '--root',
+    project.path,
+    'export',
+    '--format',
+    'mermaid',
+    '--out',
+    'graph.mmd',
+  ];
+  final export = await runProcess(
+    exportArguments,
+    workingDirectory: cwd.path,
+    environment: environment,
+    timeout: const Duration(seconds: 10),
+  );
+  if (export.exitCode != 0 ||
+      export.stderr.isNotEmpty ||
+      !File(p.join(project.path, 'graph.mmd'))
+          .readAsStringSync()
+          .contains('flowchart')) {
+    throw StateError('Installed Mermaid export failed: $export');
+  }
+}
+
+// The policy/source literals, physical alias, and offline pub preparation form one
+// linked Dart corpus; inspection starts only after this preparation completes.
+// ignore: halstead-volume
+Future<void> _prepareLinkedDartCorpus(Directory project) async {
+  File file(String relative) => File(p.join(project.path, relative));
+  file('architecture.yaml').writeAsStringSync('''
 version: 1
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -651,79 +755,49 @@ nodes:
   - {id: app, responsibility: Application, owns: [lib/app/], allows: [], public: []}
   - {id: core, responsibility: Core, owns: [lib/core/], allows: [], public: []}
 ''');
-    Directory(p.join(project.path, 'lib/app')).createSync(recursive: true);
-    Directory(p.join(project.path, 'lib/core')).createSync(recursive: true);
-    file('lib/core/private.dart').writeAsStringSync('class Thing {}\n');
-    final alias = Link(p.join(project.path, 'lib/core/alias.dart'));
-    // Creating Windows symlinks requires Developer Mode or the relevant right.
-    // This is an explicit platform acceptance prerequisite, never a silent skip.
-    alias.createSync('private.dart');
-    file('lib/app/main.dart').writeAsStringSync(
-      "import '../core/alias.dart';\nThing make() => Thing();\n",
+  Directory(p.join(project.path, 'lib/app')).createSync(recursive: true);
+  Directory(p.join(project.path, 'lib/core')).createSync(recursive: true);
+  file('lib/core/private.dart').writeAsStringSync('class Thing {}\n');
+  final alias = Link(p.join(project.path, 'lib/core/alias.dart'));
+  // Creating Windows symlinks requires Developer Mode or the relevant right.
+  // This is an explicit platform acceptance prerequisite, never a silent skip.
+  alias.createSync('private.dart');
+  file('lib/app/main.dart').writeAsStringSync(
+    "import '../core/alias.dart';\nThing make() => Thing();\n",
+  );
+  file('lib/build.js').writeAsStringSync('throw new Error("Never execute");\n');
+  file('pubspec.yaml').writeAsStringSync(
+    'name: fixture\nenvironment:\n  sdk: ">=3.13.3 <4.0.0"\n',
+  );
+  // Preparation is separate from inspection, using the actual package manager.
+  final prep = await Process.run(Platform.resolvedExecutable, [
+    'pub',
+    'get',
+    '--offline',
+  ], workingDirectory: project.path);
+  if (prep.exitCode != 0) {
+    throw StateError('Fixture preparation: ${prep.stderr}');
+  }
+}
+
+void _verifyLinkedDartEvidence(Map<String, Object?> check) {
+  final payload = check['payload'] as Map<String, Object?>;
+  if (payload['analysis_complete'] != true ||
+      jsonEncode(payload['observed']) !=
+          jsonEncode({'files': 2, 'analyzed_files': 2, 'edges': 1}) ||
+      ((payload['input_identity'] as Map<String, Object?>)['aliases'] as List)
+          .isEmpty ||
+      (payload['violations'] as List<Object?>)
+              .cast<Map<String, Object?>>()
+              .single['code'] !=
+          'DEPENDENCY_NOT_ALLOWED') {
+    throw StateError(
+      'Installed linked Dart inspection lost evidence: $payload',
     );
-    file('lib/build.js')
-        .writeAsStringSync('throw new Error("Never execute");\n');
-    file('pubspec.yaml').writeAsStringSync(
-      'name: fixture\nenvironment:\n  sdk: ">=3.13.3 <4.0.0"\n',
-    );
-    // Preparation is separate from inspection, using the actual package manager.
-    final prep = await Process.run(Platform.resolvedExecutable, [
-      'pub',
-      'get',
-      '--offline',
-    ], workingDirectory: project.path);
-    if (prep.exitCode != 0) {
-      throw StateError('Fixture preparation: ${prep.stderr}');
+  }
+  for (final key in ['typescript_adapter', 'node', 'typescript']) {
+    if ((check['tool_versions'] as Map<String, Object?>)[key] != null) {
+      throw StateError('Unexpected $key');
     }
-    await run(['validate'], 0);
-    await run(['owner', 'lib/app/main.dart'], 0);
-    final check = await run(['check'], 1);
-    final payload = check['payload'] as Map<String, Object?>;
-    if (payload['analysis_complete'] != true ||
-        jsonEncode(payload['observed']) !=
-            jsonEncode({'files': 2, 'analyzed_files': 2, 'edges': 1}) ||
-        ((payload['input_identity'] as Map<String, Object?>)['aliases'] as List)
-            .isEmpty ||
-        (payload['violations'] as List<Object?>)
-                .cast<Map<String, Object?>>()
-                .single['code'] !=
-            'DEPENDENCY_NOT_ALLOWED') {
-      throw StateError(
-        'Installed linked Dart inspection lost evidence: $payload',
-      );
-    }
-    for (final key in ['typescript_adapter', 'node', 'typescript']) {
-      if ((check['tool_versions'] as Map<String, Object?>)[key] != null) {
-        throw StateError('Unexpected $key');
-      }
-    }
-    final exportArguments = [
-      binary,
-      '--root',
-      project.path,
-      'export',
-      '--format',
-      'mermaid',
-      '--out',
-      'graph.mmd',
-    ];
-    final export = await runProcess(
-      exportArguments,
-      workingDirectory: cwd.path,
-      environment: environment,
-      timeout: const Duration(seconds: 10),
-    );
-    if (export.exitCode != 0 ||
-        export.stderr.isNotEmpty ||
-        !file('graph.mmd').readAsStringSync().contains('flowchart')) {
-      throw StateError('Installed Mermaid export failed: $export');
-    }
-    count++;
-    stdout.writeln(
-      '$count installed-package checks passed; Dart-only PATH, '
-      'Unicode/spaced cwd, prepared linked Dart corpus, init/query/export.',
-    );
-  } finally {
-    await base.delete(recursive: true);
   }
 }
