@@ -5,11 +5,19 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
 
+import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 
 // CLI envelope and filesystem outcomes remain registered together at the public command seam.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  final schema = ContractSchema(
+    jsonObject(
+      jsonDecode(
+        File('contracts/json/public-result.schema.json').readAsStringSync(),
+      ),
+    ),
+  );
   test(
     'CLI init emits one complete JSON result and creates its two files',
     () async {
@@ -28,18 +36,7 @@ void main() {
       expect(err.toString(), '');
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
-      expect(value.keys.toSet(), {
-        'command',
-        'schema_version',
-        'tool_versions',
-        'resolved_root',
-        'policy_path',
-        'policy_hash',
-        'status',
-        'exit_code',
-        'diagnostics',
-        'payload',
-      });
+      expect(schema.errors(value), isEmpty);
       expect(value['command'], 'init');
       expect(value['schema_version'], 1);
       expect(value['resolved_root'], await root.resolveSymbolicLinks());
