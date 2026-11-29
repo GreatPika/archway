@@ -5,14 +5,23 @@ The [package workflow](../../.github/workflows/dart-package.yml) checks Ubuntu
 runner host and executed cases, with failures and fixture skips reported
 separately.
 
-The workflow tests both Dart 3.13.3 and 3.14.0 on every matrix host, using
-official archives with pinned SHA-256 hashes,
-lock-enforced dependencies, `dart analyze`, the full source suite, aggregate
-contracts, installed-command checks and the SDK installation lifecycle. The
-repository contains no C/FFI bridge, bundled library, build hook or compiler
+The workflow samples the package minimum Dart 3.13.3 and moving `stable` on every
+matrix host, using the commit-pinned official
+[`dart-lang/setup-dart`](https://github.com/dart-lang/setup-dart) action. The
+minimum sample follows the SDK floor in [`pubspec.yaml`](../../pubspec.yaml);
+these finite CI samples do not define which user SDKs the product permits.
+Each job records its actual SDK version and physical root. The action selects
+the SDK on PATH and exports `DART_HOME`; the workflow derives `DART_SDK` from
+that root and replaces the action's default `PUB_CACHE` with a physically
+canonical, isolated cache under `RUNNER_TEMP`. The owned fixture temporary root
+is canonicalized separately. Jobs run lock-enforced dependencies, `dart analyze`,
+the full source suite, aggregate contracts, installed-command checks and the SDK
+installation lifecycle. The repository contains no C/FFI bridge, bundled library,
+build hook or compiler
 fixture preparation. CI has read-only repository permissions. Main and version
-tags run the matrix. These automated checks provide platform acceptance without
-a separate manual matrix of OS versions or filesystems.
+tags run the matrix. Actual candidate results establish the executed platform
+and installed-route evidence; workflow configuration alone does not establish
+acceptance. No separate manual matrix of OS versions or filesystems is required.
 
 ## Optional genuine Dart and Flutter fixtures
 
@@ -20,7 +29,7 @@ Preparation is separate from inspection. `prepare_fixtures.dart` prepares pinned
 Flutter 3.47.4 / Dart 3.13.3 plus genuine hosted/path/workspace/Git fixtures. It
 requires Git, platform archive extraction tools, a clean tracked checkout and a
 fresh output directory. Its pinned Flutter fixture remains on Dart 3.13.3;
-that fixture pin is separate from the supported standalone SDK matrix:
+that fixture pin is separate from the finite minimum/stable CI evidence samples:
 
 ```sh
 dart run tool/ci/prepare_fixtures.dart --target macos-arm64 --output /absolute/fresh-fixtures
