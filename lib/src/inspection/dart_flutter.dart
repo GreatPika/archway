@@ -15,11 +15,40 @@ class _FlutterInputFailure implements Exception {
   const _FlutterInputFailure(this.cause);
 }
 
+sealed class _FlutterStage<T> {
+  const _FlutterStage();
+}
+
+final class _FlutterEvidence<T> extends _FlutterStage<T> {
+  final T value;
+  const _FlutterEvidence(this.value);
+}
+
+final class _FlutterDecision<T> extends _FlutterStage<T> {
+  final DartProvenance provenance;
+  const _FlutterDecision(this.provenance);
+}
+
+typedef _BuiltinCandidate = ({
+  String name,
+  Uri identity,
+  String target,
+  String configPath,
+});
+
+typedef _SelectedBuiltin = ({
+  String name,
+  String lib,
+  String manifestPath,
+  Object version,
+});
+
 /// Flutter is selected by the external Dart runtime, never by an import's name
 /// or an untrusted package-map claim. This checks prepared installation
 /// consistency, not authenticity of downloaded bytes.
-// The selected installation owns both SDK identity and builtin target provenance checks.
-// ignore: coupling-between-object-classes, weighted-methods-per-class
+// One selected installation root binds SDK identity, package mappings and
+// embedder proof through the same observed resource provider.
+// ignore: coupling-between-object-classes, number-of-methods, weighted-methods-per-class
 class FlutterSdk {
   final String _root;
   FlutterSdk._(this._root);
@@ -67,8 +96,9 @@ class FlutterSdk {
     return FlutterSdk._(root);
   }
 
-  // Builtin proof reconciles mapping, installed manifest, lock and embedder evidence before returning one origin.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, number-of-parameters, source-lines-of-code
+  // Keep applicability, selected-package proof, optional lock and required
+  // embedder proof ordered; the compiler supplies both logical URIs and target.
+  // ignore: halstead-volume, number-of-parameters
   DartProvenance builtin(
     Uri actualUri,
     Uri sourceUri,
@@ -76,320 +106,451 @@ class FlutterSdk {
     DriverBasedAnalysisContext context,
     DartResources resources,
   ) {
-    DartProvenance failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => DartProvenance.unresolved([ProvenanceCause(owner, kind, path)]);
-    // The selected verified installation alone defines applicability. Names or
-    // package metadata cannot turn an arbitrary physical target into an SDK one.
-    String? candidateName;
+    // Only physical containment in this selected installation permits SDK proof.
+    final name = _candidateName(target);
+    if (name == null) return const DartProvenance.notApplicable();
+    final configPath = context.contextRoot.packagesFile?.path;
+    if (configPath == null) {
+      return _failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.mappingConflict,
+      );
+    }
+    final candidate = (
+      name: name,
+      identity: actualUri.scheme == 'dart' ? actualUri : sourceUri,
+      target: target,
+      configPath: configPath,
+    );
+    try {
+      final _SelectedBuiltin package;
+      switch (_selectedPackage(candidate, context, resources)) {
+        case _FlutterDecision(:final provenance):
+          return provenance;
+        case _FlutterEvidence(:final value):
+          package = value;
+      }
+      final lockConflict = _lockConflict(candidate, package, resources);
+      if (lockConflict != null) return lockConflict;
+      return candidate.identity.scheme == 'dart'
+          ? _embedder(candidate, package.lib, resources)
+          : const DartProvenance.proven(DartOrigin.builtin);
+    } on _FlutterInputFailure catch (error) {
+      return DartProvenance.unresolved([error.cause]);
+    } on Object catch (_) {
+      return _failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.parseFailure,
+        configPath,
+      );
+    }
+  }
+
+  String? _candidateName(String target) {
     for (final base in [
       p.join(_root, 'packages'),
       p.join(_root, 'bin', 'cache', 'pkg'),
     ]) {
       if (!p.isWithin(base, target)) continue;
       final segments = p.split(p.relative(target, from: base));
-      if (segments.length >= 3 && segments[1] == 'lib') {
-        candidateName = segments.first;
-        break;
-      }
+      if (segments.length >= 3 && segments[1] == 'lib') return segments.first;
     }
-    if (candidateName == null) return const DartProvenance.notApplicable();
-    final packages = context.contextRoot.packagesFile;
-    if (packages == null) {
-      return failure(
-        ProvenanceOwner.packageConfig,
-        ProvenanceFailure.mappingConflict,
+    return null;
+  }
+
+  DartProvenance _failure(
+    ProvenanceOwner owner,
+    ProvenanceFailure kind, [
+    String? path,
+  ]) => DartProvenance.unresolved([ProvenanceCause(owner, kind, path)]);
+
+  String _read(String path, ProvenanceOwner owner, DartResources resources) {
+    try {
+      return resources.getFile(path).readAsStringSync();
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _FlutterInputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+        ),
+        stackTrace,
       );
     }
-    final configPath = packages.path;
-    String read(String path, ProvenanceOwner owner) {
-      try {
-        return resources.getFile(path).readAsStringSync();
-      } on Object catch (_, stackTrace) {
-        Error.throwWithStackTrace(
-          _FlutterInputFailure(
-            ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
-          ),
-          stackTrace,
-        );
-      }
-    }
+  }
 
-    Object? parseYaml(String path, ProvenanceOwner owner) {
-      final text = read(path, owner);
-      try {
-        return yaml.loadYaml(text);
-      } on Object catch (_, stackTrace) {
-        Error.throwWithStackTrace(
-          _FlutterInputFailure(
-            ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
-          ),
-          stackTrace,
-        );
-      }
+  Object? _yaml(String path, ProvenanceOwner owner, DartResources resources) {
+    final text = _read(path, owner, resources);
+    try {
+      return yaml.loadYaml(text);
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _FlutterInputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+        ),
+        stackTrace,
+      );
     }
+  }
 
-    String canonical(String path, ProvenanceOwner owner) {
-      try {
-        return resources.getFolder(path).resolveSymbolicLinksSync().path;
-      } on Object catch (_, stackTrace) {
-        Error.throwWithStackTrace(
-          _FlutterInputFailure(
-            ProvenanceCause(owner, ProvenanceFailure.pathFailure, path),
-          ),
-          stackTrace,
-        );
-      }
+  String _canonical(
+    String path,
+    ProvenanceOwner owner,
+    DartResources resources,
+  ) {
+    try {
+      return resources.getFolder(path).resolveSymbolicLinksSync().path;
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _FlutterInputFailure(
+          ProvenanceCause(owner, ProvenanceFailure.pathFailure, path),
+        ),
+        stackTrace,
+      );
     }
+  }
 
-    String nativeFilePath(Uri uri) {
-      if (uri.scheme != 'file' || uri.host.isNotEmpty) {
-        throw _FlutterInputFailure(
+  String _nativeFilePath(Uri uri, String configPath) {
+    if (uri.scheme != 'file' || uri.host.isNotEmpty) {
+      throw _FlutterInputFailure(
+        ProvenanceCause(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+          configPath,
+        ),
+      );
+    }
+    try {
+      return p.normalize(uri.toFilePath());
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _FlutterInputFailure(
           ProvenanceCause(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.mappingConflict,
             configPath,
           ),
-        );
-      }
-      try {
-        return p.normalize(uri.toFilePath());
-      } on Object catch (_, stackTrace) {
-        Error.throwWithStackTrace(
-          _FlutterInputFailure(
-            ProvenanceCause(
-              ProvenanceOwner.packageConfig,
-              ProvenanceFailure.mappingConflict,
-              configPath,
-            ),
-          ),
-          stackTrace,
-        );
-      }
-    }
-
-    try {
-      final Object? config;
-      try {
-        config = jsonDecode(read(configPath, ProvenanceOwner.packageConfig));
-      } on Object catch (error) {
-        if (error is _FlutterInputFailure) rethrow;
-        return failure(
-          ProvenanceOwner.packageConfig,
-          ProvenanceFailure.parseFailure,
-          configPath,
-        );
-      }
-      if (config is! Map<Object?, Object?> ||
-          config['packages'] is! List<Object?>) {
-        return failure(
-          ProvenanceOwner.packageConfig,
-          ProvenanceFailure.parseFailure,
-          configPath,
-        );
-      }
-      final declaredRoot = config['flutterRoot'];
-      if (declaredRoot != null) {
-        if (declaredRoot is! String) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        Uri rootUri;
-        try {
-          rootUri = Uri.parse(declaredRoot);
-        } on Object catch (_) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        if (canonical(nativeFilePath(rootUri), ProvenanceOwner.packageConfig) !=
-            _root) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-      }
-      final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
-      final isDart = identity.scheme == 'dart';
-      for (final entry in config['packages'] as List<Object?>) {
-        if (entry is! Map<Object?, Object?> || entry['name'] != candidateName) {
-          continue;
-        }
-        final name = candidateName;
-        if (isDart && name != 'sky_engine') continue;
-        if (entry['rootUri'] is! String || entry['packageUri'] != 'lib/') {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        final Uri mapped;
-        try {
-          mapped = File(configPath).uri.resolve(entry['rootUri'] as String);
-        } on Object catch (_) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        final packageRoot = canonical(
-          nativeFilePath(mapped),
-          ProvenanceOwner.packageConfig,
-        );
-        final trusted = [
-          p.join(_root, 'packages', name),
-          p.join(_root, 'bin', 'cache', 'pkg', name),
-        ];
-        if (!trusted.contains(packageRoot)) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        final lib = p.join(packageRoot, 'lib');
-        if (!p.isWithin(lib, target)) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        final mappedLib = context.driver.sourceFactory.packageMap?[name]?.path;
-        if (mappedLib == null ||
-            canonical(mappedLib, ProvenanceOwner.packageConfig) != lib) {
-          return failure(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          );
-        }
-        final manifestPath = p.join(packageRoot, 'pubspec.yaml');
-        final pubspec = parseYaml(
-          manifestPath,
-          ProvenanceOwner.flutterManifest,
-        );
-        if (pubspec is! Map<Object?, Object?> || pubspec['name'] != name) {
-          return failure(
-            ProvenanceOwner.flutterManifest,
-            ProvenanceFailure.mappingConflict,
-            manifestPath,
-          );
-        }
-        final lockPath = p.join(
-          p.dirname(p.dirname(configPath)),
-          'pubspec.lock',
-        );
-        final lock = resources.getFile(lockPath);
-        bool lockExists;
-        try {
-          lockExists = lock.exists;
-        } on Object catch (_) {
-          return failure(
-            ProvenanceOwner.lock,
-            ProvenanceFailure.readFailure,
-            lockPath,
-          );
-        }
-        if (lockExists) {
-          final content = parseYaml(lockPath, ProvenanceOwner.lock);
-          final rows = content is Map<Object?, Object?>
-              ? content['packages']
-              : null;
-          final row = rows is Map<Object?, Object?> ? rows[name] : null;
-          if (row != null) {
-            if (row is! Map<Object?, Object?> ||
-                row['source'] != 'sdk' ||
-                row['description'] != 'flutter') {
-              return failure(
-                ProvenanceOwner.lock,
-                ProvenanceFailure.mappingConflict,
-                lockPath,
-              );
-            }
-            if (row['version'] != (pubspec['version'] ?? '0.0.0')) {
-              return DartProvenance.unresolved([
-                ProvenanceCause(
-                  ProvenanceOwner.lock,
-                  ProvenanceFailure.versionConflict,
-                  lockPath,
-                ),
-                ProvenanceCause(
-                  ProvenanceOwner.flutterManifest,
-                  ProvenanceFailure.versionConflict,
-                  manifestPath,
-                ),
-              ]);
-            }
-          }
-        }
-        if (isDart) {
-          final embedderPath = p.join(lib, '_embedder.yaml');
-          final embedder = parseYaml(
-            embedderPath,
-            ProvenanceOwner.flutterEmbedder,
-          );
-          final libraries = embedder is Map<Object?, Object?>
-              ? embedder['embedded_libs']
-              : null;
-          final path = libraries is Map<Object?, Object?>
-              ? libraries[identity.toString()]
-              : null;
-          if (path is! String) {
-            return failure(
-              ProvenanceOwner.flutterEmbedder,
-              ProvenanceFailure.mappingConflict,
-              embedderPath,
-            );
-          }
-          final expectedPath = p.normalize(p.join(lib, path));
-          final String expected;
-          try {
-            expected = resources
-                .getFile(expectedPath)
-                .resolveSymbolicLinksSync()
-                .path;
-          } on Object catch (_) {
-            return failure(
-              ProvenanceOwner.flutterEmbedder,
-              ProvenanceFailure.pathFailure,
-              expectedPath,
-            );
-          }
-          return expected == target && p.isWithin(lib, expected)
-              ? const DartProvenance.proven(DartOrigin.builtin)
-              : failure(
-                  ProvenanceOwner.flutterEmbedder,
-                  ProvenanceFailure.mappingConflict,
-                  embedderPath,
-                );
-        }
-        return const DartProvenance.proven(DartOrigin.builtin);
-      }
-      return failure(
-        ProvenanceOwner.packageConfig,
-        ProvenanceFailure.mappingConflict,
-        configPath,
+        ),
+        stackTrace,
       );
-    } on _FlutterInputFailure catch (error) {
-      return DartProvenance.unresolved([error.cause]);
-    } on Object catch (_) {
+    }
+  }
+
+  // The optional declared flutterRoot must resolve to this installation before
+  // any package row can contribute builtin evidence.
+  // ignore: halstead-volume, source-lines-of-code
+  _FlutterStage<List<Object?>> _configuration(
+    String configPath,
+    DartResources resources,
+  ) {
+    _FlutterStage<List<Object?>> failure(
+      ProvenanceOwner owner,
+      ProvenanceFailure kind, [
+      String? path,
+    ]) => _FlutterDecision(_failure(owner, kind, path));
+    final Object? config;
+    try {
+      config = jsonDecode(
+        _read(configPath, ProvenanceOwner.packageConfig, resources),
+      );
+    } on Object catch (error) {
+      if (error is _FlutterInputFailure) rethrow;
       return failure(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
         configPath,
       );
     }
+    if (config is! Map<Object?, Object?> ||
+        config['packages'] is! List<Object?>) {
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.parseFailure,
+        configPath,
+      );
+    }
+    final declaredRoot = config['flutterRoot'];
+    if (declaredRoot != null) {
+      if (declaredRoot is! String) {
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+          configPath,
+        );
+      }
+      Uri rootUri;
+      try {
+        rootUri = Uri.parse(declaredRoot);
+      } on Object catch (_) {
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+          configPath,
+        );
+      }
+      if (_canonical(
+            _nativeFilePath(rootUri, configPath),
+            ProvenanceOwner.packageConfig,
+            resources,
+          ) !=
+          _root) {
+        return failure(
+          ProvenanceOwner.packageConfig,
+          ProvenanceFailure.mappingConflict,
+          configPath,
+        );
+      }
+    }
+    return _FlutterEvidence(
+      List.unmodifiable(config['packages'] as List<Object?>),
+    );
+  }
+
+  // Select only the physical candidate (sky_engine for Dart identities), then
+  // join its SourceFactory mapping and installed manifest before lock proof.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  _FlutterStage<_SelectedBuiltin> _selectedPackage(
+    _BuiltinCandidate candidate,
+    DriverBasedAnalysisContext context,
+    DartResources resources,
+  ) {
+    final configPath = candidate.configPath;
+    _FlutterStage<_SelectedBuiltin> failure(
+      ProvenanceOwner owner,
+      ProvenanceFailure kind, [
+      String? path,
+    ]) => _FlutterDecision(_failure(owner, kind, path));
+    final List<Object?> entries;
+    switch (_configuration(configPath, resources)) {
+      case _FlutterDecision(:final provenance):
+        return _FlutterDecision(provenance);
+      case _FlutterEvidence(:final value):
+        entries = value;
+    }
+    final identity = candidate.identity;
+    final isDart = identity.scheme == 'dart';
+    for (final entry in entries) {
+      if (entry is! Map<Object?, Object?> || entry['name'] != candidate.name) {
+        continue;
+      }
+      final name = candidate.name;
+      if (isDart && name != 'sky_engine') continue;
+      final String packageRoot;
+      switch (_mappedPackage(candidate, entry, context, resources)) {
+        case _FlutterDecision(:final provenance):
+          return _FlutterDecision(provenance);
+        case _FlutterEvidence(:final value):
+          packageRoot = value;
+      }
+      final lib = p.join(packageRoot, 'lib');
+      final manifestPath = p.join(packageRoot, 'pubspec.yaml');
+      final pubspec = _yaml(
+        manifestPath,
+        ProvenanceOwner.flutterManifest,
+        resources,
+      );
+      if (pubspec is! Map<Object?, Object?> || pubspec['name'] != name) {
+        return failure(
+          ProvenanceOwner.flutterManifest,
+          ProvenanceFailure.mappingConflict,
+          manifestPath,
+        );
+      }
+      return _FlutterEvidence((
+        name: name,
+        lib: lib,
+        manifestPath: manifestPath,
+        version: pubspec['version'] ?? '0.0.0',
+      ));
+    }
+    return failure(
+      ProvenanceOwner.packageConfig,
+      ProvenanceFailure.mappingConflict,
+      configPath,
+    );
+  }
+
+  // Join rootUri/packageUri, trusted installation containment and SourceFactory
+  // to one physical package root before reading its manifest.
+  // ignore: halstead-volume, source-lines-of-code
+  _FlutterStage<String> _mappedPackage(
+    _BuiltinCandidate candidate,
+    Map<Object?, Object?> entry,
+    DriverBasedAnalysisContext context,
+    DartResources resources,
+  ) {
+    final configPath = candidate.configPath;
+    final name = candidate.name;
+    _FlutterStage<String> failure(
+      ProvenanceOwner owner,
+      ProvenanceFailure kind, [
+      String? path,
+    ]) => _FlutterDecision(_failure(owner, kind, path));
+    if (entry['rootUri'] is! String || entry['packageUri'] != 'lib/') {
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.mappingConflict,
+        configPath,
+      );
+    }
+    final Uri mapped;
+    try {
+      mapped = File(configPath).uri.resolve(entry['rootUri'] as String);
+    } on Object catch (_) {
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.mappingConflict,
+        configPath,
+      );
+    }
+    final packageRoot = _canonical(
+      _nativeFilePath(mapped, configPath),
+      ProvenanceOwner.packageConfig,
+      resources,
+    );
+    final trusted = [
+      p.join(_root, 'packages', name),
+      p.join(_root, 'bin', 'cache', 'pkg', name),
+    ];
+    if (!trusted.contains(packageRoot)) {
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.mappingConflict,
+        configPath,
+      );
+    }
+    final lib = p.join(packageRoot, 'lib');
+    if (!p.isWithin(lib, candidate.target)) {
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.mappingConflict,
+        configPath,
+      );
+    }
+    final mappedLib = context.driver.sourceFactory.packageMap?[name]?.path;
+    if (mappedLib == null ||
+        _canonical(mappedLib, ProvenanceOwner.packageConfig, resources) !=
+            lib) {
+      return failure(
+        ProvenanceOwner.packageConfig,
+        ProvenanceFailure.mappingConflict,
+        configPath,
+      );
+    }
+    return _FlutterEvidence(packageRoot);
+  }
+
+  // Lock absence is permitted; an existing SDK row must agree with the selected
+  // manifest, attributing a version conflict to both concrete inputs.
+  // ignore: halstead-volume, source-lines-of-code
+  DartProvenance? _lockConflict(
+    _BuiltinCandidate candidate,
+    _SelectedBuiltin package,
+    DartResources resources,
+  ) {
+    final configPath = candidate.configPath;
+    DartProvenance failure(
+      ProvenanceOwner owner,
+      ProvenanceFailure kind, [
+      String? path,
+    ]) => _failure(owner, kind, path);
+    final lockPath = p.join(p.dirname(p.dirname(configPath)), 'pubspec.lock');
+    final lock = resources.getFile(lockPath);
+    bool lockExists;
+    try {
+      lockExists = lock.exists;
+    } on Object catch (_) {
+      return failure(
+        ProvenanceOwner.lock,
+        ProvenanceFailure.readFailure,
+        lockPath,
+      );
+    }
+    if (lockExists) {
+      final content = _yaml(lockPath, ProvenanceOwner.lock, resources);
+      final rows = content is Map<Object?, Object?>
+          ? content['packages']
+          : null;
+      final row = rows is Map<Object?, Object?> ? rows[package.name] : null;
+      if (row != null) {
+        if (row is! Map<Object?, Object?> ||
+            row['source'] != 'sdk' ||
+            row['description'] != 'flutter') {
+          return failure(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.mappingConflict,
+            lockPath,
+          );
+        }
+        if (row['version'] != package.version) {
+          return DartProvenance.unresolved([
+            ProvenanceCause(
+              ProvenanceOwner.lock,
+              ProvenanceFailure.versionConflict,
+              lockPath,
+            ),
+            ProvenanceCause(
+              ProvenanceOwner.flutterManifest,
+              ProvenanceFailure.versionConflict,
+              package.manifestPath,
+            ),
+          ]);
+        }
+      }
+    }
+    return null;
+  }
+
+  // The selected embedder identity must resolve to the actual canonical target
+  // inside this package library; mapping and path failures have distinct inputs.
+  // ignore: halstead-volume, source-lines-of-code
+  DartProvenance _embedder(
+    _BuiltinCandidate candidate,
+    String lib,
+    DartResources resources,
+  ) {
+    DartProvenance failure(
+      ProvenanceOwner owner,
+      ProvenanceFailure kind, [
+      String? path,
+    ]) => _failure(owner, kind, path);
+    final embedderPath = p.join(lib, '_embedder.yaml');
+    final embedder = _yaml(
+      embedderPath,
+      ProvenanceOwner.flutterEmbedder,
+      resources,
+    );
+    final libraries = embedder is Map<Object?, Object?>
+        ? embedder['embedded_libs']
+        : null;
+    final path = libraries is Map<Object?, Object?>
+        ? libraries[candidate.identity.toString()]
+        : null;
+    if (path is! String) {
+      return failure(
+        ProvenanceOwner.flutterEmbedder,
+        ProvenanceFailure.mappingConflict,
+        embedderPath,
+      );
+    }
+    final expectedPath = p.normalize(p.join(lib, path));
+    final String expected;
+    try {
+      expected = resources
+          .getFile(expectedPath)
+          .resolveSymbolicLinksSync()
+          .path;
+    } on Object catch (_) {
+      return failure(
+        ProvenanceOwner.flutterEmbedder,
+        ProvenanceFailure.pathFailure,
+        expectedPath,
+      );
+    }
+    return expected == candidate.target && p.isWithin(lib, expected)
+        ? const DartProvenance.proven(DartOrigin.builtin)
+        : failure(
+            ProvenanceOwner.flutterEmbedder,
+            ProvenanceFailure.mappingConflict,
+            embedderPath,
+          );
   }
 }
