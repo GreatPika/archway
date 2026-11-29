@@ -146,7 +146,7 @@ void main() {
       await File('${root.path}/lib/main.dart').writeAsString('class Main {}');
       final selection = RepositorySelection(root.path);
       final loaded = await loadPlan(selection);
-      final plan = loaded.plan!;
+      final plan = loaded.plan ?? fail('Expected a loaded Plan.');
       expect(plan.owner('lib/main.dart').ownership, ownership);
       expect(
         plan.allowsPaths('lib/main.dart', 'lib/main.dart').decision,
