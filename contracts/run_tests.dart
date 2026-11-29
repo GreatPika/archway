@@ -62,7 +62,7 @@ Future<int> runContractChecks(
 Future<int> _runTests(Directory root) async {
   final process = await Process.start(
     Platform.resolvedExecutable,
-    ['test', 'test/contracts'],
+    ['--suppress-analytics', 'test', 'test/contracts'],
     workingDirectory: root.absolute.parent.path,
     mode: ProcessStartMode.inheritStdio,
   );

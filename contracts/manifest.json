@@ -2,7 +2,7 @@
   "policy_version": 2,
   "public_schema_version": 2,
   "design_revision": 14,
-  "artifact_revision": 46,
+  "artifact_revision": 47,
   "files": {
     "README.md": "012aa67d90f668a42cb4bd80bed38bb407b569208b9eb61b3fde8ceff16300ec",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -178,6 +178,6 @@
     "json/policy.schema.json": "493c64f63a3d8b5e07e0b82fcc59699ac120ea16e896a70a58bc9416c10447f5",
     "json/public-result.schema.json": "6a9d36e3287670508c70851234548bfce3ac13c859edcd51bea371d34139c1e5",
     "json/validate_contract.dart": "61687fba800a5c04690159dc6558f54cdfe86e51f6fd4817d0f3c1955be7ca0a",
-    "run_tests.dart": "a9f4afc011966a120799662cfcfd5b0fff6c5959acb5f589b0c2061ae11c94b2"
+    "run_tests.dart": "ee9806c710a690939ed720627d4e2d30242a152958dfeb890df1b0f276bb4fcd"
   }
 }
