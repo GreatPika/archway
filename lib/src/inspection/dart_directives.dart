@@ -23,21 +23,26 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'dart_resources.dart';
 import 'dart_parts.dart';
-import 'dart_packages.dart';
+import 'dart_target_resolver.dart';
 import 'dart_flutter.dart';
 import 'dart_provenance.dart';
 import 'physical_paths.dart';
 
+typedef _PartRelation = ({
+  DartTargetResolution? target,
+  bool membershipProven,
+  String? ownerExhaustionCause,
+});
+
 /// Per-project directive acquisition. Evidence is appended immediately so that
 /// a later failed directive does not discard earlier factual observations.
-// One directive owner coordinates compiler branches, part membership and independent target provenance.
+// Compiler branch acquisition and independent part ownership share immediate
+// publication and the one project part index; splitting these owners would copy state.
 // ignore: coupling-between-object-classes, weighted-methods-per-class
 class DartDirectives {
   final ProjectRequest _request;
   final DartResources _resources;
-  final String _sdkPath;
-  final FolderBasedDartSdk _verifiedSdk;
-  final FlutterSdk? _flutterSdk;
+  final DartTargetResolver _targets;
   final AnalysisContextCollection _collection;
   final List<Map<String, Object?>> _facts;
   final List<Map<String, Object?>> _unknowns;
@@ -48,13 +53,19 @@ class DartDirectives {
   DartDirectives(
     this._request,
     this._resources,
-    this._sdkPath,
-    this._verifiedSdk,
-    this._flutterSdk,
+    String sdkPath,
+    FolderBasedDartSdk verifiedSdk,
+    FlutterSdk? flutterSdk,
     this._collection,
     this._facts,
     this._unknowns,
-  );
+  ) : _targets = DartTargetResolver(
+        _request.selection.root,
+        _resources,
+        sdkPath,
+        verifiedSdk,
+        flutterSdk,
+      );
 
   // The diagnostic fields mirror one public unknown-evidence entry without an intermediate mutable object.
   // ignore: number-of-parameters
@@ -92,8 +103,9 @@ class DartDirectives {
     _issue('UNRESOLVED_IMPORT', message, file, range, hints);
   }
 
-  // Source-order acquisition publishes each directive immediately so later failures cannot discard earlier facts.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
+  // Keep source-order counters, synchronous URI-part work and the sole named-owner
+  // await together, so a later failure cannot defer earlier evidence publication.
+  // ignore: halstead-volume, source-lines-of-code
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
@@ -105,193 +117,226 @@ class DartDirectives {
     final sourceState = context.driver.fsState.getFileForPath(absolute);
     var importIndex = 0, exportIndex = 0, partIndexInFile = 0;
     for (final directive in parsed.unit.directives) {
-      if (directive is ast.PartDirective || directive is ast.PartOfDirective) {
-        final range = _dartRange(parsed, file, directive);
-        var resolution = <String, Object?>{'kind': 'unresolved'};
-        DartProvenance? provenance;
-        var membershipProven = false;
-        String specifier;
-        String kind;
+      if (directive is ast.PartDirective) {
+        final part = sourceState.kind.partIncludes[partIndexInFile++];
+        final relation = _includedPart(part, context, absolute);
+        _publishPart(relation, parsed, directive, file, contextId);
+      } else if (directive is ast.PartOfDirective) {
+        String? owner;
         String? ownerExhaustionCause;
-        if (directive is ast.PartDirective) {
-          kind = 'part';
-          specifier = directive.uri.stringValue ?? '';
-          final part = sourceState.kind.partIncludes[partIndexInFile++];
-          if (part is state.PartIncludeWithFile && part.includedPart != null) {
-            final target = part.includedFile;
-            final branch = part.uris.primary;
-            final result = _dartResolution(
-              target,
-              branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
-              branch.source?.uri,
-              _request,
-              _resources,
-              _sdkPath,
-              verifiedSdk: _verifiedSdk,
-              context: context,
-              sourcePath: absolute,
-              flutterSdk: _flutterSdk,
-              libraryTarget: false,
-            );
-            provenance = result.outcome;
-            resolution = result.resolution;
-            try {
-              final targetPath = File(target.path).resolveSymbolicLinksSync();
-              if (part.includedPart is state.PartOfUriFileKind) {
-                membershipProven =
-                    dartUriPartOwner(targetPath, _collection, _resources) ==
-                    File(absolute).resolveSymbolicLinksSync();
-              } else {
-                final index = _partIndex ??= DartParts(_collection, _resources);
-                membershipProven = index.hasUniqueOwner(targetPath);
-                ownerExhaustionCause = index.exhaustionCause;
-              }
-            } on Object catch (_) {
-              // Membership discovery is independent of known target origin.
-            }
+        try {
+          if (directive.uri != null) {
+            owner = dartUriPartOwner(absolute, _collection, _resources);
+          } else {
+            final index = _partIndex ??= DartParts(_collection, _resources);
+            owner = await index.uniqueOwner(absolute, context);
+            ownerExhaustionCause = index.exhaustionCause;
           }
-        } else {
-          directive as ast.PartOfDirective;
-          kind = 'part_of';
-          specifier =
-              directive.uri?.stringValue ??
-              directive.libraryName?.toSource() ??
-              '';
-          String? owner;
-          try {
-            if (directive.uri != null) {
-              owner = dartUriPartOwner(absolute, _collection, _resources);
-            } else {
-              final index = _partIndex ??= DartParts(_collection, _resources);
-              owner = await index.uniqueOwner(absolute, context);
-              ownerExhaustionCause = index.exhaustionCause;
-            }
-          } on Object catch (_) {
-            // An unproven owner has no target to classify.
-          }
-          if (owner != null) {
-            membershipProven = true;
-            state.FileState? ownerState;
-            try {
-              ownerState = context.driver.fsState.getFileForPath(owner);
-            } on Object catch (_) {
-              provenance = DartProvenance.unresolved([
-                ProvenanceCause(
-                  ProvenanceOwner.target,
-                  ProvenanceFailure.pathFailure,
-                  owner,
-                ),
-              ]);
-            }
-            if (ownerState != null) {
-              Uri? actualUri;
-              if (directive.uri != null) {
-                try {
-                  actualUri = Uri.parse(
-                    (directive.uri as ast.StringLiteral).stringValue ?? '',
-                  );
-                } on Object catch (_) {
-                  provenance = DartProvenance.unresolved([
-                    ProvenanceCause(
-                      ProvenanceOwner.target,
-                      ProvenanceFailure.mappingConflict,
-                      owner,
-                    ),
-                  ]);
-                  actualUri = null;
-                }
-              } else {
-                actualUri = ownerState.source.uri;
-              }
-              if (actualUri != null) {
-                final result = _dartResolution(
-                  ownerState,
-                  actualUri,
-                  ownerState.source.uri,
-                  _request,
-                  _resources,
-                  _sdkPath,
-                  verifiedSdk: _verifiedSdk,
-                  context: context,
-                  sourcePath: absolute,
-                  flutterSdk: _flutterSdk,
-                  expectedCanonical: owner,
-                );
-                provenance = result.outcome;
-                resolution = result.resolution;
-              }
-            }
-          }
+        } on Object catch (_) {
+          // An unproven owner has no target to classify.
         }
-        if (provenance != null && provenance.origin == null) {
-          _provenanceIssue(provenance, file, range);
-        }
-        if (!membershipProven) {
-          _complete = false;
-          _issue(
-            'DART_PART_OWNER_UNPROVEN',
-            'A unique compatible physical part owner is not proven.${ownerExhaustionCause == null ? '' : ' $ownerExhaustionCause'}',
-            file,
-            range,
-          );
-        }
-        _facts.add({
-          'context_id': contextId,
-          'source': file,
-          'source_range': range,
-          'kind': kind,
-          'specifier': specifier,
-          'type_only': false,
-          'resolution': resolution,
-        });
-        continue;
-      }
-      if (directive is! ast.NamespaceDirective) continue;
-      final kind = directive is ast.ImportDirective ? 'import' : 'export';
-      final uris = directive is ast.ImportDirective
-          ? sourceState.kind.libraryImports[importIndex++].uris
-          : sourceState.kind.libraryExports[exportIndex++].uris;
-      final branches = [uris.primary, ...uris.configurations];
-      final specifiers = [
-        directive.uri.stringValue,
-        ...directive.configurations.map((c) => c.uri.stringValue),
-      ];
-      if (branches.length != specifiers.length) {
-        throw const FormatException(
-          'Compiler conditional URI evidence is inconsistent.',
+        final relation = (
+          target: owner == null
+              ? null
+              : _resolvePartOwner(directive, context, absolute, owner),
+          membershipProven: owner != null,
+          ownerExhaustionCause: ownerExhaustionCause,
         );
-      }
-      final range = _dartRange(parsed, file, directive);
-      for (var i = 0; i < branches.length; i++) {
-        final branch = branches[i];
-        final result = _dartResolution(
-          branch is state.DirectiveUriWithFile ? branch.file : null,
-          branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
-          branch.source?.uri,
-          _request,
-          _resources,
-          _sdkPath,
-          verifiedSdk: _verifiedSdk,
-          context: context,
-          sourcePath: absolute,
-          flutterSdk: _flutterSdk,
+        _publishPart(relation, parsed, directive, file, contextId);
+      } else if (directive is ast.NamespaceDirective) {
+        final uris = directive is ast.ImportDirective
+            ? sourceState.kind.libraryImports[importIndex++].uris
+            : sourceState.kind.libraryExports[exportIndex++].uris;
+        _collectNamespace(
+          directive,
+          uris,
+          parsed,
+          context,
+          file,
+          contextId,
+          absolute,
         );
-        if (result.outcome.origin == null) {
-          _provenanceIssue(result.outcome, file, range);
-        }
-        _facts.add({
-          'context_id': contextId,
-          'source': file,
-          'source_range': range,
-          'kind': kind,
-          'specifier': specifiers[i] ?? '',
-          'type_only': false,
-          'resolution': result.resolution,
-        });
       }
     }
   }
+
+  _PartRelation _includedPart(
+    state.PartIncludeState part,
+    DriverBasedAnalysisContext context,
+    String absolute,
+  ) {
+    DartTargetResolution? targetResolution;
+    var membershipProven = false;
+    String? ownerExhaustionCause;
+    if (part is state.PartIncludeWithFile && part.includedPart != null) {
+      final target = part.includedFile;
+      final branch = part.uris.primary;
+      targetResolution = _targets.resolve(
+        target,
+        branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
+        branch.source?.uri,
+        context: context,
+        sourcePath: absolute,
+        libraryTarget: false,
+      );
+      try {
+        final targetPath = File(target.path).resolveSymbolicLinksSync();
+        if (part.includedPart is state.PartOfUriFileKind) {
+          membershipProven =
+              dartUriPartOwner(targetPath, _collection, _resources) ==
+              File(absolute).resolveSymbolicLinksSync();
+        } else {
+          final index = _partIndex ??= DartParts(_collection, _resources);
+          membershipProven = index.hasUniqueOwner(targetPath);
+          ownerExhaustionCause = index.exhaustionCause;
+        }
+      } on Object catch (_) {
+        // Membership discovery is independent of known target origin.
+      }
+    }
+    return (
+      target: targetResolution,
+      membershipProven: membershipProven,
+      ownerExhaustionCause: ownerExhaustionCause,
+    );
+  }
+
+  DartTargetResolution _resolvePartOwner(
+    ast.PartOfDirective directive,
+    DriverBasedAnalysisContext context,
+    String absolute,
+    String owner,
+  ) {
+    final state.FileState ownerState;
+    try {
+      ownerState = context.driver.fsState.getFileForPath(owner);
+    } on Object catch (_) {
+      return _partOwnerFailure(ProvenanceFailure.pathFailure, owner);
+    }
+    Uri? actualUri;
+    if (directive.uri != null) {
+      try {
+        actualUri = Uri.parse(
+          (directive.uri as ast.StringLiteral).stringValue ?? '',
+        );
+      } on Object catch (_) {
+        return _partOwnerFailure(ProvenanceFailure.mappingConflict, owner);
+      }
+    } else {
+      actualUri = ownerState.source.uri;
+    }
+    return _targets.resolve(
+      ownerState,
+      actualUri,
+      ownerState.source.uri,
+      context: context,
+      sourcePath: absolute,
+      expectedCanonical: owner,
+    );
+  }
+
+  // The independently acquired relation and its source span/context are all
+  // required to publish this one fact and any corresponding uncertainty.
+  // ignore: number-of-parameters
+  void _publishPart(
+    _PartRelation relation,
+    ParsedUnitResult parsed,
+    ast.Directive directive,
+    String file,
+    String contextId,
+  ) {
+    final range = _dartRange(parsed, file, directive);
+    final provenance = relation.target?.outcome;
+    if (provenance != null && provenance.origin == null) {
+      _provenanceIssue(provenance, file, range);
+    }
+    if (!relation.membershipProven) {
+      _complete = false;
+      final cause = relation.ownerExhaustionCause;
+      _issue(
+        'DART_PART_OWNER_UNPROVEN',
+        'A unique compatible physical part owner is not proven.${cause == null ? '' : ' $cause'}',
+        file,
+        range,
+      );
+    }
+    final isInclude = directive is ast.PartDirective;
+    _facts.add({
+      'context_id': contextId,
+      'source': file,
+      'source_range': range,
+      'kind': isInclude ? 'part' : 'part_of',
+      'specifier': _partSpecifier(directive),
+      'type_only': false,
+      'resolution': relation.target?.resolution ?? {'kind': 'unresolved'},
+    });
+  }
+
+  // Align compiler branches with lexical specifiers and publish each branch
+  // immediately using the original source and context, without buffering results.
+  // ignore: halstead-volume, number-of-parameters
+  void _collectNamespace(
+    ast.NamespaceDirective directive,
+    state.DirectiveUris uris,
+    ParsedUnitResult parsed,
+    DriverBasedAnalysisContext context,
+    String file,
+    String contextId,
+    String absolute,
+  ) {
+    final kind = directive is ast.ImportDirective ? 'import' : 'export';
+    final branches = [uris.primary, ...uris.configurations];
+    final specifiers = [
+      directive.uri.stringValue,
+      ...directive.configurations.map((c) => c.uri.stringValue),
+    ];
+    if (branches.length != specifiers.length) {
+      throw const FormatException(
+        'Compiler conditional URI evidence is inconsistent.',
+      );
+    }
+    final range = _dartRange(parsed, file, directive);
+    for (var i = 0; i < branches.length; i++) {
+      final branch = branches[i];
+      final result = _targets.resolve(
+        branch is state.DirectiveUriWithFile ? branch.file : null,
+        branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
+        branch.source?.uri,
+        context: context,
+        sourcePath: absolute,
+      );
+      if (result.outcome.origin == null) {
+        _provenanceIssue(result.outcome, file, range);
+      }
+      _facts.add({
+        'context_id': contextId,
+        'source': file,
+        'source_range': range,
+        'kind': kind,
+        'specifier': specifiers[i] ?? '',
+        'type_only': false,
+        'resolution': result.resolution,
+      });
+    }
+  }
 }
+
+DartTargetResolution _partOwnerFailure(
+  ProvenanceFailure failure,
+  String owner,
+) => (
+  outcome: DartProvenance.unresolved([
+    ProvenanceCause(ProvenanceOwner.target, failure, owner),
+  ]),
+  resolution: {'kind': 'unresolved'},
+);
+
+String _partSpecifier(ast.Directive directive) => switch (directive) {
+  ast.PartDirective() => directive.uri.stringValue ?? '',
+  ast.PartOfDirective() =>
+    directive.uri?.stringValue ?? directive.libraryName?.toSource() ?? '',
+  _ => throw StateError('Expected a Dart part relation.'),
+};
 
 Map<String, Object?> _dartRange(
   ParsedUnitResult parsed,
@@ -305,207 +350,6 @@ Map<String, Object?> _dartRange(
     'start': {'line': start.lineNumber, 'column': start.columnNumber},
     'end': {'line': end.lineNumber, 'column': end.columnNumber},
   };
-}
-
-// Resolution keeps physical target, SDK and pub precedence together so unproven origins never become local facts.
-// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, number-of-parameters, source-lines-of-code
-({DartProvenance outcome, Map<String, Object?> resolution}) _dartResolution(
-  state.FileState? target,
-  Uri? actualUri,
-  Uri? sourceUri,
-  ProjectRequest request,
-  DartResources resources,
-  String sdkPath, {
-  required FolderBasedDartSdk verifiedSdk,
-  required DriverBasedAnalysisContext context,
-  required String sourcePath,
-  FlutterSdk? flutterSdk,
-  bool libraryTarget = true,
-  String? expectedCanonical,
-}) {
-  ({DartProvenance outcome, Map<String, Object?> resolution}) unresolved(
-    Iterable<ProvenanceCause> causes,
-  ) => (
-    outcome: DartProvenance.unresolved(causes),
-    resolution: {'kind': 'unresolved'},
-  );
-  if (target == null || actualUri == null || sourceUri == null) {
-    return unresolved([
-      ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.missingTarget,
-        target?.path,
-      ),
-    ]);
-  }
-  try {
-    if (!target.exists) {
-      return unresolved([
-        ProvenanceCause(
-          ProvenanceOwner.target,
-          ProvenanceFailure.missingTarget,
-          target.path,
-        ),
-      ]);
-    }
-    if (libraryTarget && target.kind is! state.LibraryFileKind) {
-      return unresolved([
-        ProvenanceCause(
-          ProvenanceOwner.target,
-          ProvenanceFailure.invalidTarget,
-          target.path,
-        ),
-      ]);
-    }
-  } on Object catch (_) {
-    return unresolved([
-      ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.readFailure,
-        target.path,
-      ),
-    ]);
-  }
-  final logical = target.path;
-  final String canonical;
-  try {
-    resources.record(logical);
-    canonical = File(logical).resolveSymbolicLinksSync();
-  } on Object catch (_) {
-    return unresolved([
-      ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.pathFailure,
-        logical,
-      ),
-    ]);
-  }
-  if (expectedCanonical != null && canonical != expectedCanonical) {
-    return unresolved([
-      ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.mappingConflict,
-        logical,
-      ),
-    ]);
-  }
-  final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
-  if (identity.scheme == 'dart' && p.isWithin(sdkPath, canonical)) {
-    try {
-      final selected = verifiedSdk.mapDartUri(identity.toString());
-      if (selected != null &&
-          resources.getFile(selected.fullName).exists &&
-          resources
-                  .getFile(selected.fullName)
-                  .resolveSymbolicLinksSync()
-                  .path ==
-              canonical) {
-        return (
-          outcome: const DartProvenance.proven(DartOrigin.builtin),
-          resolution: {'kind': 'builtin', 'identity': identity.toString()},
-        );
-      }
-    } on Object catch (_) {
-      return unresolved([
-        ProvenanceCause(
-          ProvenanceOwner.sdk,
-          ProvenanceFailure.pathFailure,
-          canonical,
-        ),
-      ]);
-    }
-  }
-  final flutter =
-      flutterSdk?.builtin(
-        actualUri,
-        sourceUri,
-        canonical,
-        context,
-        resources,
-      ) ??
-      const DartProvenance.notApplicable();
-  if (flutter.origin == DartOrigin.builtin) {
-    return (
-      outcome: flutter,
-      resolution: {'kind': 'builtin', 'identity': identity.toString()},
-    );
-  }
-  if (identity.scheme == 'dart') {
-    return unresolved([
-      const ProvenanceCause(
-        ProvenanceOwner.sdk,
-        ProvenanceFailure.mappingConflict,
-      ),
-      ...flutter.causes,
-    ]);
-  }
-  final pub = DartPackages(
-    context,
-    resources,
-  ).classify(actualUri, canonical, sourcePath);
-  if (pub.origin == DartOrigin.external) {
-    return (
-      outcome: pub,
-      resolution: {'kind': 'external', 'identity': sourceUri.toString()},
-    );
-  }
-  if (pub.origin == null && !pub.notApplicable) {
-    return unresolved([...flutter.causes, ...pub.causes]);
-  }
-  if (pub.origin == null && !flutter.notApplicable) {
-    return unresolved(flutter.causes);
-  }
-  if (pub.origin == null && logical != canonical) {
-    return unresolved([
-      ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.mappingConflict,
-        logical,
-      ),
-    ]);
-  }
-  final relative = repositoryRelativePath(request.selection.root, canonical);
-  if (relative != null) {
-    try {
-      if (normalizeRepositoryPath(relative) != relative ||
-          unicode.nfc(relative) != relative) {
-        return unresolved([
-          ProvenanceCause(
-            ProvenanceOwner.target,
-            ProvenanceFailure.pathFailure,
-            canonical,
-          ),
-        ]);
-      }
-    } on FormatException {
-      return unresolved([
-        ProvenanceCause(
-          ProvenanceOwner.target,
-          ProvenanceFailure.pathFailure,
-          canonical,
-        ),
-      ]);
-    }
-  }
-  try {
-    return (
-      outcome: const DartProvenance.proven(DartOrigin.local),
-      resolution: {
-        'kind': 'local',
-        'path': relative,
-        'canonical_file_uri': fileUri(canonical),
-        'via_path': logical == canonical ? null : fileUri(logical),
-      },
-    );
-  } on Object catch (_) {
-    return unresolved([
-      ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.pathFailure,
-        canonical,
-      ),
-    ]);
-  }
 }
 
 String _failureLabel(ProvenanceFailure failure) => switch (failure) {

@@ -20,14 +20,23 @@ import 'dart_resources.dart';
 import 'dart_compatibility.dart';
 import 'physical_paths.dart';
 
-// Context identity must join the complete options graph and prepared package mappings before publishing its descriptor.
-// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
+// Publish one canonical descriptor only after every independent admission stage.
+// Keep its path normalization and complete public field projection together.
+// ignore: halstead-volume
 Map<String, Object?> describeDartContext(
   DriverBasedAnalysisContext context,
   ProjectRequest request,
   DartResources resources,
   String sdkVersion,
 ) {
+  final options = _replayOptions(context, resources);
+  final packages = context.contextRoot.packagesFile;
+  if (packages == null) {
+    throw const FormatException('Prepared package_config.json is required.');
+  }
+  final config = _preparedPackages(resources, packages.path, sdkVersion);
+  _validateContextMapping(context.contextRoot.root.path, config);
+  _validateManifestMappings(context, request, resources, config);
   String normalize(String path) {
     symlinkHops(path);
     final canonical = File(path).resolveSymbolicLinksSync();
@@ -37,6 +46,20 @@ Map<String, Object?> describeDartContext(
 
   List<String> paths(Iterable<String> values) =>
       values.map(normalize).toSet().toList()..sort(comparePlanText);
+  return {
+    'excluded_paths': paths(context.contextRoot.excludedPaths),
+    'included_paths': paths(context.contextRoot.includedPaths),
+    'options_paths': paths(options),
+    'package_config_path': normalize(packages.path),
+    'root': normalize(context.contextRoot.root.path),
+    'sdk_version': sdkVersion,
+  };
+}
+
+Set<String> _replayOptions(
+  DriverBasedAnalysisContext context,
+  DartResources resources,
+) {
   final options = <String>{};
   for (final entry in context.contextRoot.optionsFileMap.entries) {
     final start = resources.readPaths.length;
@@ -51,34 +74,47 @@ Map<String, Object?> describeDartContext(
     final sources = resources.readPaths.skip(start).toSet();
     options.addAll(sources);
     for (final source in sources) {
-      final content = yaml.loadYaml(
+      _validateOptionsCapabilities(
         resources.getFile(source).readAsStringSync(),
       );
-      final analyzer = content is Map<Object?, Object?>
-          ? content['analyzer']
-          : null;
-      final experiments = analyzer is Map<Object?, Object?>
-          ? analyzer['enable-experiment']
-          : null;
-      if ((content is Map<Object?, Object?> && content['plugins'] != null) ||
-          (analyzer is Map<Object?, Object?> && analyzer['plugins'] != null)) {
-        throw const FormatException(
-          'Plugin-dependent Dart analysis is unsupported.',
-        );
-      }
-      if (experiments is List && experiments.isNotEmpty) {
-        throw const FormatException(
-          'Experimental Dart analysis flags are unsupported.',
-        );
-      }
     }
   }
-  final packages = context.contextRoot.packagesFile;
-  if (packages == null) {
-    throw const FormatException('Prepared package_config.json is required.');
+  return options;
+}
+
+void _validateOptionsCapabilities(String contents) {
+  final content = yaml.loadYaml(contents);
+  final analyzer = content is Map<Object?, Object?>
+      ? content['analyzer']
+      : null;
+  final experiments = analyzer is Map<Object?, Object?>
+      ? analyzer['enable-experiment']
+      : null;
+  if ((content is Map<Object?, Object?> && content['plugins'] != null) ||
+      (analyzer is Map<Object?, Object?> && analyzer['plugins'] != null)) {
+    throw const FormatException(
+      'Plugin-dependent Dart analysis is unsupported.',
+    );
   }
-  final contents = resources.getFile(packages.path).readAsStringSync();
-  package_config.PackageConfig.parseString(contents, File(packages.path).uri);
+  if (experiments is List && experiments.isNotEmpty) {
+    throw const FormatException(
+      'Experimental Dart analysis flags are unsupported.',
+    );
+  }
+}
+
+typedef _PreparedPackages = ({String path, List<Object?> entries});
+
+// The selected config's format and every package language version are admitted
+// from the same observed bytes before any context or manifest mapping can use it.
+// ignore: halstead-volume
+_PreparedPackages _preparedPackages(
+  DartResources resources,
+  String configPath,
+  String sdkVersion,
+) {
+  final contents = resources.getFile(configPath).readAsStringSync();
+  package_config.PackageConfig.parseString(contents, File(configPath).uri);
   final config = jsonDecode(contents);
   if (config is! Map<Object?, Object?> || config['configVersion'] != 2) {
     throw const FormatException(
@@ -106,21 +142,39 @@ Map<String, Object?> describeDartContext(
       }
     }
   }
-  if (entries is! List ||
-      !entries.any((entry) {
-        if (entry is! Map<Object?, Object?> || entry['rootUri'] is! String) {
-          return false;
-        }
-        final uri = File(packages.path).uri.resolve(entry['rootUri'] as String);
-        if (uri.scheme != 'file') return false;
-        final root = p.normalize(uri.toFilePath());
-        return root == context.contextRoot.root.path ||
-            p.isWithin(root, context.contextRoot.root.path);
-      })) {
+  if (entries is! List<Object?>) {
     throw const FormatException(
       'Declared context lacks a prepared package mapping.',
     );
   }
+  return (path: configPath, entries: entries);
+}
+
+void _validateContextMapping(String contextRoot, _PreparedPackages config) {
+  if (!config.entries.any((entry) {
+    if (entry is! Map<Object?, Object?> || entry['rootUri'] is! String) {
+      return false;
+    }
+    final uri = File(config.path).uri.resolve(entry['rootUri'] as String);
+    if (uri.scheme != 'file') return false;
+    final root = p.normalize(uri.toFilePath());
+    return root == contextRoot || p.isWithin(root, contextRoot);
+  })) {
+    throw const FormatException(
+      'Declared context lacks a prepared package mapping.',
+    );
+  }
+}
+
+// The ancestor walk shares one checked-folder set across declared and analyzed
+// paths, stops at the selected context root, and validates the first manifest.
+// ignore: halstead-volume
+void _validateManifestMappings(
+  DriverBasedAnalysisContext context,
+  ProjectRequest request,
+  DartResources resources,
+  _PreparedPackages config,
+) {
   final checkedFolders = <String>{};
   for (final path in [
     ...context.contextRoot.includedPaths,
@@ -136,24 +190,7 @@ Map<String, Object?> describeDartContext(
         final pubspec = yaml.loadYaml(manifest.readAsStringSync());
         final name = pubspec is Map<Object?, Object?> ? pubspec['name'] : null;
         if (name is! String ||
-            !entries.any((entry) {
-              if (entry is! Map<Object?, Object?> ||
-                  entry['name'] != name ||
-                  entry['rootUri'] is! String) {
-                return false;
-              }
-              final uri = File(packages.path).uri
-                  .resolve(entry['rootUri'] as String);
-              return uri.scheme == 'file' &&
-                  resources
-                          .getFolder(p.normalize(uri.toFilePath()))
-                          .resolveSymbolicLinksSync()
-                          .path ==
-                      resources
-                          .getFolder(folder)
-                          .resolveSymbolicLinksSync()
-                          .path;
-            })) {
+            !_matchesManifest(name, folder, resources, config)) {
           throw const FormatException(
             'Package manifest disagrees with the selected prepared mapping.',
           );
@@ -166,12 +203,24 @@ Map<String, Object?> describeDartContext(
       folder = parent;
     }
   }
-  return {
-    'excluded_paths': paths(context.contextRoot.excludedPaths),
-    'included_paths': paths(context.contextRoot.includedPaths),
-    'options_paths': paths(options),
-    'package_config_path': normalize(packages.path),
-    'root': normalize(context.contextRoot.root.path),
-    'sdk_version': sdkVersion,
-  };
 }
+
+bool _matchesManifest(
+  String name,
+  String folder,
+  DartResources resources,
+  _PreparedPackages config,
+) => config.entries.any((entry) {
+  if (entry is! Map<Object?, Object?> ||
+      entry['name'] != name ||
+      entry['rootUri'] is! String) {
+    return false;
+  }
+  final uri = File(config.path).uri.resolve(entry['rootUri'] as String);
+  return uri.scheme == 'file' &&
+      resources
+              .getFolder(p.normalize(uri.toFilePath()))
+              .resolveSymbolicLinksSync()
+              .path ==
+          resources.getFolder(folder).resolveSymbolicLinksSync().path;
+});
