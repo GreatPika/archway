@@ -54,8 +54,12 @@ Mermaid export renders every declared flat module and only direct declared permi
 ## Delivery
 
 The root package is installed with the standard Dart SDK Git descriptor command
-in [package delivery](../../contracts/compatibility/delivery.md). Supported SDK analysis versions
-are 3.13.3 and 3.14.0; embedded analyzer is pinned to 14.7.0. Prepared Flutter compatibility is retained
+in [package delivery](../../contracts/compatibility/delivery.md). The package manifest
+owns CLI execution constraints. Analysis admits verified stable SDK versions
+whose language fits the selected SDK and pinned analyzer 14.7.0's own capability;
+prepared-package and file languages share that bound, and per-file overrides
+cannot exceed their package language. Capability admission is not certification
+of future SDKs or unexecuted platforms. Prepared Flutter compatibility is retained
 without a Flutter dependency or new certification claim.
 
 The executable package and test infrastructure use Dart without custom C/FFI
@@ -63,13 +67,17 @@ bridges, bundled libraries or build hooks. Dart's filesystem APIs supply entry
 types, link target text and canonical paths. Checks assume an ordinary working
 copy: type checks, exclusive creation and subsequent opening are separate
 operations, with no guarantee against concurrent path replacement or exact raw
-OS link-byte interpretation. Input policy1 and nullable legacy tool-version
-keys retain their semantics; TS project declarations are unsupported. All ordinary,
+OS link-byte interpretation. Parsed policy1 and nullable legacy tool-version
+keys retain their semantic rules; TS project declarations are unsupported.
+Current unreleased sources require manual tag-free syntax conversion for
+tag-bearing policy1 and policy2 under the
+[parser rules](../../contracts/json/decision.md#policy-shape-and-parser-rules);
+the immutable published release is unchanged. All ordinary,
 early/error/init and export diagnostic JSON envelopes use schema_version 2,
 independently of policy and package release versions. Both allows modes require
 nullable rule_pointer; policy1 node details require null parent_id and empty
 ancestor_ids. Strict JSON consumers must update version handling and required-field
 validation before upgrading the CLI or retain the previous pinned release.
-Manual conversion changes version to 2 and adds subsystems: []; existing permissions remain unchanged. Initialization still creates policy1; there is no automatic policy migration or
+Optional policy-dialect conversion changes version to 2 and adds subsystems: []; existing permissions remain unchanged. Initialization still creates policy1; there is no automatic policy migration or
 legacy JSON writer. Target-platform and installation acceptance remain measured
 separately from implementation.

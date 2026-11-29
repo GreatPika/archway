@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
+import 'package:crypto/crypto.dart';
 
 import '../tool/validation/json_schema.dart';
 
@@ -395,65 +396,119 @@ void main() {
       expect(await root.list().length, 1);
     },
   );
-  test('standard YAML tags retain parser types without application coercion', () async {
+  test('explicit YAML tags and directives reject both policy dialects', () async {
     final root = await Directory.systemTemp.createTemp('archway-core-tags-');
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
-    await file.writeAsString(
-      '!!map\nversion: !!int 1\nprojects: !!seq []\nscope: []\nexclude: []\nnodes:\n'
-      '  - id: app\n    responsibility: !!str 123\n    owns: []\n    public: []\n    allows: []\n',
-    );
-    final valid = await loadPlan(RepositorySelection(root.path));
-    expect(valid.status, 'ok');
-    expect(
-      ((valid.plan ?? fail('Expected a loaded Plan.')).node('app') ??
-          fail('Expected a declared node.'))['responsibility'],
-      '123',
-    );
-    await file.writeAsString(
-      'version: !!str 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-    );
-    final invalid = await loadPlan(RepositorySelection(root.path));
-    expect(invalid.status, 'invalid_policy');
-    expect(invalid.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
-    expect(invalid.diagnostics.single.rulePointer, '/version');
-    for (final (prefix, tag) in [
-      ('%TAG !! tag:yaml.org,2002:\n---\n', '!!int'),
-      ('%TAG !core! tag:yaml.org,2002:\n---\n', '!core!int'),
-      ('', '!<tag:yaml.org,2002:int>'),
-      ('%TAG ! tag:yaml.org,2002:\n---\n', '!int'),
-      ('%TAG !core! tag:yaml.org,2002:i\n---\n', '!core!nt'),
-    ]) {
-      await file.writeAsString(
-        '${prefix}version: $tag 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-      );
-      expect(
-        (await loadPlan(RepositorySelection(root.path))).status,
-        'ok',
-        reason: tag,
-      );
+    for (final version in [1, 2]) {
+      final empty =
+          'version: $version\nprojects: []\nscope: []\nexclude: []\nnodes: []\n'
+          '${version == 2 ? 'subsystems: []\n' : ''}';
+      for (final source in [
+        '!!map\n$empty',
+        '!\n$empty',
+        empty.replaceFirst('projects: []', 'projects: !!seq []'),
+        empty.replaceFirst('projects: []', 'projects: ! []'),
+        empty.replaceFirst('projects: []', 'projects: !!map {}'),
+        for (final tag in [
+          '!',
+          '!!int',
+          '!!str',
+          '!!bool',
+          '!!null',
+          '!example',
+          '!<tag:yaml.org,2002:int>',
+          '!<tag:example.test,2026:value>',
+        ])
+          empty.replaceFirst('version: $version', 'version: $tag $version'),
+        for (final value in [
+          '$version',
+          '"$version"',
+          "'$version'",
+          '|-\n  $version',
+          '>-\n  $version',
+        ])
+          empty.replaceFirst('version: $version', 'version: ! $value'),
+        for (final value in [
+          '1',
+          '0',
+          '-1',
+          '01',
+          '1.0',
+          '1e3',
+          '"1"',
+          "'0'",
+          '|-\n  1',
+          '>-\n  0',
+          '~',
+          '""',
+          '.nan',
+        ])
+          empty.replaceFirst('version: $version', 'version: !!float $value'),
+        for (final directive in [
+          '%TAG !! tag:yaml.org,2002:',
+          '%TAG !core! tag:yaml.org,2002:',
+          '%TAG ! tag:yaml.org,2002:',
+          '%TAG !core! tag:yaml.org,2002:i',
+          '%TAG !unused! tag:example.test,2026:',
+        ])
+          '$directive\n---\n$empty',
+        '%TAG !core! tag:yaml.org,2002:\n---\n'
+            '${empty.replaceFirst('version: $version', 'version: !core!int $version')}',
+      ]) {
+        await file.writeAsString(source);
+        final result = await loadPlan(RepositorySelection(root.path));
+        expect(result.status, 'invalid_policy', reason: source);
+        expect(result.plan, isNull, reason: source);
+        expect(
+          result.policyHash,
+          'sha256:${sha256.convert(utf8.encode(source))}',
+        );
+        expect(
+          result.diagnostics.single.code,
+          'POLICY_PARSE_ERROR',
+          reason: source,
+        );
+      }
     }
   });
-  test('verbatim tag compatibility leaves quoted text and comments unchanged', () async {
+  test('tag-looking quoted and block text and comments remain literal', () async {
     final root = await Directory.systemTemp.createTemp('archway-tag-text-');
     addTearDown(() => root.delete(recursive: true));
-    await File('${root.path}/architecture.yaml').writeAsString(
-      '# !<tag:yaml.org,2002:int> malformed comment text\nversion: !<tag:yaml.org,2002:int> 1\nprojects: []\nscope: []\nexclude: []\nnodes:\n'
-      '  - id: app\n    responsibility: "!<tag:yaml.org,2002:str> stays literal"\n    owns: []\n    public: []\n    allows: []\n',
-    );
-    final result = await loadPlan(RepositorySelection(root.path));
-    expect(result.status, 'ok');
-    expect(
-      result.policyHash,
-      'sha256:0765490dc1fb311a1aaf9d836a3a29e936192532723a8d7dc2c337001c33f2c0',
-    );
-    expect(
-      ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
-          fail('Expected a declared node.'))['responsibility'],
-      '!<tag:yaml.org,2002:str> stays literal',
-    );
+    for (final version in [1, 2]) {
+      for (final (scalar, expected) in [
+        (
+          '"!<tag:yaml.org,2002:str> stays literal"',
+          '!<tag:yaml.org,2002:str> stays literal',
+        ),
+        ("'!!str stays literal'", '!!str stays literal'),
+        (
+          '|-\n      ! stays literal\n      %TAG !core! tag:yaml.org,2002:',
+          '! stays literal\n%TAG !core! tag:yaml.org,2002:',
+        ),
+        ('>-\n      !example stays literal', '!example stays literal'),
+      ]) {
+        final source =
+            '# !<tag:yaml.org,2002:int> malformed comment text\n'
+            '%YAML 1.2\n---\nversion: $version\nprojects: []\nscope: []\nexclude: []\nnodes:\n'
+            '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
+            '${version == 2 ? 'subsystems: []\n' : ''}';
+        await File('${root.path}/architecture.yaml').writeAsString(source);
+        final result = await loadPlan(RepositorySelection(root.path));
+        expect(result.status, 'ok', reason: source);
+        expect(
+          result.policyHash,
+          'sha256:${sha256.convert(utf8.encode(source))}',
+        );
+        expect(
+          ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
+              fail('Expected a declared node.'))['responsibility'],
+          expected,
+        );
+      }
+    }
   });
-  test('tag compatibility rejects empty shorthand suffixes and invalid handles', () async {
+  test('tag-free YAML rejects empty shorthand suffixes and invalid handles', () async {
     final root = await Directory.systemTemp.createTemp('archway-tag-grammar-');
     addTearDown(() => root.delete(recursive: true));
     for (final (handle, suffix, tag) in [
@@ -470,50 +525,40 @@ void main() {
       expect(result.diagnostics.single.code, 'POLICY_PARSE_ERROR');
     }
   });
-  test('tagged numeric loader boundaries retain types and return diagnostics', () async {
-    final root = await Directory.systemTemp.createTemp('archway-tag-numbers-');
-    addTearDown(() => root.delete(recursive: true));
-    for (final value in [
-      '1',
-      '0',
-      '-1',
-      '01',
-      '1.0',
-      '1e3',
-      '"1"',
-      "'0'",
-      '|-\n  1',
-      '>-\n  0',
-    ]) {
-      await File('${root.path}/architecture.yaml').writeAsString(
-        'version: !!float $value\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+  test(
+    'ordinary YAML scalar types are not coerced into policy versions',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-yaml-numbers-',
       );
-      final result = await loadPlan(RepositorySelection(root.path));
-      expect(result.status, 'invalid_policy', reason: value);
-      expect(
-        result.diagnostics.single.code,
-        'POLICY_SCHEMA_INVALID',
-        reason: value,
-      );
-      expect(result.diagnostics.single.rulePointer, '/version');
-    }
-    for (final value in [
-      '!!float ~',
-      '!!float ""',
-      '!!int ""',
-      '!!float .nan',
-    ]) {
-      await File('${root.path}/architecture.yaml').writeAsString(
-        'version: $value\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-      );
-      final result = await loadPlan(RepositorySelection(root.path));
-      expect(result.status, 'invalid_policy', reason: value);
-      expect(
-        result.diagnostics.single.code,
-        'POLICY_PARSE_ERROR',
-        reason: value,
-      );
-      expect(result.policyHash, isNotNull);
-    }
-  });
+      addTearDown(() => root.delete(recursive: true));
+      for (final value in [
+        '1.0',
+        '0.0',
+        '-1.0',
+        '1e3',
+        '"1"',
+        "'0'",
+        '|-\n  1',
+        '>-\n  0',
+        '~',
+        '""',
+        'true',
+        'false',
+      ]) {
+        await File('${root.path}/architecture.yaml').writeAsString(
+          'version: $value\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        );
+        final result = await loadPlan(RepositorySelection(root.path));
+        expect(result.status, 'invalid_policy', reason: value);
+        expect(result.plan, isNull);
+        expect(
+          result.diagnostics.single.code,
+          'POLICY_SCHEMA_INVALID',
+          reason: value,
+        );
+        expect(result.diagnostics.single.rulePointer, '/version');
+      }
+    },
+  );
 }

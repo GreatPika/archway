@@ -156,7 +156,7 @@
     },
     {
       "id": "VC02",
-      "scenario": "External Dart SDK metadata and bounded --version output both identify the same supported Dart SDK version",
+      "scenario": "External Dart SDK metadata and bounded --version output both identify the same stable Dart SDK version within bundled analyzer language capability",
       "actual_version": "3.13.3",
       "expected_version": "3.13.3",
       "expected": {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
@@ -43,7 +44,7 @@ void main() {
       jsonObjects(jsonObject(report.payload['coverage'])['projects'])
           .single['contexts'],
     );
-    expect(contexts.single['descriptor'], {
+    final descriptor = {
       'excluded_paths': <Object?>[],
       'included_paths': ['./'],
       'options_paths': [
@@ -55,12 +56,11 @@ void main() {
       'package_config_path': '.dart_tool/package_config.json',
       'root': './',
       'sdk_version': Platform.version.split(' ').first,
-    });
+    };
+    expect(contexts.single['descriptor'], descriptor);
     expect(
       contexts.single['context_id'],
-      Platform.version.startsWith('3.14.0 ')
-          ? 'dart:app:614d61f4b611cfc101a1bc9ea9559b61814b2012f000a3ce90d9baf4a7e319e9'
-          : 'dart:app:1e80fd25b9385084e24b63b389f074f0b45534f6d945ff496618e0f2db15410f',
+      'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}',
     );
   });
   test(

@@ -4,7 +4,11 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
+// Capability inputs come from the locked dependency, not production admission.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/experiments.dart';
 
 import 'support/json_values.dart';
 
@@ -89,6 +93,30 @@ void main() {
       expect(
         jsonObject(report['tool_versions'])['dart_sdk'],
         Platform.version.split(' ').first,
+      );
+      final sdkMetadata = File.fromUri(
+        File(Platform.resolvedExecutable).uri.resolve('../version'),
+      );
+      expect(
+        await sdkMetadata.readAsString().then((value) => value.trim()),
+        Platform.version.split(' ').first,
+      );
+      expect(
+        jsonObject(jsonObject(report['payload'])['input_identity'])['inputs'],
+        contains(
+          allOf(
+            containsPair('location', {
+              'kind': 'external',
+              'canonical_file_uri': File(
+                await sdkMetadata.resolveSymbolicLinks(),
+              ).uri.toString(),
+            }),
+            containsPair(
+              'hash',
+              'sha256:${sha256.convert(await sdkMetadata.readAsBytes())}',
+            ),
+          ),
+        ),
       );
     },
   );
@@ -234,30 +262,24 @@ void main() {
       jsonObjects(coverage['projects']).single['contexts'],
     );
     expect(contexts, hasLength(2));
-    expect(
-      contexts.map((c) => c['context_id']),
-      unorderedEquals([
-        Platform.version.startsWith('3.14.0 ')
-            ? 'dart:app:cb42cdca20b01e6c8c4699b2e50bed2433b511f76c8c49dcc6d122c5e3a0b9bc'
-            : 'dart:app:33d15223d4196ae70ee9462ad92aac70a1607aa5d24b1c517e89831b9988dc76',
-        Platform.version.startsWith('3.14.0 ')
-            ? 'dart:app:157c265e7093ab871dfa1ecf0a340f928b1775e05c2b5ada9548cff107ababd2'
-            : 'dart:app:93d520db69f9009ed9fcc2367237f932da64bce9d5519b499287a56c42c18ed4',
-      ]),
-    );
-    expect(
-      contexts.singleWhere(
-        (c) => jsonObject(c['descriptor'])['root'] == 'lib/app',
-      )['descriptor'],
-      {
+    for (final name in ['app', 'core']) {
+      final descriptor = {
         'excluded_paths': <String>[],
-        'included_paths': ['lib/app'],
-        'options_paths': ['lib/app/analysis_options.yaml', 'shared.yaml'],
-        'package_config_path': 'lib/app/.dart_tool/package_config.json',
-        'root': 'lib/app',
+        'included_paths': ['lib/$name'],
+        'options_paths': ['lib/$name/analysis_options.yaml', 'shared.yaml'],
+        'package_config_path': 'lib/$name/.dart_tool/package_config.json',
+        'root': 'lib/$name',
         'sdk_version': Platform.version.split(' ').first,
-      },
-    );
+      };
+      final context = contexts.singleWhere(
+        (c) => jsonObject(c['descriptor'])['root'] == 'lib/$name',
+      );
+      expect(context['descriptor'], descriptor);
+      expect(
+        context['context_id'],
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}',
+      );
+    }
     final rows = jsonObjects(coverage['files']);
     expect(rows.every((f) => f['assignment'] == 'assigned'), true);
     expect(
@@ -406,10 +428,12 @@ void main() {
     },
   );
 
-  for (final version in [
-    '3.15',
-    if (Platform.version.startsWith('3.13.3 ')) '3.14',
-  ]) {
+  final capability = ExperimentStatus.currentVersion;
+  final selected = Platform.version.split('.');
+  for (final version in {
+    '${capability.major}.${capability.minor + 1}',
+    '${selected[0]}.${int.parse(selected[1]) + 1}',
+  }) {
     test(
       'unsupported package language $version cannot silently use the pinned parser',
       () async {
@@ -421,6 +445,15 @@ void main() {
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(report.payload['analysis_complete'], false);
+        expect(
+          jsonObjects(report.payload['tool_errors'])
+              .map((error) => error['code']),
+          contains('DART_ANALYSIS_FAILED'),
+        );
+        expect(
+          report.toolVersions['dart_sdk'],
+          Platform.version.split(' ').first,
+        );
       },
     );
   }
@@ -436,8 +469,10 @@ void main() {
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
       jsonObjects(config['packages'])[0]['languageVersion'] = '3.12';
       await configFile.writeAsString(jsonEncode(config));
-      await File('${root.path}/lib/app/unsupported.dart')
-          .writeAsString('// @dart=3.15\nclass FutureLanguage {}');
+      await File('${root.path}/lib/app/unsupported.dart').writeAsString(
+        '// @dart=${capability.major}.${capability.minor + 1}\n'
+        'class FutureLanguage {}',
+      );
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(

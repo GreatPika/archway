@@ -16,7 +16,7 @@ denial points at the original /nodes/sourceIndex/allows or
 /nodes/targetIndex/public location, or /subsystems/lcaIndex/layers; success and undetermined ownership use null.
 Full node details require parent_id and ancestor_ids; policy1 nodes have null
 parent_id and empty ancestor_ids. Unmatched node remains null. Export payloads
-are unchanged. Input policy1 retains its semantics and initialization still
+are unchanged. Parsed policy1 retains its semantic rules and initialization still
 creates policy1; no new policy dialect or command is enabled by this cutover.
 Strict JSON consumers must update their version handling and required-field
 validation before upgrading the CLI, or retain the previous pinned release.
@@ -95,7 +95,7 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 
 policy.schema.json validates parsed YAML, not the YAML text grammar. Required root keys: version, projects, scope, exclude, nodes; unknown keys fail. version is integer 1 or 2. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and module IDs are each unique; project IDs remain separate from architecture IDs. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
 
-Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, custom tags, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments are allowed. Arrays remain arrays. Reject absolute policy paths, control characters and reserved glob metacharacters * ? [ ] { }; raw relative . and .. are normalized according to the matrix, rejecting only escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
+Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, every explicit tag (including nonspecific `!`, core, custom and verbatim tags), every `%TAG` directive, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments and `%YAML 1.2` directives are allowed. Tag-looking text in ordinary quoted or block strings remains literal. Arrays remain arrays. Explicit tags and `%TAG` directives produce POLICY_PARSE_ERROR / invalid_policy / 2 for both policy1 and policy2, before shape validation. This unreleased syntax simplification does not redefine the immutable published release. To migrate manually, remove directives, replace tagged collections and numbers with ordinary YAML values, and quote strings whose type matters (for example, `!!str 123` becomes `"123"`, not `123`). No automatic stripping or coercion is performed; parsed policy shapes and public JSON2 are unchanged. Reject absolute policy paths, control characters and reserved glob metacharacters * ? [ ] { }; raw relative . and .. are normalized according to the matrix, rejecting only escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
 
 Policy2 additionally requires a subsystems array. Each subsystem requires only
 id and nonempty responsibility, with optional parent and layers. Modules may also declare
@@ -104,9 +104,10 @@ which has no query ID and does not reserve the string root. Subsystem IDs share
 the module namespace; projects remain separate. Modules are admitted first:
 duplicate modules retain DUPLICATE_NODE_ID at the later /nodes/i/id; duplicate
 or module-colliding subsystems use DUPLICATE_ARCHITECTURE_ID at /subsystems/i/id.
-All parent references are validated before cycles: unknown parents use
-UNKNOWN_SUBSYSTEM_ID, module parents PARENT_NOT_SUBSYSTEM, at the original parent
-field. Cycles use SUBSYSTEM_PARENT_CYCLE at the parent field of the least original
+All parent references are validated before cycles, in original nodes order
+followed by original subsystems order. The first invalid reference wins, before
+ID sorting for publication: unknown parents use UNKNOWN_SUBSYSTEM_ID, module
+parents PARENT_NOT_SUBSYSTEM, at the original parent field. Cycles use SUBSYSTEM_PARENT_CYCLE at the parent field of the least original
 subsystem index participating in any cycle. Invalid admission publishes no Plan,
 starts no adapter and writes no export. Empty subsystems are valid; EMPTY_PLAN
 still depends only on project and module counts. Only modules own paths, count as

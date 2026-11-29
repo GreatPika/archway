@@ -270,12 +270,12 @@ Plan _validatedPlan(
 ) {
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
-  nodes.sort((a, b) => a.id.compareTo(b.id));
   final subsystems = _policySubsystems(policy);
   final forestError = validateForest(nodes, subsystems);
   if (forestError != null) throw _PolicyValidationError(forestError);
   final layerError = validateLayers(nodes, subsystems);
   if (layerError != null) throw _PolicyValidationError(layerError);
+  nodes.sort((a, b) => a.id.compareTo(b.id));
   final plan = Plan.validated(
     projects,
     _policyPaths(policy['scope'] as List<Object?>, '/scope'),
@@ -482,8 +482,8 @@ String _policyPath(
 List<String> _strings(List<Object?> values) =>
     (values.cast<String>().toSet().toList()..sort(comparePlanText));
 
-// Tarjan indices, lowlinks and stack state belong to one deterministic cycle-
-// warning pass.
+// Tarjan indices, lowlinks and both stacks belong to one deterministic warning
+// pass. Each frame consumes its edges once, without graph-depth call recursion.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 List<PolicyDiagnostic> _cycleWarnings(List<PlanNode> nodes) {
   final byId = {for (final n in nodes) n.id: n};
@@ -491,50 +491,67 @@ List<PolicyDiagnostic> _cycleWarnings(List<PlanNode> nodes) {
   final low = <String, int>{};
   final stack = <String>[];
   final active = <String>{};
+  final frames = <_CycleFrame>[];
   final warnings = <PolicyDiagnostic>[];
   var next = 0;
-  // A depth-first visit updates shared lowlinks before emitting its completed
-  // strongly connected component.
-  // ignore: halstead-volume
-  void visit(String id) {
-    index[id] = next;
-    low[id] = next++;
-    stack.add(id);
-    active.add(id);
-    for (final target in byId[id]!.allows) {
-      if (!index.containsKey(target)) {
-        visit(target);
-        if (low[target]! < low[id]!) low[id] = low[target]!;
-      } else if (active.contains(target) && index[target]! < low[id]!) {
-        low[id] = index[target]!;
-      }
-    }
-    if (low[id] == index[id]) {
-      final component = <String>[];
-      String current;
-      do {
-        current = stack.removeLast();
-        active.remove(current);
-        component.add(current);
-      } while (current != id);
-      if (component.length > 1) {
-        component.sort();
-        warnings.add(
-          PolicyDiagnostic(
-            'POLICY_CYCLE',
-            'warning',
-            'Declared dependency cycle: ${component.join(', ')}.',
-            '/nodes/${byId[component.first]!.policyIndex}/allows',
-          ),
-        );
-      }
-    }
+  void enter(PlanNode node) {
+    index[node.id] = next;
+    low[node.id] = next++;
+    stack.add(node.id);
+    active.add(node.id);
+    frames.add(_CycleFrame(node));
   }
 
   for (final node in nodes) {
-    if (!index.containsKey(node.id)) visit(node.id);
+    if (index.containsKey(node.id)) continue;
+    enter(node);
+    while (frames.isNotEmpty) {
+      final frame = frames.last;
+      final id = frame.node.id;
+      if (frame.nextTarget < frame.node.allows.length) {
+        final target = frame.node.allows[frame.nextTarget++];
+        if (!index.containsKey(target)) {
+          enter(byId[target]!);
+        } else if (active.contains(target) && index[target]! < low[id]!) {
+          low[id] = index[target]!;
+        }
+        continue;
+      }
+      frames.removeLast();
+      if (low[id] == index[id]) {
+        final component = <String>[];
+        String current;
+        do {
+          current = stack.removeLast();
+          active.remove(current);
+          component.add(current);
+        } while (current != id);
+        if (component.length > 1) {
+          component.sort();
+          warnings.add(
+            PolicyDiagnostic(
+              'POLICY_CYCLE',
+              'warning',
+              'Declared dependency cycle: ${component.join(', ')}.',
+              '/nodes/${byId[component.first]!.policyIndex}/allows',
+            ),
+          );
+        }
+      }
+      if (frames.isNotEmpty) {
+        final parent = frames.last.node.id;
+        if (low[id]! < low[parent]!) low[parent] = low[id]!;
+      }
+    }
   }
   return warnings;
+}
+
+class _CycleFrame {
+  final PlanNode node;
+  int nextTarget = 0;
+
+  _CycleFrame(this.node);
 }
 
 List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [

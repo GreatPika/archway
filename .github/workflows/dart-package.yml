@@ -19,15 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ['3.13.3', '3.14.0']
+        sdk: ['3.13.3', 'stable']
         os: [ubuntu-24.04, macos-15, windows-2025]
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64
-          - os: macos-15
-            target: macos-arm64
-          - os: windows-2025
-            target: windows-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -40,20 +33,25 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Prepare pinned official Dart ${{ matrix.sdk }}
-        run: ./tool/ci/setup_dart.ps1 -Target '${{ matrix.target }}' -Version '${{ matrix.sdk }}'
+      - name: Prepare official Dart ${{ matrix.sdk }}
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: ${{ matrix.sdk }}
       - name: Use a physically canonical owned temporary root
         run: |
           # Host defaults can be aliases (Windows RUNNER~1, macOS /var).
           # Keep product guards; canonicalize fixture inputs with plain dart:io.
           $temp = Join-Path $env:RUNNER_TEMP 'archway-process-temp'
-          New-Item -ItemType Directory -Path $temp | Out-Null
+          $cache = Join-Path $env:RUNNER_TEMP 'archway-pub-cache'
+          New-Item -ItemType Directory -Path $temp,$cache | Out-Null
           $probe = Join-Path $env:RUNNER_TEMP 'archway-temp-probe.dart'
           @'
           import 'dart:io';
           void main(List<String> args) {
             if (args.isNotEmpty) {
-              stdout.writeln(Directory(args.single).resolveSymbolicLinksSync());
+              for (final path in args) {
+                stdout.writeln(Directory(path).resolveSymbolicLinksSync());
+              }
               return;
             }
             final observed = Directory.systemTemp.absolute;
@@ -66,11 +64,13 @@ jobs:
             stdout.writeln('Verified ordinary fixture temp: ${canonical.path}');
           }
           '@ | Set-Content -LiteralPath $probe -Encoding utf8
-          $resolved = @(& dart --disable-dart-dev $probe $temp)
-          if ($LASTEXITCODE -ne 0 -or $resolved.Count -ne 1 -or !$resolved[0]) {
-            throw 'Cannot canonicalize fixture root.'
+          $resolved = @(& dart --disable-dart-dev $probe $temp $env:DART_HOME $cache)
+          if ($LASTEXITCODE -ne 0 -or $resolved.Count -ne 3 -or $resolved.Contains('')) {
+            throw 'Cannot canonicalize fixture, SDK and cache roots.'
           }
           $canonical = $resolved[0]
+          $sdk = $resolved[1]
+          $cache = $resolved[2]
           $env:TEMP = $canonical
           $env:TMP = $canonical
           $env:TMPDIR = $canonical
@@ -80,6 +80,12 @@ jobs:
           foreach ($name in @('TEMP', 'TMP', 'TMPDIR')) {
             "$name=$canonical" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
+          "DART_SDK=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "PUB_CACHE=$cache" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "Selected Dart SDK root: $sdk"
+          Write-Output "Isolated package cache: $cache"
+          & dart --version
+          if ($LASTEXITCODE -ne 0) { throw 'Selected SDK cannot execute on this host.' }
       - name: Prepare locked dependencies
         run: |
           dart --suppress-analytics pub get --enforce-lockfile

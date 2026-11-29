@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -179,7 +180,7 @@ class _Fixture {
   final Directory directory;
   final Directory root;
   final File executable;
-  final responses = <String, Object>{};
+  final responses = <String, Map<String, Object>>{};
   String output = '';
 
   static Future<_Fixture> create() async {
@@ -225,18 +226,141 @@ class _Fixture {
       jsonDecode(File('$output/summary.json').readAsStringSync())
           as Map<String, dynamic>;
 
-  void dispose() {
+  Future<void> dispose() async {
+    if (responses.values.any((response) => response['text'] == 'PIPE_HOLD')) {
+      await _finishHolder(directory);
+    }
     directory.deleteSync(recursive: true);
     if (output.isNotEmpty) Directory(output).deleteSync(recursive: true);
   }
 }
+
+// This fixture owns the holder; the metrics runner only owns its direct child.
+Future<void> _finishHolder(Directory directory) async {
+  final clock = Stopwatch()..start();
+  Duration remaining() => const Duration(seconds: 3) - clock.elapsed;
+  try {
+    // Also safe if the holder has not entered yet. Release is not exit evidence.
+    File('${directory.path}/holder.release').writeAsStringSync('release');
+    final receipt = File('${directory.path}/holder.pid');
+    while (!receipt.existsSync()) {
+      if (remaining() <= Duration.zero) {
+        throw StateError('Holder PID receipt did not arrive');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final holderPid = int.tryParse(receipt.readAsStringSync());
+    if (holderPid == null || holderPid <= 0) {
+      throw StateError('Invalid holder PID receipt');
+    }
+    await _waitForHolderExit(holderPid, remaining);
+  } on Object catch (error, stack) {
+    Error.throwWithStackTrace(
+      StateError(
+        'Holder cleanup unconfirmed; retained ${directory.path}: $error',
+      ),
+      stack,
+    );
+  }
+}
+
+Future<void> _waitForHolderExit(
+  int holderPid,
+  Duration Function() remaining,
+) async {
+  while (remaining() > Duration.zero) {
+    final result = await _observeHolder(holderPid, remaining);
+    final output = (result.stdout as String).trim();
+    final errors = (result.stderr as String).trim();
+    final absentCode = Platform.isWindows ? 0 : 1;
+    if (result.exitCode == absentCode && output.isEmpty && errors.isEmpty) {
+      return;
+    }
+    if (Platform.isWindows ||
+        result.exitCode != 0 ||
+        output != '$holderPid' ||
+        errors.isNotEmpty) {
+      throw StateError(
+        'Holder query failed (${result.exitCode}): $output $errors',
+      );
+    }
+    // Poll process existence, never deletion or the holder's safety lifetime.
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  throw StateError('Holder did not exit before the cleanup deadline');
+}
+
+Future<ProcessResult> _observeHolder(
+  int holderPid,
+  Duration Function() remaining,
+) async {
+  final command = Platform.isWindows ? 'powershell.exe' : '/bin/ps';
+  final arguments = Platform.isWindows
+      ? [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          _windowsHolderWait(holderPid, remaining()),
+        ]
+      : ['-p', '$holderPid', '-o', 'pid='];
+  final observer = await Process.start(command, arguments);
+  final completion = Future.wait<Object>([
+    observer.exitCode,
+    observer.stdout.transform(utf8.decoder).join(),
+    observer.stderr.transform(utf8.decoder).join(),
+  ]);
+  try {
+    final result = await completion.timeout(remaining());
+    return ProcessResult(observer.pid, result[0] as int, result[1], result[2]);
+  } on TimeoutException {
+    // Native observers do not spawn descendants. Finish their exit and both
+    // streams after killing; no waiter may survive fixture cleanup's result.
+    observer.kill(ProcessSignal.sigkill);
+    await completion;
+    rethrow;
+  }
+}
+
+String _windowsHolderWait(int holderPid, Duration timeout) =>
+    '''
+\$ErrorActionPreference = 'Stop'
+try {
+  \$holder = Get-Process -Id $holderPid -ErrorAction Stop
+} catch {
+  if (\$_.FullyQualifiedErrorId -eq 'NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand') {
+    exit 0
+  }
+  [Console]::Error.WriteLine(\$_.Exception.Message)
+  exit 2
+}
+try {
+  if (\$holder.WaitForExit(${timeout.inMilliseconds})) { exit 0 }
+  [Console]::Error.WriteLine('Holder wait timed out')
+  exit 2
+} catch {
+  [Console]::Error.WriteLine(\$_.Exception.Message)
+  exit 2
+} finally {
+  \$holder.Dispose()
+}
+''';
 
 const _fakeDcm = r'''
 import 'dart:convert';
 import 'dart:io';
 Future<void> main(List<String> args) async {
   if (args.first == '--hold') {
-    await Future<void>.delayed(const Duration(seconds: 5));
+    final directory = File(Platform.script.toFilePath()).parent;
+    File('${directory.path}/holder.pid.pending')
+        .writeAsStringSync('$pid', flush: true);
+    File('${directory.path}/holder.pid.pending')
+        .renameSync('${directory.path}/holder.pid');
+    final release = File('${directory.path}/holder.release');
+    final lifetime = Stopwatch()..start();
+    while (!release.existsSync() &&
+        lifetime.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     return;
   }
   final responses = jsonDecode(File('responses.json').readAsStringSync()) as Map;
