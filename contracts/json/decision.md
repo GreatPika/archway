@@ -104,9 +104,10 @@ which has no query ID and does not reserve the string root. Subsystem IDs share
 the module namespace; projects remain separate. Modules are admitted first:
 duplicate modules retain DUPLICATE_NODE_ID at the later /nodes/i/id; duplicate
 or module-colliding subsystems use DUPLICATE_ARCHITECTURE_ID at /subsystems/i/id.
-All parent references are validated before cycles: unknown parents use
-UNKNOWN_SUBSYSTEM_ID, module parents PARENT_NOT_SUBSYSTEM, at the original parent
-field. Cycles use SUBSYSTEM_PARENT_CYCLE at the parent field of the least original
+All parent references are validated before cycles, in original nodes order
+followed by original subsystems order. The first invalid reference wins, before
+ID sorting for publication: unknown parents use UNKNOWN_SUBSYSTEM_ID, module
+parents PARENT_NOT_SUBSYSTEM, at the original parent field. Cycles use SUBSYSTEM_PARENT_CYCLE at the parent field of the least original
 subsystem index participating in any cycle. Invalid admission publishes no Plan,
 starts no adapter and writes no export. Empty subsystems are valid; EMPTY_PLAN
 still depends only on project and module counts. Only modules own paths, count as
