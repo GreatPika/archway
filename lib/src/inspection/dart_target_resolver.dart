@@ -1,0 +1,319 @@
+// Direct compiler targets join physical identity, SDK/Flutter mappings and
+// prepared pub provenance through their concrete owning libraries.
+// ignore_for_file: number-of-external-imports, number-of-imports
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
+// Pinned analyzer internals supply physical context and SDK evidence.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/sdk/sdk.dart';
+
+import '../plan/repository_path.dart';
+import 'dart_flutter.dart';
+import 'dart_packages.dart';
+import 'dart_provenance.dart';
+import 'dart_resources.dart';
+import 'physical_paths.dart';
+
+typedef DartTargetResolution = ({
+  DartProvenance outcome,
+  Map<String, Object?> resolution,
+});
+typedef _PhysicalTarget = ({String logical, String canonical});
+
+DartTargetResolution _unresolved(Iterable<ProvenanceCause> causes) => (
+  outcome: DartProvenance.unresolved(causes),
+  resolution: {'kind': 'unresolved'},
+);
+
+class _TargetFailure implements Exception {
+  final ProvenanceCause cause;
+  const _TargetFailure(this.cause);
+}
+
+/// Resolves direct compiler targets against one project's selected dependencies.
+/// Physical observations precede SDK, Flutter and pub provenance classification.
+// One project resolver owns the physical-to-SDK-to-Flutter-to-pub precedence and
+// final local projection; these branches share existing dependencies, not caches.
+// ignore: coupling-between-object-classes, weighted-methods-per-class
+class DartTargetResolver {
+  final String _root;
+  final DartResources _resources;
+  final String _sdkPath;
+  final FolderBasedDartSdk _verifiedSdk;
+  final FlutterSdk? _flutterSdk;
+
+  DartTargetResolver(
+    this._root,
+    this._resources,
+    this._sdkPath,
+    this._verifiedSdk,
+    this._flutterSdk,
+  );
+
+  // Each call supplies distinct compiler target/URI/context evidence and its
+  // library/part constraints; project dependencies are immutable resolver fields.
+  // ignore: number-of-parameters
+  DartTargetResolution resolve(
+    state.FileState? target,
+    Uri? actualUri,
+    Uri? sourceUri, {
+    required DriverBasedAnalysisContext context,
+    required String sourcePath,
+    bool libraryTarget = true,
+    String? expectedCanonical,
+  }) {
+    if (target == null || actualUri == null || sourceUri == null) {
+      return _unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.missingTarget,
+          target?.path,
+        ),
+      ]);
+    }
+    final _PhysicalTarget physical;
+    try {
+      physical = _observeTarget(target, libraryTarget, expectedCanonical);
+    } on _TargetFailure catch (error) {
+      return _unresolved([error.cause]);
+    }
+    final origin = _classify(
+      actualUri,
+      sourceUri,
+      physical,
+      context,
+      sourcePath,
+    );
+    return switch (origin.origin) {
+      DartOrigin.builtin => (
+        outcome: origin,
+        resolution: {
+          'kind': 'builtin',
+          'identity': (actualUri.scheme == 'dart' ? actualUri : sourceUri)
+              .toString(),
+        },
+      ),
+      DartOrigin.external => (
+        outcome: origin,
+        resolution: {'kind': 'external', 'identity': sourceUri.toString()},
+      ),
+      DartOrigin.local => _localResolution(physical),
+      null => _unresolved(origin.causes),
+    };
+  }
+
+  _PhysicalTarget _observeTarget(
+    state.FileState target,
+    bool libraryTarget,
+    String? expectedCanonical,
+  ) {
+    final invalid = _validateTarget(target, libraryTarget);
+    if (invalid != null) throw _TargetFailure(invalid);
+    final logical = target.path;
+    final String canonical;
+    try {
+      _resources.record(logical);
+      canonical = File(logical).resolveSymbolicLinksSync();
+    } on Object catch (_, stackTrace) {
+      Error.throwWithStackTrace(
+        _TargetFailure(
+          ProvenanceCause(
+            ProvenanceOwner.target,
+            ProvenanceFailure.pathFailure,
+            logical,
+          ),
+        ),
+        stackTrace,
+      );
+    }
+    if (expectedCanonical != null && canonical != expectedCanonical) {
+      throw _TargetFailure(
+        ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.mappingConflict,
+          logical,
+        ),
+      );
+    }
+    return (logical: logical, canonical: canonical);
+  }
+
+  ProvenanceCause? _validateTarget(state.FileState target, bool libraryTarget) {
+    try {
+      if (!target.exists) {
+        return ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.missingTarget,
+          target.path,
+        );
+      }
+      if (libraryTarget && target.kind is! state.LibraryFileKind) {
+        return ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.invalidTarget,
+          target.path,
+        );
+      }
+    } on Object catch (_) {
+      return ProvenanceCause(
+        ProvenanceOwner.target,
+        ProvenanceFailure.readFailure,
+        target.path,
+      );
+    }
+    return null;
+  }
+
+  DartProvenance _sdkOrigin(Uri identity, String canonical) {
+    if (identity.scheme == 'dart' && p.isWithin(_sdkPath, canonical)) {
+      try {
+        final selected = _verifiedSdk.mapDartUri(identity.toString());
+        if (selected != null &&
+            _resources.getFile(selected.fullName).exists &&
+            _resources
+                    .getFile(selected.fullName)
+                    .resolveSymbolicLinksSync()
+                    .path ==
+                canonical) {
+          return const DartProvenance.proven(DartOrigin.builtin);
+        }
+      } on Object catch (_) {
+        return DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.sdk,
+            ProvenanceFailure.pathFailure,
+            canonical,
+          ),
+        ]);
+      }
+    }
+    return const DartProvenance.notApplicable();
+  }
+
+  // Compiler URI identity, observed physical target and source context jointly
+  // determine SDK/Flutter admission before package provenance is attempted.
+  // ignore: number-of-parameters
+  DartProvenance _classify(
+    Uri actualUri,
+    Uri sourceUri,
+    _PhysicalTarget physical,
+    DriverBasedAnalysisContext context,
+    String sourcePath,
+  ) {
+    final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
+    final sdk = _sdkOrigin(identity, physical.canonical);
+    if (!sdk.notApplicable) return sdk;
+    final flutter =
+        _flutterSdk?.builtin(
+          actualUri,
+          sourceUri,
+          physical.canonical,
+          context,
+          _resources,
+        ) ??
+        const DartProvenance.notApplicable();
+    if (flutter.origin == DartOrigin.builtin) return flutter;
+    if (identity.scheme == 'dart') {
+      return DartProvenance.unresolved([
+        const ProvenanceCause(
+          ProvenanceOwner.sdk,
+          ProvenanceFailure.mappingConflict,
+        ),
+        ...flutter.causes,
+      ]);
+    }
+    return _packageOrigin(actualUri, physical, context, sourcePath, flutter);
+  }
+
+  // Pub's contextual source/target join needs the preceding Flutter outcome to
+  // distinguish non-applicability from unresolved provenance without rechecking it.
+  // ignore: number-of-parameters
+  DartProvenance _packageOrigin(
+    Uri actualUri,
+    _PhysicalTarget physical,
+    DriverBasedAnalysisContext context,
+    String sourcePath,
+    DartProvenance flutter,
+  ) {
+    final pub = DartPackages(
+      context,
+      _resources,
+    ).classify(actualUri, physical.canonical, sourcePath);
+    if (pub.origin == DartOrigin.external) return pub;
+    if (pub.origin == null && !pub.notApplicable) {
+      return DartProvenance.unresolved([...flutter.causes, ...pub.causes]);
+    }
+    if (pub.origin == null && !flutter.notApplicable) {
+      return DartProvenance.unresolved(flutter.causes);
+    }
+    if (pub.origin == null && physical.logical != physical.canonical) {
+      return DartProvenance.unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.mappingConflict,
+          physical.logical,
+        ),
+      ]);
+    }
+    return const DartProvenance.proven(DartOrigin.local);
+  }
+
+  // Validate canonical repository spelling before the URI projection, retaining
+  // the separate lexical-format and physical-URI failure boundaries.
+  // ignore: source-lines-of-code
+  DartTargetResolution _localResolution(_PhysicalTarget physical) {
+    final relative = repositoryRelativePath(_root, physical.canonical);
+    if (relative != null) {
+      try {
+        if (normalizeRepositoryPath(relative) != relative ||
+            unicode.nfc(relative) != relative) {
+          return _unresolved([
+            ProvenanceCause(
+              ProvenanceOwner.target,
+              ProvenanceFailure.pathFailure,
+              physical.canonical,
+            ),
+          ]);
+        }
+      } on FormatException {
+        return _unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.target,
+            ProvenanceFailure.pathFailure,
+            physical.canonical,
+          ),
+        ]);
+      }
+    }
+    try {
+      return (
+        outcome: const DartProvenance.proven(DartOrigin.local),
+        resolution: {
+          'kind': 'local',
+          'path': relative,
+          'canonical_file_uri': fileUri(physical.canonical),
+          'via_path': physical.logical == physical.canonical
+              ? null
+              : fileUri(physical.logical),
+        },
+      );
+    } on Object catch (_) {
+      return _unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.pathFailure,
+          physical.canonical,
+        ),
+      ]);
+    }
+  }
+}

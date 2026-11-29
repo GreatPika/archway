@@ -26,8 +26,11 @@ class _DiscoveryExhausted implements Exception {
 /// library folders, and compiler-reachable fixed point, never the whole disk.
 /// This intentionally does not use discoverAvailableFiles (which can suppress
 /// inventory errors and skip packages attributed to another context).
-// One index owns cumulative discovery budgets, physical owner candidates and the gap state that gates uniqueness.
-// ignore: coupling-between-object-classes, weighted-methods-per-class
+// Inventory traversal, compiler reachability and reciprocal owner extraction must
+// spend one cumulative budget and share gaps before either uniqueness query runs.
+// The phase and traversal methods stay on this index rather than forwarding or
+// duplicating its admission, clock, candidate count or failure state.
+// ignore: coupling-between-object-classes, number-of-methods, response-for-class, weighted-methods-per-class
 class DartParts {
   final _owners = <String, Set<String>>{};
   final _gaps = <String>[];
@@ -80,39 +83,18 @@ class DartParts {
     _candidateCount++;
   }
 
-  // Inventory, fixed-point reachability and owner extraction spend the same cumulative budget before uniqueness is exposed.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   void _discover(DriverBasedAnalysisContext context, DartResources resources) {
+    final seeds = _inventory(context, resources);
+    final visited = _reachable(context, seeds);
+    _extractOwners(visited, seeds, resources);
+  }
+
+  Set<String> _inventory(
+    DriverBasedAnalysisContext context,
+    DartResources resources,
+  ) {
     final seeds = <String>{};
     final seenFolders = <String>{};
-    void walk(afs.Folder folder) {
-      _budget();
-      try {
-        resources.record(folder.path);
-        _budget();
-        if (!seenFolders.add(
-          Directory(folder.path).resolveSymbolicLinksSync(),
-        )) {
-          return;
-        }
-        _budget();
-        for (final child in folder.getChildren()) {
-          _budget();
-          if (child is afs.Folder) {
-            walk(child);
-          } else if (child is afs.File && child.path.endsWith('.dart')) {
-            _admit(seeds, child.path);
-          }
-          _budget();
-        }
-        _budget();
-      } on _DiscoveryExhausted {
-        rethrow;
-      } on Object catch (error) {
-        _gaps.add('Package inventory ${folder.path}: $error');
-      }
-    }
-
     _budget();
     for (final file in context.contextRoot.analyzedFiles()) {
       _budget();
@@ -122,32 +104,53 @@ class DartParts {
     for (final folder
         in context.driver.sourceFactory.packageMap?.values ?? <afs.Folder>[]) {
       _budget();
-      walk(folder);
+      _inventoryFolder(folder, resources, seeds, seenFolders);
     }
     _budget();
+    return seeds;
+  }
+
+  void _inventoryFolder(
+    afs.Folder folder,
+    DartResources resources,
+    Set<String> seeds,
+    Set<String> seenFolders,
+  ) {
+    _budget();
+    try {
+      resources.record(folder.path);
+      _budget();
+      if (!seenFolders.add(Directory(folder.path).resolveSymbolicLinksSync())) {
+        return;
+      }
+      _budget();
+      for (final child in folder.getChildren()) {
+        _budget();
+        if (child is afs.Folder) {
+          _inventoryFolder(child, resources, seeds, seenFolders);
+        } else if (child is afs.File && child.path.endsWith('.dart')) {
+          _admit(seeds, child.path);
+        }
+        _budget();
+      }
+      _budget();
+    } on _DiscoveryExhausted {
+      rethrow;
+    } on Object catch (error) {
+      _gaps.add('Package inventory ${folder.path}: $error');
+    }
+  }
+
+  Set<state.FileState> _reachable(
+    DriverBasedAnalysisContext context,
+    Set<String> seeds,
+  ) {
     for (final seed in seeds) {
       _budget();
       context.driver.fsState.getFileForPath(seed);
       _budget();
     }
     final visited = <state.FileState>{};
-    void follow(state.DirectiveUris uris) {
-      _budget();
-      for (final uri in [uris.primary, ...uris.configurations]) {
-        _budget();
-        if (uri is state.DirectiveUriWithFile) {
-          final path = uri.file.path;
-          _admit(seeds, path);
-          if (!uri.file.exists) _gaps.add('Missing reachable source $path');
-          _budget();
-        } else {
-          // Summary-only sources are not covered by this physical SDK route.
-          _gaps.add('Unproven reachable physical source $uri');
-        }
-      }
-      _budget();
-    }
-
     while (true) {
       _budget();
       final pending = <state.FileState>[];
@@ -163,33 +166,66 @@ class DartParts {
       for (final file in pending) {
         _admit(seeds, file.path);
         visited.add(file);
-        if (!file.exists) {
-          _gaps.add('Missing discovered source ${file.path}');
-          continue;
-        }
-        _budget();
-        final parsed = context.currentSession.getParsedUnit(file.path);
-        _budget();
-        if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty) {
-          _gaps.add('Incomplete parse ${file.path}');
-        }
-        final kind = file.kind;
-        _budget();
-        for (final directive in kind.libraryImports) {
-          _budget();
-          follow(directive.uris);
-        }
-        for (final directive in kind.libraryExports) {
-          _budget();
-          follow(directive.uris);
-        }
-        for (final directive in kind.partIncludes) {
-          _budget();
-          follow(directive.uris);
-        }
-        _budget();
+        _inspectReachable(file, context, seeds);
       }
     }
+    return visited;
+  }
+
+  void _followDirectives(state.DirectiveUris uris, Set<String> seeds) {
+    _budget();
+    for (final uri in [uris.primary, ...uris.configurations]) {
+      _budget();
+      if (uri is state.DirectiveUriWithFile) {
+        final path = uri.file.path;
+        _admit(seeds, path);
+        if (!uri.file.exists) _gaps.add('Missing reachable source $path');
+        _budget();
+      } else {
+        // Summary-only sources are not covered by this physical SDK route.
+        _gaps.add('Unproven reachable physical source $uri');
+      }
+    }
+    _budget();
+  }
+
+  void _inspectReachable(
+    state.FileState file,
+    DriverBasedAnalysisContext context,
+    Set<String> seeds,
+  ) {
+    if (!file.exists) {
+      _gaps.add('Missing discovered source ${file.path}');
+      return;
+    }
+    _budget();
+    final parsed = context.currentSession.getParsedUnit(file.path);
+    _budget();
+    if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty) {
+      _gaps.add('Incomplete parse ${file.path}');
+    }
+    final kind = file.kind;
+    _budget();
+    for (final directive in kind.libraryImports) {
+      _budget();
+      _followDirectives(directive.uris, seeds);
+    }
+    for (final directive in kind.libraryExports) {
+      _budget();
+      _followDirectives(directive.uris, seeds);
+    }
+    for (final directive in kind.partIncludes) {
+      _budget();
+      _followDirectives(directive.uris, seeds);
+    }
+    _budget();
+  }
+
+  void _extractOwners(
+    Set<state.FileState> visited,
+    Set<String> seeds,
+    DartResources resources,
+  ) {
     for (final file in visited) {
       _budget();
       if (!file.exists || file.kind is! state.LibraryFileKind) continue;
