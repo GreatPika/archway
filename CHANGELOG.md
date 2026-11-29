@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Admit prepared stable Dart SDK patches by identity and language capability
+  instead of an exact-version list. The package manifest owns CLI execution
+  requirements; the selected SDK and locked analyzer jointly bound SDK,
+  prepared-package and file language admission. Unknown language capability
+  remains incomplete through the existing failure paths. This does not certify
+  future SDKs or unexecuted platforms; published tags retain their historical
+  compatibility.
 - Require tag-free YAML for both policy1 and policy2. Every explicit tag,
   including nonspecific `!`, core/custom/verbatim tags, and every `%TAG`
   directive now returns `POLICY_PARSE_ERROR` / `invalid_policy` / exit 2.

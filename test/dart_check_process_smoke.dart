@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+// The locked analyzer owns the independently authored future-language input.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/experiments.dart';
 
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
@@ -49,11 +52,14 @@ void copyTree(Directory source, Directory destination) {
 }
 
 // Preparation-only native executable, never a script masquerading as Dart.
+// One fixture owns delegation and controlled version replies at the OS boundary.
+// ignore: number-of-parameters
 Future<void> compileTripwire(
   String sdk,
   String destination,
   File marker, {
   String? delegate,
+  String? versionOutput,
 }) async {
   String literal(String value) =>
       "utf8.decode(base64Decode('${base64Encode(utf8.encode(value))}'))";
@@ -65,6 +71,10 @@ import 'dart:io';
 
 void main(List<String> args) {
   File(${literal(marker.path)}).writeAsStringSync('query\\n', mode: FileMode.append);
+  ${versionOutput == null ? '' : '''if (args.contains('--version')) {
+    stdout.writeln('Dart SDK version: $versionOutput (stable)');
+    return;
+  }'''}
   ${delegate == null ? 'exitCode = 99;' : '''final result = Process.runSync(${literal(delegate)}, args);
   stdout.write(result.stdout);
   stderr.write(result.stderr);
@@ -281,6 +291,31 @@ nodes:
       'Overlapping Dart assignments',
     );
     policy.writeAsStringSync(original);
+
+    // This controlled installation is rejection evidence, never SDK acceptance.
+    final capability = ExperimentStatus.currentVersion;
+    final futureVersion = '${capability.major}.${capability.minor + 1}.0';
+    File(p.join(runtime.path, 'version')).writeAsStringSync('$futureVersion\n');
+    await compileTripwire(
+      sdk,
+      dartExecutable(runtime.path),
+      counter,
+      delegate: dartExecutable(sdk),
+      versionOutput: futureVersion,
+    );
+    value = await invoke(2, runtimePath);
+    check(
+      jsonObject(value['tool_versions'])['dart_sdk'] == null &&
+          jsonObjects(jsonObject(value['payload'])['tool_errors'])
+              .any((error) => error['code'] == 'DART_SDK_UNAVAILABLE'),
+      'SDK language beyond the bundled analyzer must fail SDK preparation',
+    );
+    check(
+      jsonObjects(
+        jsonObject(jsonObject(value['payload'])['coverage'])['projects'],
+      ).every((project) => jsonObjects(project['contexts']).isEmpty),
+      'Unsupported SDK language published an analysis context',
+    );
 
     File(p.join(runtime.path, 'version')).writeAsStringSync('0.0.0\n');
     final queriesBefore = counter.readAsBytesSync();

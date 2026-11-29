@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
@@ -65,33 +66,31 @@ void main() {
     final inner = contexts.singleWhere(
       (c) => jsonObject(c['descriptor'])['root'] == 'lib/core/nested',
     );
-    expect(
-      outer['context_id'],
-      Platform.version.startsWith('3.14.0 ')
-          ? 'dart:app:ea34a6c76e264f13054165e7d6511e79285c5a2cf45d1922d032f0d801daebc7'
-          : 'dart:app:8e73418303168fa39619cd7a19a3c8cb5feb7445f7202f5b538085bf7c977658',
-    );
-    expect(
-      inner['context_id'],
-      Platform.version.startsWith('3.14.0 ')
-          ? 'dart:app:b01326e7e4885abc647c87659b7b9de040a2f500860978a4ea770e2abbbca331'
-          : 'dart:app:8f138ea7bd95d61923c919ad61d26b0d9309e6dc078e6afc1fa4579bf5957113',
-    );
-    expect(outer['descriptor'], {
+    final outerDescriptor = {
       'excluded_paths': ['lib/core/nested'],
       'included_paths': ['./'],
       'options_paths': ['analysis_options.yaml', 'shared.yaml'],
       'package_config_path': '.dart_tool/package_config.json',
       'root': './',
       'sdk_version': Platform.version.split(' ').first,
-    });
-    expect(inner['descriptor'], {
+    };
+    final innerDescriptor = {
       'excluded_paths': <Object?>[],
       'included_paths': ['lib/core/nested'],
       'options_paths': ['lib/core/nested/analysis_options.yaml', 'shared.yaml'],
       'package_config_path': 'lib/core/nested/.dart_tool/package_config.json',
       'root': 'lib/core/nested',
       'sdk_version': Platform.version.split(' ').first,
-    });
+    };
+    expect(outer['descriptor'], outerDescriptor);
+    expect(inner['descriptor'], innerDescriptor);
+    expect(
+      outer['context_id'],
+      'dart:app:${sha256.convert(utf8.encode(jsonEncode(outerDescriptor)))}',
+    );
+    expect(
+      inner['context_id'],
+      'dart:app:${sha256.convert(utf8.encode(jsonEncode(innerDescriptor)))}',
+    );
   });
 }
