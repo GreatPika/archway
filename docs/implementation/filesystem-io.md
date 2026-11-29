@@ -30,8 +30,12 @@ starts no later filesystem operation after observing cancellation.
 Output checks and opening are separate operations. `File.create(exclusive: true)`
 reserves a new path, followed by a separate open for writing. An existing export
 needs explicit overwrite; intermediate links/non-directories and final links or
-nonregular entries are rejected before opening. Ordinary hardlink overwrite
-semantics remain. There is no guarantee against concurrent path replacement.
+nonregular entries are rejected before opening. Only an explicit overwrite of an
+existing ordinary output resolves the selected policy route once, checks that the
+resolved target is an ordinary file and performs at most one native same-file
+comparison before passing the output to the in-place writer. See the
+[export decision](../../contracts/json/decision.md#export-has-a-separate-transport) for refusal semantics
+and working-copy limits.
 
 Init checks both fixed names, including ASCII-case variants and dangling links,
 before writes. After failure it leaves created paths in place, reports residuals

@@ -64,7 +64,10 @@ local tests do not authorize them. `publish_to: none` remains set for this Git-d
 Subsystem catalogue/detail acceptance uses captured CLI streams and real temporary filesystem observations without SDK preparation; finite linked fixtures alone do not establish CLI or installed execution. No HTML viewer/editor, symbol/dataflow control, new language, multiple assigned contexts per file, persistent inspection/result cache, daemon/server, MCP, plugin system, public embedding API, brew installer, custom dependency/bootstrap installer, automatic AGENTS/CI/editor changes, or automatically weakened policy. Application tests remain separate from architecture checks.
 
 Filesystem evidence is limited to the types, link text and canonical paths exposed
-by `dart:io`. Stable output links and nonregular files are rejected before opening;
+by `dart:io`, except that its native same-file comparison supplies evidence for
+admission of an explicit overwrite of an existing ordinary export output against
+its selected policy. Inspection path identity is unchanged. Stable output links
+and nonregular files are rejected before opening;
 exclusive-create conflicts preserve existing entries. Type checks and opening
 are separate operations. Raw malformed-name/alias-byte fidelity, handle-relative
 no-follow writes, native fault substitution and Windows Job Object cleanup are

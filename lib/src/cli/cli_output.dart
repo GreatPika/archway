@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../inspection/report.dart';
+import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
 import 'export_file.dart';
 
@@ -191,7 +192,12 @@ class CliRenderer {
     final out = content.out;
     if (out == null) return result;
     try {
-      await writeExport(content.root, out, content.mermaid, content.overwrite);
+      await writeExport(
+        content.selection,
+        out,
+        content.mermaid,
+        content.overwrite,
+      );
       return result;
     } on FileSystemException catch (error) {
       return _exportFailure(
@@ -220,11 +226,11 @@ CliOutcome _exportFailure(
   cliDiagnostic(code, 'error', error.toString(), path: out),
 ]);
 
-/// A rendered diagram with its admitted root and selected transport.
+/// A rendered diagram with its admitted policy selection and selected transport.
 class CliExport {
-  final String root;
+  final RepositorySelection selection;
   final String mermaid;
   final String? out;
   final bool overwrite;
-  const CliExport(this.root, this.mermaid, this.out, this.overwrite);
+  const CliExport(this.selection, this.mermaid, this.out, this.overwrite);
 }

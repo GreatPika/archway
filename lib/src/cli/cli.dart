@@ -145,7 +145,7 @@ Future<int> _runPolicy(
     return renderer.export(
       result,
       CliExport(
-        selection.root,
+        selection,
         formatMermaid(plan, loaded.policyHash as String),
         invocation.options['--out'],
         invocation.options.containsKey('--overwrite'),

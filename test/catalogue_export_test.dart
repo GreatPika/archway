@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
+import 'package:archway/src/cli/cli_output.dart'
+    show CliExport, CliIdentity, CliOutcome, CliRenderer, CliStatus;
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:path/path.dart' as p;
@@ -374,25 +376,179 @@ void main() {
     );
     expect(await File('${root.path}/graph.mmd').exists(), false);
   });
+  for (final route in ['direct', 'selected link', 'hardlink']) {
+    test(
+      'overwrite protects the selected policy through a $route route',
+      () async {
+        final root = await graphRoot();
+        final policy = File(p.join(root.path, 'architecture.yaml'));
+        final selected = route == 'selected link'
+            ? 'selected.yaml'
+            : 'architecture.yaml';
+        final out = route == 'hardlink' ? 'hardlink.mmd' : 'architecture.yaml';
+        final selectedFile = File(p.join(root.path, selected));
+        final destination = File(p.join(root.path, out));
+        if (route == 'selected link') {
+          try {
+            await Link(selectedFile.path).create(policy.path);
+          } on FileSystemException catch (error) {
+            if (!Platform.isWindows ||
+                !{5, 1314}.contains(error.osError?.errorCode)) {
+              rethrow;
+            }
+            markTestSkipped(
+              'File symlink creation unavailable: ${error.osError}',
+            );
+            return;
+          }
+          expect(
+            FileSystemEntity.identicalSync(selectedFile.path, policy.path),
+            isFalse,
+          );
+        }
+        if (route == 'hardlink') {
+          final linked = await _createHardlink(policy, destination);
+          expect(linked.exitCode, 0, reason: linked.stderr.toString());
+        }
+        expect(
+          FileSystemEntity.identicalSync(
+            selectedFile.resolveSymbolicLinksSync(),
+            destination.path,
+          ),
+          isTrue,
+        );
+        final before = await policy.readAsBytes();
+        final selection = RepositorySelection(
+          root.resolveSymbolicLinksSync(),
+          selected,
+        );
+        final admitted = await loadPlan(selection);
+        expect(admitted.plan, isNotNull);
+        expect(admitted.diagnostics, isEmpty);
+        _expectWriteFailure(
+          await run(root, [
+            ..._mermaidExport,
+            '--policy',
+            './$selected',
+            '--out',
+            './$out',
+            '--overwrite',
+          ]),
+          out,
+          selection,
+          admitted.policyHash!,
+        );
+        expect(await selectedFile.readAsBytes(), before);
+        expect(await destination.readAsBytes(), before);
+        expect(await policy.readAsBytes(), before);
+      },
+    );
+  }
+  test(
+    'overwrite refuses a missing selected identity after policy admission',
+    () async {
+      final root = await graphRoot();
+      final selection = RepositorySelection(root.resolveSymbolicLinksSync());
+      final admitted = await loadPlan(selection);
+      expect(admitted.plan, isNotNull);
+      expect(admitted.diagnostics, isEmpty);
+      final hash = admitted.policyHash!;
+      final diagram = await run(root, _mermaidExport);
+      expect(diagram.$1, 0);
+      expect(diagram.$2, contains(hash));
+      expect(diagram.$3, isEmpty);
+
+      const out = 'existing.mmd';
+      const sentinel = [0, 255, 10, 13];
+      final destination = File(p.join(selection.root, out))
+        ..writeAsBytesSync(sentinel);
+      final policy = File(p.join(selection.root, selection.policyPath));
+      expect(
+        FileSystemEntity.identicalSync(policy.path, destination.path),
+        isFalse,
+      );
+      await policy.delete();
+      expect(
+        FileSystemEntity.typeSync(policy.path, followLinks: false),
+        FileSystemEntityType.notFound,
+      );
+      expect(
+        FileSystemEntity.typeSync(destination.path, followLinks: false),
+        FileSystemEntityType.file,
+      );
+
+      final stdout = StringBuffer();
+      final stderr = StringBuffer();
+      final exit = await CliRenderer(CliStreams(stdout, stderr)).export(
+        CliOutcome(
+          CliIdentity('export', selection.root, selection.policyPath, hash),
+          CliStatus.ok,
+          const {'format': 'mermaid', 'out': out},
+          const [],
+        ),
+        CliExport(selection, diagram.$2, out, true),
+      );
+      _expectWriteFailure(
+        (exit, stdout.toString(), stderr.toString()),
+        out,
+        selection,
+        hash,
+      );
+      expect(await destination.readAsBytes(), sentinel);
+    },
+  );
+  test(
+    'overwrite accepts a distinct file with the same bytes as the policy',
+    () async {
+      final root = await graphRoot();
+      final policy = File(p.join(root.path, 'architecture.yaml'));
+      final bytes = await policy.readAsBytes();
+      final destination = await policy.copy(p.join(root.path, 'graph.mmd'));
+      expect(await destination.readAsBytes(), bytes);
+      expect(
+        FileSystemEntity.identicalSync(policy.path, destination.path),
+        isFalse,
+      );
+
+      final diagram = await run(root, _mermaidExport);
+      expect(diagram.$1, 0);
+      expect(diagram.$2, startsWith('%%'));
+      expect(diagram.$3, isEmpty);
+      expect(
+        await run(root, [
+          ..._mermaidExport,
+          '--out',
+          'graph.mmd',
+          '--overwrite',
+        ]),
+        (0, '', ''),
+      );
+      expect(await destination.readAsBytes(), utf8.encode(diagram.$2));
+      expect(await policy.readAsBytes(), bytes);
+    },
+  );
   test(
     'ordinary overwrite preserves existing hardlink path semantics',
     () async {
       final root = await graphRoot();
-      final expected = (await run(root, ['export', '--format', 'mermaid'])).$2;
-      final original = File('${root.path}/original.mmd');
+      final policy = File(p.join(root.path, 'architecture.yaml'));
+      final policyBytes = await policy.readAsBytes();
+      final diagram = await run(root, _mermaidExport);
+      expect(diagram.$1, 0);
+      expect(diagram.$3, isEmpty);
+      final original = File(p.join(root.path, 'original.mmd'));
       await original.writeAsString('old');
-      final destination = File('${root.path}/graph.mmd').absolute.path;
-      final systemRoot = Platform.environment['SystemRoot'];
-      if (Platform.isWindows) expect(systemRoot, isNotNull);
-      final linked = Platform.isWindows
-          ? await Process.run('$systemRoot/System32/fsutil.exe', [
-              'hardlink',
-              'create',
-              destination,
-              original.absolute.path,
-            ])
-          : await Process.run('ln', [original.path, destination]);
+      final destination = File(p.join(root.path, 'graph.mmd'));
+      final linked = await _createHardlink(original, destination);
       expect(linked.exitCode, 0, reason: linked.stderr.toString());
+      expect(
+        FileSystemEntity.identicalSync(original.path, destination.path),
+        isTrue,
+      );
+      expect(
+        FileSystemEntity.identicalSync(policy.path, destination.path),
+        isFalse,
+      );
       expect(
         await run(root, [
           'export',
@@ -404,8 +560,13 @@ void main() {
         ]),
         (0, '', ''),
       );
-      expect(await original.readAsString(), expected);
-      expect(await File('${root.path}/graph.mmd').readAsString(), expected);
+      expect(
+        FileSystemEntity.identicalSync(original.path, destination.path),
+        isTrue,
+      );
+      expect(await original.readAsBytes(), utf8.encode(diagram.$2));
+      expect(await destination.readAsBytes(), utf8.encode(diagram.$2));
+      expect(await policy.readAsBytes(), policyBytes);
     },
   );
   test(
@@ -581,4 +742,62 @@ Future<(int, String, String)> run(Directory root, List<String> args) async {
     ...args,
   ], CliStreams(out, err));
   return (exit, out.toString(), err.toString());
+}
+
+const _mermaidExport = ['export', '--format', 'mermaid'];
+
+Future<ProcessResult> _createHardlink(File original, File destination) {
+  if (!Platform.isWindows) {
+    return Process.run('ln', [original.path, destination.path]);
+  }
+  final systemRoot = Platform.environment['SystemRoot'];
+  expect(systemRoot, isNotNull);
+  return Process.run('$systemRoot/System32/fsutil.exe', [
+    'hardlink',
+    'create',
+    destination.absolute.path,
+    original.absolute.path,
+  ]);
+}
+
+void _expectWriteFailure(
+  (int, String, String) result,
+  String out,
+  RepositorySelection selection,
+  String hash,
+) {
+  expect(result.$1, 2);
+  expect(result.$2, isEmpty);
+  expect(result.$3, matches(r'^\{[^\r\n]*\}\n$'));
+  final frame = jsonObject(jsonDecode(result.$3));
+  expect(frame, {
+    'command': 'export',
+    'schema_version': 2,
+    'tool_versions': {
+      'archway': archwayVersion,
+      'dart_adapter': null,
+      'typescript_adapter': null,
+      'dart_sdk': null,
+      'node': null,
+      'typescript': null,
+    },
+    'resolved_root': selection.root,
+    'policy_path': selection.policyPath,
+    'policy_hash': hash,
+    'status': 'error',
+    'exit_code': 2,
+    'payload': {'format': 'mermaid', 'out': out},
+    'diagnostics': [
+      {
+        'code': 'EXPORT_WRITE_FAILED',
+        'severity': 'error',
+        'message': allOf(isA<String>(), isNotEmpty),
+        'rule_pointer': null,
+        'source_range': null,
+        'project_id': null,
+        'path': out,
+        'recovery_hints': <Object?>[],
+      },
+    ],
+  });
 }

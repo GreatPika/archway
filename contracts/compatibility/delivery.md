@@ -40,8 +40,10 @@ while supported root and resolver aliases retain observation/revalidation rules.
 Init reserves targets with `File.create(exclusive: true)` and subsequently opens
 them for writing. Export requires explicit overwrite for existing outputs and
 checks intermediate directory entries and final regular files before opening.
-Ordinary hardlink overwrite semantics remain. Created paths are left in place
-after init failure and reported for manual recovery.
+See the [export decision](../json/decision.md#export-has-a-separate-transport) for selected-policy
+overwrite admission. Distinct ordinary outputs, including unrelated hardlinks,
+are still overwritten in place. Created paths are left in place after init
+failure and reported for manual recovery.
 
 These checks assume an ordinary working copy. They do not guarantee protection
 against concurrent path replacement, handle-relative no-follow writes, exact raw
