@@ -15,7 +15,10 @@
       ]
     },
     "schema_version": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -275,6 +278,21 @@
           "items": {
             "$ref": "#/$defs/file_path"
           }
+        },
+        "parent_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "ancestor_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -499,6 +517,9 @@
             "declared_allow",
             "not_allowed"
           ]
+        },
+        "rule_pointer": {
+          "$ref": "#/$defs/diagnostic/properties/rule_pointer"
         }
       },
       "required": [
@@ -623,6 +644,9 @@
             "target_not_public",
             "ownership_unknown"
           ]
+        },
+        "rule_pointer": {
+          "$ref": "#/$defs/diagnostic/properties/rule_pointer"
         }
       },
       "required": [
@@ -2221,6 +2245,96 @@
     }
   ],
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": 2
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "command": {
+                  "const": "allows"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "payload": {
+                  "required": [
+                    "rule_pointer"
+                  ],
+                  "if": {
+                    "properties": {
+                      "policy_decision": {
+                        "const": "denied"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "rule_pointer": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "rule_pointer": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "command": {
+                  "const": "node"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "payload": {
+                  "properties": {
+                    "node": {
+                      "required": [
+                        "parent_id",
+                        "ancestor_ids"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "rule_pointer": false,
+              "node": {
+                "properties": {
+                  "parent_id": false,
+                  "ancestor_ids": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {

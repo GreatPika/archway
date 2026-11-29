@@ -1,14 +1,28 @@
-# Archway v1 public machine contract
+# Archway public machine contract
 
-Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy version and schema_version are 1. Nodes without the required public field are not accepted.
+Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy version remains 1. The current production CLI emits schema_version 1. Nodes without the required public field are not accepted.
 
 ## Transport and versioning
 
-validate, owner, node, allows, check and init emit exactly one complete UTF-8 JSON object followed by LF on stdout, including invocation and operational failures. No BOM, streaming records, logging or truncation. stderr may carry human operational logs; consumers use stdout and actual process exit code. No timestamps or durations enter machine data. All object keys are fixed for schema_version 1; consumers dispatch on the integer version before strict validation. A future incompatible shape increments schema_version; policy version is independent. Diagnostic codes have an open uppercase vocabulary, whereas existing codes retain their meaning. Unknown version is never silently coerced.
+validate, owner, node, allows, check and init emit exactly one complete UTF-8 JSON object followed by LF on stdout, including invocation and operational failures. No BOM, streaming records, logging or truncation. stderr may carry human operational logs; consumers use stdout and actual process exit code. No timestamps or durations enter machine data. Object keys are fixed for each schema_version; consumers dispatch on the integer version before strict validation. A future incompatible shape increments schema_version; policy version is independent. Diagnostic codes have an open uppercase vocabulary, whereas existing codes retain their meaning. Unknown version is never silently coerced.
 
 The envelope is command, schema_version, tool_versions, resolved_root, policy_path, policy_hash, status, exit_code, diagnostics, payload. Nullable fields are present as null; optional node policy contracts normalize to []; public is required and never defaults from omission. Arrays are never omitted. tool_versions always identifies Archway; required legacy typescript_adapter, node and typescript keys remain present and null in this Dart-only implementation; fields for unneeded/unavailable adapters/runtime are null. resolved_root is an absolute native canonical root or null if not resolved. policy_path is normalized root-relative or null before selection and for init. policy_hash is sha256: plus 64 lowercase hexadecimal digits, over the exact raw policy bytes accepted by the loading wait; null when no complete bytes were accepted, including init and early cancellation. A malformed/unreadable policy does not obtain an invented hash. Loaded malformed bytes do retain their real hash.
 
 command is the recognized command even when its arguments are invalid; null only for missing/unrecognized command. Explicit --help and --version are text-only informational modes, exit 0, outside JSON command results; neither loads a policy or starts an adapter. No undocumented JSON flag is required. v1 supports only the specified JSON default and Mermaid transport for operational results.
+
+The existing public-result and export-diagnostics schemas/reference temporarily
+accept exact schema_version 1 and 2 shapes during consumer preparation. Only the
+envelope version selects the shape; policy version and field presence never do.
+JSON1 forbids the new metadata. JSON2 requires nullable rule_pointer in both
+allows modes: a denial points at the original /nodes/sourceIndex/allows or
+/nodes/targetIndex/public location; success and undetermined ownership use null.
+Full node details require parent_id and ancestor_ids; current policy1 nodes have
+null parent_id and empty ancestor_ids. Unmatched node remains null. Export
+payloads are unchanged. No new policy dialect or command is enabled here.
+Remove JSON1 schema/reference acceptance with the single production writer's
+JSON2 cutover; no legacy writer, second schema owner or compatibility flag is
+introduced. Strict consumers must update before upgrading that CLI or retain
+the previous pinned release.
 
 ## Exact status/exit mapping
 
