@@ -43,6 +43,12 @@ first, then exercises conformance through normal full-source test discovery.
 Regenerate the receipt inventory after bundle amendments; retain policy/public
 version metadata and advance artifact/design revisions appropriately.
 
+After changing the policy schema's `$defs.path.pattern`, regenerate Plan's
+checked-in Dart derivative from the repository root with
+`dart run tool/validation/generate_policy_path_pattern.dart`. The existing
+JSON schema conformance suite checks the expression and the exact derivative
+bytes without writing. A valid bundle receipt alone does not prove freshness.
+
 Schemas define structure; normative text defines semantic constraints, ordering,
 identity, arithmetic and ownership. Finite fixtures are not proof of real analyzer,
 CLI, filesystem or installed-platform acceptance. Some neutral policy/path/edge

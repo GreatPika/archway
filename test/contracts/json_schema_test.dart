@@ -5,11 +5,25 @@ import 'package:test/test.dart';
 
 import '../support/json_values.dart';
 
+import '../../tool/validation/generate_policy_path_pattern.dart';
 import '../../tool/validation/json_schema.dart';
 
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test('committed policy path derivative matches its schema source', () {
+    final expected = renderPolicyPathPattern(
+      File(policySchemaSource).readAsStringSync(),
+    );
+    expect(
+      File(policyPathDerivative).readAsBytesSync(),
+      orderedEquals(expected),
+      reason:
+          'Stale policy path derivative. Run '
+          'dart run tool/validation/generate_policy_path_pattern.dart.',
+    );
+  });
+
   test('fails closed on empty enums at root and nested schema positions', () {
     for (final schema in [
       {'enum': <Object?>[]},

@@ -1,4 +1,5 @@
 import 'policy_definition.dart';
+import 'policy_path_pattern.g.dart';
 
 // Closed-schema admission preserves property, missing-field, type and version
 // diagnostic precedence.
@@ -66,12 +67,9 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
 
 final _id = RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$');
 bool _identifier(Object? value) => value is String && _id.hasMatch(value);
+final _pathPattern = RegExp(policyPathPattern, unicode: true);
 bool _schemaPath(Object? value) =>
-    value is String &&
-    value.isNotEmpty &&
-    !value.startsWith('/') &&
-    !RegExp(r'^[A-Za-z]:').hasMatch(value) &&
-    !RegExp(r'[\x00-\x1f*?\[\]{}]').hasMatch(value);
+    value is String && _pathPattern.hasMatch(value);
 
 // Keep collection traversal in its original diagnostic order.
 // ignore: halstead-volume

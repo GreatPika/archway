@@ -20,7 +20,12 @@ projects containing Dart parts remains supported.
   owns policy values/configuration; `repository_path.dart` owns lexical paths and
   deterministic text ordering. `policy_loader.dart` owns exact-byte reading,
   hash, semantic validation and load diagnostics; `policy_yaml.dart` and
-  `policy_schema.dart` own syntax and closed shape validation. `Plan.validated`
+  `policy_schema.dart` own syntax and closed shape validation. The
+  [policy schema](../../contracts/json/policy.schema.json) owns coarse path
+  string admission; Plan compiles and consumes its checked-in Dart derivative.
+  The renderer under `tool/validation/` is a maintainer tool that writes Dart
+  source only on explicit regeneration. Plan does not read the schema or call
+  that tool at runtime. `Plan.validated`
   is an internal constructor whose caller must supply validated normalized
   values; the loader is its production caller. The model never imports its loader,
   filesystem I/O, YAML, Inspection or an analyzer.
