@@ -51,8 +51,14 @@ projects containing Dart parts remains supported.
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete
-  implementation owners. These libraries can use policy configuration and lexical
-  path values, but cannot import policy evaluation, loading, CLI or report assembly.
+  implementation owners. Every adapter-reachable Inspection library and detached
+  `dart_` implementation library can use policy configuration and lexical path
+  values, but cannot reach policy evaluation/loading, Assessment or Report.
+  Rooted membership does not itself confer compiler capabilities. In particular,
+  ProjectEvidence and InputObservation remain pure values usable by Assessment,
+  even though their adapter-rooted dependencies also obey the Dart direction rule.
+  Context cannot reach SDK preparation or subprocess execution; the subprocess
+  owner cannot reach analyzer acquisition.
 - **CLI:** `cli.dart` composes commands. `invocation.dart` owns grammar/help,
   `cli_output.dart` owns the transport envelope, `mermaid.dart` formats the
   declared graph, and `export_file.dart` owns export paths and overwrite policy.
@@ -62,6 +68,11 @@ projects containing Dart parts remains supported.
   and canonicalization; `io/file_output.dart` owns regular-file validation,
   UTF-8 writes, flush and close. These concrete private operations are shared by
   their callers and depend only on Dart, without policy or transport logic.
+
+The fixed executable `bin/archway.dart` composes only the CLI composition
+library, not other CLI internals. It is not a reusable library owner. Libraries
+under `lib` cannot call the executable. Unowned sources have no dependency or
+external-library privileges; a similar filename or directory prefix conveys none.
 
 Imports and exports form an acyclic graph. No leaf imports the orchestration
 library to reach a helper. Names visible between internal libraries are not a
@@ -109,10 +120,20 @@ loader-issued work, while an already-issued SDK request may finish independently
 After Plan publication, Inspection retains its existing incomplete-report
 cancellation ownership and reliable findings.
 
-`test/module_structure_test.dart` checks these dependency rules and concrete
-seams separately from behavioral acceptance. File size is not a correctness
-criterion; each extraction must own a coherent responsibility behind a useful
-interface.
+The [module-structure verifier](../../test/module_structure_test.dart) is the
+single executable authority for closed local directions, exact role capabilities,
+required seams and independent reachability boundaries. Normal source-test
+discovery admits all ordinary production Dart sources under both `lib` and
+`bin`, including unwired sources, and every import/export namespace arm before
+judging their one canonical graph. The verifier default-denies ungranted SDK and
+package entries; dependency declarations and adapter reachability do not grant
+permissions. Its exact privileges stay in that test owner, not a second prose
+allowlist. Cycle detection and finite-family reach summaries cover rooted and
+disconnected sources with aggregate linear graph work, fresh for each scan.
+This is test-only implementation enforcement, not runtime project inspection,
+package validation or a public embedding API. Behavioral acceptance remains
+separate. File size is not a correctness criterion; each extraction must own a
+coherent responsibility behind a useful interface.
 
 ## Installation boundary
 
