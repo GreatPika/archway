@@ -29,10 +29,12 @@ Run from the repository root with a supported external Dart SDK on PATH:
 dart --suppress-analytics pub get --enforce-lockfile
 ```
 
-Set `PUB_CACHE` explicitly to the prepared cache containing `collection` 1.19.1
-and its hosted archive hash. The offline preparation test requires this even
-when Dart's default cache contains the package. The guides linked above own
-Git/Flutter fixture and platform preparation.
+Set `PUB_CACHE` explicitly to the prepared cache containing the `collection`
+version selected by [`fixtureCollectionVersion`](../../tool/ci/fixture_pins.dart)
+and its hosted archive hash. The offline preparation test requires both even
+when Dart's default cache contains the package. Follow the
+[fixture preparation guide](../../tool/ci/README.md#optional-genuine-dart-and-flutter-fixtures)
+for Git/Flutter fixtures and platform preparation.
 
 ```sh
 dart --suppress-analytics analyze

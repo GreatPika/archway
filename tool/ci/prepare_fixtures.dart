@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import '../../test/prepare_package_process_pub.dart';
 import 'source_identity.dart';
@@ -264,7 +265,7 @@ Map<String, Object?> fixtureManifest({
     'git': {
       'url': fixtureGitUrl,
       'ref': fixtureGitRef,
-      'path': 'pkgs/path',
+      'path': fixtureGitPackageSubpath,
       'cache_origin': fixtureGitUrl,
       'package_pubspec_sha256': gitPubspecSha,
     },
@@ -410,7 +411,7 @@ Future<_PreparedPackages> _preparePackageFixtures(
   const spec = 'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n';
   writePreparation(
     File(path('git-fixture/pubspec.yaml')),
-    '${spec}dependencies:\n  path:\n    git:\n      url: $fixtureGitUrl\n      ref: $fixtureGitRef\n      path: pkgs/path\n',
+    '${spec}dependencies:\n  path:\n    git:\n      url: $fixtureGitUrl\n      ref: $fixtureGitRef\n      path: $fixtureGitPackageSubpath\n',
   );
   writePreparation(
     File(path('flutter-fixture/pubspec.yaml')),
@@ -467,27 +468,43 @@ Future<String> _verifyGitFixture(
     throw const FormatException('Git package cache origin must be absolute');
   }
   final package = Directory.fromUri(uri).resolveSymbolicLinksSync();
-  if (!p.equals(package, path('pub-cache/git/core-$fixtureGitRef/pkgs/path'))) {
+  final cache = path('pub-cache/git');
+  final repository = Uri.parse(fixtureGitUrl).pathSegments.last;
+  final basename = repository.endsWith('.git')
+      ? repository.substring(0, repository.length - '.git'.length)
+      : repository;
+  final checkoutPath = p.join(cache, '$basename-$fixtureGitRef');
+  final components = fixtureGitPackageSubpath.split('/');
+  if (!p.equals(package, p.joinAll([checkoutPath, ...components]))) {
     throw const FormatException(
       'Git package resolved outside pinned isolated cache',
     );
   }
-  final checkout = p.dirname(p.dirname(package));
   final head = await run([
     git,
     '-C',
-    checkout,
+    checkoutPath,
     'rev-parse',
     'HEAD',
   ], 'git-head');
   final origin = await run([
     git,
     '-C',
-    checkout,
+    checkoutPath,
     'remote',
     'get-url',
     'origin',
   ], 'git-origin');
+  final bareCache = p.join(cache, 'cache');
+  if (!p.isAbsolute(origin) ||
+      !p.equals(
+        p.dirname(Directory(origin).resolveSymbolicLinksSync()),
+        bareCache,
+      )) {
+    throw const FormatException(
+      'Git checkout origin escaped isolated bare cache',
+    );
+  }
   final upstream = await run([
     git,
     '-C',
@@ -499,13 +516,16 @@ Future<String> _verifyGitFixture(
   if (head != fixtureGitRef || upstream != fixtureGitUrl) {
     throw const FormatException('Git checkout or upstream differs from pin');
   }
-  final lock = File(path('git-fixture/pubspec.lock')).readAsStringSync();
-  if (![
-    fixtureGitUrl,
-    fixtureGitRef,
-    'pkgs/path',
-    'source: git',
-  ].every(lock.contains)) {
+  final lock = loadYaml(
+    File(path('git-fixture/pubspec.lock')).readAsStringSync(),
+  ) as YamlMap;
+  final entry = (lock['packages'] as YamlMap)['path'] as YamlMap;
+  final description = entry['description'] as YamlMap;
+  if (entry['source'] != 'git' ||
+      description['url'] != fixtureGitUrl ||
+      description['ref'] != fixtureGitRef ||
+      description['resolved-ref'] != fixtureGitRef ||
+      description['path'] != fixtureGitPackageSubpath) {
     throw const FormatException('Git lock does not preserve pinned provenance');
   }
   return fixtureSha(File(p.join(package, 'pubspec.yaml')));
