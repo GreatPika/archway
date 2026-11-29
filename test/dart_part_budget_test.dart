@@ -28,11 +28,12 @@ void main() {
         sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
       );
       final context = collection.contexts.single as DriverBasedAnalysisContext;
-      final beforeReads = resources.readPaths.length;
       final beforeKnown = context.driver.knownFiles.map((f) => f.path).toSet();
-      final index = DartParts(collection, resources);
-      final analyzedReads = resources.readPaths
-          .skip(beforeReads)
+      final capture = resources.captureReadAttempts(
+        () => DartParts(collection, resources),
+      );
+      final index = capture.value;
+      final analyzedReads = capture.paths
           .where((path) => path.startsWith('${mass.path}/'))
           .toSet();
       final analyzedKnown = context.driver.knownFiles
@@ -67,11 +68,12 @@ void main() {
         sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
       );
       final context = collection.contexts.single as DriverBasedAnalysisContext;
-      final beforeReads = resources.readPaths.length;
       final beforeKnown = context.driver.knownFiles.map((f) => f.path).toSet();
-      final index = DartParts(collection, resources);
-      final packageReads = resources.readPaths
-          .skip(beforeReads)
+      final capture = resources.captureReadAttempts(
+        () => DartParts(collection, resources),
+      );
+      final index = capture.value;
+      final packageReads = capture.paths
           .where((path) => path.startsWith('${lib.path}/'))
           .toSet();
       final packageKnown = context.driver.knownFiles
@@ -106,11 +108,12 @@ void main() {
         resourceProvider: resources,
         sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
       );
-      final beforeReads = resources.readPaths.length;
-      final index = DartParts(collection, resources);
+      final capture = resources.captureReadAttempts(
+        () => DartParts(collection, resources),
+      );
+      final index = capture.value;
       expect(
-        resources.readPaths
-            .skip(beforeReads)
+        capture.paths
             .where((path) => path.startsWith('${mass.path}/'))
             .toSet()
             .length,
@@ -142,10 +145,13 @@ void main() {
         resourceProvider: resources,
         sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
       );
-      final index = DartParts(collection, resources);
+      final capture = resources.captureReadAttempts(
+        () => DartParts(collection, resources),
+      );
+      final index = capture.value;
       expect(index.exhaustionCause, isNull);
       expect(
-        resources.readPaths
+        capture.paths
             .where((path) => path.startsWith('${mass.path}/'))
             .toSet()
             .length,
@@ -193,13 +199,15 @@ void main() {
       final beforeLastKnown = lastContext.driver.knownFiles
           .map((f) => f.path)
           .toSet();
-      final beforeReads = resources.readPaths.length;
-      final index = DartParts(collection, resources);
+      final capture = resources.captureReadAttempts(
+        () => DartParts(collection, resources),
+      );
+      final index = capture.value;
       expect(index.exhaustionCause, contains('candidate budget exhausted'));
       expect(resources.failures, contains(recordedFailure));
-      final lastReads = resources.readPaths
-          .skip(beforeReads)
-          .where((path) => path.startsWith('${roots.last.path}/'));
+      final lastReads = capture.paths.where(
+        (path) => path.startsWith('${roots.last.path}/'),
+      );
       expect(lastReads, isEmpty);
       final lastKnown = lastContext.driver.knownFiles
           .map((f) => f.path)

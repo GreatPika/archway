@@ -62,16 +62,17 @@ Set<String> _replayOptions(
 ) {
   final options = <String>{};
   for (final entry in context.contextRoot.optionsFileMap.entries) {
-    final start = resources.readPaths.length;
-    final parsed = AnalysisOptionsParseSession().parse(
-      sourceFactory: context.driver.sourceFactory,
-      contextRoot: context.contextRoot.root,
-      file: entry.key,
+    final capture = resources.captureReadAttempts(
+      () => AnalysisOptionsParseSession().parse(
+        sourceFactory: context.driver.sourceFactory,
+        contextRoot: context.contextRoot.root,
+        file: entry.key,
+      ),
     );
-    if (parsed.diagnostics.isNotEmpty) {
+    if (capture.value.diagnostics.isNotEmpty) {
       throw const FormatException('Dart options graph is incomplete.');
     }
-    final sources = resources.readPaths.skip(start).toSet();
+    final sources = capture.paths.toSet();
     options.addAll(sources);
     for (final source in sources) {
       _validateOptionsCapabilities(
