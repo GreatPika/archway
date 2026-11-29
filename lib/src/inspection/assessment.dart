@@ -191,7 +191,7 @@ InspectionAssessment assessEvidence(
   return result;
 }
 
-// The complete local-target precedence selects one diagnostic and policy pointer.
+// Local-target precedence selects one diagnostic; Plan owns denial provenance.
 // Keeping these branches together prevents independent boundary decisions.
 // ignore: halstead-volume, cyclomatic-complexity
 Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
@@ -212,9 +212,7 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
     if (decision.decision == 'denied') {
       final private = decision.reason == 'target_not_public';
       code = private ? 'TARGET_NOT_PUBLIC' : 'DEPENDENCY_NOT_ALLOWED';
-      final owner = plan.owner(private ? path : source).ownerId;
-      final index = plan.nodes.singleWhere((n) => n.id == owner).policyIndex;
-      pointer = '/nodes/$index/${private ? 'public' : 'allows'}';
+      pointer = decision.rulePointer;
     }
   }
   return code == null

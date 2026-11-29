@@ -70,5 +70,6 @@ class PlanProject {
 class PolicyDecision {
   final String decision;
   final String reason;
-  const PolicyDecision(this.decision, this.reason);
+  final String? rulePointer;
+  const PolicyDecision(this.decision, this.reason, [this.rulePointer]);
 }

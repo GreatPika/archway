@@ -391,13 +391,6 @@ void main() {
         'exclude': <Object?>[],
         'nodes': [
           {
-            'id': 'app',
-            'responsibility': 'App',
-            'owns': ['src/app/'],
-            'public': <Object?>[],
-            'allows': ['core'],
-          },
-          {
             'id': 'core',
             'responsibility': 'Core',
             'owns': ['src/core/'],
@@ -411,31 +404,65 @@ void main() {
             'public': ['src/data/api'],
             'allows': <Object?>[],
           },
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': ['src/app/'],
+            'public': <Object?>[],
+            'allows': ['core'],
+          },
         ],
       });
       final plan = (result.plan ?? fail('Expected a loaded Plan.'));
       expect(plan.allows('app', 'data').reason, 'not_allowed');
+      expect(plan.allows('app', 'data').rulePointer, '/nodes/2/allows');
       expect(plan.allows('core', 'data').reason, 'declared_allow');
+      expect(plan.allows('core', 'data').rulePointer, isNull);
       expect(plan.allows('app', 'app').reason, 'same_owner');
+      expect(plan.allows('app', 'app').rulePointer, isNull);
       expect(
         plan.allowsPaths('src/app/new', 'src/core/api').decision,
         'allowed',
+      );
+      expect(
+        plan.allowsPaths('src/app/new', 'src/core/api').rulePointer,
+        isNull,
       );
       expect(
         plan.allowsPaths('src/app/new', 'src/core/private').reason,
         'target_not_public',
       );
       expect(
+        plan.allowsPaths('src/app/new', 'src/core/private').rulePointer,
+        '/nodes/0/public',
+      );
+      expect(
         plan.allowsPaths('src/core/a', 'src/core/private').reason,
         'same_owner',
+      );
+      expect(
+        plan.allowsPaths('src/core/a', 'src/core/private').rulePointer,
+        isNull,
       );
       expect(
         plan.allowsPaths('src/app/a', 'src/data/private').reason,
         'not_allowed',
       );
       expect(
+        plan.allowsPaths('src/app/a', 'src/data/private').rulePointer,
+        '/nodes/2/allows',
+      );
+      expect(
         plan.allowsPaths('src/unowned/a', 'src/core/api').decision,
         'undetermined',
+      );
+      expect(
+        plan.allowsPaths('src/unowned/a', 'src/core/api').rulePointer,
+        isNull,
+      );
+      expect(
+        plan.allowsPaths('src/app/a', 'src/unowned/api').rulePointer,
+        isNull,
       );
     },
   );

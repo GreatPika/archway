@@ -67,6 +67,10 @@ void main() {
     () async {
       final root = await dartFixture(
         main: "import '../core/private.dart';\nimport './missing.dart';\n",
+        policy: dartPolicy.replaceFirst(
+          'nodes:\n  - id: app',
+          'nodes:\n  - id: z_app',
+        ),
       );
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
@@ -78,6 +82,10 @@ void main() {
       expect(
         jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
+      );
+      expect(
+        jsonObjects(report.payload['violations']).single['rule_pointer'],
+        '/nodes/0/allows',
       );
       expect(
         jsonObjects(report.payload['unknowns']).map((d) => d['code']),
@@ -263,10 +271,9 @@ void main() {
   test(
     'Inspection uses the same exact public-target predicate as Plan',
     () async {
-      final privatePolicy = dartPolicy.replaceFirst(
-        'allows: []',
-        'allows: [core]',
-      );
+      final privatePolicy = dartPolicy
+          .replaceFirst('allows: []', 'allows: [core]')
+          .replaceFirst('nodes:\n  - id: app', 'nodes:\n  - id: z_app');
       final root = await dartFixture(policy: privatePolicy);
       final denied = await Inspection().check(RepositorySelection(root.path));
       final violation = jsonObjects(denied.payload['violations']).single;
