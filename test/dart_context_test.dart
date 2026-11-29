@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
@@ -8,8 +9,9 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartFixture;
 import 'support/json_values.dart';
 
-// Register option-descriptor and excluded-corpus scenarios together around their prepared analyzer context.
-// ignore: halstead-volume, source-lines-of-code
+// Keep option interpretation together: included descriptors, exclusions, and
+// unsupported plugins retain their distinct Inspection and CLI evidence.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('actual nested and package-included option sources define one context descriptor', () async {
     final root = await dartFixture();
@@ -82,4 +84,27 @@ void main() {
       );
     },
   );
+
+  test('plugin-dependent analysis options remain incomplete', () async {
+    final root = await dartFixture();
+    await File('${root.path}/analysis_options.yaml').writeAsString(
+      'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n',
+    );
+    final out = StringBuffer(), err = StringBuffer();
+    final exit = await CLI().run([
+      '--root',
+      root.path,
+      'check',
+    ], CliStreams(out, err));
+    final report = jsonObject(jsonDecode(out.toString()));
+    expect(exit, 2);
+    expect(report['status'], 'incomplete');
+    expect(jsonObject(report['payload'])['analysis_complete'], false);
+    expect(
+      jsonObject(jsonObject(report['payload'])['input_identity'])['rechecked'],
+      true,
+    );
+    expect(err.toString(), '');
+    expect(out.toString().split('\n'), hasLength(2));
+  });
 }
