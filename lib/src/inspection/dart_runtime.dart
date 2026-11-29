@@ -111,9 +111,9 @@ class DartRuntime {
         .getFile(p.join(sdkPath, 'version'))
         .readAsStringSync()
         .trim();
-    if (!supportedDartSdkVersions.contains(version)) {
+    if (!supportsDartSdkVersion(version)) {
       throw FormatException(
-        'Dart SDK ${supportedDartSdkVersions.join(' or ')} required; found $version.',
+        'A supported stable Dart SDK is required; found $version.',
       );
     }
     final output = utf8.decode(

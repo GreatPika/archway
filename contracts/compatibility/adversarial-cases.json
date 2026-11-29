@@ -164,8 +164,9 @@
     },
     {
       "id": "R03",
-      "input": "Dart 3.13.4 selected for analysis",
-      "expected": "Outside exact analysis pin; affected project incomplete, no silent semver acceptance"
+      "input": "Genuine prepared stable SDK patch absent from the former exact list, with language within bundled analyzer capability",
+      "expected": "Admit by capability and verified identity; successful project analysis retains the actual exact SDK version, without list-only denial",
+      "verification": "test/dart_inspection_test.dart: prepared Dart import checks its physical boundary and CLI envelope, executed with the genuine additional SDK"
     },
     {
       "id": "R04",
@@ -224,12 +225,12 @@
     },
     {
       "id": "C01",
-      "input": "stable Flutter SDK embeds supported Dart3.13.3 or Dart3.14.0; prepared package_config, complete SDK cache",
+      "input": "stable Flutter SDK embeds capability-admitted Dart; prepared package_config, complete SDK cache",
       "expected": "design-supported Flutter Dart analysis; record Flutter revision and resolve dart:ui; requires runtime certification before release"
     },
     {
       "id": "C02",
-      "input": "Flutter SDK embeds Dart3.13.2 or missing dart:ui summary/cache",
+      "input": "Flutter SDK embeds Dart language beyond bundled analyzer capability or is missing dart:ui summary/cache",
       "expected": "affected Dart context incomplete; no flutter precache/pub get/download"
     },
     {

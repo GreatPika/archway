@@ -4,13 +4,16 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy, layeredPolicy;
 import 'support/json_values.dart';
 
 // Keep compiler-independent Inspection outcomes together at the report boundary.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Branches register fixture variants and their report expectations in this owning
+// suite; they do not represent production decision logic.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test('invalid policy stops inspection before compiler discovery', () async {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
@@ -129,6 +132,54 @@ void main() {
       });
     },
   );
+
+  for (final (scope, exclude, ownership, selected) in [
+    ('lib/', 'lib', 'unowned', true),
+    ('lib/', 'lib/main.dart/', 'unowned', true),
+    ('lib/main.dart/', '', 'outside_scope', false),
+  ]) {
+    test('corpus agrees with lexical selection for scope $scope exclude $exclude', () async {
+      final root = await dartFixture(
+        policy:
+            'version: 1\nprojects: []\nscope: [$scope]\nexclude: [$exclude]\nnodes: []\n',
+      );
+      await Directory('${root.path}/lib').delete(recursive: true);
+      await Directory('${root.path}/lib').create();
+      await File('${root.path}/lib/main.dart').writeAsString('class Main {}');
+      final selection = RepositorySelection(root.path);
+      final loaded = await loadPlan(selection);
+      final plan = loaded.plan ?? fail('Expected a loaded Plan.');
+      expect(plan.owner('lib/main.dart').ownership, ownership);
+      expect(
+        plan.allowsPaths('lib/main.dart', 'lib/main.dart').decision,
+        'undetermined',
+      );
+      expect(
+        plan.allowsPaths('lib/main.dart', 'lib/main.dart').reason,
+        'ownership_unknown',
+      );
+      final report = await Inspection().check(selection);
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['files'])
+            .map((f) => f['path']),
+        selected ? ['lib/main.dart'] : <String>[],
+      );
+      expect(report.payload['observed'], {
+        'files': selected ? 1 : 0,
+        'analyzed_files': 0,
+        'edges': 0,
+      });
+      expect(report.status, selected ? 'incomplete' : 'ok');
+      expect(
+        jsonObjects(report.payload['violations']).map((d) => d['code']),
+        selected ? ['SOURCE_UNOWNED'] : <String>[],
+      );
+      expect(
+        jsonObjects(report.payload['unknowns']).map((d) => d['code']),
+        selected ? ['ANALYSIS_CONTEXT_MISSING'] : <String>[],
+      );
+    });
+  }
 
   test('a declared Dart project can prove its empty policy corpus', () async {
     final root = await dartFixture(

@@ -492,6 +492,42 @@ void main() {
             (
               {
                 'nodes': [
+                  {...module, 'id': 'z', 'parent': 'absent'},
+                  {...module, 'id': 'a', 'parent': 'z'},
+                ],
+                'subsystems': [subsystem('root', 'root')],
+              },
+              'UNKNOWN_SUBSYSTEM_ID',
+              '/nodes/0/parent',
+            ),
+            (
+              {
+                'nodes': [
+                  {...module, 'id': 'z', 'parent': 'a'},
+                  {...module, 'id': 'a', 'parent': 'absent'},
+                ],
+                'subsystems': [subsystem('root', 'absent')],
+              },
+              'PARENT_NOT_SUBSYSTEM',
+              '/nodes/0/parent',
+            ),
+            (
+              {
+                'subsystems': [subsystem('z', 'absent'), subsystem('a', 'app')],
+              },
+              'UNKNOWN_SUBSYSTEM_ID',
+              '/subsystems/0/parent',
+            ),
+            (
+              {
+                'subsystems': [subsystem('z', 'app'), subsystem('a', 'absent')],
+              },
+              'PARENT_NOT_SUBSYSTEM',
+              '/subsystems/0/parent',
+            ),
+            (
+              {
+                'nodes': [
                   {...module, 'parent': 'absent'},
                 ],
               },

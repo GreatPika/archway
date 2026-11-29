@@ -16,9 +16,12 @@ with responsibility, nullable parent_id and total; policy1 returns an empty list
 One optional ID returns complete ancestry, typed immediate children and declared
 ordered layers (null when absent), with members sorted by ID. Unknown/module IDs
 return UNKNOWN_SUBSYSTEM_ID/error2/null payload. Extra operands, path and
-pagination options are usage errors before effects. Manual conversion changes version to 2 and adds
-subsystems: [], preserving permission semantics. Valid Dart policies
-retain their semantics; TypeScript project declarations are unsupported. Legacy nullable
+pagination options are usage errors before effects. Optional policy-dialect conversion changes
+version to 2 and adds subsystems: [], preserving permission semantics. Parsed Dart
+policy semantics remain; current unreleased sources require manual tag-free syntax
+conversion for tag-bearing policy1 and policy2 under the
+[parser rules](json/decision.md#policy-shape-and-parser-rules). The immutable
+published release is unchanged. TypeScript project declarations are unsupported. Legacy nullable
 `tool_versions.typescript_adapter`, `node` and `typescript` keys remain present
 and null. Private helper delivery/protocol is removed.
 

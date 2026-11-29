@@ -143,7 +143,7 @@ class DartAdapter {
             membership['coverage'] = 'partial';
             issue(
               'UNSUPPORTED_ANALYSIS_CONFIGURATION',
-              'Dart language version is outside the pinned supported package envelope.',
+              'Dart language version exceeds the supported SDK, analyzer or package envelope.',
               file,
             );
           }

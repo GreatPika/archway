@@ -7,12 +7,20 @@ pub.dev (`publish_to: none`).
 
 ## One installation route
 
-With Dart SDK 3.13.3 or 3.14.0, install the root package through the SDK:
+Current source revisions require a stable Dart SDK satisfying their root pubspec
+execution constraint. The following command selects the immutable v0.2.0 preview,
+whose historical installation guidance uses Dart 3.13.3 or 3.14.0:
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.2.0}}'
 archway --help
 ```
+
+This command selects the immutable published preview. Current source revisions
+admit analysis SDKs by verified stable identity and the bundled analyzer's
+language capability under [compatibility decisions](decisions.md), independently
+of the manifest's CLI execution range. Historical release compatibility and
+finite fixture/platform measurements are not a current SDK allowlist.
 
 The SDK accepts a pubspec Git descriptor. Dart owns dependency resolution,
 AOT compilation, installation location and the generated command. Follow its
@@ -42,9 +50,14 @@ These checks assume an ordinary working copy. They do not guarantee protection
 against concurrent path replacement, handle-relative no-follow writes, exact raw
 OS link-byte interpretation or an atomic filesystem snapshot. The previous
 private ABI/assets are removed, with no replacement public API or asset override.
-Input policy1 retains its semantics and needs no migration; initialization still
-creates policy1. Manual conversion changes version to 2 and adds subsystems: [];
-optional parents express containment without changing ownership or permissions.
+Parsed policy1 retains its permission semantics; initialization still creates
+policy1. Current unreleased sources require tag-free YAML for both policy1 and
+policy2: tag-bearing input requires manual syntax conversion under the
+[parser rules](../json/decision.md#policy-shape-and-parser-rules), independently
+of any dialect conversion. The immutable published release is unchanged.
+Optional conversion from policy1 to policy2 changes version to 2 and adds
+subsystems: []; optional parents express containment without changing ownership
+or permissions.
 Node details expose actual ancestry. Optional layers partition immediate children
 with local ordered groups: first-to-later/equal branch rank at the LCA constrains,
 but never grants, direct permission; file access also needs exact public.

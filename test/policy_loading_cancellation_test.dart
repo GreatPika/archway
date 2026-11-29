@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +11,42 @@ import 'support/process_support.dart';
 // Cancellation timing cases share one policy-loading process driver and cleanup lifetime.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  final sdk = Platform.resolvedExecutable;
+  late final String driver;
+  setUpAll(() async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-load-driver-',
+    );
+    addTearDown(() => temporary.delete(recursive: true));
+    final directory = await temporary.resolveSymbolicLinks();
+    final artifact = File('$directory/policy_loading_signal_driver.dill');
+    final command = [
+      sdk,
+      '--suppress-analytics',
+      'compile',
+      'kernel',
+      'test/support/policy_loading_signal_driver.dart',
+      '--output',
+      artifact.path,
+    ];
+    try {
+      final compilation = await runProcess(
+        command,
+        workingDirectory: Directory.current.path,
+        timeout: const Duration(seconds: 20),
+      );
+      final diagnostics =
+          'Driver compilation exit=${compilation.exitCode}\n'
+          'stdout=${utf8.decode(compilation.stdout, allowMalformed: true)}\n'
+          'stderr=${utf8.decode(compilation.stderr, allowMalformed: true)}';
+      expect(compilation.exitCode, 0, reason: diagnostics);
+      expect(await artifact.exists(), true, reason: diagnostics);
+      driver = artifact.path;
+    } on Object {
+      printOnFailure('Preparing cancellation driver: $command');
+      rethrow;
+    }
+  });
   for (final scenario in [
     (mode: 'type', command: 'validate'),
     (mode: 'read', command: 'validate'),
@@ -52,26 +87,12 @@ void main() {
               ]
             : [scenario.command];
         final result = await runProcess(
-          [
-            Platform.resolvedExecutable,
-            'test/support/policy_loading_signal_driver.dart',
-            scenario.mode,
-            root.path,
-            marker.path,
-            ...args,
-          ],
+          [sdk, driver, scenario.mode, root.path, marker.path, ...args],
           workingDirectory: Directory.current.path,
           timeout: const Duration(seconds: 2),
-          onStart: (child) async {
-            for (var attempt = 0; attempt < 1000; attempt++) {
-              if (await marker.exists()) {
-                expect(child.kill(ProcessSignal.sigint), true);
-                return;
-              }
-              await Future<void>.delayed(const Duration(milliseconds: 10));
-            }
-            throw TimeoutException('${scenario.mode} did not become active');
-          },
+          startupTimeout: const Duration(seconds: 10),
+          isReady: marker.exists,
+          onReady: (child) => expect(child.kill(ProcessSignal.sigint), true),
         );
         expect(result.exitCode, 2);
         final content = export ? result.stderr : result.stdout;

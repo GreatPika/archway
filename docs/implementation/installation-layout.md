@@ -1,6 +1,7 @@
 # Standard Dart installation
 
-The root pubspec declares the `archway` executable. Dart SDK 3.13.3 or 3.14.0 owns Git
+The root pubspec declares the `archway` executable and its CLI execution constraint.
+A stable Dart SDK satisfying that constraint owns Git
 package resolution, AOT compilation, install/update and uninstall. Use the
 single command in the [delivery contract](../../contracts/compatibility/delivery.md).
 There is no Archway-specific installer, build hook, bundled library or startup
@@ -12,7 +13,10 @@ application bundle, whose layout depends on the SDK and host. Acceptance exercis
 the installation in place. Filesystem behavior
 follows the [Dart filesystem boundary](filesystem-io.md).
 
-Inspection requires an externally prepared pinned Dart SDK. It does not execute
+Inspection requires an externally prepared stable Dart SDK with verified identity
+and language within the bundled analyzer's capability. This analysis admission
+is separate from the manifest's CLI execution constraint and actual measured
+SDK/platform acceptance. It does not execute
 project wrappers, install dependencies, run generators or download an SDK.
 Explicit installation is a trusted preparation action, separate from inspection.
 
