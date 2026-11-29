@@ -1,5 +1,4 @@
 // Installed CLI transport and schema acceptance with runtime discovery disabled.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
+import 'support/process_support.dart';
 
 // Standalone CLI grammar and stream probes share one executable and temporary-root lifetime.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
@@ -38,38 +38,12 @@ Future<void> main(List<String> arguments) async {
   var count = 0;
   try {
     final cwd = Directory(p.join(base.path, 'unrelated cwd ü'))..createSync();
-    // Child capture binds deadline kill/reap and both byte streams to one process result.
-    // ignore: halstead-volume
-    Future<ProcessResult> run(List<String> args) async {
-      final process = await Process.start(
-        executable,
-        args,
-        workingDirectory: cwd.path,
-        environment: {...Platform.environment, 'PATH': '/no-runtime-here'},
-        includeParentEnvironment: false,
-      );
-      final output = <int>[], errors = <int>[];
-      final completion = Future.wait<Object?>([
-        process.exitCode,
-        process.stdout.forEach(output.addAll),
-        process.stderr.forEach(errors.addAll),
-        process.stdin.close(),
-      ]);
-      List<Object?> result;
-      try {
-        result = await completion.timeout(const Duration(seconds: 10));
-      } on TimeoutException catch (_, stack) {
-        process.kill(ProcessSignal.sigkill);
-        await completion.timeout(const Duration(seconds: 2));
-        Error.throwWithStackTrace(
-          TimeoutException(
-            'CLI timed out: $args; stdout=$output; stderr=$errors',
-          ),
-          stack,
-        );
-      }
-      return ProcessResult(process.pid, result.first as int, output, errors);
-    }
+    Future<CapturedProcess> run(List<String> args) => runProcess(
+      [executable, ...args],
+      timeout: const Duration(seconds: 10),
+      workingDirectory: cwd.path,
+      environment: {...Platform.environment, 'PATH': '/no-runtime-here'},
+    );
 
     // One invocation validates the complete CLI transport envelope before returning it to grammar probes.
     // ignore: halstead-volume
@@ -83,8 +57,8 @@ Future<void> main(List<String> arguments) async {
         result.exitCode == expected,
         '$args: exit ${result.exitCode}; stdout=${result.stdout}; stderr=${result.stderr}',
       );
-      final content = (exportMode ? result.stderr : result.stdout) as List<int>;
-      final other = (exportMode ? result.stdout : result.stderr) as List<int>;
+      final content = exportMode ? result.stderr : result.stdout;
+      final other = exportMode ? result.stdout : result.stderr;
       _check(other.isEmpty, '$args: unexpected other stream: $other');
       _check(
         content.isNotEmpty &&
@@ -327,8 +301,8 @@ Future<void> main(List<String> arguments) async {
       final result = await run(args);
       _check(
         result.exitCode == 0 &&
-            (result.stderr as List<Object?>).isEmpty &&
-            utf8.decode(result.stdout as List<int>).startsWith('archway'),
+            result.stderr.isEmpty &&
+            utf8.decode(result.stdout).startsWith('archway'),
         '$args: informational transport: ${result.stdout}; ${result.stderr}',
       );
       count++;

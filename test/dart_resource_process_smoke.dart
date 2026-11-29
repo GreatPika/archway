@@ -1,5 +1,4 @@
 // Bounded installed-CLI checks for real nonregular Dart analyzer resources.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
+import 'support/process_support.dart';
 
 // Resource fault and retained-fact probes share one prepared runtime and cleanup lifetime.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
@@ -68,38 +68,17 @@ nodes:
   - {id: app, responsibility: Application, owns: [lib/], allows: [], public: []}
 ''');
     // Resource invocation validation keeps exit, schema, stream, and incomplete-evidence checks inseparable.
-    // ignore: source-lines-of-code, halstead-volume
     Future<Map<String, Object?>> invoke(String runtime, int expected) async {
-      final child = await Process.start(
-        executable,
-        ['--root', root.path, 'check'],
+      final result = await runProcess(
+        [executable, '--root', root.path, 'check'],
+        timeout: const Duration(seconds: 5),
         workingDirectory: base.path,
         environment: {...Platform.environment, 'PATH': p.join(runtime, 'bin')},
-        includeParentEnvironment: false,
       );
-      final output = <int>[], errors = <int>[];
-      final completion = Future.wait<Object?>([
-        child.exitCode,
-        child.stdout.forEach(output.addAll),
-        child.stderr.forEach(errors.addAll),
-        child.stdin.close(),
-      ]);
-      List<Object?> result;
-      try {
-        result = await completion.timeout(const Duration(seconds: 5));
-      } on TimeoutException catch (_, stack) {
-        child.kill(ProcessSignal.sigkill);
-        await completion.timeout(const Duration(seconds: 2));
-        Error.throwWithStackTrace(
-          TimeoutException(
-            'Resource check exceeded 5 seconds; stdout=$output; stderr=$errors',
-          ),
-          stack,
-        );
-      }
+      final output = result.stdout, errors = result.stderr;
       _check(
-        result.first == expected,
-        '$runtime: exit ${result.first}; stdout=$output; stderr=$errors',
+        result.exitCode == expected,
+        '$runtime: exit ${result.exitCode}; stdout=$output; stderr=$errors',
       );
       _check(errors.isEmpty, '$runtime: unexpected stderr=$errors');
       _check(
