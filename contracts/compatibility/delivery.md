@@ -50,7 +50,8 @@ with local ordered groups: first-to-later/equal branch rank at the LCA constrain
 but never grants, direct permission; file access also needs exact public.
 Layer denial precedes private-target denial, after missing direct grants. Layer
 names are local, with no inheritance or transitive expansion. The subsystem
-command is pending.
+command returns the complete sorted catalogue or immediate ID context, with
+typed children and local layer groups; policy1 has an empty catalogue.
 Policy2 Mermaid remains flat and labels declared allows before layer restrictions,
 including an empty subsystem list. Source/finite checks do not establish installed
 policy2 acceptance; the actual installed workflow must qualify the candidate.

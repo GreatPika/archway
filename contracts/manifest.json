@@ -2,7 +2,7 @@
   "policy_version": 2,
   "public_schema_version": 2,
   "design_revision": 9,
-  "artifact_revision": 37,
+  "artifact_revision": 38,
   "files": {
     "README.md": "5a81c1bdd694e237448ade511fe67de596101e86f817346e1cbd42a0a6540477",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -12,7 +12,7 @@
     "assignment/fixtures.json": "b596cf56c5409db5d213ebe02ab49caf83faba2f6db60aa9c662d1d2488b6c74",
     "compatibility/adversarial-cases.json": "dad02f10195bf10e63a01b445c916ed0210286cddb70ac22ca11c31d835e4cb1",
     "compatibility/decisions.md": "a37b20d20eafa5faec4a1b5ebc2f688d6e1ee07af96034cf698fc78b9f49aa38",
-    "compatibility/delivery.md": "58ffe8747072349d32cb47450c8138b64b932e16069e15457a62bcd05a51d697",
+    "compatibility/delivery.md": "620c0a524b00b04851901f74c63e1dbede5083cb068e450a10b06e662b7b8437",
     "compatibility/lexical_reference.dart": "928ee1290d7806938f1b8552d446b03be8aa4adee1bf89f06b654ad5b599224b",
     "compatibility/observation-acceptance.json": "8660729b4e59dc57a4d7c7e177daf1016f7619d3c0d0321c6ab52b54889bd742",
     "compatibility/package-provenance.md": "d5657862c3da276ebe6ac4c14b1c1d393afd25ea2804e8e293e4c82de7ffcd25",
