@@ -20,11 +20,27 @@ class DartResources implements afs.ResourceProvider {
   final _base = PhysicalResourceProvider.INSTANCE;
   final String project;
   final observations = <InputObservation>[];
-  final readPaths = <String>[];
+  List<String>? _readAttempts;
   final failures = <String>[];
   final _seen = <String>{};
   bool _recordingAliases = false;
   DartResources(this.project);
+
+  /// Own actual read attempts only for this synchronous operation. Ordinary
+  /// reads outside it retain no attempt state; identity recording is separate.
+  ({T value, List<String> paths}) captureReadAttempts<T>(T Function() action) {
+    if (_readAttempts != null) {
+      throw StateError('An analyzer read-attempt capture is already active.');
+    }
+    final attempts = <String>[];
+    _readAttempts = attempts;
+    try {
+      final value = action();
+      return (value: value, paths: List.unmodifiable(attempts));
+    } finally {
+      _readAttempts = null;
+    }
+  }
 
   // Identity, directory inventory and alias observations are recorded together from one physical input observation.
   // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
@@ -186,7 +202,7 @@ class _DartFile extends _DartResource implements afs.File {
 
   @override
   Uint8List readAsBytesSync() {
-    provider.readPaths.add(path);
+    provider._readAttempts?.add(path);
     // ResourceProvider.File is an interface, not proof of a regular OS file.
     // Reject devices/FIFOs/sockets before a potentially blocking synchronous open.
     // This checks the observed type; it is not an atomic guard against replacement.
