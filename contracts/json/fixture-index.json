@@ -743,5 +743,16 @@
     "file": "fixtures/policy-invalid-typescript.json",
     "schema": "policy",
     "valid": false
+  },
+  {
+    "file": "fixtures/policy-hierarchy.json",
+    "schema": "policy",
+    "valid": true
+  },
+  {
+    "file": "fixtures/node-hierarchy.json",
+    "schema": "public-result",
+    "valid": true,
+    "policy": "fixtures/policy-hierarchy.json"
   }
 ]

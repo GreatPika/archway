@@ -8,6 +8,11 @@ class Plan {
   final List<String> scope;
   final List<String> exclude;
   final List<PlanNode> nodes;
+  final int policyVersion;
+  final List<PlanSubsystem> subsystems;
+  final Map<String, PlanNode> _nodesById;
+  final Map<String, PlanSubsystem> _subsystemsById;
+  final Map<String?, List<String>> childrenByParent;
 
   /// Internal construction seam for normalized, schema-checked policy values.
   /// The loader alone constructs production plans; it completes cross-node
@@ -16,11 +21,21 @@ class Plan {
     List<PlanProject> projects,
     List<String> scope,
     List<String> exclude,
-    List<PlanNode> nodes,
-  ) : projects = List.unmodifiable(projects),
-      scope = List.unmodifiable(scope),
-      exclude = List.unmodifiable(exclude),
-      nodes = List.unmodifiable(nodes);
+    List<PlanNode> nodes, {
+    this.policyVersion = 1,
+    List<PlanSubsystem> subsystems = const [],
+  }) : projects = List.unmodifiable(projects),
+       scope = List.unmodifiable(scope),
+       exclude = List.unmodifiable(exclude),
+       nodes = List.unmodifiable(nodes),
+       subsystems = List.unmodifiable(subsystems),
+       _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
+       _subsystemsById = Map.unmodifiable({
+         for (final s in subsystems) s.id: s,
+       }),
+       childrenByParent = _children(nodes, subsystems);
+
+  bool containsNode(String id) => _nodesById.containsKey(id);
 
   Ownership owner(String raw) {
     final path = normalizeRepositoryPath(raw);
@@ -39,9 +54,8 @@ class Plan {
   }
 
   Map<String, Object?>? node(String id) {
-    final matches = nodes.where((n) => n.id == id);
-    if (matches.isEmpty) return null;
-    final value = matches.single;
+    final value = _nodesById[id];
+    if (value == null) return null;
     Map<String, Object?> neighbor(PlanNode n) => {
       'id': n.id,
       'responsibility': n.responsibility,
@@ -49,8 +63,8 @@ class Plan {
     return {
       'id': value.id,
       'responsibility': value.responsibility,
-      'parent_id': null,
-      'ancestor_ids': <String>[],
+      'parent_id': value.parentId,
+      'ancestor_ids': _ancestorIds(value.parentId, _subsystemsById),
       'owns': value.owns,
       'public': value.public,
       'contracts': value.contracts,
@@ -100,8 +114,8 @@ class Plan {
   );
 
   PolicyDecision allows(String from, String to) {
-    final source = nodes.where((n) => n.id == from).firstOrNull;
-    final target = nodes.where((n) => n.id == to).firstOrNull;
+    final source = _nodesById[from];
+    final target = _nodesById[to];
     if (source == null || target == null) {
       throw ArgumentError('Unknown node ID.');
     }
@@ -125,7 +139,7 @@ class Plan {
     }
     final module = allows(sourceId, targetId);
     if (module.reason != 'declared_allow') return module;
-    final targetNode = nodes.singleWhere((n) => n.id == targetId);
+    final targetNode = _nodesById[targetId]!;
     return targetNode.public.contains(target.path)
         ? module
         : PolicyDecision(
@@ -134,4 +148,31 @@ class Plan {
             '/nodes/${targetNode.policyIndex}/public',
           );
   }
+}
+
+// Sparse child views derive once from the same immutable declarations.
+Map<String?, List<String>> _children(
+  List<PlanNode> nodes,
+  List<PlanSubsystem> subsystems,
+) {
+  final children = <String?, List<String>>{};
+  for (final (id, parent) in [
+    for (final n in nodes) (n.id, n.parentId),
+    for (final s in subsystems) (s.id, s.parentId),
+  ]) {
+    (children[parent] ??= []).add(id);
+  }
+  return Map.unmodifiable(
+    children.map(
+      (key, value) => MapEntry(key, List<String>.unmodifiable(value..sort())),
+    ),
+  );
+}
+
+List<String> _ancestorIds(String? parentId, Map<String, PlanSubsystem> byId) {
+  final ancestors = <String>[];
+  for (var id = parentId; id != null; id = byId[id]!.parentId) {
+    ancestors.add(id);
+  }
+  return List.unmodifiable(ancestors.reversed);
 }

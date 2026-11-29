@@ -40,45 +40,58 @@ void main() {
     },
   );
   test('node details identify direct neighbors by id and owned path', () async {
-    final root = await queryRoot();
-    final byId = await invoke(root, ['node', 'core']);
-    expect(byId['status'], 'ok');
-    expect(byId['payload'], {
-      'mode': 'id',
-      'node': {
-        'id': 'core',
-        'responsibility': 'Core',
-        'parent_id': null,
-        'ancestor_ids': <Object?>[],
-        'owns': ['src/core/'],
-        'public': ['src/core/api'],
-        'contracts': <Object?>[],
-        'allows': <Object?>[],
-        'allowed_dependents': [
-          {'id': 'app', 'responsibility': 'App'},
-        ],
-      },
-    });
-    final byPath = await invoke(root, ['node', '--path=src/core/new']);
-    expect(byPath['payload'], {
-      'mode': 'path',
-      'ownership': {
-        'path': 'src/core/new',
-        'ownership': 'owned',
-        'owner_id': 'core',
-      },
-      'node': jsonObject(byId['payload'])['node'],
-    });
-    final unmatched = await invoke(root, ['node', '--path', 'src/unowned']);
-    expect(unmatched['status'], 'negative');
-    expect(unmatched['exit_code'], 1);
-    expect(jsonObject(unmatched['payload'])['node'], isNull);
-    final unknown = await invoke(root, ['node', 'missing']);
-    expect(unknown['status'], 'error');
-    expect(unknown['exit_code'], 2);
-    expect(unknown['payload'], isNull);
-    expect(jsonObjects(unknown['diagnostics'])[0]['code'], 'UNKNOWN_NODE_ID');
-    expect(unknown['policy_hash'], isNotNull);
+    for (final version in [1, 2]) {
+      final root = await queryRoot();
+      if (version == 2) {
+        final file = File('${root.path}/architecture.yaml');
+        final policy = jsonObject(jsonDecode(await file.readAsString()));
+        policy['version'] = 2;
+        policy['subsystems'] = [
+          {'id': 'inner', 'responsibility': 'Inner', 'parent': 'outer'},
+          {'id': 'outer', 'responsibility': 'Outer'},
+        ];
+        jsonObjects(policy['nodes'])[1]['parent'] = 'inner';
+        await file.writeAsString(jsonEncode(policy));
+      }
+      final byId = await invoke(root, ['node', 'core']);
+      expect(byId['status'], 'ok');
+      expect(byId['payload'], {
+        'mode': 'id',
+        'node': {
+          'id': 'core',
+          'responsibility': 'Core',
+          'parent_id': version == 2 ? 'inner' : null,
+          'ancestor_ids': version == 2 ? ['outer', 'inner'] : <String>[],
+          'owns': ['src/core/'],
+          'public': ['src/core/api'],
+          'contracts': <Object?>[],
+          'allows': <Object?>[],
+          'allowed_dependents': [
+            {'id': 'app', 'responsibility': 'App'},
+          ],
+        },
+      });
+      final byPath = await invoke(root, ['node', '--path=src/core/new']);
+      expect(byPath['payload'], {
+        'mode': 'path',
+        'ownership': {
+          'path': 'src/core/new',
+          'ownership': 'owned',
+          'owner_id': 'core',
+        },
+        'node': jsonObject(byId['payload'])['node'],
+      });
+      final unmatched = await invoke(root, ['node', '--path', 'src/unowned']);
+      expect(unmatched['status'], 'negative');
+      expect(unmatched['exit_code'], 1);
+      expect(jsonObject(unmatched['payload'])['node'], isNull);
+      final unknown = await invoke(root, ['node', 'missing']);
+      expect(unknown['status'], 'error');
+      expect(unknown['exit_code'], 2);
+      expect(unknown['payload'], isNull);
+      expect(jsonObjects(unknown['diagnostics'])[0]['code'], 'UNKNOWN_NODE_ID');
+      expect(unknown['policy_hash'], isNotNull);
+    }
   });
 
   test(

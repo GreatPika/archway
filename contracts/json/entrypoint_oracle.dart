@@ -96,6 +96,53 @@ void _require(bool valid, String message) {
   if (!valid) throw FormatException(message);
 }
 
+/// Finite hierarchy admission precedes the existing exact-public checks.
+void validatePolicy(Map<String, Object?> policy) {
+  if (policy['version'] == 2) _validateForest(policy);
+  validatePublic(policy);
+}
+
+// This finite oracle deliberately walks each declaration independently; it does
+// not share the production forest algorithm, normalized model or sparse indexes.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+void _validateForest(Map<String, Object?> policy) {
+  final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final ids = <Object?>[];
+  for (final (kind, values) in [('nodes', nodes), ('subsystems', subsystems)]) {
+    for (var i = 0; i < values.length; i++) {
+      _require(
+        !ids.contains(values[i]['id']),
+        '${kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_ARCHITECTURE_ID'}: /$kind/$i/id',
+      );
+      ids.add(values[i]['id']);
+    }
+  }
+  for (final (kind, values) in [('nodes', nodes), ('subsystems', subsystems)]) {
+    for (var i = 0; i < values.length; i++) {
+      final parent = values[i]['parent'];
+      if (parent == null) continue;
+      _require(
+        subsystems.any((s) => s['id'] == parent),
+        '${nodes.any((n) => n['id'] == parent) ? 'PARENT_NOT_SUBSYSTEM' : 'UNKNOWN_SUBSYSTEM_ID'}: /$kind/$i/parent',
+      );
+    }
+  }
+  // A declaration participates exactly when its own parent walk returns to it.
+  // Original declaration order therefore selects the required global minimum.
+  for (var i = 0; i < subsystems.length; i++) {
+    final start = subsystems[i]['id'];
+    final visited = <Object?>{start};
+    var parent = subsystems[i]['parent'];
+    while (parent != null && !visited.contains(parent)) {
+      visited.add(parent);
+      parent = subsystems.singleWhere((s) => s['id'] == parent)['parent'];
+    }
+    _require(parent != start, 'SUBSYSTEM_PARENT_CYCLE: /subsystems/$i/parent');
+  }
+}
+
 // The oracle validates each public path with its exact node/index diagnostic pointer.
 // ignore: halstead-volume
 void validatePublic(Map<String, Object?> policy) {
@@ -173,7 +220,7 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
 }
 
 void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
-  validatePublic(policy);
+  validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
     _verifyAllowsDecision(payload, policy);
@@ -182,11 +229,7 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
   if (result['command'] == 'node') {
     final node = payload['node'] as Map<String, Object?>?;
     if (node != null) {
-      _require(
-        node['parent_id'] == null &&
-            (node['ancestor_ids'] as List<Object?>).isEmpty,
-        'node ancestry differs from linked policy',
-      );
+      _verifyNodeAncestry(node, policy);
     }
   }
   if (result['command'] == 'check') _verifyCheckDiagnostics(payload, policy);
@@ -295,5 +338,32 @@ void _compareDiagnosticMultisets(
   _require(
     remaining.isEmpty,
     'diagnostic evidence differs from linked resolved-edge policy',
+  );
+}
+
+// Linked ancestry is a finite parent walk, independent of production Plan views.
+void _verifyNodeAncestry(
+  Map<String, Object?> node,
+  Map<String, Object?> policy,
+) {
+  final declaration = (policy['nodes'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .singleWhere((value) => value['id'] == node['id']);
+  final subsystems = (policy['subsystems'] ?? <Object?>[]) as List<Object?>;
+  final ancestors = <String>[];
+  var parent = declaration['parent'] as String?;
+  while (parent != null) {
+    ancestors.insert(0, parent);
+    parent =
+        subsystems.cast<Map<String, Object?>>().singleWhere(
+              (value) => value['id'] == parent,
+            )['parent']
+            as String?;
+  }
+  _require(
+    node['parent_id'] == declaration['parent'] &&
+        (node['ancestor_ids'] as List<Object?>).join('/') ==
+            ancestors.join('/'),
+    'node ancestry differs from linked policy',
   );
 }

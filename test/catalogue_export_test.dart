@@ -125,6 +125,54 @@ void main() {
         '  n1 --> n2\n',
       );
       expect(await run(root, ['export', '--format', 'mermaid']), result);
+      final file = File('${root.path}/architecture.yaml');
+      final policy = jsonObject(jsonDecode(await file.readAsString()));
+      for (final subsystems in <List<Object?>>[
+        [],
+        [
+          {'id': 'group', 'responsibility': 'Group'},
+        ],
+      ]) {
+        policy.addAll({'version': 2, 'subsystems': subsystems});
+        await file.writeAsString(jsonEncode(policy));
+        final v2hash = (await loadPlan(RepositorySelection(root.path)))
+            .policyHash;
+        final expected = result.$2
+            .replaceFirst(
+              'Declared policy permissions',
+              'Declared allows before layer restrictions',
+            )
+            .replaceFirst('$hash', '$v2hash');
+        expect(await run(root, ['export', '--format=mermaid']), (
+          0,
+          expected,
+          '',
+        ));
+        final output = 'v2-${subsystems.length}.mmd';
+        expect(
+          await run(root, ['export', '--format=mermaid', '--out', output]),
+          (0, '', ''),
+        );
+        expect(await File('${root.path}/$output').readAsString(), expected);
+      }
+      policy['subsystems'] = [
+        {'id': 'group', 'responsibility': 'Group', 'parent': 'group'},
+      ];
+      await file.writeAsString(jsonEncode(policy));
+      final invalid = await run(root, [
+        'export',
+        '--format=mermaid',
+        '--out',
+        'blocked.mmd',
+      ]);
+      expect(invalid.$1, 2);
+      expect(invalid.$2, isEmpty);
+      expect(
+        jsonObjects(jsonObject(jsonDecode(invalid.$3))['diagnostics'])
+            .single['code'],
+        'SUBSYSTEM_PARENT_CYCLE',
+      );
+      expect(await File('${root.path}/blocked.mmd').exists(), false);
     },
   );
   test(

@@ -16,6 +16,7 @@ void main() {
     () async {
       final languageVersion = Platform.version.split('.').take(2).join('.');
       final root = await dartFixture(
+        policy: hierarchyPolicy,
         languageVersion: languageVersion,
         main:
             "// @dart=$languageVersion\nimport '../core/private.dart' "
@@ -485,3 +486,15 @@ Future<Directory> dartFixture({
       .writeAsString('class Thing {}\n');
   return root;
 }
+
+// Real acquisition and lifecycle cases share the same nested, unlayered policy.
+final hierarchyPolicy = dartPolicy
+    .replaceFirst('version: 1', 'version: 2')
+    .replaceFirst(
+      'nodes:',
+      'subsystems: [{id: inner, responsibility: Inner, parent: outer}, {id: outer, responsibility: Outer}]\nnodes:',
+    )
+    .replaceFirst(
+      'nodes:\n  - id: app',
+      'nodes:\n  - id: app\n    parent: inner',
+    );

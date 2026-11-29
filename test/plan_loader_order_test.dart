@@ -17,7 +17,7 @@ void main() {
       await expectInvalid(
         {
           ...policy(),
-          'version': 2,
+          'version': 3,
           'scope': [false],
           'unknown/key': true,
         },
@@ -28,12 +28,12 @@ void main() {
       await expectInvalid(
         {
           ...policy(),
-          'version': 2,
+          'version': 3,
           'scope': [false],
         },
         'POLICY_VERSION_UNSUPPORTED',
         '/version',
-        'Only policy version 1 is supported.',
+        'Only policy versions 1 and 2 are supported.',
       );
     },
   );

@@ -2,9 +2,17 @@ import 'policy_definition.dart';
 
 // Closed-schema admission preserves property, missing-field, type and version
 // diagnostic precedence.
-// ignore: source-lines-of-code, halstead-volume
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 PolicyDiagnostic? validatePolicySchema(Object? policy) {
-  const keys = ['version', 'projects', 'scope', 'exclude', 'nodes'];
+  final v2 = policy is Map<Object?, Object?> && policy['version'] == 2;
+  final keys = [
+    'version',
+    'projects',
+    'scope',
+    'exclude',
+    'nodes',
+    if (v2) 'subsystems',
+  ];
   if (policy is! Map<Object?, Object?>) {
     return const PolicyDiagnostic(
       'POLICY_SCHEMA_INVALID',
@@ -36,11 +44,11 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
       );
     }
   }
-  if (policy['version'] != 1) {
+  if (policy['version'] != 1 && policy['version'] != 2) {
     return const PolicyDiagnostic(
       'POLICY_VERSION_UNSUPPORTED',
       'error',
-      'Only policy version 1 is supported.',
+      'Only policy versions 1 and 2 are supported.',
       '/version',
     );
   }
@@ -65,6 +73,8 @@ bool _schemaPath(Object? value) =>
     !RegExp(r'^[A-Za-z]:').hasMatch(value) &&
     !RegExp(r'[\x00-\x1f*?\[\]{}]').hasMatch(value);
 
+// Keep collection traversal in its original diagnostic order.
+// ignore: halstead-volume
 String? _validateShape(Map<Object?, Object?> policy) {
   for (final key in ['scope', 'exclude']) {
     final error = _validateArray(policy[key], _schemaPath, '/$key');
@@ -77,7 +87,16 @@ String? _validateShape(Map<Object?, Object?> policy) {
   }
   final nodes = policy['nodes'] as List<Object?>;
   for (var i = 0; i < nodes.length; i++) {
-    final error = _validateNode(nodes[i], '/nodes/$i');
+    final error = _validateNode(
+      nodes[i],
+      '/nodes/$i',
+      v2: policy['version'] == 2,
+    );
+    if (error != null) return error;
+  }
+  final subsystems = (policy['subsystems'] ?? <Object?>[]) as List<Object?>;
+  for (var i = 0; i < subsystems.length; i++) {
+    final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
     if (error != null) return error;
   }
   return null;
@@ -134,19 +153,17 @@ String? _validateProject(Object? value, String pointer) {
   );
 }
 
-String? _validateNode(Object? value, String pointer) {
+String? _validateNode(Object? value, String pointer, {required bool v2}) {
   final error = _validateFields(
     value,
     ['id', 'responsibility', 'owns', 'allows', 'public'],
-    ['contracts'],
+    ['contracts', if (v2) 'parent'],
     pointer,
   );
   if (error != null) return error;
   final node = value as Map<Object?, Object?>;
-  if (!_identifier(node['id'])) return '$pointer/id';
-  if (!_nonemptyString(node['responsibility'])) {
-    return '$pointer/responsibility';
-  }
+  final entityError = _validateEntity(node, pointer);
+  if (entityError != null) return entityError;
   for (final key in [
     'owns',
     'public',
@@ -171,3 +188,27 @@ bool _nonemptyString(Object? value) => value is String && value.isNotEmpty;
 
 String _pointerKey(String key) =>
     key.replaceAll('~', '~0').replaceAll('/', '~1');
+
+String? _validateSubsystem(Object? value, String pointer) {
+  final error = _validateFields(
+    value,
+    ['id', 'responsibility'],
+    ['parent'],
+    pointer,
+  );
+  if (error != null) return error;
+  return _validateEntity(value as Map<Object?, Object?>, pointer);
+}
+
+String? _validateEntity(Map<Object?, Object?> entity, String pointer) {
+  if (!_identifier(entity['id'])) return '$pointer/id';
+  if (!_nonemptyString(entity['responsibility'])) {
+    return '$pointer/responsibility';
+  }
+  return _validateParent(entity, pointer);
+}
+
+String? _validateParent(Map<Object?, Object?> entity, String pointer) =>
+    entity.containsKey('parent') && !_identifier(entity['parent'])
+    ? '$pointer/parent'
+    : null;

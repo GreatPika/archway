@@ -6,7 +6,8 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'dart_inspection_test.dart'
+    show dartFixture, dartPolicy, hierarchyPolicy;
 import 'physical_paths_test.dart' show checkPhysical;
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
@@ -312,6 +313,7 @@ void main() {
       'CLI preserves baseline findings after $mutation changes at final recheck',
       () async {
         final root = await dartFixture(
+          policy: hierarchyPolicy,
           main:
               "import '../core/private.dart';\n${mutation == 'absent probe' ? "import './missing.dart';\n" : ''}",
         );

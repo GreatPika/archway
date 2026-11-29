@@ -4,12 +4,12 @@ Exact behavior is defined by [the contracts](../../contracts/README.md).
 
 ## Purpose and boundary
 
-A local, offline CLI lets people and coding agents declare flat modules, responsibilities, future owned paths, exact public files and direct allowed dependencies before code exists. The same policy answers targeted questions and checks observed Dart module references. A green check establishes this bounded architecture check, not application correctness, complete implementation, symbol access, runtime reachability or architectural quality.
+A local, offline CLI lets people and coding agents declare modules, subsystem containment, responsibilities, future owned paths, exact public files and direct allowed dependencies before code exists. The same policy answers targeted questions and checks observed Dart module references. A green check establishes this bounded architecture check, not application correctness, complete implementation, symbol access, runtime reachability or architectural quality.
 
 ## Policy
 
-- One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 rejects unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
-- A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. No nesting, inheritance or hierarchy exists.
+- One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
+- A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts. Layers and the subsystem command remain pending and rejected.
 - Paths are portable root-relative lexical exact files or directory prefixes ending `/`; no glob. Normalize separators, NFC and dot segments while preserving case and rejecting escape. Different owners may not overlap, including planned paths. Same-owner redundancy normalizes away. `exclude` takes priority.
 - Each `public` entry is an exact owned file within scope and outside exclude. Future files and extensionless files are valid without stat. Directories/globs are invalid. `public: []` seals cross-owner file access; omission is invalid.
 - Same-owner dependencies are allowed. Cross-owner file dependencies require both a direct `allows` edge and the exact resolved target in the target owner's `public`. Permissions are directed and nontransitive. Cycles warn; a DAG is not required. `contracts` references explain intent; missing local documents warn and network URLs are never fetched automatically.
@@ -21,7 +21,7 @@ A local, offline CLI lets people and coding agents declare flat modules, respons
 
 - `validate`: policy shape and semantics, without requiring planned source files.
 - `owner PATH`: owned, excluded, outside_scope or unowned for an existing or future path, without stat.
-- `node`: complete catalogue sorted by id. Only explicit limit/offset paginates; total, omitted and policy hash remain visible. `node ID` or `node --path PATH` returns complete direct context, including responsibility, owns, public, contracts, outgoing allows and incoming allowed_dependents, without recursive expansion or source code.
+- `node`: complete catalogue sorted by id. Only explicit limit/offset paginates; total, omitted and policy hash remain visible. `node ID` or `node --path PATH` returns complete direct context, including responsibility, owns, public, contracts, nullable parent_id, outermost-to-parent ancestor_ids, raw outgoing allows and incoming allowed_dependents, without recursive expansion or source code.
 - `allows FROM_ID TO_ID`: module permission only, including a sealed target. `allows --paths FROM TO`: exact-file ownership plus direct permission/public predicate, without resolver or stat. Both are policy-only and distinguish allowed, denied and undetermined; path-mode directory operands are usage errors.
 - `check`: freshly loads the policy, determines the authoritative source corpus, observes real compiler evidence, applies the same Plan predicate, rechecks inputs, and emits the complete report.
 - `--help` and `--version`: standalone text modes. Except for Mermaid export, other operational result modes are one complete UTF-8 JSON document plus LF, with no streaming, hidden truncation or human-output mode. Logs never enter stdout.
@@ -47,7 +47,7 @@ Init defaults to Dart and accepts optional --template dart; other templates are 
 
 The guide covers selecting/recovering the root/policy, agreeing a plan before code, querying exact context, checking each proposed file dependency, running full check and application tests, and separately approving policy changes. It never weakens policy automatically. The quickstart offers a manual AGENTS.md pointer; init does not change AGENTS.md, CI or editor settings.
 
-Mermaid export renders every declared flat module and only direct declared permissions, with declared-policy labeling and the policy hash. It does not render observed use, nested structure or symbol edges. Escape all user text and use deterministic safe identifiers. Successful stdout export is Mermaid plus LF; file export leaves stdout empty and requires explicit overwrite for an existing target. Diagnostics, if any, are exactly one JSON object plus LF on stderr. Error stdout is empty, subject to process/stream-failure limits. No renderer or browser is required.
+Mermaid export renders every declared flat module and only direct declared permissions, with declared-policy labeling and the policy hash. Policy1 text stays stable; every policy2 export labels declared allows before layer restrictions. It does not render observed use, nested structure or symbol edges. Escape all user text and use deterministic safe identifiers. Successful stdout export is Mermaid plus LF; file export leaves stdout empty and requires explicit overwrite for an existing target. Diagnostics, if any, are exactly one JSON object plus LF on stderr. Error stdout is empty, subject to process/stream-failure limits. No renderer or browser is required.
 
 ## Delivery
 
@@ -68,6 +68,6 @@ independently of policy and package release versions. Both allows modes require
 nullable rule_pointer; policy1 node details require null parent_id and empty
 ancestor_ids. Strict JSON consumers must update version handling and required-field
 validation before upgrading the CLI or retain the previous pinned release.
-Initialization still creates policy1; there is no automatic policy migration or
+Manual conversion changes version to 2 and adds subsystems: []; existing permissions remain unchanged. Initialization still creates policy1; there is no automatic policy migration or
 legacy JSON writer. Target-platform and installation acceptance remain measured
 separately from implementation.

@@ -11,9 +11,269 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
+import '../contracts/json/entrypoint_oracle.dart' as reference;
+
 // Plan ownership, permissions, validation, and loading lifetimes remain registered at the Plan seam.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'unlayered hierarchy preserves module ownership and node ancestry',
+    () async {
+      final result = await loadPolicy({
+        'version': 2,
+        'projects': [
+          {
+            'id': 'root',
+            'adapter': 'dart',
+            'package_roots': ['future/'],
+          },
+        ],
+        'scope': ['src/'],
+        'exclude': ['src/app/generated/'],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': ['src/app/'],
+            'public': <Object?>[],
+            'allows': ['core'],
+            'parent': 'inner',
+          },
+          {
+            'id': 'core',
+            'responsibility': 'Core',
+            'owns': ['src/core/'],
+            'public': ['src/core/api'],
+            'allows': <Object?>[],
+          },
+        ],
+        'subsystems': [
+          {'id': 'inner', 'responsibility': 'Inner', 'parent': 'root'},
+          {'id': 'root', 'responsibility': 'Outer'},
+          {'id': 'empty', 'responsibility': 'Empty'},
+        ],
+      });
+      expect(result.status, 'ok');
+      final plan = result.plan ?? fail('Expected a published hierarchy.');
+      expect(plan.nodeCount, 2);
+      expect(plan.projectCount, 1);
+      expect(plan.node('app')?['parent_id'], 'inner');
+      expect(plan.node('app')?['ancestor_ids'], ['root', 'inner']);
+      expect(plan.node('core')?['ancestor_ids'], isEmpty);
+      expect(plan.node('root'), isNull);
+      expect(plan.owner('src/app/future.dart').ownerId, 'app');
+      expect(plan.owner('src/future.dart').ownership, 'unowned');
+      expect(plan.owner('src/app/generated/future.dart').ownership, 'excluded');
+      expect(plan.owner('outside/future.dart').ownership, 'outside_scope');
+      expect(
+        plan.allowsPaths('src/app/future.dart', 'src/core/private').reason,
+        'target_not_public',
+      );
+      expect(plan.allows('app', 'core').reason, 'declared_allow');
+      expect(
+        plan.allowsPaths('src/app/future.dart', 'src/core/api').decision,
+        'allowed',
+      );
+      expect(() => plan.allows('app', 'root'), throwsArgumentError);
+    },
+  );
+  test(
+    'hierarchy rejects IDs parents and every cycle at original locations',
+    () async {
+      Map<String, Object?> subsystem(String id, [String? parent]) => {
+        'id': id,
+        'responsibility': id,
+        'parent': ?parent,
+      };
+      final module = {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': <Object?>[],
+        'public': <Object?>[],
+        'allows': <Object?>[],
+      };
+      for (final (changes, code, pointer)
+          in <(Map<String, Object?>, String, String)>[
+            (
+              {
+                'subsystems': [subsystem('app')],
+              },
+              'DUPLICATE_ARCHITECTURE_ID',
+              '/subsystems/0/id',
+            ),
+            (
+              {
+                'nodes': [module, module],
+                'subsystems': [subsystem('app')],
+              },
+              'DUPLICATE_NODE_ID',
+              '/nodes/1/id',
+            ),
+            (
+              {
+                'subsystems': [subsystem('z'), subsystem('z')],
+              },
+              'DUPLICATE_ARCHITECTURE_ID',
+              '/subsystems/1/id',
+            ),
+            (
+              {
+                'subsystems': [subsystem('z', 'absent')],
+              },
+              'UNKNOWN_SUBSYSTEM_ID',
+              '/subsystems/0/parent',
+            ),
+            (
+              {
+                'nodes': [
+                  {...module, 'parent': 'absent'},
+                ],
+              },
+              'UNKNOWN_SUBSYSTEM_ID',
+              '/nodes/0/parent',
+            ),
+            (
+              {
+                'nodes': [
+                  {...module, 'parent': 'app'},
+                ],
+              },
+              'PARENT_NOT_SUBSYSTEM',
+              '/nodes/0/parent',
+            ),
+            (
+              {
+                'subsystems': [subsystem('z', 'app')],
+              },
+              'PARENT_NOT_SUBSYSTEM',
+              '/subsystems/0/parent',
+            ),
+            (
+              {
+                'subsystems': [subsystem('z', 'z')],
+              },
+              'SUBSYSTEM_PARENT_CYCLE',
+              '/subsystems/0/parent',
+            ),
+            // The first walk reaches a later cycle; the second contains index one.
+            (
+              {
+                'subsystems': [
+                  subsystem('a', 'd'),
+                  subsystem('b', 'c'),
+                  subsystem('c', 'b'),
+                  subsystem('d', 'e'),
+                  subsystem('e', 'd'),
+                ],
+              },
+              'SUBSYSTEM_PARENT_CYCLE',
+              '/subsystems/1/parent',
+            ),
+            (
+              {
+                'subsystems': [subsystem('a', 'a'), subsystem('b', 'absent')],
+              },
+              'UNKNOWN_SUBSYSTEM_ID',
+              '/subsystems/1/parent',
+            ),
+          ]) {
+        final policy = <String, Object?>{
+          'version': 2,
+          'projects': <Object?>[],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
+          'nodes': [module],
+          'subsystems': <Object?>[],
+          ...changes,
+        };
+        final result = await loadPolicy(policy);
+        expect(result.status, 'invalid_policy', reason: changes.toString());
+        expect(result.plan, isNull);
+        expect(result.diagnostics.single.code, code);
+        expect(result.diagnostics.single.rulePointer, pointer);
+        expect(
+          () => reference.validatePolicy(policy),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'code and original pointer',
+              '$code: $pointer',
+            ),
+          ),
+        );
+      }
+    },
+  );
+  test(
+    'published hierarchy survives alias mutation and later policy bytes',
+    () async {
+      final root = await Directory.systemTemp.createTemp('archway-generation-');
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/architecture.yaml');
+      final policy = <String, Object?>{
+        'version': 2,
+        'projects': <Object?>[],
+        'scope': ['src/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': ['src/app/'],
+            'public': <Object?>[],
+            'allows': ['core'],
+            'parent': 'group',
+          },
+          {
+            'id': 'core',
+            'responsibility': 'Core',
+            'owns': ['src/core/'],
+            'public': ['src/core/api'],
+            'allows': <Object?>[],
+          },
+        ],
+        'subsystems': [
+          {'id': 'group', 'responsibility': 'Group'},
+        ],
+      };
+      await file.writeAsString(jsonEncode(policy));
+      final loaded = await loadPlan(RepositorySelection(root.path));
+      expect(loaded.status, 'ok');
+      final plan = loaded.plan ?? fail('Expected a published hierarchy.');
+      final original = jsonEncode(plan.node('app'));
+      final context = plan.node('app') ?? fail('Expected module context.');
+      for (final mutate in <void Function()>[
+        () => plan.nodes.clear(),
+        () => plan.nodes.first.allows.clear(),
+        () => (context['ancestor_ids'] as List<String>).clear(),
+        () => (context['owns'] as List<String>).clear(),
+      ]) {
+        try {
+          mutate();
+        } on Object catch (error) {
+          expect(error, isA<UnsupportedError>());
+          /* Immutable aliases may reject mutation. */
+        }
+      }
+      context['parent_id'] = null;
+      final app = (policy['nodes'] as List<Map<String, Object?>>).first;
+      app.remove('parent');
+      app['allows'] = <Object?>[];
+      app['owns'] = ['src/moved/'];
+      await file.writeAsString(jsonEncode(policy));
+      expect(jsonEncode(plan.node('app')), original);
+      expect(plan.owner('src/app/future').ownerId, 'app');
+      expect(
+        plan.allowsPaths('src/app/future', 'src/core/api').decision,
+        'allowed',
+      );
+      final fresh = await loadPlan(RepositorySelection(root.path));
+      expect(fresh.policyHash, isNot(loaded.policyHash));
+      expect(fresh.plan?.node('app')?['ancestor_ids'], isEmpty);
+      expect(fresh.plan?.owner('src/app/future').ownership, 'unowned');
+      expect(fresh.plan?.allows('app', 'core').reason, 'not_allowed');
+    },
+  );
   test('pre-completed load cancellation starts no policy admission', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-cancel-before-',
