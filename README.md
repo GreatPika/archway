@@ -88,10 +88,21 @@ The current source emits JSON `schema_version: 2` on every ordinary result and
 export diagnostic envelope, including early failures and initialization. Both
 `allows` modes include nullable `rule_pointer`; policy1 node details include
 `parent_id: null` and `ancestor_ids: []`. Update strict JSON consumers before
-upgrading the CLI, or keep the previous release pinned. Input policy1 and init's
-policy1 output retain their semantics. JSON schema versions are independent of
+upgrading the CLI, or keep the previous release pinned. Parsed policy1 and init's
+policy1 output retain their semantic rules. JSON schema versions are independent of
 package release versions; this change does not publish a release or provide an
 automatic policy migration.
+
+The current source requires tag-free YAML for both policy1 and policy2. Every
+explicit tag, including `!`, `!!str`, custom and verbatim tags, and every `%TAG`
+directive fails with `POLICY_PARSE_ERROR` (`invalid_policy`, exit 2). Quoted and
+block strings containing tag-looking text, comments and `%YAML 1.2` remain valid.
+For manual migration, remove tag directives, write ordinary collections and
+numbers, and quote values intended as strings: `!!str 123` becomes `"123"`, while
+`!!int 1` becomes `1` and `!!seq []` becomes `[]`. Review intended types instead
+of blindly stripping tags; there is no automatic migration or scalar coercion.
+This is an incompatible syntax change in unreleased sources; the published
+`v0.2.0` tag and parsed policy/public JSON shapes are unchanged.
 
 The current source also accepts policy2 forests with optional local layers. To convert manually,
 change `version` to `2` and add `subsystems: []`; this preserves permissions.

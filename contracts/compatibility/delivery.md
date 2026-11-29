@@ -42,9 +42,14 @@ These checks assume an ordinary working copy. They do not guarantee protection
 against concurrent path replacement, handle-relative no-follow writes, exact raw
 OS link-byte interpretation or an atomic filesystem snapshot. The previous
 private ABI/assets are removed, with no replacement public API or asset override.
-Input policy1 retains its semantics and needs no migration; initialization still
-creates policy1. Manual conversion changes version to 2 and adds subsystems: [];
-optional parents express containment without changing ownership or permissions.
+Parsed policy1 retains its permission semantics; initialization still creates
+policy1. Current unreleased sources require tag-free YAML for both policy1 and
+policy2: tag-bearing input requires manual syntax conversion under the
+[parser rules](../json/decision.md#policy-shape-and-parser-rules), independently
+of any dialect conversion. The immutable published release is unchanged.
+Optional conversion from policy1 to policy2 changes version to 2 and adds
+subsystems: []; optional parents express containment without changing ownership
+or permissions.
 Node details expose actual ancestry. Optional layers partition immediate children
 with local ordered groups: first-to-later/equal branch rank at the LCA constrains,
 but never grants, direct permission; file access also needs exact public.

@@ -63,13 +63,17 @@ bridges, bundled libraries or build hooks. Dart's filesystem APIs supply entry
 types, link target text and canonical paths. Checks assume an ordinary working
 copy: type checks, exclusive creation and subsequent opening are separate
 operations, with no guarantee against concurrent path replacement or exact raw
-OS link-byte interpretation. Input policy1 and nullable legacy tool-version
-keys retain their semantics; TS project declarations are unsupported. All ordinary,
+OS link-byte interpretation. Parsed policy1 and nullable legacy tool-version
+keys retain their semantic rules; TS project declarations are unsupported.
+Current unreleased sources require manual tag-free syntax conversion for
+tag-bearing policy1 and policy2 under the
+[parser rules](../../contracts/json/decision.md#policy-shape-and-parser-rules);
+the immutable published release is unchanged. All ordinary,
 early/error/init and export diagnostic JSON envelopes use schema_version 2,
 independently of policy and package release versions. Both allows modes require
 nullable rule_pointer; policy1 node details require null parent_id and empty
 ancestor_ids. Strict JSON consumers must update version handling and required-field
 validation before upgrading the CLI or retain the previous pinned release.
-Manual conversion changes version to 2 and adds subsystems: []; existing permissions remain unchanged. Initialization still creates policy1; there is no automatic policy migration or
+Optional policy-dialect conversion changes version to 2 and adds subsystems: []; existing permissions remain unchanged. Initialization still creates policy1; there is no automatic policy migration or
 legacy JSON writer. Target-platform and installation acceptance remain measured
 separately from implementation.
