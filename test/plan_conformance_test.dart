@@ -11,6 +11,9 @@ import '../tool/validation/json_schema.dart';
 // Policy syntax and normalization cases remain together under the Plan conformance oracle.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  _pathShapeConformance();
+  _pathOrderConformance();
+  _pathBoundaryConformance();
   test(
     'forest shape admission agrees with the portable versioned contract',
     () async {
@@ -569,4 +572,175 @@ void main() {
       }
     },
   );
+}
+
+void _pathShapeConformance() {
+  test(
+    'portable path shape agrees across policy versions and fields',
+    () async {
+      final root = await Directory.systemTemp.createTemp('archway-path-shape-');
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/architecture.yaml');
+      final schema = _policyContract();
+      for (final version in [1, 2]) {
+        for (final MapEntry(key: field, value: pointer)
+            in _pathFields.entries) {
+          for (final (value, accepted) in <(Object?, bool)>[
+            ('a\u2028b', true),
+            ('a\u2028', true),
+            ('a\u2029b', true),
+            ('a\u2029', true),
+            ('a b', true),
+            ('a\u001f', false),
+            ('a\n', false),
+            ('a\r', false),
+            ('a\u0000', false),
+            for (final marker in '*?[]{}'.split('')) ('a$marker', false),
+            ('/a', false),
+            ('a:b', false),
+            ('', false),
+            (1, false),
+          ]) {
+            final policy = _pathPolicy(version, field, value);
+            await file.writeAsString(_asPolicyYaml(policy));
+            final loaded = await loadPlan(RepositorySelection(root.path));
+            final reason = '$pointer: ${jsonEncode(value)} (policy $version)';
+            expect(
+              loaded.status,
+              accepted ? 'ok' : 'invalid_policy',
+              reason: reason,
+            );
+            if (!accepted) {
+              expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+              expect(loaded.diagnostics.single.rulePointer, pointer);
+            }
+            expect(schema.errors(policy).isEmpty, accepted, reason: reason);
+          }
+        }
+      }
+    },
+  );
+}
+
+const _pathFields = {
+  'scope': '/scope/0',
+  'exclude': '/exclude/0',
+  'package_roots': '/projects/0/package_roots/0',
+  'owns': '/nodes/0/owns/0',
+  'public': '/nodes/0/public/0',
+};
+
+ContractSchema _policyContract() => ContractSchema(
+  jsonDecode(File('contracts/json/policy.schema.json').readAsStringSync()),
+);
+
+String _asPolicyYaml(Map<String, Object?> policy) =>
+    jsonEncode(policy)
+        .replaceAll('\u2028', r'\u2028')
+        .replaceAll('\u2029', r'\u2029');
+
+Map<String, Object?> _pathPolicy(int version, String field, Object? value) => {
+  'version': version,
+  'scope': field == 'scope' ? [value] : ['./'],
+  'exclude': field == 'exclude' ? [value] : <Object?>[],
+  'projects': [
+    if (field == 'package_roots')
+      {
+        'id': 'app',
+        'adapter': 'dart',
+        'package_roots': [value],
+      },
+  ],
+  'nodes': [
+    if (field == 'owns' || field == 'public')
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': field == 'owns' ? [value] : ['./'],
+        'public': field == 'public' ? [value] : <Object?>[],
+        'allows': <Object?>[],
+      },
+  ],
+  if (version == 2) 'subsystems': <Object?>[],
+};
+
+void _pathOrderConformance() {
+  test('competing path defects retain the first original pointer', () async {
+    final root = await Directory.systemTemp.createTemp('archway-path-order-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/architecture.yaml');
+    final schema = _policyContract();
+    final baseline = _pathPolicy(2, 'public', 'src/api.dart');
+    final node = (baseline['nodes'] as List<Map<String, Object?>>).single;
+    for (final (policy, pointer) in [
+      (baseline, null),
+      (
+        {
+          ...baseline,
+          'scope': ['/first', 'second*'],
+        },
+        '/scope/0',
+      ),
+      (
+        {
+          ...baseline,
+          'nodes': [
+            {
+              ...node,
+              'owns': ['/first'],
+              'public': ['second*'],
+            },
+          ],
+        },
+        '/nodes/0/owns/0',
+      ),
+    ]) {
+      await file.writeAsString(_asPolicyYaml(policy));
+      expect(schema.errors(policy).isEmpty, pointer == null);
+      final loaded = await loadPlan(RepositorySelection(root.path));
+      expect(loaded.status, pointer == null ? 'ok' : 'invalid_policy');
+      if (pointer != null) {
+        expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+        expect(loaded.diagnostics.single.rulePointer, pointer);
+      }
+    }
+  });
+}
+
+void _pathBoundaryConformance() {
+  test('parsed shape does not replace YAML typing or path semantics', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-path-boundary-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/architecture.yaml');
+    final schema = _policyContract();
+    final baseline = _pathPolicy(2, 'scope', './');
+    for (final (policy, code, pointer) in [
+      (baseline, null, null),
+      ({...baseline, 'version': 2.0}, 'POLICY_SCHEMA_INVALID', '/version'),
+      (_pathPolicy(2, 'public', 'src/api.dart'), null, null),
+      (
+        _pathPolicy(2, 'public', 'src/a/..'),
+        'PUBLIC_PATH_NOT_FILE',
+        '/nodes/0/public/0',
+      ),
+      (_pathPolicy(2, 'package_roots', 'src/'), null, null),
+      (
+        _pathPolicy(2, 'package_roots', 'a/../../'),
+        'POLICY_PATH_INVALID',
+        '/projects/0/package_roots/0',
+      ),
+    ]) {
+      final source = _asPolicyYaml(policy);
+      expect(schema.errors(jsonDecode(source)), isEmpty);
+      await file.writeAsString(source);
+      final loaded = await loadPlan(RepositorySelection(root.path));
+      expect(loaded.status, code == null ? 'ok' : 'invalid_policy');
+      if (code != null) {
+        expect(loaded.diagnostics.single.code, code);
+        expect(loaded.diagnostics.single.rulePointer, pointer);
+      }
+    }
+  });
 }
