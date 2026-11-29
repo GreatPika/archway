@@ -5,6 +5,9 @@ import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+import '../tool/ci/fixture_pins.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
@@ -233,8 +236,9 @@ void main() {
       final root = await gitFixture();
       // Pub's package subpath remains slash-separated metadata on every host.
       expect(
-        await File('${root.path}/pubspec.lock').readAsString(),
-        contains('path: "pkgs/path"'),
+        ((await _lockedPackage(root, 'path'))['description']
+            as YamlMap)['path'],
+        fixtureGitPackageSubpath,
       );
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'ok', reason: jsonEncode(report.payload));
@@ -256,10 +260,37 @@ Future<Directory> hostedFixture() async {
   );
   final spec = File('${root.path}/pubspec.yaml');
   await spec.writeAsString(
-    '${await spec.readAsString()}dependencies:\n  collection: 1.19.1\n',
+    '${await spec.readAsString()}dependencies:\n  collection: $fixtureCollectionVersion\n',
   );
   await prepare(root);
+  await verifyHostedCollection(root);
   return root;
+}
+
+Future<YamlMap> _lockedPackage(Directory root, String name) async {
+  final lock = loadYaml(
+    await File('${root.path}/pubspec.lock').readAsString(),
+  ) as YamlMap;
+  return (lock['packages'] as YamlMap)[name] as YamlMap;
+}
+
+Future<void> verifyHostedCollection(Directory root) async {
+  final locked = await _lockedPackage(root, 'collection');
+  expect(locked['source'], 'hosted');
+  expect((locked['description'] as YamlMap)['name'], 'collection');
+  expect(locked['version'], fixtureCollectionVersion);
+  final config = File('${root.path}/.dart_tool/package_config.json');
+  final package = jsonObjects(
+    jsonObject(jsonDecode(await config.readAsString()))['packages'],
+  ).singleWhere((entry) => entry['name'] == 'collection');
+  final directory = Directory.fromUri(
+    config.uri.resolve(package['rootUri'] as String),
+  );
+  final manifest = loadYaml(
+    await File.fromUri(directory.uri.resolve('pubspec.yaml')).readAsString(),
+  ) as Map;
+  expect(manifest['name'], 'collection');
+  expect(manifest['version'], fixtureCollectionVersion);
 }
 
 // Copy installed library and part evidence and redirect its prepared package mapping as one hosted-part fixture operation.

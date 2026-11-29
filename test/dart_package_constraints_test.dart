@@ -3,9 +3,14 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 
-import 'dart_package_origins_test.dart' show hostedFixture, prepare;
+import '../tool/ci/fixture_pins.dart';
+
+import 'dart_package_origins_test.dart'
+    show hostedFixture, prepare, verifyHostedCollection;
 import 'support/json_values.dart';
 
 // Register locked-version, workspace, and override conflicts together against the shared prepared package fixtures.
@@ -32,17 +37,45 @@ void main() {
       await File('${nested.path}/lib/collection.dart')
           .writeAsString('class LocalCollection {}');
       final effectiveManifest = await manifest.readAsString();
-      await manifest.writeAsString(
-        effectiveManifest.replaceFirst(
-          'dependencies:\n  collection: 1.19.1\n',
-          '',
-        ),
+      final hostedDependency = _settings(manifest)['dependencies'] as Map;
+      expect(hostedDependency, {'collection': fixtureCollectionVersion});
+      final dependencyBlock = loadYaml(effectiveManifest) as YamlMap;
+      final span = dependencyBlock.nodes['dependencies']!.span;
+      final start = effectiveManifest.lastIndexOf(
+        'dependencies:',
+        span.start.offset,
       );
-      await File('${root.path}/pubspec.lock').delete();
-      await File('${root.path}/.dart_tool/package_config.json').delete();
+      expect(start, isNonNegative);
+      await manifest.writeAsString(
+        effectiveManifest.replaceRange(start, span.end.offset, ''),
+      );
+      expect(_settings(manifest).containsKey('dependencies'), isFalse);
+      final lockFile = File('${root.path}/pubspec.lock');
+      final staleRow =
+          (_settings(lockFile)['packages'] as YamlMap)['collection'] as Map;
+      expect(staleRow['source'], 'hosted');
+      expect(staleRow['version'], fixtureCollectionVersion);
+      await lockFile.delete();
+      final packageConfig = File('${root.path}/.dart_tool/package_config.json');
+      await packageConfig.delete();
       await prepare(root);
+      final entry = jsonObjects(
+        jsonObject(jsonDecode(await packageConfig.readAsString()))['packages'],
+      ).singleWhere((entry) => entry['name'] == 'collection');
+      expect(
+        await Directory.fromUri(
+          packageConfig.uri.resolve(entry['rootUri'] as String),
+        ).resolveSymbolicLinks(),
+        await nested.resolveSymbolicLinks(),
+      );
       await manifest.writeAsString(effectiveManifest);
-      await File('${root.path}/pubspec.lock').writeAsString(lock);
+      expect(_settings(manifest)['dependencies'], hostedDependency);
+      await lockFile.writeAsString(lock);
+      expect(
+        (_settings(lockFile)['packages'] as YamlMap)['collection'],
+        staleRow,
+      );
+      expect(await lockFile.readAsString(), lock);
       await File('${root.path}/lib/app/main.dart').writeAsString(
         "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
       );
@@ -63,7 +96,13 @@ void main() {
   test('an effective version override cannot reuse an incompatible hosted instance', () async {
     final root = await hostedFixture();
     await File('${root.path}/pubspec_overrides.yaml')
-        .writeAsString('dependency_overrides:\n  collection: 9.9.9\n');
+        .writeAsString('dependency_overrides:\n  collection: $_nextMajor\n');
+    _expectRange(
+      File('${root.path}/pubspec_overrides.yaml'),
+      'dependency_overrides',
+      _nextMajor,
+      false,
+    );
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
     );
@@ -81,9 +120,9 @@ void main() {
   });
 
   for (final constraint in [
-    '9.9.9',
-    '^2.0.0',
-    '>=2.0.0 <3.0.0',
+    _nextMajor,
+    '^$_nextMajor',
+    '>=$_nextMajor <${_installed.major + 2}.0.0',
     'not-a-version',
   ]) {
     test(
@@ -91,12 +130,20 @@ void main() {
       () async {
         final root = await hostedFixture();
         final manifest = File('${root.path}/pubspec.yaml');
-        await manifest.writeAsString(
-          (await manifest.readAsString()).replaceFirst(
-            'collection: 1.19.1',
-            'collection: "$constraint"',
-          ),
+        await _replaceConstraint(
+          manifest,
+          fixtureCollectionVersion,
+          constraint,
         );
+        if (constraint == 'not-a-version') {
+          expect(
+            () =>
+                VersionConstraint.parse(_constraint(manifest, 'dependencies')),
+            throwsFormatException,
+          );
+        } else {
+          _expectRange(manifest, 'dependencies', constraint, false);
+        }
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(
@@ -107,21 +154,27 @@ void main() {
       },
     );
   }
-  for (final constraint in ['^1.19.0', '>=1.0.0 <2.0.0', 'any']) {
+  for (final constraint in [
+    _caret,
+    '>=$fixtureCollectionVersion <$_nextMajor',
+    'any',
+  ]) {
     test(
       'a compatible effective range $constraint preserves the prepared external instance',
       () async {
         final root = await hostedFixture();
         final manifest = File('${root.path}/pubspec.yaml');
-        await manifest.writeAsString(
-          (await manifest.readAsString()).replaceFirst(
-            'collection: 1.19.1',
-            'collection: 9.9.9',
-          ),
+        await _replaceConstraint(
+          manifest,
+          fixtureCollectionVersion,
+          _nextMajor,
         );
-        await File('${root.path}/pubspec_overrides.yaml').writeAsString(
+        _expectRange(manifest, 'dependencies', _nextMajor, false);
+        final override = File('${root.path}/pubspec_overrides.yaml');
+        await override.writeAsString(
           'dependency_overrides:\n  collection:\n    version: "$constraint"\n',
         );
+        _expectRange(override, 'dependency_overrides', constraint, true);
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
@@ -138,9 +191,11 @@ void main() {
     'a mapping-form version override cannot bypass constraint validation',
     () async {
       final root = await hostedFixture();
-      await File('${root.path}/pubspec_overrides.yaml').writeAsString(
-        'dependency_overrides:\n  collection:\n    version: ^2.0.0\n',
+      final override = File('${root.path}/pubspec_overrides.yaml');
+      await override.writeAsString(
+        'dependency_overrides:\n  collection:\n    version: ^$_nextMajor\n',
       );
+      _expectRange(override, 'dependency_overrides', '^$_nextMajor', false);
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
@@ -159,12 +214,13 @@ void main() {
     await Directory('${root.path}/member').create();
     final member = File('${root.path}/member/pubspec.yaml');
     await member.writeAsString(
-      'name: member\nresolution: workspace\nenvironment:\n  sdk: ^3.13.0\ndependencies:\n  collection: ^1.19.0\n',
+      'name: member\nresolution: workspace\nenvironment:\n  sdk: ^3.13.0\ndependencies:\n  collection: "$_caret"\n',
     );
+    _expectRange(member, 'dependencies', _caret, true);
     await prepare(root);
-    await member.writeAsString(
-      (await member.readAsString()).replaceFirst('^1.19.0', '^2.0.0'),
-    );
+    await verifyHostedCollection(root);
+    await _replaceConstraint(member, _caret, '^$_nextMajor');
+    _expectRange(member, 'dependencies', '^$_nextMajor', false);
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
@@ -179,16 +235,28 @@ void main() {
       () async {
         final root = await hostedFixture();
         final manifest = File('${root.path}/pubspec.yaml');
+        await _replaceConstraint(
+          manifest,
+          fixtureCollectionVersion,
+          _nextMajor,
+        );
         await manifest.writeAsString(
-          '${(await manifest.readAsString()).replaceFirst('collection: 1.19.1', 'collection: 9.9.9')}workspace: [member]\n',
+          '${await manifest.readAsString()}workspace: [member]\n',
         );
+        _expectRange(manifest, 'dependencies', _nextMajor, false);
         await Directory('${root.path}/member').create();
-        await File('${root.path}/member/pubspec.yaml').writeAsString(
-          'name: member\nresolution: workspace\nenvironment:\n  sdk: ^3.13.0\ndependencies:\n  collection: ^2.0.0\n',
+        final member = File('${root.path}/member/pubspec.yaml');
+        await member.writeAsString(
+          'name: member\nresolution: workspace\nenvironment:\n  sdk: ^3.13.0\ndependencies:\n  collection: ^$_nextMajor\n',
         );
-        await File('${root.path}/${location}pubspec_overrides.yaml')
-            .writeAsString('dependency_overrides:\n  collection: ^1.19.0\n');
+        _expectRange(member, 'dependencies', '^$_nextMajor', false);
+        final override = File('${root.path}/${location}pubspec_overrides.yaml');
+        await override.writeAsString(
+          'dependency_overrides:\n  collection: "$_caret"\n',
+        );
+        _expectRange(override, 'dependency_overrides', _caret, true);
         await prepare(root);
+        await verifyHostedCollection(root);
         final report = await Inspection().check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
@@ -201,4 +269,41 @@ void main() {
       },
     );
   }
+}
+
+final _installed = Version.parse(fixtureCollectionVersion);
+final _nextMajor = '${_installed.major + 1}.0.0';
+const _caret = '^$fixtureCollectionVersion';
+
+YamlMap _settings(File file) => loadYaml(file.readAsStringSync()) as YamlMap;
+
+String _constraint(File file, String section) {
+  final value = (_settings(file)[section] as YamlMap)['collection'];
+  return (value is Map ? value['version'] : value) as String;
+}
+
+void _expectRange(File file, String section, String expected, bool allows) {
+  final written = _constraint(file, section);
+  expect(written, expected);
+  expect(VersionConstraint.parse(written).allows(_installed), allows);
+}
+
+Future<void> _replaceConstraint(
+  File manifest,
+  String original,
+  String next,
+) async {
+  final text = await manifest.readAsString();
+  final dependencies = (loadYaml(text) as Map)['dependencies'] as YamlMap;
+  final row = dependencies.nodes['collection']!;
+  expect(row.value, original);
+  expect(next, isNot(original));
+  await manifest.writeAsString(
+    text.replaceRange(
+      row.span.start.offset,
+      row.span.end.offset,
+      jsonEncode(next),
+    ),
+  );
+  expect(_constraint(manifest, 'dependencies'), next);
 }
