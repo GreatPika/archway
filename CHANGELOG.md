@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Require tag-free YAML for both policy1 and policy2. Every explicit tag,
+  including nonspecific `!`, core/custom/verbatim tags, and every `%TAG`
+  directive now returns `POLICY_PARSE_ERROR` / `invalid_policy` / exit 2.
+  Ordinary quoted/block strings containing tag-looking text, comments and
+  `%YAML 1.2` directives retain their meaning. Parsed policy shapes and public
+  JSON2 are unchanged by this syntax change.
+- Migrate manually by removing tag directives and writing ordinary collections
+  and numbers; quote values whose intended type is string (`!!str 123` becomes
+  `"123"`, `!!int 1` becomes `1`, and `!!seq []` becomes `[]`). Blind tag stripping
+  can change types. There is no automatic stripping or coercion. This change
+  applies to unreleased sources; the immutable published `v0.2.0` tag is unchanged.
+
 ## 0.2.0
 
 Dart-only executable preview, installed from the immutable `v0.2.0` Git tag
