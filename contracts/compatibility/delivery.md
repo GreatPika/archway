@@ -1,26 +1,23 @@
 # Dart package delivery contract
 
-Archway 0.2.0 is a Dart executable package distributed as a preview.
-Input policy1 and policy2 with local layers are accepted; the current source emits public JSON schema
-version 2, independently of the package release version. The package is not published to
-pub.dev (`publish_to: none`).
+Archway is a Dart executable package distributed as a preview through Git,
+not pub.dev (`publish_to: none`). Current source accepts policy1 and policy2
+with local layers and emits public JSON schema version 2, independently of
+the package release version.
 
 ## One installation route
 
+The [README installation instructions](../../README.md#install) own the
+selected Git descriptor for the immutable v0.2.0 preview. Its historical
+installation guidance uses Dart 3.13.3 or 3.14.0; it accepts policy1, emits
+JSON1 and has no `subsystem` command.
+
 Current source revisions require a stable Dart SDK satisfying their root pubspec
-execution constraint. The following command selects the immutable v0.2.0 preview,
-whose historical installation guidance uses Dart 3.13.3 or 3.14.0:
-
-```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.2.0}}'
-archway --help
-```
-
-This command selects the immutable published preview. Current source revisions
-admit analysis SDKs by verified stable identity and the bundled analyzer's
-language capability under [compatibility decisions](decisions.md), independently
-of the manifest's CLI execution range. Historical release compatibility and
-finite fixture/platform measurements are not a current SDK allowlist.
+execution constraint. They admit analysis SDKs by verified stable identity and
+the bundled analyzer's language capability under
+[compatibility decisions](decisions.md), independently of the manifest's CLI
+execution range. Historical release compatibility and finite fixture/platform
+measurements are not a current SDK allowlist.
 
 The SDK accepts a pubspec Git descriptor. Dart owns dependency resolution,
 AOT compilation, installation location and the generated command. Follow its
@@ -68,13 +65,13 @@ typed children and local layer groups; policy1 has an empty catalogue.
 Policy2 Mermaid remains flat and labels declared allows before layer restrictions,
 including an empty subsystem list. Source/finite checks do not establish installed
 policy2 acceptance; the actual installed workflow must qualify the candidate.
-The current CLI uses JSON schema_version 2 for all ordinary,
-early/error/init and export diagnostic envelopes. This changes the public JSON
-layout/version: both allows modes require nullable rule_pointer, and node
-details require null parent_id and empty ancestor_ids for policy1. Strict JSON
-consumers must update version handling and field validation before upgrading,
-or retain the previous pinned release. Public schema and package release versions
-are independent; this change does not publish or authorize a new release.
+The current CLI emits JSON schema_version 2 for ordinary results, including
+early failures and init, and for export diagnostics, even for policy1 input.
+Strict JSON consumers must update version handling and field validation to the
+[public JSON contract](../json/decision.md#transport-and-versioning) before
+upgrading, or stay on the pinned preview for JSON1. Public schema and package
+release versions are independent; this change does not publish or authorize a
+new release.
 There is one current JSON writer, with no compatibility flag or automatic policy
 migration. Legacy init outcome and diagnostic names remain; `rolled_back` means no created path remains after
 failure, rather than automatic removal. Consumers relying on the retired filesystem guarantees must account for this

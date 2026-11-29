@@ -3,7 +3,7 @@
 The root pubspec declares the `archway` executable and its CLI execution constraint.
 A stable Dart SDK satisfying that constraint owns Git
 package resolution, AOT compilation, install/update and uninstall. Use the
-single command in the [delivery contract](../../contracts/compatibility/delivery.md).
+pinned installation command in the [README](../../README.md#install).
 There is no Archway-specific installer, build hook, bundled library or startup
 repair.
 
@@ -24,6 +24,21 @@ On Windows the SDK generates a batch launcher. The installation checks validate
 its exact pinned SDK template and existing executable target, then run that
 executable through Dart's process API. This establishes bundle execution;
 it does not certify arbitrary shell/batch invocation behavior.
+
+## Identify the selected Git installation
+
+Find the command your shell will actually invoke (for example, `command -v
+archway` in a POSIX shell, or `Get-Command archway` in PowerShell). If it is a
+Dart SDK launcher, follow it to the executable in its installed application
+bundle. In the corresponding SDK-managed Git installation directory, read the
+root `archway` entry in the installation's `pubspec.lock`. Its Git URL and
+`ref` identify the requested source; `resolved-ref` gives the full installed
+commit. Check the lock belonging to that launcher, not the working copy's lock
+or an unrelated installation. The SDK's paths and launcher format depend on the
+SDK and host; they are not an Archway public interface. Version text alone
+cannot distinguish a preview from a source build with the same package version.
+
+## Verify a candidate installation
 
 Run `dart run tool/installed_package_smoke.dart --install-git REPOSITORY --ref REF
 --expected-commit SHA` from the clean committed candidate and a prepared explicit
