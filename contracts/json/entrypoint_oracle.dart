@@ -1,6 +1,20 @@
 import '../../tool/validation/json_values.dart';
 import '../compatibility/lexical_reference.dart';
 
+/// Distinguishes finite-oracle rules which can fail at the same stage.
+enum EntrypointRule {
+  publicRoot,
+  publicExcluded,
+  publicOutsideScope,
+  linkedAllowsDecision,
+}
+
+class EntrypointRuleFailure extends FormatException {
+  const EntrypointRuleFailure(this.rule, String message) : super(message);
+
+  final EntrypointRule rule;
+}
+
 /// Finite policy-only specification; no filesystem or compiler execution.
 // Exclusion, scope, and owner precedence are one finite policy classification decision.
 // ignore: halstead-volume
@@ -250,30 +264,50 @@ void validatePublic(Map<String, Object?> policy) {
     final public = node['public'] as List<Object?>;
     for (var j = 0; j < public.length; j++) {
       final pointer = '/nodes/$i/public/$j';
-      final raw = public[j];
-      late String path;
-      try {
-        path = normalize(raw);
-      } on FormatException catch (_, stackTrace) {
-        Error.throwWithStackTrace(
-          FormatException('POLICY_PATH_INVALID: $pointer'),
-          stackTrace,
+      final path = _normalizePublicFile(public[j], pointer);
+      final (owner, state) = ownership(policy, path);
+      if (state == 'excluded') {
+        throw EntrypointRuleFailure(
+          EntrypointRule.publicExcluded,
+          'PUBLIC_PATH_EXCLUDED: $pointer',
         );
       }
-      _require(
-        !path.endsWith('/') &&
-            ![
-              '.',
-              '..',
-            ].contains((raw as String).replaceAll(r'\', '/').split('/').last),
-        'PUBLIC_PATH_NOT_FILE: $pointer',
-      );
-      final (owner, state) = ownership(policy, path);
-      _require(state != 'excluded', 'PUBLIC_PATH_EXCLUDED: $pointer');
-      _require(state != 'outside_scope', 'PUBLIC_PATH_OUTSIDE_SCOPE: $pointer');
+      if (state == 'outside_scope') {
+        throw EntrypointRuleFailure(
+          EntrypointRule.publicOutsideScope,
+          'PUBLIC_PATH_OUTSIDE_SCOPE: $pointer',
+        );
+      }
       _require(owner == node['id'], 'PUBLIC_PATH_NOT_OWNED: $pointer');
     }
   }
+}
+
+String _normalizePublicFile(Object? raw, String pointer) {
+  late String path;
+  try {
+    path = normalize(raw);
+  } on FormatException catch (_, stackTrace) {
+    Error.throwWithStackTrace(
+      FormatException('POLICY_PATH_INVALID: $pointer'),
+      stackTrace,
+    );
+  }
+  if (path == './') {
+    throw EntrypointRuleFailure(
+      EntrypointRule.publicRoot,
+      'PUBLIC_PATH_NOT_FILE: $pointer',
+    );
+  }
+  _require(
+    !path.endsWith('/') &&
+        ![
+          '.',
+          '..',
+        ].contains((raw as String).replaceAll(r'\', '/').split('/').last),
+    'PUBLIC_PATH_NOT_FILE: $pointer',
+  );
+  return path;
 }
 
 String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
@@ -438,11 +472,13 @@ void _verifyAllowsDecision(
           (payload['to'] as Map<String, Object?>)['path'] as String,
         );
   final expected = decide(policy, source, target, mode: mode);
-  _require(
-    (payload['policy_decision'], payload['reason']) ==
-        (expected.$1, expected.$2),
-    'decision differs from linked policy',
-  );
+  if ((payload['policy_decision'], payload['reason']) !=
+      (expected.$1, expected.$2)) {
+    throw const EntrypointRuleFailure(
+      EntrypointRule.linkedAllowsDecision,
+      'decision differs from linked policy',
+    );
+  }
   _require(
     payload['rule_pointer'] == expected.$3,
     'rule pointer differs from linked policy',

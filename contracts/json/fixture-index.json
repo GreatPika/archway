@@ -242,142 +242,385 @@
   {
     "file": "fixtures/invalid-schema-version.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Public result uses JSON schema version 2",
+      "schema_paths": ["/schema_version", "/properties/schema_version"],
+      "changes": [
+        {"at": ["schema_version"], "before": 3, "after": 2}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-extra-envelope-key.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Public envelope is closed",
+      "schema_paths": ["", "/additionalProperties"],
+      "changes": [
+        {"at": ["silent_extension"], "before": true}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-wrong-exit.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Incomplete status requires exit 2",
+      "changes": [
+        {"at": ["exit_code"], "before": 1, "after": 2}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-complete-unknowns.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Successful check cannot have unresolved unknowns",
+      "changes": [
+        {"at": ["status"], "before": "ok", "after": "incomplete"},
+        {"at": ["exit_code"], "before": 0, "after": 2}
+      ],
+      "isolated": {
+        "setup": [
+          {"at": ["payload", "analysis_complete"], "before": false, "after": true},
+          {"at": ["payload", "violations"], "before": [{"code": "DEPENDENCY_NOT_ALLOWED", "severity": "error", "message": "dependency not allowed", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}], "after": []}
+        ],
+        "changes": [
+          {"at": ["payload", "unknowns"], "before": [{"code": "UNRESOLVED_IMPORT", "severity": "error", "message": "unresolved import", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}], "after": []}
+        ]
+      }
+    }
   },
   {
     "file": "fixtures/invalid-unowned-id.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Unowned path cannot identify an owner",
+      "changes": [
+        {"at": ["payload", "owner_id"], "before": "app", "after": null}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-unmatched-success.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Unmatched owner query reports negative/1",
+      "changes": [
+        {"at": ["status"], "before": "ok", "after": "negative"},
+        {"at": ["exit_code"], "before": 0, "after": 1}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-undetermined-owned.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Fully owned operands with a declared allow cannot be undetermined",
+      "changes": [
+        {"at": ["payload", "policy_decision"], "before": "undetermined", "after": "allowed"}
+      ],
+      "isolated": {
+        "setup": [
+          {"at": ["status"], "before": "ok", "after": "negative"},
+          {"at": ["exit_code"], "before": 0, "after": 1},
+          {"at": ["payload", "reason"], "before": "declared_allow", "after": "ownership_unknown"}
+        ],
+        "changes": [
+          {"at": ["payload", "to", "ownership"], "before": "owned", "after": "unowned"},
+          {"at": ["payload", "to", "owner_id"], "before": "pricing", "after": null}
+        ]
+      }
+    }
   },
   {
     "file": "fixtures/invalid-denied-unowned.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "An unowned operand makes the decision undetermined with no denial pointer",
+      "changes": [
+        {"at": ["payload", "policy_decision"], "before": "denied", "after": "undetermined"},
+        {"at": ["payload", "rule_pointer"], "before": "/nodes/0/allows", "after": null}
+      ],
+      "isolated": {
+        "setup": [
+          {"at": ["payload", "reason"], "before": "ownership_unknown", "after": "not_allowed"}
+        ],
+        "changes": [
+          {"at": ["payload", "to", "ownership"], "before": "unowned", "after": "owned"},
+          {"at": ["payload", "to", "owner_id"], "before": null, "after": "pricing"}
+        ]
+      }
+    }
   },
   {
     "file": "fixtures/invalid-same-owner-denied.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Same owner cannot be denied",
+      "own_invariant": "sameOwnerIsAllowed",
+      "changes": [
+        {"at": ["status"], "before": "negative", "after": "ok"},
+        {"at": ["exit_code"], "before": 1, "after": 0},
+        {"at": ["payload", "policy_decision"], "before": "denied", "after": "allowed"},
+        {"at": ["payload", "reason"], "before": "not_allowed", "after": "same_owner"},
+        {"at": ["payload", "rule_pointer"], "before": "/nodes/0/allows", "after": null}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-pagination-total.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Total equals displayed nodes plus omissions",
+      "changes": [
+        {"at": ["payload", "total"], "before": 2, "after": 1}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-missing-diagnostic.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "An error owner result must have a diagnostic",
+      "changes": [
+        {"at": ["diagnostics"], "before": [], "after": [{"code": "TEST_ERROR", "severity": "error", "message": "test error", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-absolute-owner-path.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Owner output path is repository-relative",
+      "changes": [
+        {"at": ["payload", "path"], "before": "/tmp/x", "after": "src/app/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-traversal-owner-path.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Owner output path has no parent traversal",
+      "changes": [
+        {"at": ["payload", "path"], "before": "../x", "after": "src/app/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-dry-run-created.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Planned dry run never creates paths",
+      "changes": [
+        {"at": ["payload", "created_paths"], "before": ["architecture.yaml"], "after": []}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-residual-not-created.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Residual paths must have been created",
+      "changes": [
+        {"at": ["payload", "created_paths"], "before": [], "after": ["architecture.yaml"]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-dry-run-missing-content.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Dry-run includes content for both fixed template files",
+      "changes": [
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}, {"path": "ARCHITECTURE.md", "content": "Read the architecture plan before changing code.\n"}]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-bad-source-range.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Edge range endpoints are ordered",
+      "changes": [
+        {"at": ["payload", "facts", "edges", 0, "source_range", "start", "line"], "before": 2, "after": 1}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-inconsistent-counts.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Observed edge count equals retained facts",
+      "changes": [
+        {"at": ["payload", "observed", "edges"], "before": 0, "after": 1}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-missing-context.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Assigned file names its context",
+      "changes": [
+        {"at": ["payload", "coverage", "files", 0, "context_id"], "before": null, "after": "dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-unknown-command-success.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Unknown command cannot report success",
+      "changes": [
+        {"at": ["command"], "before": null, "after": "validate"}
+      ],
+      "isolated": {
+        "setup": [
+          {"at": ["payload"], "before": {"policy_valid": true, "projects": 2, "nodes": 2}, "after": null}
+        ],
+        "changes": [
+          {"at": ["status"], "before": "ok", "after": "usage_error"},
+          {"at": ["exit_code"], "before": 0, "after": 64},
+          {"at": ["diagnostics"], "before": [], "after": [{"code": "TEST_ERROR", "severity": "error", "message": "test error", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}]}
+        ]
+      }
+    }
   },
   {
     "file": "fixtures/invalid-no-policy-input-evidence.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Successful check requires nonempty recorded identity inputs",
+      "changes": [
+        {"at": ["payload", "input_identity", "inputs"], "before": [], "after": [{"kind": "policy", "location": {"kind": "repository", "path": "architecture.yaml"}, "presence": "present", "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-complete-unresolved-fact.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Complete reports cannot contain unresolved facts",
+      "changes": [
+        {"at": ["payload", "facts", "edges", 0, "resolution"], "before": {"kind": "unresolved"}, "after": {"kind": "builtin", "identity": "dart:core"}}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-fact-not-candidate.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Every fact references a source candidate",
+      "changes": [
+        {"at": ["payload", "facts", "edges", 0, "context_id"], "before": "dart:web:aa6337c30c62ea6ca125a63dbc5d364ef8f48210352da47a8c8f1688e7db3b93", "after": "dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-directory-file-coverage.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "A coverage file path cannot be a directory prefix",
+      "changes": [
+        {"at": ["payload", "coverage", "files", 0, "path"], "before": "src/", "after": "src/app/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-missing-context-descriptor.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "A source candidate must reference a context descriptor",
+      "own_invariant": "candidateDescriptorExists"
+    }
   },
   {
     "file": "fixtures/invalid-empty-edge-range.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Fact edge span cannot be zero width",
+      "changes": [
+        {"at": ["payload", "facts", "edges", 0, "source_range", "end", "column"], "before": 1, "after": 20}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-false-complete-file.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "An analysis-complete report cannot list a partial file",
+      "changes": [
+        {"at": ["payload", "coverage", "files", 0, "analysis"], "before": "partial", "after": "complete"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-duplicate-slash.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Normalized owner paths cannot contain empty segments",
+      "changes": [
+        {"at": ["payload", "path"], "before": "src//main.ts", "after": "src/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-empty.json",
@@ -392,52 +635,130 @@
   {
     "file": "fixtures/policy-invalid-version.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Only policy versions 1 and 2 are accepted",
+      "schema_paths": ["/version", "/properties/version"],
+      "changes": [
+        {"at": ["version"], "before": 3, "after": 1}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-unknown-key.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Parsed policy root is closed",
+      "schema_paths": ["", "/additionalProperties"],
+      "changes": [
+        {"at": ["extra"], "before": true}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-missing-scope.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Parsed policy requires scope",
+      "schema_paths": ["/scope", "/required"],
+      "changes": [
+        {"at": ["scope"], "after": ["src/", "dart_app/lib/"]}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-unknown-adapter.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Project adapter must be dart, not python",
+      "schema_paths": ["/projects/0/adapter", "/properties/projects/items/properties/adapter"],
+      "observed": {"at": ["projects", 0, "adapter"], "value": "python"}
+    }
   },
   {
     "file": "fixtures/policy-invalid-bad-id.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Module IDs do not contain spaces",
+      "schema_paths": ["/nodes/0/id", "/properties/nodes/items/properties/id"],
+      "changes": [
+        {"at": ["nodes", 0, "id"], "before": "two words", "after": "app"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-missing-responsibility.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Modules require a responsibility",
+      "schema_paths": ["/nodes/0/responsibility", "/properties/nodes/items/required"],
+      "changes": [
+        {"at": ["nodes", 0, "responsibility"], "after": "Compose application"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-absolute-path.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Policy scope paths cannot be absolute",
+      "schema_paths": ["/scope/0", "/$defs/path"],
+      "changes": [
+        {"at": ["scope", 0], "before": "/src/", "after": "src/"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-glob-path.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Policy scope paths cannot contain glob metacharacters",
+      "schema_paths": ["/scope/0", "/$defs/path"],
+      "changes": [
+        {"at": ["scope", 0], "before": "src/**", "after": "src/"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-empty-package-roots.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Dart project roots cannot be empty",
+      "schema_paths": ["/projects/1/package_roots", "/properties/projects/items/properties/package_roots"],
+      "changes": [
+        {"at": ["projects", 1, "package_roots"], "before": [], "after": ["dart_app/"]}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-string-version.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Policy version is an integer, not a string",
+      "schema_paths": ["/version", "/properties/version"],
+      "changes": [
+        {"at": ["version"], "before": "1", "after": 1}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-entrypoints.json",
@@ -447,67 +768,165 @@
   {
     "file": "fixtures/policy-invalid-public-directory.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Public entry cannot name a directory",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/pricing/"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-root.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "entrypoint_rule": "publicRoot",
+      "rule": "Public entry cannot name the root",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "."}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-dot.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Public entry cannot end in a raw dot segment",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/pricing/index.ts/."}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-dotdot.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Public entry cannot end in a raw dot-dot segment",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/pricing/index.ts/sub/.."}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-excluded.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "entrypoint_rule": "publicExcluded",
+      "rule": "Excluded file cannot be public",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/pricing/generated/api.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-outside-scope.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "entrypoint_rule": "publicOutsideScope",
+      "rule": "File outside scope cannot be public",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "docs/api.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-unowned.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Unowned file cannot be public",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/unowned.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-other-owner.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Another owner’s file cannot be public",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/app/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-escape.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Public entry cannot escape the root",
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "../outside.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-glob.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Public entry cannot contain glob metacharacters",
+      "schema_paths": ["/nodes/1/public/0", "/$defs/path"],
+      "changes": [
+        {"at": ["nodes", 1, "public", 0], "before": "src/pricing/*.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-missing.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Module public array is required",
+      "schema_paths": ["/nodes/1/public", "/properties/nodes/items/required"],
+      "changes": [
+        {"at": ["nodes", 1, "public"], "after": []}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-type.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Module public must be an array",
+      "schema_paths": ["/nodes/1/public", "/properties/nodes/items/properties/public"],
+      "changes": [
+        {"at": ["nodes", 1, "public"], "before": "src/pricing/index.ts", "after": []}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-public-unknown-key.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Module object is closed, including misspelled pubic",
+      "schema_paths": ["/nodes/1", "/properties/nodes/items/additionalProperties"],
+      "changes": [
+        {"at": ["nodes", 1, "pubic"], "before": []}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-public-empty.json",
@@ -586,44 +1005,110 @@
   {
     "file": "fixtures/invalid-missing-public-node-detail.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Detailed node has normalized public paths even when empty",
+      "changes": [
+        {"at": ["payload", "node", "public"], "after": ["src/app/main.ts"]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-public-directory-node-detail.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Detailed node public paths must name exact files",
+      "changes": [
+        {"at": ["payload", "node", "public", 0], "before": "src/app/", "after": "src/app/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-allows-wrong-scope.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Path-based allows uses file decision scope",
+      "changes": [
+        {"at": ["payload", "decision_scope"], "before": "module", "after": "file"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-allows-missing-reason.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Allows decision requires a reason",
+      "changes": [
+        {"at": ["payload", "reason"], "after": "declared_allow"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-allows-directory-operand.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Path-based allows cannot operate on a directory prefix",
+      "changes": [
+        {"at": ["payload", "to", "path"], "before": "src/pricing/", "after": "src/pricing/price.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-allows-false-reason.json",
     "schema": "public-result",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "An allowed result cannot claim the target is private",
+      "changes": [
+        {"at": ["payload", "reason"], "before": "target_not_public", "after": "declared_allow"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-private-allowed.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "entrypoint_rule": "linkedAllowsDecision",
+      "rule": "Declared cross-owner grant cannot expose a private target",
+      "changes": [
+        {"at": ["status"], "before": "ok", "after": "negative"},
+        {"at": ["exit_code"], "before": 0, "after": 1},
+        {"at": ["payload", "policy_decision"], "before": "allowed", "after": "denied"},
+        {"at": ["payload", "reason"], "before": "declared_allow", "after": "target_not_public"},
+        {"at": ["payload", "rule_pointer"], "before": null, "after": "/nodes/1/public"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-public-denied.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "entrypoint_rule": "linkedAllowsDecision",
+      "rule": "Directly allowed public target cannot be denied as private",
+      "changes": [
+        {"at": ["status"], "before": "negative", "after": "ok"},
+        {"at": ["exit_code"], "before": 1, "after": 0},
+        {"at": ["payload", "policy_decision"], "before": "denied", "after": "allowed"},
+        {"at": ["payload", "reason"], "before": "target_not_public", "after": "declared_allow"},
+        {"at": ["payload", "rule_pointer"], "before": "/nodes/1/public", "after": null}
+      ]
+    }
   },
   {
     "file": "fixtures/check-public-import.json",
@@ -695,54 +1180,121 @@
     "file": "fixtures/invalid-linked-check-private-silent-success.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Resolved private dependency requires its boundary diagnostic and a negative result",
+      "changes": [
+        {"at": ["status"], "before": "ok", "after": "negative"},
+        {"at": ["exit_code"], "before": 0, "after": 1},
+        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": []}]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-duplicate-boundary-error.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "One edge cannot produce both public and missing-grant violations",
+      "changes": [
+        {"at": ["payload", "violations", 1], "before": {"code": "DEPENDENCY_NOT_ALLOWED", "severity": "error", "message": "dependency not allowed", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-source-redirect-private.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "observed": {"at": ["payload", "facts", "edges", 0, "specifier"], "value": "@workspace/pricing/internal"},
+      "rule": "The final resolved private target requires a boundary diagnostic regardless of source spelling",
+      "changes": [
+        {"at": ["status"], "before": "ok", "after": "negative"},
+        {"at": ["exit_code"], "before": 0, "after": 1},
+        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": []}]}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-public-pointer.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Public violation points to the target owner public rule",
+      "changes": [
+        {"at": ["payload", "violations", 0, "rule_pointer"], "before": "/nodes/0/public", "after": "/nodes/1/public"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-public-project.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Public violation retains the fact project",
+      "changes": [
+        {"at": ["payload", "violations", 0, "project_id"], "before": "other", "after": "web"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-public-path.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Public violation names the source file, not the target",
+      "changes": [
+        {"at": ["payload", "violations", 0, "path"], "before": "src/pricing/internal.ts", "after": "src/app/main.ts"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-missing-public-range.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Public violation retains the source fact span",
+      "changes": [
+        {"at": ["payload", "violations", 0, "source_range"], "before": null, "after": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-allow-pointer.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-entrypoints.json"
+    "policy": "fixtures/policy-entrypoints.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Missing-grant violation points to the source owner allows rule",
+      "changes": [
+        {"at": ["payload", "violations", 0, "rule_pointer"], "before": "/nodes/0/allows", "after": "/nodes/1/allows"}
+      ]
+    }
   },
   {
     "file": "fixtures/policy-invalid-typescript.json",
     "schema": "policy",
-    "valid": false
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Project adapter must be dart, not typescript",
+      "schema_paths": ["/projects/0/adapter", "/properties/projects/items/properties/adapter"],
+      "observed": {"at": ["projects", 0, "adapter"], "value": "typescript"}
+    }
   },
   {
     "file": "fixtures/policy-hierarchy.json",
@@ -770,7 +1322,14 @@
     "file": "fixtures/invalid-linked-layer-pointer.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-layers.json"
+    "policy": "fixtures/policy-layers.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Layer denial points to the controlling subsystem layer declaration",
+      "changes": [
+        {"at": ["payload", "rule_pointer"], "before": "/subsystems/0/layers", "after": "/subsystems/1/layers"}
+      ]
+    }
   },
   {
     "file": "fixtures/subsystem-catalogue.json",
@@ -799,6 +1358,13 @@
     "file": "fixtures/invalid-linked-subsystem-kind.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-context.json"
+    "policy": "fixtures/policy-context.json",
+    "rejection": {
+      "stage": "linked",
+      "rule": "Subsystem detail distinguishes immediate subsystem children from modules",
+      "changes": [
+        {"at": ["payload", "subsystem", "children", 0, "kind"], "before": "module", "after": "subsystem"}
+      ]
+    }
   }
 ]

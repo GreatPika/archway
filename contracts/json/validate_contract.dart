@@ -1,5 +1,16 @@
 import '../../tool/validation/json_values.dart';
 
+/// Independently addressable semantic failures used by the finite fixtures.
+enum ContractInvariant { candidateDescriptorExists, sameOwnerIsAllowed }
+
+/// Retains the existing format error contract for other validator consumers.
+class ContractInvariantFailure extends FormatException {
+  const ContractInvariantFailure(this.invariant, String message)
+    : super(message);
+
+  final ContractInvariant invariant;
+}
+
 /// Structural JSON Schema validation and these semantic invariants are separate.
 /// This finite specification does not execute Archway or certify compilers.
 void invariants(Map<String, Object?> result) {
@@ -81,8 +92,11 @@ void _allowsInvariants(Map<String, Object?> p) {
       ? p['from_id'] == p['to_id']
       : (from as Map<String, Object?>)['owner_id'] != null &&
             from['owner_id'] == (to as Map<String, Object?>)['owner_id'];
-  if (same) {
-    _require(p['policy_decision'] == 'allowed', 'same owner is allowed');
+  if (same && p['policy_decision'] != 'allowed') {
+    throw const ContractInvariantFailure(
+      ContractInvariant.sameOwnerIsAllowed,
+      'same owner is allowed',
+    );
   }
   _require(
     (p['reason'] == 'same_owner') == same,
@@ -173,13 +187,17 @@ void _descriptorReferences(
         (project['project_id'], context['context_id']),
   };
   for (final file in files) {
-    _require(
-      (file['candidates'] as List<Object?>).cast<Map<String, Object?>>().every(
-        (candidate) =>
-            known.contains((candidate['project_id'], candidate['context_id'])),
-      ),
-      'candidate descriptor exists',
-    );
+    final candidates = (file['candidates'] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    if (candidates.any(
+      (candidate) =>
+          !known.contains((candidate['project_id'], candidate['context_id'])),
+    )) {
+      throw const ContractInvariantFailure(
+        ContractInvariant.candidateDescriptorExists,
+        'candidate descriptor exists',
+      );
+    }
   }
   _require(
     edges.every(
