@@ -31,6 +31,12 @@
   can change types. There is no automatic stripping or coercion. This change
   applies to unreleased sources; the immutable published `v0.2.0` tag is unchanged.
 
+- Reject portable path components named `COM¹`, `COM²`, `COM³`, `LPT¹`, `LPT²`
+  or `LPT³`, regardless of case or extension. If a project uses one of these
+  names, rename that component (for example, `COM¹.dart` to
+  `serial-port-1.dart`) and update its imports, policy paths and CLI arguments.
+  The published v0.2.0 preview is unchanged.
+
 ## 0.2.0
 
 Dart-only executable preview, installed from the immutable `v0.2.0` Git tag
