@@ -27,6 +27,129 @@ bool listedEntryMatches(FileSystemEntity entry, FileSystemEntityType type) {
       type != FileSystemEntityType.notFound;
 }
 
+// These effect-free decisions and complete assembly belong to Inspection.
+// Each native caller retains its own synchronous or asynchronous progression.
+String observationKind(FileSystemEntityType type) => switch (type) {
+  FileSystemEntityType.notFound => 'absent',
+  FileSystemEntityType.file => 'file',
+  FileSystemEntityType.directory => 'directory',
+  _ => 'unsupported',
+};
+
+void requireSupportedObservation(
+  String kind,
+  String native, {
+  bool analyzer = false,
+}) {
+  if (kind == 'unsupported') {
+    throw FileSystemException(
+      analyzer
+          ? 'Unsupported analyzer input type'
+          : 'Unsupported filesystem input',
+      native,
+    );
+  }
+}
+
+void requireResolvableAbsence(String native, FileSystemEntityType noFollow) {
+  if (noFollow == FileSystemEntityType.link) {
+    throw FileSystemException('Cannot resolve observed alias', native);
+  }
+}
+
+bool needsCanonicalBracket(String expanded, String canonical) =>
+    fileUri(expanded) != canonical;
+
+void requireUnchangedRoute(
+  String native,
+  ({String path, List<Map<String, String>> hops}) original,
+  ({String path, List<Map<String, String>> hops}) endpoint,
+  ({String path, List<Map<String, String>> hops}) fresh,
+) {
+  if (endpoint.hops.isNotEmpty ||
+      endpoint.path != original.path ||
+      fresh.path != original.path ||
+      jsonEncode(fresh.hops) != jsonEncode(original.hops)) {
+    throw FileSystemException(
+      'Physical route changed during canonicalization',
+      native,
+    );
+  }
+}
+
+void requireCanonicalAgreement(
+  String native,
+  String canonical,
+  String endpoint,
+) {
+  if (endpoint != canonical) {
+    throw FileSystemException('Physical pathname identity changed', native);
+  }
+}
+
+// Only decoded metadata enters this builder. It neither acquires entries nor
+// controls either transport. The hash becomes available only for a full list.
+class ObservationInventory {
+  final String native;
+  final _entries = <List<String>>[];
+  final _names = <String>{};
+  ObservationInventory(this.native);
+
+  void add(FileSystemEntity entry, FileSystemEntityType type) {
+    final name = p.basename(entry.path);
+    if (!listedEntryMatches(entry, type) ||
+        !_names.add(name) ||
+        utf8.decode(utf8.encode('x$name')) != 'x$name') {
+      throw FileSystemException(
+        'Directory entry is unrepresentable or changed',
+        native,
+      );
+    }
+    _entries.add([name, inventoryEntryKind(type)]);
+  }
+
+  String completeHash() {
+    final ordered = _entries.toList()
+      ..sort((a, b) => comparePlanText(a[0], b[0]));
+    return sha256.convert(utf8.encode(jsonEncode(ordered))).toString();
+  }
+}
+
+// Only complete admitted evidence is assembled; supplied bytes are precisely
+// the bytes returned by the analyzer, never a request for a replacement read.
+InputObservation completeObservation({
+  required String native,
+  required String kind,
+  required String? canonical,
+  required String role,
+  required String? project,
+  required List<Map<String, String>> hops,
+  List<int>? bytes,
+  String? inventoryHash,
+}) {
+  final String? hash;
+  if (kind == 'file' && canonical != null && bytes != null) {
+    hash = sha256.convert(bytes).toString();
+  } else if (kind == 'directory' &&
+      canonical != null &&
+      inventoryHash != null) {
+    hash = inventoryHash;
+  } else if (kind == 'absent' && canonical == null) {
+    hash = null;
+  } else {
+    throw StateError('Incomplete physical observation');
+  }
+  return InputObservation(
+    kind,
+    fileUri(native),
+    canonical,
+    hash,
+    role,
+    project,
+    hops,
+  );
+}
+
 // Dart's Windows directory lister does not add the extended-length prefix.
 // Keep it confined to enumeration; all observations retain the original path.
 // The Windows listing adaptation must restore each entry to the original path
@@ -81,98 +204,72 @@ Future<InputObservation> observeInput(
   String role, [
   String? project,
 ]) async {
-  final observed = fileUri(native);
   final route = PhysicalPaths.trace(native);
-  final hops = route.hops;
   final type = await FileSystemEntity.type(native);
-  if (type == FileSystemEntityType.notFound) {
-    if (await FileSystemEntity.type(native, followLinks: false) ==
-        FileSystemEntityType.link) {
-      throw FileSystemException('Cannot resolve observed alias', native);
-    }
-    return InputObservation(
-      'absent',
-      observed,
-      null,
-      null,
-      role,
-      project,
-      hops,
+  final kind = observationKind(type);
+  if (kind == 'absent') {
+    requireResolvableAbsence(
+      native,
+      await FileSystemEntity.type(native, followLinks: false),
+    );
+    return completeObservation(
+      native: native,
+      kind: kind,
+      canonical: null,
+      role: role,
+      project: project,
+      hops: route.hops,
     );
   }
   (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
       ?.call(native);
   final canonical = fileUri(await File(native).resolveSymbolicLinks());
-  if (fileUri(route.path) != canonical) {
-    // Permit resolver entry spelling, not an unrecorded alias. Both the original
-    // route and its independently expanded endpoint must stay hop-stable.
-    void unchanged() {
-      final endpoint = PhysicalPaths.trace(route.path);
-      final fresh = PhysicalPaths.trace(native);
-      if (endpoint.hops.isNotEmpty ||
-          endpoint.path != route.path ||
-          fresh.path != route.path ||
-          jsonEncode(fresh.hops) != jsonEncode(hops)) {
-        throw FileSystemException(
-          'Physical route changed during canonicalization',
-          native,
-        );
-      }
-    }
-
-    unchanged();
-    if (fileUri(await File(route.path).resolveSymbolicLinks()) != canonical) {
-      throw FileSystemException('Physical pathname identity changed', native);
-    }
-    unchanged();
+  if (needsCanonicalBracket(route.path, canonical)) {
+    // Sample both routes on each side of the independent endpoint resolver.
+    final beforeEndpoint = PhysicalPaths.trace(route.path);
+    final beforeOriginal = PhysicalPaths.trace(native);
+    requireUnchangedRoute(native, route, beforeEndpoint, beforeOriginal);
+    final endpoint = fileUri(await File(route.path).resolveSymbolicLinks());
+    requireCanonicalAgreement(native, canonical, endpoint);
+    final afterEndpoint = PhysicalPaths.trace(route.path);
+    final afterOriginal = PhysicalPaths.trace(native);
+    requireUnchangedRoute(native, route, afterEndpoint, afterOriginal);
   }
-  if (type == FileSystemEntityType.file) {
-    return InputObservation(
-      'file',
-      observed,
-      canonical,
-      sha256.convert(await File(native).readAsBytes()).toString(),
-      role,
-      project,
-      hops,
+  requireSupportedObservation(kind, native);
+  if (kind == 'file') {
+    final bytes = await File(native).readAsBytes();
+    return completeObservation(
+      native: native,
+      kind: kind,
+      canonical: canonical,
+      role: role,
+      project: project,
+      hops: route.hops,
+      bytes: bytes,
     );
   }
-  if (type == FileSystemEntityType.directory) {
-    return InputObservation(
-      'directory',
-      observed,
-      canonical,
-      await _directoryHash(native),
-      role,
-      project,
-      hops,
-    );
-  }
-  throw FileSystemException('Unsupported filesystem input', native);
+  final inventoryHash = await _directoryHash(native);
+  return completeObservation(
+    native: native,
+    kind: kind,
+    canonical: canonical,
+    role: role,
+    project: project,
+    hops: route.hops,
+    inventoryHash: inventoryHash,
+  );
 }
 
-// Validate and order the complete immediate inventory before hashing it; an
-// unrepresentable or changed entry must fail before an observation is published.
+// Validate the complete immediate native listing before publishing its hash.
 Future<String> _directoryHash(String native) async {
-  final entries = <List<String>>[];
-  final names = <String>{};
+  final inventory = ObservationInventory(native);
   await for (final entry in observedDirectoryEntries(native)) {
     (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
         ?.call(entry.path);
     final kind = await FileSystemEntity.type(entry.path, followLinks: false);
-    final name = p.basename(entry.path);
-    if (!listedEntryMatches(entry, kind) ||
-        !names.add(name) ||
-        utf8.decode(utf8.encode('x$name')) != 'x$name') {
-      throw FileSystemException(
-        'Directory entry is unrepresentable or changed',
-        native,
-      );
-    }
-    entries.add([name, inventoryEntryKind(kind)]);
+    inventory.add(entry, kind);
   }
-  entries.sort((a, b) => comparePlanText(a[0], b[0]));
-  return sha256.convert(utf8.encode(jsonEncode(entries))).toString();
+  return inventory.completeHash();
 }
 
 class ObservedInputs {
