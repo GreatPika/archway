@@ -22,31 +22,25 @@ Future<PlanLoad> loadPlan(
   }
 }
 
-// Plan admission preserves diagnostic order and publishes only after schema,
-// path and ownership checks plus cancellation boundaries.
-// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
+// Pure validation and construction are separate phases. The residual type, byte
+// and reference waits stay together so cancellation and path failures preserve
+// their precedence between node definitions without adding yield boundaries.
+// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
 ) async {
   String? hash;
-  PlanLoad cancelledLoad() => PlanLoad('error', hash, null, const [
-    PolicyDiagnostic(
-      'POLICY_LOAD_CANCELLED',
-      'error',
-      'Policy loading was cancelled.',
-    ),
-  ]);
   // Give an already-completed signal its delivery turn before starting I/O.
   await Future<void>.value();
-  if (cancellation.cancelled) return cancelledLoad();
+  if (cancellation.cancelled) return _cancelledLoad(hash);
   final List<int> bytes;
   try {
     final native = '${selection.root}/${selection.policyPath}';
     final type = await cancellation.wait(
       () => FileSystemEntity.type(native, followLinks: true),
     );
-    if (cancellation.cancelled) return cancelledLoad();
+    if (cancellation.cancelled) return _cancelledLoad(hash);
     if (type != FileSystemEntityType.file) {
       throw FileSystemException('Policy target is not a regular file.', native);
     }
@@ -54,215 +48,310 @@ Future<PlanLoad> _loadPlan(
       () => File(native).readAsBytes(),
       onAccepted: (value) => hash = 'sha256:${sha256.convert(value)}',
     );
-    if (cancellation.cancelled || acquired == null) return cancelledLoad();
+    if (cancellation.cancelled || acquired == null) return _cancelledLoad(hash);
     bytes = acquired;
   } on FileSystemException catch (error) {
-    if (cancellation.cancelled) return cancelledLoad();
+    if (cancellation.cancelled) return _cancelledLoad(hash);
     return PlanLoad('error', null, null, [
       PolicyDiagnostic('POLICY_READ_FAILED', 'error', error.toString()),
     ]);
   }
-  Object? parsedPolicy;
   try {
-    parsedPolicy = parsePolicyYaml(utf8.decode(bytes));
-  } on Object catch (error) {
-    return PlanLoad('invalid_policy', hash, null, [
-      PolicyDiagnostic('POLICY_PARSE_ERROR', 'error', error.toString()),
-    ]);
+    final policy = _checkedPolicy(bytes);
+    final projects = _policyProjects(policy['projects'] as List<Object?>);
+    final nodeDefinitions = policy['nodes'] as List<Object?>;
+    final warnings = <PolicyDiagnostic>[];
+    final nodes = <PlanNode>[];
+    for (var i = 0; i < nodeDefinitions.length; i++) {
+      final definition = nodeDefinitions[i] as Map<Object?, Object?>;
+      final owns = _nodeOwnership(definition, i);
+      final contracts = <String>{};
+      final references =
+          (definition['contracts'] ?? <Object?>[]) as List<Object?>;
+      for (var j = 0; j < references.length; j++) {
+        final pointer = '/nodes/$i/contracts/$j';
+        final reference = _contractReference(references[j] as String, pointer);
+        if (!contracts.add(reference.value) || reference.remote) continue;
+        if (cancellation.cancelled) return _cancelledLoad(hash);
+        final exists = await cancellation.wait(
+          () => File('${selection.root}/${reference.value}').exists(),
+        );
+        if (cancellation.cancelled) return _cancelledLoad(hash);
+        if (!(exists as bool)) {
+          warnings.add(
+            PolicyDiagnostic(
+              'CONTRACT_NOT_FOUND',
+              'warning',
+              'Contract reference does not exist.',
+              pointer,
+              reference.value,
+            ),
+          );
+        }
+      }
+      nodes.add(_policyNode(definition, i, owns, contracts));
+    }
+    return _completedLoad(
+      _validatedPlan(policy, projects, nodes),
+      hash,
+      warnings,
+      cancellation,
+    );
+  } on _PolicyValidationError catch (error) {
+    return PlanLoad('invalid_policy', hash, null, [error.diagnostic]);
   }
-  PlanLoad invalid(String code, String message, String pointer) => PlanLoad(
-    'invalid_policy',
-    hash,
-    null,
-    [PolicyDiagnostic(code, 'error', message, pointer)],
-  );
-  final schemaError = validatePolicySchema(parsedPolicy);
-  if (schemaError != null) {
-    return PlanLoad('invalid_policy', hash, null, [schemaError]);
+}
+
+PlanLoad _cancelledLoad(String? hash) => PlanLoad('error', hash, null, const [
+  PolicyDiagnostic(
+    'POLICY_LOAD_CANCELLED',
+    'error',
+    'Policy loading was cancelled.',
+  ),
+]);
+
+// Publish only the fully validated plan, after the final cancellation boundary.
+PlanLoad _completedLoad(
+  Plan plan,
+  String? hash,
+  List<PolicyDiagnostic> warnings,
+  _LoadCancellation cancellation,
+) {
+  warnings.addAll(_cycleWarnings(plan.nodes));
+  if (cancellation.cancelled) return _cancelledLoad(hash);
+  return PlanLoad('ok', hash, plan, [
+    ...warnings,
+    if (plan.projects.isEmpty && plan.nodes.isEmpty)
+      const PolicyDiagnostic(
+        'EMPTY_PLAN',
+        'warning',
+        'The policy has no projects or nodes.',
+      ),
+  ]);
+}
+
+Map<Object?, Object?> _checkedPolicy(List<int> bytes) {
+  final Object? parsed;
+  try {
+    parsed = parsePolicyYaml(utf8.decode(bytes));
+  } on Object catch (error, stack) {
+    Error.throwWithStackTrace(
+      _PolicyValidationError(
+        PolicyDiagnostic('POLICY_PARSE_ERROR', 'error', error.toString()),
+      ),
+      stack,
+    );
   }
-  final policy = parsedPolicy as Map<Object?, Object?>;
-  final projectDefinitions = policy['projects'] as List<Object?>;
-  final nodeDefinitions = policy['nodes'] as List<Object?>;
+  final schemaError = validatePolicySchema(parsed);
+  if (schemaError != null) throw _PolicyValidationError(schemaError);
+  final policy = parsed as Map<Object?, Object?>;
+  _validateUniqueIds(policy);
+  return policy;
+}
+
+void _validateUniqueIds(Map<Object?, Object?> policy) {
   for (final kind in ['projects', 'nodes']) {
     final ids = <String>{};
     final values = (policy[kind] as List<Object?>)
         .cast<Map<Object?, Object?>>();
     for (var i = 0; i < values.length; i++) {
       if (!ids.add(values[i]['id'] as String)) {
-        return invalid(
-          kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_PROJECT_ID',
-          'Duplicate ID ${values[i]['id']}.',
-          '/$kind/$i/id',
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
+            kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_PROJECT_ID',
+            'error',
+            'Duplicate ID ${values[i]['id']}.',
+            '/$kind/$i/id',
+          ),
         );
       }
     }
   }
-  try {
-    final projects = <PlanProject>[];
-    for (var i = 0; i < projectDefinitions.length; i++) {
-      final p = projectDefinitions[i] as Map<Object?, Object?>;
-      projects.add(
-        PlanProject(
-          p['id'] as String,
-          p['adapter'] as String,
-          _policyPaths(
-            p['package_roots'] as List<Object?>,
-            '/projects/$i/package_roots',
-            directory: true,
-          ),
-          i,
+}
+
+List<PlanProject> _policyProjects(List<Object?> definitions) {
+  final projects = <PlanProject>[];
+  for (var i = 0; i < definitions.length; i++) {
+    final definition = definitions[i] as Map<Object?, Object?>;
+    projects.add(
+      PlanProject(
+        definition['id'] as String,
+        definition['adapter'] as String,
+        _policyPaths(
+          definition['package_roots'] as List<Object?>,
+          '/projects/$i/package_roots',
+          directory: true,
+        ),
+        i,
+      ),
+    );
+  }
+  return projects..sort((a, b) => a.id.compareTo(b.id));
+}
+
+// Reject nonfile public entries and normalize ownership before reference probes.
+// Exact public paths are normalized when constructing the node after the probes.
+List<String> _nodeOwnership(Map<Object?, Object?> definition, int index) {
+  final publicEntries = definition['public'] as List<Object?>;
+  for (var j = 0; j < publicEntries.length; j++) {
+    final raw = (publicEntries[j] as String).replaceAll('\\', '/');
+    if (raw.endsWith('/') || {'.', '..'}.contains(raw.split('/').last)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'PUBLIC_PATH_NOT_FILE',
+          'error',
+          'Public entries must be exact files.',
+          '/nodes/$index/public/$j',
         ),
       );
     }
-    projects.sort((a, b) => a.id.compareTo(b.id));
-    final warnings = <PolicyDiagnostic>[];
-    final nodes = <PlanNode>[];
-    for (var i = 0; i < nodeDefinitions.length; i++) {
-      final n = nodeDefinitions[i] as Map<Object?, Object?>;
-      final publicEntries = n['public'] as List<Object?>;
-      for (var j = 0; j < publicEntries.length; j++) {
-        final raw = (publicEntries[j] as String).replaceAll('\\', '/');
-        if (raw.endsWith('/') || {'.', '..'}.contains(raw.split('/').last)) {
-          return invalid(
-            'PUBLIC_PATH_NOT_FILE',
-            'Public entries must be exact files.',
-            '/nodes/$i/public/$j',
-          );
-        }
-      }
-      final owns = _policyPaths(n['owns'] as List<Object?>, '/nodes/$i/owns');
-      owns.removeWhere(
-        (p) =>
-            owns.any((other) => other != p && repositoryPathMatches(other, p)),
-      );
-      final contracts = <String>{};
-      final references = (n['contracts'] ?? <Object?>[]) as List<Object?>;
-      for (var j = 0; j < references.length; j++) {
-        final raw = references[j] as String;
-        final uri = Uri.tryParse(raw);
-        final remote =
-            uri != null &&
-            {'http', 'https'}.contains(uri.scheme) &&
-            uri.host.isNotEmpty;
-        final ref = remote ? raw : _policyPath(raw, '/nodes/$i/contracts/$j');
-        if (contracts.add(ref) && !remote) {
-          if (cancellation.cancelled) return cancelledLoad();
-          final exists = await cancellation.wait(
-            () => File('${selection.root}/$ref').exists(),
-          );
-          if (cancellation.cancelled) return cancelledLoad();
-          if (!(exists as bool)) {
-            warnings.add(
-              PolicyDiagnostic(
-                'CONTRACT_NOT_FOUND',
-                'warning',
-                'Contract reference does not exist.',
-                '/nodes/$i/contracts/$j',
-                ref,
-              ),
-            );
-          }
-        }
-      }
-      nodes.add(
-        PlanNode(
-          n['id'] as String,
-          n['responsibility'] as String,
-          owns,
-          _policyPaths(
-            n['public'] as List<Object?>,
-            '/nodes/$i/public',
-            file: true,
-          ),
-          _strings(
-            (n['allows'] as List<Object?>).where((a) => a != n['id']).toList(),
-          ),
-          _strings(contracts.toList()),
-          i,
-        ),
-      );
-    }
-    final ids = nodes.map((n) => n.id).toSet();
-    for (final node in nodes) {
-      final declared =
-          (nodeDefinitions[node.policyIndex] as Map<Object?, Object?>)['allows']
-              as List<Object?>;
-      for (var j = 0; j < declared.length; j++) {
-        if (!ids.contains(declared[j])) {
-          return invalid(
+  }
+  final owns = _policyPaths(
+    definition['owns'] as List<Object?>,
+    '/nodes/$index/owns',
+  );
+  owns.removeWhere(
+    (path) => owns.any(
+      (other) => other != path && repositoryPathMatches(other, path),
+    ),
+  );
+  return owns;
+}
+
+({String value, bool remote}) _contractReference(String raw, String pointer) {
+  final uri = Uri.tryParse(raw);
+  final remote =
+      uri != null &&
+      {'http', 'https'}.contains(uri.scheme) &&
+      uri.host.isNotEmpty;
+  return (value: remote ? raw : _policyPath(raw, pointer), remote: remote);
+}
+
+PlanNode _policyNode(
+  Map<Object?, Object?> definition,
+  int index,
+  List<String> owns,
+  Set<String> contracts,
+) => PlanNode(
+  definition['id'] as String,
+  definition['responsibility'] as String,
+  owns,
+  _policyPaths(
+    definition['public'] as List<Object?>,
+    '/nodes/$index/public',
+    file: true,
+  ),
+  _strings(
+    (definition['allows'] as List<Object?>)
+        .where((allowed) => allowed != definition['id'])
+        .toList(),
+  ),
+  _strings(contracts.toList()),
+  index,
+);
+
+// Construct the private ownership view only after reference validation, then
+// expose it to the loader only after overlap and public ownership validation.
+Plan _validatedPlan(
+  Map<Object?, Object?> policy,
+  List<PlanProject> projects,
+  List<PlanNode> nodes,
+) {
+  final definitions = policy['nodes'] as List<Object?>;
+  _validateAllows(nodes, definitions);
+  nodes.sort((a, b) => a.id.compareTo(b.id));
+  final plan = Plan.validated(
+    projects,
+    _policyPaths(policy['scope'] as List<Object?>, '/scope'),
+    _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
+    nodes,
+  );
+  _validateOwnership(nodes, definitions);
+  _validatePublic(plan, definitions);
+  return plan;
+}
+
+void _validateAllows(List<PlanNode> nodes, List<Object?> definitions) {
+  final ids = nodes.map((node) => node.id).toSet();
+  for (final node in nodes) {
+    final declared =
+        (definitions[node.policyIndex] as Map<Object?, Object?>)['allows']
+            as List<Object?>;
+    for (var j = 0; j < declared.length; j++) {
+      if (!ids.contains(declared[j])) {
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
             'UNKNOWN_NODE_ID',
+            'error',
             'Unknown permission target ${declared[j]}.',
             '/nodes/${node.policyIndex}/allows/$j',
-          );
-        }
+          ),
+        );
       }
     }
-    nodes.sort((a, b) => a.id.compareTo(b.id));
-    final plan = Plan.validated(
-      projects,
-      _policyPaths(policy['scope'] as List<Object?>, '/scope'),
-      _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
-      nodes,
-    );
-    for (final node in nodes) {
-      final entries =
-          (nodeDefinitions[node.policyIndex] as Map<Object?, Object?>)['owns']
-              as List<Object?>;
-      for (var j = 0; j < entries.length; j++) {
-        final candidate = normalizeRepositoryPath(entries[j] as String);
-        if (nodes
-            .where((n) => n.policyIndex < node.policyIndex)
-            .any(
-              (other) => other.owns.any(
-                (p) =>
-                    repositoryPathMatches(p, candidate) ||
-                    repositoryPathMatches(candidate, p),
-              ),
-            )) {
-          return invalid(
+  }
+}
+
+void _validateOwnership(List<PlanNode> nodes, List<Object?> definitions) {
+  for (final node in nodes) {
+    final entries =
+        (definitions[node.policyIndex] as Map<Object?, Object?>)['owns']
+            as List<Object?>;
+    for (var j = 0; j < entries.length; j++) {
+      final candidate = normalizeRepositoryPath(entries[j] as String);
+      if (nodes
+          .where((other) => other.policyIndex < node.policyIndex)
+          .any(
+            (other) => other.owns.any(
+              (path) =>
+                  repositoryPathMatches(path, candidate) ||
+                  repositoryPathMatches(candidate, path),
+            ),
+          )) {
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
             'OWNERSHIP_OVERLAP',
+            'error',
             'Ownership overlaps another node.',
             '/nodes/${node.policyIndex}/owns/$j',
-          );
-        }
+          ),
+        );
       }
     }
-    for (final node in nodes) {
-      final entries =
-          (nodeDefinitions[node.policyIndex] as Map<Object?, Object?>)['public']
-              as List<Object?>;
-      for (var j = 0; j < entries.length; j++) {
-        final owner = plan.owner(entries[j] as String);
-        final code = owner.ownership == 'excluded'
-            ? 'PUBLIC_PATH_EXCLUDED'
-            : owner.ownership == 'outside_scope'
-            ? 'PUBLIC_PATH_OUTSIDE_SCOPE'
-            : owner.ownerId != node.id
-            ? 'PUBLIC_PATH_NOT_OWNED'
-            : null;
-        if (code != null) {
-          return invalid(
+  }
+}
+
+void _validatePublic(Plan plan, List<Object?> definitions) {
+  for (final node in plan.nodes) {
+    final entries =
+        (definitions[node.policyIndex] as Map<Object?, Object?>)['public']
+            as List<Object?>;
+    for (var j = 0; j < entries.length; j++) {
+      final owner = plan.owner(entries[j] as String);
+      final code = owner.ownership == 'excluded'
+          ? 'PUBLIC_PATH_EXCLUDED'
+          : owner.ownership == 'outside_scope'
+          ? 'PUBLIC_PATH_OUTSIDE_SCOPE'
+          : owner.ownerId != node.id
+          ? 'PUBLIC_PATH_NOT_OWNED'
+          : null;
+      if (code != null) {
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
             code,
+            'error',
             'Public file must be owned by this node within scope and outside exclusions.',
             '/nodes/${node.policyIndex}/public/$j',
-          );
-        }
+          ),
+        );
       }
     }
-    warnings.addAll(_cycleWarnings(nodes));
-    if (cancellation.cancelled) return cancelledLoad();
-    return PlanLoad('ok', hash, plan, [
-      ...warnings,
-      if (projectDefinitions.isEmpty && nodes.isEmpty)
-        const PolicyDiagnostic(
-          'EMPTY_PLAN',
-          'warning',
-          'The policy has no projects or nodes.',
-        ),
-    ]);
-  } on _PolicyPathError catch (error) {
-    return invalid('POLICY_PATH_INVALID', error.message, error.pointer);
   }
+}
+
+class _PolicyValidationError implements Exception {
+  final PolicyDiagnostic diagnostic;
+  const _PolicyValidationError(this.diagnostic);
 }
 
 class PlanLoad {
@@ -358,14 +447,18 @@ String _policyPath(
   try {
     return normalizeRepositoryPath(raw, file: file, directory: directory);
   } on FormatException catch (error, stack) {
-    Error.throwWithStackTrace(_PolicyPathError(error.message, pointer), stack);
+    Error.throwWithStackTrace(
+      _PolicyValidationError(
+        PolicyDiagnostic(
+          'POLICY_PATH_INVALID',
+          'error',
+          error.message,
+          pointer,
+        ),
+      ),
+      stack,
+    );
   }
-}
-
-class _PolicyPathError implements Exception {
-  final String message;
-  final String pointer;
-  _PolicyPathError(this.message, this.pointer);
 }
 
 List<String> _strings(List<Object?> values) =>

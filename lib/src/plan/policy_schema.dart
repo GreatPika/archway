@@ -65,101 +65,109 @@ bool _schemaPath(Object? value) =>
     !RegExp(r'^[A-Za-z]:').hasMatch(value) &&
     !RegExp(r'[\x00-\x1f*?\[\]{}]').hasMatch(value);
 
-// The shape traversal keeps record constraints and precise array/field
-// pointers in one deterministic schema pass.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 String? _validateShape(Map<Object?, Object?> policy) {
-  String? fields(
-    Object? value,
-    List<String> required,
-    List<String> optional,
-    String pointer,
-  ) {
-    if (value is! Map<Object?, Object?>) return pointer;
-    for (final key in value.keys) {
-      if (key is! String) return pointer;
-      if (![...required, ...optional].contains(key)) {
-        return '$pointer/${_pointerKey(key)}';
-      }
-    }
-    for (final key in required) {
-      if (!value.containsKey(key)) return '$pointer/$key';
-    }
-    return null;
-  }
-
-  String? array(
-    Object? value,
-    bool Function(Object?) valid,
-    String pointer, {
-    bool nonempty = false,
-  }) {
-    if (value is! List<Object?> || (nonempty && value.isEmpty)) return pointer;
-    for (var i = 0; i < value.length; i++) {
-      if (!valid(value[i])) return '$pointer/$i';
-    }
-    return null;
-  }
-
   for (final key in ['scope', 'exclude']) {
-    final error = array(policy[key], _schemaPath, '/$key');
+    final error = _validateArray(policy[key], _schemaPath, '/$key');
     if (error != null) return error;
   }
   final projects = policy['projects'] as List<Object?>;
   for (var i = 0; i < projects.length; i++) {
-    final p = projects[i];
-    final pointer = '/projects/$i';
-    if (p is! Map<Object?, Object?>) return pointer;
-    final adapter = p['adapter'];
-    if (adapter != 'dart') return '$pointer/adapter';
-    final error = fields(p, ['id', 'adapter', 'package_roots'], [], pointer);
+    final error = _validateProject(projects[i], '/projects/$i');
     if (error != null) return error;
-    if (!_identifier(p['id'])) return '$pointer/id';
-    final rootsError = array(
-      p['package_roots'],
-      _schemaPath,
-      '$pointer/package_roots',
-      nonempty: true,
-    );
-    if (rootsError != null) return rootsError;
   }
   final nodes = policy['nodes'] as List<Object?>;
   for (var i = 0; i < nodes.length; i++) {
-    final n = nodes[i];
-    final pointer = '/nodes/$i';
-    final error = fields(
-      n,
-      ['id', 'responsibility', 'owns', 'allows', 'public'],
-      ['contracts'],
-      pointer,
-    );
+    final error = _validateNode(nodes[i], '/nodes/$i');
     if (error != null) return error;
-    final node = n as Map<Object?, Object?>;
-    if (!_identifier(node['id'])) return '$pointer/id';
-    if (node['responsibility'] is! String ||
-        (node['responsibility'] as String).isEmpty) {
-      return '$pointer/responsibility';
-    }
-    for (final key in [
-      'owns',
-      'public',
-      'allows',
-      if (node.containsKey('contracts')) 'contracts',
-    ]) {
-      final error = array(
-        node[key],
-        key == 'allows'
-            ? _identifier
-            : key == 'contracts'
-            ? (v) => v is String && v.isNotEmpty
-            : _schemaPath,
-        '$pointer/$key',
-      );
-      if (error != null) return error;
-    }
   }
   return null;
 }
+
+String? _validateFields(
+  Object? value,
+  List<String> required,
+  List<String> optional,
+  String pointer,
+) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  for (final key in value.keys) {
+    if (key is! String) return pointer;
+    if (![...required, ...optional].contains(key)) {
+      return '$pointer/${_pointerKey(key)}';
+    }
+  }
+  for (final key in required) {
+    if (!value.containsKey(key)) return '$pointer/$key';
+  }
+  return null;
+}
+
+String? _validateArray(
+  Object? value,
+  bool Function(Object?) valid,
+  String pointer, {
+  bool nonempty = false,
+}) {
+  if (value is! List<Object?> || (nonempty && value.isEmpty)) return pointer;
+  for (var i = 0; i < value.length; i++) {
+    if (!valid(value[i])) return '$pointer/$i';
+  }
+  return null;
+}
+
+String? _validateProject(Object? value, String pointer) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  if (value['adapter'] != 'dart') return '$pointer/adapter';
+  final error = _validateFields(
+    value,
+    ['id', 'adapter', 'package_roots'],
+    [],
+    pointer,
+  );
+  if (error != null) return error;
+  if (!_identifier(value['id'])) return '$pointer/id';
+  return _validateArray(
+    value['package_roots'],
+    _schemaPath,
+    '$pointer/package_roots',
+    nonempty: true,
+  );
+}
+
+String? _validateNode(Object? value, String pointer) {
+  final error = _validateFields(
+    value,
+    ['id', 'responsibility', 'owns', 'allows', 'public'],
+    ['contracts'],
+    pointer,
+  );
+  if (error != null) return error;
+  final node = value as Map<Object?, Object?>;
+  if (!_identifier(node['id'])) return '$pointer/id';
+  if (!_nonemptyString(node['responsibility'])) {
+    return '$pointer/responsibility';
+  }
+  for (final key in [
+    'owns',
+    'public',
+    'allows',
+    if (node.containsKey('contracts')) 'contracts',
+  ]) {
+    final error = _validateArray(
+      node[key],
+      key == 'allows'
+          ? _identifier
+          : key == 'contracts'
+          ? _nonemptyString
+          : _schemaPath,
+      '$pointer/$key',
+    );
+    if (error != null) return error;
+  }
+  return null;
+}
+
+bool _nonemptyString(Object? value) => value is String && value.isNotEmpty;
 
 String _pointerKey(String key) =>
     key.replaceAll('~', '~0').replaceAll('/', '~1');

@@ -74,20 +74,64 @@ void _validateYamlValues(Object? value) {
   }
 }
 
+const _yamlTagPrefix = 'tag:yaml.org,2002:';
+const _coreYamlTags = {
+  '${_yamlTagPrefix}str',
+  '${_yamlTagPrefix}int',
+  '${_yamlTagPrefix}float',
+  '${_yamlTagPrefix}bool',
+  '${_yamlTagPrefix}null',
+  '${_yamlTagPrefix}seq',
+  '${_yamlTagPrefix}map',
+};
+final _tagHandleSyntax = RegExp(r'^!(?:!|[A-Za-z0-9-]+!)?$');
+
+String _resolveYamlTag(TagToken token, Map<String, String> handles) {
+  final handle = token.handle;
+  final String uri;
+  if (handle == '') {
+    uri = token.suffix;
+  } else if (handle == null) {
+    final raw = token.span.text;
+    uri = raw == '!'
+        ? '!'
+        : '${handles['!']}${Uri.decodeFull(raw.replaceRange(0, 1, ''))}';
+  } else {
+    if (!_tagHandleSyntax.hasMatch(handle) || token.suffix.isEmpty) {
+      throw const FormatException('Invalid YAML shorthand tag.');
+    }
+    uri = '${handles[handle]}${token.suffix}';
+  }
+  if (uri != '!' && !_coreYamlTags.contains(uri)) {
+    throw const FormatException('Custom or undefined YAML tag.');
+  }
+  return uri;
+}
+
+String? _explicitFloatSpelling(ScalarToken token) {
+  if (!RegExp(r'^[0-9]$').hasMatch(token.value)) return null;
+  // Preserve the explicit float's type despite the loader's one-digit bug.
+  final decimal = '${token.value}.0';
+  return switch (token.style) {
+    ScalarStyle.PLAIN => decimal,
+    ScalarStyle.SINGLE_QUOTED => "'$decimal'",
+    ScalarStyle.DOUBLE_QUOTED => '"$decimal"',
+    _ => token.span.text.replaceFirstMapped(
+      RegExp(r'^([ \t]*)[0-9]([ \t]*\r?)$', multiLine: true),
+      (m) => '${m[1]}$decimal${m[2]}',
+    ),
+  };
+}
+
 // Work around yaml 3.1.4's lost local suffixes and undefined verbatim handle.
 // Normalize resolved core tag tokens only; scalar text and comments stay intact.
-// Core-tag rewriting couples scanner spans, directive handles and scalar
-// types in one source-preserving pass.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// This token-order state machine owns declared handles, pending float type and
+// replacement spans; reversing those spans preserves the original offsets.
+// URI interpretation and scalar spelling are pure helpers above.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 String _standardYamlTags(String text) {
-  const prefix = 'tag:yaml.org,2002:';
-  final core = {
-    for (final name in ['str', 'int', 'float', 'bool', 'null', 'seq', 'map'])
-      '$prefix$name',
-  };
-  final handles = {'!': '!', '!!': prefix};
+  final handles = {'!': '!', '!!': _yamlTagPrefix};
   final declaredHandles = <String>{};
-  final handleSyntax = RegExp(r'^!(?:!|[A-Za-z0-9-]+!)?$');
   final scanner = Scanner(text);
   var explicitFloat = false;
   final replacements = <(int, int, String)>[];
@@ -97,68 +141,42 @@ String _standardYamlTags(String text) {
     token = scanner.scan()
   ) {
     final current = token;
-    if (current is ScalarToken &&
-        explicitFloat &&
-        RegExp(r'^[0-9]$').hasMatch(current.value)) {
-      // Preserve the explicit float's type despite the loader's one-digit bug.
-      final decimal = '${current.value}.0';
-      final spelling = switch (current.style) {
-        ScalarStyle.PLAIN => decimal,
-        ScalarStyle.SINGLE_QUOTED => "'$decimal'",
-        ScalarStyle.DOUBLE_QUOTED => '"$decimal"',
-        _ => current.span.text.replaceFirstMapped(
-          RegExp(r'^([ \t]*)[0-9]([ \t]*\r?)$', multiLine: true),
-          (m) => '${m[1]}$decimal${m[2]}',
-        ),
-      };
-      replacements.add((
-        current.span.start.offset,
-        current.span.end.offset,
-        spelling,
-      ));
+    if (current is ScalarToken && explicitFloat) {
+      if (_explicitFloatSpelling(current) case final spelling?) {
+        replacements.add((
+          current.span.start.offset,
+          current.span.end.offset,
+          spelling,
+        ));
+      }
     }
     if (current is! TagToken) explicitFloat = false;
     if (current is TagDirectiveToken) {
-      if (!handleSyntax.hasMatch(current.handle)) {
+      if (!_tagHandleSyntax.hasMatch(current.handle)) {
         throw const FormatException('Invalid YAML tag handle.');
       }
       if (!declaredHandles.add(current.handle)) {
         throw const FormatException('Duplicate YAML tag directive.');
       }
       if (current.prefix.isEmpty ||
-          !core.any((uri) => uri.startsWith(current.prefix))) {
+          !_coreYamlTags.any((uri) => uri.startsWith(current.prefix))) {
         throw const FormatException('Custom YAML tag directive.');
       }
       handles[current.handle] = current.prefix;
       replacements.add((
         current.span.start.offset,
         current.span.end.offset,
-        '%TAG ${current.handle} $prefix',
+        '%TAG ${current.handle} $_yamlTagPrefix',
       ));
     } else if (current is TagToken) {
-      final raw = current.span.text;
-      final handle = current.handle;
-      final String uri;
-      if (handle == '') {
-        uri = current.suffix;
-      } else if (handle == null) {
-        uri = raw == '!'
-            ? '!'
-            : '${handles['!']}${Uri.decodeFull(raw.replaceRange(0, 1, ''))}';
-      } else {
-        if (!handleSyntax.hasMatch(handle) || current.suffix.isEmpty) {
-          throw const FormatException('Invalid YAML shorthand tag.');
-        }
-        uri = '${handles[handle]}${current.suffix}';
-      }
-      explicitFloat = uri == '${prefix}float';
-      if (uri != '!' && !core.contains(uri)) {
-        throw const FormatException('Custom or undefined YAML tag.');
-      }
+      final uri = _resolveYamlTag(current, handles);
+      explicitFloat = uri == '${_yamlTagPrefix}float';
       replacements.add((
         current.span.start.offset,
         current.span.end.offset,
-        uri == '!' ? '!' : '!!${uri.replaceRange(0, prefix.length, '')}',
+        uri == '!'
+            ? '!'
+            : '!!${uri.replaceRange(0, _yamlTagPrefix.length, '')}',
       ));
     }
   }
