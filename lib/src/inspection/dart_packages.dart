@@ -157,7 +157,7 @@ class DartPackages {
   ) {
     final spec = _manifest(root, seen, owner);
     if (spec == null) return null;
-    final result = Map.of(spec);
+    Map<Object?, Object?>? result;
     final overriddenKeys = <String>{};
     final manifestPath = p.join(root, 'pubspec.yaml');
     final path = p.join(root, 'pubspec_overrides.yaml');
@@ -190,13 +190,13 @@ class DartPackages {
       }
       for (final key in ['workspace', 'resolution', 'dependency_overrides']) {
         if (overrides.containsKey(key)) {
-          result[key] = overrides[key];
+          (result ??= Map.of(spec))[key] = overrides[key];
           overriddenKeys.add(key);
         }
       }
     }
     return _EffectiveManifest(
-      Map.unmodifiable(result),
+      Map.unmodifiable(result ?? spec),
       manifestPath,
       path,
       Set.unmodifiable(overriddenKeys),
