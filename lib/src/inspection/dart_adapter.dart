@@ -173,7 +173,7 @@ class DartAdapter {
         if (_runtime.cancelled) return;
         final beforeFailures = handle._resources.failures.length;
         final beforeFacts = result.facts.length;
-        cell.coverage = 'complete';
+        cell.coverage = WorkCoverage.complete;
         try {
           final absolute = p.joinAll([
             result.request.selection.root,
@@ -181,7 +181,7 @@ class DartAdapter {
           ]);
           final parsed = context.currentSession.getParsedUnit(absolute);
           if (parsed is! ParsedUnitResult) {
-            cell.coverage = 'failed';
+            cell.coverage = WorkCoverage.failed;
             result.unknowns.add({
               'code': 'DART_ANALYSIS_FAILED',
               'message': 'No physical parsed unit.',
@@ -190,7 +190,7 @@ class DartAdapter {
             continue;
           }
           void issue(String code, String message) {
-            cell.coverage = 'partial';
+            cell.coverage = WorkCoverage.partial;
             result.unknowns.add({
               'code': code,
               'message': message,
@@ -222,11 +222,11 @@ class DartAdapter {
             cell.contextId,
             repeatedCell: cell.repeated ? cell : null,
           );
-          if (!directives.complete) cell.coverage = 'partial';
+          if (!directives.complete) cell.coverage = WorkCoverage.partial;
         } on Object catch (error) {
           cell.coverage = result.facts.length > beforeFacts
-              ? 'partial'
-              : 'failed';
+              ? WorkCoverage.partial
+              : WorkCoverage.failed;
           result.toolErrors.add({
             'code': 'DART_ANALYSIS_FAILED',
             'message': error.toString(),
@@ -234,8 +234,8 @@ class DartAdapter {
         } finally {
           if (handle._resources.failures.length != beforeFailures) {
             cell.coverage = result.facts.length > beforeFacts
-                ? 'partial'
-                : 'failed';
+                ? WorkCoverage.partial
+                : WorkCoverage.failed;
             result.toolErrors.add({
               'code': 'DART_ANALYSIS_FAILED',
               'message': handle._resources.failures

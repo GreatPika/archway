@@ -336,7 +336,10 @@ void main() {
         expect(result.files.single['analysis'], 'partial');
         expect(result.projects.single['status'], 'partial');
         expect(result.projects.single['analyzed_files'], 1);
-        expect(evidence.cells.map((c) => c.coverage), ['complete', 'complete']);
+        expect(evidence.cells.map((c) => c.coverage), [
+          WorkCoverage.complete,
+          WorkCoverage.complete,
+        ]);
         expect(evidence.facts, hasLength(4));
         expect(evidence.unknowns, isEmpty);
         expect(evidence.toolErrors, isEmpty);
@@ -365,7 +368,7 @@ void main() {
         _append(evidence, cells[1], differing, 0, 0);
         _append(evidence, cells[0], sibling, 25, 0);
         if (jsonObject(differing['resolution'])['kind'] == 'unresolved') {
-          cells[1].coverage = 'partial';
+          cells[1].coverage = WorkCoverage.partial;
           evidence.unknowns.add({
             'code': 'UNRESOLVED_IMPORT',
             'message': 'Genuine unresolved operand.',
@@ -413,7 +416,7 @@ void main() {
         'message': 'Original unresolved evidence.',
         'path': 'lib/app/main.dart',
       });
-      cells[reverse ? 1 : 0].coverage = 'partial';
+      cells[reverse ? 1 : 0].coverage = WorkCoverage.partial;
       final result = assignEvidence(
         plan,
         ['lib/app/main.dart'],
@@ -437,7 +440,7 @@ void main() {
     final (plan, evidence, cells) = _repeatFixture();
     final unresolved = _raw({'kind': 'unresolved'});
     for (final cell in cells) {
-      cell.coverage = 'partial';
+      cell.coverage = WorkCoverage.partial;
       _append(evidence, cell, {...unresolved}, 0, 0);
     }
     evidence.unknowns.add({
@@ -523,7 +526,10 @@ void main() {
         complete ? isEmpty : [_repeatUnknown()],
         reason: variant,
       );
-      expect(evidence.cells.map((c) => c.coverage), ['complete', 'complete']);
+      expect(evidence.cells.map((c) => c.coverage), [
+        WorkCoverage.complete,
+        WorkCoverage.complete,
+      ]);
       expect(
         result.facts.length,
         variant == 'empty'
@@ -921,7 +927,7 @@ Map<String, Object?> _descriptor() => {
       SourceCell(
         'lib/app/main.dart',
         'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
-      )..coverage = 'complete',
+      )..coverage = WorkCoverage.complete,
   ];
   final evidence = ProjectEvidence(
     ProjectRequest(

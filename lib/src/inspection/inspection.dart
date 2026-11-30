@@ -72,6 +72,7 @@ class Inspection {
     // An accepted-byte baseline still belongs to a load that returned no Plan.
     await _observePolicy(selection, loaded, inputs, errors);
     var complete = false;
+    var analyzedFiles = 0;
     if (plan != null && runtime != null) {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
@@ -129,7 +130,11 @@ class Inspection {
         versions['dart_adapter'] = '0.1.0';
         versions['dart_sdk'] = dartAdapter.sdkVersion;
       }
-      assessment.projectEvidence(plan, evidence, inputs.conflictedProjects);
+      analyzedFiles = assessment.projectEvidence(
+        plan,
+        evidence,
+        inputs.conflictedProjects,
+      );
       assessment.appendFilesTo(files);
       projects.addAll(assessment.projects);
       facts.addAll(assessment.facts);
@@ -197,9 +202,7 @@ class Inspection {
         'tool_errors': errors,
         'observed': {
           'files': files.length,
-          'analyzed_files': files
-              .where((f) => {'complete', 'partial'}.contains(f['analysis']))
-              .length,
+          'analyzed_files': analyzedFiles,
           'edges': facts.length,
         },
         'coverage': {'projects': projects, 'files': files},

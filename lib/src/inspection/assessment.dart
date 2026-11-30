@@ -16,7 +16,7 @@ class _FileAssessment {
   final Iterable<_FileCandidate> candidates;
   _Assignment assignment;
   List<String> unresolved;
-  String analysis = 'not_attempted';
+  WorkCoverage analysis = WorkCoverage.notAttempted;
 
   Map<String, Object?> toWire() {
     final selected = assignment == _Assignment.assigned
@@ -35,7 +35,12 @@ class _FileAssessment {
         ),
       ),
       'assignment': assignment.name,
-      'analysis': analysis,
+      'analysis': switch (analysis) {
+        WorkCoverage.notAttempted => 'not_attempted',
+        WorkCoverage.failed => 'failed',
+        WorkCoverage.partial => 'partial',
+        WorkCoverage.complete => 'complete',
+      },
       'discovery_complete': unresolved.isEmpty,
       'unresolved_project_ids': unresolved.toList(),
     };
@@ -114,14 +119,14 @@ class InspectionAssessment {
 
   /// F consumes the once-decided D rows. Contradictions only downgrade them;
   /// progress never discovers candidates or promotes an assignment.
-  void projectEvidence(
+  int projectEvidence(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
     // These invocation-local projections are consumed here, after raw dissent,
     // and never transferred to the independent recheck or Report.
-    final groupCoverage = <SourceCell, String>{};
+    final groupCoverage = <SourceCell, WorkCoverage>{};
     final withheld = <Map<String, Object?>>{};
     final partialProjects = <String>{};
     for (final entry in evidence.entries) {
@@ -137,7 +142,9 @@ class InspectionAssessment {
         for (final cell in group) {
           groupCoverage[cell] = verdict.coverage;
         }
-        if (verdict.coverage != 'complete') partialProjects.add(entry.key);
+        if (verdict.coverage != WorkCoverage.complete) {
+          partialProjects.add(entry.key);
+        }
         if (verdict.disagreement) {
           unknowns.add(
             inspectionDiagnostic(
@@ -151,6 +158,7 @@ class InspectionAssessment {
       }
     }
     final coverage = <String, ({int files, int analyzedFiles})>{};
+    var analyzedFiles = 0;
     final hasRawAdditions =
         conflictedProjects.isNotEmpty && plan.projects.isNotEmpty;
     for (final row in _files) {
@@ -173,10 +181,14 @@ class InspectionAssessment {
             .map((cell) => groupCoverage[cell] ?? cell.coverage),
       );
       row.analysis =
-          analysis == 'complete' && row.assignment != _Assignment.assigned
-          ? 'partial'
+          analysis == WorkCoverage.complete &&
+              row.assignment != _Assignment.assigned
+          ? WorkCoverage.partial
           : analysis;
-      final analyzed = row.analysis == 'complete' || row.analysis == 'partial';
+      final analyzed =
+          row.analysis == WorkCoverage.complete ||
+          row.analysis == WorkCoverage.partial;
+      if (analyzed) analyzedFiles++;
       String? previousProjectId;
       for (final candidate in row.candidates) {
         final projectId = candidate.projectId;
@@ -223,6 +235,7 @@ class InspectionAssessment {
         );
       }
     }
+    return analyzedFiles;
   }
 
   void _recordProjectCoverage(
@@ -318,7 +331,7 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
 
 // Terminal repeated-cell reconciliation stays at the existing fact/policy owner.
 // Facts are original append references, not another raw-evidence authority.
-({String coverage, bool disagreement, Set<Map<String, Object?>> withheld})
+({WorkCoverage coverage, bool disagreement, Set<Map<String, Object?>> withheld})
 _reconcile(List<SourceCell> group) {
   final slots = <(int, int), List<DartOperand>>{};
   final withheld = <Map<String, Object?>>{};
@@ -327,7 +340,7 @@ _reconcile(List<SourceCell> group) {
   for (final cell in group) {
     final inventory = <Object>{};
     for (final operand in cell.takeOperands()) {
-      if (cell.coverage == 'complete') {
+      if (cell.coverage == WorkCoverage.complete) {
         inventory.add((operand.locus, operand.ordinal, _wire(operand.fact)));
       }
       slots
@@ -335,7 +348,7 @@ _reconcile(List<SourceCell> group) {
           .add(operand);
       withheld.add(operand.fact);
     }
-    if (cell.coverage == 'complete') {
+    if (cell.coverage == WorkCoverage.complete) {
       final first = completeInventory;
       if (first == null) {
         completeInventory = inventory;
@@ -370,26 +383,26 @@ _reconcile(List<SourceCell> group) {
   }
   return (
     coverage: disagreement
-        ? 'partial'
+        ? WorkCoverage.partial
         : _workCoverage(group.map((cell) => cell.coverage)),
     disagreement: disagreement,
     withheld: withheld,
   );
 }
 
-String _workCoverage(Iterable<String> states) {
+WorkCoverage _workCoverage(Iterable<WorkCoverage> states) {
   var attempted = false;
   var allComplete = true;
   var useful = false;
   for (final state in states) {
-    final complete = state == 'complete';
-    attempted = attempted || state != 'not_attempted';
+    final complete = state == WorkCoverage.complete;
+    attempted = attempted || state != WorkCoverage.notAttempted;
     allComplete = allComplete && complete;
-    useful = useful || complete || state == 'partial';
+    useful = useful || complete || state == WorkCoverage.partial;
   }
-  if (!attempted) return 'not_attempted';
-  if (allComplete) return 'complete';
-  return useful ? 'partial' : 'failed';
+  if (!attempted) return WorkCoverage.notAttempted;
+  if (allComplete) return WorkCoverage.complete;
+  return useful ? WorkCoverage.partial : WorkCoverage.failed;
 }
 
 Object _endpoint(Map<String, Object?> target) => target['kind'] == 'local'
