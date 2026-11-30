@@ -12,89 +12,178 @@ Future<int> captureAcceptanceProcess(
   RandomAccessFile stdout,
   RandomAccessFile stderr,
   Duration timeout,
-) async {
+) {
   void write(RandomAccessFile file, List<int> bytes) {
     file.writeFromSync(bytes);
     file.flushSync();
   }
 
-  final elapsed = Stopwatch()..start();
-  final spawning = Process.start(
-    command.first,
-    command.skip(1).toList(),
-    workingDirectory: repository,
-    environment: environment,
-    includeParentEnvironment: false,
+  return captureMaintainerProcess(
+    () => Process.start(
+      command.first,
+      command.skip(1).toList(),
+      workingDirectory: repository,
+      environment: environment,
+      includeParentEnvironment: false,
+    ),
+    (bytes) => write(stdout, bytes),
+    (bytes) => write(stderr, bytes),
+    timeout,
   );
-  final Process child;
-  try {
-    child = await spawning.timeout(timeout);
-  } catch (_) {
-    // A late spawn still owns a direct child; observe every cleanup error.
-    unawaited(
-      spawning
-          .then((late) async {
-            late.kill(ProcessSignal.sigkill);
-            await late.exitCode.timeout(const Duration(seconds: 5));
-            await late.stdout.drain<void>().timeout(const Duration(seconds: 5));
-            await late.stderr.drain<void>().timeout(const Duration(seconds: 5));
-          })
-          .catchError((Object _) {
-            // Cleanup is best-effort after the original spawn failure is rethrown.
-            return;
-          }),
+}
+
+// This maintainer-only seam substitutes the OS launch, not command policy.
+Future<int> captureMaintainerProcess(
+  Future<Process> Function() launch,
+  void Function(List<int>) stdout,
+  void Function(List<int>) stderr,
+  Duration timeout,
+) => _CommandCapture(stdout, stderr, timeout).run(launch);
+
+// One owner revokes both sinks synchronously, before detached direct-child disposal.
+class _CommandCapture {
+  _CommandCapture(this._stdout, this._stderr, this.timeout);
+
+  void Function(List<int>)? _stdout, _stderr;
+  final Duration timeout;
+  final _elapsed = Stopwatch();
+  final _result = Completer<int>();
+  Timer? _timer;
+  _DirectChild? _child;
+  int _pending = 4;
+  late int _code;
+  bool _settled = false, _attached = false;
+
+  Future<int> run(Future<Process> Function() launch) {
+    _elapsed.start();
+    _timer = Timer(
+      timeout,
+      () => _fail(TimeoutException('Acceptance deadline', timeout)),
     );
-    rethrow;
+    try {
+      _observe(launch(), _attach);
+    } on Object catch (error, stack) {
+      _fail(error, stack);
+    }
+    return _result.future;
   }
-  final outDone = Completer<void>(), errDone = Completer<void>();
-  StreamSubscription<List<int>> capture(
+
+  void _observe<T>(Future<T> completion, void Function(T) receive) {
+    unawaited(completion.then<void>(receive, onError: _fail));
+  }
+
+  void _attach(Process process) {
+    final child = _DirectChild(process);
+    if (_settled) {
+      child.dispose();
+      return;
+    }
+    _child = child;
+    if (!_admit()) return;
+    try {
+      // Observe each completion before requesting another fallible operation.
+      final exit = child.exit = Future<int>.sync(() => process.exitCode);
+      _observe(exit, (code) {
+        child.exited = true;
+        _code = code;
+        _complete();
+      });
+      final input = child.input = Future<void>.sync(
+        () => process.stdin.close(),
+      );
+      _observe(input, (_) => _complete());
+      child.output = _listen(process.stdout, (bytes) => _stdout?.call(bytes));
+      child.errors = _listen(process.stderr, (bytes) => _stderr?.call(bytes));
+      _attached = true;
+      _succeed();
+    } on Object catch (error, stack) {
+      _fail(error, stack);
+    }
+  }
+
+  StreamSubscription<List<int>> _listen(
     Stream<List<int>> stream,
-    RandomAccessFile file,
-    Completer<void> done,
+    void Function(List<int>) write,
   ) => stream.listen(
     (bytes) {
+      if (!_admit()) return;
       try {
-        write(file, bytes);
-      } catch (error, stack) {
-        if (!done.isCompleted) done.completeError(error, stack);
+        write(bytes);
+      } on Object catch (error, stack) {
+        _fail(error, stack);
       }
     },
-    onDone: () {
-      if (!done.isCompleted) done.complete();
-    },
-    onError: (Object error, StackTrace stack) {
-      if (!done.isCompleted) done.completeError(error, stack);
-    },
+    onDone: _complete,
+    onError: _fail,
   );
-  final out = capture(child.stdout, stdout, outDone);
-  final err = capture(child.stderr, stderr, errDone);
-  var exited = false;
-  final completion = child.exitCode.then((code) {
-    exited = true;
-    return code;
-  });
-  try {
-    final remaining = timeout - elapsed.elapsed;
-    final results = await Future.wait<Object?>(
-      [completion, child.stdin.close(), outDone.future, errDone.future],
-      eagerError: true,
-    ).timeout(remaining.isNegative ? Duration.zero : remaining);
-    if (elapsed.elapsed >= timeout) {
-      throw TimeoutException('Acceptance deadline', timeout);
-    }
-    return results.first as int;
-  } finally {
-    try {
-      if (!exited) {
-        child.kill(ProcessSignal.sigkill);
-        await completion.timeout(const Duration(seconds: 5));
-      }
-    } finally {
-      try {
-        await out.cancel().timeout(const Duration(seconds: 5));
-      } finally {
-        await err.cancel().timeout(const Duration(seconds: 5));
-      }
-    }
+
+  void _complete() {
+    _pending--;
+    _succeed();
   }
+
+  void _succeed() {
+    if (_settled || !_attached || _pending != 0) return;
+    if (!_admit()) return;
+    _settled = true;
+    _revoke();
+    _result.complete(_code);
+  }
+
+  bool _admit() {
+    if (_settled) return false;
+    if (_elapsed.elapsed >= timeout) {
+      _fail(TimeoutException('Acceptance deadline', timeout));
+      return false;
+    }
+    return true;
+  }
+
+  void _revoke() {
+    _stdout = null;
+    _stderr = null;
+    _timer?.cancel();
+  }
+
+  void _fail(Object error, [StackTrace? stack]) {
+    if (_settled) return;
+    _settled = true;
+    _revoke();
+    _result.completeError(error, stack);
+    final child = _child;
+    if (child != null) scheduleMicrotask(child.dispose);
+  }
+}
+
+// No caller sink is stored here. A stalled or throwing operation cannot gate another.
+class _DirectChild {
+  _DirectChild(this.process);
+  final Process process;
+  Future<int>? exit;
+  Future<void>? input;
+  // Partial setup and disposal route each subscription through its own cancel request.
+  // ignore: cancel_subscriptions
+  StreamSubscription<List<int>>? output, errors;
+  bool exited = false;
+
+  void dispose() {
+    _dispose(() => exited ? null : process.kill(ProcessSignal.sigkill));
+    _dispose(() => exit ??= process.exitCode);
+    _dispose(() => input ??= process.stdin.close());
+    _dispose(() => (output ?? _discard(process.stdout)).cancel());
+    _dispose(() => (errors ?? _discard(process.stderr)).cancel());
+  }
+}
+
+// Discard errors as well as bytes while immediate cancellation is still pending.
+StreamSubscription<List<int>> _discard(Stream<List<int>> pipe) =>
+    pipe.listen((_) {}, onError: (Object _, StackTrace _) {});
+
+// timeout observes late errors as well; it does not stop a stuck native operation.
+void _dispose(FutureOr<Object?> Function() request) {
+  unawaited(
+    Future<Object?>.sync(request)
+        .timeout(const Duration(seconds: 5))
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+  );
 }

@@ -1,5 +1,4 @@
 // Build provenance for clean tracked preparation sources.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +6,9 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'git_executable.dart';
+import 'process_capture.dart';
+
+const _gitCommandTimeout = Duration(seconds: 30);
 
 // Git environment sanitization, clean-tree admission, and the commit/tree/lock receipt
 // describe one source identity observation.
@@ -14,14 +16,14 @@ import 'git_executable.dart';
 Future<Map<String, Object>> sourceIdentity(
   Directory repo, {
   Map<String, String>? environment,
-  Duration gitTimeout = const Duration(seconds: 30),
+  Duration gitTimeout = _gitCommandTimeout,
 }) async {
   // Tooling tests may tighten this budget, but callers cannot extend it.
-  if (gitTimeout <= Duration.zero || gitTimeout > const Duration(seconds: 30)) {
+  if (gitTimeout <= Duration.zero || gitTimeout > _gitCommandTimeout) {
     throw ArgumentError.value(
       gitTimeout,
       'gitTimeout',
-      'must be > 0 and <= 30s',
+      'must be > 0 and <= ${_gitCommandTimeout.inSeconds}s',
     );
   }
   // Git environment controls can redirect -C or replace repository config.
@@ -57,63 +59,32 @@ Future<Map<String, Object>> sourceIdentity(
   };
 }
 
-// Bounded capture and direct-child cleanup only, not process-tree termination.
-// Exit and both pipe completions share one bounded Git invocation and cleanup path.
-// ignore: source-lines-of-code, halstead-volume
+// Git retains its existing byte buffers and nonzero diagnostic; capture owns the child.
 Future<(List<int>, List<int>)> _capture(
   String executable,
   List<String> arguments, {
   required Map<String, String> environment,
   required Duration timeout,
 }) async {
-  final child = await Process.start(
-    executable,
-    arguments,
-    environment: environment,
-    includeParentEnvironment: false,
-  );
   final output = <int>[], errors = <int>[];
-  final outputDone = Completer<void>(), errorsDone = Completer<void>();
-  final out = child.stdout.listen(
+  final code = await captureMaintainerProcess(
+    () => Process.start(
+      executable,
+      arguments,
+      environment: environment,
+      includeParentEnvironment: false,
+    ),
     output.addAll,
-    onDone: outputDone.complete,
-    onError: outputDone.completeError,
-  );
-  final err = child.stderr.listen(
     errors.addAll,
-    onDone: errorsDone.complete,
-    onError: errorsDone.completeError,
+    timeout,
   );
-  var exited = false;
-  final exit = child.exitCode.then((code) {
-    exited = true;
-    return code;
-  });
-  try {
-    final results = await Future.wait<Object?>([
-      exit,
-      child.stdin.close(),
-      outputDone.future,
-      errorsDone.future,
-    ]).timeout(timeout);
-    final code = results.first as int;
-    if (code != 0) {
-      throw ProcessException(
-        executable,
-        arguments,
-        utf8.decode(errors, allowMalformed: true),
-        code,
-      );
-    }
-    return (output, errors);
-  } finally {
-    try {
-      if (!exited) child.kill(ProcessSignal.sigkill);
-    } finally {
-      // Start pipe disposal even if direct-child exit never resolves. A timeout
-      // stops waiting; it does not cancel an async function suspended on exit.
-      await Future.wait([if (!exited) exit, out.cancel(), err.cancel()])
-          .timeout(const Duration(seconds: 5));
-    }
+  if (code != 0) {
+    throw ProcessException(
+      executable,
+      arguments,
+      utf8.decode(errors, allowMalformed: true),
+      code,
+    );
   }
+  return (output, errors);
 }
