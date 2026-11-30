@@ -125,14 +125,19 @@ class InspectionAssessment {
       }
     }
     final coverage = <String, ({int files, int analyzedFiles})>{};
+    final hasRawAdditions =
+        conflictedProjects.isNotEmpty && plan.projects.isNotEmpty;
     for (final row in files) {
       final file = row['path'] as String;
       final unresolved = (row['unresolved_project_ids'] as List<String>)
           .toSet();
-      for (final project in plan.projects) {
-        if (project.adapter == sourceLanguage(file) &&
-            conflictedProjects.contains(project.id)) {
-          unresolved.add(project.id);
+      if (hasRawAdditions) {
+        final language = sourceLanguage(file);
+        for (final project in plan.projects) {
+          if (project.adapter == language &&
+              conflictedProjects.contains(project.id)) {
+            unresolved.add(project.id);
+          }
         }
       }
       row['unresolved_project_ids'] = unresolved.toList()
