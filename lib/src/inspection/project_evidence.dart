@@ -5,12 +5,10 @@ import 'input_observation.dart';
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.
 class ProjectRequest {
-  final String requestId;
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
   ProjectRequest(
-    this.requestId,
     this.selection,
     this.project,
     List<String> expectedFiles,

@@ -83,7 +83,6 @@ class Inspection {
       for (final project in orderedProjects) {
         {
           final request = ProjectRequest(
-            'check:${project.id}',
             selection,
             project,
             corpus.where((f) => sourceLanguage(f) == project.adapter).toList(),
