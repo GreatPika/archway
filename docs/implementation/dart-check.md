@@ -16,8 +16,11 @@ no SDK patch list or copied maximum defines support. The analyzer ceiling may
 name a language under development: it bounds admission, without certifying a
 future SDK or an unexecuted platform. Check selects an external SDK once, verifies metadata and the
 executable version, and reads SDK libraries. Project-local runtimes and aliases
-to them are rejected. Each declared project owns one analyzer collection; actual
-contexts supply membership and options. The pinned DriverBasedAnalysisContext,
+to them are rejected. Each project that actually reaches collection creation under
+[assignment Stage B](../../contracts/assignment/design.md#algorithm-and-evidence)
+owns one original analyzer collection; only genuinely returned original contexts
+supply membership and options. A project stopped before preparation has no
+collection or fabricated context. The pinned DriverBasedAnalysisContext,
 optionsFileMap, AnalysisOptionsParseSession and FileState routes are intentional
 version-specific implementation APIs. Unsupported package/file language versions
 and experimental flags remain incomplete; stable Dart 2 overrides are limited to
