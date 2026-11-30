@@ -2,18 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:yaml/yaml.dart' as yaml;
 // Pinned analyzer internals supply physical context and SDK evidence.
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
-
-class _FlutterInputFailure implements Exception {
-  final ProvenanceCause cause;
-  const _FlutterInputFailure(this.cause);
-}
+import 'dart_provenance_inputs.dart';
 
 sealed class _FlutterStage<T> {
   const _FlutterStage();
@@ -135,7 +130,7 @@ class FlutterSdk {
       return candidate.identity.scheme == 'dart'
           ? _embedder(candidate, package.lib, resources)
           : const DartProvenance.proven(DartOrigin.builtin);
-    } on _FlutterInputFailure catch (error) {
+    } on ProvenanceInputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
     } on Object catch (_) {
       return _failure(
@@ -164,53 +159,9 @@ class FlutterSdk {
     String? path,
   ]) => DartProvenance.unresolved([ProvenanceCause(owner, kind, path)]);
 
-  String _read(String path, ProvenanceOwner owner, DartResources resources) {
-    try {
-      return resources.getFile(path).readAsStringSync();
-    } on Object catch (_, stackTrace) {
-      Error.throwWithStackTrace(
-        _FlutterInputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
-        ),
-        stackTrace,
-      );
-    }
-  }
-
-  Object? _yaml(String path, ProvenanceOwner owner, DartResources resources) {
-    final text = _read(path, owner, resources);
-    try {
-      return yaml.loadYaml(text);
-    } on Object catch (_, stackTrace) {
-      Error.throwWithStackTrace(
-        _FlutterInputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
-        ),
-        stackTrace,
-      );
-    }
-  }
-
-  String _canonical(
-    String path,
-    ProvenanceOwner owner,
-    DartResources resources,
-  ) {
-    try {
-      return resources.getFolder(path).resolveSymbolicLinksSync().path;
-    } on Object catch (_, stackTrace) {
-      Error.throwWithStackTrace(
-        _FlutterInputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.pathFailure, path),
-        ),
-        stackTrace,
-      );
-    }
-  }
-
   String _nativeFilePath(Uri uri, String configPath) {
     if (uri.scheme != 'file' || uri.host.isNotEmpty) {
-      throw _FlutterInputFailure(
+      throw ProvenanceInputFailure(
         ProvenanceCause(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.mappingConflict,
@@ -222,7 +173,7 @@ class FlutterSdk {
       return p.normalize(uri.toFilePath());
     } on Object catch (_, stackTrace) {
       Error.throwWithStackTrace(
-        _FlutterInputFailure(
+        ProvenanceInputFailure(
           ProvenanceCause(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.mappingConflict,
@@ -249,10 +200,14 @@ class FlutterSdk {
     final Object? config;
     try {
       config = jsonDecode(
-        _read(configPath, ProvenanceOwner.packageConfig, resources),
+        readProvenanceText(
+          configPath,
+          ProvenanceOwner.packageConfig,
+          resources,
+        ),
       );
     } on Object catch (error) {
-      if (error is _FlutterInputFailure) rethrow;
+      if (error is ProvenanceInputFailure) rethrow;
       return failure(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
@@ -286,7 +241,7 @@ class FlutterSdk {
           configPath,
         );
       }
-      if (_canonical(
+      if (canonicalProvenanceFolder(
             _nativeFilePath(rootUri, configPath),
             ProvenanceOwner.packageConfig,
             resources,
@@ -342,7 +297,7 @@ class FlutterSdk {
       }
       final lib = p.join(packageRoot, 'lib');
       final manifestPath = p.join(packageRoot, 'pubspec.yaml');
-      final pubspec = _yaml(
+      final pubspec = readProvenanceYaml(
         manifestPath,
         ProvenanceOwner.flutterManifest,
         resources,
@@ -401,7 +356,7 @@ class FlutterSdk {
         configPath,
       );
     }
-    final packageRoot = _canonical(
+    final packageRoot = canonicalProvenanceFolder(
       _nativeFilePath(mapped, configPath),
       ProvenanceOwner.packageConfig,
       resources,
@@ -427,7 +382,11 @@ class FlutterSdk {
     }
     final mappedLib = context.driver.sourceFactory.packageMap?[name]?.path;
     if (mappedLib == null ||
-        _canonical(mappedLib, ProvenanceOwner.packageConfig, resources) !=
+        canonicalProvenanceFolder(
+              mappedLib,
+              ProvenanceOwner.packageConfig,
+              resources,
+            ) !=
             lib) {
       return failure(
         ProvenanceOwner.packageConfig,
@@ -465,7 +424,11 @@ class FlutterSdk {
       );
     }
     if (lockExists) {
-      final content = _yaml(lockPath, ProvenanceOwner.lock, resources);
+      final content = readProvenanceYaml(
+        lockPath,
+        ProvenanceOwner.lock,
+        resources,
+      );
       final rows = content is Map<Object?, Object?>
           ? content['packages']
           : null;
@@ -513,7 +476,7 @@ class FlutterSdk {
       String? path,
     ]) => _failure(owner, kind, path);
     final embedderPath = p.join(lib, '_embedder.yaml');
-    final embedder = _yaml(
+    final embedder = readProvenanceYaml(
       embedderPath,
       ProvenanceOwner.flutterEmbedder,
       resources,
