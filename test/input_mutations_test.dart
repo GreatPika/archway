@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy, layeredPolicy;
+import 'dart_inspection_test.dart'
+    show dartFixture, dartPolicy, layeredPolicy, siblingContextFixture;
 import 'physical_paths_test.dart' show checkPhysical;
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
@@ -14,6 +16,99 @@ import 'support/json_values.dart';
 // Keep conflict and recheck scenarios together to expose retained findings and conservation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test('delivered cancellation retains overlapping candidates and aggregate conservation', () async {
+    final root = await siblingContextFixture();
+    await File('${root.path}/a/lib/entry.dart')
+        .writeAsString("library shared; part 'helper.dart';\n");
+    await File('${root.path}/a/lib/helper.dart')
+        .writeAsString('part of shared; const offset = 10;\n');
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+projects:
+  - id: p
+    adapter: dart
+    package_roots: [a/]
+  - id: q
+    adapter: dart
+    package_roots: [a/]
+scope: [a/lib/helper.dart]
+exclude: []
+nodes:
+  - id: supported
+    responsibility: Local library and part
+    owns: [a/lib/entry.dart, a/lib/helper.dart]
+    allows: []
+    public: []
+''');
+    for (final cancel in [false, true]) {
+      final signal = Completer<void>();
+      Timer? delivery;
+      var readReached = false;
+      final native = _NativeFiles();
+      final helper = '${root.path}/a/lib/helper.dart';
+      final report = await IOOverrides.runZoned(
+        () =>
+            Inspection(cancelled: signal.future)
+                .check(RepositorySelection(root.path)),
+        createFile: (path) {
+          final file = native.createFile(path);
+          if (path != helper) return file;
+          return _SourceReadFile(file, () {
+            if (readReached) return;
+            readReached = true;
+            // Corpus observation reads asynchronously. The real synchronous
+            // compiler source read queues delivery for its named owner await.
+            if (cancel) delivery = Timer(Duration.zero, signal.complete);
+          });
+        },
+      );
+      expect(readReached, true);
+      delivery?.cancel();
+      final files = jsonObjects(
+        jsonObject(report.payload['coverage'])['files'],
+      );
+      final projects = jsonObjects(
+        jsonObject(report.payload['coverage'])['projects'],
+      );
+      expect(files, hasLength(1));
+      expect(files.single['assignment'], 'ambiguous');
+      expect(files.single['analysis'], 'partial');
+      expect(
+        jsonObjects(files.single['candidates']).map((c) => c['project_id']),
+        ['p', 'q'],
+      );
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(
+        edges.map((edge) => edge['project_id']),
+        cancel ? ['p'] : ['p', 'q'],
+      );
+      expect(
+        edges.every(
+          (edge) =>
+              edge['kind'] == 'part_of' &&
+              jsonObject(edge['resolution'])['kind'] == 'local',
+        ),
+        true,
+      );
+      for (final project in projects) {
+        expect(project['files'], 1);
+        expect(project['analyzed_files'], 1);
+      }
+      expectConservation(report.payload, expectedPaths: ['a/lib/helper.dart']);
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+      if (cancel) {
+        expect(signal.isCompleted, true);
+        expect(projects.map((project) => project['status']), [
+          'complete',
+          'partial',
+        ]);
+        expect(
+          jsonObjects(report.payload['tool_errors'])
+              .map((issue) => issue['code']),
+          contains('INSPECTION_CANCELLED'),
+        );
+      }
+    }
+  });
   final schema = ContractSchema(
     jsonObject(
       jsonDecode(
@@ -641,4 +736,51 @@ void expectConservation(
         .length,
     inputs.length,
   );
+}
+
+// Delegate native operations unchanged; only a completed synchronous source
+// read queues the existing cancellation signal. No compiler result is replaced.
+final class _NativeFiles extends IOOverrides {}
+
+class _SourceReadFile implements File {
+  final File _file;
+  final void Function() _read;
+  _SourceReadFile(this._file, this._read);
+  @override
+  String get path => _file.path;
+  @override
+  Uri get uri => _file.uri;
+  @override
+  File get absolute => _file.absolute;
+  @override
+  Directory get parent => _file.parent;
+  @override
+  bool existsSync() => _file.existsSync();
+  @override
+  Future<bool> exists() => _file.exists();
+  @override
+  String resolveSymbolicLinksSync() => _file.resolveSymbolicLinksSync();
+  @override
+  Future<String> resolveSymbolicLinks() => _file.resolveSymbolicLinks();
+  @override
+  FileStat statSync() => _file.statSync();
+  @override
+  Future<FileStat> stat() => _file.stat();
+  @override
+  Uint8List readAsBytesSync() {
+    final bytes = _file.readAsBytesSync();
+    _read();
+    return bytes;
+  }
+
+  @override
+  Future<Uint8List> readAsBytes() => _file.readAsBytes();
+  @override
+  String readAsStringSync({Encoding encoding = utf8}) =>
+      encoding.decode(readAsBytesSync());
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) =>
+      _file.readAsString(encoding: encoding);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

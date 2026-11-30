@@ -30,6 +30,10 @@ Fault-test dependencies exercise failure behavior through these seams. Real comp
 - Runtime: missing/wrong SDK, bounded preflight output, timeout/cancellation, exit plus EOF, bounded reap, and stopping later launches when termination is unconfirmed. Preserve independent project evidence.
 - Init/export: no implicit overwrite, fixed filenames, template comments only, `init --policy` fails before writes, precise planned/created/residual/conflict outcomes, safe Mermaid text and deterministic complete output with separate diagnostics.
 
+Phased Dart acceptance must directly observe real compiler admission before extraction and the single pure assignment barrier, same-instance context use, canonical project/original context/corpus execution order, actual per-project progress and unchanged aggregate conservation, terminal one-close retirement and detachment, and independent final recheck. Exercise both rejected-descriptor orders, constructor/admission/extraction faults, actual recorded provider failure deltas (including swallowed compiler faults), and scoped part/namespace proof controls. A successful fixture alone does not prove an absent fallback, failed-input isolation or actual delivered cancellation. Disposable bounded substitutions prove their recovery path only, not spontaneous native reachability.
+
+Keep three process/evidence routes distinct: compiled pre-Plan loading with readiness and delivered SIGINT; actual post-Plan compiler acquisition with delivered cancellation and retained independent findings; and real standalone executable exit, envelope and stdout/stderr. Their separate passes do not certify exact inner-phase native signal timing in the stock executable. Source/raw-VM or standalone AOT execution does not establish SDK-managed local installation/lifecycle or exact hosted-ref installation; those remain the separate required routes below.
+
 Use the [contract route table](../../contracts/README.md) to select exact fixture sets; language and adversarial acceptance JSON are scenarios to execute against the implementation, not proof they already ran.
 
 ## Automated platform checks

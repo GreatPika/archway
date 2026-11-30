@@ -29,16 +29,9 @@ reciprocal include in every declared context; conflicting mappings cannot pick t
 first owner. Named parts need a unique compatible owner found by inventorying
 analyzed files and selected package libraries, then following reachable directives
 to a fixed point. Discovery does not scan arbitrary disk. During construction of
-one index for one project collection, each new absolute analyzer source path in a
-declared context spends one of 100,000 candidate slots. Repeated paths in that
-context are free; the allowance is cumulative across contexts. Admission covers
-analyzed and selected-package inventory, direct seed loading, pending and
-directive targets, and final owner extraction. Construction also checks a
-120-second elapsed limit at those boundaries and after synchronous operations;
-an operation already in progress is not interrupted. Analyzer-internal transitive
-work and filesystem operations are opaque to these limits. Upstream project
-inventory and later resolved-library owner queries are outside the construction
-bound. Gaps and exhaustion remain incomplete while independent facts survive.
+one index for one project collection, unique context-path candidates and elapsed work use the sole bounds in [DartParts](../../lib/src/inspection/dart_parts.dart); this guide does not define separate numerical limits. Repeated paths in one context are free and the allowance is cumulative across contexts. Admission covers analyzed and selected-package inventory, direct seed loading, pending and directive targets, and final owner extraction. Elapsed checks run at those boundaries and after synchronous operations; an operation already in progress is not interrupted. Analyzer-internal transitive work and filesystem operations are opaque to these limits. Upstream project inventory and later resolved-library queries are outside construction. Gaps and exhaustion remain incomplete while independent facts survive.
+
+The [assignment owner](../../contracts/assignment/design.md#algorithm-and-evidence) defines the global admission barrier and compiler execution order. Descriptor, inventory and memberships are staged atomically for each actual context; rejected siblings cannot erase independent namespace facts. Both named and URI ownership require complete admission of the current project, never a reduced surviving context set. A separately proved forward part target remains usable when membership is unknown; a reverse part_of has no target without proved ownership. Execution follows canonical projects, original collection context ordinal and corpus paths, not context hash rank. A recorded provider failure predating first lazy named-index creation remains a fail-closed historic gap in that index. A later unrelated failure stays in the raw ledger without invalidating an already established index or fact; a fresh failed operand still cannot prove its own claim. All raw observations proceed to ordered consolidation and independent recheck.
 
 Actual options mappings and a fresh include-graph replay through the same
 SourceFactory determine context identities. Invalid graphs have no context ID.

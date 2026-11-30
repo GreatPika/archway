@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../plan/policy_definition.dart';
+import '../plan/repository_path.dart';
 import 'input_observation.dart';
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.
@@ -8,48 +9,92 @@ class ProjectRequest {
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
-  ProjectRequest(
-    this.selection,
-    this.project,
-    List<String> expectedFiles,
-  ) : expectedFiles = List.unmodifiable(expectedFiles);
+  ProjectRequest(this.selection, this.project, List<String> expectedFiles)
+    : expectedFiles = List.unmodifiable(expectedFiles);
 }
 
-/// Validated factual evidence, never policy decisions or a CLI envelope.
+/// One compiler-proved positive. Identity never changes after admission;
+/// acquisition records only the work actually performed on this same cell.
+class SourceCell {
+  final String file;
+  final String contextId;
+  String coverage = 'not_attempted';
+  SourceCell(this.file, this.contextId);
+}
+
+/// An atomic admission: descriptor and every membership are published together.
+/// No compiler object crosses this compiler-neutral evidence boundary.
+class ContextAdmission {
+  final String contextId;
+  final Map<String, Object?> descriptor;
+  final List<SourceCell> cells;
+  final List<String> nonmembers;
+  ContextAdmission(
+    this.contextId,
+    Map<String, Object?> descriptor,
+    List<SourceCell> cells,
+    List<String> nonmembers,
+  ) : descriptor = Map.unmodifiable({
+        for (final entry in descriptor.entries)
+          entry.key: entry.value is List<Object?>
+              ? List<Object?>.unmodifiable(entry.value as List<Object?>)
+              : entry.value,
+      }),
+      cells = List.unmodifiable(cells),
+      nonmembers = List.unmodifiable(nonmembers);
+}
+
+/// Frozen factual admission, followed by independently recorded acquisition.
 class ProjectEvidence {
   final ProjectRequest request;
-  final String status;
-  final List<Map<String, Object?>> contexts;
-  final Map<String, Map<String, Object?>> files;
-  final List<Map<String, Object?>> facts;
+  final bool discoveryComplete;
+  final List<ContextAdmission> admission;
+  late final Map<String, List<SourceCell>> _byFile;
+  final List<Map<String, Object?>> facts = [];
   final List<InputObservation> observations;
-  final List<Map<String, Object?>> unknowns;
+  final List<Map<String, Object?>> unknowns = [];
   final List<Map<String, Object?>> toolErrors;
   ProjectEvidence(
     this.request,
-    this.status,
-    this.contexts,
-    this.files,
-    this.facts,
-    List<InputObservation> observations,
-    this.unknowns,
-    this.toolErrors,
-  ) : observations = List.unmodifiable(observations);
-  bool get discoveryComplete =>
-      toolErrors.isEmpty &&
-      files.values.every((f) => f['membership'] != 'unknown');
-  List<Map<String, Object?>> memberships(String file) {
-    final row = files[file];
-    if (row == null || row['membership'] != 'member') return [];
-    final associations = row['contexts'];
-    return associations is List<Object?>
-        ? associations.cast<Map<String, Object?>>()
-        : [
-            {'context_id': contextId, 'coverage': row['coverage']},
-          ];
+    List<ContextAdmission> admission,
+    this.observations,
+    this.toolErrors, {
+    required this.discoveryComplete,
+  }) : admission = List.unmodifiable(admission) {
+    final index = <String, List<SourceCell>>{};
+    for (final cell in cells) {
+      index.putIfAbsent(cell.file, () => []).add(cell);
+    }
+    _byFile = Map.unmodifiable({
+      for (final entry in index.entries)
+        entry.key: List<SourceCell>.unmodifiable(entry.value),
+    });
   }
 
-  String get contextId => contexts.single['context_id'] as String;
+  Iterable<SourceCell> get cells =>
+      admission.expand((context) => context.cells);
+  Iterable<SourceCell> memberships(String file) =>
+      _byFile[file] ?? const <SourceCell>[];
+  List<Map<String, Object?>> get contexts =>
+      [
+        for (final context in admission)
+          {'context_id': context.contextId, 'descriptor': context.descriptor},
+      ]..sort(
+        (a, b) => comparePlanText(
+          a['context_id'] as String,
+          b['context_id'] as String,
+        ),
+      );
+  String get status {
+    if (discoveryComplete &&
+        toolErrors.isEmpty &&
+        unknowns.isEmpty &&
+        cells.every((cell) => cell.coverage == 'complete')) {
+      return 'complete';
+    }
+    if (admission.isNotEmpty || discoveryComplete) return 'partial';
+    return 'failed';
+  }
 }
 
 String? sourceLanguage(String file) {

@@ -7,13 +7,44 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'dart_inspection_test.dart'
+    show dartFixture, dartPolicy, siblingContextFixture;
 import 'support/dart_part_budget_fixture.dart';
 import 'support/json_values.dart';
 
 // Keep part-owner ambiguity and discovery exhaustion together at the Inspection seam.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test('rejected sibling refuses URI ownership without losing the proved forward target', () async {
+    final root = await siblingContextFixture();
+    await File('${root.path}/z/analysis_options.yaml').writeAsString(
+      'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n',
+    );
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    final forward = edges.singleWhere(
+      (edge) => edge['source'] == 'a/lib/entry.dart' && edge['kind'] == 'part',
+    );
+    final reverse = edges.singleWhere(
+      (edge) =>
+          edge['source'] == 'a/lib/helper.dart' && edge['kind'] == 'part_of',
+    );
+    expect(jsonObject(forward['resolution'])['kind'], 'local');
+    expect(jsonObject(forward['resolution'])['path'], 'a/lib/helper.dart');
+    expect(jsonObject(reverse['resolution'])['kind'], 'unresolved');
+    final unproved = jsonObjects(report.payload['unknowns'])
+        .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+    expect(unproved.map((issue) => issue['path']).toSet(), {
+      'a/lib/entry.dart',
+      'a/lib/helper.dart',
+    });
+    expect(
+      jsonObjects(report.payload['violations']).map((issue) => issue['path']),
+      containsAll(['a/lib/entry.dart', 'm/lib/entry.dart']),
+    );
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
   test('inactive conditional file-URI closure participates in named-part uniqueness', () async {
     final root = await dartFixture();
     final outside = await Directory(

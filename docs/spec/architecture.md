@@ -30,7 +30,7 @@ projects containing Dart parts remains supported.
   values; the loader is its production caller. The model never imports its loader,
   filesystem I/O, YAML, Inspection or an analyzer.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
-  `assessment.dart` assigns acquired evidence and evaluates policy;
+  `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
   independent source scope. `observations.dart` owns the effect-free physical
   admission decisions, decoded inventory validation and complete observation
@@ -79,12 +79,7 @@ library to reach a helper. Names visible between internal libraries are not a
 supported embedding interface. There is no generic services/models bucket,
 command class hierarchy, or hypothetical adapter framework.
 
-Inspection keeps this sequence: all project discovery and contradictory input
-observations; assignment and policy assessment with affected facts suppressed;
-final input recheck; changed/cancellation diagnostics; completeness and report.
-Late changes do not erase independently acquired findings or trigger a second
-assignment pass. One runtime process guard and SDK preparation cache live for the
-whole check; cached preparation observations are attributed to each project.
+Inspection owns the invocation-wide [assignment sequence](../../contracts/assignment/design.md#algorithm-and-evidence): one independent corpus, all original project/context admissions, one frozen compiler-neutral candidate view and one pure semantic assignment before extraction. DartAdapter retains opaque original compiler handles for mechanical extraction and one terminal awaited close per returned collection, detaching even on failure before final consolidation. Assessment never receives compiler objects or performs I/O. Its later projection consumes the existing decisions and actual progress, applying only the [report-owned contradiction downgrade](../../contracts/json/decision.md#cross-project-observation-conflicts), not reassignment. Final recheck independently reobserves the acquired ledger and original inventories without rebuilding the corpus. Late changes retain independent findings. One runtime guard and SDK preparation cache live for the check; preparation observations are attributed to each project.
 
 Plan retains the actual policy dialect, immutable module/subsystem declarations and
 original policy indexes. Sparse ID and immediate-child views derive once from

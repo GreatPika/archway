@@ -4,8 +4,8 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'report.dart';
 
-/// Assignment and policy evaluation over facts already acquired by Inspection.
-/// Conflicts are the pre-recheck conflicts; late input changes do not erase facts.
+/// One pure pre-extraction assignment, then evidence and conflict projection.
+/// Late input changes do not erase independently retained facts.
 // These phases append to one aggregate: coverage includes conflicted projects,
 // while fact admission suppresses only their evidence without reassigning files.
 // ignore: weighted-methods-per-class
@@ -23,28 +23,22 @@ class InspectionAssessment {
     Plan plan,
     List<String> corpus,
     Map<String, ProjectEvidence> evidence,
-    Set<String> conflictedProjects,
   ) {
     for (final file in corpus) {
       final language = sourceLanguage(file);
       final relevant = plan.projects.where((p) => p.adapter == language);
       final candidates = <Map<String, Object?>>[];
       final unresolved = <String>[];
-      final analyses = <String>[];
       for (final project in relevant) {
         final result = evidence[project.id];
-        if (result == null ||
-            !result.discoveryComplete ||
-            conflictedProjects.contains(project.id)) {
+        if (result == null || !result.discoveryComplete) {
           unresolved.add(project.id);
         }
-        for (final membership
-            in result?.memberships(file) ?? <Map<String, Object?>>[]) {
+        for (final membership in result?.memberships(file) ?? <SourceCell>[]) {
           candidates.add({
             'project_id': project.id,
-            'context_id': membership['context_id'],
+            'context_id': membership.contextId,
           });
-          analyses.add(membership['coverage'] as String);
         }
       }
       unresolved.sort(comparePlanText);
@@ -67,13 +61,6 @@ class InspectionAssessment {
           : candidates.length > 1
           ? 'ambiguous'
           : 'assigned';
-      final analysis = analyses.isEmpty
-          ? 'not_attempted'
-          : assignment == 'assigned'
-          ? analyses.single
-          : analyses.any((s) => s == 'complete' || s == 'partial')
-          ? 'partial'
-          : 'failed';
       files.add({
         'path': file,
         'project_id': assignment == 'assigned'
@@ -82,9 +69,11 @@ class InspectionAssessment {
         'context_id': assignment == 'assigned'
             ? candidates.single['context_id']
             : null,
-        'candidates': candidates,
+        'candidates': List<Map<String, Object?>>.unmodifiable(
+          candidates.map(Map<String, Object?>.unmodifiable),
+        ),
         'assignment': assignment,
-        'analysis': analysis,
+        'analysis': 'not_attempted',
         'discovery_complete': unresolved.isEmpty,
         'unresolved_project_ids': unresolved,
       });
@@ -97,7 +86,47 @@ class InspectionAssessment {
           ),
         );
       }
-      final code = switch (assignment) {
+    }
+  }
+
+  /// F consumes the once-decided D rows. Contradictions only downgrade them;
+  /// progress never discovers candidates or promotes an assignment.
+  void projectEvidence(
+    Plan plan,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+  ) {
+    for (final row in files) {
+      final file = row['path'] as String;
+      final unresolved = (row['unresolved_project_ids'] as List<String>)
+          .toSet();
+      for (final project in plan.projects) {
+        if (project.adapter == sourceLanguage(file) &&
+            conflictedProjects.contains(project.id)) {
+          unresolved.add(project.id);
+        }
+      }
+      row['unresolved_project_ids'] = unresolved.toList()
+        ..sort(comparePlanText);
+      if (unresolved.isNotEmpty) {
+        row['assignment'] = 'failed';
+        row['discovery_complete'] = false;
+        row['project_id'] = null;
+        row['context_id'] = null;
+      }
+      final analyses = [
+        for (final result in evidence.values)
+          for (final cell in result.memberships(file)) cell.coverage,
+      ];
+      final attempted = analyses.where((s) => s != 'not_attempted').toList();
+      row['analysis'] = attempted.isEmpty
+          ? 'not_attempted'
+          : row['assignment'] == 'assigned'
+          ? attempted.single
+          : attempted.any((s) => s == 'complete' || s == 'partial')
+          ? 'partial'
+          : 'failed';
+      final code = switch (row['assignment']) {
         'missing' => 'ANALYSIS_CONTEXT_MISSING',
         'ambiguous' => 'ANALYSIS_CONTEXT_AMBIGUOUS',
         'failed' => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
@@ -107,10 +136,20 @@ class InspectionAssessment {
         unknowns.add(
           inspectionDiagnostic(
             code,
-            'Source assignment is $assignment.',
+            'Source assignment is ${row['assignment']}.',
             path: file,
           ),
         );
+      }
+    }
+    final ordered = plan.projects.toList()
+      ..sort((a, b) => comparePlanText(a.id, b.id));
+    for (final project in ordered) {
+      final acquired = evidence[project.id];
+      final conflict = conflictedProjects.contains(project.id);
+      _recordProjectCoverage(project, acquired, conflict);
+      if (acquired != null && !conflict) {
+        _admitProjectFacts(plan, project.id, acquired);
       }
     }
   }
@@ -149,7 +188,7 @@ class InspectionAssessment {
     for (final raw in result.facts) {
       final edge = <String, Object?>{
         'project_id': projectId,
-        'context_id': raw['context_id'] ?? result.contextId,
+        'context_id': raw['context_id'],
         for (final key in [
           'source',
           'source_range',
@@ -167,24 +206,13 @@ class InspectionAssessment {
   }
 }
 
-InspectionAssessment assessEvidence(
+InspectionAssessment assignEvidence(
   Plan plan,
   List<String> corpus,
   Map<String, ProjectEvidence> evidence,
-  Set<String> conflictedProjects,
 ) {
   final result = InspectionAssessment();
-  result._assignFiles(plan, corpus, evidence, conflictedProjects);
-  final orderedProjects = plan.projects.toList()
-    ..sort((a, b) => comparePlanText(a.id, b.id));
-  for (final project in orderedProjects) {
-    final acquired = evidence[project.id];
-    final conflict = conflictedProjects.contains(project.id);
-    result._recordProjectCoverage(project, acquired, conflict);
-    if (acquired != null && !conflict) {
-      result._admitProjectFacts(plan, project.id, acquired);
-    }
-  }
+  result._assignFiles(plan, corpus, evidence);
   return result;
 }
 
