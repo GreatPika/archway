@@ -53,10 +53,15 @@ Flutter dependency. CI separately prepares its genuine pinned Git fixture with
 
 ## Process and installation evidence
 
-Fixture preparation captures raw stdout and stderr under a deadline, waits for
-direct-child completion, and retains a merged diagnostic log on failure. Process
-cleanup does not establish descendant ownership through Job Objects or process
-groups. Ordinary filesystem tests cover links, inventories, regular
+Maintainer Git and fixture preparation capture raw stdout and stderr under one
+asynchronous command budget starting before launch. Success requires direct-child
+exit, stdin close and both output completions within that budget. On failure,
+both sinks are revoked before independent, bounded best-effort direct-child
+disposal; capture returns its original failure without waiting for cleanup.
+Preparation retains a merged diagnostic log on failure. Cleanup establishes
+neither descendant ownership through Job Objects or process groups nor hard
+preemption of synchronous native work.
+Ordinary filesystem tests cover links, inventories, regular
 file output, conflicts and residuals; raw malformed-name/native syscall faults
 are outside the supported working-copy model.
 
