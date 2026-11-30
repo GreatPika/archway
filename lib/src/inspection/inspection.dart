@@ -81,26 +81,29 @@ class Inspection {
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
       final handles = <DartProjectHandle>[];
-      for (final project in orderedProjects) {
-        {
-          final request = ProjectRequest(
-            selection,
-            project,
-            corpus.where((f) => sourceLanguage(f) == project.adapter).toList(),
-          );
-          // Private deterministic fault seam for cross-project input changes.
-          // No CLI or environment control; absent in ordinary execution.
-          (Zone.current[#archwayBeforeProjectInspection]
-                  as void Function(String)?)
-              ?.call(project.id);
-          final handle = await dartAdapter.admit(request);
-          handles.add(handle);
-          evidence[project.id] = handle.evidence;
-        }
-      }
-      // C/D: all factual admissions are frozen before pure semantic assignment.
-      final assessment = assignEvidence(plan, corpus, evidence);
+      final InspectionAssessment assessment;
       try {
+        for (final project in orderedProjects) {
+          {
+            final request = ProjectRequest(
+              selection,
+              project,
+              corpus
+                  .where((f) => sourceLanguage(f) == project.adapter)
+                  .toList(),
+            );
+            // Private deterministic fault seam for cross-project input changes.
+            // No CLI or environment control; absent in ordinary execution.
+            (Zone.current[#archwayBeforeProjectInspection]
+                    as void Function(String)?)
+                ?.call(project.id);
+            final handle = await dartAdapter.admit(request);
+            handles.add(handle);
+            evidence[project.id] = handle.evidence;
+          }
+        }
+        // C/D: all factual admissions are frozen before pure semantic assignment.
+        assessment = assignEvidence(plan, corpus, evidence);
         for (final handle in handles) {
           await dartAdapter.acquire(handle);
         }
