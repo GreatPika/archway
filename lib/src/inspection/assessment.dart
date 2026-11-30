@@ -4,13 +4,60 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'report.dart';
 
+typedef _FileCandidate = ({String projectId, String contextId});
+
+enum _Assignment { assigned, missing, ambiguous, failed }
+
+class _FileAssessment {
+  _FileAssessment(this.path, this.candidates, this.assignment, this.unresolved);
+
+  final String path;
+  // D sorts and transfers the only backing list; later phases only iterate.
+  final Iterable<_FileCandidate> candidates;
+  _Assignment assignment;
+  List<String> unresolved;
+  String analysis = 'not_attempted';
+
+  Map<String, Object?> toWire() {
+    final selected = assignment == _Assignment.assigned
+        ? candidates.first
+        : null;
+    return {
+      'path': path,
+      'project_id': selected?.projectId,
+      'context_id': selected?.contextId,
+      'candidates': List<Map<String, Object?>>.unmodifiable(
+        candidates.map(
+          (pair) => Map<String, Object?>.unmodifiable({
+            'project_id': pair.projectId,
+            'context_id': pair.contextId,
+          }),
+        ),
+      ),
+      'assignment': assignment.name,
+      'analysis': analysis,
+      'discovery_complete': unresolved.isEmpty,
+      'unresolved_project_ids': unresolved.toList(),
+    };
+  }
+}
+
 /// One pure pre-extraction assignment, then evidence and conflict projection.
 /// Late input changes do not erase independently retained facts.
 // These phases append to one aggregate: coverage includes conflicted projects,
 // while fact admission suppresses only their evidence without reassigning files.
 // ignore: weighted-methods-per-class
 class InspectionAssessment {
-  final files = <Map<String, Object?>>[];
+  final _files = <_FileAssessment>[];
+
+  Iterable<Map<String, Object?>> get files => _files.map((row) => row.toWire());
+
+  // Publish at the terminal handoff, then release the private rows before G.
+  void appendFilesTo(List<Map<String, Object?>> destination) {
+    destination.addAll(files);
+    _files.clear();
+  }
+
   final projects = <Map<String, Object?>>[];
   final facts = <Map<String, Object?>>[];
   final violations = <Map<String, Object?>>[];
@@ -27,7 +74,7 @@ class InspectionAssessment {
     for (final file in corpus) {
       final language = sourceLanguage(file);
       final relevant = plan.projects.where((p) => p.adapter == language);
-      final candidates = <Map<String, Object?>>[];
+      final candidates = <_FileCandidate>[];
       final unresolved = <String>[];
       for (final project in relevant) {
         final result = evidence[project.id];
@@ -35,45 +82,24 @@ class InspectionAssessment {
           unresolved.add(project.id);
         }
         for (final contextId in result?.candidates(file) ?? <String>[]) {
-          candidates.add({'project_id': project.id, 'context_id': contextId});
+          candidates.add((projectId: project.id, contextId: contextId));
         }
       }
       unresolved.sort(comparePlanText);
       candidates.sort((a, b) {
-        final project = comparePlanText(
-          a['project_id'] as String,
-          b['project_id'] as String,
-        );
+        final project = comparePlanText(a.projectId, b.projectId);
         return project != 0
             ? project
-            : comparePlanText(
-                a['context_id'] as String,
-                b['context_id'] as String,
-              );
+            : comparePlanText(a.contextId, b.contextId);
       });
       final assignment = unresolved.isNotEmpty
-          ? 'failed'
+          ? _Assignment.failed
           : candidates.isEmpty
-          ? 'missing'
+          ? _Assignment.missing
           : candidates.length > 1
-          ? 'ambiguous'
-          : 'assigned';
-      files.add({
-        'path': file,
-        'project_id': assignment == 'assigned'
-            ? candidates.single['project_id']
-            : null,
-        'context_id': assignment == 'assigned'
-            ? candidates.single['context_id']
-            : null,
-        'candidates': List<Map<String, Object?>>.unmodifiable(
-          candidates.map(Map<String, Object?>.unmodifiable),
-        ),
-        'assignment': assignment,
-        'analysis': 'not_attempted',
-        'discovery_complete': unresolved.isEmpty,
-        'unresolved_project_ids': unresolved,
-      });
+          ? _Assignment.ambiguous
+          : _Assignment.assigned;
+      _files.add(_FileAssessment(file, candidates, assignment, unresolved));
       if (plan.owner(file).ownerId == null) {
         violations.add(
           inspectionDiagnostic(
@@ -127,10 +153,9 @@ class InspectionAssessment {
     final coverage = <String, ({int files, int analyzedFiles})>{};
     final hasRawAdditions =
         conflictedProjects.isNotEmpty && plan.projects.isNotEmpty;
-    for (final row in files) {
-      final file = row['path'] as String;
-      final unresolved = (row['unresolved_project_ids'] as List<String>)
-          .toSet();
+    for (final row in _files) {
+      final file = row.path;
+      final unresolved = row.unresolved.toSet();
       if (hasRawAdditions) {
         final language = sourceLanguage(file);
         for (final project in plan.projects) {
@@ -140,28 +165,21 @@ class InspectionAssessment {
           }
         }
       }
-      row['unresolved_project_ids'] = unresolved.toList()
-        ..sort(comparePlanText);
-      if (unresolved.isNotEmpty) {
-        row['assignment'] = 'failed';
-        row['discovery_complete'] = false;
-        row['project_id'] = null;
-        row['context_id'] = null;
-      }
+      row.unresolved = unresolved.toList()..sort(comparePlanText);
+      if (unresolved.isNotEmpty) row.assignment = _Assignment.failed;
       final analysis = _workCoverage(
         evidence.values
             .expand((result) => result.memberships(file))
             .map((cell) => groupCoverage[cell] ?? cell.coverage),
       );
-      row['analysis'] =
-          analysis == 'complete' && row['assignment'] != 'assigned'
+      row.analysis =
+          analysis == 'complete' && row.assignment != _Assignment.assigned
           ? 'partial'
           : analysis;
-      final analyzed =
-          row['analysis'] == 'complete' || row['analysis'] == 'partial';
+      final analyzed = row.analysis == 'complete' || row.analysis == 'partial';
       String? previousProjectId;
-      for (final candidate in row['candidates'] as List<Map<String, Object?>>) {
-        final projectId = candidate['project_id'] as String;
+      for (final candidate in row.candidates) {
+        final projectId = candidate.projectId;
         if (projectId == previousProjectId) continue;
         previousProjectId = projectId;
         final current = coverage[projectId] ?? (files: 0, analyzedFiles: 0);
@@ -170,17 +188,17 @@ class InspectionAssessment {
           analyzedFiles: current.analyzedFiles + (analyzed ? 1 : 0),
         );
       }
-      final code = switch (row['assignment']) {
-        'missing' => 'ANALYSIS_CONTEXT_MISSING',
-        'ambiguous' => 'ANALYSIS_CONTEXT_AMBIGUOUS',
-        'failed' => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
-        _ => null,
+      final code = switch (row.assignment) {
+        _Assignment.missing => 'ANALYSIS_CONTEXT_MISSING',
+        _Assignment.ambiguous => 'ANALYSIS_CONTEXT_AMBIGUOUS',
+        _Assignment.failed => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        _Assignment.assigned => null,
       };
       if (code != null) {
         unknowns.add(
           inspectionDiagnostic(
             code,
-            'Source assignment is ${row['assignment']}.',
+            'Source assignment is ${row.assignment.name}.',
             path: file,
           ),
         );
