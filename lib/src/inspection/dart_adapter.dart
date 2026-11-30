@@ -167,6 +167,7 @@ class DartAdapter {
       partCandidateLimitOverride: _partCandidateLimitOverride,
     );
     for (var index = 0; index < result.admission.length; index++) {
+      if (!result.isEligible(result.admission[index])) continue;
       final context = handle._contexts[index];
       for (final cell in result.admission[index].cells) {
         if (_runtime.cancelled) return;
@@ -214,7 +215,13 @@ class DartAdapter {
               'Dart language version exceeds the supported SDK, analyzer or package envelope.',
             );
           }
-          await directives.collect(parsed, context, cell.file, cell.contextId);
+          await directives.collect(
+            parsed,
+            context,
+            cell.file,
+            cell.contextId,
+            repeatedCell: cell.repeated ? cell : null,
+          );
           if (!directives.complete) cell.coverage = 'partial';
         } on Object catch (error) {
           cell.coverage = result.facts.length > beforeFacts

@@ -21,7 +21,7 @@ their unsupported physical classification is actually reached or returned under
 [assignment Stage A](../assignment/design.md#algorithm-and-evidence), not a promise
 that those files were analyzed. That same authority qualifies C as the retained
 known subset on cancellation; unreached scopes imply no warning. Multiple declared
-Dart projects and prepared package roots remain supported; overlapping contexts remain ambiguous.
+Dart projects and prepared package roots remain supported; ambiguity follows the [assignment rule for distinct logical project/context pairs](../assignment/design.md#dart).
 
 ## 3. Delivery through Dart
 

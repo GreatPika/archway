@@ -40,12 +40,24 @@ class ProjectRequest {
     : expectedFiles = corpus._forAdapter(project.adapter);
 }
 
+typedef DartOperand = ({int locus, int ordinal, Map<String, Object?> fact});
+
 /// One compiler-proved positive. Identity never changes after admission;
 /// acquisition records only the work actually performed on this same cell.
 class SourceCell {
   final String file;
   final String contextId;
   String coverage = 'not_attempted';
+  List<DartOperand>? _operands;
+  bool get repeated => _operands != null;
+  void recordOperand(Map<String, Object?> fact, int locus, int ordinal) =>
+      _operands?.add((fact: fact, locus: locus, ordinal: ordinal));
+  List<DartOperand> takeOperands() {
+    final result = _operands ?? const <DartOperand>[];
+    _operands = null;
+    return result;
+  }
+
   SourceCell(this.file, this.contextId);
 }
 
@@ -74,9 +86,13 @@ class ContextAdmission {
 /// Frozen factual admission, followed by independently recorded acquisition.
 class ProjectEvidence {
   final ProjectRequest request;
-  final bool discoveryComplete;
+  late final bool discoveryComplete;
   final List<ContextAdmission> admission;
   late final Map<String, List<SourceCell>> _byFile;
+  late final List<Map<String, Object?>> _contexts;
+  late final Map<String, List<String>> _candidates;
+  late final Set<String> _quarantined;
+  late List<List<SourceCell>> _repeatedGroups;
   final List<Map<String, Object?>> facts = [];
   final List<InputObservation> observations;
   final List<Map<String, Object?>> unknowns = [];
@@ -86,32 +102,94 @@ class ProjectEvidence {
     List<ContextAdmission> admission,
     this.observations,
     this.toolErrors, {
-    required this.discoveryComplete,
+    required bool discoveryComplete,
   }) : admission = List.unmodifiable(admission) {
+    final unique = <String, ContextAdmission>{};
+    final gaps = <String>{};
+    final collisions = <String>{};
+    for (final context in admission) {
+      final first = unique.putIfAbsent(context.contextId, () => context);
+      if (!_equalValues(first.descriptor, context.descriptor)) {
+        collisions.add(context.contextId);
+      }
+      if (!_equalValues(
+        first.cells.map((c) => c.file).toList(),
+        context.cells.map((c) => c.file).toList(),
+      )) {
+        gaps.add(context.contextId);
+      }
+    }
+    _quarantined = Set.unmodifiable(collisions);
+    gaps.addAll(collisions);
+    this.discoveryComplete = discoveryComplete && gaps.isEmpty;
+    for (final id in gaps.toList()..sort(comparePlanText)) {
+      unknowns.add({
+        'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'message': collisions.contains(id)
+            ? 'Dart context $id has conflicting admitted descriptors.'
+            : 'Dart context $id has inconsistent admitted membership.',
+      });
+    }
+    _contexts = List<Map<String, Object?>>.unmodifiable(
+      <Map<String, Object?>>[
+        for (final context in unique.values)
+          if (isEligible(context))
+            Map<String, Object?>.unmodifiable({
+              'context_id': context.contextId,
+              'descriptor': context.descriptor,
+            }),
+      ]..sort(
+        (a, b) => comparePlanText(
+          a['context_id'] as String,
+          b['context_id'] as String,
+        ),
+      ),
+    );
     final index = <String, List<SourceCell>>{};
     for (final cell in cells) {
       index.putIfAbsent(cell.file, () => []).add(cell);
     }
+    final groups = <(String, String), List<SourceCell>>{};
+    for (final cell in cells) {
+      groups.putIfAbsent((cell.contextId, cell.file), () => []).add(cell);
+    }
+    _repeatedGroups = List.unmodifiable([
+      for (final group in groups.values)
+        if (group.length > 1) List<SourceCell>.unmodifiable(group),
+    ]);
+    for (final group in _repeatedGroups) {
+      for (final cell in group) {
+        cell._operands = [];
+      }
+    }
+    _candidates = Map.unmodifiable({
+      for (final entry in index.entries)
+        entry.key: List<String>.unmodifiable(
+          entry.value.map((cell) => cell.contextId).toSet(),
+        ),
+    });
     _byFile = Map.unmodifiable({
       for (final entry in index.entries)
         entry.key: List<SourceCell>.unmodifiable(entry.value),
     });
   }
 
+  /// Terminal Assessment consumes or discards attribution once, before G.
+  List<List<SourceCell>> takeRepeatedGroups() {
+    final groups = _repeatedGroups;
+    _repeatedGroups = const [];
+    return groups;
+  }
+
   Iterable<SourceCell> get cells =>
-      admission.expand((context) => context.cells);
+      admission.where(isEligible).expand((context) => context.cells);
+  bool isEligible(ContextAdmission context) =>
+      !_quarantined.contains(context.contextId);
   Iterable<SourceCell> memberships(String file) =>
       _byFile[file] ?? const <SourceCell>[];
-  List<Map<String, Object?>> get contexts =>
-      [
-        for (final context in admission)
-          {'context_id': context.contextId, 'descriptor': context.descriptor},
-      ]..sort(
-        (a, b) => comparePlanText(
-          a['context_id'] as String,
-          b['context_id'] as String,
-        ),
-      );
+  Iterable<String> candidates(String file) =>
+      _candidates[file] ?? const <String>[];
+  List<Map<String, Object?>> get contexts => _contexts;
   String get status {
     if (discoveryComplete &&
         toolErrors.isEmpty &&
@@ -128,4 +206,18 @@ String? sourceLanguage(String file) {
   final ext = p.extension(file);
   if (ext == '.dart') return 'dart';
   return null;
+}
+
+// Frozen canonical descriptor fields and ordered corpus projections contain
+// only scalar values, lists and maps, never a compiler or provider capability.
+bool _equalValues(Object? a, Object? b) {
+  if (a is List<Object?> && b is List<Object?>) {
+    return a.length == b.length &&
+        Iterable<int>.generate(a.length).every((i) => _equalValues(a[i], b[i]));
+  }
+  if (a is Map<String, Object?> && b is Map<String, Object?>) {
+    return a.length == b.length &&
+        a.keys.every((k) => b.containsKey(k) && _equalValues(a[k], b[k]));
+  }
+  return a == b;
 }
