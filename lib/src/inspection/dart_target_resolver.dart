@@ -23,16 +23,7 @@ import 'dart_provenance.dart';
 import 'dart_resources.dart';
 import 'physical_paths.dart';
 
-typedef DartTargetResolution = ({
-  DartProvenance outcome,
-  Map<String, Object?> resolution,
-});
 typedef _PhysicalTarget = ({String logical, String canonical});
-
-DartTargetResolution _unresolved(Iterable<ProvenanceCause> causes) => (
-  outcome: DartProvenance.unresolved(causes),
-  resolution: {'kind': 'unresolved'},
-);
 
 class _TargetFailure implements Exception {
   final ProvenanceCause cause;
@@ -72,7 +63,7 @@ class DartTargetResolver {
     String? expectedCanonical,
   }) {
     if (target == null || actualUri == null || sourceUri == null) {
-      return _unresolved([
+      return DartUnresolvedTarget([
         ProvenanceCause(
           ProvenanceOwner.target,
           ProvenanceFailure.missingTarget,
@@ -84,7 +75,7 @@ class DartTargetResolver {
     try {
       physical = _observeTarget(target, libraryTarget, expectedCanonical);
     } on _TargetFailure catch (error) {
-      return _unresolved([error.cause]);
+      return DartUnresolvedTarget([error.cause]);
     }
     final origin = _classify(
       actualUri,
@@ -94,20 +85,12 @@ class DartTargetResolver {
       sourcePath,
     );
     return switch (origin.origin) {
-      DartOrigin.builtin => (
-        outcome: origin,
-        resolution: {
-          'kind': 'builtin',
-          'identity': (actualUri.scheme == 'dart' ? actualUri : sourceUri)
-              .toString(),
-        },
+      DartOrigin.builtin => DartBuiltinTarget(
+        (actualUri.scheme == 'dart' ? actualUri : sourceUri).toString(),
       ),
-      DartOrigin.external => (
-        outcome: origin,
-        resolution: {'kind': 'external', 'identity': sourceUri.toString()},
-      ),
+      DartOrigin.external => DartExternalTarget(sourceUri.toString()),
       DartOrigin.local => _localResolution(physical),
-      null => _unresolved(origin.causes),
+      null => DartUnresolvedTarget(origin.causes),
     };
   }
 
@@ -276,7 +259,7 @@ class DartTargetResolver {
       try {
         if (normalizeRepositoryPath(relative) != relative ||
             unicode.nfc(relative) != relative) {
-          return _unresolved([
+          return DartUnresolvedTarget([
             ProvenanceCause(
               ProvenanceOwner.target,
               ProvenanceFailure.pathFailure,
@@ -285,7 +268,7 @@ class DartTargetResolver {
           ]);
         }
       } on FormatException {
-        return _unresolved([
+        return DartUnresolvedTarget([
           ProvenanceCause(
             ProvenanceOwner.target,
             ProvenanceFailure.pathFailure,
@@ -295,19 +278,15 @@ class DartTargetResolver {
       }
     }
     try {
-      return (
-        outcome: const DartProvenance.proven(DartOrigin.local),
-        resolution: {
-          'kind': 'local',
-          'path': relative,
-          'canonical_file_uri': fileUri(physical.canonical),
-          'via_path': physical.logical == physical.canonical
-              ? null
-              : fileUri(physical.logical),
-        },
+      return DartLocalTarget(
+        path: relative,
+        canonicalFileUri: fileUri(physical.canonical),
+        viaPath: physical.logical == physical.canonical
+            ? null
+            : fileUri(physical.logical),
       );
     } on Object catch (_) {
-      return _unresolved([
+      return DartUnresolvedTarget([
         ProvenanceCause(
           ProvenanceOwner.target,
           ProvenanceFailure.pathFailure,
