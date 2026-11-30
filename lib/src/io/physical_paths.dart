@@ -50,7 +50,10 @@ class PhysicalPaths {
   // Alias witnesses and the recursive walk share one hop budget and cycle set
   // for the selected physical route.
   // ignore: source-lines-of-code, halstead-volume
-  static ({String path, List<Map<String, String>> hops}) trace(String native) {
+  static ({String path, List<Map<String, String>> hops}) trace(
+    String native, {
+    void Function(String)? onLink,
+  }) {
     final aliases = <Map<String, String>>[];
     final active = <String>{};
     var hops = 0;
@@ -82,6 +85,9 @@ class PhysicalPaths {
           'observed_uri': File(link).uri.toString(),
           'target': target,
         });
+        // Callers may refuse an observed lexical hop before any work on its
+        // expanded target. With no callback, ordinary resolver tracing is intact.
+        onLink?.call(link);
         final expanded = p.isAbsolute(target)
             ? target
             : '${p.dirname(link)}${p.separator}$target';
