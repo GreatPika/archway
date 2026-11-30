@@ -60,9 +60,7 @@ class InspectionAssessment {
                 b['context_id'] as String,
               );
       });
-      final assignment = language == 'unsupported'
-          ? 'unsupported'
-          : unresolved.isNotEmpty
+      final assignment = unresolved.isNotEmpty
           ? 'failed'
           : candidates.isEmpty
           ? 'missing'
@@ -100,7 +98,6 @@ class InspectionAssessment {
         );
       }
       final code = switch (assignment) {
-        'unsupported' => 'UNSUPPORTED_SOURCE_KIND',
         'missing' => 'ANALYSIS_CONTEXT_MISSING',
         'ambiguous' => 'ANALYSIS_CONTEXT_AMBIGUOUS',
         'failed' => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
