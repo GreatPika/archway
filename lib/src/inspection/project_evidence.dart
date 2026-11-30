@@ -1,16 +1,43 @@
+import 'dart:collection';
+
 import 'package:path/path.dart' as p;
 
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
 import 'input_observation.dart';
 
+/// Frozen lexical paths admitted independently of compiler membership.
+final class CanonicalCorpus {
+  final List<String> files;
+  Map<String, List<String>>? _selections;
+  CanonicalCorpus._(this.files);
+
+  /// Trusts Stage A admission; classification remains request-specific.
+  factory CanonicalCorpus.fromAdmitted(Set<String> admitted) {
+    final files = admitted.toList()..sort(comparePlanText);
+    return CanonicalCorpus._(UnmodifiableListView(files));
+  }
+
+  List<String> _forAdapter(String adapter) {
+    final selections = _selections ??= <String, List<String>>{};
+    return selections.putIfAbsent(adapter, () {
+      if (files.every((file) => sourceLanguage(file) == adapter)) {
+        return files;
+      }
+      return UnmodifiableListView(
+        files.where((file) => sourceLanguage(file) == adapter).toList(),
+      );
+    });
+  }
+}
+
 /// Owned by Inspection; adapters receive the complete relevant corpus.
 class ProjectRequest {
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
-  ProjectRequest(this.selection, this.project, List<String> expectedFiles)
-    : expectedFiles = List.unmodifiable(expectedFiles);
+  ProjectRequest(this.selection, this.project, CanonicalCorpus corpus)
+    : expectedFiles = corpus._forAdapter(project.adapter);
 }
 
 /// One compiler-proved positive. Identity never changes after admission;
