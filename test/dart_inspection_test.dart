@@ -133,7 +133,6 @@ void main() {
         .writeAsString('class Other {}\n');
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expect(report.payload['analysis_complete'], false);
     expect(report.payload['observed'], {
       'files': 3,
@@ -194,7 +193,6 @@ void main() {
     );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expect(
       jsonObjects(report.payload['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',

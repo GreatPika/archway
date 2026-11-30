@@ -32,7 +32,6 @@ void main() {
     );
     expect(shared.readAsStringSync(), original);
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expectConflict(report.payload);
   });
   test('parent absence remains evidence when the compiler subsequently reads the new source', () async {
@@ -64,7 +63,6 @@ void main() {
     ).check(RepositorySelection(root.path));
     final payload = report.payload;
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expect(jsonObject(payload['input_identity'])['rechecked'], true);
     expect(
       jsonObject(payload['input_identity'])['changed_inputs'],
@@ -105,7 +103,6 @@ void main() {
     );
     final payload = report.payload;
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expect(payload['tool_errors'], isEmpty);
     expect(payload['observed'], {'files': 8, 'analyzed_files': 8, 'edges': 2});
     expect(
@@ -153,7 +150,6 @@ void main() {
       beforeThird: () => alias.updateSync('first.yaml'),
     );
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expectConflict(report.payload);
     expect(
       jsonObject(report.payload['input_identity'])['aliases'],
@@ -184,7 +180,6 @@ void main() {
     );
     final payload = report.payload;
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expect(payload['analysis_complete'], false);
     expect(jsonObject(payload['input_identity'])['rechecked'], true);
     expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);

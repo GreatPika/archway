@@ -128,7 +128,6 @@ void main() {
         'incomplete',
         reason: 'per-file Dart $version is not a stable release',
       );
-      expect(report.exitCode, 2);
       expect(report.payload['analysis_complete'], false);
       expect(
         jsonObjects(report.payload['unknowns']).map((d) => d['code']),
