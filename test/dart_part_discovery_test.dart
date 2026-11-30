@@ -125,7 +125,6 @@ void main() {
 
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
-      expect(report.exitCode, 2);
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
         jsonObject(

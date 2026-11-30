@@ -99,10 +99,10 @@ void main() {
       expect(result.payload['tool_errors'], isEmpty);
       final violations = jsonObjects(result.payload['violations']);
       if (id == 'dart-public-without-allows') {
-        expect(result.exitCode, 1);
+        expect(result.status, 'negative');
         expect(violations.map((v) => v['code']), ['DEPENDENCY_NOT_ALLOWED']);
       } else {
-        expect(result.exitCode, 0);
+        expect(result.status, 'ok');
         expect(violations, isEmpty);
       }
       final edges = jsonObjects(jsonObject(result.payload['facts'])['edges']);

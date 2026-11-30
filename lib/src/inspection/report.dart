@@ -16,11 +16,6 @@ class Report {
     this.diagnostics,
     this.toolVersions,
   );
-  int get exitCode => status == 'ok'
-      ? 0
-      : status == 'negative'
-      ? 1
-      : 2;
 }
 
 // This factory owns the diagnostic wire fields; named optional fields avoid

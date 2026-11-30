@@ -36,7 +36,6 @@ void main() {
             },
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
-      expect(report.exitCode, 2);
       expect(report.payload['analysis_complete'], false);
       expect(
         (report.payload['facts'] as Map<String, Object?>)['edges'],
@@ -74,7 +73,6 @@ void main() {
     for (var i = 0; i < 2; i++) {
       final report = await inspection.check(RepositorySelection(root.path));
       expect(report.status, 'error');
-      expect(report.exitCode, 2);
       expect(report.policyHash, isNull);
       expect(report.payload['policy_valid'], false);
       expect(report.payload['analysis_complete'], false);
@@ -117,7 +115,6 @@ void main() {
       zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
     );
     expect(report.status, 'incomplete');
-    expect(report.exitCode, 2);
     expect(report.payload['policy_valid'], true);
     expect(report.payload['analysis_complete'], false);
     expect(
