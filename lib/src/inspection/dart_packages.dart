@@ -1,11 +1,10 @@
-// Prepared-pub provenance directly uses YAML, semver, analyzer context and filesystem metadata.
+// Prepared-pub provenance joins semver, analyzer context and filesystem metadata.
 // ignore_for_file: number-of-external-imports
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:yaml/yaml.dart' as yaml;
 import 'package:pub_semver/pub_semver.dart' as semver;
 // Pinned analyzer internals supply physical context and SDK evidence.
 // ignore: implementation_imports
@@ -13,11 +12,9 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
+import 'dart_provenance_inputs.dart';
 
-class _InputFailure implements Exception {
-  final ProvenanceCause cause;
-  const _InputFailure(this.cause);
-}
+typedef _InputFailure = ProvenanceInputFailure;
 
 /// Effective values retain the actual file that supplied each supported key.
 class _EffectiveManifest {
@@ -94,32 +91,11 @@ class DartPackages {
   final DartResources _resources;
   DartPackages(this._context, this._resources);
 
-  String _read(String path, ProvenanceOwner owner) {
-    try {
-      return _resources.getFile(path).readAsStringSync();
-    } on Object catch (_, stackTrace) {
-      Error.throwWithStackTrace(
-        _InputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
-        ),
-        stackTrace,
-      );
-    }
-  }
+  String _read(String path, ProvenanceOwner owner) =>
+      readProvenanceText(path, owner, _resources);
 
-  Object? _yaml(String path, ProvenanceOwner owner) {
-    final text = _read(path, owner);
-    try {
-      return yaml.loadYaml(text);
-    } on Object catch (_, stackTrace) {
-      Error.throwWithStackTrace(
-        _InputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
-        ),
-        stackTrace,
-      );
-    }
-  }
+  Object? _yaml(String path, ProvenanceOwner owner) =>
+      readProvenanceYaml(path, owner, _resources);
 
   Map<Object?, Object?>? _manifest(
     String root,
@@ -362,18 +338,8 @@ class DartPackages {
         : conflict(ProvenanceOwner.gitMetadata, bareConfigPath);
   }
 
-  String _canonicalRoot(String root, ProvenanceOwner owner) {
-    try {
-      return _resources.getFolder(root).resolveSymbolicLinksSync().path;
-    } on Object catch (_, stackTrace) {
-      Error.throwWithStackTrace(
-        _InputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.pathFailure, root),
-        ),
-        stackTrace,
-      );
-    }
-  }
+  String _canonicalRoot(String root, ProvenanceOwner owner) =>
+      canonicalProvenanceFolder(root, owner, _resources);
 
   ({String root, Map<Object?, Object?> spec})? _owner(
     String file,

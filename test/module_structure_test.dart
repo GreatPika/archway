@@ -239,8 +239,7 @@ const _externalGrants = <String, Set<String>>{
   'package:yaml/yaml.dart': {
     'plan/policy_yaml.dart',
     'inspection/dart_context.dart',
-    'inspection/dart_flutter.dart',
-    'inspection/dart_packages.dart',
+    'inspection/dart_provenance_inputs.dart',
   },
   'package:yaml/src/parser.dart': {'plan/policy_yaml.dart'},
   'package:yaml/src/event.dart': {'plan/policy_yaml.dart'},
@@ -364,6 +363,7 @@ enum _Reach {
   directives,
   flutter,
   packages,
+  provenanceInputs,
   parts,
   resources,
   resolver,
@@ -390,6 +390,7 @@ _Reach? _targetFamily(String target) {
     'inspection/dart_directives.dart' => _Reach.directives,
     'inspection/dart_flutter.dart' => _Reach.flutter,
     'inspection/dart_packages.dart' => _Reach.packages,
+    'inspection/dart_provenance_inputs.dart' => _Reach.provenanceInputs,
     'inspection/dart_parts.dart' => _Reach.parts,
     'inspection/dart_resources.dart' => _Reach.resources,
     'inspection/dart_target_resolver.dart' => _Reach.resolver,
@@ -414,6 +415,7 @@ const _assessmentAcquisition = {
   _Reach.directives,
   _Reach.flutter,
   _Reach.packages,
+  _Reach.provenanceInputs,
   _Reach.parts,
   _Reach.resources,
   _Reach.resolver,
@@ -1207,6 +1209,33 @@ void _attach(Directory root, String source) {
 }
 
 void _capabilityTests() {
+  test(
+    'exact provenance input role acquires public YAML without a wildcard',
+    () {
+      final root = _policyFixture();
+      const source = 'lib/src/inspection/dart_provenance_inputs.dart';
+      const uri = 'package:yaml/yaml.dart';
+      _edge(root, source, uri);
+      expect(_verdict(root), isEmpty);
+      const lookalike = 'lib/src/inspection/dart_provenance_inputs_copy.dart';
+      _edge(root, lookalike, uri);
+      expect(_verdict(root), ['capability: $lookalike -> $uri']);
+    },
+  );
+  test('former Flutter caller no longer acquires public YAML', () {
+    final root = _policyFixture();
+    const source = 'lib/src/inspection/dart_flutter.dart';
+    const uri = 'package:yaml/yaml.dart';
+    _edge(root, source, uri);
+    expect(_verdict(root), ['capability: $source -> $uri']);
+  });
+  test('former Pub caller no longer acquires public YAML', () {
+    final root = _policyFixture();
+    const source = 'lib/src/inspection/dart_packages.dart';
+    const uri = 'package:yaml/yaml.dart';
+    _edge(root, source, uri);
+    expect(_verdict(root), ['capability: $source -> $uri']);
+  });
   for (final (source, uri) in [
     ('lib/src/bootstrap/bootstrap.dart', 'package:path/path.dart'),
     ('lib/src/plan/policy_loader.dart', 'package:crypto/crypto.dart'),
@@ -1238,11 +1267,7 @@ void _capabilityTests() {
       final root = _policyFixture();
       _edge(root, 'lib/src/plan/policy_yaml.dart', internal);
       expect(_verdict(root), isEmpty);
-      for (final leaf in [
-        'dart_context.dart',
-        'dart_flutter.dart',
-        'dart_packages.dart',
-      ]) {
+      for (final leaf in ['dart_context.dart', 'dart_provenance_inputs.dart']) {
         final source = 'lib/src/inspection/$leaf';
         _edge(root, source, 'package:yaml/yaml.dart');
         expect(_verdict(root), isEmpty, reason: source);
@@ -1481,6 +1506,7 @@ void _reachabilityTests() {
     'inspection/dart_directives.dart',
     'inspection/dart_flutter.dart',
     'inspection/dart_packages.dart',
+    'inspection/dart_provenance_inputs.dart',
     'inspection/dart_parts.dart',
     'inspection/dart_resources.dart',
     'inspection/dart_target_resolver.dart',
