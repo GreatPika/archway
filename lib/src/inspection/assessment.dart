@@ -143,24 +143,15 @@ class InspectionAssessment {
         row['project_id'] = null;
         row['context_id'] = null;
       }
-      final analyses = [
-        for (final result in evidence.values)
-          for (final cell in result.memberships(file))
-            groupCoverage[cell] ?? cell.coverage,
-      ];
-      final attempted = analyses.where((s) => s != 'not_attempted').toList();
-      row['analysis'] = attempted.isEmpty
-          ? 'not_attempted'
-          : row['assignment'] == 'assigned'
-          ? attempted.length == analyses.length &&
-                    attempted.every((s) => s == 'complete')
-                ? 'complete'
-                : attempted.any((s) => s == 'complete' || s == 'partial')
-                ? 'partial'
-                : 'failed'
-          : attempted.any((s) => s == 'complete' || s == 'partial')
+      final analysis = _workCoverage(
+        evidence.values
+            .expand((result) => result.memberships(file))
+            .map((cell) => groupCoverage[cell] ?? cell.coverage),
+      );
+      row['analysis'] =
+          analysis == 'complete' && row['assignment'] != 'assigned'
           ? 'partial'
-          : 'failed';
+          : analysis;
       final analyzed =
           row['analysis'] == 'complete' || row['analysis'] == 'partial';
       String? previousProjectId;
@@ -354,20 +345,28 @@ _reconcile(List<SourceCell> group) {
       if (unique.add(_wire(operand.fact))) withheld.remove(operand.fact);
     }
   }
-  final work = _workCoverage(group.map((cell) => cell.coverage));
   return (
-    coverage: disagreement ? 'partial' : work,
+    coverage: disagreement
+        ? 'partial'
+        : _workCoverage(group.map((cell) => cell.coverage)),
     disagreement: disagreement,
     withheld: withheld,
   );
 }
 
 String _workCoverage(Iterable<String> states) {
-  final values = states.toList();
-  if (values.every((s) => s == 'not_attempted')) return 'not_attempted';
-  if (values.every((s) => s == 'complete')) return 'complete';
-  if (values.any((s) => s == 'complete' || s == 'partial')) return 'partial';
-  return 'failed';
+  var attempted = false;
+  var allComplete = true;
+  var useful = false;
+  for (final state in states) {
+    final complete = state == 'complete';
+    attempted = attempted || state != 'not_attempted';
+    allComplete = allComplete && complete;
+    useful = useful || complete || state == 'partial';
+  }
+  if (!attempted) return 'not_attempted';
+  if (allComplete) return 'complete';
+  return useful ? 'partial' : 'failed';
 }
 
 Object _endpoint(Map<String, Object?> target) => target['kind'] == 'local'
