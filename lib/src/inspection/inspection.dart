@@ -67,10 +67,7 @@ class Inspection {
     final inputs = ObservedInputs(selection.root);
     final versions = <String, Object?>{
       'dart_adapter': null,
-      'typescript_adapter': null,
       'dart_sdk': null,
-      'node': null,
-      'typescript': null,
     };
     await _observePolicy(selection, loaded, inputs, errors);
     var complete = false;

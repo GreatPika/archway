@@ -14,19 +14,34 @@ import '../../tool/validation/json_schema.dart';
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, maintainability-index, cyclomatic-complexity
 void main() {
   final directory = Directory('contracts/json');
-  final validators = {
+  final schemas = {
     for (final name in ['public-result', 'export-diagnostics', 'policy'])
-      name: ContractSchema(
-        jsonObject(
-          jsonDecode(
-            File('${directory.path}/$name.schema.json').readAsStringSync(),
-          ),
+      name: jsonObject(
+        jsonDecode(
+          File('${directory.path}/$name.schema.json').readAsStringSync(),
         ),
       ),
+  };
+  final validators = {
+    for (final entry in schemas.entries)
+      entry.key: ContractSchema(entry.value),
   };
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('standalone export versions match canonical public versions', () {
+    for (final name in ['public-result', 'export-diagnostics']) {
+      expect(
+        jsonObject(schemas[name]!['properties'])['tool_versions'],
+        {r'$ref': r'#/$defs/versions'},
+        reason: '$name must bind only its local version definition',
+      );
+    }
+    expect(
+      jsonObject(schemas['export-diagnostics']![r'$defs'])['versions'],
+      jsonObject(schemas['public-result']![r'$defs'])['versions'],
+    );
+  });
   test('JSON2 requires exact query and export shapes and rejects JSON1', () {
     for (final (name, schema) in [
       ('node-id', 'public-result'),

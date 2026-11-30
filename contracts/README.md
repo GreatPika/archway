@@ -21,9 +21,9 @@ version to 2 and adds subsystems: [], preserving permission semantics. Parsed Da
 policy semantics remain; current unreleased sources require manual tag-free syntax
 conversion for tag-bearing policy1 and policy2 under the
 [parser rules](json/decision.md#policy-shape-and-parser-rules). The immutable
-published release is unchanged. TypeScript project declarations are unsupported. Legacy nullable
-`tool_versions.typescript_adapter`, `node` and `typescript` keys remain present
-and null. Private helper delivery/protocol is removed.
+published release is unchanged. TypeScript project declarations are unsupported.
+The [public machine contract](json/decision.md#transport-and-versioning) governs
+the current tool-version metadata. Private helper delivery/protocol is removed.
 
 | Concern | Normative source | Verification |
 | --- | --- | --- |
@@ -42,6 +42,16 @@ against `manifest.json`, then uses normal recursive Dart test discovery in
 first, then exercises conformance through normal full-source test discovery.
 Regenerate the receipt inventory after bundle amendments; retain policy/public
 version metadata and advance artifact/design revisions appropriately.
+
+The local `$defs.versions` in `json/public-result.schema.json` is the version-shape
+authority. When it changes, manually synchronize the independently usable local
+projection in `json/export-diagnostics.schema.json` in the same change. The named
+`standalone export versions match canonical public versions` test in
+`test/contracts/public_contract_test.dart` compares both exact local bindings and
+the complete definitions using the suite's already parsed schema maps. It neither
+loads another schema nor changes either map. Refresh the byte receipt only after
+schema, response fixture and normative-text changes are final. Manifest-only mode
+checks inventory and bytes; it does not run that structural parity check.
 
 After changing the policy schema's `$defs.path.pattern`, regenerate Plan's
 checked-in Dart derivative from the repository root with

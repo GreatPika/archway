@@ -776,10 +776,7 @@ void _expectWriteFailure(
     'tool_versions': {
       'archway': archwayVersion,
       'dart_adapter': null,
-      'typescript_adapter': null,
       'dart_sdk': null,
-      'node': null,
-      'typescript': null,
     },
     'resolved_root': selection.root,
     'policy_path': selection.policyPath,

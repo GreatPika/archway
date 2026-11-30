@@ -672,6 +672,16 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         throw StateError('Expected exactly one JSON output line: $command');
       }
       final resultJson = jsonDecode(text) as Map<String, Object?>;
+      final versions = resultJson['tool_versions'] as Map<String, Object?>;
+      if (!sameJson(versions, {
+        'archway': expectedVersion ?? versions['archway'],
+        'dart_adapter': command.first == 'check' ? '0.1.0' : null,
+        'dart_sdk': command.first == 'check'
+            ? File(p.join(p.dirname(sdkBin), 'version')).readAsStringSync().trim()
+            : null,
+      })) {
+        throw StateError('Incorrect installed version metadata: $command');
+      }
       if (resultJson['exit_code'] != expected ||
           resultJson['schema_version'] != 2 ||
           (expectedVersion != null &&
@@ -1034,11 +1044,6 @@ void _verifyLinkedDartEvidence(
         },
       })) {
     throw StateError('Installed linked Dart physical edge differs: $edges');
-  }
-  for (final key in ['typescript_adapter', 'node', 'typescript']) {
-    if ((check['tool_versions'] as Map<String, Object?>)[key] != null) {
-      throw StateError('Unexpected $key');
-    }
   }
 }
 

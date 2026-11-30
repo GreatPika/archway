@@ -251,40 +251,7 @@
             }
           ]
         },
-        "typescript_adapter": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "dart_sdk": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "node": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "typescript": {
           "anyOf": [
             {
               "type": "string",
@@ -299,10 +266,7 @@
       "required": [
         "archway",
         "dart_adapter",
-        "typescript_adapter",
-        "dart_sdk",
-        "node",
-        "typescript"
+        "dart_sdk"
       ],
       "additionalProperties": false
     },

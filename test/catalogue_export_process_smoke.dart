@@ -97,8 +97,12 @@ Future<void> main(List<String> arguments) async {
             '$args: envelope exit mismatch',
           );
           _check(
-            jsonObject(value['tool_versions'])['node'] == null,
-            '$args: unexpected Node runtime',
+            sameJson(value['tool_versions'], {
+              'archway': jsonObject(value['tool_versions'])['archway'],
+              'dart_adapter': null,
+              'dart_sdk': null,
+            }),
+            '$args: unexpected export version metadata',
           );
         }
       } else {

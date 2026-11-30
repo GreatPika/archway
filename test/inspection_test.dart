@@ -35,7 +35,7 @@ void main() {
       'files': <Object?>[],
       'projects': <Object?>[],
     });
-    expect(report.toolVersions.values.every((v) => v == null), true);
+    expect(report.toolVersions, {'dart_adapter': null, 'dart_sdk': null});
   });
   test(
     'CLI check emits its complete report and status on stdout only',

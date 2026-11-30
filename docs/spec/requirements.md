@@ -67,8 +67,8 @@ bridges, bundled libraries or build hooks. Dart's filesystem APIs supply entry
 types, link target text and canonical paths. Checks assume an ordinary working
 copy: type checks, exclusive creation and subsequent opening are separate
 operations, with no guarantee against concurrent path replacement or exact raw
-OS link-byte interpretation. Parsed policy1 and nullable legacy tool-version
-keys retain their semantic rules; TS project declarations are unsupported.
+OS link-byte interpretation. Parsed policy1 retains its semantic rules; tool-version metadata follows the
+public machine contract above. TS project declarations are unsupported.
 Current unreleased sources require manual tag-free syntax conversion for
 tag-bearing policy1 and policy2 under the
 [parser rules](../../contracts/json/decision.md#policy-shape-and-parser-rules);
