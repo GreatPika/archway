@@ -262,9 +262,16 @@ class DartProjectHandle {
     try {
       await close(collection.dispose);
     } on Object catch (error) {
+      String message;
+      try {
+        message = error.toString();
+      } on Object {
+        message =
+            'Dart analysis context close failed (error message unavailable).';
+      }
       evidence.toolErrors.add({
         'code': 'DART_ANALYSIS_FAILED',
-        'message': error.toString(),
+        'message': message,
       });
     } finally {
       _contexts.clear();
