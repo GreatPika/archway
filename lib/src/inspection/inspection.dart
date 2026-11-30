@@ -66,13 +66,22 @@ class Inspection {
     final facts = <Map<String, Object?>>[];
     final inputs = ObservedInputs(selection.root);
     final versions = <String, Object?>{'dart_adapter': null, 'dart_sdk': null};
+    final runtime = plan == null
+        ? null
+        : RuntimeProcesses(startProcess, cancelled);
+    // An accepted-byte baseline still belongs to a load that returned no Plan.
     await _observePolicy(selection, loaded, inputs, errors);
     var complete = false;
-    if (plan != null) {
+    if (plan != null && runtime != null) {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
-      final corpus = await enumerateCorpus(plan, inputs, unknowns, warnings);
-      final runtime = RuntimeProcesses(startProcess, cancelled);
+      final corpus = await enumerateCorpus(
+        plan,
+        inputs,
+        unknowns,
+        warnings,
+        isCancelled: () => runtime.cancelled,
+      );
       final dartAdapter = DartAdapter(
         runtime,
         partCandidateLimitOverride: partCandidateLimitOverride,

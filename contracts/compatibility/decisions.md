@@ -16,9 +16,12 @@ Historical SDK examples establish upstream properties, not the current support b
 
 Corpus: case-sensitive `.dart`, including generated files, independently of
 analyzer exclusions and gitignore. Directory scopes ignore non-Dart files.
-Explicit non-Dart file scopes yield UNSUPPORTED_SCOPE_FILE warnings, not a promise
-that those files were analyzed. Multiple declared Dart projects and prepared
-package roots remain supported; overlapping contexts remain ambiguous.
+Explicit non-Dart file scopes yield UNSUPPORTED_SCOPE_FILE warnings only when
+their unsupported physical classification is actually reached or returned under
+[assignment Stage A](../assignment/design.md#algorithm-and-evidence), not a promise
+that those files were analyzed. That same authority qualifies C as the retained
+known subset on cancellation; unreached scopes imply no warning. Multiple declared
+Dart projects and prepared package roots remain supported; overlapping contexts remain ambiguous.
 
 ## 3. Delivery through Dart
 
@@ -46,7 +49,7 @@ These are Archway semantics, not a claim that every host filesystem is case-sens
 
 ## 5. Physical verification: check
 
-- Corpus traversal checks each segment with dart:io without following links; included file symlinks, directory symlinks, and junction/reparse aliases are not traversed and yield incomplete with the original lexical path. The corpus behind them is not considered successfully empty. An explicitly excluded subtree is not traversed; an import into it is still checked as a local target and a violation if confirmed.
+- Corpus traversal checks each reached segment with dart:io without following links, subject to [assignment Stage A](../assignment/design.md#algorithm-and-evidence). Actual returned included file symlinks, directory symlinks, and junction/reparse aliases are not traversed and yield incomplete with the original lexical path; no visit or diagnosis is inferred for unreached segments. The corpus behind them is not considered successfully empty. An explicitly excluded subtree is not traversed; an import into it is still checked as a local target and a violation if confirmed.
 - The physical canonical target after resolution is required in addition to the lexical path. Check containment by canonical-root segments, not a string prefix. Identical actual content does not change the policy owner.
 - Every segment of an ordinary included file must have exactly the spelling seen in directory entries after NFC. Case mismatch on a case-insensitive filesystem yields incomplete; ownership of future `src/A.ts` does not arbitrarily become ownership of `src/a.ts`. Two names collapsing after NFC or resolver canonical pathname yield alias ambiguity unless there is one compatible identity/owner. Two actual files differing in case on Linux remain distinct.
 - Physical identity in v1 means the canonical pathname observed through resolver/realpath, not inode or byte equality. Two hardlink directory entries remain distinct paths and owners; check imports to each path by the actual resolved name. Detectable canonical/resolver aliases with ownership conflicts yield incomplete. Discovering all hardlinks or treating inode equality as policy identity is outside this contract. An inaccessible/unknown reparse type still prevents confirming safe traversal.

@@ -18,8 +18,9 @@ Future<CanonicalCorpus> enumerateCorpus(
   Plan plan,
   ObservedInputs inputs,
   List<Map<String, Object?>> unknowns,
-  List<Map<String, Object?>> warnings,
-) async {
+  List<Map<String, Object?>> warnings, {
+  required bool Function() isCancelled,
+}) async {
   final files = <String>{};
   final visited = <String>{};
   bool excluded(String path) =>
@@ -79,6 +80,7 @@ Future<CanonicalCorpus> enumerateCorpus(
       }
       if (admittedType != null) requireCorpusKind(native, admittedType, type);
       if (type == FileSystemEntityType.directory) {
+        if (isCancelled()) return;
         final acquired = await observeCorpusInput(
           native,
           'inventory',
@@ -86,10 +88,11 @@ Future<CanonicalCorpus> enumerateCorpus(
           type,
         );
         inputs.add(acquired.observation);
-        if (!descend) return;
+        if (!descend || isCancelled()) return;
         final entries = acquired.entries.toList()
           ..sort((a, b) => comparePlanText(a.path, b.path));
         for (final entry in entries) {
+          if (isCancelled()) break;
           await visit(
             repositoryRelativePath(inputs.root, entry.path) as String,
             admittedType: entry.type,
@@ -97,6 +100,7 @@ Future<CanonicalCorpus> enumerateCorpus(
         }
       } else if (type == FileSystemEntityType.file) {
         if (sourceLanguage(relative) != null) {
+          if (isCancelled()) return;
           final acquired = await observeCorpusInput(
             native,
             'source',
@@ -116,6 +120,7 @@ Future<CanonicalCorpus> enumerateCorpus(
           );
         }
       } else if (type == FileSystemEntityType.notFound) {
+        if (isCancelled()) return;
         final acquired = await observeCorpusInput(
           native,
           'resolution',
@@ -141,6 +146,7 @@ Future<CanonicalCorpus> enumerateCorpus(
   }
 
   for (final scope in plan.scope) {
+    if (isCancelled()) break;
     if (excluded(scope)) continue;
     try {
       final admission = await _admitScope(
@@ -148,8 +154,9 @@ Future<CanonicalCorpus> enumerateCorpus(
         plan.exclude,
         inputs,
         unknowns,
+        isCancelled,
       );
-      if (admission.admitted) {
+      if (admission.admitted && !isCancelled()) {
         await visit(
           repositoryPathKind(scope) == RepositoryPathKind.root
               ? './'
@@ -191,12 +198,14 @@ Future<({bool admitted, FileSystemEntityType? type})> _admitScope(
   List<String> exclude,
   ObservedInputs inputs,
   List<Map<String, Object?>> unknowns,
+  bool Function() isCancelled,
 ) async {
   var prefix = inputs.root;
   String? refusal;
   FileSystemEntityType? admittedType;
   for (final segment
       in scope.split('/').where((s) => s.isNotEmpty && s != '.')) {
+    if (isCancelled()) return (admitted: false, type: null);
     final headType = await FileSystemEntity.type(prefix, followLinks: false);
     if (admittedType != null) requireCorpusKind(prefix, admittedType, headType);
     if (headType != FileSystemEntityType.directory) {
@@ -205,6 +214,7 @@ Future<({bool admitted, FileSystemEntityType? type})> _admitScope(
       admittedType = null;
       break;
     }
+    if (isCancelled()) return (admitted: false, type: null);
     final acquired = await observeCorpusInput(
       prefix,
       'inventory',
@@ -221,6 +231,7 @@ Future<({bool admitted, FileSystemEntityType? type})> _admitScope(
       refusal = 'PHYSICAL_PATH_AMBIGUOUS';
       break;
     }
+    if (isCancelled()) return (admitted: false, type: null);
     prefix = p.join(prefix, segment);
     final type = await FileSystemEntity.type(prefix, followLinks: false);
     if (type == FileSystemEntityType.directory &&
