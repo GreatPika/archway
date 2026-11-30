@@ -28,7 +28,12 @@ Future<List<String>> enumerateCorpus(
   // in one ordered walk, so linked or failed inputs cannot look clean and the
   // observation cannot be separated from the branch that admits its kind.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-  Future<void> visit(String relative, {bool descend = true}) async {
+  Future<void> visit(
+    String relative, {
+    bool descend = true,
+    FileSystemEntityType? admittedType,
+    String? admissionScope,
+  }) async {
     if (!visited.add('$relative|$descend')) return;
     final native = p.join(
       inputs.root,
@@ -53,7 +58,7 @@ Future<List<String>> enumerateCorpus(
           inspectionDiagnostic(
             'SOURCE_SYMLINK',
             'Selected source paths must not traverse a symlink.',
-            path: relative,
+            path: admissionScope ?? relative,
           ),
         );
         return;
@@ -68,21 +73,38 @@ Future<List<String>> enumerateCorpus(
           }.contains(plan.owner(relative).ownership)) {
         return;
       }
+      if (type == FileSystemEntityType.directory &&
+          _excludedDirectory(plan.exclude, relative)) {
+        return;
+      }
+      if (admittedType != null) requireCorpusKind(native, admittedType, type);
       if (type == FileSystemEntityType.directory) {
-        if (_excludedDirectory(plan.exclude, relative)) return;
-        inputs.add(await observeInput(native, 'inventory'));
+        final acquired = await observeCorpusInput(
+          native,
+          'inventory',
+          inputs.root,
+          type,
+        );
+        inputs.add(acquired.observation);
         if (!descend) return;
-        final entries = await observedDirectoryEntries(native).toList();
-        entries.sort((a, b) => comparePlanText(a.path, b.path));
+        final entries = acquired.entries.toList()
+          ..sort((a, b) => comparePlanText(a.path, b.path));
         for (final entry in entries) {
           await visit(
             repositoryRelativePath(inputs.root, entry.path) as String,
+            admittedType: entry.type,
           );
         }
       } else if (type == FileSystemEntityType.file) {
         if (sourceLanguage(relative) != null) {
+          final acquired = await observeCorpusInput(
+            native,
+            'source',
+            inputs.root,
+            type,
+          );
+          inputs.add(acquired.observation);
           files.add(relative);
-          inputs.add(await observeInput(native, 'source'));
         } else if (plan.scope.contains(relative)) {
           warnings.add(
             inspectionDiagnostic(
@@ -94,7 +116,13 @@ Future<List<String>> enumerateCorpus(
           );
         }
       } else if (type == FileSystemEntityType.notFound) {
-        inputs.add(await observeInput(native, 'resolution'));
+        final acquired = await observeCorpusInput(
+          native,
+          'resolution',
+          inputs.root,
+          type,
+        );
+        inputs.add(acquired.observation);
       } else {
         throw FileSystemException(
           'Selected path is not a regular file.',
@@ -106,7 +134,7 @@ Future<List<String>> enumerateCorpus(
         inspectionDiagnostic(
           'CORPUS_ENUMERATION_FAILED',
           'Cannot enumerate selected input $relative: $error',
-          path: publicPhysicalPath(relative),
+          path: admissionScope ?? publicPhysicalPath(relative),
         ),
       );
     }
@@ -115,12 +143,20 @@ Future<List<String>> enumerateCorpus(
   for (final scope in plan.scope) {
     if (excluded(scope)) continue;
     try {
-      if (await _admitScope(scope, plan.exclude, inputs, unknowns)) {
+      final admission = await _admitScope(
+        scope,
+        plan.exclude,
+        inputs,
+        unknowns,
+      );
+      if (admission.admitted) {
         await visit(
           repositoryPathKind(scope) == RepositoryPathKind.root
               ? './'
               : scope.replaceFirst(RegExp(r'/$'), ''),
           descend: repositoryPathKind(scope) != RepositoryPathKind.exact,
+          admittedType: admission.type,
+          admissionScope: scope,
         );
       }
     } on Object catch (error) {
@@ -150,7 +186,7 @@ bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
 // before advancing, preserving absent-prefix evidence and pruning known directories.
 // NFC equality cannot silently substitute a different directory entry.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-Future<bool> _admitScope(
+Future<({bool admitted, FileSystemEntityType? type})> _admitScope(
   String scope,
   List<String> exclude,
   ObservedInputs inputs,
@@ -158,14 +194,25 @@ Future<bool> _admitScope(
 ) async {
   var prefix = inputs.root;
   String? refusal;
+  FileSystemEntityType? admittedType;
   for (final segment
       in scope.split('/').where((s) => s.isNotEmpty && s != '.')) {
-    if (await FileSystemEntity.type(prefix, followLinks: false) !=
-        FileSystemEntityType.directory) {
+    final headType = await FileSystemEntity.type(prefix, followLinks: false);
+    if (admittedType != null) requireCorpusKind(prefix, admittedType, headType);
+    if (headType != FileSystemEntityType.directory) {
+      // No child was sampled under a first-seen noncontainer. Its kind cannot
+      // become an expectation for the different, full requested pathname.
+      admittedType = null;
       break;
     }
-    inputs.add(await observeInput(prefix, 'inventory'));
-    final entries = await observedDirectoryEntries(prefix).toList();
+    final acquired = await observeCorpusInput(
+      prefix,
+      'inventory',
+      inputs.root,
+      headType,
+    );
+    inputs.add(acquired.observation);
+    final entries = acquired.entries;
     final matches = entries.where(
       (entry) => unicode.nfc(p.basename(entry.path)) == segment,
     );
@@ -181,12 +228,16 @@ Future<bool> _admitScope(
           exclude,
           repositoryRelativePath(inputs.root, prefix) as String,
         )) {
-      return false;
+      return (admitted: false, type: null);
     }
     if (type == FileSystemEntityType.link) {
       refusal = 'SOURCE_SYMLINK';
       break;
     }
+    if (matches.isNotEmpty) {
+      requireCorpusKind(prefix, matches.single.type, type);
+    }
+    admittedType = type;
     if (type != FileSystemEntityType.notFound && matches.isEmpty) {
       refusal = 'PHYSICAL_PATH_AMBIGUOUS';
       break;
@@ -200,7 +251,7 @@ Future<bool> _admitScope(
         path: scope,
       ),
     );
-    return false;
+    return (admitted: false, type: null);
   }
-  return true;
+  return (admitted: true, type: admittedType);
 }

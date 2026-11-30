@@ -196,29 +196,82 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
   }
 }
 
-// One observation couples route/canonical identity with kind-specific content
-// evidence; publishing any partial observation would weaken later revalidation.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// Kind handoffs compare existing samples; they must not issue confirming I/O.
+void requireCorpusKind(
+  String native,
+  FileSystemEntityType expected,
+  FileSystemEntityType actual,
+) {
+  if (actual != expected) {
+    throw FileSystemException('Selected input kind changed', native);
+  }
+}
+
+typedef ObservedInventoryEntry = ({String path, FileSystemEntityType type});
+typedef ObservedInputAcquisition = ({
+  InputObservation observation,
+  List<ObservedInventoryEntry> entries,
+});
+
+// Keep ordinary observations (including final recheck) independent of corpus
+// admission. A checked inventory exists only for this individual acquisition.
 Future<InputObservation> observeInput(
   String native,
   String role, [
   String? project,
-]) async {
-  final route = PhysicalPaths.trace(native);
+]) async => (await _acquireInput(native, role, project)).observation;
+
+Future<ObservedInputAcquisition> observeCorpusInput(
+  String native,
+  String role,
+  String root,
+  FileSystemEntityType admittedType,
+) => _acquireInput(
+  native,
+  role,
+  null,
+  corpusRoot: root,
+  admittedType: admittedType,
+);
+
+// One observation couples route/canonical identity with kind-specific content
+// evidence; publishing any partial observation would weaken later revalidation.
+// Corpus adds a before-effect closure, without changing eligible resolver rules.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+Future<ObservedInputAcquisition> _acquireInput(
+  String native,
+  String role,
+  String? project, {
+  String? corpusRoot,
+  FileSystemEntityType? admittedType,
+}) async {
+  void admitHop(String link) {
+    if (corpusRoot != null && p.isWithin(corpusRoot, link)) {
+      throw FileSystemException(
+        'Physical route changed during canonicalization',
+        native,
+      );
+    }
+  }
+
+  final route = PhysicalPaths.trace(native, onLink: admitHop);
   final type = await FileSystemEntity.type(native);
+  if (admittedType != null) requireCorpusKind(native, admittedType, type);
   final kind = observationKind(type);
   if (kind == 'absent') {
-    requireResolvableAbsence(
-      native,
-      await FileSystemEntity.type(native, followLinks: false),
-    );
-    return completeObservation(
-      native: native,
-      kind: kind,
-      canonical: null,
-      role: role,
-      project: project,
-      hops: route.hops,
+    final noFollow = await FileSystemEntity.type(native, followLinks: false);
+    requireResolvableAbsence(native, noFollow);
+    if (admittedType != null) requireCorpusKind(native, admittedType, noFollow);
+    return (
+      observation: completeObservation(
+        native: native,
+        kind: kind,
+        canonical: null,
+        role: role,
+        project: project,
+        hops: route.hops,
+      ),
+      entries: const <ObservedInventoryEntry>[],
     );
   }
   (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
@@ -226,50 +279,80 @@ Future<InputObservation> observeInput(
   final canonical = fileUri(await File(native).resolveSymbolicLinks());
   if (needsCanonicalBracket(route.path, canonical)) {
     // Sample both routes on each side of the independent endpoint resolver.
-    final beforeEndpoint = PhysicalPaths.trace(route.path);
-    final beforeOriginal = PhysicalPaths.trace(native);
+    final beforeEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
+    final beforeOriginal = PhysicalPaths.trace(native, onLink: admitHop);
     requireUnchangedRoute(native, route, beforeEndpoint, beforeOriginal);
     final endpoint = fileUri(await File(route.path).resolveSymbolicLinks());
     requireCanonicalAgreement(native, canonical, endpoint);
-    final afterEndpoint = PhysicalPaths.trace(route.path);
-    final afterOriginal = PhysicalPaths.trace(native);
+    final afterEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
+    final afterOriginal = PhysicalPaths.trace(native, onLink: admitHop);
     requireUnchangedRoute(native, route, afterEndpoint, afterOriginal);
   }
   requireSupportedObservation(kind, native);
+  if (admittedType != null) {
+    // This late sample closes corpus kind admission before a positive effect.
+    // Handoffs themselves still use only their existing first/selected samples.
+    requireCorpusKind(
+      native,
+      admittedType,
+      await FileSystemEntity.type(native, followLinks: false),
+    );
+    final fresh = PhysicalPaths.trace(native, onLink: admitHop);
+    if (fresh.path != route.path ||
+        jsonEncode(fresh.hops) != jsonEncode(route.hops)) {
+      throw FileSystemException(
+        'Physical route changed during canonicalization',
+        native,
+      );
+    }
+  }
   if (kind == 'file') {
     final bytes = await File(native).readAsBytes();
-    return completeObservation(
+    return (
+      observation: completeObservation(
+        native: native,
+        kind: kind,
+        canonical: canonical,
+        role: role,
+        project: project,
+        hops: route.hops,
+        bytes: bytes,
+      ),
+      entries: const <ObservedInventoryEntry>[],
+    );
+  }
+  final inventory = await _directoryInventory(native);
+  return (
+    observation: completeObservation(
       native: native,
       kind: kind,
       canonical: canonical,
       role: role,
       project: project,
       hops: route.hops,
-      bytes: bytes,
-    );
-  }
-  final inventoryHash = await _directoryHash(native);
-  return completeObservation(
-    native: native,
-    kind: kind,
-    canonical: canonical,
-    role: role,
-    project: project,
-    hops: route.hops,
-    inventoryHash: inventoryHash,
+      inventoryHash: inventory.hash,
+    ),
+    entries: inventory.entries,
   );
 }
 
-// Validate the complete immediate native listing before publishing its hash.
-Future<String> _directoryHash(String native) async {
+// Validate and hash one complete immediate listing before returning either the
+// names used for traversal or their identity. Later acquisitions list afresh.
+Future<({String hash, List<ObservedInventoryEntry> entries})>
+_directoryInventory(String native) async {
   final inventory = ObservationInventory(native);
+  final entries = <ObservedInventoryEntry>[];
   await for (final entry in observedDirectoryEntries(native)) {
     (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
         ?.call(entry.path);
     final kind = await FileSystemEntity.type(entry.path, followLinks: false);
     inventory.add(entry, kind);
+    entries.add((path: entry.path, type: kind));
   }
-  return inventory.completeHash();
+  return (
+    hash: inventory.completeHash(),
+    entries: List<ObservedInventoryEntry>.unmodifiable(entries),
+  );
 }
 
 class ObservedInputs {
