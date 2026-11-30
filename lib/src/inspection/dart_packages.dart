@@ -10,6 +10,7 @@ import 'package:pub_semver/pub_semver.dart' as semver;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
+import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
@@ -425,15 +426,8 @@ class DartPackages {
       ProvenanceFailure kind, [
       String? path,
     ]) => _Decision(_failure(owner, kind, path));
-    final List<Object?> entries;
-    switch (_configuration(configPath)) {
-      case _Decision(:final provenance):
-        return _Decision(provenance);
-      case _Evidence(:final value):
-        entries = value;
-    }
     final List<_PackageMapping> physical;
-    switch (_physicalCandidates(entries, target, configPath)) {
+    switch (_configuredCandidates(target, configPath)) {
       case _Decision(:final provenance):
         return _Decision(provenance);
       case _Evidence(:final value):
@@ -526,7 +520,10 @@ class DartPackages {
     String? path,
   ]) => _Decision(_failure(owner, kind, path));
 
-  _PubStage<List<Object?>> _configuration(String configPath) {
+  _PubStage<List<_PackageMapping>> _configuredCandidates(
+    String target,
+    String configPath,
+  ) {
     final configText = _read(configPath, ProvenanceOwner.packageConfig);
     final Object? config;
     try {
@@ -538,16 +535,16 @@ class DartPackages {
         configPath,
       );
     }
-    if (config is! Map<Object?, Object?> ||
-        config['configVersion'] != 2 ||
-        config['packages'] is! List<Object?>) {
+    final mapping = version2PackageConfigMap(config);
+    final entries = mapping == null ? null : packageConfigEntries(mapping);
+    if (entries == null) {
       return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
         configPath,
       );
     }
-    return _Evidence(List.unmodifiable(config['packages'] as List<Object?>));
+    return _physicalCandidates(entries, target, configPath);
   }
 
   // Scan every selected mapping in order, joining canonical library/root paths

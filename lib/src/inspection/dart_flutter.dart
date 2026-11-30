@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
+import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
@@ -214,15 +215,16 @@ class FlutterSdk {
         configPath,
       );
     }
-    if (config is! Map<Object?, Object?> ||
-        config['packages'] is! List<Object?>) {
+    final mapping = packageConfigMap(config);
+    final entries = mapping == null ? null : packageConfigEntries(mapping);
+    if (entries == null) {
       return failure(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
         configPath,
       );
     }
-    final declaredRoot = config['flutterRoot'];
+    final declaredRoot = mapping!['flutterRoot'];
     if (declaredRoot != null) {
       if (declaredRoot is! String) {
         return failure(
@@ -254,9 +256,7 @@ class FlutterSdk {
         );
       }
     }
-    return _FlutterEvidence(
-      List.unmodifiable(config['packages'] as List<Object?>),
-    );
+    return _FlutterEvidence(List.unmodifiable(entries));
   }
 
   // Select only the physical candidate (sky_engine for Dart identities), then
