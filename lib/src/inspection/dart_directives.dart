@@ -93,7 +93,11 @@ class DartDirectives {
     'recovery_hints': hints,
   });
 
-  void _provenanceIssue(DartProvenance outcome, String file, Object range) {
+  void _provenanceIssue(
+    DartUnresolvedTarget outcome,
+    String file,
+    Object range,
+  ) {
     _complete = false;
     final labels =
         outcome.causes
@@ -269,9 +273,9 @@ class DartDirectives {
     String contextId,
   ) {
     final range = _dartRange(parsed, file, directive);
-    final provenance = relation.target?.outcome;
-    if (provenance != null && provenance.origin == null) {
-      _provenanceIssue(provenance, file, range);
+    final target = relation.target;
+    if (target is DartUnresolvedTarget) {
+      _provenanceIssue(target, file, range);
     }
     if (!relation.membershipProven) {
       _complete = false;
@@ -291,7 +295,7 @@ class DartDirectives {
       'kind': isInclude ? 'part' : 'part_of',
       'specifier': _partSpecifier(directive),
       'type_only': false,
-      'resolution': relation.target?.resolution ?? {'kind': 'unresolved'},
+      'resolution': _targetWire(target),
     });
   }
 
@@ -328,8 +332,8 @@ class DartDirectives {
         context: context,
         sourcePath: absolute,
       );
-      if (result.outcome.origin == null) {
-        _provenanceIssue(result.outcome, file, range);
+      if (result is DartUnresolvedTarget) {
+        _provenanceIssue(result, file, range);
       }
       _facts.add({
         'context_id': contextId,
@@ -338,7 +342,7 @@ class DartDirectives {
         'kind': kind,
         'specifier': specifiers[i] ?? '',
         'type_only': false,
-        'resolution': result.resolution,
+        'resolution': _targetWire(result),
       });
     }
   }
@@ -347,12 +351,22 @@ class DartDirectives {
 DartTargetResolution _partOwnerFailure(
   ProvenanceFailure failure,
   String owner,
-) => (
-  outcome: DartProvenance.unresolved([
-    ProvenanceCause(ProvenanceOwner.target, failure, owner),
-  ]),
-  resolution: {'kind': 'unresolved'},
-);
+) => DartUnresolvedTarget([
+  ProvenanceCause(ProvenanceOwner.target, failure, owner),
+]);
+
+Map<String, Object?> _targetWire(DartTargetResolution? target) =>
+    switch (target) {
+      DartLocalTarget() => {
+        'kind': 'local',
+        'path': target.path,
+        'canonical_file_uri': target.canonicalFileUri,
+        'via_path': target.viaPath,
+      },
+      DartExternalTarget() => {'kind': 'external', 'identity': target.identity},
+      DartBuiltinTarget() => {'kind': 'builtin', 'identity': target.identity},
+      DartUnresolvedTarget() || null => {'kind': 'unresolved'},
+    };
 
 String _partSpecifier(ast.Directive directive) => switch (directive) {
   ast.PartDirective() => directive.uri.stringValue ?? '',

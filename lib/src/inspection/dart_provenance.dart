@@ -66,3 +66,41 @@ class DartProvenance {
     );
   }
 }
+
+/// An attempted final target. Absence of an attempt belongs only to part
+/// membership, not to this closed set of provenance results.
+sealed class DartTargetResolution {
+  const DartTargetResolution._();
+}
+
+final class DartLocalTarget extends DartTargetResolution {
+  final String canonicalFileUri;
+  final String? path;
+  final String? viaPath;
+
+  const DartLocalTarget({
+    required this.canonicalFileUri,
+    this.path,
+    this.viaPath,
+  }) : super._();
+}
+
+final class DartExternalTarget extends DartTargetResolution {
+  final String identity;
+
+  const DartExternalTarget(this.identity) : super._();
+}
+
+final class DartBuiltinTarget extends DartTargetResolution {
+  final String identity;
+
+  const DartBuiltinTarget(this.identity) : super._();
+}
+
+final class DartUnresolvedTarget extends DartTargetResolution {
+  final List<ProvenanceCause> causes;
+
+  DartUnresolvedTarget(Iterable<ProvenanceCause> causes)
+    : causes = DartProvenance._sortedCauses(causes),
+      super._();
+}
