@@ -96,6 +96,7 @@ class InspectionAssessment {
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
+    final coverage = <String, ({int files, int analyzedFiles})>{};
     for (final row in files) {
       final file = row['path'] as String;
       final unresolved = (row['unresolved_project_ids'] as List<String>)
@@ -126,6 +127,19 @@ class InspectionAssessment {
           : attempted.any((s) => s == 'complete' || s == 'partial')
           ? 'partial'
           : 'failed';
+      final analyzed =
+          row['analysis'] == 'complete' || row['analysis'] == 'partial';
+      String? previousProjectId;
+      for (final candidate in row['candidates'] as List<Map<String, Object?>>) {
+        final projectId = candidate['project_id'] as String;
+        if (projectId == previousProjectId) continue;
+        previousProjectId = projectId;
+        final current = coverage[projectId] ?? (files: 0, analyzedFiles: 0);
+        coverage[projectId] = (
+          files: current.files + 1,
+          analyzedFiles: current.analyzedFiles + (analyzed ? 1 : 0),
+        );
+      }
       final code = switch (row['assignment']) {
         'missing' => 'ANALYSIS_CONTEXT_MISSING',
         'ambiguous' => 'ANALYSIS_CONTEXT_AMBIGUOUS',
@@ -147,7 +161,12 @@ class InspectionAssessment {
     for (final project in ordered) {
       final acquired = evidence[project.id];
       final conflict = conflictedProjects.contains(project.id);
-      _recordProjectCoverage(project, acquired, conflict);
+      _recordProjectCoverage(
+        project,
+        acquired,
+        conflict,
+        coverage[project.id] ?? (files: 0, analyzedFiles: 0),
+      );
       if (acquired != null && !conflict) {
         _admitProjectFacts(plan, project.id, acquired);
       }
@@ -158,29 +177,16 @@ class InspectionAssessment {
     PlanProject project,
     ProjectEvidence? result,
     bool conflict,
+    ({int files, int analyzedFiles}) coverage,
   ) {
-    final members = files
-        .where(
-          (f) => (f['candidates'] as List<Map<String, Object?>>).any(
-            (c) => c['project_id'] == project.id,
-          ),
-        )
-        .toList();
+    final status = conflict ? 'partial' : result?.status ?? 'failed';
     projects.add({
       'project_id': project.id,
       'adapter': project.adapter,
-      'status': conflict
-          ? 'partial'
-          : result == null || result.status == 'failed'
-          ? 'failed'
-          : result.status == 'complete'
-          ? 'complete'
-          : 'partial',
+      'status': status,
       'contexts': result?.contexts ?? [],
-      'files': members.length,
-      'analyzed_files': members
-          .where((f) => {'complete', 'partial'}.contains(f['analysis']))
-          .length,
+      'files': coverage.files,
+      'analyzed_files': coverage.analyzedFiles,
     });
   }
 
