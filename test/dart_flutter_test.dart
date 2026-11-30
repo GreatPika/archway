@@ -263,8 +263,9 @@ void main() {
       );
       final configFile = File('${root.path}/.dart_tool/package_config.json');
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
-      jsonObjects(config['packages'])
-          .singleWhere((e) => e['name'] == 'path')['rootUri'] = package.uri
+      jsonObjects(config['packages']).singleWhere(
+        (e) => e['name'] == fixtureGitPackageName,
+      )['rootUri'] = package.uri
           .toString();
       await configFile.writeAsString(jsonEncode(config));
       for (final name in ['pubspec.yaml', 'pubspec.lock']) {

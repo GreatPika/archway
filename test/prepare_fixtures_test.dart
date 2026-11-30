@@ -9,13 +9,155 @@ import 'package:test/test.dart';
 
 import '../tool/ci/fixture_pins.dart';
 import '../tool/ci/prepare_fixtures.dart';
-import 'prepare_package_process_pub.dart';
+import '../tool/ci/prepare_package_process_pub.dart' hide main;
 import 'support/json_values.dart';
 import 'support/posix_executable_fixture.dart';
+
+const _gitLockFields = {
+  'source': 'git',
+  'url': 'https://github.com/dart-lang/core.git',
+  'ref': '4d80610a878cdb3f9f10e6a16a2af6631251a3c6',
+  'resolved-ref': '4d80610a878cdb3f9f10e6a16a2af6631251a3c6',
+  'path': 'pkgs/path',
+};
+
+String _lockEntry(Map<String, String> fields) =>
+    '    source: ${fields['source']}\n'
+    '    description:\n'
+    '      url: "${fields['url']}"\n'
+    "      ref: '${fields['ref']}'\n"
+    '      resolved-ref: ${fields['resolved-ref']}\n'
+    '      path: "${fields['path']}"\n';
+
+File _temporaryLock() {
+  final root = Directory.systemTemp.createTempSync('git-lock-admission-');
+  addTearDown(() => root.deleteSync(recursive: true));
+  return File(p.join(root.path, 'pubspec.lock'));
+}
+
+void _testGitLockFields() {
+  test('Git lock admits exact selected row beside unrelated data', () {
+    final lock = _temporaryLock()
+      ..writeAsStringSync(
+        'packages:\n  unrelated: [valid, YAML]\n'
+        '  path:\n${_lockEntry(_gitLockFields)}',
+      );
+    expect(() => requirePinnedGitLock(lock), returnsNormally);
+  });
+  for (final field in _gitLockFields.keys) {
+    test('Git lock rejects wrong selected $field despite exact decoy', () {
+      final changed = {..._gitLockFields, field: 'unexpected'};
+      final lock = _temporaryLock()
+        ..writeAsStringSync(
+          'packages:\n  path:\n${_lockEntry(changed)}'
+          '  decoy:\n${_lockEntry(_gitLockFields)}',
+        );
+      expect(() => requirePinnedGitLock(lock), throwsFormatException);
+    });
+  }
+}
+
+void _testGitLockFailures() {
+  test('Git lock failure preserves native missing-file error', () {
+    final lock = _temporaryLock();
+    expect(
+      () => requirePinnedGitLock(lock),
+      throwsA(isA<FileSystemException>()),
+    );
+  });
+  const badInputs = {
+    'invalid YAML': 'packages: [',
+    'missing root': '',
+    'non-map root': '[packages]',
+    'missing packages': '{}',
+    'non-map packages': 'packages: []',
+    'missing selected row': 'packages: {unrelated: {}}',
+    'non-map selected row': 'packages: {path: []}',
+    'missing description': 'packages: {path: {source: git}}',
+    'non-map description': 'packages: {path: {source: git, description: []}}',
+  };
+  for (final input in badInputs.entries) {
+    test('Git lock failure normalizes ${input.key}', () {
+      final lock = _temporaryLock()..writeAsStringSync(input.value);
+      expect(
+        () => requirePinnedGitLock(lock),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.runtimeType,
+            'normalized error type',
+            FormatException,
+          ),
+        ),
+      );
+    });
+  }
+  for (final field in _gitLockFields.keys) {
+    test('Git lock failure rejects non-string selected $field', () {
+      final fields = {..._gitLockFields, field: true};
+      final row = {'source': fields.remove('source'), 'description': fields};
+      final lock = _temporaryLock()
+        ..writeAsStringSync(
+          jsonEncode({
+            'packages': {'path': row},
+          }),
+        );
+      expect(() => requirePinnedGitLock(lock), throwsFormatException);
+    });
+  }
+}
 
 // Fixture readiness and offline provenance cases share one preparation acceptance suite.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  _testGitLockFields();
+  _testGitLockFailures();
+  test(
+    'successful Git child cannot admit contradictory selected lock',
+    () async {
+      final root = Directory.systemTemp.createTempSync('prepare-git-lock-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final child = File(p.join(root.path, 'successful-child'));
+      await writePosixExecutableFixture(child, r'''#!/bin/sh
+cat > pubspec.lock <<'LOCK'
+packages:
+  path:
+    source: git
+    description:
+      url: https://github.com/dart-lang/core.git
+      ref: 4d80610a878cdb3f9f10e6a16a2af6631251a3c6
+      resolved-ref: wrong-checkout
+      path: pkgs/path
+LOCK
+printf 'controlled preparation child completed\n'
+exit 0
+''');
+      setPosixMode(child.path, '700');
+      final control = Directory(p.join(root.path, 'child-control'))
+        ..createSync();
+      final result = await Process.run(child.path, [
+        '--suppress-analytics',
+        'pub',
+        'get',
+      ], workingDirectory: control.path);
+      expect(result.exitCode, 0);
+      expect(result.stdout, 'controlled preparation child completed\n');
+      final base = Directory(p.join(root.path, 'git-fixture'));
+      await expectLater(
+        prepareGitFixture(base, child.path, Platform.environment),
+        throwsFormatException,
+      );
+      expect(
+        File(p.join(base.path, '.preparation/pub-get.log')).readAsStringSync(),
+        'controlled preparation child completed\n',
+      );
+      expect(
+        File(p.join(base.path, 'pubspec.lock')).readAsStringSync(),
+        File(p.join(control.path, 'pubspec.lock')).readAsStringSync(),
+      );
+    },
+    skip: Platform.isWindows ? 'POSIX controlled preparation child' : false,
+  );
+
   test(
     'official Flutter metadata requires a unique exact reviewed release',
     () {

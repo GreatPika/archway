@@ -236,7 +236,7 @@ void main() {
       final root = await gitFixture();
       // Pub's package subpath remains slash-separated metadata on every host.
       expect(
-        ((await _lockedPackage(root, 'path'))['description']
+        ((await _lockedPackage(root, fixtureGitPackageName))['description']
             as YamlMap)['path'],
         fixtureGitPackageSubpath,
       );

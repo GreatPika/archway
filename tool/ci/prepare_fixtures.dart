@@ -6,12 +6,11 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-import 'package:yaml/yaml.dart';
 
-import '../../test/prepare_package_process_pub.dart';
 import 'source_identity.dart';
 import 'fixture_pins.dart';
 import 'preparation_process.dart';
+import 'prepare_package_process_pub.dart' hide main;
 import 'git_executable.dart';
 
 export 'git_executable.dart' show preparationGit;
@@ -409,23 +408,27 @@ Future<_PreparedPackages> _preparePackageFixtures(
     cwd: root,
   );
   await preparePubFixtures(Directory(path('pub')), sdk.dart, environment);
-  const spec = 'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n';
   writePreparation(
     File(path('git-fixture/pubspec.yaml')),
-    '${spec}dependencies:\n  path:\n    git:\n      url: $fixtureGitUrl\n      ref: $fixtureGitRef\n      path: $fixtureGitPackageSubpath\n',
+    pinnedGitFixturePubspec,
   );
   writePreparation(
     File(path('flutter-fixture/pubspec.yaml')),
-    '${spec.replaceFirst('name: fixture', 'name: flutter_fixture')}dependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
+    'name: flutter_fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n'
+    'dependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
   );
-  for (final name in ['git-fixture', 'flutter-fixture']) {
-    await runPreparation(
-      [sdk.dart, '--suppress-analytics', 'pub', 'get'],
-      environment,
-      File(path('logs/$name.log')),
-      cwd: Directory(path(name)),
-    );
-  }
+  await runPreparation(
+    [sdk.dart, ...gitFixturePubGetArgs],
+    environment,
+    File(path('logs/git-fixture.log')),
+    cwd: Directory(path('git-fixture')),
+  );
+  await runPreparation(
+    [sdk.dart, '--suppress-analytics', 'pub', 'get'],
+    environment,
+    File(path('logs/flutter-fixture.log')),
+    cwd: Directory(path('flutter-fixture')),
+  );
   final gitPubspecSha = await _verifyGitFixture(root, environment, git);
   final readiness = await fixtureReadiness(root);
   return (
@@ -462,7 +465,9 @@ Future<String> _verifyGitFixture(
   final uri = Uri.parse(
     (config['packages'] as List<Object?>)
             .cast<Map<String, Object?>>()
-            .singleWhere((package) => package['name'] == 'path')['rootUri']
+            .singleWhere(
+              (package) => package['name'] == fixtureGitPackageName,
+            )['rootUri']
         as String,
   );
   if (uri.scheme != 'file' || !uri.hasAbsolutePath) {
@@ -517,18 +522,7 @@ Future<String> _verifyGitFixture(
   if (head != fixtureGitRef || upstream != fixtureGitUrl) {
     throw const FormatException('Git checkout or upstream differs from pin');
   }
-  final lock = loadYaml(
-    File(path('git-fixture/pubspec.lock')).readAsStringSync(),
-  ) as YamlMap;
-  final entry = (lock['packages'] as YamlMap)['path'] as YamlMap;
-  final description = entry['description'] as YamlMap;
-  if (entry['source'] != 'git' ||
-      description['url'] != fixtureGitUrl ||
-      description['ref'] != fixtureGitRef ||
-      description['resolved-ref'] != fixtureGitRef ||
-      description['path'] != fixtureGitPackageSubpath) {
-    throw const FormatException('Git lock does not preserve pinned provenance');
-  }
+  requirePinnedGitLock(File(path('git-fixture/pubspec.lock')));
   return fixtureSha(File(p.join(package, 'pubspec.yaml')));
 }
 
