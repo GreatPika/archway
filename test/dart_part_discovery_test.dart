@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
@@ -110,48 +112,13 @@ void main() {
   });
 
   test(
-    'count exhaustion reports named uncertainty while retaining independent evidence',
-    () async {
-      final root = await dartFixture(
-        main: "library budgeted; import '../core/private.dart'; part '../core/member.dart';\n",
-      );
-      await File('${root.path}/lib/core/member.dart')
-          .writeAsString('part of budgeted; class Member {}');
-      await File('${root.path}/lib/core/uri_orphan.dart')
-          .writeAsString("part of '../app/missing.dart';");
-      final external = await createExternalBudgetPackage(100001);
-      addTearDown(() => external.delete(recursive: true));
-      await selectBudgetPackage(root, external);
+    'small count exhaustion retains the matched import denial and distinct owner reasons',
+    () => _budgetReportWitness(literalScale: false),
+  );
 
-      final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
-      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
-      expect(
-        jsonObject(
-          edges.singleWhere(
-            (edge) => edge['specifier'] == '../core/private.dart',
-          )['resolution'],
-        )['path'],
-        'lib/core/private.dart',
-      );
-      expect(
-        jsonObjects(report.payload['violations']).map((v) => v['code']),
-        contains('DEPENDENCY_NOT_ALLOWED'),
-      );
-      final ownerUnknowns = jsonObjects(report.payload['unknowns'])
-          .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN')
-          .toList();
-      expect(
-        ownerUnknowns
-            .where((issue) => issue['path'] == 'lib/app/main.dart')
-            .map((issue) => issue['message']),
-        contains(contains('candidate budget exhausted')),
-      );
-      final uriIssue = ownerUnknowns.singleWhere(
-        (issue) => issue['path'] == 'lib/core/uri_orphan.dart',
-      );
-      expect(uriIssue['message'], isNot(contains('budget exhausted')));
-    },
+  test(
+    'count exhaustion reports named uncertainty while retaining independent evidence',
+    () => _budgetReportWitness(literalScale: true),
     skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
         ? false
         : 'opt-in 100001-file report case',
@@ -197,4 +164,90 @@ void main() {
       contains('DART_PART_OWNER_UNPROVEN'),
     );
   });
+}
+
+// One real CLI report oracle protects the same evidence at ordinary and literal
+// scales; only fixture preparation and the invocation-local allowance differ.
+Future<void> _budgetReportWitness({required bool literalScale}) async {
+  final root = await dartFixture(
+    main: "library budgeted;\nimport '../core/private.dart';\npart '../core/member.dart';\n",
+  );
+  await File('${root.path}/lib/core/member.dart')
+      .writeAsString('part of budgeted; class Member {}');
+  await File('${root.path}/lib/core/uri_orphan.dart')
+      .writeAsString("part of '../app/missing.dart';\n");
+  if (literalScale) {
+    final external = await createExternalBudgetPackage(100001);
+    addTearDown(() => external.delete(recursive: true));
+    await selectBudgetPackage(root, external);
+  }
+
+  final out = StringBuffer();
+  final err = StringBuffer();
+  Future<int> check() =>
+      CLI().run(['check', '--root', root.path], CliStreams(out, err));
+  final exit = literalScale
+      ? await check()
+      : await runZoned(check, zoneValues: {#archwayDartPartCandidateLimit: 2});
+  final report = jsonObject(jsonDecode(out.toString()));
+  expect(err.toString(), '');
+  expect(exit, 2);
+  expect(report['exit_code'], exit);
+  expect(report['status'], 'incomplete');
+  final payload = jsonObject(report['payload']);
+  final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+  final imported = edges.singleWhere(
+    (edge) =>
+        edge['source'] == 'lib/app/main.dart' &&
+        edge['kind'] == 'import' &&
+        edge['specifier'] == '../core/private.dart',
+  );
+  const importRange = {
+    'path': 'lib/app/main.dart',
+    'start': {'line': 2, 'column': 1},
+    'end': {'line': 2, 'column': 31},
+  };
+  expect(imported['project_id'], 'app');
+  expect(imported['source_range'], importRange);
+  expect(jsonObject(imported['resolution'])['kind'], 'local');
+  expect(jsonObject(imported['resolution'])['path'], 'lib/core/private.dart');
+  final matchedDenials = jsonObjects(payload['violations']).where(
+    (violation) =>
+        violation['code'] == 'DEPENDENCY_NOT_ALLOWED' &&
+        violation['path'] == imported['source'] &&
+        violation['project_id'] == imported['project_id'] &&
+        jsonEncode(violation['source_range']) == jsonEncode(importRange),
+  );
+  expect(matchedDenials, hasLength(1));
+
+  final ownerUnknowns = jsonObjects(payload['unknowns'])
+      .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+  final namedIssue = ownerUnknowns.singleWhere(
+    (issue) =>
+        issue['path'] == 'lib/app/main.dart' &&
+        jsonEncode(issue['source_range']) ==
+            jsonEncode({
+              'path': 'lib/app/main.dart',
+              'start': {'line': 3, 'column': 1},
+              'end': {'line': 3, 'column': 28},
+            }),
+  );
+  final count = literalScale ? 100000 : 2;
+  expect(namedIssue['project_id'], 'app');
+  expect(
+    namedIssue['message'],
+    contains(
+      'Part-owner discovery candidate budget exhausted ($count context-path candidates).',
+    ),
+  );
+  final uriIssue = ownerUnknowns.singleWhere(
+    (issue) => issue['path'] == 'lib/core/uri_orphan.dart',
+  );
+  expect(uriIssue['project_id'], 'app');
+  expect(uriIssue['source_range'], {
+    'path': 'lib/core/uri_orphan.dart',
+    'start': {'line': 1, 'column': 1},
+    'end': {'line': 1, 'column': 31},
+  });
+  expect(uriIssue['message'], isNot(contains('budget exhausted')));
 }

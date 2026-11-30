@@ -46,6 +46,7 @@ class DartDirectives {
   final AnalysisContextCollection _collection;
   final List<Map<String, Object?>> _facts;
   final List<Map<String, Object?>> _unknowns;
+  final Object? _partCandidateLimitOverride;
   DartParts? _partIndex;
   bool _complete = true;
   bool get complete => _complete;
@@ -58,14 +59,21 @@ class DartDirectives {
     FlutterSdk? flutterSdk,
     this._collection,
     this._facts,
-    this._unknowns,
-  ) : _targets = DartTargetResolver(
-        _request.selection.root,
-        _resources,
-        sdkPath,
-        verifiedSdk,
-        flutterSdk,
-      );
+    this._unknowns, {
+    this._partCandidateLimitOverride,
+  }) : _targets = DartTargetResolver(
+         _request.selection.root,
+         _resources,
+         sdkPath,
+         verifiedSdk,
+         flutterSdk,
+       );
+
+  DartParts get _namedPartIndex => _partIndex ??= DartParts(
+    _collection,
+    _resources,
+    candidateLimitOverride: _partCandidateLimitOverride,
+  );
 
   // The diagnostic fields mirror one public unknown-evidence entry without an intermediate mutable object.
   // ignore: number-of-parameters
@@ -128,7 +136,7 @@ class DartDirectives {
           if (directive.uri != null) {
             owner = dartUriPartOwner(absolute, _collection, _resources);
           } else {
-            final index = _partIndex ??= DartParts(_collection, _resources);
+            final index = _namedPartIndex;
             owner = await index.uniqueOwner(absolute, context);
             ownerExhaustionCause = index.exhaustionCause;
           }
@@ -186,7 +194,7 @@ class DartDirectives {
               dartUriPartOwner(targetPath, _collection, _resources) ==
               File(absolute).resolveSymbolicLinksSync();
         } else {
-          final index = _partIndex ??= DartParts(_collection, _resources);
+          final index = _namedPartIndex;
           membershipProven = index.hasUniqueOwner(targetPath);
           ownerExhaustionCause = index.exhaustionCause;
         }

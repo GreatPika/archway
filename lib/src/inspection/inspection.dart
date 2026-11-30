@@ -41,6 +41,9 @@ class Inspection {
   // cannot erase independently retained violations or bypass completeness checks.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<Report> check(RepositorySelection selection) async {
+    // Private invocation-local witness; DartParts owns limit admission.
+    final partCandidateLimitOverride =
+        Zone.current[#archwayDartPartCandidateLimit];
     final loaded = await loadPlan(selection, cancelled: cancelled);
     final plan = loaded.plan;
     final diagnostics = loaded.diagnostics
@@ -76,7 +79,10 @@ class Inspection {
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
       final corpus = await enumerateCorpus(plan, inputs, unknowns, warnings);
       final runtime = RuntimeProcesses(startProcess, cancelled);
-      final dartAdapter = DartAdapter(runtime);
+      final dartAdapter = DartAdapter(
+        runtime,
+        partCandidateLimitOverride: partCandidateLimitOverride,
+      );
       final evidence = <String, ProjectEvidence>{};
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
