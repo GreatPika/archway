@@ -4,12 +4,18 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+Map<String, Object?> _map(Object? value) => value! as Map<String, Object?>;
+
 const _clean = '✔ no metric violations found!';
 const _limit =
     'Unable to show 99 found issues as the analyzed lines of code '
     'exceed your plan limit.';
 
 void main() {
+  _referenceDeadlineTests();
+  _pathReferenceTest();
+  _rawReferenceTests();
+  _referenceTests();
   _splitTests();
   _violationTest();
   _failureTests();
@@ -31,6 +37,234 @@ void main() {
   });
 }
 
+void _referenceDeadlineTests() {
+  for (final seconds in [1, 4]) {
+    test(
+      'reference uses earlier deadline for configured $seconds seconds',
+      () async {
+        final fixture = await _Fixture.create();
+        addTearDown(fixture.dispose);
+        fixture.respond('.', _clean);
+        fixture.respond(
+          '--version',
+          seconds == 1 ? 'PIPE_HOLD' : 'SLEEP',
+          code: 8,
+        );
+        final binary = await fixture.compile();
+        final completion = fixture.run(
+          extra: ['--timeout-seconds=$seconds', '--dcm=${binary.path}'],
+        );
+        await fixture.waitForReference();
+        final clock = Stopwatch()..start();
+        final result = await completion;
+        final elapsed = clock.elapsedMilliseconds;
+        expect(elapsed, greaterThan(seconds == 1 ? 750 : 1750));
+        expect(elapsed, lessThan(seconds == 1 ? 1750 : 2900));
+        expect(result.exitCode, 0);
+        final reference =
+            fixture.summary()['versionReference'] as Map<String, Object?>;
+        expect(_map(reference['command'])['started'], isTrue);
+        expect(_map(reference['command'])['failurePhase'], 'capture');
+        expect(_map(reference['command'])['timedOut'], isTrue);
+        expect(
+          _map(reference['command'])['observedExitCode'],
+          seconds == 1 ? 8 : isNull,
+        );
+        if (seconds == 1 && !Platform.isWindows) {
+          await fixture.expectChildExited('--version');
+          await fixture.expectHolderAlive();
+        }
+      },
+    );
+  }
+}
+
+void _pathReferenceTest() {
+  test('PATH launcher stays a selector rather than effective vendor identity', () async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    fixture.respond('.', _clean);
+    fixture.respond('--version', 'DCM 999.0 synthetic only');
+    final binary = await fixture.compile();
+    final selector = binary.uri.pathSegments.last;
+    final result = await fixture.run(
+      extra: ['--dcm=$selector'],
+      environment: {
+        'PATH':
+            '${fixture.directory.path}${Platform.isWindows ? ';' : ':'}${Platform.environment['PATH']}',
+      },
+    );
+    expect(result.exitCode, 0);
+    final events = fixture.events();
+    expect(events.map((event) => event['arguments']), [
+      [
+        'calculate-metrics',
+        '.',
+        '--concise',
+        '--fatal-level=high',
+        '--no-analytics',
+      ],
+      ['--version'],
+    ]);
+    expect(
+      events.map(
+        (event) =>
+            Directory(event['root']! as String).resolveSymbolicLinksSync(),
+      ),
+      everyElement(fixture.root.resolveSymbolicLinksSync()),
+    );
+    expect(
+      events.map(
+        (event) =>
+            File(event['launcher']! as String).resolveSymbolicLinksSync(),
+      ),
+      everyElement(binary.resolveSymbolicLinksSync()),
+    );
+    final summary = fixture.summary();
+    final commands = [
+      _map(_map((summary['parts'] as List<Object?>).single)['command']),
+      _map(_map(summary['versionReference'])['command']),
+    ];
+    for (var i = 0; i < commands.length; i++) {
+      expect(commands[i]['executable'], selector);
+      expect(commands[i]['requestedExecutable'], selector);
+      expect(commands[i]['arguments'], events[i]['arguments']);
+      expect(
+        commands[i]['workingDirectory'],
+        fixture.root.resolveSymbolicLinksSync(),
+      );
+      expect(commands[i]['observedExitCode'], 0);
+    }
+    expect(summary.containsKey('effectiveVersion'), isTrue);
+    expect(summary['effectiveVersion'], isNull);
+    expect(summary.containsKey('vendorFormat'), isTrue);
+    expect(summary['vendorFormat'], isNull);
+  });
+}
+
+void _rawReferenceTests() {
+  for (final overflow in ['stdout', 'stderr']) {
+    test(
+      'reference preserves exact raw bytes with $overflow overflow',
+      () async {
+        final fixture = await _Fixture.create();
+        addTearDown(fixture.dispose);
+        fixture.respond('.', _clean);
+        fixture.respond('--version', 'RAW_$overflow');
+        final result = await fixture.run();
+        expect(result.exitCode, 0);
+        final reference =
+            fixture.summary()['versionReference'] as Map<String, Object?>;
+        final expectedOut = [
+          111,
+          117,
+          116,
+          13,
+          255,
+          ...ascii.encode('FAKE_TOKEN=not-a-real-secret\n'),
+          if (overflow == 'stdout') ...[...List<int>.filled(16349, 97), 226],
+          if (overflow == 'stderr') ...ascii.encode('overflow drain done\r\n'),
+        ];
+        final expectedErr = [
+          101,
+          114,
+          114,
+          13,
+          254,
+          ...ascii.encode('FAKE_PASSWORD=not-real\r\n'),
+          if (overflow == 'stderr') ...[...List<int>.filled(16354, 98), 226],
+          if (overflow == 'stdout') ...ascii.encode('overflow drain done\r\n'),
+        ];
+        expect(base64Decode(reference['stdoutBase64'] as String), expectedOut);
+        expect(base64Decode(reference['stderrBase64'] as String), expectedErr);
+        expect(reference['stdoutTruncated'], overflow == 'stdout');
+        expect(reference['stderrTruncated'], overflow == 'stderr');
+        expect(_map(reference['command'])['observedExitCode'], 0);
+        expect(_map(reference['command'])['timedOut'], isFalse);
+        expect(_map(reference['command'])['failure'], isNull);
+        for (final marker in ['FAKE_TOKEN=', 'FAKE_PASSWORD=']) {
+          expect(result.stdout, isNot(contains(marker)));
+          expect(result.stderr, isNot(contains(marker)));
+          for (final file in Directory(
+            fixture.output,
+          ).listSync().whereType<File>()) {
+            if (file.uri.pathSegments.last == 'summary.json') continue;
+            expect(file.readAsStringSync(), isNot(contains(marker)));
+          }
+        }
+      },
+    );
+  }
+}
+
+void _referenceTests() {
+  for (final violation in [false, true]) {
+    test(
+      'failed reference preserves ${violation ? 'violation' : 'clean'} disposition',
+      () async {
+        final fixture = await _Fixture.create();
+        addTearDown(fixture.dispose);
+        fixture.respond(
+          '.',
+          violation
+              ? '• lib/a.dart:1:1 Too complex.\nScanned files: 1'
+              : _clean,
+          code: violation ? 2 : 0,
+        );
+        fixture.respond('--version', 'DCM 999.0 synthetic only', code: 7);
+        final result = await fixture.run();
+        expect(result.exitCode, violation ? 1 : 0);
+        expect(fixture.events().map((event) => event['arguments']), [
+          [
+            'calculate-metrics',
+            '.',
+            '--concise',
+            '--fatal-level=high',
+            '--no-analytics',
+          ],
+          ['--version'],
+        ]);
+        final summary = fixture.summary();
+        expect(summary.containsKey('effectiveVersion'), isTrue);
+        expect(summary['effectiveVersion'], isNull);
+        expect(summary.containsKey('vendorFormat'), isTrue);
+        expect(summary['vendorFormat'], isNull);
+        expect(summary['classification'], 'historical-console-heuristic');
+        final reference = summary['versionReference'] as Map<String, Object?>;
+        expect(_map(reference['command'])['arguments'], [
+          fixture.executable.path,
+          '--version',
+        ]);
+        expect(
+          _map(reference['command'])['executable'],
+          Platform.resolvedExecutable,
+        );
+        expect(
+          _map(reference['command'])['workingDirectory'],
+          fixture.root.resolveSymbolicLinksSync(),
+        );
+        expect(_map(reference['command'])['observedExitCode'], 7);
+        expect(
+          utf8.decode(base64Decode(reference['stdoutBase64'] as String)),
+          'DCM 999.0 synthetic only\n',
+        );
+        expect(
+          summary['violations'],
+          violation ? ['• lib/a.dart:1:1 Too complex.'] : isEmpty,
+        );
+        expect(
+          File('${fixture.output}/1.log').readAsStringSync(),
+          violation
+              ? '• lib/a.dart:1:1 Too complex.\nScanned files: 1\n\n'
+              : '$_clean\n\n',
+        );
+        expect(result.stdout, isNot(contains('DCM 999')));
+        expect(result.stderr, isEmpty);
+      },
+    );
+  }
+}
+
 void _splitTests() {
   test(
     'splits repeatedly and includes new directories and root files',
@@ -47,6 +281,80 @@ void _splitTests() {
 
       final result = await fixture.run();
 
+      // Frozen from the historical runner, not from fixture response keys.
+      final expectedArguments = [
+        [
+          'calculate-metrics',
+          '.',
+          '--concise',
+          '--fatal-level=high',
+          '--no-analytics',
+        ],
+        [
+          'calculate-metrics',
+          'lib',
+          '--concise',
+          '--fatal-level=high',
+          '--no-analytics',
+        ],
+        [
+          'calculate-metrics',
+          'lib/a.dart',
+          '--concise',
+          '--fatal-level=high',
+          '--no-analytics',
+        ],
+        [
+          'calculate-metrics',
+          'new area',
+          '--concise',
+          '--fatal-level=high',
+          '--no-analytics',
+        ],
+        [
+          'calculate-metrics',
+          'root.dart',
+          '--concise',
+          '--fatal-level=high',
+          '--no-analytics',
+        ],
+      ];
+      final events = fixture.events();
+      expect(events.map((event) => event['arguments']), [
+        ...expectedArguments,
+        ['--version'],
+      ]);
+      expect(
+        events.map(
+          (event) =>
+              Directory(event['root']! as String).resolveSymbolicLinksSync(),
+        ),
+        everyElement(fixture.root.resolveSymbolicLinksSync()),
+      );
+      final parts = (fixture.summary()['parts'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      for (var i = 0; i < parts.length; i++) {
+        expect(
+          parts[i]['command'],
+          isA<Map<String, Object?>>(),
+          reason: 'each attempted command needs observed facts',
+        );
+        final command = parts[i]['command'] as Map<String, Object?>;
+        expect(command['requestedExecutable'], fixture.executable.path);
+        expect(command['executable'], Platform.resolvedExecutable);
+        expect(command['arguments'], [
+          fixture.executable.path,
+          ...expectedArguments[i],
+        ]);
+        expect(
+          command['workingDirectory'],
+          fixture.root.resolveSymbolicLinksSync(),
+        );
+        expect(command['started'], isTrue);
+        expect(command['observedExitCode'], i < 2 ? 1 : 0);
+        expect(command['failurePhase'], isNull);
+        expect(command['timedOut'], isFalse);
+      }
       expect(result.exitCode, 0);
       expect(fixture.summary()['complete'], isTrue);
       expect(fixture.summary()['inventory'], [
@@ -118,6 +426,29 @@ void _processTests() {
 
     expect(result.exitCode, 2);
     expect(fixture.summary()['complete'], isFalse);
+    final command = _map(
+      _map((fixture.summary()['parts'] as List<Object?>).single)['command'],
+    );
+    expect(command['started'], isFalse);
+    expect(command['observedExitCode'], isNull);
+    expect(command['failurePhase'], 'start');
+    expect(command['timedOut'], isFalse);
+    expect(fixture.eventsOrEmpty(), isEmpty);
+  });
+  test('timed out live metrics child has no observed exit', () async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    fixture.respond('.', 'SLEEP');
+    final result = await fixture.run(extra: ['--timeout-seconds=1']);
+    expect(result.exitCode, 2);
+    final part =
+        (fixture.summary()['parts'] as List<Object?>).single
+            as Map<String, Object?>;
+    expect(part['exitCode'], -1);
+    expect(_map(part['command'])['started'], isTrue);
+    expect(_map(part['command'])['timedOut'], isTrue);
+    expect(_map(part['command'])['failurePhase'], 'capture');
+    expect(_map(part['command'])['observedExitCode'], isNull);
   });
 }
 
@@ -146,6 +477,21 @@ void _inventoryTests() {
 }
 
 void _emptyInventoryTest() {
+  for (final route in ['help', 'invalid option', 'invalid root']) {
+    test('$route never invokes the reference', () async {
+      final fixture = await _Fixture.create();
+      addTearDown(fixture.dispose);
+      final arguments = switch (route) {
+        'help' => ['--help'],
+        'invalid option' => ['--invalid'],
+        _ => ['--root=${fixture.directory.path}'],
+      };
+      final result = await fixture.run(extra: arguments);
+      expect(result.exitCode, route == 'help' ? 0 : 2);
+      expect(result.stdout, isNot(contains('Report:')));
+      expect(fixture.eventsOrEmpty(), isEmpty);
+    });
+  }
   test('empty inventory cannot produce a green report', () async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
@@ -156,6 +502,7 @@ void _emptyInventoryTest() {
     expect(result.exitCode, 2);
     expect(result.stderr, contains('No Dart files found'));
     expect(result.stdout, isNot(contains('Report:')));
+    expect(fixture.eventsOrEmpty(), isEmpty);
   });
 }
 
@@ -163,7 +510,7 @@ void _inheritedPipeTest() {
   test('timeout also bounds pipes retained by a wrapper child', () async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
-    fixture.respond('.', 'PIPE_HOLD');
+    fixture.respond('.', 'PIPE_HOLD', code: 6);
 
     final result = await fixture
         .run(extra: ['--timeout-seconds=1'])
@@ -171,6 +518,18 @@ void _inheritedPipeTest() {
 
     expect(result.exitCode, 2);
     expect(fixture.summary()['complete'], isFalse);
+    final part =
+        (fixture.summary()['parts'] as List<Object?>).single
+            as Map<String, Object?>;
+    expect(part['exitCode'], -1);
+    expect(_map(part['command'])['started'], isTrue);
+    expect(_map(part['command'])['observedExitCode'], 6);
+    expect(_map(part['command'])['failurePhase'], 'capture');
+    expect(_map(part['command'])['timedOut'], isTrue);
+    if (!Platform.isWindows) {
+      await fixture.expectChildExited('calculate-metrics');
+      await fixture.expectHolderAlive();
+    }
   });
 }
 
@@ -205,7 +564,10 @@ class _Fixture {
     responses[scope] = {'text': text, 'code': code};
   }
 
-  Future<ProcessResult> run({List<String> extra = const []}) async {
+  Future<ProcessResult> run({
+    List<String> extra = const [],
+    Map<String, String>? environment,
+  }) async {
     write('responses.json', jsonEncode(responses));
     final script = File('tool/dcm_metrics/check_metrics.dart').absolute.path;
     final result = await Process.run(Platform.resolvedExecutable, [
@@ -213,7 +575,7 @@ class _Fixture {
       '--root=${root.path}',
       '--dcm=${executable.path}',
       ...extra,
-    ]);
+    ], environment: environment);
     final match = RegExp(
       r'^Report: (.+)$',
       multiLine: true,
@@ -222,9 +584,75 @@ class _Fixture {
     return result;
   }
 
-  Map<String, dynamic> summary() =>
+  Future<File> compile() async {
+    final name = Platform.isWindows ? 'owned-dcm.exe' : 'owned-dcm';
+    final binary = File('${directory.path}/$name');
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'compile',
+      'exe',
+      executable.path,
+      '-o',
+      binary.path,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    return binary;
+  }
+
+  Future<void> waitForReference() async {
+    final deadline = Stopwatch()..start();
+    while (deadline.elapsed < const Duration(seconds: 5)) {
+      if (eventsOrEmpty().any(
+        (event) => (event['arguments'] as List<Object?>).first == '--version',
+      )) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    throw StateError('No started reference event');
+  }
+
+  Future<void> expectChildExited(String command) async {
+    final event = events().singleWhere(
+      (event) => (event['arguments'] as List<Object?>).first == command,
+    );
+    final childPid = event['pid']! as int;
+    final observed = await Process.run('/bin/ps', [
+      '-p',
+      '$childPid',
+      '-o',
+      'pid=',
+    ]);
+    expect(observed.exitCode, 1);
+    expect(observed.stdout, isEmpty);
+    expect(observed.stderr, isEmpty);
+  }
+
+  Future<void> expectHolderAlive() async {
+    final holderPid = int.parse(
+      File('${directory.path}/holder.pid').readAsStringSync(),
+    );
+    final holder = await Process.run('/bin/ps', [
+      '-p',
+      '$holderPid',
+      '-o',
+      'pid=',
+    ]);
+    expect(holder.exitCode, 0);
+    expect((holder.stdout as String).trim(), '$holderPid');
+  }
+
+  List<Map<String, Object?>> eventsOrEmpty() =>
+      File('${root.path}/events.jsonl').existsSync() ? events() : [];
+
+  List<Map<String, Object?>> events() =>
+      File('${root.path}/events.jsonl')
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+
+  Map<String, Object?> summary() =>
       jsonDecode(File('$output/summary.json').readAsStringSync())
-          as Map<String, dynamic>;
+          as Map<String, Object?>;
 
   Future<void> dispose() async {
     if (responses.values.any((response) => response['text'] == 'PIPE_HOLD')) {
@@ -363,8 +791,45 @@ Future<void> main(List<String> args) async {
     }
     return;
   }
-  final responses = jsonDecode(File('responses.json').readAsStringSync()) as Map;
-  final response = responses[args[1]] as Map?;
+  File('events.jsonl').writeAsStringSync(jsonEncode({'arguments': args, 'root': Directory.current.path, 'launcher': Platform.resolvedExecutable, 'pid': pid}) + '\n', mode: FileMode.append);
+  final responses = jsonDecode(File('responses.json').readAsStringSync()) as Map<String, Object?>;
+  final response = responses[args.first == '--version' ? '--version' : args[1]] as Map?;
+  if (args.first == '--version') {
+    if ((response?['text'] as String? ?? '').startsWith('RAW_')) {
+      final out = [111, 117, 116, 13, 255, ...utf8.encode('FAKE_TOKEN=not-a-real-secret\n')];
+      final err = [101, 114, 114, 13, 254, ...utf8.encode('FAKE_PASSWORD=not-real\r\n')];
+      final large = response!['text'] == 'RAW_stdout' ? out : err;
+      large.addAll(List<int>.filled(16383 - large.length, large == out ? 97 : 98));
+      large.addAll([0xe2, 0x82, 0xac, 10]);
+      final overflow = large == out ? stdout : stderr;
+      final witness = large == out ? stderr : stdout;
+      overflow.add(large);
+      await overflow.flush();
+      // More than a pipe can buffer after the cutoff. Only acknowledge on the
+      // other stream after the overflow stream accepts all the extra bytes.
+      final chunk = List<int>.filled(32 * 1024, 120);
+      for (var i = 0; i < 32; i++) {
+        overflow.add(chunk);
+        await overflow.flush();
+      }
+      witness.add(large == out ? err : out);
+      witness.add(ascii.encode('overflow drain done\r\n'));
+      await witness.flush();
+      return;
+    }
+    if (response?['text'] == 'SLEEP') {
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+    if (response?['text'] == 'PIPE_HOLD') {
+      await Process.start(Platform.resolvedExecutable,
+          [if (Platform.script.toFilePath().endsWith('.dart')) Platform.script.toFilePath(), '--hold'],
+          mode: ProcessStartMode.inheritStdio);
+      exit(response!['code'] as int);
+    }
+    stdout.writeln(response?['text'] ?? 'Synthetic reference');
+    exitCode = response?['code'] as int? ?? 0;
+    return;
+  }
   if (!args.contains('--fatal-level=high') || response == null) {
     stderr.writeln('Unexpected DCM invocation: $args');
     exitCode = 9;
@@ -375,8 +840,11 @@ Future<void> main(List<String> args) async {
   }
   if (response['text'] == 'PIPE_HOLD') {
     await Process.start(Platform.resolvedExecutable,
-        [Platform.script.toFilePath(), '--hold'],
+        [if (Platform.script.toFilePath().endsWith('.dart')) Platform.script.toFilePath(), '--hold'],
         mode: ProcessStartMode.inheritStdio);
+    stdout.writeln(response['text']);
+    await stdout.flush();
+    exit(response['code'] as int);
   }
   stdout.writeln(response['text']);
   exitCode = response['code'] as int;

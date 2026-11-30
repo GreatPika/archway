@@ -28,6 +28,7 @@ Future<void> main(List<String> arguments) async {
       ),
     );
     await run.scan('.', files);
+    await run.reference();
     exitCode = run.finish(files);
   } on Object catch (error) {
     stderr.writeln('Metrics check incomplete: $error');
@@ -88,21 +89,30 @@ final class _MetricsRun {
   _MetricsRun({
     required this.root,
     required this.report,
-    required this.executable,
+    required String executable,
     required this.timeout,
-  });
+  }) : launcher = _Launcher(executable, root);
 
+  final _Launcher launcher;
   final String root;
   final Directory report;
-  final String executable;
   final Duration timeout;
   final _entries = <Map<String, Object>>[];
+  Map<String, Object>? _reference;
 
   Future<void> scan(String scope, List<String> files) async {
     final id = _entries.length + 1;
     final entry = <String, Object>{'scope': scope, 'log': '$id.log'};
     _entries.add(entry);
-    final result = await _execute(scope);
+    final command = launcher.command([
+      'calculate-metrics',
+      scope,
+      '--concise',
+      '--fatal-level=high',
+      '--no-analytics',
+    ]);
+    entry['command'] = command.facts;
+    final result = await _execute(command, timeout);
     File('${report.path}/$id.log').writeAsStringSync(result.text);
     final status = _classify(result);
     entry['status'] = status;
@@ -120,29 +130,20 @@ final class _MetricsRun {
     stdout.writeln('${status.toUpperCase()} $scope');
   }
 
-  Future<({int code, String text})> _execute(String scope) async {
-    final args = [
-      'calculate-metrics',
-      scope,
-      '--concise',
-      '--fatal-level=high',
-      '--no-analytics',
-    ];
-    final isDart = executable.endsWith('.dart');
-    try {
-      final process = await Process.start(
-        isDart ? Platform.resolvedExecutable : executable,
-        [if (isDart) executable, ...args],
-        workingDirectory: root,
-      );
-      final captured = await _capture(process, timeout);
-      final text = captured.text
-          .replaceAll(RegExp(r'\x1B\[[0-9;]*[A-Za-z]'), '')
-          .replaceAll('\r', '\n');
-      return (code: captured.code, text: text);
-    } on ProcessException catch (error) {
-      return (code: -1, text: '$error');
-    }
+  Future<void> reference() async {
+    final command = launcher.command(['--version']);
+    final output = _RawOutput();
+    final limit = timeout < const Duration(seconds: 2)
+        ? timeout
+        : const Duration(seconds: 2);
+    await _execute(command, limit, raw: output);
+    _reference = {
+      'command': command.facts,
+      'stdoutBase64': base64Encode(output.stdout.bytes),
+      'stderrBase64': base64Encode(output.stderr.bytes),
+      'stdoutTruncated': output.stdout.truncated,
+      'stderrTruncated': output.stderr.truncated,
+    };
   }
 
   int finish(List<String> files) {
@@ -162,13 +163,17 @@ final class _MetricsRun {
     final status = !complete
         ? 'incomplete'
         : (code == 0 ? 'clean' : 'violations');
-    final summary = <String, Object>{
+    final summary = <String, Object?>{
       'status': status,
       'complete': complete,
       'root': root,
       'inventory': files,
       'parts': _entries,
       'checkedParts': leaves.length,
+      'classification': 'historical-console-heuristic',
+      'effectiveVersion': null,
+      'vendorFormat': null,
+      'versionReference': _reference,
       'violations': violations,
     };
     _writeSummary(report, summary);
@@ -176,33 +181,126 @@ final class _MetricsRun {
   }
 }
 
+final class _Launcher {
+  _Launcher(this.requested, this.root);
+
+  final String requested;
+  final String root;
+
+  _Command command(List<String> arguments) {
+    final isDart = requested.endsWith('.dart');
+    return _Command(
+      isDart ? Platform.resolvedExecutable : requested,
+      [if (isDart) requested, ...arguments],
+      root,
+      requested,
+    );
+  }
+}
+
+final class _Command {
+  _Command(this.executable, this.arguments, this.root, String requested)
+    : facts = {
+        'requestedExecutable': requested,
+        'executable': executable,
+        'arguments': arguments,
+        'workingDirectory': root,
+        'started': false,
+        'observedExitCode': null,
+        'failurePhase': null,
+        'failure': null,
+        'timedOut': false,
+      };
+
+  final String executable;
+  final List<String> arguments;
+  final String root;
+  final Map<String, Object?> facts;
+}
+
+Future<({int code, String text})> _execute(
+  _Command command,
+  Duration timeout, {
+  _RawOutput? raw,
+}) async {
+  try {
+    final process = await Process.start(
+      command.executable,
+      command.arguments,
+      workingDirectory: command.root,
+    );
+    command.facts['started'] = true;
+    final captured = await _capture(process, timeout, command.facts, raw);
+    final text = captured.text
+        .replaceAll(RegExp(r'\x1B\[[0-9;]*[A-Za-z]'), '')
+        .replaceAll('\r', '\n');
+    return (code: captured.code, text: text);
+  } on ProcessException catch (error) {
+    command.facts['failurePhase'] = 'start';
+    command.facts['failure'] = '$error';
+    return (code: -1, text: '$error');
+  }
+}
+
 Future<({int code, String text})> _capture(
   Process process,
   Duration timeout,
+  Map<String, Object?> facts,
+  _RawOutput? raw,
 ) async {
+  var observing = true;
   final output = StringBuffer();
   final errors = StringBuffer();
-  final out = process.stdout.transform(utf8.decoder).listen(output.write);
-  final err = process.stderr.transform(utf8.decoder).listen(errors.write);
+  final out = raw == null
+      ? process.stdout.transform(utf8.decoder).listen(output.write)
+      : process.stdout.listen(raw.stdout.add);
+  final err = raw == null
+      ? process.stderr.transform(utf8.decoder).listen(errors.write)
+      : process.stderr.listen(raw.stderr.add);
   try {
     // Bound exit and pipe drainage together: CLI wrappers may leave inherited
     // pipes open in child processes even after the wrapper itself has exited.
     final results = await Future.wait<int>([
-      process.exitCode,
+      process.exitCode.then((code) {
+        if (observing) facts['observedExitCode'] = code;
+        return code;
+      }),
       out.asFuture<void>().then((_) => 0),
       err.asFuture<void>().then((_) => 0),
     ]).timeout(timeout);
     return (code: results.first, text: '$output\n$errors');
   } on Object catch (error) {
+    observing = false;
+    facts['failurePhase'] = 'capture';
+    facts['failure'] = '$error';
+    facts['timedOut'] = error is TimeoutException;
     process.kill(ProcessSignal.sigkill);
     return (code: -1, text: '$error\n$output\n$errors');
   } finally {
+    observing = false;
     await out.cancel();
     await err.cancel();
   }
 }
 
-void _writeSummary(Directory report, Map<String, Object> summary) {
+final class _RawOutput {
+  final stdout = _RetainedBytes();
+  final stderr = _RetainedBytes();
+}
+
+final class _RetainedBytes {
+  final bytes = <int>[];
+  bool truncated = false;
+
+  void add(List<int> chunk) {
+    final remaining = 16 * 1024 - bytes.length;
+    final retained = chunk.length < remaining ? chunk.length : remaining;
+    bytes.addAll(chunk.take(retained));
+    if (retained < chunk.length) truncated = true;
+  }
+}
+
+void _writeSummary(Directory report, Map<String, Object?> summary) {
   File('${report.path}/summary.json').writeAsStringSync(
     '${const JsonEncoder.withIndent('  ').convert(summary)}\n',
   );
