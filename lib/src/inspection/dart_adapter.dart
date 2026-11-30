@@ -30,7 +30,9 @@ import 'runtime_process.dart';
 class DartAdapter {
   final RuntimeProcesses _runtime;
   final DartRuntime _dartRuntime;
-  DartAdapter(this._runtime) : _dartRuntime = DartRuntime(_runtime);
+  final Object? _partCandidateLimitOverride;
+  DartAdapter(this._runtime, {this._partCandidateLimitOverride})
+    : _dartRuntime = DartRuntime(_runtime);
   String? get sdkVersion => _dartRuntime.sdkVersion;
 
   // One acquisition lifetime keeps context disposal and partial evidence retention tied to the same request.
@@ -82,6 +84,7 @@ class DartAdapter {
         collection,
         facts,
         unknowns,
+        partCandidateLimitOverride: _partCandidateLimitOverride,
       );
       for (final context
           in collection.contexts.cast<DriverBasedAnalysisContext>()) {

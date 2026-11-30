@@ -32,6 +32,8 @@ class _DiscoveryExhausted implements Exception {
 // duplicating its admission, clock, candidate count or failure state.
 // ignore: coupling-between-object-classes, number-of-methods, response-for-class, weighted-methods-per-class
 class DartParts {
+  static const _productionCandidateLimit = 100000;
+  final int _candidateLimit;
   final _owners = <String, Set<String>>{};
   final _gaps = <String>[];
   final _clock = Stopwatch()..start();
@@ -40,7 +42,11 @@ class DartParts {
 
   String? get exhaustionCause => _exhaustionCause;
 
-  DartParts(AnalysisContextCollection collection, DartResources resources) {
+  DartParts(
+    AnalysisContextCollection collection,
+    DartResources resources, {
+    Object? candidateLimitOverride,
+  }) : _candidateLimit = _resolveCandidateLimit(candidateLimitOverride) {
     try {
       _budget();
       for (final context
@@ -63,6 +69,14 @@ class DartParts {
     }
   }
 
+  // The optional witness value is internal; later discovery uses only the
+  // limit admitted here, never the raw input.
+  static int _resolveCandidateLimit(Object? value) {
+    return value is int && value >= 1 && value <= _productionCandidateLimit
+        ? value
+        : _productionCandidateLimit;
+  }
+
   void _budget() {
     if (_clock.elapsed > const Duration(seconds: 120)) {
       throw const _DiscoveryExhausted(
@@ -74,9 +88,9 @@ class DartParts {
   void _admit(Set<String> seeds, String path) {
     _budget();
     if (seeds.contains(path)) return;
-    if (_candidateCount >= 100000) {
-      throw const _DiscoveryExhausted(
-        'Part-owner discovery candidate budget exhausted (100000 context-path candidates).',
+    if (_candidateCount >= _candidateLimit) {
+      throw _DiscoveryExhausted(
+        'Part-owner discovery candidate budget exhausted ($_candidateLimit context-path candidates).',
       );
     }
     seeds.add(path);

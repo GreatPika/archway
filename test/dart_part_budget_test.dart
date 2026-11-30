@@ -13,6 +13,94 @@ import 'support/dart_part_budget_fixture.dart';
 // Keep opt-in candidate-count admission, direct-load deduplication, and cumulative allowance witnesses together.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  for (final limit in [2, 3]) {
+    test(
+      limit == 2
+          ? 'three authored candidates exceed limit two before source observation'
+          : 'three authored candidates load exactly at limit three before reachable exhaustion',
+      () async {
+        final root = await dartFixture(
+          main: "library budgeted; part '../core/member.dart';\n",
+        );
+        await File('${root.path}/lib/core/member.dart')
+            .writeAsString('part of budgeted; class Member {}');
+        final authored = {
+          '${root.path}/lib/app/main.dart',
+          '${root.path}/lib/core/private.dart',
+          '${root.path}/lib/core/member.dart',
+        };
+        final authoredUris = authored
+            .map((path) => File(path).uri.toString())
+            .toSet();
+        final resources = DartResources('fixture');
+        final preparation = resources.captureReadAttempts(
+          () => AnalysisContextCollection(
+            includedPaths: [root.path],
+            resourceProvider: resources,
+            sdkPath: File(Platform.resolvedExecutable).parent.parent.path,
+          ),
+        );
+        final collection = preparation.value;
+        final context =
+            collection.contexts.single as DriverBasedAnalysisContext;
+        final beforeKnown = context.driver.knownFiles
+            .map((file) => file.path)
+            .toSet();
+        final beforeObservations = resources.observations.length;
+        expect(preparation.paths.where(authored.contains), isEmpty);
+        expect(beforeKnown.intersection(authored), isEmpty);
+        expect(
+          resources.observations.where(
+            (item) =>
+                item.kind == 'file' &&
+                item.role == 'source' &&
+                authoredUris.contains(item.observed),
+          ),
+          isEmpty,
+        );
+
+        final capture = resources.captureReadAttempts(
+          () => DartParts(collection, resources, candidateLimitOverride: limit),
+        );
+        expect(
+          capture.value.exhaustionCause,
+          'Part-owner discovery candidate budget exhausted ($limit context-path candidates).',
+        );
+        if (limit == 2) {
+          expect(capture.paths.where(authored.contains), isEmpty);
+          final newlyKnown = context.driver.knownFiles
+              .map((file) => file.path)
+              .toSet()
+              .difference(beforeKnown);
+          expect(newlyKnown.intersection(authored), isEmpty);
+          expect(
+            resources.observations
+                .skip(beforeObservations)
+                .where(
+                  (item) =>
+                      item.kind == 'file' &&
+                      item.role == 'source' &&
+                      authoredUris.contains(item.observed),
+                ),
+            isEmpty,
+          );
+        } else {
+          // These are authored identities, not a claim about the SDK closure size.
+          expect(
+            capture.paths
+                .where(
+                  (path) =>
+                      path.startsWith('${root.path}/') &&
+                      path.endsWith('.dart'),
+                )
+                .toSet(),
+            authored,
+          );
+        }
+      },
+    );
+  }
+
   test(
     'analyzed candidates exhaust before seed preloads',
     () async {
@@ -45,7 +133,10 @@ void main() {
           .toSet();
       expect(analyzedReads.length, 0);
       expect(analyzedKnown.length, lessThanOrEqualTo(100000));
-      expect(index.exhaustionCause, contains('candidate budget exhausted'));
+      expect(
+        index.exhaustionCause,
+        'Part-owner discovery candidate budget exhausted (100000 context-path candidates).',
+      );
     },
     skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
         ? false
