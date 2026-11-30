@@ -130,7 +130,7 @@ class Inspection {
         versions['dart_sdk'] = dartAdapter.sdkVersion;
       }
       assessment.projectEvidence(plan, evidence, inputs.conflictedProjects);
-      files.addAll(assessment.files);
+      assessment.appendFilesTo(files);
       projects.addAll(assessment.projects);
       facts.addAll(assessment.facts);
       violations.addAll(assessment.violations);
