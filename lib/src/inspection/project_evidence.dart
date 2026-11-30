@@ -40,7 +40,82 @@ class ProjectRequest {
     : expectedFiles = corpus._forAdapter(project.adapter);
 }
 
-typedef DartOperand = ({int locus, int ordinal, Map<String, Object?> fact});
+/// One actual append. Equality of directive evidence belongs to Assessment,
+/// not to the identity of an individual acquisition.
+final class DirectDependencyFact {
+  final String contextId;
+  final String source;
+  final DirectSpan span;
+  final DirectDirectiveKind kind;
+  final String specifier;
+  final bool typeOnly;
+  final DirectTarget target;
+
+  DirectDependencyFact({
+    required this.contextId,
+    required this.source,
+    required this.span,
+    required this.kind,
+    required this.specifier,
+    required this.typeOnly,
+    required this.target,
+  });
+}
+
+enum DirectDirectiveKind {
+  importDirective('import'),
+  exportDirective('export'),
+  part('part'),
+  partOf('part_of');
+
+  const DirectDirectiveKind(this.wireName);
+  final String wireName;
+}
+
+typedef DirectSpan = ({
+  int startLine,
+  int startColumn,
+  int endLine,
+  int endColumn,
+});
+
+/// A span has no independent path; its wire path is the directive source.
+Map<String, Object?> directRangeWire(String source, DirectSpan span) => {
+  'path': source,
+  'start': {'line': span.startLine, 'column': span.startColumn},
+  'end': {'line': span.endLine, 'column': span.endColumn},
+};
+
+sealed class DirectTarget {
+  const DirectTarget();
+}
+
+final class DirectLocalTarget extends DirectTarget {
+  final String canonicalFileUri;
+  final String? path;
+  final String? viaPath;
+
+  const DirectLocalTarget({
+    required this.canonicalFileUri,
+    required this.path,
+    required this.viaPath,
+  });
+}
+
+enum DirectNamedTargetKind { external, builtin }
+
+final class DirectNamedTarget extends DirectTarget {
+  final DirectNamedTargetKind kind;
+  final String identity;
+
+  const DirectNamedTarget(this.kind, this.identity);
+}
+
+final class DirectUnresolvedTarget extends DirectTarget {
+  const DirectUnresolvedTarget();
+}
+
+typedef DartOperand = ({int locus, int ordinal, DirectDependencyFact fact});
 
 enum WorkCoverage { notAttempted, failed, partial, complete }
 
@@ -52,7 +127,7 @@ class SourceCell {
   WorkCoverage coverage = WorkCoverage.notAttempted;
   List<DartOperand>? _operands;
   bool get repeated => _operands != null;
-  void recordOperand(Map<String, Object?> fact, int locus, int ordinal) =>
+  void recordOperand(DirectDependencyFact fact, int locus, int ordinal) =>
       _operands?.add((fact: fact, locus: locus, ordinal: ordinal));
   List<DartOperand> takeOperands() {
     final result = _operands ?? const <DartOperand>[];
@@ -95,7 +170,7 @@ class ProjectEvidence {
   late final Map<String, List<String>> _candidates;
   late final Set<String> _quarantined;
   late List<List<SourceCell>> _repeatedGroups;
-  final List<Map<String, Object?>> facts = [];
+  final List<DirectDependencyFact> facts = [];
   final List<InputObservation> observations;
   final List<Map<String, Object?>> unknowns = [];
   final List<Map<String, Object?>> toolErrors;

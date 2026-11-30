@@ -265,63 +265,54 @@ void main() {
   });
 
   test('repeat endpoints withhold disputed originals and keep an independent policy fact', () {
-    final endpoints = <(Map<String, Object?>, Map<String, Object?>)>[
+    final endpoints = <(DirectTarget, DirectTarget)>[
       (
-        {'kind': 'builtin', 'identity': 'dart:io'},
-        {'kind': 'builtin', 'identity': 'dart:async'},
+        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io'),
+        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:async'),
       ),
       (
-        {'kind': 'external', 'identity': 'pkg:a'},
-        {'kind': 'external', 'identity': 'pkg:b'},
+        const DirectNamedTarget(DirectNamedTargetKind.external, 'pkg:a'),
+        const DirectNamedTarget(DirectNamedTargetKind.external, 'pkg:b'),
       ),
       (
-        {'kind': 'external', 'identity': 'same'},
-        {'kind': 'builtin', 'identity': 'same'},
+        const DirectNamedTarget(DirectNamedTargetKind.external, 'same'),
+        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'same'),
       ),
       (
-        {
-          'kind': 'local',
-          'path': null,
-          'canonical_file_uri': 'file:///a.dart',
-          'via_path': null,
-        },
-        {
-          'kind': 'local',
-          'path': null,
-          'canonical_file_uri': 'file:///b.dart',
-          'via_path': null,
-        },
+        const DirectLocalTarget(
+          path: null,
+          canonicalFileUri: 'file:///a.dart',
+          viaPath: null,
+        ),
+        const DirectLocalTarget(
+          path: null,
+          canonicalFileUri: 'file:///b.dart',
+          viaPath: null,
+        ),
       ),
       (
-        {
-          'kind': 'local',
-          'path': null,
-          'canonical_file_uri': 'file:///a.dart',
-          'via_path': null,
-        },
-        {
-          'kind': 'local',
-          'path': 'lib/core/private.dart',
-          'canonical_file_uri': 'file:///a.dart',
-          'via_path': null,
-        },
+        const DirectLocalTarget(
+          path: null,
+          canonicalFileUri: 'file:///a.dart',
+          viaPath: null,
+        ),
+        const DirectLocalTarget(
+          path: 'lib/core/private.dart',
+          canonicalFileUri: 'file:///a.dart',
+          viaPath: null,
+        ),
       ),
     ];
     for (final (left, right) in endpoints) {
       for (final reverse in [false, true]) {
         final (plan, evidence, cells) = _repeatFixture();
-        final first = _raw(left);
-        final second = _raw(right);
-        final sibling = _raw(
-          _localTarget(),
-          line: 3,
-          specifier: '../core/private.dart',
-          end: 31,
-        );
+        final first = _fact(left);
+        final second = _fact(right);
+        final sibling = _siblingFact();
         _append(evidence, cells[0], reverse ? second : first, 0, 0);
         _append(evidence, cells[1], reverse ? first : second, 0, 0);
         _append(evidence, cells[0], sibling, 25, 0);
-        _append(evidence, cells[1], {...sibling}, 25, 0);
+        _append(evidence, cells[1], _siblingFact(), 25, 0);
         final result = assignEvidence(
           plan,
           ['lib/app/main.dart'],
@@ -329,7 +320,12 @@ void main() {
         );
         result.projectEvidence(plan, {'app': evidence}, {});
         expect(result.facts, [
-          {'project_id': 'app', ...sibling},
+          _literalEdge(
+            _literalLocalTarget(),
+            line: 3,
+            specifier: '../core/private.dart',
+            end: 31,
+          ),
         ]);
         expect(result.violations, [_deniedSibling()]);
         expect(result.unknowns, [_repeatUnknown()]);
@@ -351,23 +347,18 @@ void main() {
     'repeat lexical disagreement includes actual unresolved positive shapes',
     () {
       for (final differing in [
-        _raw(_localTarget(), kind: 'export'),
-        _raw(_localTarget(), specifier: 'other'),
-        _raw(_localTarget(), end: 19),
-        _raw({'kind': 'unresolved'}, specifier: 'other'),
+        _fact(_localTarget(), kind: DirectDirectiveKind.exportDirective),
+        _fact(_localTarget(), specifier: 'other'),
+        _fact(_localTarget(), end: 19),
+        _fact(const DirectUnresolvedTarget(), specifier: 'other'),
       ]) {
         final (plan, evidence, cells) = _repeatFixture();
-        final original = _raw(_localTarget());
-        final sibling = _raw(
-          _localTarget(),
-          line: 3,
-          specifier: '../core/private.dart',
-          end: 31,
-        );
+        final original = _fact(_localTarget());
+        final sibling = _siblingFact();
         _append(evidence, cells[0], original, 0, 0);
         _append(evidence, cells[1], differing, 0, 0);
         _append(evidence, cells[0], sibling, 25, 0);
-        if (jsonObject(differing['resolution'])['kind'] == 'unresolved') {
+        if (differing.target is DirectUnresolvedTarget) {
           cells[1].coverage = WorkCoverage.partial;
           evidence.unknowns.add({
             'code': 'UNRESOLVED_IMPORT',
@@ -382,13 +373,18 @@ void main() {
         );
         result.projectEvidence(plan, {'app': evidence}, {});
         expect(result.facts, [
-          {'project_id': 'app', ...sibling},
+          _literalEdge(
+            _literalLocalTarget(),
+            line: 3,
+            specifier: '../core/private.dart',
+            end: 31,
+          ),
         ]);
         expect(result.violations, [_deniedSibling()]);
         expect(result.unknowns, [_repeatUnknown()]);
         expect(
           evidence.unknowns,
-          jsonObject(differing['resolution'])['kind'] == 'unresolved'
+          differing.target is DirectUnresolvedTarget
               ? [
                   {
                     'code': 'UNRESOLVED_IMPORT',
@@ -407,8 +403,10 @@ void main() {
   test('compatible proof supersedes unresolved without an absence veto or disputed fallback', () {
     for (final reverse in [false, true]) {
       final (plan, evidence, cells) = _repeatFixture();
-      final proof = _raw({'kind': 'builtin', 'identity': 'dart:io'});
-      final unresolved = _raw({'kind': 'unresolved'});
+      final proof = _fact(
+        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io'),
+      );
+      final unresolved = _fact(const DirectUnresolvedTarget());
       _append(evidence, cells[0], reverse ? proof : unresolved, 0, 0);
       _append(evidence, cells[1], reverse ? unresolved : proof, 0, 0);
       evidence.unknowns.add({
@@ -424,7 +422,7 @@ void main() {
       );
       result.projectEvidence(plan, {'app': evidence}, {});
       expect(result.facts, [
-        {'project_id': 'app', ...proof},
+        _literalEdge({'kind': 'builtin', 'identity': 'dart:io'}),
       ]);
       expect(result.violations, isEmpty);
       expect(result.unknowns, isEmpty);
@@ -438,10 +436,9 @@ void main() {
       expect(result.files.single['analysis'], 'partial');
     }
     final (plan, evidence, cells) = _repeatFixture();
-    final unresolved = _raw({'kind': 'unresolved'});
     for (final cell in cells) {
       cell.coverage = WorkCoverage.partial;
-      _append(evidence, cell, {...unresolved}, 0, 0);
+      _append(evidence, cell, _fact(const DirectUnresolvedTarget()), 0, 0);
     }
     evidence.unknowns.add({
       'code': 'UNRESOLVED_IMPORT',
@@ -455,7 +452,7 @@ void main() {
     );
     result.projectEvidence(plan, {'app': evidence}, {});
     expect(result.facts, [
-      {'project_id': 'app', ...unresolved},
+      _literalEdge({'kind': 'unresolved'}),
     ]);
     expect(result.files.single['analysis'], 'partial');
     expect(evidence.unknowns, [
@@ -469,7 +466,7 @@ void main() {
   });
 
   test('complete repeated inventories compare attributed sets without vetoing real positives', () {
-    final builtin = _raw({'kind': 'builtin', 'identity': 'dart:io'});
+    const builtin = DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io');
     for (final variant in [
       'left-empty',
       'right-empty',
@@ -482,13 +479,13 @@ void main() {
     ]) {
       final (plan, evidence, cells) = _repeatFixture();
       final left = variant == 'alias'
-          ? _raw(_localTarget('lib/alias/a.dart'))
-          : builtin;
+          ? _fact(_localTarget('lib/alias/a.dart'))
+          : _fact(builtin);
       final right = variant == 'alias'
-          ? _raw(_localTarget())
+          ? _fact(_localTarget())
           : variant == 'locus'
-          ? _raw({'kind': 'builtin', 'identity': 'dart:io'}, line: 2)
-          : {...builtin};
+          ? _fact(builtin, line: 2)
+          : _fact(builtin);
       if (variant != 'left-empty' && variant != 'empty') {
         _append(evidence, cells[0], left, 0, 0);
       }
@@ -502,7 +499,7 @@ void main() {
         );
       }
       if (variant == 'identical-repeat') {
-        _append(evidence, cells[0], {...left}, 0, 0);
+        _append(evidence, cells[0], _fact(builtin), 0, 0);
       }
       final result = assignEvidence(
         plan,
@@ -545,9 +542,19 @@ void main() {
         variant == 'empty'
             ? <Object?>[]
             : [
-                if (variant != 'left-empty') {'project_id': 'app', ...left},
+                if (variant != 'left-empty')
+                  _literalEdge(
+                    variant == 'alias'
+                        ? _literalLocalTarget('lib/alias/a.dart')
+                        : {'kind': 'builtin', 'identity': 'dart:io'},
+                  ),
                 if (['left-empty', 'locus', 'alias'].contains(variant))
-                  {'project_id': 'app', ...right},
+                  _literalEdge(
+                    variant == 'alias'
+                        ? _literalLocalTarget()
+                        : {'kind': 'builtin', 'identity': 'dart:io'},
+                    line: variant == 'locus' ? 2 : 1,
+                  ),
               ],
         reason: variant,
       );
@@ -951,13 +958,32 @@ Map<String, Object?> _descriptor() => {
   return (plan, evidence, cells);
 }
 
-Map<String, Object?> _raw(
+DirectDependencyFact _fact(
+  DirectTarget target, {
+  int line = 1,
+  String specifier = 'shared',
+  DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+  int end = 18,
+}) => DirectDependencyFact(
+  contextId: 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+  source: 'lib/app/main.dart',
+  span: (startLine: line, startColumn: 1, endLine: line, endColumn: end),
+  kind: kind,
+  specifier: specifier,
+  typeOnly: false,
+  target: target,
+);
+
+DirectDependencyFact _siblingFact() =>
+    _fact(_localTarget(), line: 3, specifier: '../core/private.dart', end: 31);
+
+Map<String, Object?> _literalEdge(
   Map<String, Object?> target, {
   int line = 1,
   String specifier = 'shared',
-  String kind = 'import',
   int end = 18,
 }) => {
+  'project_id': 'app',
   'context_id': 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
   'source': 'lib/app/main.dart',
   'source_range': {
@@ -965,7 +991,7 @@ Map<String, Object?> _raw(
     'start': {'line': line, 'column': 1},
     'end': {'line': line, 'column': end},
   },
-  'kind': kind,
+  'kind': 'import',
   'specifier': specifier,
   'type_only': false,
   'resolution': target,
@@ -973,7 +999,7 @@ Map<String, Object?> _raw(
 void _append(
   ProjectEvidence evidence,
   SourceCell cell,
-  Map<String, Object?> fact,
+  DirectDependencyFact fact,
   int locus,
   int ordinal,
 ) {
@@ -981,7 +1007,13 @@ void _append(
   cell.recordOperand(fact, locus, ordinal);
 }
 
-Map<String, Object?> _localTarget([String? alias]) => {
+DirectLocalTarget _localTarget([String? alias]) => DirectLocalTarget(
+  path: 'lib/core/private.dart',
+  canonicalFileUri: 'file:///fixed/lib/core/private.dart',
+  viaPath: alias,
+);
+
+Map<String, Object?> _literalLocalTarget([String? alias]) => {
   'kind': 'local',
   'path': 'lib/core/private.dart',
   'canonical_file_uri': 'file:///fixed/lib/core/private.dart',

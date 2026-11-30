@@ -127,7 +127,7 @@ class InspectionAssessment {
     // These invocation-local projections are consumed here, after raw dissent,
     // and never transferred to the independent recheck or Report.
     final groupCoverage = <SourceCell, WorkCoverage>{};
-    final withheld = <Map<String, Object?>>{};
+    final withheld = Set<DirectDependencyFact>.identity();
     final partialProjects = <String>{};
     for (final entry in evidence.entries) {
       for (final group in entry.value.takeRepeatedGroups()) {
@@ -231,7 +231,7 @@ class InspectionAssessment {
         _admitProjectFacts(
           plan,
           project.id,
-          acquired.facts.where((raw) => !withheld.contains(raw)),
+          acquired.facts.where((fact) => !withheld.contains(fact)),
         );
       }
     }
@@ -258,24 +258,21 @@ class InspectionAssessment {
   void _admitProjectFacts(
     Plan plan,
     String projectId,
-    Iterable<Map<String, Object?>> surviving,
+    Iterable<DirectDependencyFact> surviving,
   ) {
-    for (final raw in surviving) {
-      final edge = <String, Object?>{
+    for (final fact in surviving) {
+      final range = directRangeWire(fact.source, fact.span);
+      facts.add({
         'project_id': projectId,
-        'context_id': raw['context_id'],
-        for (final key in [
-          'source',
-          'source_range',
-          'kind',
-          'specifier',
-          'type_only',
-          'resolution',
-        ])
-          key: raw[key],
-      };
-      facts.add(edge);
-      final violation = _boundary(plan, edge);
+        'context_id': fact.contextId,
+        'source': fact.source,
+        'source_range': range,
+        'kind': fact.kind.wireName,
+        'specifier': fact.specifier,
+        'type_only': fact.typeOnly,
+        'resolution': _targetWire(fact.target),
+      });
+      final violation = _boundary(plan, projectId, fact, range);
       if (violation != null) violations.add(violation);
     }
   }
@@ -294,11 +291,16 @@ InspectionAssessment assignEvidence(
 // Local-target precedence selects one diagnostic; Plan owns denial provenance.
 // Keeping these branches together prevents independent boundary decisions.
 // ignore: halstead-volume, cyclomatic-complexity
-Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
-  final target = edge['resolution'] as Map<String, Object?>;
-  if (target['kind'] != 'local') return null;
-  final source = edge['source'] as String;
-  final path = target['path'] as String?;
+Map<String, Object?>? _boundary(
+  Plan plan,
+  String projectId,
+  DirectDependencyFact fact,
+  Map<String, Object?> range,
+) {
+  final target = fact.target;
+  if (target is! DirectLocalTarget) return null;
+  final source = fact.source;
+  final path = target.path;
   final pair = path == null ? null : plan.localPathPermission(source, path);
   final ownership = pair?.target.ownership ?? 'outside_scope';
   String? code, pointer;
@@ -323,18 +325,18 @@ Map<String, Object?>? _boundary(Plan plan, Map<String, Object?> edge) {
           code,
           'Local dependency violates the declared boundary.',
           path: source,
-          project: edge['project_id'] as String,
-          range: edge['source_range'],
+          project: projectId,
+          range: range,
           pointer: pointer,
         );
 }
 
 // Terminal repeated-cell reconciliation stays at the existing fact/policy owner.
 // Facts are original append references, not another raw-evidence authority.
-({WorkCoverage coverage, bool disagreement, Set<Map<String, Object?>> withheld})
+({WorkCoverage coverage, bool disagreement, Set<DirectDependencyFact> withheld})
 _reconcile(List<SourceCell> group) {
   final slots = <(int, int), List<DartOperand>>{};
-  final withheld = <Map<String, Object?>>{};
+  final withheld = Set<DirectDependencyFact>.identity();
   Set<Object>? completeInventory;
   var disagreement = false;
   for (final cell in group) {
@@ -361,10 +363,8 @@ _reconcile(List<SourceCell> group) {
   for (final operands in slots.values) {
     final endpoints = <Object>{};
     for (final operand in operands) {
-      final resolution = operand.fact['resolution'] as Map<String, Object?>;
-      if (resolution['kind'] != 'unresolved') {
-        endpoints.add(_endpoint(resolution));
-      }
+      final endpoint = _endpoint(operand.fact.target);
+      if (endpoint != null) endpoints.add(endpoint);
     }
     if (endpoints.length > 1 ||
         operands.map((o) => _shape(o.fact)).toSet().length > 1) {
@@ -374,8 +374,7 @@ _reconcile(List<SourceCell> group) {
     final unique = <Object>{};
     for (final operand in operands) {
       if (endpoints.isNotEmpty &&
-          (operand.fact['resolution'] as Map<String, Object?>)['kind'] ==
-              'unresolved') {
+          operand.fact.target is DirectUnresolvedTarget) {
         continue;
       }
       if (unique.add(_wire(operand.fact))) withheld.remove(operand.fact);
@@ -405,36 +404,41 @@ WorkCoverage _workCoverage(Iterable<WorkCoverage> states) {
   return useful ? WorkCoverage.partial : WorkCoverage.failed;
 }
 
-Object _endpoint(Map<String, Object?> target) => target['kind'] == 'local'
-    ? (target['kind'], target['canonical_file_uri'], target['path'])
-    : (target['kind'], target['identity']);
+Object? _endpoint(DirectTarget target) => switch (target) {
+  DirectLocalTarget() => ('local', target.canonicalFileUri, target.path),
+  DirectNamedTarget() => (target.kind, target.identity),
+  DirectUnresolvedTarget() => null,
+};
 
-Object _shape(Map<String, Object?> fact) {
-  final range = fact['source_range'] as Map<String, Object?>;
-  final start = range['start'] as Map<String, Object?>;
-  final end = range['end'] as Map<String, Object?>;
-  return (
-    fact['source'],
-    range['path'],
-    start['line'],
-    start['column'],
-    end['line'],
-    end['column'],
-    fact['kind'],
-    fact['specifier'],
-    fact['type_only'],
-  );
-}
+// Span path always equals source. The span record compares all four coordinates.
+Object _shape(DirectDependencyFact fact) =>
+    (fact.source, fact.span, fact.kind, fact.specifier, fact.typeOnly);
 
-Object _wire(Map<String, Object?> fact) {
-  final target = fact['resolution'] as Map<String, Object?>;
-  return (
-    fact['context_id'],
-    _shape(fact),
-    target['kind'],
-    target['canonical_file_uri'],
-    target['path'],
-    target['via_path'],
-    target['identity'],
-  );
-}
+Object _wire(DirectDependencyFact fact) => (
+  fact.contextId,
+  _shape(fact),
+  switch (fact.target) {
+    final DirectLocalTarget target => (
+      'local',
+      target.canonicalFileUri,
+      target.path,
+      target.viaPath,
+    ),
+    final DirectNamedTarget target => (target.kind, target.identity),
+    DirectUnresolvedTarget() => 'unresolved',
+  },
+);
+
+Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
+  DirectLocalTarget() => {
+    'kind': 'local',
+    'path': target.path,
+    'canonical_file_uri': target.canonicalFileUri,
+    'via_path': target.viaPath,
+  },
+  DirectNamedTarget() => {
+    'kind': target.kind.name,
+    'identity': target.identity,
+  },
+  DirectUnresolvedTarget() => {'kind': 'unresolved'},
+};

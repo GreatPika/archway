@@ -44,7 +44,7 @@ class DartDirectives {
   final DartResources _resources;
   final DartTargetResolver _targets;
   final AnalysisContextCollection _collection;
-  final List<Map<String, Object?>> _facts;
+  final List<DirectDependencyFact> _facts;
   final List<Map<String, Object?>> _unknowns;
   final Object? _partCandidateLimitOverride;
   final bool projectAdmissionComplete;
@@ -96,7 +96,7 @@ class DartDirectives {
   void _provenanceIssue(
     DartUnresolvedTarget outcome,
     String file,
-    Object range,
+    DirectSpan span,
   ) {
     _complete = false;
     final labels =
@@ -114,7 +114,13 @@ class DartDirectives {
       final input = _ownerLabel(cause.owner);
       hints.add(path == null ? 'Check $input.' : 'Check $input at $path.');
     }
-    _issue('UNRESOLVED_IMPORT', message, file, range, hints);
+    _issue(
+      'UNRESOLVED_IMPORT',
+      message,
+      file,
+      directRangeWire(file, span),
+      hints,
+    );
   }
 
   // Keep source-order counters, synchronous URI-part work and the sole named-owner
@@ -289,10 +295,10 @@ class DartDirectives {
     String contextId,
     SourceCell? repeatedCell,
   ) {
-    final range = _dartRange(parsed, file, directive);
+    final span = _dartSpan(parsed, directive);
     final target = relation.target;
     if (target is DartUnresolvedTarget) {
-      _provenanceIssue(target, file, range);
+      _provenanceIssue(target, file, span);
     }
     if (!relation.membershipProven) {
       _complete = false;
@@ -301,19 +307,19 @@ class DartDirectives {
         'DART_PART_OWNER_UNPROVEN',
         'A unique compatible physical part owner is not proven.${cause == null ? '' : ' $cause'}',
         file,
-        range,
+        directRangeWire(file, span),
       );
     }
     final isInclude = directive is ast.PartDirective;
-    final fact = <String, Object?>{
-      'context_id': contextId,
-      'source': file,
-      'source_range': range,
-      'kind': isInclude ? 'part' : 'part_of',
-      'specifier': _partSpecifier(directive),
-      'type_only': false,
-      'resolution': _targetWire(target),
-    };
+    final fact = DirectDependencyFact(
+      contextId: contextId,
+      source: file,
+      span: span,
+      kind: isInclude ? DirectDirectiveKind.part : DirectDirectiveKind.partOf,
+      specifier: _partSpecifier(directive),
+      typeOnly: false,
+      target: _directTarget(target),
+    );
     _facts.add(fact);
     repeatedCell?.recordOperand(fact, directive.offset, 0);
   }
@@ -331,7 +337,9 @@ class DartDirectives {
     String absolute,
     SourceCell? repeatedCell,
   ) {
-    final kind = directive is ast.ImportDirective ? 'import' : 'export';
+    final kind = directive is ast.ImportDirective
+        ? DirectDirectiveKind.importDirective
+        : DirectDirectiveKind.exportDirective;
     final branches = [uris.primary, ...uris.configurations];
     final specifiers = [
       directive.uri.stringValue,
@@ -342,7 +350,7 @@ class DartDirectives {
         'Compiler conditional URI evidence is inconsistent.',
       );
     }
-    final range = _dartRange(parsed, file, directive);
+    final span = _dartSpan(parsed, directive);
     for (var i = 0; i < branches.length; i++) {
       final branch = branches[i];
       final result = _targets.resolve(
@@ -353,17 +361,17 @@ class DartDirectives {
         sourcePath: absolute,
       );
       if (result is DartUnresolvedTarget) {
-        _provenanceIssue(result, file, range);
+        _provenanceIssue(result, file, span);
       }
-      final fact = <String, Object?>{
-        'context_id': contextId,
-        'source': file,
-        'source_range': range,
-        'kind': kind,
-        'specifier': specifiers[i] ?? '',
-        'type_only': false,
-        'resolution': _targetWire(result),
-      };
+      final fact = DirectDependencyFact(
+        contextId: contextId,
+        source: file,
+        span: span,
+        kind: kind,
+        specifier: specifiers[i] ?? '',
+        typeOnly: false,
+        target: _directTarget(result),
+      );
       _facts.add(fact);
       repeatedCell?.recordOperand(fact, directive.offset, i);
     }
@@ -377,18 +385,22 @@ DartTargetResolution _partOwnerFailure(
   ProvenanceCause(ProvenanceOwner.target, failure, owner),
 ]);
 
-Map<String, Object?> _targetWire(DartTargetResolution? target) =>
-    switch (target) {
-      DartLocalTarget() => {
-        'kind': 'local',
-        'path': target.path,
-        'canonical_file_uri': target.canonicalFileUri,
-        'via_path': target.viaPath,
-      },
-      DartExternalTarget() => {'kind': 'external', 'identity': target.identity},
-      DartBuiltinTarget() => {'kind': 'builtin', 'identity': target.identity},
-      DartUnresolvedTarget() || null => {'kind': 'unresolved'},
-    };
+DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
+  DartLocalTarget() => DirectLocalTarget(
+    canonicalFileUri: target.canonicalFileUri,
+    path: target.path,
+    viaPath: target.viaPath,
+  ),
+  DartExternalTarget() => DirectNamedTarget(
+    DirectNamedTargetKind.external,
+    target.identity,
+  ),
+  DartBuiltinTarget() => DirectNamedTarget(
+    DirectNamedTargetKind.builtin,
+    target.identity,
+  ),
+  DartUnresolvedTarget() || null => const DirectUnresolvedTarget(),
+};
 
 String _partSpecifier(ast.Directive directive) => switch (directive) {
   ast.PartDirective() => directive.uri.stringValue ?? '',
@@ -397,18 +409,15 @@ String _partSpecifier(ast.Directive directive) => switch (directive) {
   _ => throw StateError('Expected a Dart part relation.'),
 };
 
-Map<String, Object?> _dartRange(
-  ParsedUnitResult parsed,
-  String file,
-  ast.AstNode node,
-) {
+DirectSpan _dartSpan(ParsedUnitResult parsed, ast.AstNode node) {
   final start = parsed.lineInfo.getLocation(node.offset);
   final end = parsed.lineInfo.getLocation(node.end);
-  return {
-    'path': file,
-    'start': {'line': start.lineNumber, 'column': start.columnNumber},
-    'end': {'line': end.lineNumber, 'column': end.columnNumber},
-  };
+  return (
+    startLine: start.lineNumber,
+    startColumn: start.columnNumber,
+    endLine: end.lineNumber,
+    endColumn: end.columnNumber,
+  );
 }
 
 String _failureLabel(ProvenanceFailure failure) => switch (failure) {
