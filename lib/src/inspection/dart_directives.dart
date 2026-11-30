@@ -124,8 +124,9 @@ class DartDirectives {
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
     String file,
-    String contextId,
-  ) async {
+    String contextId, {
+    SourceCell? repeatedCell,
+  }) async {
     final absolute = p.joinAll([_request.selection.root, ...file.split('/')]);
     _complete = true;
     final sourceState = context.driver.fsState.getFileForPath(absolute);
@@ -134,7 +135,14 @@ class DartDirectives {
       if (directive is ast.PartDirective) {
         final part = sourceState.kind.partIncludes[partIndexInFile++];
         final relation = _includedPart(part, context, absolute);
-        _publishPart(relation, parsed, directive, file, contextId);
+        _publishPart(
+          relation,
+          parsed,
+          directive,
+          file,
+          contextId,
+          repeatedCell,
+        );
       } else if (directive is ast.PartOfDirective) {
         String? owner;
         String? ownerExhaustionCause;
@@ -160,7 +168,14 @@ class DartDirectives {
           membershipProven: owner != null,
           ownerExhaustionCause: ownerExhaustionCause,
         );
-        _publishPart(relation, parsed, directive, file, contextId);
+        _publishPart(
+          relation,
+          parsed,
+          directive,
+          file,
+          contextId,
+          repeatedCell,
+        );
       } else if (directive is ast.NamespaceDirective) {
         final uris = directive is ast.ImportDirective
             ? sourceState.kind.libraryImports[importIndex++].uris
@@ -173,6 +188,7 @@ class DartDirectives {
           file,
           contextId,
           absolute,
+          repeatedCell,
         );
       }
     }
@@ -271,6 +287,7 @@ class DartDirectives {
     ast.Directive directive,
     String file,
     String contextId,
+    SourceCell? repeatedCell,
   ) {
     final range = _dartRange(parsed, file, directive);
     final target = relation.target;
@@ -288,7 +305,7 @@ class DartDirectives {
       );
     }
     final isInclude = directive is ast.PartDirective;
-    _facts.add({
+    final fact = <String, Object?>{
       'context_id': contextId,
       'source': file,
       'source_range': range,
@@ -296,7 +313,9 @@ class DartDirectives {
       'specifier': _partSpecifier(directive),
       'type_only': false,
       'resolution': _targetWire(target),
-    });
+    };
+    _facts.add(fact);
+    repeatedCell?.recordOperand(fact, directive.offset, 0);
   }
 
   // Align compiler branches with lexical specifiers and publish each branch
@@ -310,6 +329,7 @@ class DartDirectives {
     String file,
     String contextId,
     String absolute,
+    SourceCell? repeatedCell,
   ) {
     final kind = directive is ast.ImportDirective ? 'import' : 'export';
     final branches = [uris.primary, ...uris.configurations];
@@ -335,7 +355,7 @@ class DartDirectives {
       if (result is DartUnresolvedTarget) {
         _provenanceIssue(result, file, range);
       }
-      _facts.add({
+      final fact = <String, Object?>{
         'context_id': contextId,
         'source': file,
         'source_range': range,
@@ -343,7 +363,9 @@ class DartDirectives {
         'specifier': specifiers[i] ?? '',
         'type_only': false,
         'resolution': _targetWire(result),
-      });
+      };
+      _facts.add(fact);
+      repeatedCell?.recordOperand(fact, directive.offset, i);
     }
   }
 }

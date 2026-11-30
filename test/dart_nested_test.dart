@@ -12,6 +12,119 @@ import 'support/json_values.dart';
 // Keep nested-package preparation and both context-identity oracles in one scenario so their relative roots stay explicit.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('repeated real nested contexts assign one logical candidate', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-nested-repeat-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+projects:
+  - id: app
+    adapter: dart
+    package_roots: [outer/, outer/group/]
+scope: [outer/]
+exclude: []
+nodes:
+  - id: app
+    responsibility: Ordinary prepared Dart fixture
+    owns: [outer/]
+    allows: []
+    public: []
+''');
+    for (final (path, name) in [
+      ('outer', 'a07_outer'),
+      ('outer/group/nested', 'a07_nested'),
+    ]) {
+      await Directory('${root.path}/$path/lib').create(recursive: true);
+      await File('${root.path}/$path/pubspec.yaml')
+          .writeAsString('name: $name\nenvironment:\n  sdk: ^3.13.0\n');
+      final prepared = await Process.run(Platform.resolvedExecutable, [
+        '--suppress-analytics',
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: '${root.path}/$path');
+      expect(
+        prepared.exitCode,
+        0,
+        reason: '${prepared.stdout}\n${prepared.stderr}',
+      );
+    }
+    await File('${root.path}/outer/lib/outer.dart')
+        .writeAsString('class Outer {}\n');
+    await File('${root.path}/outer/group/nested/lib/nested.dart')
+        .writeAsString("import 'dart:io';\n");
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'ok', reason: jsonEncode(report.payload));
+    expect(report.payload['analysis_complete'], true);
+    expect(report.payload['observed'], {
+      'files': 2,
+      'analyzed_files': 2,
+      'edges': 1,
+    });
+    expect(report.payload['unknowns'], isEmpty);
+    expect(report.payload['tool_errors'], isEmpty);
+    final project = jsonObjects(
+      jsonObject(report.payload['coverage'])['projects'],
+    ).single;
+    expect(project['status'], 'complete');
+    final contexts = jsonObjects(project['contexts']);
+    expect(contexts, hasLength(2));
+    for (final path in ['outer', 'outer/group/nested']) {
+      final descriptor = {
+        'excluded_paths': path == 'outer' ? ['outer/group/nested'] : <String>[],
+        'included_paths': [path],
+        'options_paths': <String>[],
+        'package_config_path': '$path/.dart_tool/package_config.json',
+        'root': path,
+        'sdk_version': Platform.version.split(' ').first,
+      };
+      final id =
+          'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+      expect(
+        contexts.singleWhere((c) => c['context_id'] == id)['descriptor'],
+        descriptor,
+      );
+      final row = jsonObjects(jsonObject(report.payload['coverage'])['files'])
+          .singleWhere(
+            (r) =>
+                r['path'] ==
+                '$path/lib/${path == 'outer' ? 'outer' : 'nested'}.dart',
+          );
+      expect(row, {
+        'path': '$path/lib/${path == 'outer' ? 'outer' : 'nested'}.dart',
+        'project_id': 'app',
+        'context_id': id,
+        'candidates': [
+          {'project_id': 'app', 'context_id': id},
+        ],
+        'assignment': 'assigned',
+        'analysis': 'complete',
+        'discovery_complete': true,
+        'unresolved_project_ids': <String>[],
+      });
+    }
+    final nestedId = contexts.singleWhere(
+      (c) => jsonObject(c['descriptor'])['root'] == 'outer/group/nested',
+    )['context_id'];
+    expect(jsonObject(report.payload['facts'])['edges'], [
+      {
+        'project_id': 'app',
+        'context_id': nestedId,
+        'source': 'outer/group/nested/lib/nested.dart',
+        'source_range': {
+          'path': 'outer/group/nested/lib/nested.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 18},
+        },
+        'kind': 'import',
+        'specifier': 'dart:io',
+        'type_only': false,
+        'resolution': {'kind': 'builtin', 'identity': 'dart:io'},
+      },
+    ]);
+  });
+
   test('real nested packages split overlapping declared roots using actual option mappings', () async {
     final root = await dartFixture(
       main: 'class App {}',
