@@ -47,6 +47,7 @@ class DartDirectives {
   final List<Map<String, Object?>> _facts;
   final List<Map<String, Object?>> _unknowns;
   final Object? _partCandidateLimitOverride;
+  final bool projectAdmissionComplete;
   DartParts? _partIndex;
   bool _complete = true;
   bool get complete => _complete;
@@ -61,6 +62,7 @@ class DartDirectives {
     this._facts,
     this._unknowns, {
     this._partCandidateLimitOverride,
+    this.projectAdmissionComplete = true,
   }) : _targets = DartTargetResolver(
          _request.selection.root,
          _resources,
@@ -132,8 +134,11 @@ class DartDirectives {
       } else if (directive is ast.PartOfDirective) {
         String? owner;
         String? ownerExhaustionCause;
+        final before = _resources.failures.length;
         try {
-          if (directive.uri != null) {
+          if (!projectAdmissionComplete) {
+            // A reduced own-project set cannot prove either kind of owner.
+          } else if (directive.uri != null) {
             owner = dartUriPartOwner(absolute, _collection, _resources);
           } else {
             final index = _namedPartIndex;
@@ -143,6 +148,7 @@ class DartDirectives {
         } on Object catch (_) {
           // An unproven owner has no target to classify.
         }
+        if (_resources.failures.length != before) owner = null;
         final relation = (
           target: owner == null
               ? null
@@ -187,8 +193,16 @@ class DartDirectives {
         sourcePath: absolute,
         libraryTarget: false,
       );
+      final before = _resources.failures.length;
       try {
         final targetPath = File(target.path).resolveSymbolicLinksSync();
+        if (!projectAdmissionComplete) {
+          return (
+            target: targetResolution,
+            membershipProven: false,
+            ownerExhaustionCause: null,
+          );
+        }
         if (part.includedPart is state.PartOfUriFileKind) {
           membershipProven =
               dartUriPartOwner(targetPath, _collection, _resources) ==
@@ -201,6 +215,7 @@ class DartDirectives {
       } on Object catch (_) {
         // Membership discovery is independent of known target origin.
       }
+      if (_resources.failures.length != before) membershipProven = false;
     }
     return (
       target: targetResolution,

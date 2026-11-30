@@ -15,6 +15,56 @@ import 'support/json_values.dart';
 // Keep compiler-fact and diagnostic scenarios together with their shared Dart fixture.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('rejected first descriptor retains the healthy sibling and independent denial', () async {
+    final root = await siblingContextFixture();
+    for (final rejected in [null, 'a', 'z']) {
+      for (final name in ['a', 'z']) {
+        await File('${root.path}/$name/analysis_options.yaml').writeAsString(
+          name == rejected
+              ? 'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n'
+              : 'analyzer:\n  language:\n    strict-casts: true\n',
+        );
+      }
+      final report = await Inspection().check(RepositorySelection(root.path));
+      final paths = jsonObjects(report.payload['violations'])
+          .map((v) => v['path'])
+          .toSet();
+      expect(paths, contains('m/lib/entry.dart'));
+      for (final name in ['a', 'z']) {
+        expect(paths.contains('$name/lib/entry.dart'), name != rejected);
+      }
+      final projects = jsonObjects(
+        jsonObject(report.payload['coverage'])['projects'],
+      );
+      expect(
+        jsonObjects(projects.first['contexts']),
+        hasLength(rejected == null ? 2 : 1),
+      );
+      expect(
+        jsonObjects(projects.first['contexts'])
+            .map((context) => jsonObject(context['descriptor'])['root'])
+            .toSet(),
+        {
+          for (final name in ['a', 'z'])
+            if (name != rejected) name,
+        },
+      );
+      if (rejected != null) {
+        final rows = jsonObjects(
+          jsonObject(report.payload['coverage'])['files'],
+        );
+        expect(
+          rows
+              .where((row) => (row['path'] as String).startsWith('$rejected/'))
+              .every((row) => jsonObjects(row['candidates']).isEmpty),
+          true,
+        );
+      }
+
+      expect(report.status, rejected == null ? 'negative' : 'incomplete');
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    }
+  });
   test(
     'prepared Dart import checks its physical boundary and CLI envelope',
     () async {
@@ -593,3 +643,66 @@ final layeredPolicy = hierarchyPolicy
       '{id: outer, responsibility: Outer}',
       '{id: outer, responsibility: Outer, layers: [{id: first, members: [core]}, {id: last, members: [inner]}]}',
     );
+
+// Three prepared ordinary packages produce two genuine sibling contexts in one
+// declared project and an independent denial, without a resolver or installer.
+Future<Directory> siblingContextFixture() async {
+  final temporary = await Directory.systemTemp.createTemp('archway-siblings-');
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  for (final name in ['a', 'm', 'z']) {
+    await Directory('${root.path}/$name/lib').create(recursive: true);
+    await Directory('${root.path}/$name/.dart_tool').create();
+    await File('${root.path}/$name/pubspec.yaml').writeAsString(
+      'name: fixture_$name\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
+    );
+    await File('${root.path}/$name/.dart_tool/package_config.json')
+        .writeAsString(
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {
+                'name': 'fixture_$name',
+                'rootUri': '../',
+                'packageUri': 'lib/',
+                'languageVersion': '3.13',
+              },
+            ],
+            'generator': 'pub',
+            'generatorVersion': '3.13.3',
+          }),
+        );
+    await File('${root.path}/$name/analysis_options.yaml')
+        .writeAsString('analyzer:\n  language:\n    strict-casts: true\n');
+    await File('${root.path}/$name/lib/entry.dart').writeAsString(
+      "import 'value.dart';\npart 'helper.dart';\nint entry() => value + offset;\n",
+    );
+    await File('${root.path}/$name/lib/helper.dart')
+        .writeAsString("part of 'entry.dart';\nconst offset = 10;\n");
+    await File('${root.path}/$name/lib/value.dart')
+        .writeAsString('const value = 23;\n');
+  }
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+projects:
+  - id: combined
+    adapter: dart
+    package_roots: [a/, z/]
+  - id: independent
+    adapter: dart
+    package_roots: [m/]
+scope: [a/lib/, m/lib/, z/lib/]
+exclude: []
+nodes:
+  - id: owners
+    responsibility: Owning libraries and parts
+    owns: [a/lib/entry.dart, a/lib/helper.dart, m/lib/entry.dart, m/lib/helper.dart, z/lib/entry.dart, z/lib/helper.dart]
+    allows: []
+    public: []
+  - id: values
+    responsibility: Values
+    owns: [a/lib/value.dart, m/lib/value.dart, z/lib/value.dart]
+    allows: []
+    public: []
+''');
+  return root;
+}

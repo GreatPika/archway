@@ -65,10 +65,7 @@ class Inspection {
     final projects = <Map<String, Object?>>[];
     final facts = <Map<String, Object?>>[];
     final inputs = ObservedInputs(selection.root);
-    final versions = <String, Object?>{
-      'dart_adapter': null,
-      'dart_sdk': null,
-    };
+    final versions = <String, Object?>{'dart_adapter': null, 'dart_sdk': null};
     await _observePolicy(selection, loaded, inputs, errors);
     var complete = false;
     if (plan != null) {
@@ -83,6 +80,7 @@ class Inspection {
       final evidence = <String, ProjectEvidence>{};
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
+      final handles = <DartProjectHandle>[];
       for (final project in orderedProjects) {
         {
           final request = ProjectRequest(
@@ -95,24 +93,37 @@ class Inspection {
           (Zone.current[#archwayBeforeProjectInspection]
                   as void Function(String)?)
               ?.call(project.id);
-          final result = await dartAdapter.inspect(request);
-          evidence[project.id] = result;
-          for (final input in result.observations) {
-            inputs.add(input);
-          }
-          _recordProjectDiagnostics(project.id, result, unknowns, errors);
+          final handle = await dartAdapter.admit(request);
+          handles.add(handle);
+          evidence[project.id] = handle.evidence;
         }
+      }
+      // C/D: all factual admissions are frozen before pure semantic assignment.
+      final assessment = assignEvidence(plan, corpus, evidence);
+      try {
+        for (final handle in handles) {
+          await dartAdapter.acquire(handle);
+        }
+      } finally {
+        // Terminal retirement begins only when no B/E unit remains. Every
+        // returned handle detaches before observations and conflicts reach F.
+        for (final handle in handles) {
+          await handle.retire();
+        }
+        handles.clear();
+      }
+      for (final project in orderedProjects) {
+        final result = evidence[project.id]!;
+        for (final input in result.observations) {
+          inputs.add(input);
+        }
+        _recordProjectDiagnostics(project.id, result, unknowns, errors);
       }
       if (orderedProjects.any((p) => p.adapter == 'dart')) {
         versions['dart_adapter'] = '0.1.0';
         versions['dart_sdk'] = dartAdapter.sdkVersion;
       }
-      final assessment = assessEvidence(
-        plan,
-        corpus,
-        evidence,
-        inputs.conflictedProjects,
-      );
+      assessment.projectEvidence(plan, evidence, inputs.conflictedProjects);
       files.addAll(assessment.files);
       projects.addAll(assessment.projects);
       facts.addAll(assessment.facts);

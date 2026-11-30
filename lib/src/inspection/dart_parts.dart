@@ -33,6 +33,7 @@ class _DiscoveryExhausted implements Exception {
 // ignore: coupling-between-object-classes, number-of-methods, response-for-class, weighted-methods-per-class
 class DartParts {
   static const _productionCandidateLimit = 100000;
+  static const _elapsedLimit = Duration(seconds: 120);
   final int _candidateLimit;
   final _owners = <String, Set<String>>{};
   final _gaps = <String>[];
@@ -78,9 +79,9 @@ class DartParts {
   }
 
   void _budget() {
-    if (_clock.elapsed > const Duration(seconds: 120)) {
-      throw const _DiscoveryExhausted(
-        'Part-owner discovery time budget exhausted (120 seconds).',
+    if (_clock.elapsed > _elapsedLimit) {
+      throw _DiscoveryExhausted(
+        'Part-owner discovery time budget exhausted (${_elapsedLimit.inSeconds} seconds).',
       );
     }
   }
