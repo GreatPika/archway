@@ -60,6 +60,9 @@ is complete and no violations remain. Rule analysis does not satisfy metrics.
 Keep sources unchanged during scanning. Use the runner's `--help` for options;
 its printed report directory contains logs and `summary.json`. Exit codes are
 `0` clean, `1` violations, and `2` incomplete or invalid invocation.
+The runner's `summary.json` field `complete: true` and exit code `0` are based on
+console classification, not on verifying which files DCM scanned; `inventory`
+lists Git-selected candidate paths, not scanned files.
 
 [analysis_options.yaml](../../analysis_options.yaml) owns enabled rules,
 thresholds, and exclusions. Resolve each metric violation at its owner:
