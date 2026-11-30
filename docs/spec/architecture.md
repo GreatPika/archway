@@ -51,7 +51,10 @@ projects containing Dart parts remains supported.
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete
-  implementation owners. Every adapter-reachable Inspection library and detached
+  implementation owners. `dart_package_config_shape.dart` shares only pure raw
+  map/list and Dart numeric-v2 recognition; Context, Pub and Flutter retain
+  independent reads, decoders and failure policy, and Flutter has no version gate.
+  Every adapter-reachable Inspection library and detached
   `dart_` implementation library can use policy configuration and lexical path
   values, but cannot reach policy evaluation/loading, Assessment or Report.
   Rooted membership does not itself confer compiler capabilities. In particular,

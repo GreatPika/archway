@@ -16,6 +16,7 @@ import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
 
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
+import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_compatibility.dart';
 import 'physical_paths.dart';
@@ -116,14 +117,14 @@ _PreparedPackages _preparedPackages(
 ) {
   final contents = resources.getFile(configPath).readAsStringSync();
   package_config.PackageConfig.parseString(contents, File(configPath).uri);
-  final config = jsonDecode(contents);
-  if (config is! Map<Object?, Object?> || config['configVersion'] != 2) {
+  final config = version2PackageConfigMap(jsonDecode(contents));
+  if (config == null) {
     throw const FormatException(
       'Prepared package config version 2 is required.',
     );
   }
-  final entries = config['packages'];
-  if (entries is List<Object?>) {
+  final entries = packageConfigEntries(config);
+  if (entries != null) {
     for (final entry in entries) {
       final version = entry is Map<Object?, Object?>
           ? entry['languageVersion']
@@ -143,7 +144,7 @@ _PreparedPackages _preparedPackages(
       }
     }
   }
-  if (entries is! List<Object?>) {
+  if (entries == null) {
     throw const FormatException(
       'Declared context lacks a prepared package mapping.',
     );
