@@ -278,7 +278,7 @@ Future<(Directory, Directory, Directory)> isolatedGit() async {
   final file = File('${root.path}/.dart_tool/package_config.json');
   final config = jsonObject(jsonDecode(await file.readAsString()));
   final entry = jsonObjects(config['packages'])
-      .singleWhere((e) => e['name'] == 'path');
+      .singleWhere((e) => e['name'] == fixtureGitPackageName);
   final original = Directory(Uri.parse(entry['rootUri'] as String).toFilePath())
       .resolveSymbolicLinksSync();
   final subpath = fixtureGitPackageSubpath.split('/');

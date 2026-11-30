@@ -2,9 +2,18 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
-import '../tool/ci/fixture_pins.dart';
-import '../tool/ci/preparation_process.dart';
+import 'fixture_pins.dart';
+import 'preparation_process.dart';
+
+const pinnedGitFixturePubspec =
+    'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n'
+    'dependencies:\n  $fixtureGitPackageName:\n    git:\n'
+    '      url: $fixtureGitUrl\n      ref: $fixtureGitRef\n'
+    '      path: $fixtureGitPackageSubpath\n';
+
+const gitFixturePubGetArgs = ['--suppress-analytics', 'pub', 'get'];
 
 // Pub preparation creates the hosted, path, and workspace projects under one owned offline cache lifetime.
 // ignore: halstead-volume
@@ -84,18 +93,45 @@ Future<void> prepareGitFixture(
   };
   writePreparation(
     File(p.join(base.path, 'pubspec.yaml')),
-    'name: fixture\nenvironment:\n  sdk: ^3.13.0\n'
-    'dependencies:\n  path:\n    git:\n'
-    '      url: $fixtureGitUrl\n      ref: $fixtureGitRef\n'
-    '      path: $fixtureGitPackageSubpath\n',
+    pinnedGitFixturePubspec,
   );
   await runPreparation(
-    [dart, '--suppress-analytics', 'pub', 'get'],
+    [dart, ...gitFixturePubGetArgs],
     selectedEnvironment,
     File(p.join(preparation.path, 'pub-get.log')),
     cwd: base,
   );
+  requirePinnedGitLock(File(p.join(base.path, 'pubspec.lock')));
 }
+
+void requirePinnedGitLock(File file) {
+  final contents = file.readAsStringSync();
+  Object? decoded;
+  try {
+    decoded = loadYaml(contents);
+  } on YamlException {
+    decoded = null;
+  }
+  final lock = _gitLockMapping(decoded);
+  final packages = _gitLockMapping(lock['packages']);
+  final entry = _gitLockMapping(packages[fixtureGitPackageName]);
+  final description = _gitLockMapping(entry['description']);
+  if (entry['source'] != 'git' ||
+      description['url'] != fixtureGitUrl ||
+      description['ref'] != fixtureGitRef ||
+      description['resolved-ref'] != fixtureGitRef ||
+      description['path'] != fixtureGitPackageSubpath) {
+    throw _invalidGitLock();
+  }
+}
+
+YamlMap _gitLockMapping(Object? value) {
+  if (value is YamlMap) return value;
+  throw _invalidGitLock();
+}
+
+FormatException _invalidGitLock() =>
+    const FormatException('Git lock does not preserve pinned provenance');
 
 Future<void> main(List<String> args) async {
   if (args.length == 3 && args.first == '--git') {

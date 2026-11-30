@@ -49,7 +49,19 @@ records commands, hashes and readiness evidence. Select `git-fixture` through
 `ARCHWAY_FLUTTER_FIXTURE`; use the prepared embedded Dart SDK on PATH for Flutter
 checks. Missing optional fixture coverage is a skip, not a pass or product
 Flutter dependency. CI separately prepares its genuine pinned Git fixture with
-`test/prepare_package_process_pub.dart`.
+[`prepare_package_process_pub.dart`](prepare_package_process_pub.dart):
+
+```sh
+dart run tool/ci/prepare_package_process_pub.dart --git BASE DART
+dart run tool/ci/prepare_package_process_pub.dart BASE DART
+```
+
+Use an absolute path to the Dart executable for `DART`. The `--git` form
+requires a fresh `BASE` and verifies the selected package's lock provenance
+after Pub succeeds. The plain form prepares hosted, path and workspace fixtures
+offline from the existing Pub cache. Neither form runs compiler or CLI checks;
+the standalone Git check does not replace the aggregate command's independent
+checkout and origin proof or completed fixture receipt.
 
 ## Process and installation evidence
 
@@ -210,7 +222,7 @@ Future<void> main(List<String> args) async {
       'package_config.json'));
   final entries = jsonObjects(jsonObject(jsonDecode(config.readAsStringSync()))['packages']);
   final gitPackage = Directory.fromUri(config.uri.resolve(
-      entries.singleWhere((e) => e['name'] == 'path')['rootUri'] as String))
+      entries.singleWhere((e) => e['name'] == fixtureGitPackageName)['rootUri'] as String))
       .resolveSymbolicLinksSync();
   require(p.isWithin(p.join(root.path, 'pub-cache', 'git'), gitPackage) &&
       await fixtureSha(File(p.join(gitPackage, 'pubspec.yaml'))) ==

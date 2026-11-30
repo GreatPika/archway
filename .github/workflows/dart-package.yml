@@ -100,7 +100,7 @@ jobs:
         run: |
           $fixture = Join-Path $env:RUNNER_TEMP 'archway-git-fixture'
           $dart = Join-Path $env:DART_SDK $(if ($IsWindows) { 'bin/dart.exe' } else { 'bin/dart' })
-          dart run test/prepare_package_process_pub.dart --git $fixture $dart
+          dart run tool/ci/prepare_package_process_pub.dart --git $fixture $dart
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Git fixture preparation failed.' }
           "ARCHWAY_PUB_GIT_FIXTURE=$fixture" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Verify contract manifest

@@ -455,7 +455,7 @@ void main() {
         };
         await _replaceScalar(
           lock,
-          ['packages', 'path', 'description', key],
+          ['packages', fixtureGitPackageName, 'description', key],
           before,
           after,
         );
@@ -652,13 +652,13 @@ void main() {
         // test, not a claim that the alternate transport was fetched here.
         await _replaceScalar(
           File('${root.path}/pubspec.yaml'),
-          ['dependencies', 'path', 'git', 'url'],
+          ['dependencies', fixtureGitPackageName, 'git', 'url'],
           fixtureGitUrl,
           remote,
         );
         await _replaceScalar(
           File('${root.path}/pubspec.lock'),
-          ['packages', 'path', 'description', 'url'],
+          ['packages', fixtureGitPackageName, 'description', 'url'],
           fixtureGitUrl,
           remote,
         );
@@ -732,13 +732,13 @@ void main() {
         // account for rejection of a nonportable or escaping Git subpath.
         await _replaceScalar(
           File('${root.path}/pubspec.yaml'),
-          ['dependencies', 'path', 'git', 'path'],
+          ['dependencies', fixtureGitPackageName, 'git', 'path'],
           fixtureGitPackageSubpath,
           subpath,
         );
         await _replaceScalar(
           File('${root.path}/pubspec.lock'),
-          ['packages', 'path', 'description', 'path'],
+          ['packages', fixtureGitPackageName, 'description', 'path'],
           fixtureGitPackageSubpath,
           subpath,
         );
@@ -859,14 +859,15 @@ Future<String> _verifiedGitPackage(Directory root, Directory checkout) async {
     await File('${root.path}/pubspec.lock').readAsString(),
   ) as YamlMap;
   final description =
-      _scalar(lock, ['packages', 'path', 'description']).value as Map;
+      _scalar(lock, ['packages', fixtureGitPackageName, 'description']).value
+          as Map;
   expect(description['path'], fixtureGitPackageSubpath);
   expect(description['resolved-ref'], fixtureGitRef);
   expect(description['url'], fixtureGitUrl);
   final config = File('${root.path}/.dart_tool/package_config.json');
   final entry = jsonObjects(
     jsonObject(jsonDecode(await config.readAsString()))['packages'],
-  ).singleWhere((entry) => entry['name'] == 'path');
+  ).singleWhere((entry) => entry['name'] == fixtureGitPackageName);
   final selected = Directory.fromUri(
     config.uri.resolve(entry['rootUri'] as String),
   );
