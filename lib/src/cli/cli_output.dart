@@ -135,10 +135,7 @@ class CliOutcome {
     'tool_versions': {
       'archway': archwayVersion,
       'dart_adapter': null,
-      'typescript_adapter': null,
       'dart_sdk': null,
-      'node': null,
-      'typescript': null,
       ...toolVersions,
     },
     'resolved_root': identity.root,

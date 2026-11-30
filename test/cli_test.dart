@@ -48,10 +48,7 @@ void main() {
       expect(value['tool_versions'], {
         'archway': archwayVersion,
         'dart_adapter': null,
-        'typescript_adapter': null,
         'dart_sdk': null,
-        'node': null,
-        'typescript': null,
       });
       expect(value['payload'], {
         'template': 'dart',

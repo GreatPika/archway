@@ -12,6 +12,9 @@
   Update strict consumers to handle JSON2 before upgrading, or stay pinned to
   v0.2.0 for JSON1. See the [side-by-side example](README.md#the-same-policy-a-new-json-response).
   Initialization still creates version 1 policies.
+- Finalize the initial unpublished JSON2 version metadata by omitting dormant
+  Node/TypeScript placeholders. Published v0.2.0 JSON1 remains unchanged; future
+  incompatible published shapes still require a response schema increment.
 - Admit prepared stable Dart SDK patches by identity and language capability
   instead of an exact-version list. The package manifest owns CLI execution
   requirements; the selected SDK and locked analyzer jointly bound SDK,

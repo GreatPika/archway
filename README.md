@@ -121,7 +121,9 @@ for both builds. For Git installations, [check the resolved revision of the
 launcher you actually run](docs/implementation/installation-layout.md#identify-the-selected-git-installation).
 
 Current source uses JSON schema 2 for ordinary responses, including early
-failures and init, and for export diagnostics. Strict consumers should select a
+failures and init, and for export diagnostics. Its initial unpublished JSON2 shape
+omits dormant Node/TypeScript version placeholders; the published JSON1 preview
+is unchanged. Strict consumers should select a
 validator using `schema_version` and update their field checks against the
 [current JSON2 contract](contracts/json/decision.md#transport-and-versioning),
 or [stay pinned to the preview](#install) while they still need JSON1. There is

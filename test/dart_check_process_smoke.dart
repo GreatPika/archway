@@ -170,12 +170,16 @@ nodes:
 ''');
     String path(List<String> dirs) => dirs.join(Platform.isWindows ? ';' : ':');
     final realPath = path([p.join(sdk, 'bin')]);
+    final selectedSdkVersion = File(
+      p.join(sdk, 'version'),
+    ).readAsStringSync().trim();
     // A single runtime invocation binds physical inspection output to exit, schema, and stream evidence.
     // ignore: halstead-volume
     Future<Map<String, Object?>> invoke(
       int expected,
-      String runtimePath,
-    ) async {
+      String runtimePath, {
+      required String? expectedSdk,
+    }) async {
       final result = await runProcess(
         [binary.path, '--root', root.path, 'check'],
         workingDirectory: base.path,
@@ -197,6 +201,19 @@ nodes:
       final errors = schema.errors(value);
       check(errors.isEmpty, 'Invalid public schema: $errors');
       check(value['exit_code'] == expected, 'Envelope exit mismatch');
+      final versions = jsonObject(value['tool_versions']);
+      check(
+        versions.length == 3 &&
+            versions.containsKey('archway') &&
+            versions.containsKey('dart_adapter') &&
+            versions.containsKey('dart_sdk') &&
+            versions['dart_adapter'] == '0.1.0',
+        'Unexpected Dart version metadata',
+      );
+      check(
+        versions['dart_sdk'] == expectedSdk,
+        'Unexpected Dart SDK version',
+      );
       check(
         jsonObject(
               jsonObject(value['payload'])['input_identity'],
@@ -208,7 +225,7 @@ nodes:
       return value;
     }
 
-    var value = await invoke(1, realPath);
+    var value = await invoke(1, realPath, expectedSdk: selectedSdkVersion);
     check(value['status'] == 'negative', 'Dart result must be negative');
     check(
       jsonObject(value['payload'])['analysis_complete'] == true,
@@ -244,12 +261,6 @@ nodes:
           File(p.join(sdk, 'version')).readAsStringSync().trim(),
       'Dart version mismatch',
     );
-    check(
-      jsonObject(value['tool_versions'])['typescript'] == null &&
-          jsonObject(value['tool_versions'])['typescript_adapter'] == null &&
-          jsonObject(value['tool_versions'])['node'] == null,
-      'Removed runtimes must remain null',
-    );
 
     final runtime = Directory(p.join(base.path, 'runtime boundary fixture'));
     Directory(p.join(runtime.path, 'bin')).createSync(recursive: true);
@@ -274,7 +285,7 @@ nodes:
       ),
     );
     final runtimePath = path([p.join(runtime.path, 'bin')]);
-    value = await invoke(2, runtimePath);
+    value = await invoke(2, runtimePath, expectedSdk: selectedSdkVersion);
     check(
       sameJson(counter.readAsLinesSync(), ['query']),
       'Expected one preflight: ${counter.readAsStringSync()}',
@@ -303,7 +314,7 @@ nodes:
       delegate: dartExecutable(sdk),
       versionOutput: futureVersion,
     );
-    value = await invoke(2, runtimePath);
+    value = await invoke(2, runtimePath, expectedSdk: null);
     check(
       jsonObject(value['tool_versions'])['dart_sdk'] == null &&
           jsonObjects(jsonObject(value['payload'])['tool_errors'])
@@ -319,7 +330,7 @@ nodes:
 
     File(p.join(runtime.path, 'version')).writeAsStringSync('0.0.0\n');
     final queriesBefore = counter.readAsBytesSync();
-    value = await invoke(2, runtimePath);
+    value = await invoke(2, runtimePath, expectedSdk: null);
     check(
       jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
           'DART_SDK_UNAVAILABLE',
@@ -330,7 +341,7 @@ nodes:
       'Wrong SDK executable was queried',
     );
 
-    value = await invoke(2, '/no-runtime-here');
+    value = await invoke(2, '/no-runtime-here', expectedSdk: null);
     check(value['status'] == 'incomplete', 'Missing Dart must be incomplete');
     check(
       jsonObject(value['tool_versions'])['dart_sdk'] == null,
@@ -365,7 +376,11 @@ nodes:
     final aliases = Directory(p.join(base.path, 'aliases'))..createSync();
     Link(p.join(aliases.path, p.basename(wrapper.path)))
         .createSync(wrapper.path);
-    await invoke(2, path([aliases.path, root.path]));
+    await invoke(
+      2,
+      path([aliases.path, root.path]),
+      expectedSdk: null,
+    );
     check(!marker.existsSync(), 'Project-local runtime executed through alias');
 
     Directory(p.join(root.path, 'lib/ignored')).createSync();
@@ -375,7 +390,7 @@ nodes:
     policy.writeAsStringSync(
       original.replaceFirst('exclude: []', 'exclude: [lib/ignored/]'),
     );
-    value = await invoke(2, realPath);
+    value = await invoke(2, realPath, expectedSdk: selectedSdkVersion);
     final edge = jsonObjects(
       jsonObject(jsonObject(value['payload'])['facts'])['edges'],
     ).firstWhere((edge) => edge['project_id'] == 'dart');

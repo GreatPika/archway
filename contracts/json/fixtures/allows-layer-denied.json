@@ -1,7 +1,7 @@
 {
   "command": "allows",
   "schema_version": 2,
-  "tool_versions": {"archway": "1.0.0-design", "dart_adapter": null, "typescript_adapter": null, "dart_sdk": null, "node": null, "typescript": null},
+  "tool_versions": {"archway": "1.0.0-design", "dart_adapter": null, "dart_sdk": null},
   "resolved_root": "/repo",
   "policy_path": "architecture.yaml",
   "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
