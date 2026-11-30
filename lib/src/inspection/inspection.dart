@@ -85,13 +85,7 @@ class Inspection {
       try {
         for (final project in orderedProjects) {
           {
-            final request = ProjectRequest(
-              selection,
-              project,
-              corpus
-                  .where((f) => sourceLanguage(f) == project.adapter)
-                  .toList(),
-            );
+            final request = ProjectRequest(selection, project, corpus);
             // Private deterministic fault seam for cross-project input changes.
             // No CLI or environment control; absent in ordinary execution.
             (Zone.current[#archwayBeforeProjectInspection]
@@ -103,7 +97,7 @@ class Inspection {
           }
         }
         // C/D: all factual admissions are frozen before pure semantic assignment.
-        assessment = assignEvidence(plan, corpus, evidence);
+        assessment = assignEvidence(plan, corpus.files, evidence);
         for (final handle in handles) {
           await dartAdapter.acquire(handle);
         }

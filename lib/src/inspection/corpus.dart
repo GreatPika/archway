@@ -14,7 +14,7 @@ import 'report.dart';
 // invocation recorder, including failures that must remain in the corpus result.
 // The local recursive visitor retains one files/visited lifetime and its failures.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-Future<List<String>> enumerateCorpus(
+Future<CanonicalCorpus> enumerateCorpus(
   Plan plan,
   ObservedInputs inputs,
   List<Map<String, Object?>> unknowns,
@@ -169,7 +169,7 @@ Future<List<String>> enumerateCorpus(
       );
     }
   }
-  return files.toList()..sort(comparePlanText);
+  return CanonicalCorpus.fromAdmitted(files);
 }
 
 bool _excludedDirectory(List<String> exclude, String path) => exclude.any(

@@ -154,6 +154,7 @@ List<String> _directionFailures(Map<String, Set<String>> imports) {
 // This is the sole external-entry authority. Roles are exact lib/src-relative
 // source identities, not directory grants or dependency-package permissions.
 const _externalGrants = <String, Set<String>>{
+  'dart:collection': {'inspection/project_evidence.dart'},
   'dart:async': {
     'bin/archway.dart',
     'bootstrap/bootstrap.dart',
@@ -1257,6 +1258,7 @@ void _capabilityTests() {
     ('lib/src/bootstrap/bootstrap.dart', 'package:path/path.dart'),
     ('lib/src/io/file_output.dart', 'dart:io'),
     ('lib/src/io/physical_paths.dart', 'dart:io'),
+    ('lib/src/inspection/project_evidence.dart', 'dart:collection'),
   ]) {
     test('exact file privilege $source $uri does not extend to helpers', () {
       final root = _policyFixture();
