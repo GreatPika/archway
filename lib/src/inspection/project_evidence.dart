@@ -42,12 +42,14 @@ class ProjectRequest {
 
 typedef DartOperand = ({int locus, int ordinal, Map<String, Object?> fact});
 
+enum WorkCoverage { notAttempted, failed, partial, complete }
+
 /// One compiler-proved positive. Identity never changes after admission;
 /// acquisition records only the work actually performed on this same cell.
 class SourceCell {
   final String file;
   final String contextId;
-  String coverage = 'not_attempted';
+  WorkCoverage coverage = WorkCoverage.notAttempted;
   List<DartOperand>? _operands;
   bool get repeated => _operands != null;
   void recordOperand(Map<String, Object?> fact, int locus, int ordinal) =>
@@ -194,7 +196,7 @@ class ProjectEvidence {
     if (discoveryComplete &&
         toolErrors.isEmpty &&
         unknowns.isEmpty &&
-        cells.every((cell) => cell.coverage == 'complete')) {
+        cells.every((cell) => cell.coverage == WorkCoverage.complete)) {
       return 'complete';
     }
     if (admission.isNotEmpty || discoveryComplete) return 'partial';
