@@ -34,6 +34,22 @@ String? inputPhysicalPath(String? relative) {
 }
 
 String fileUri(String native) => File(native).uri.toString();
+
+String absoluteObservationPath(String native) => p.isAbsolute(native)
+    ? native
+    : '${Directory.current.path}${p.separator}$native';
+
+bool hasNativeDotSegments(String native) =>
+    p.split(native).any((segment) => segment == '.' || segment == '..');
+
+// File.uri normalizes dot segments. Encode each native segment separately so
+// output/conflict keys preserve the original spelling without becoming replay.
+String observedFileUri(String native) {
+  if (!hasNativeDotSegments(native)) return fileUri(native);
+  final root = fileUri(p.rootPrefix(native));
+  return '$root${p.split(native).skip(1).map(Uri.encodeComponent).join('/')}';
+}
+
 String? repositoryRelativePath(String root, String native) {
   if (native == root) return './';
   if (!p.isWithin(root, native)) return null;

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -20,6 +21,146 @@ import 'support/json_values.dart';
 // Keep conflict and recheck scenarios together to expose retained findings and conservation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'raw policy changes report the baseline endpoint in INPUT_CHANGED',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-policy-replay-',
+      );
+      final base = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => base.delete(recursive: true));
+      for (final outside in [false, true]) {
+        final root = await Directory('${base.path}/repo-$outside').create();
+        final actual = outside ? '${base.path}/actual' : '${root.path}/actual';
+        await Directory('$actual/child').create(recursive: true);
+        await Link('${root.path}/alias').create('$actual/child');
+        const policy =
+            'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+        final baseline = File('$actual/architecture.yaml')
+          ..writeAsStringSync(policy);
+        File('${root.path}/architecture.yaml').writeAsStringSync(policy);
+        final raw = '${root.path}/alias/../architecture.yaml';
+        expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
+        final report = await runZoned(
+          () => Inspection().check(
+            RepositorySelection(root.path, 'alias/../architecture.yaml'),
+          ),
+          zoneValues: {
+            #archwayBeforeInputRecheck: () {
+              baseline.writeAsStringSync('$policy# changed\n');
+            },
+          },
+        );
+        expect(File(raw).readAsStringSync(), '$policy# changed\n');
+        expect(report.status, 'incomplete');
+        expect(report.payload['analysis_complete'], false);
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where((row) => row['code'] == 'INPUT_CHANGED')
+              .map((row) => row['path']),
+          [outside ? null : 'actual/architecture.yaml'],
+        );
+        final identity = jsonObject(report.payload['input_identity']);
+        expect(identity['rechecked'], true);
+        expect(identity['changed_inputs'], [
+          outside
+              ? {
+                  'kind': 'external',
+                  'canonical_file_uri': baseline.uri.toString(),
+                }
+              : {'kind': 'repository', 'path': 'actual/architecture.yaml'},
+        ]);
+        expect(
+          identity['aliases'],
+          contains(
+            equals({
+              'observed_file_uri': '${root.uri}alias/../architecture.yaml',
+              'canonical_file_uri': baseline.uri.toString(),
+            }),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'raw policy without a physical baseline never fabricates a location',
+    () async {
+      for (final rejected in [false, true]) {
+        final root = await dartFixture(policy: layeredPolicy);
+        final original = File('${root.path}/architecture.yaml');
+        final accepted = (await original.readAsString()).replaceFirst(
+          'version: 2',
+          rejected ? 'version: 9' : 'version: 2',
+        );
+        await original.delete();
+        await Directory('${root.path}/actual/child').create(recursive: true);
+        final actual = File('${root.path}/actual/architecture.yaml');
+        await actual.writeAsString(accepted);
+        await Link('${root.path}/alias').create('actual/child');
+        final raw = '${root.path}/alias/../architecture.yaml';
+        expect(File(raw).resolveSymbolicLinksSync(), actual.path);
+        expect(original.existsSync(), false);
+        final attempts = <String>[];
+        final report = await runZoned(
+          () => Inspection().check(
+            RepositorySelection(root.path, 'alias/../architecture.yaml'),
+          ),
+          zoneValues: {
+            #archwayBeforeObservationCanonical: (String path) {
+              attempts.add(path);
+              if (path == raw) {
+                throw FileSystemException('Policy metadata unavailable', path);
+              }
+            },
+          },
+        );
+        expect(
+          report.policyHash,
+          'sha256:${sha256.convert(utf8.encode(accepted))}',
+        );
+        expect(report.status, rejected ? 'invalid_policy' : 'incomplete');
+        expect(report.payload['analysis_complete'], false);
+        final identity = jsonObject(report.payload['input_identity']);
+        expect(
+          jsonObjects(identity['inputs'])
+              .where((row) => row['kind'] == 'policy'),
+          isEmpty,
+          reason: 'No physical baseline authorizes a policy location.',
+        );
+        expect(identity['changed_inputs'], isEmpty);
+        expect(
+          jsonObjects(identity['aliases']).where(
+            (row) =>
+                row['observed_file_uri'] ==
+                '${root.uri}alias/../architecture.yaml',
+          ),
+          isEmpty,
+        );
+        if (rejected) {
+          expect(
+            attempts,
+            isEmpty,
+            reason: 'Rejected policy starts no physical observation.',
+          );
+          expect(report.diagnostics, isNotEmpty);
+          expect(report.payload['tool_errors'], isEmpty);
+        } else {
+          expect(attempts.where((path) => path == raw), [raw]);
+          expect(
+            jsonObjects(report.payload['tool_errors'])
+                .map((row) => row['code']),
+            ['INPUT_OBSERVATION_FAILED'],
+          );
+          expect(
+            jsonObjects(report.payload['violations']).single['code'],
+            'LAYER_DEPENDENCY_NOT_ALLOWED',
+          );
+        }
+      }
+    },
+  );
+
   test('warm SDK replay cannot make an unrelated manifest a conflict supplier', () async {
     final root = await projectsFixture();
     for (final id in ['a', 'b', 'c']) {

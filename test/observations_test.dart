@@ -1,13 +1,16 @@
 import 'dart:io';
 
 import 'package:archway/src/inspection/input_observation.dart';
+import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:test/test.dart';
 
 // Keep conflict-index supplier sequences together so compatible keys and the
 // first output projection remain visible alongside conflicting observations.
-// ignore: halstead-volume, source-lines-of-code, maintainability-index
+// Native replay cases keep both transport/location combinations beside their
+// real mutation and baseline oracle instead of hiding branches in helpers.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test(
     'native absence requires a readable traced parent inventory',
@@ -92,6 +95,126 @@ void main() {
         : false,
   );
 
+  test(
+    'raw native replay keeps the baseline after a new endpoint hop',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-replay-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/actual/child').create(recursive: true);
+      await Link('${root.path}/alias').create('actual/child');
+      final actual = File('${root.path}/actual/core #% café')
+        ..writeAsStringSync('same');
+      File('${root.path}/core #% café').writeAsStringSync('same');
+      final raw = '${root.path}/alias/../core #% café';
+      final observedUri = '${root.uri}alias/../core%20%23%25%20caf%C3%A9';
+      expect(File(raw).resolveSymbolicLinksSync(), actual.path);
+      final inputs = ObservedInputs(root.path)
+        ..add(await observeInput(raw, 'source'));
+      await inputs.recheck();
+      expect(
+        inputs.changed,
+        isEmpty,
+        reason: 'Replay must use the native route.',
+      );
+      await actual.rename('${root.path}/actual/original');
+      await Link(actual.path).create('original');
+      expect(
+        File(raw).resolveSymbolicLinksSync(),
+        '${root.path}/actual/original',
+      );
+      await inputs.recheck();
+      expect(inputs.changed, {observedUri});
+      expect(inputs.toJson()['changed_inputs'], [
+        {'kind': 'repository', 'path': 'actual/core #% café'},
+      ]);
+      expect(inputs.toJson()['aliases'], [
+        {
+          'observed_file_uri': observedUri,
+          'canonical_file_uri': actual.uri.toString(),
+        },
+      ]);
+      expect(inputs.toJson()['inputs'], [
+        allOf(
+          containsPair('location', {
+            'kind': 'repository',
+            'path': 'actual/core #% café',
+          }),
+          containsPair('presence', 'present'),
+        ),
+      ]);
+    },
+  );
+
+  test(
+    'safe absent raw baselines survive both transports and appearance',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-absent-replay-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final repo = await Directory('${root.path}/repo').create();
+      for (final outside in [false, true]) {
+        for (final synchronous in [false, true]) {
+          final name = '${outside ? 'outside' : 'inside'}-$synchronous';
+          final actual = outside ? '${root.path}/$name' : '${repo.path}/$name';
+          await Directory('$actual/child').create(recursive: true);
+          final alias = '${repo.path}/alias-$name';
+          await Link(alias).create('$actual/child');
+          final raw = '$alias/../missing';
+          final observed = '${repo.uri}alias-$name/../missing';
+          final missing = File('$actual/missing');
+          expect(FileSystemEntity.typeSync(raw), FileSystemEntityType.notFound);
+          final location = outside
+              ? {
+                  'kind': 'external',
+                  'canonical_file_uri': missing.uri.toString(),
+                }
+              : {'kind': 'repository', 'path': '$name/missing'};
+          final inputs = ObservedInputs(repo.path);
+          if (synchronous) {
+            final resources = DartResources('app')..record(raw);
+            for (final row in resources.observations) {
+              inputs.add(row);
+            }
+          } else {
+            inputs.add(await observeInput(raw, 'config'));
+          }
+          expect(
+            inputs.toJson()['inputs'],
+            contains(
+              allOf(
+                containsPair('location', location),
+                containsPair('presence', 'absent'),
+                containsPair('hash', null),
+              ),
+            ),
+          );
+          await inputs.recheck();
+          expect(inputs.changed, isEmpty);
+          await missing.writeAsString('appeared');
+          expect(File(raw).resolveSymbolicLinksSync(), missing.path);
+          await inputs.recheck();
+          expect(inputs.rechecked, true);
+          expect(inputs.changed, contains(observed));
+          expect(inputs.toJson()['changed_inputs'], contains(equals(location)));
+          expect(
+            inputs.toJson()['aliases'],
+            contains(
+              equals({
+                'observed_file_uri': observed,
+                'canonical_file_uri': missing.uri.toString(),
+              }),
+            ),
+          );
+        }
+      }
+    },
+  );
+
   group('observation conflicts', () {
     final root = Directory.systemTemp;
     final a = root.uri.resolve('a.dart').toString();
@@ -107,23 +230,69 @@ void main() {
       () {
         final inputs = ObservedInputs(root.path);
         inputs.add(
-          InputObservation('file', a, target, 'first', 'source', 'a', [
-            {'observed_uri': a, 'target': 'target.dart'},
-          ]),
+          InputObservation(
+            '${root.path}/a.dart',
+            'file',
+            a,
+            target,
+            'first',
+            'source',
+            'a',
+            [
+              {'observed_uri': a, 'target': 'target.dart'},
+            ],
+          ),
         );
         inputs.add(
-          InputObservation('file', b, target, 'first', 'config', 'b', [
-            {'observed_uri': b, 'target': './target.dart'},
-          ]),
+          InputObservation(
+            '${root.path}/b.dart',
+            'file',
+            b,
+            target,
+            'first',
+            'config',
+            'b',
+            [
+              {'observed_uri': b, 'target': './target.dart'},
+            ],
+          ),
         );
-        inputs.add(InputObservation('file', c, target, 'first', 'source', 'c'));
+        inputs.add(
+          InputObservation(
+            '${root.path}/c.dart',
+            'file',
+            c,
+            target,
+            'first',
+            'source',
+            'c',
+          ),
+        );
         expect(inputs.changed, isEmpty);
         expect(inputs.conflictedProjects, isEmpty);
 
         inputs.add(
-          InputObservation('file', d, target, 'second', 'source', 'd'),
+          InputObservation(
+            '${root.path}/d.dart',
+            'file',
+            d,
+            target,
+            'second',
+            'source',
+            'd',
+          ),
         );
-        inputs.add(InputObservation('file', e, target, 'first', 'source', 'e'));
+        inputs.add(
+          InputObservation(
+            '${root.path}/e.dart',
+            'file',
+            e,
+            target,
+            'first',
+            'source',
+            'e',
+          ),
+        );
         expect(inputs.changed, {a, b, c, d, e});
         expect(inputs.conflictedProjects, {'a', 'b', 'c', 'd', 'e'});
         expect(inputs.toJson()['inputs'], [
@@ -145,10 +314,50 @@ void main() {
 
     test('observed conflicts retain earlier aliases and later suppliers', () {
       final inputs = ObservedInputs(root.path);
-      inputs.add(InputObservation('file', a, target, 'same', 'source', 'a'));
-      inputs.add(InputObservation('file', a, target, 'same', 'config', 'b'));
-      inputs.add(InputObservation('file', a, b, 'same', 'source', 'c'));
-      inputs.add(InputObservation('file', a, target, 'same', 'source', 'd'));
+      inputs.add(
+        InputObservation(
+          '${root.path}/a.dart',
+          'file',
+          a,
+          target,
+          'same',
+          'source',
+          'a',
+        ),
+      );
+      inputs.add(
+        InputObservation(
+          '${root.path}/a.dart',
+          'file',
+          a,
+          target,
+          'same',
+          'config',
+          'b',
+        ),
+      );
+      inputs.add(
+        InputObservation(
+          '${root.path}/a.dart',
+          'file',
+          a,
+          b,
+          'same',
+          'source',
+          'c',
+        ),
+      );
+      inputs.add(
+        InputObservation(
+          '${root.path}/a.dart',
+          'file',
+          a,
+          target,
+          'same',
+          'source',
+          'd',
+        ),
+      );
       expect(inputs.changed, {a});
       expect(inputs.conflictedProjects, {'a', 'b', 'c', 'd'});
       expect(inputs.toJson()['aliases'], [
@@ -161,22 +370,59 @@ void main() {
       () {
         final inputs = ObservedInputs(root.path);
         inputs.add(
-          InputObservation('file', a, a, 'same', 'source', 'a', [
-            {'observed_uri': hop, 'target': 'first'},
-            {'observed_uri': target, 'target': 'stable'},
-          ]),
+          InputObservation(
+            '${root.path}/a.dart',
+            'file',
+            a,
+            a,
+            'same',
+            'source',
+            'a',
+            [
+              {'observed_uri': hop, 'target': 'first'},
+              {'observed_uri': target, 'target': 'stable'},
+            ],
+          ),
         );
         inputs.add(
-          InputObservation('file', b, b, 'same', 'config', 'b', [
-            {'observed_uri': hop, 'target': 'second'},
-          ]),
+          InputObservation(
+            '${root.path}/b.dart',
+            'file',
+            b,
+            b,
+            'same',
+            'config',
+            'b',
+            [
+              {'observed_uri': hop, 'target': 'second'},
+            ],
+          ),
         );
         inputs.add(
-          InputObservation('file', c, c, 'same', 'source', 'c', [
-            {'observed_uri': target, 'target': 'stable'},
-          ]),
+          InputObservation(
+            '${root.path}/c.dart',
+            'file',
+            c,
+            c,
+            'same',
+            'source',
+            'c',
+            [
+              {'observed_uri': target, 'target': 'stable'},
+            ],
+          ),
         );
-        inputs.add(InputObservation('file', d, a, 'same', 'source', 'd'));
+        inputs.add(
+          InputObservation(
+            '${root.path}/d.dart',
+            'file',
+            d,
+            a,
+            'same',
+            'source',
+            'd',
+          ),
+        );
         expect(inputs.changed, {a, b});
         expect(inputs.conflictedProjects, {'a', 'b'});
       },
@@ -218,7 +464,18 @@ void main() {
     ]) {
       test('repeated hops within one observation: $name', () {
         final inputs = ObservedInputs(root.path);
-        inputs.add(InputObservation('file', a, a, 'same', 'source', 'a', hops));
+        inputs.add(
+          InputObservation(
+            '${root.path}/a.dart',
+            'file',
+            a,
+            a,
+            'same',
+            'source',
+            'a',
+            hops,
+          ),
+        );
         expect(inputs.changed, conflicts ? {a} : <String>{});
         expect(inputs.conflictedProjects, conflicts ? {'a'} : <String>{});
       });

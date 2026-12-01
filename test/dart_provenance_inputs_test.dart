@@ -4,6 +4,8 @@ import 'package:archway/src/inspection/dart_provenance.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/dart_provenance_inputs.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
+import 'package:archway/src/inspection/dart_runtime.dart';
+import 'package:archway/src/inspection/runtime_process.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -22,6 +24,71 @@ void main() {
     root = Directory(temporary.resolveSymbolicLinksSync());
     resources = DartResources(root.path);
     addTearDown(() => root.deleteSync(recursive: true));
+  });
+
+  test('warm SDK replay preserves an acquired native absent route', () async {
+    Directory('${root.path}/actual/child').createSync(recursive: true);
+    Link('${root.path}/alias').createSync('actual/child');
+    final raw = '${root.path}/alias/../missing';
+    final missing = File('${root.path}/actual/missing');
+    final first = DartResources('first');
+    final runtime = DartRuntime(
+      RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) {
+        // Acquisition during real SDK preparation belongs to the cached suffix.
+        first.record(raw);
+        return Process.start(
+          executable,
+          arguments,
+          workingDirectory: workingDirectory,
+          environment: environment,
+          includeParentEnvironment: false,
+        );
+      }, null),
+    );
+    await runtime.prepare(root.path, first);
+    final warm = DartResources('warm');
+    await runtime.prepare(root.path, warm);
+    expect(warm.observations.every((row) => row.project == 'warm'), true);
+    final inputs = ObservedInputs(root.path);
+    for (final row in warm.observations) {
+      inputs.add(row);
+    }
+    missing.writeAsStringSync('appeared');
+    expect(File(raw).resolveSymbolicLinksSync(), missing.path);
+    expect(File('${root.path}/missing').existsSync(), false);
+    await inputs.recheck();
+    expect(inputs.rechecked, true);
+    expect(
+      inputs.toJson()['changed_inputs'],
+      contains(equals({'kind': 'repository', 'path': 'actual/missing'})),
+    );
+    expect(
+      inputs.toJson()['inputs'],
+      contains(
+        allOf(
+          containsPair('location', {
+            'kind': 'repository',
+            'path': 'actual/missing',
+          }),
+          containsPair('presence', 'absent'),
+          containsPair('hash', null),
+        ),
+      ),
+    );
+    expect(
+      inputs.toJson()['aliases'],
+      contains(
+        equals({
+          'observed_file_uri': '${root.uri}alias/../missing',
+          'canonical_file_uri': missing.uri.toString(),
+        }),
+      ),
+    );
   });
 
   test('refused analyzer read admits only confirmed terminal absence', () {
@@ -191,7 +258,7 @@ void main() {
     expect(item.observed, uri);
     expect(item.project, root.path);
     expect(item.role, 'config');
-    expect(item.canonical, isNull);
+    expect(item.canonical, uri);
     expect(item.hash, isNull);
 
     final inputs = ObservedInputs(root.path)..add(item);

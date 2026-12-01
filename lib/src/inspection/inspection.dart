@@ -163,10 +163,7 @@ class Inspection {
             'INPUT_CHANGED',
             'Observed input changed during inspection.',
             path: publicPhysicalPath(
-              repositoryRelativePath(
-                selection.root,
-                PhysicalPaths.fromFileUri(Uri.parse(changed)),
-              ),
+              inputs.location(changed)['path'] as String?,
             ),
           ),
         );
@@ -229,7 +226,8 @@ class Inspection {
 }
 
 // Publish the accepted-byte baseline before physical and hop evidence so any
-// disagreement remains visible; failures retain that baseline and their order.
+// disagreement remains visible. Raw routes require a proved physical location.
+// The accepted-byte hash survives independently when acquisition fails.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<void> _observePolicy(
   RepositorySelection selection,
@@ -239,14 +237,12 @@ Future<void> _observePolicy(
 ) async {
   final policyHash = loaded.policyHash;
   if (policyHash != null) {
-    final policyUri = fileUri(p.join(selection.root, selection.policyPath));
+    final policyNative = p.join(selection.root, selection.policyPath);
+    final policyUri = observedFileUri(policyNative);
     InputObservation? physical;
     if (loaded.plan != null) {
       try {
-        physical = await observeInput(
-          PhysicalPaths.fromFileUri(Uri.parse(policyUri)),
-          'policy',
-        );
+        physical = await observeInput(policyNative, 'policy');
       } on Object catch (error) {
         errors.add(
           inspectionDiagnostic(
@@ -257,8 +253,10 @@ Future<void> _observePolicy(
         );
       }
     }
+    if (physical == null && hasNativeDotSegments(policyNative)) return;
     inputs.add(
       InputObservation(
+        policyNative,
         'file',
         policyUri,
         physical?.canonical ?? policyUri,

@@ -77,10 +77,25 @@ path remains, including failure before creation; it does not promise deletion.
 - Conflicting route observations invalidate affected discovery/facts; stable
   distinct routes to the same target are allowed. Independently known violations
   survive changed-input reporting.
-- Every recorded observation is independently rechecked. This covers an
-  observation window, with `atomic_snapshot` false. Final replay currently uses
-  the observed URI; original raw-dot replay and callers that normalize native
-  provenance text remain separate corrections in the
+- Both acquisition transports retain the original native absolute route as an
+  immutable replay fact. Present entries retain their admitted canonical
+  endpoint; confirmed terminal absence retains its actual safely expanded
+  endpoint in the same baseline slot. Warm SDK copying preserves these facts
+  while reattributing the supplier. Observed URIs preserve dot segments and are
+  only output/conflict keys; final replay never reconstructs a route from them.
+- Every original route and every completed old hop is independently rechecked,
+  even after another failure. This detects newly introduced links as well as old
+  link retargets and absent-target appearance. Inputs and aliases retain baseline
+  endpoints. For meaningful raw-dot changes, the shared location projection also
+  uses that baseline in `changed_inputs` and `INPUT_CHANGED`; an outside baseline
+  has an absolute endpoint URI and no invented repository diagnostic path.
+  Normalized legacy changed aliases retain their observed-location convention;
+  their external `canonical_file_uri` is an absolute normalized observed URI,
+  not necessarily a realpath. See the
+  [identity contract](../../contracts/json/decision.md#input-identity-and-determinism).
+  Revalidation covers an observation window, with `atomic_snapshot` false.
+  Existing provenance callers that normalize native text before acquisition
+  remain the separate caller correction in the
   [implementation plan](../planning/plans/2026-12-02-dependency-entries-and-declarations.md).
 
 For CLI root selection, native resolution runs first on the original path so the
