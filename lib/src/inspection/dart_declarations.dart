@@ -57,7 +57,7 @@ _readBinding(
   final Map<Object?, Object?> document;
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
-    final native = p.join(request.selection.root, path);
+    final native = p.normalize(p.join(request.selection.root, path));
     final text = readProvenanceText(
       native,
       ProvenanceOwner.sourceManifest,
