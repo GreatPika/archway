@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import '../tool/installed_package_smoke.dart';
 
-// Launcher parsing and process exit proofs share one SDK launcher fixture suite.
+// Named callbacks independently verify source descriptors, persisted root-lock identity and Windows batch grammar.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test(
@@ -19,7 +19,6 @@ void main() {
       );
     },
   );
-
   test('SDK bundle evidence binds the root package to the expected Git revision', () {
     final base = Directory.systemTemp.createTempSync('archway-bundle-');
     addTearDown(() => base.deleteSync(recursive: true));
@@ -100,7 +99,6 @@ void main() {
       expect(inspect, throwsStateError, reason: after);
     }
   });
-
   test('SDK batch template yields only its exact native target', () {
     const target = r'C:\owned café\bundle\bin\archway.exe';
     const script =

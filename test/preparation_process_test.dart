@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 import '../tool/ci/preparation_process.dart';
 
-// Preparation process failure and deadline cases share one command-capture proof suite.
+// Log ownership requires prelaunch handle rollback and postlaunch byte retention for both nonzero exit and timeout, followed by temporary-log disposal.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('stderr open failure closes the already opened stdout handle', () async {

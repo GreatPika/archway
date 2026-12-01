@@ -7,6 +7,12 @@ import '../../contracts/compatibility/lexical_reference.dart';
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   group('LexicalReference', () {
+    for (final (raw, expected) in [
+      ('src/A.ts', 'src/A.ts'),
+      ('src/a.ts', 'src/a.ts'),
+    ]) {
+      test('lexical-positive-$raw', () => expect(normalize(raw), expected));
+    }
     test('test_matching', () {
       expect(matches('src/', 'src/a.ts'), isTrue);
       expect(matches('src/', 'src2/a.ts'), isFalse);

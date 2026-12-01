@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import 'support/process_support.dart';
 
-// Each real-child case exercises a distinct terminal outcome of the shared capture boundary.
+// Readiness callbacks must retire after exit or timeout, spend the original operation budget and preserve each real child failure code, cause and stream bytes.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   late Directory temp;

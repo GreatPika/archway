@@ -8,7 +8,9 @@ import 'package:crypto/crypto.dart';
 
 import '../tool/validation/json_schema.dart';
 
-// Policy syntax and normalization cases remain together under the Plan conformance oracle.
+// Independent schema comparisons separate versioned forest and path shape from
+// restricted YAML typing and normalized path semantics. Literal positive and
+// competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   _pathShapeConformance();

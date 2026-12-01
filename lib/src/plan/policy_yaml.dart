@@ -9,7 +9,7 @@ import 'package:yaml/src/event.dart';
 
 // Parser-event admission enumerates the supported YAML subset before loading
 // any values.
-// ignore: halstead-volume, cyclomatic-complexity
+// ignore: cyclomatic-complexity
 Object? parsePolicyYaml(String source) {
   final parser = Parser(source);
   while (!parser.isDone) {

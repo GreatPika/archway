@@ -1,4 +1,5 @@
-// Reuse the established Flutter, package, and workspace fixture owners while exercising both CLI and Inspection.
+// Direct CLI/Inspection Flutter checks reuse policy, isolated Git and package
+// copy fixtures with pinned metadata, path operations and JSON assertions.
 // ignore_for_file: number-of-imports
 import 'dart:convert';
 import 'dart:io';

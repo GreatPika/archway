@@ -355,6 +355,18 @@ class _OwnershipEdge {
     : terminalMinimum = absent,
       subtreeMinimum = absent;
 
+  // Compare the borrowed UTF-16 range without copying or mutating either path.
+  int matchLength(String candidate, int position) {
+    var matched = 0;
+    while (start + matched < end &&
+        position + matched < candidate.length &&
+        claim.codeUnitAt(start + matched) ==
+            candidate.codeUnitAt(position + matched)) {
+      matched++;
+    }
+    return matched;
+  }
+
   _OwnershipEdge? child(int head) {
     final first = _firstChild;
     return first != null && first.claim.codeUnitAt(first.start) == head
@@ -383,9 +395,9 @@ class _OwnershipClaims {
     : root = _OwnershipEdge('', 0, 0, absent),
       rootMinimum = absent;
 
-  // Keep splitting and summary maintenance in one monotone character walk.
-  // The incoming position and edge cursor never restart or copy path prefixes.
-  // ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
+  // Shared edge comparison advances one monotone UTF-16 walk without copies.
+  // Splitting and ordinal summary updates remain together in this mutation.
+  // ignore: halstead-volume
   void add(String claim, int index, RepositoryPathKind kind) {
     root.subtreeMinimum = _earlier(root.subtreeMinimum, index);
     if (kind == RepositoryPathKind.root) {
@@ -401,13 +413,9 @@ class _OwnershipClaims {
         node.putChild(head, _terminal(claim, position, index, kind));
         return;
       }
-      var cursor = edge.start;
-      while (cursor < edge.end &&
-          position < claim.length &&
-          edge.claim.codeUnitAt(cursor) == claim.codeUnitAt(position)) {
-        cursor++;
-        position++;
-      }
+      final matched = edge.matchLength(claim, position);
+      final cursor = edge.start + matched;
+      position += matched;
       if (cursor != edge.end) {
         final split = _OwnershipEdge(edge.claim, edge.start, cursor, absent)
           ..subtreeMinimum = _earlier(edge.subtreeMinimum, index);
@@ -442,9 +450,9 @@ class _OwnershipClaims {
     ..subtreeMinimum = index
     ..terminalKind = kind;
 
-  // A matched earlier directory is already a hit. Without one, an exact probe
-  // ending inside an edge is not equal; a directory probe can cover that subtree.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // Shared edge comparison leaves summaries untouched. This query retains
+  // earlier-index admission and distinct exact versus directory endpoints.
+  // ignore: cyclomatic-complexity
   bool intersects(String candidate, int index) {
     if (rootMinimum < index) return true;
     final kind = repositoryPathKind(candidate);
@@ -454,13 +462,9 @@ class _OwnershipClaims {
     while (position < candidate.length) {
       final edge = node.child(candidate.codeUnitAt(position));
       if (edge == null) return false;
-      var cursor = edge.start;
-      while (cursor < edge.end &&
-          position < candidate.length &&
-          edge.claim.codeUnitAt(cursor) == candidate.codeUnitAt(position)) {
-        cursor++;
-        position++;
-      }
+      final matched = edge.matchLength(candidate, position);
+      final cursor = edge.start + matched;
+      position += matched;
       if (position == candidate.length) {
         return kind == RepositoryPathKind.directory
             ? edge.subtreeMinimum < index

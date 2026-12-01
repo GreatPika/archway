@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 import 'physical_paths_test.dart' show checkPhysical;
 import 'support/json_values.dart';
 
-// Keep explicit-scope and descent variants together for the same long-path identity contract.
+// Scope and descent must expose the same canonical long-path corpus, exact byte hashes and source-alias rejection after native readability calibration.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   for (final explicit in [false, true]) {

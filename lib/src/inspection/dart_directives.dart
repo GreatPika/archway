@@ -127,15 +127,13 @@ class DartDirectives {
   // Keep source-order counters, synchronous URI-part work and the sole named-owner
   // await together, so a later failure cannot defer earlier evidence publication.
   // The remaining branches select compiler directive kinds in source order.
-  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
+  // ignore: halstead-volume, cyclomatic-complexity
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
     SourceCell cell,
   ) async {
     final file = cell.file;
-    final contextId = cell.contextId;
-    final repeatedCell = cell.repeated ? cell : null;
     final absolute = p.joinAll([_request.selection.root, ...file.split('/')]);
     _complete = true;
     final sourceState = context.driver.fsState.getFileForPath(absolute);
@@ -144,14 +142,7 @@ class DartDirectives {
       if (directive is ast.PartDirective) {
         final part = sourceState.kind.partIncludes[partIndexInFile++];
         final relation = _includedPart(part, context, absolute);
-        _publishPart(
-          relation,
-          parsed,
-          directive,
-          file,
-          contextId,
-          repeatedCell,
-        );
+        _publishPart(relation, parsed, directive, cell);
       } else if (directive is ast.PartOfDirective) {
         String? owner;
         String? ownerExhaustionCause;
@@ -176,28 +167,12 @@ class DartDirectives {
           membershipProven: owner != null,
           ownerExhaustionCause: ownerExhaustionCause,
         );
-        _publishPart(
-          relation,
-          parsed,
-          directive,
-          file,
-          contextId,
-          repeatedCell,
-        );
+        _publishPart(relation, parsed, directive, cell);
       } else if (directive is ast.NamespaceDirective) {
         final uris = directive is ast.ImportDirective
             ? sourceState.kind.libraryImports[importIndex++].uris
             : sourceState.kind.libraryExports[exportIndex++].uris;
-        _collectNamespace(
-          directive,
-          uris,
-          parsed,
-          context,
-          file,
-          contextId,
-          absolute,
-          repeatedCell,
-        );
+        _collectNamespace(directive, uris, parsed, context, cell, absolute);
       }
     }
   }
@@ -298,17 +273,15 @@ class DartDirectives {
     );
   }
 
-  // The independently acquired relation and its source span/context are all
-  // required to publish this one fact and any corresponding uncertainty.
-  // ignore: number-of-parameters
+  // Publish the independently acquired relation against the existing cell that
+  // owns its source/context identity and optional repeated-operand attribution.
   void _publishPart(
     _PartRelation relation,
     ParsedUnitResult parsed,
     ast.Directive directive,
-    String file,
-    String contextId,
-    SourceCell? repeatedCell,
+    SourceCell cell,
   ) {
+    final file = cell.file;
     final span = _dartSpan(parsed, directive);
     final target = relation.target;
     if (target is DartUnresolvedTarget) {
@@ -326,7 +299,7 @@ class DartDirectives {
     }
     final isInclude = directive is ast.PartDirective;
     final fact = DirectDependencyFact(
-      contextId: contextId,
+      contextId: cell.contextId,
       source: file,
       span: span,
       kind: isInclude ? DirectDirectiveKind.part : DirectDirectiveKind.partOf,
@@ -335,22 +308,23 @@ class DartDirectives {
       target: _directTarget(target),
     );
     _facts.add(fact);
-    repeatedCell?.recordOperand(fact, directive.offset, 0);
+    cell.recordOperand(fact, directive.offset, 0);
   }
 
   // Align compiler branches with lexical specifiers and publish each branch
-  // immediately using the original source and context, without buffering results.
+  // immediately using the existing cell identity, without buffering results.
+  // The AST, compiler URI branches/session and absolute resolution path are
+  // independent inputs beyond the cell, rather than a second mutable source model.
   // ignore: halstead-volume, number-of-parameters
   void _collectNamespace(
     ast.NamespaceDirective directive,
     state.DirectiveUris uris,
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
-    String file,
-    String contextId,
+    SourceCell cell,
     String absolute,
-    SourceCell? repeatedCell,
   ) {
+    final file = cell.file;
     final kind = directive is ast.ImportDirective
         ? DirectDirectiveKind.importDirective
         : DirectDirectiveKind.exportDirective;
@@ -378,7 +352,7 @@ class DartDirectives {
         _provenanceIssue(result, file, span);
       }
       final fact = DirectDependencyFact(
-        contextId: contextId,
+        contextId: cell.contextId,
         source: file,
         span: span,
         kind: kind,
@@ -387,7 +361,7 @@ class DartDirectives {
         target: _directTarget(result),
       );
       _facts.add(fact);
-      repeatedCell?.recordOperand(fact, directive.offset, i);
+      cell.recordOperand(fact, directive.offset, i);
     }
   }
 }

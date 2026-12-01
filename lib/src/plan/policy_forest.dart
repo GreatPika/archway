@@ -36,7 +36,6 @@ PolicyDiagnostic? validateForest(
 
 // Each walk retires its path once; selecting across all cycles costs O(N).
 // The loop tracks a path's positions and the global original cyclic index.
-// ignore: cyclomatic-complexity, halstead-volume
 int? _firstCyclicIndex(
   List<PlanSubsystem> subsystems,
   Map<String, PlanSubsystem> byId,

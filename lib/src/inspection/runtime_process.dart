@@ -73,8 +73,12 @@ class RuntimeProcesses {
     );
   }
 
-  // Spawn, stream limits, cancellation, completion and bounded cleanup share one
-  // process lifetime; the explicit limits belong to the caller's preflight budget.
+  // Spawn, stream limits, cancellation and completion share the same process
+  // state and first failure. Exit plus all three pipe completions gate success.
+  // Recovery waits under one cleanup deadline, including pending spawn. Late
+  // arrivals receive best-effort disposal after expiry. Unconfirmed reaping
+  // updates the invocation launch guard.
+  // Command/environment/input and each independent budget remain explicit.
   // ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<List<int>> run(
     String executable,

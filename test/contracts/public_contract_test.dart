@@ -11,7 +11,7 @@ import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
 // Table-driven fixture and exact-version cases keep structural and semantic acceptance at one conformance boundary.
-// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, maintainability-index, cyclomatic-complexity
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   final directory = Directory('contracts/json');
   final schemas = {

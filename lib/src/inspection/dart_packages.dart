@@ -1,5 +1,4 @@
 // Prepared-pub provenance joins semver, analyzer context and filesystem metadata.
-// ignore_for_file: number-of-external-imports
 
 import 'dart:convert';
 import 'dart:io';
@@ -421,11 +420,6 @@ class DartPackages {
     String configPath,
     Map<String, Map<Object?, Object?>?> seen,
   ) {
-    _PubStage<_InstalledPackage> failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _Decision(_failure(owner, kind, path));
     final List<_PackageMapping> physical;
     switch (_configuredCandidates(target, configPath)) {
       case _Decision(:final provenance):
@@ -435,7 +429,7 @@ class DartPackages {
     }
     if (physical.isEmpty) {
       return actualUri.scheme == 'package'
-          ? failure(
+          ? _refusal(
               ProvenanceOwner.packageConfig,
               ProvenanceFailure.mappingConflict,
               configPath,
@@ -459,13 +453,13 @@ class DartPackages {
     );
     if (candidates.length != 1) {
       if (candidates.isEmpty && solePhysicalCandidate != null) {
-        return failure(
+        return _refusal(
           ProvenanceOwner.targetManifest,
           ProvenanceFailure.mappingConflict,
           p.join(solePhysicalCandidate.root, 'pubspec.yaml'),
         );
       }
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
@@ -477,14 +471,14 @@ class DartPackages {
     if (actualUri.scheme == 'package' &&
         (actualUri.pathSegments.isEmpty ||
             actualUri.pathSegments.first != name)) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
       );
     }
     if (targetSpec == null) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.targetManifest,
         ProvenanceFailure.mappingConflict,
         p.join(root, 'pubspec.yaml'),
@@ -860,25 +854,20 @@ class DartPackages {
     final declaredOwner = dependency.declaration.owner;
     final declaredInput = dependency.declaration.inputPath;
     final versionPath = p.join(root, 'pubspec.yaml');
-    _PubStage<_LockedPackage> failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _refusal(owner, kind, path);
     final lockPath = p.join(configRoot, 'pubspec.lock');
     final lock = _resources.getFile(lockPath);
     bool lockExists;
     try {
       lockExists = lock.exists;
     } on Object catch (_) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.lock,
         ProvenanceFailure.readFailure,
         lockPath,
       );
     }
     if (!lockExists) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.lock,
         ProvenanceFailure.missingLock,
         lockPath,
@@ -888,7 +877,7 @@ class DartPackages {
     final rows = content is Map<Object?, Object?> ? content['packages'] : null;
     final row = rows is Map<Object?, Object?> ? rows[name] : null;
     if (row is! Map<Object?, Object?>) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.lock,
         ProvenanceFailure.mappingConflict,
         lockPath,

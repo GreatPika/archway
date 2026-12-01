@@ -8,8 +8,8 @@ import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 
-// Cancellation timing cases share one policy-loading process driver and cleanup lifetime.
-// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
+// Six command and loading-phase cases deliver real SIGINT after readiness and verify hash acceptance, framed results and unchanged export outputs.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   final sdk = Platform.resolvedExecutable;
   late final String driver;

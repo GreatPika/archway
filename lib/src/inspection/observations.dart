@@ -155,28 +155,10 @@ InputObservation completeObservation({
 
 // Dart's Windows directory lister does not add the extended-length prefix.
 // Keep it confined to enumeration; all observations retain the original path.
-// The Windows listing adaptation must restore each entry to the original path
-// spelling and translate its failures within the same streamed enumeration.
-// ignore: halstead-volume, cyclomatic-complexity
+// Restore entry spellings and failure paths within the original streamed listing.
+// The synchronous Windows-only lexical adaptation performs no filesystem work.
 Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
-  var listing = native;
-  if (Platform.isWindows) {
-    final path = native.replaceAll('/', r'\');
-    final root = p.windows.rootPrefix(path);
-    final ordinaryDrive = RegExp(r'^[A-Za-z]:\\$').hasMatch(root);
-    final ordinaryUnc = RegExp(r'^\\\\[^\\?\.][^\\]*\\[^\\]+\\?$')
-        .hasMatch(root);
-    final parts = path.replaceFirst(root, '').split(r'\');
-    if ((ordinaryDrive || ordinaryUnc) &&
-        parts.every(
-          (part) =>
-              part.isNotEmpty && !part.endsWith('.') && !part.endsWith(' '),
-        )) {
-      listing = ordinaryDrive
-          ? '\\\\?\\$path'
-          : '\\\\?\\UNC\\${path.replaceFirst(r'\\', '')}';
-    }
-  }
+  final listing = Platform.isWindows ? _windowsListingPath(native) : native;
   try {
     await for (final entry in Directory(listing).list(followLinks: false)) {
       if (listing == native) {
@@ -197,6 +179,25 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
       stackTrace,
     );
   }
+}
+
+// Extend only ordinary absolute Windows paths whose components retain Win32
+// spelling. This lexical decision is independent of streaming and error recovery.
+String _windowsListingPath(String native) {
+  final path = native.replaceAll('/', r'\');
+  final root = p.windows.rootPrefix(path);
+  final ordinaryDrive = RegExp(r'^[A-Za-z]:\\$').hasMatch(root);
+  final ordinaryUnc = RegExp(r'^\\\\[^\\?\.][^\\]*\\[^\\]+\\?$').hasMatch(root);
+  final parts = path.replaceFirst(root, '').split(r'\');
+  if ((ordinaryDrive || ordinaryUnc) &&
+      parts.every(
+        (part) => part.isNotEmpty && !part.endsWith('.') && !part.endsWith(' '),
+      )) {
+    return ordinaryDrive
+        ? '\\\\?\\$path'
+        : '\\\\?\\UNC\\${path.replaceFirst(r'\\', '')}';
+  }
+  return native;
 }
 
 // Kind handoffs compare existing samples; they must not issue confirming I/O.

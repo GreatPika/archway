@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import 'support/flutter_sdk_copy.dart';
 
-// Keep SDK-copy provenance mutations together in the fixture lifecycle suite.
+// One copy must isolate later writes and replacement, preserve ordinary links, omit Git metadata, and refuse an existing destination without effects.
 // ignore: halstead-volume
 void main() {
   test('Flutter copy isolates file changes and preserves ordinary links', () {

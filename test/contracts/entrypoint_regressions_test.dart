@@ -47,7 +47,8 @@ void main() {
     });
   }
 
-  // The registration helper explicitly names the witness, both endpoints, expected outcome, and optional policy/mode.
+  // Each path-query witness keeps its name, source, target and expected decision
+  // explicit beside the optional independently mutated policy.
   // ignore: number-of-parameters
   void decision(
     String name,
@@ -55,13 +56,12 @@ void main() {
     String target,
     Object expected, {
     Map<String, Object?>? policy,
-    String mode = 'paths',
   }) {
     final selected = _copy(policy ?? seed);
     test(name, () {
       Object actual;
       try {
-        final value = oracle.decide(selected, source, target, mode: mode);
+        final value = oracle.decide(selected, source, target);
         actual = [value.$1, value.$2];
       } on FormatException {
         actual = 'invalid';

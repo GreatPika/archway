@@ -21,7 +21,9 @@ import 'dart_package_origins_test.dart'
     show hostedFixture, hostedPartFixture, pathFixture, copyTree;
 import 'support/json_values.dart';
 
-// Keep the provenance contradiction matrix registered together so each damaged input retains its independent facts and recovery oracle.
+// Independent hosted, path, Git and workspace cases check provenance attribution
+// and real diagnostic inputs. Contradiction controls preserve unrelated facts and
+// reference-local recovery, while valid aliases and remotes retain proved origins.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test(

@@ -71,7 +71,8 @@ final _pathPattern = RegExp(policyPathPattern, unicode: true);
 bool _schemaPath(Object? value) =>
     value is String && _pathPattern.hasMatch(value);
 
-// Keep collection traversal in its original diagnostic order.
+// Scope, exclusions, projects, nodes and subsystems are checked in that order.
+// Each nested validator returns the first original-index diagnostic pointer.
 // ignore: halstead-volume
 String? _validateShape(Map<Object?, Object?> policy) {
   for (final key in ['scope', 'exclude']) {

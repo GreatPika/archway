@@ -17,9 +17,10 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy, layeredPolicy;
 import 'support/json_values.dart';
 
-// Keep compiler-independent Inspection outcomes together at the report boundary.
-// Branches register fixture variants and their report expectations in this owning
-// suite; they do not represent production decision logic.
+// Compiler-neutral repeated-evidence controls and real Inspection/CLI acquisition
+// jointly protect public report projection. Literal frozen evidence catches
+// assignment conflicts while physical cases retain policy, corpus and transport
+// expectations at that same report boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(

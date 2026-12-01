@@ -8,8 +8,11 @@ import '../support/json_values.dart';
 
 import '../../contracts/assignment/assignment_reference.dart';
 
-// Canonical descriptor encoding and assignment order/duplicate cases share one finite fixture bundle.
-// ignore: source-lines-of-code, halstead-volume
+// Descriptor identity and order/duplicate controls share the finite assignment
+// contract with the complete support, discovery and candidate-count matrix.
+// Literal expected states independently check that support precedes discovery
+// and discovery precedes the zero, one or two candidate decision.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   final fixtures = jsonObjects(
     jsonDecode(File('contracts/assignment/fixtures.json').readAsStringSync()),
@@ -75,4 +78,29 @@ void main() {
       }
     }
   });
+  for (final supported in [false, true]) {
+    for (final discovered in [false, true]) {
+      for (final count in [0, 1, 2]) {
+        test(
+          'assignment supported=$supported discovered=$discovered candidates=$count',
+          () {
+            final file = {
+              'supported_source': supported,
+              'discovery_complete': discovered,
+              'candidates': [
+                for (var i = 0; i < count; i++)
+                  {'project_id': '$i', 'context_id': 'typescript:$i'},
+              ],
+            };
+            final expected = !supported
+                ? 'unsupported'
+                : !discovered
+                ? 'failed'
+                : ['missing', 'assigned', 'ambiguous'][count];
+            expect(assign(file), expected);
+          },
+        );
+      }
+    }
+  }
 }

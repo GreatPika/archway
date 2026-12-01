@@ -6,9 +6,7 @@ import 'package:archway/src/inspection/observations.dart';
 // Isolates add cost for unrelated inputs; construction and output are untimed.
 // Usage: dart run tool/benchmark_observations.dart [1000,2000,4000,8000] [5] [2]
 // The last two arguments select measured repeats and warmup runs per size.
-// The benchmark keeps warmup, measured samples, correctness checks, and median comparison in
-// one ordered experiment.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Arguments, per-size sampling and cross-size reporting have separate owners.
 void main(List<String> arguments) {
   if (arguments.contains('--help')) {
     stdout.writeln(
@@ -17,6 +15,22 @@ void main(List<String> arguments) {
     );
     return;
   }
+  final (:sizes, :repeats, :warmups) = _parseArguments(arguments);
+
+  final root = Directory.fromUri(
+    Directory.systemTemp.uri.resolve('archway-observation-benchmark/'),
+  );
+  stdout.writeln(
+    'Dart ${Platform.version.split(' ').first}; unrelated inputs; '
+    '$repeats repeats; $warmups warmups per size',
+  );
+  stdout.writeln('N\tmedian_add_us\tratio');
+  _reportMedians(root, sizes, repeats, warmups);
+}
+
+({List<int> sizes, int repeats, int warmups}) _parseArguments(
+  List<String> arguments,
+) {
   final sizes = (arguments.isEmpty ? '1000,2000,4000,8000' : arguments[0])
       .split(',')
       .map(int.parse)
@@ -29,44 +43,46 @@ void main(List<String> arguments) {
       warmups < 0) {
     throw ArgumentError('Sizes/repeats must be positive; warmups nonnegative.');
   }
+  return (sizes: sizes, repeats: repeats, warmups: warmups);
+}
 
-  final root = Directory.fromUri(
-    Directory.systemTemp.uri.resolve('archway-observation-benchmark/'),
-  );
-  stdout.writeln(
-    'Dart ${Platform.version.split(' ').first}; unrelated inputs; '
-    '$repeats repeats; $warmups warmups per size',
-  );
-  stdout.writeln('N\tmedian_add_us\tratio');
+void _reportMedians(Directory root, List<int> sizes, int repeats, int warmups) {
   int? previous;
   for (final size in sizes) {
-    final observations = List.generate(size, (index) {
-      final uri = root.uri.resolve('$index.dart').toString();
-      return InputObservation('file', uri, uri, 'hash-$index', 'source', 'app');
-    });
-    final samples = <int>[];
-    for (var run = 0; run < warmups + repeats; run++) {
-      final inputs = ObservedInputs(root.path);
-      final watch = Stopwatch()..start();
-      for (final item in observations) {
-        inputs.add(item);
-      }
-      watch.stop();
-      final output = inputs.toJson();
-      if (inputs.changed.isNotEmpty ||
-          inputs.conflictedProjects.isNotEmpty ||
-          (output['inputs'] as List).length != size ||
-          (output['aliases'] as List).isNotEmpty) {
-        throw StateError('Unexpected observation result for N=$size.');
-      }
-      if (run >= warmups) samples.add(watch.elapsedMicroseconds);
-    }
-    samples.sort();
-    final median = samples[samples.length ~/ 2];
+    final median = _sampleMedian(root, size, repeats, warmups);
     final ratio = previous == null
         ? '-'
         : (median / previous).toStringAsFixed(2);
     stdout.writeln('$size\t$median\t$ratio');
     previous = median;
   }
+}
+
+// One reused observation set binds warmup exclusion, validated samples and their
+// median. Construction and correctness checks stay outside the original add timer.
+// ignore: halstead-volume
+int _sampleMedian(Directory root, int size, int repeats, int warmups) {
+  final observations = List.generate(size, (index) {
+    final uri = root.uri.resolve('$index.dart').toString();
+    return InputObservation('file', uri, uri, 'hash-$index', 'source', 'app');
+  });
+  final samples = <int>[];
+  for (var run = 0; run < warmups + repeats; run++) {
+    final inputs = ObservedInputs(root.path);
+    final watch = Stopwatch()..start();
+    for (final item in observations) {
+      inputs.add(item);
+    }
+    watch.stop();
+    final output = inputs.toJson();
+    if (inputs.changed.isNotEmpty ||
+        inputs.conflictedProjects.isNotEmpty ||
+        (output['inputs'] as List).length != size ||
+        (output['aliases'] as List).isNotEmpty) {
+      throw StateError('Unexpected observation result for N=$size.');
+    }
+    if (run >= warmups) samples.add(watch.elapsedMicroseconds);
+  }
+  samples.sort();
+  return samples[samples.length ~/ 2];
 }

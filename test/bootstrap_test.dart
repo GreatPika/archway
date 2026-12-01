@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:archway/src/bootstrap/bootstrap.dart';
 import 'package:test/test.dart';
 
-// Bootstrap creation, conflict, and residual-write scenarios share one suite registration.
+// Independent native filesystem callbacks check preflight refusal, exclusive
+// creation and preservation of existing or replaced paths. Partial-write cases
+// assert exact created and residual outcomes at the same Bootstrap boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test('init preserves the legacy guide without migrating it', () async {

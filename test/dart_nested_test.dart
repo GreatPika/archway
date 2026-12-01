@@ -9,7 +9,9 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
 import 'support/json_values.dart';
 
-// Keep nested-package preparation and both context-identity oracles in one scenario so their relative roots stay explicit.
+// Each nested-package scenario keeps its resolver preparation beside literal
+// outer/inner descriptors, independent identity hashes and membership evidence.
+// The two cases distinguish repeated contexts from overlapping real packages.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('repeated real nested contexts assign one logical candidate', () async {

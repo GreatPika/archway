@@ -12,7 +12,9 @@ import 'package:analyzer/src/dart/analysis/experiments.dart';
 
 import 'support/json_values.dart';
 
-// Keep compiler-fact and diagnostic scenarios together with their shared Dart fixture.
+// Actual analyzer contexts retain exact directive spans and known violations
+// through sibling failure, conditionals and part-owner gaps. Prepared mapping,
+// language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test('rejected first descriptor retains the healthy sibling and independent denial', () async {

@@ -60,11 +60,10 @@ int cliFailure(
   String message, {
   bool usage = false,
   Map<String, Object?>? exportPayload,
-  String? root,
 }) {
   return CliRenderer(streams).write(
     CliOutcome(
-      CliIdentity(command, root),
+      CliIdentity(command, null),
       usage ? CliStatus.usageError : CliStatus.error,
       command == 'export'
           ? exportPayload ?? {'format': null, 'out': null}

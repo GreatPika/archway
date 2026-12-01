@@ -9,7 +9,9 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Keep Dart-only CLI and corpus acceptance scenarios in one suite registration.
+// Init, adapter admission and corpus selection enforce the same Dart-only
+// support contract. Literal unsupported-input, no-write and coverage controls
+// distinguish refusal from silently accepting another source language.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('init defaults to Dart without requiring a template option', () async {

@@ -12,7 +12,7 @@ import 'support/process_support.dart';
 /// Supplementary real AOT/schema checks against the independent policy oracle.
 /// Runs the supplied executable with no discoverable runtime; not another OS's
 /// acceptance and not a replacement for owning-seam tests.
-// Oracle comparison, JSON transport, and runtime isolation probes share one installed executable lifetime.
+// Source-owned query fixtures bind exact policy bytes to independent permission oracles, catalogue results, grammar refusals and foreign-cwd runtime isolation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 1) {

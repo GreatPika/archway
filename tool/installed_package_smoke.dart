@@ -619,8 +619,10 @@ Future<void> _verifyInstalledProcessSuites(
   }
 }
 
-// Keep init -> linked policy -> prepared corpus -> inspection -> export ordered
-// under one temporary-directory finally; the nested run admits every JSON result.
+// One temporary-directory lifetime owns init, policy aliasing and corpus preparation.
+// The local run callback admits each transport result before semantic proof uses it.
+// DCM includes the mandatory local run admission in this resource lifetime.
+// Command context and the single counter remain lexical captures of its owner.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> probe(List<String> args, {String? expectedVersion}) async {
   if (args.length != 1) {
@@ -720,158 +722,177 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     await Link(policy.path).create(p.basename(actualPolicy.path));
     await run(['validate'], 0);
     await _prepareLinkedDartCorpus(project);
-    for (final layered in [false, true]) {
-      if (layered) actualPolicy.writeAsStringSync(_layeredPolicy);
-      _verifyPayload(await run(['validate'], 0), {
-        'policy_valid': true,
-        'projects': 1,
-        'nodes': 2,
-      });
-      _verifyPayload(await run(['owner', 'lib/app/main.dart'], 0), {
-        'path': 'lib/app/main.dart',
-        'ownership': 'owned',
-        'owner_id': 'app',
-      });
-      _verifyPayload(await run(['node', 'app'], 0), {
-        'mode': 'id',
-        'node': {
-          'id': 'app',
-          'responsibility': 'Application',
-          'parent_id': layered ? 'appArea' : null,
-          'ancestor_ids': layered ? ['system', 'appArea'] : <String>[],
-          'owns': ['lib/app/'],
-          'public': <String>[],
-          'contracts': <Object?>[],
-          'allows': layered
-              ? [
-                  {'id': 'core', 'responsibility': 'Core'},
-                ]
-              : <Object?>[],
-          'allowed_dependents': <Object?>[],
-        },
-      });
-      _verifyPayload(await run(['subsystem'], 0), {
-        'mode': 'catalogue',
-        'subsystems': layered
-            ? [
-                {
-                  'id': 'appArea',
-                  'responsibility': 'Application area',
-                  'parent_id': 'system',
-                },
-                {
-                  'id': 'coreArea',
-                  'responsibility': 'Core area',
-                  'parent_id': 'system',
-                },
-                {'id': 'system', 'responsibility': 'System', 'parent_id': null},
-              ]
-            : <Object?>[],
-        'total': layered ? 3 : 0,
-      });
-      if (layered) {
-        _verifyPayload(await run(['subsystem', 'system'], 0), {
-          'mode': 'id',
-          'subsystem': {
-            'id': 'system',
-            'responsibility': 'System',
-            'parent_id': null,
-            'ancestor_ids': <String>[],
-            'children': [
-              {
-                'id': 'appArea',
-                'kind': 'subsystem',
-                'responsibility': 'Application area',
-              },
-              {
-                'id': 'coreArea',
-                'kind': 'subsystem',
-                'responsibility': 'Core area',
-              },
-            ],
-            'layers': [
-              {
-                'id': 'foundation',
-                'members': ['coreArea'],
-              },
-              {
-                'id': 'application',
-                'members': ['appArea'],
-              },
-            ],
-          },
-        });
-        _verifyPayload(await run(['subsystem', 'appArea'], 0), {
-          'mode': 'id',
-          'subsystem': {
-            'id': 'appArea',
-            'responsibility': 'Application area',
-            'parent_id': 'system',
-            'ancestor_ids': ['system'],
-            'children': [
-              {'id': 'app', 'kind': 'module', 'responsibility': 'Application'},
-            ],
-            'layers': null,
-          },
-        });
-      }
-      final pointer = layered ? '/subsystems/0/layers' : '/nodes/0/allows';
-      for (final paths in [false, true]) {
-        _verifyPayload(
-          await run([
-            'allows',
-            if (paths) ...[
-              '--paths',
-              'lib/app/main.dart',
-              'lib/core/private.dart',
-            ] else ...[
-              'app',
-              'core',
-            ],
-          ], 1),
-          {
-            'mode': paths ? 'paths' : 'ids',
-            'policy_only': true,
-            'decision_scope': paths ? 'file' : 'module',
-            if (paths) ...{
-              'from': {
-                'path': 'lib/app/main.dart',
-                'ownership': 'owned',
-                'owner_id': 'app',
-              },
-              'to': {
-                'path': 'lib/core/private.dart',
-                'ownership': 'owned',
-                'owner_id': 'core',
-              },
-            } else ...{
-              'from_id': 'app',
-              'to_id': 'core',
-            },
-            'policy_decision': 'denied',
-            'reason': layered ? 'layer_not_allowed' : 'not_allowed',
-            'rule_pointer': pointer,
-          },
-        );
-      }
-      final check = await run(['check'], 1);
-      _verifyLinkedDartEvidence(
-        check,
-        code: layered
-            ? 'LAYER_DEPENDENCY_NOT_ALLOWED'
-            : 'DEPENDENCY_NOT_ALLOWED',
-        pointer: pointer,
-        project: project,
-      );
+    await _verifyInstalledPolicyDialects(run, actualPolicy, project, () async {
       await _verifyInstalledExport(binary, project, cwd, environment);
       count += 2;
-    }
+    });
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',
     );
   } finally {
     await base.delete(recursive: true);
+  }
+}
+
+typedef _InstalledRun = Future<Map<String, Object?>> Function(
+  List<String> command,
+  int expected,
+);
+
+// The independent dialect oracle checks complete policy-query projections through
+// admitted commands, then compiler evidence and both raw export transports.
+// The two-dialect, two-query-mode literal oracle shares one admitted run and
+// retains complete compiler/export qualification for each selected policy.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Future<void> _verifyInstalledPolicyDialects(
+  _InstalledRun run,
+  File actualPolicy,
+  Directory project,
+  Future<void> Function() verifyExport,
+) async {
+  for (final layered in [false, true]) {
+    if (layered) actualPolicy.writeAsStringSync(_layeredPolicy);
+    _verifyPayload(await run(['validate'], 0), {
+      'policy_valid': true,
+      'projects': 1,
+      'nodes': 2,
+    });
+    _verifyPayload(await run(['owner', 'lib/app/main.dart'], 0), {
+      'path': 'lib/app/main.dart',
+      'ownership': 'owned',
+      'owner_id': 'app',
+    });
+    _verifyPayload(await run(['node', 'app'], 0), {
+      'mode': 'id',
+      'node': {
+        'id': 'app',
+        'responsibility': 'Application',
+        'parent_id': layered ? 'appArea' : null,
+        'ancestor_ids': layered ? ['system', 'appArea'] : <String>[],
+        'owns': ['lib/app/'],
+        'public': <String>[],
+        'contracts': <Object?>[],
+        'allows': layered
+            ? [
+                {'id': 'core', 'responsibility': 'Core'},
+              ]
+            : <Object?>[],
+        'allowed_dependents': <Object?>[],
+      },
+    });
+    _verifyPayload(await run(['subsystem'], 0), {
+      'mode': 'catalogue',
+      'subsystems': layered
+          ? [
+              {
+                'id': 'appArea',
+                'responsibility': 'Application area',
+                'parent_id': 'system',
+              },
+              {
+                'id': 'coreArea',
+                'responsibility': 'Core area',
+                'parent_id': 'system',
+              },
+              {'id': 'system', 'responsibility': 'System', 'parent_id': null},
+            ]
+          : <Object?>[],
+      'total': layered ? 3 : 0,
+    });
+    if (layered) {
+      _verifyPayload(await run(['subsystem', 'system'], 0), {
+        'mode': 'id',
+        'subsystem': {
+          'id': 'system',
+          'responsibility': 'System',
+          'parent_id': null,
+          'ancestor_ids': <String>[],
+          'children': [
+            {
+              'id': 'appArea',
+              'kind': 'subsystem',
+              'responsibility': 'Application area',
+            },
+            {
+              'id': 'coreArea',
+              'kind': 'subsystem',
+              'responsibility': 'Core area',
+            },
+          ],
+          'layers': [
+            {
+              'id': 'foundation',
+              'members': ['coreArea'],
+            },
+            {
+              'id': 'application',
+              'members': ['appArea'],
+            },
+          ],
+        },
+      });
+      _verifyPayload(await run(['subsystem', 'appArea'], 0), {
+        'mode': 'id',
+        'subsystem': {
+          'id': 'appArea',
+          'responsibility': 'Application area',
+          'parent_id': 'system',
+          'ancestor_ids': ['system'],
+          'children': [
+            {'id': 'app', 'kind': 'module', 'responsibility': 'Application'},
+          ],
+          'layers': null,
+        },
+      });
+    }
+    final pointer = layered ? '/subsystems/0/layers' : '/nodes/0/allows';
+    for (final paths in [false, true]) {
+      _verifyPayload(
+        await run([
+          'allows',
+          if (paths) ...[
+            '--paths',
+            'lib/app/main.dart',
+            'lib/core/private.dart',
+          ] else ...[
+            'app',
+            'core',
+          ],
+        ], 1),
+        {
+          'mode': paths ? 'paths' : 'ids',
+          'policy_only': true,
+          'decision_scope': paths ? 'file' : 'module',
+          if (paths) ...{
+            'from': {
+              'path': 'lib/app/main.dart',
+              'ownership': 'owned',
+              'owner_id': 'app',
+            },
+            'to': {
+              'path': 'lib/core/private.dart',
+              'ownership': 'owned',
+              'owner_id': 'core',
+            },
+          } else ...{
+            'from_id': 'app',
+            'to_id': 'core',
+          },
+          'policy_decision': 'denied',
+          'reason': layered ? 'layer_not_allowed' : 'not_allowed',
+          'rule_pointer': pointer,
+        },
+      );
+    }
+    final check = await run(['check'], 1);
+    _verifyLinkedDartEvidence(
+      check,
+      code: layered ? 'LAYER_DEPENDENCY_NOT_ALLOWED' : 'DEPENDENCY_NOT_ALLOWED',
+      pointer: pointer,
+      project: project,
+    );
+    await verifyExport();
   }
 }
 
@@ -966,49 +987,53 @@ nodes:
 
 // Both dialects retain the same physical compiler evidence; only the governing
 // policy denial changes. Expectations are independent of Plan and its predicate.
-// Keep completeness, provenance, aliases and the retained physical edge together so
-// a partial observation cannot qualify the installed prepared-check route.
-// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void _verifyLinkedDartEvidence(
   Map<String, Object?> check, {
   required String code,
   required String pointer,
   required Directory project,
 }) {
+  _verifyLinkedDartCompleteness(check);
+  final root = project.resolveSymbolicLinksSync();
+  _verifyLinkedDartIdentity(check, root);
+  _verifyLinkedDartViolation(check, code, pointer);
+  _verifyLinkedDartEdge(check['payload'] as Map<String, Object?>, root);
+}
+
+// The policy violation and compiler fact identify the same independent source span.
+const _linkedDartImportRange = {
+  'path': 'lib/app/main.dart',
+  'start': {'line': 1, 'column': 1},
+  'end': {'line': 1, 'column': 29},
+};
+
+void _verifyLinkedDartCompleteness(Map<String, Object?> check) {
   final payload = check['payload'] as Map<String, Object?>;
   if (payload['analysis_complete'] != true ||
       jsonEncode(payload['observed']) !=
-          jsonEncode({'files': 2, 'analyzed_files': 2, 'edges': 1}) ||
-      ((payload['input_identity'] as Map<String, Object?>)['aliases'] as List)
-          .isEmpty ||
-      (payload['violations'] as List<Object?>)
-              .cast<Map<String, Object?>>()
-              .single['code'] !=
-          code) {
+          jsonEncode({'files': 2, 'analyzed_files': 2, 'edges': 1})) {
     throw StateError(
       'Installed linked Dart inspection lost evidence: $payload',
     );
   }
-  final violation = (payload['violations'] as List).single as Map;
-  final range = {
-    'path': 'lib/app/main.dart',
-    'start': {'line': 1, 'column': 1},
-    'end': {'line': 1, 'column': 29},
-  };
-  final identity = payload['input_identity'] as Map;
-  final root = project.resolveSymbolicLinksSync();
-  final aliases = (identity['aliases'] as List).cast<Map<String, Object?>>();
   if (check['status'] != 'negative' ||
       payload['policy_valid'] != true ||
       (payload['unknowns'] as List).isNotEmpty ||
-      (check['diagnostics'] as List).isNotEmpty ||
-      identity['rechecked'] != true ||
+      (check['diagnostics'] as List).isNotEmpty) {
+    throw StateError('Installed linked Dart context differs: $check');
+  }
+}
+
+// Final recheck and exactly two physical alias witnesses qualify one ledger.
+// Keep the independent policy/source link pairs beside its unchanged-input guard.
+// ignore: halstead-volume
+void _verifyLinkedDartIdentity(Map<String, Object?> check, String root) {
+  final payload = check['payload'] as Map<String, Object?>;
+  final identity = payload['input_identity'] as Map;
+  final aliases = (identity['aliases'] as List).cast<Map<String, Object?>>();
+  if (identity['rechecked'] != true ||
       aliases.length != 2 ||
       (identity['changed_inputs'] as List).isNotEmpty ||
-      violation['rule_pointer'] != pointer ||
-      violation['path'] != 'lib/app/main.dart' ||
-      violation['project_id'] != 'app' ||
-      !sameJson(violation['source_range'], range) ||
       !aliases.any(
         (alias) =>
             alias['observed_file_uri'] ==
@@ -1025,6 +1050,31 @@ void _verifyLinkedDartEvidence(
       )) {
     throw StateError('Installed linked Dart context differs: $check');
   }
+}
+
+void _verifyLinkedDartViolation(
+  Map<String, Object?> check,
+  String code,
+  String pointer,
+) {
+  final payload = check['payload'] as Map<String, Object?>;
+  final violation = (payload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .single;
+  if (violation['code'] != code) {
+    throw StateError(
+      'Installed linked Dart inspection lost evidence: $payload',
+    );
+  }
+  if (violation['rule_pointer'] != pointer ||
+      violation['path'] != 'lib/app/main.dart' ||
+      violation['project_id'] != 'app' ||
+      !sameJson(violation['source_range'], _linkedDartImportRange)) {
+    throw StateError('Installed linked Dart context differs: $check');
+  }
+}
+
+void _verifyLinkedDartEdge(Map<String, Object?> payload, String root) {
   final edges = (payload['facts'] as Map)['edges'] as List;
   final edge = Map<String, Object?>.from(edges.single as Map);
   final context = edge.remove('context_id');
@@ -1034,7 +1084,7 @@ void _verifyLinkedDartEvidence(
       !sameJson(edge, {
         'project_id': 'app',
         'source': 'lib/app/main.dart',
-        'source_range': range,
+        'source_range': _linkedDartImportRange,
         'kind': 'import',
         'specifier': '../core/alias.dart',
         'type_only': false,
