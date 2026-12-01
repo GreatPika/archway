@@ -4,6 +4,7 @@ import 'package:archway/src/inspection/dart_provenance.dart';
 import 'package:archway/src/inspection/dart_provenance_inputs.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/observations.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 // Each witness receives a fresh root and DartResources from setUp. Native reads
@@ -23,7 +24,7 @@ void main() {
   });
 
   test('refused native read retains phase, path, owner and origin', () async {
-    final path = '${root.path}/missing.yaml';
+    final path = p.join(root.path, 'missing.yaml');
     final captured = resources.captureReadAttempts(
       () => _failure(
         () => readProvenanceYaml(path, ProvenanceOwner.lock, resources),
@@ -62,7 +63,7 @@ void main() {
   });
 
   test('YAML parses freshly observed native bytes at each demand', () {
-    final file = File('${root.path}/metadata.yaml')
+    final file = File(p.join(root.path, 'metadata.yaml'))
       ..writeAsStringSync('name: first\nversion: 7\n');
     final first = resources.captureReadAttempts(
       () => readProvenanceYaml(
@@ -91,7 +92,7 @@ void main() {
   });
 
   test('malformed native YAML retains parser origin after one read', () {
-    final file = File('${root.path}/malformed.yaml')
+    final file = File(p.join(root.path, 'malformed.yaml'))
       ..writeAsStringSync('name: [unterminated\n');
     final captured = resources.captureReadAttempts(
       () => _failure(
@@ -117,8 +118,8 @@ void main() {
   });
 
   test('canonical folders observe ordinary and original alias routes', () {
-    final target = Directory('${root.path}/target')..createSync();
-    final alias = Link('${root.path}/alias')..createSync(target.path);
+    final target = Directory(p.join(root.path, 'target'))..createSync();
+    final alias = Link(p.join(root.path, 'alias'))..createSync(target.path);
     final canonical = target.resolveSymbolicLinksSync();
     expect(
       canonicalProvenanceFolder(target.path, ProvenanceOwner.target, resources),
@@ -146,7 +147,7 @@ void main() {
   });
 
   test('missing native folder retains resolution origin and absence', () {
-    final path = '${root.path}/missing-folder';
+    final path = p.join(root.path, 'missing-folder');
     final failure = _failure(
       () => canonicalProvenanceFolder(
         path,

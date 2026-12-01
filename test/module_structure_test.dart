@@ -812,7 +812,7 @@ void _admissionTests() {
       for (final missing in [true, false]) {
         for (final unhinted in [false, true]) {
           final unavailable = _UnavailableKind(
-            p.join(root.path, name),
+            p.normalize(p.join(root.path, name)),
             missing: missing,
             unhinted: unhinted,
           );
@@ -1019,12 +1019,13 @@ void _admissionTests() {
     () {
       final root = _fixture();
       final name = 'lib/src/plan/plan.dart';
-      final access = _ReadFailure(p.join(root.path, name));
+      final path = p.normalize(p.join(root.path, name));
+      final access = _ReadFailure(path);
       expect(
         () => readProductionGraph(root, access: access),
         _refuses('source-read', name),
       );
-      expect(access.reads, contains(p.join(root.path, name)));
+      expect(access.reads, contains(path));
       expect(readProductionGraph(root).edges, contains(name));
     },
   );
