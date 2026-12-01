@@ -169,6 +169,13 @@ void validatePolicy(Map<String, Object?> policy) {
       'UNKNOWN_NODE_ID: /external_dependencies/modules/${_pointerSegment(module)}',
     );
   }
+  final owners = external?['owners'] as Map<String, Object?>?;
+  for (final entry in owners?.entries ?? <MapEntry<String, Object?>>[]) {
+    _require(
+      nodes.any((node) => node['id'] == entry.value),
+      'UNKNOWN_NODE_ID: /external_dependencies/owners/${_pointerSegment(entry.key)}',
+    );
+  }
   if (policy['version'] == 2) {
     _validateForest(policy);
     _validateLayers(policy);
@@ -378,15 +385,32 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   }
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final modules = external?['modules'] as Map<String, Object?>?;
-  if (modules == null || modules.isEmpty) return (null, null);
+  final owners = external?['owners'] as Map<String, Object?>?;
+  if ((modules == null || modules.isEmpty) &&
+      (owners == null || owners.isEmpty)) {
+    return (null, null);
+  }
   final module = ownership(policy, edge['source'] as String).$1;
   if (module == null) return (null, null);
-  final rules = modules[module] as Map<String, Object?>?;
+  final rules = modules?[module] as Map<String, Object?>?;
   final deny = (rules?['deny'] ?? <Object?>[]) as List<Object?>;
   final allow = rules?['allow'] as List<Object?>?;
-  if (deny.isEmpty && allow == null) return (null, null);
+  if ((owners == null || owners.isEmpty) && deny.isEmpty && allow == null) {
+    return (null, null);
+  }
   final key = namedKeys[resolution['identity']];
-  _require(key != null, 'finite named edge requires an explicit proof key');
+  if (key == null) {
+    throw const FormatException(
+      'finite named edge requires an explicit proof key',
+    );
+  }
+  final assigned = owners?[key];
+  if (assigned != null && assigned != module) {
+    return (
+      'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER',
+      '/external_dependencies/owners/${_pointerSegment(key)}',
+    );
+  }
   final index = deny.indexOf(key);
   final base = '/external_dependencies/modules/${_pointerSegment(module)}';
   if (index >= 0) {

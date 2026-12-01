@@ -141,6 +141,113 @@ void main() {
       }
     },
   );
+  test(
+    'finite package owners independently select the principal code and pointer',
+    () {
+      final policy = _readFixture(
+        directory,
+        'fixtures/policy-package-owner.json',
+      );
+      final correct = _readFixture(
+        directory,
+        'fixtures/check-package-owner.json',
+      );
+      const keys = {
+        'file:///installed/ordinary/lib/value.dart': 'package:river',
+      };
+      expect(
+        () => verifyLinked(correct, policy, namedKeys: keys),
+        returnsNormally,
+      );
+      for (final owner in <String?>['pricing', 'app', null]) {
+        for (final (rule, permissionPointer)
+            in <(Map<String, Object?>, String?)>[
+              ({}, null),
+              (
+                {'allow': <String>[]},
+                '/external_dependencies/modules/app/allow',
+              ),
+              (
+                {
+                  'allow': ['package:river'],
+                },
+                null,
+              ),
+              (
+                {
+                  'deny': ['package:river', 'package:river'],
+                },
+                '/external_dependencies/modules/app/deny/0',
+              ),
+              (
+                {
+                  'allow': <String>[],
+                  'deny': ['package:river'],
+                },
+                '/external_dependencies/modules/app/deny/0',
+              ),
+              (
+                {
+                  'allow': ['package:river'],
+                  'deny': ['package:river'],
+                },
+                '/external_dependencies/modules/app/deny/0',
+              ),
+            ]) {
+          final input = jsonObject(jsonDecode(jsonEncode(policy)));
+          input['external_dependencies'] = {
+            'owners': {'package:river': ?owner},
+            if (rule.isNotEmpty) 'modules': {'app': rule},
+          };
+          final pointer = owner == 'pricing'
+              ? '/external_dependencies/owners/package:river'
+              : permissionPointer;
+          final code = owner == 'pricing'
+              ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
+              : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED';
+          final expected = jsonObject(jsonDecode(jsonEncode(correct)));
+          final row = jsonObjects(jsonObject(expected['payload'])['violations'])
+              .single;
+          row['code'] = code;
+          row['rule_pointer'] = pointer;
+          final rows = pointer == null ? <Map<String, Object?>>[] : [row];
+          expected['diagnostics'] = rows;
+          jsonObject(expected['payload'])['violations'] = rows;
+          expected['status'] = pointer == null ? 'ok' : 'negative';
+          expected['exit_code'] = pointer == null ? 0 : 1;
+          expect(
+            () => verifyLinked(expected, input, namedKeys: keys),
+            returnsNormally,
+            reason: 'owner=$owner rule=$rule',
+          );
+        }
+      }
+      for (final (code, pointer) in [
+        (
+          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          '/external_dependencies/modules/app/deny/0',
+        ),
+        (
+          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          '/external_dependencies/modules/app/allow',
+        ),
+        (
+          'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER',
+          '/external_dependencies/owners/package:River',
+        ),
+      ]) {
+        final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
+        final row = jsonObjects(jsonObject(wrong['payload'])['violations'])
+            .single;
+        row['code'] = code;
+        row['rule_pointer'] = pointer;
+        expect(
+          () => verifyLinked(wrong, policy, namedKeys: keys),
+          throwsFormatException,
+        );
+      }
+    },
+  );
   test('standalone export versions match canonical public versions', () {
     for (final name in ['public-result', 'export-diagnostics']) {
       expect(jsonObject(schemas[name]!['properties'])['tool_versions'], {

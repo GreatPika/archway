@@ -59,7 +59,11 @@ Scalar and mapping-form constraints use the locked pub_semver implementation.
 Missing or contradictory metadata cannot establish an external origin.
 
 For an owned source, a proved external package or ordinary SDK library key is
-checked by Plan against its module's optional exact allow/deny rules. Omitted
+checked by Plan against exact package ownership first, then its module's optional
+exact allow/deny rules. A foreign package owner is the principal denial at its
+original mapping entry; the matching owner still obeys its own rules, without
+subsystem inheritance. Local same-name packages remain local; unknown origins
+never gain a key from assignment. Omitted
 allow is open; present empty allow rejects proved names. Deny wins overlap at
 its first original element; otherwise a closed miss points at the allow field. Direct exports, every supported
 conditional arm and applicable part relations use the same decision. Physical
@@ -113,7 +117,7 @@ identities/hashes. This proves installation consistency, not byte authenticity.
 
 Builtin packages must join the selected map to SDK/packages/<name>/lib or
 SDK/bin/cache/pkg/<name>/lib, matching pubspec and no contradictory lock row.
-Independent SDK evidence can suffice without a lock. Selected SDK packages, including flutter and flutter_test, pass their proved package names to the same module allow/deny predicate. Embedder libraries, including dart:ui and other successfully admitted keys, require the selected sky_engine `embedded_libs` entry with canonical-target equality and containment. They retain its full exact lookup key; the ordinary SDK prefix algorithm does not replace it. Closed allow rejects every proved key absent from its literal index, even a key outside selector grammar. Ordinary dart: targets use the selected FolderBasedDartSdk mapping. Other packages inherit no builtin origin.
+Independent SDK evidence can suffice without a lock. Selected SDK packages, including flutter and flutter_test, pass their proved package names to the same owner-before-deny-before-allow predicate. Embedder libraries, including dart:ui and other successfully admitted keys, require the selected sky_engine `embedded_libs` entry with canonical-target equality and containment. They retain its full exact lookup key; the ordinary SDK prefix algorithm does not replace it. Closed allow rejects every proved key absent from its literal index, even a key outside selector grammar. Ordinary dart: targets use the selected FolderBasedDartSdk mapping. Other packages inherit no builtin origin.
 
 The [reviewed fixture pins](../../tool/ci/fixture_pins.dart) own the stable
 Flutter and embedded Dart versions and each target's archive locator and

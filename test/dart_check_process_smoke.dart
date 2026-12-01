@@ -272,20 +272,37 @@ nodes:
       seconds: 45,
       cwd: root.path,
     );
-    for (final (rule, pointers) in <(String, List<String>)>[
+    for (final (rule, owners, pointers) in <(String, String, List<String>)>[
       (
         '{deny: [package:collection, package:collection, dart:io, dart:io]}',
+        '{}',
         ['deny/0', 'deny/0', 'deny/2', 'deny/2'],
       ),
-      ('{allow: []}', ['allow', 'allow', 'allow', 'allow', 'allow']),
+      (
+        '{allow: []}',
+        '{package:collection: app}',
+        ['allow', 'allow', 'allow', 'allow', 'allow'],
+      ),
       (
         '{allow: [package:collection, dart:io, dart:async], deny: [package:collection, package:collection, dart:io, dart:io]}',
+        '{package:collection: app}',
         ['deny/0', 'deny/0', 'deny/2', 'deny/2'],
       ),
-      ('{allow: [package:collection, dart:io, dart:async]}', []),
+      ('{allow: [package:collection, dart:io, dart:async]}', '{}', []),
+      (
+        '{allow: [], deny: [package:collection, package:collection, dart:io]}',
+        '{package:collection: core}',
+        [
+          'owners/package:collection',
+          'owners/package:collection',
+          'deny/2',
+          'deny/2',
+          'allow',
+        ],
+      ),
     ]) {
       policy.writeAsStringSync(
-        '$originalPolicy\nexternal_dependencies: {modules: {app: $rule}}\n',
+        '$originalPolicy\nexternal_dependencies: {owners: $owners, modules: {app: $rule}}\n',
       );
       for (final incomplete in [false, true]) {
         at('lib/app/main.dart').writeAsStringSync(
@@ -323,10 +340,16 @@ nodes:
           'External completeness',
         );
         for (final (index, item) in violations.indexed) {
+          final owner = pointers[index].startsWith('owners/');
           check(
-            item['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
+            item['code'] ==
+                    (owner
+                        ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
+                        : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED') &&
                 item['rule_pointer'] ==
-                    '/external_dependencies/modules/app/${pointers[index]}' &&
+                    (owner
+                        ? '/external_dependencies/${pointers[index]}'
+                        : '/external_dependencies/modules/app/${pointers[index]}') &&
                 item['project_id'] == 'dart' &&
                 item['path'] == 'lib/app/main.dart' &&
                 (item['message'] as String).contains(

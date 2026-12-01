@@ -130,7 +130,42 @@ void main() {
           },
           '/external_dependencies/modules/client/denny',
         ),
-        ({'owners': <String, Object?>{}}, '/external_dependencies/owners'),
+        ({'owners': <String, Object?>{}}, null),
+        (
+          {
+            'owners': {'package:river': 'client', 'package:_Z9': 'store'},
+          },
+          null,
+        ),
+        for (final invalid in <Object?>[null, [], 'client', 3])
+          ({'owners': invalid}, '/external_dependencies/owners'),
+        for (final owner in <Object?>[null, 3, [], {}, '', 'client/other'])
+          (
+            {
+              'owners': {'package:river': owner},
+            },
+            '/external_dependencies/owners/package:river',
+          ),
+        for (final selector in [
+          'dart:io',
+          'river',
+          'package:',
+          'package:1bad',
+          ' package:river',
+          'package:river/',
+          'package:river?x',
+          'package:r%69ver',
+          'package:river#x',
+          'package:*',
+          'package:river\n',
+          'package:~bad/key',
+        ])
+          (
+            {
+              'owners': {selector: 'client'},
+            },
+            '/external_dependencies/owners/${selector.replaceAll('~', '~0').replaceAll('/', '~1')}',
+          ),
         ({'packages': <Object?>[]}, '/external_dependencies/packages'),
         (
           {

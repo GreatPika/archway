@@ -147,11 +147,14 @@ Map<Object?, Object?> _checkedPolicy(List<int> bytes) {
   if (schemaError != null) throw _PolicyValidationError(schemaError);
   final policy = parsed as Map<Object?, Object?>;
   _validateUniqueIds(policy);
-  _validateExternalModules(policy);
+  _validateExternalReferences(policy);
   return policy;
 }
 
-void _validateExternalModules(Map<Object?, Object?> policy) {
+// Both external roles validate against one module-ID set before any acquisition.
+// Keep this reference transaction together to preserve original error precedence.
+// ignore: halstead-volume, cyclomatic-complexity
+void _validateExternalReferences(Map<Object?, Object?> policy) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final modules = external?['modules'] as Map<Object?, Object?>?;
   final ids = (policy['nodes'] as List<Object?>)
@@ -167,6 +170,21 @@ void _validateExternalModules(Map<Object?, Object?> policy) {
         'error',
         'Unknown external dependency module $id.',
         '/external_dependencies/modules/$escaped',
+      ),
+    );
+  }
+  final owners = external?['owners'] as Map<Object?, Object?>?;
+  for (final entry in owners?.entries ?? <MapEntry<Object?, Object?>>[]) {
+    if (ids.contains(entry.value)) continue;
+    final escaped = (entry.key as String)
+        .replaceAll('~', '~0')
+        .replaceAll('/', '~1');
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'UNKNOWN_NODE_ID',
+        'error',
+        'Unknown external dependency owner ${entry.value}.',
+        '/external_dependencies/owners/$escaped',
       ),
     );
   }
@@ -308,11 +326,24 @@ Plan _validatedPlan(
     nodes,
     policyVersion: policy['version'] as int,
     externalRules: _externalRules(policy),
+    externalOwners: _externalOwners(policy),
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
   _validatePublic(plan, definitions);
   return plan;
+}
+
+Map<String, DependencyOwner> _externalOwners(Map<Object?, Object?> policy) {
+  final external = policy['external_dependencies'] as Map<Object?, Object?>?;
+  final owners = external?['owners'] as Map<Object?, Object?>?;
+  return {
+    for (final entry in owners?.entries ?? <MapEntry<Object?, Object?>>[])
+      entry.key as String: (
+        moduleId: entry.value as String,
+        pointer: '/external_dependencies/owners/${entry.key}',
+      ),
+  };
 }
 
 Map<String, DependencyNameRules> _externalRules(Map<Object?, Object?> policy) {

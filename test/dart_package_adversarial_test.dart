@@ -36,6 +36,10 @@ void main() {
     () async {
       final root = await pathFixture();
       await addPackageDeny(root, ['package:outside_pkg']);
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        '${await policy.readAsString()}  owners: {package:outside_pkg: core}\n',
+      );
       final configFile = File('${root.path}/.dart_tool/package_config.json');
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
       final entry = jsonObjects(config['packages'])
@@ -83,6 +87,10 @@ void main() {
       () async {
         final root = await hostedFixture();
         await addPackageDeny(root, ['package:collection']);
+        final policy = File('${root.path}/architecture.yaml');
+        await policy.writeAsString(
+          '${await policy.readAsString()}  owners: {package:collection: core}\n',
+        );
         final lock = File('${root.path}/pubspec.lock');
         if (damage == 'missing lock') {
           await lock.delete();
@@ -639,28 +647,57 @@ void main() {
       '${root.path}/lib/app/main.dart',
     ).writeAsString("import '${File('$targetRoot/lib/collection.dart').uri}';");
     final policy = File('${root.path}/architecture.yaml');
-    await policy.writeAsString(
-      '${await policy.readAsString()}\nexternal_dependencies:\n  modules:\n    app:\n      deny: [package:collection, package:collection]\n',
-    );
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'negative', reason: jsonEncode(report.payload));
-    final violation = jsonObjects(report.payload['violations']).single;
-    expect(violation['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
-    expect(
-      violation['rule_pointer'],
-      '/external_dependencies/modules/app/deny/0',
-    );
-    expect(violation['message'], contains('package:collection'));
-    expect(violation['path'], 'lib/app/main.dart');
-    expect(violation['project_id'], 'app');
-    expect(violation['source_range'], isNotNull);
-    expect(
-      jsonObject(
-        jsonObjects(jsonObject(report.payload['facts'])['edges'])
-            .single['resolution'],
-      )['kind'],
-      'external',
-    );
+    final original = await policy.readAsString();
+    for (final (owners, rule, code, pointer) in [
+      (
+        '{package:collection: core}',
+        '{allow: [], deny: [package:collection]}',
+        'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER',
+        '/external_dependencies/owners/package:collection',
+      ),
+      (
+        '{package:collection: app}',
+        '{allow: []}',
+        'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+        '/external_dependencies/modules/app/allow',
+      ),
+      (
+        '{package:collection: app}',
+        '{deny: [package:collection, package:collection]}',
+        'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+        '/external_dependencies/modules/app/deny/0',
+      ),
+      (
+        '{}',
+        '{deny: [package:collection, package:collection]}',
+        'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+        '/external_dependencies/modules/app/deny/0',
+      ),
+    ]) {
+      await policy.writeAsString(
+        '$original\nexternal_dependencies: {owners: $owners, modules: {app: $rule}}\n',
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative', reason: jsonEncode(report.payload));
+      final violation = jsonObjects(report.payload['violations']).single;
+      expect(violation['code'], code);
+      expect(violation['rule_pointer'], pointer);
+      expect(violation['message'], contains('package:collection'));
+      expect(violation['message'], contains(pointer));
+      if (code == 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER') {
+        expect(violation['message'], contains('another module'));
+      }
+      expect(violation['path'], 'lib/app/main.dart');
+      expect(violation['project_id'], 'app');
+      expect(violation['source_range'], isNotNull);
+      expect(
+        jsonObject(
+          jsonObjects(jsonObject(report.payload['facts'])['edges'])
+              .single['resolution'],
+        )['kind'],
+        'external',
+      );
+    }
   });
 
   final origin = Uri.parse(fixtureGitUrl);

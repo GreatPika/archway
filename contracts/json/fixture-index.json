@@ -1383,5 +1383,7 @@
     }
   },
   {"file": "fixtures/policy-module-allow.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-module-allow.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-module-allow.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}}
+  {"file": "fixtures/check-module-allow.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-module-allow.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}},
+  {"file": "fixtures/policy-package-owner.json", "schema": "policy", "valid": true},
+  {"file": "fixtures/check-package-owner.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-owner.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river"}}
 ]

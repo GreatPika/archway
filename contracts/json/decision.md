@@ -198,7 +198,7 @@ The predicate applies uniformly to reliable import/export/import_type/require/dy
 ## External dependency use rules
 
 Both existing dialects accept an optional closed `external_dependencies` mapping.
-Its currently supported optional `modules` field maps existing module IDs to
+Its optional `modules` field maps existing module IDs to
 closed rules with optional string-array `allow` and `deny`. Selectors are exactly
 `package:<name>` or `dart:<library>` with case-sensitive ASCII
 `[A-Za-z_][A-Za-z0-9_]*` after the prefix; no trimming,
@@ -206,12 +206,23 @@ coercion, wildcard, subpath, query, fragment or encoding syntax is admitted.
 Unknown fields, null/wrong types and malformed tokens are POLICY_SCHEMA_INVALID
 at their original RFC6901 pointer. Unknown module references are UNKNOWN_NODE_ID
 at the escaped original mapping entry, validated before contract probes and Plan
-publication without SDK or manifest acquisition. Future owner
-and declaration rule forms are rejected until their enforcement is delivered.
+publication without SDK or manifest acquisition. Optional `owners` maps exact
+`package:<name>` selectors to existing module IDs. SDK-library selectors and
+subsystem IDs cannot be owners. Invalid owner shape uses POLICY_SCHEMA_INVALID;
+unknown module/subsystem references use UNKNOWN_NODE_ID at the original owners
+entry before acquisition. Empty owners is inactive. Future declaration rule forms
+remain rejected until their enforcement is delivered.
 
 For each reliable direct occurrence with an owned source and proved nonlocal
-package or SDK library target, Plan applies that source module's exact
-name rules. Omitted allow is unrestricted; present empty allow rejects every
+package or SDK library target, Plan first checks the exact package assignment.
+A different assigned module produces EXTERNAL_DEPENDENCY_OWNED_BY_OTHER at the
+original `owners` mapping entry, even if deny or closed allow also rejects the
+use. Its message names the exact dependency and responsible entry and states
+that another module owns it. This applies to proved Flutter SDK package keys as
+well as external package keys, without changing builtin origin. A matching or
+absent owner then follows that source module's exact name rules; ownership never
+grants permission or inherits through subsystem containment. Omitted allow is
+unrestricted; present empty allow rejects every
 proved name. Exact deny wins even when the name is allowed; otherwise a name
 absent from a present allow is denied at the original allow-field pointer.
 Rules apply only to the named module, with no subsystem inheritance or owner
@@ -233,12 +244,15 @@ Flutter SDK packages use their validated selected package names. Flutter embedde
 proof nor narrows existing SDK origin admission. Proof-bound names are internal
 and preserve existing
 public URI identities and JSON2 fields/counts/order/deduplication. Incomplete/2
-still dominates known violations. Omitted blocks and rules without a closed allow
+still dominates known violations. Omitted blocks, empty owners and rules without
+a closed allow
 or matching deny preserve permissions,
 classifications, local query/export projections and acquisition; policy hashes
 continue to reflect actual bytes. Rules/indexes are immutable per Plan generation. Each role retains one nullable
 allow index and one deny index, mapping exact keys to first original pointers;
-the module index refers to these same values. Preparation is O(R), then exact
+the module index refers to these same values. One immutable exact package-owner
+index retains each assigned module ID and original entry pointer. Preparation is
+O(R), then exact
 matching is O(1) per proved fact, without per-query scans or retained rule lists.
 
 Upgrade the CLI before enabling this optional key: older binaries reject it.
