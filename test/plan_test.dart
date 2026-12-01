@@ -21,6 +21,68 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'external package rules reject unknown modules before contract probes',
+    () async {
+      final policy = layerPolicy();
+      policy['external_dependencies'] = {
+        'modules': {
+          'missing/route~': {
+            'deny': ['package:river'],
+          },
+        },
+      };
+      final node = (policy['nodes'] as List<Map<String, Object?>>).first;
+      node['contracts'] = ['missing-proof.md'];
+      final attempts = <String>[];
+      final native = _NativeFiles();
+      final loaded = await IOOverrides.runZoned(
+        () => loadPolicy(policy),
+        createFile: (path) => path.endsWith('/missing-proof.md')
+            ? _ContractProbeFile(() => attempts.add(path))
+            : native.createFile(path),
+      );
+      expect(loaded.status, 'invalid_policy');
+      expect(attempts, isEmpty);
+      expect(loaded.plan, isNull);
+      expect(loaded.diagnostics.single.code, 'UNKNOWN_NODE_ID');
+      expect(
+        loaded.diagnostics.single.rulePointer,
+        '/external_dependencies/modules/missing~1route~0',
+      );
+      expect(() => reference.validatePolicy(policy), throwsFormatException);
+    },
+  );
+  test('package deny keeps first pointers and exact module rules', () async {
+    for (final (module, package) in [
+      ('a', 'River'),
+      ('root_module', '_ordinary7'),
+    ]) {
+      final policy = layerPolicy();
+      policy['external_dependencies'] = {
+        'modules': {
+          module: {
+            'deny': ['package:$package', 'package:other', 'package:$package'],
+          },
+        },
+      };
+      final loaded = await loadPolicy(policy);
+      expect(loaded.status, 'ok');
+      final plan = loaded.plan ?? fail('Expected a loaded Plan.');
+      expect(plan.nonlocalUse(module, 'package:$package').decision, 'denied');
+      expect(
+        plan.nonlocalUse(module, 'package:$package').rulePointer,
+        '/external_dependencies/modules/$module/deny/0',
+      );
+      for (final (source, key) in [
+        ('b', 'package:$package'),
+        (module, 'package:${package.toLowerCase()}x'),
+        (module, 'dart:io'),
+      ]) {
+        expect(plan.nonlocalUse(source, key).decision, 'allowed');
+      }
+    }
+  });
+  test(
     'local layers partition immediate children before Plan publication',
     () async {
       final policy = layerPolicy();
@@ -1566,3 +1628,18 @@ Map<String, Object?> nestedLayerPolicy(String move) => {
     if (move == 'within') {'id': 'Q', 'responsibility': 'Q', 'parent': 'X'},
   ],
 };
+
+final class _NativeFiles extends IOOverrides {}
+
+final class _ContractProbeFile implements File {
+  final void Function() _probe;
+  _ContractProbeFile(this._probe);
+  @override
+  Future<bool> exists() async {
+    _probe();
+    return false;
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

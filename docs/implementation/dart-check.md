@@ -58,6 +58,16 @@ root/member dependencies and dev_dependencies must allow the installed version.
 Scalar and mapping-form constraints use the locked pub_semver implementation.
 Missing or contradictory metadata cannot establish an external origin.
 
+For an owned source, a proved external package key is checked by Plan against
+its module's optional exact package deny rules. Direct exports, every supported
+conditional arm and applicable part relations use the same decision. Physical
+URI aliases keep the joined package name; local workspace/path dependencies and
+unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
+source-level finding. No declaration-name scan, dependency preparation or new
+classifier read is performed by these rules. Empty rules add no acquisition.
+SDK/Flutter proof keys are transported without imposing a new name whitelist;
+SDK-library rule syntax remains rejected until its enforcement is delivered.
+
 Tests prepare hosted/path/workspace fixtures with the real offline pub resolver.
 The hosted cache must already contain the selected `collection` version and its
 archive hash. The Git fixture selected

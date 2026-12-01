@@ -151,12 +151,24 @@ String? _layerPointer(Map<String, Object?> policy, String a, String b) {
       : null;
 }
 
+String _pointerSegment(String value) =>
+    value.replaceAll('~', '~0').replaceAll('/', '~1');
+
 void _require(bool valid, String message) {
   if (!valid) throw FormatException(message);
 }
 
 /// Finite hierarchy admission precedes the existing exact-public checks.
 void validatePolicy(Map<String, Object?> policy) {
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final modules = external?['modules'] as Map<String, Object?>?;
+  final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
+  for (final module in modules?.keys ?? <String>[]) {
+    _require(
+      nodes.any((node) => node['id'] == module),
+      'UNKNOWN_NODE_ID: /external_dependencies/modules/${_pointerSegment(module)}',
+    );
+  }
   if (policy['version'] == 2) {
     _validateForest(policy);
     _validateLayers(policy);
@@ -314,11 +326,14 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
 
 (String?, String?) _edgeDecision(
   Map<String, Object?> policy,
-  Map<String, Object?> edge,
-) {
+  Map<String, Object?> edge, [
+  Map<String, String> namedKeys = const {},
+]) {
   // Only a resolved, known local edge is eligible for a boundary decision.
   final resolution = edge['resolution'] as Map<String, Object?>;
-  if (resolution['kind'] != 'local') return (null, null);
+  if (resolution['kind'] != 'local') {
+    return _namedDecision(policy, edge, namedKeys);
+  }
   final target = resolution['path'] as String?;
   if (target == null) return ('LOCAL_TARGET_OUTSIDE_SCOPE', null);
   final (_, state) = ownership(policy, target);
@@ -347,7 +362,43 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   );
 }
 
-void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
+// Explicit finite proof inputs are separate from public identities and compiler truth.
+// Keep eligibility, first original deny index and principal diagnostic provenance
+// together in this independent decision without sharing production policy truth.
+// ignore: halstead-volume
+(String?, String?) _namedDecision(
+  Map<String, Object?> policy,
+  Map<String, Object?> edge,
+  Map<String, String> namedKeys,
+) {
+  final resolution = edge['resolution'] as Map<String, Object?>;
+  if (!['external', 'builtin'].contains(resolution['kind'])) {
+    return (null, null);
+  }
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final modules = external?['modules'] as Map<String, Object?>?;
+  if (modules == null || modules.isEmpty) return (null, null);
+  final module = ownership(policy, edge['source'] as String).$1;
+  if (module == null) return (null, null);
+  final rules = modules[module] as Map<String, Object?>?;
+  final deny = (rules?['deny'] ?? <Object?>[]) as List<Object?>;
+  if (deny.isEmpty) return (null, null);
+  final key = namedKeys[resolution['identity']];
+  _require(key != null, 'finite named edge requires an explicit proof key');
+  final index = deny.indexOf(key);
+  return index < 0
+      ? (null, null)
+      : (
+          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          '/external_dependencies/modules/${_pointerSegment(module)}/deny/$index',
+        );
+}
+
+void verifyLinked(
+  Map<String, Object?> result,
+  Map<String, Object?> policy, {
+  Map<String, String> namedKeys = const {},
+}) {
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
@@ -370,7 +421,9 @@ void verifyLinked(Map<String, Object?> result, Map<String, Object?> policy) {
       );
     }
   }
-  if (result['command'] == 'check') _verifyCheckDiagnostics(payload, policy);
+  if (result['command'] == 'check') {
+    _verifyCheckDiagnostics(payload, policy, namedKeys);
+  }
 }
 
 // Finite declaration comparison checks complete context independently of Plan.
@@ -501,6 +554,7 @@ void _verifyEndpointOwnership(
 void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
+  Map<String, String> namedKeys,
 ) {
   final facts = payload['facts'] as Map<String, Object?>;
   final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
@@ -512,7 +566,7 @@ void _verifyCheckDiagnostics(
     ),
     'linked fixture requires owned sources',
   );
-  final expected = _edgeDiagnostics(policy, edges);
+  final expected = _edgeDiagnostics(policy, edges, namedKeys);
   final actual = [
     for (final diagnostic
         in (payload['violations'] as List<Object?>)
@@ -531,10 +585,11 @@ void _verifyCheckDiagnostics(
 List<List<Object?>> _edgeDiagnostics(
   Map<String, Object?> policy,
   List<Map<String, Object?>> edges,
+  Map<String, String> namedKeys,
 ) {
   final expected = <List<Object?>>[];
   for (final edge in edges) {
-    final (code, pointer) = _edgeDecision(policy, edge);
+    final (code, pointer) = _edgeDecision(policy, edge, namedKeys);
     if (code == null) continue;
     expected.add([
       code,

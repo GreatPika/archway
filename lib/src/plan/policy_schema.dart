@@ -6,7 +6,7 @@ import 'policy_path_pattern.g.dart';
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 PolicyDiagnostic? validatePolicySchema(Object? policy) {
   final v2 = policy is Map<Object?, Object?> && policy['version'] == 2;
-  final keys = [
+  final required = [
     'version',
     'projects',
     'scope',
@@ -23,7 +23,7 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
     );
   }
   for (final key in policy.keys) {
-    if (!keys.contains(key)) {
+    if (![...required, 'external_dependencies'].contains(key)) {
       return PolicyDiagnostic(
         'POLICY_SCHEMA_INVALID',
         'error',
@@ -32,7 +32,7 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
       );
     }
   }
-  for (final key in keys) {
+  for (final key in required) {
     if (!policy.containsKey(key) ||
         (key == 'version'
             ? policy[key] is! int
@@ -98,7 +98,38 @@ String? _validateShape(Map<Object?, Object?> policy) {
     final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
     if (error != null) return error;
   }
+  return _validateExternal(policy);
+}
+
+final _packageSelector = RegExp(r'^package:[A-Za-z_][A-Za-z0-9_]*$');
+bool _validPackageSelector(Object? value) =>
+    value is String && _packageSelector.hasMatch(value);
+
+String? _validateExternal(Map<Object?, Object?> policy) {
+  if (!policy.containsKey('external_dependencies')) return null;
+  final value = policy['external_dependencies'];
+  const pointer = '/external_dependencies';
+  final error = _validateFields(value, [], ['modules'], pointer);
+  if (error != null) return error;
+  final block = value as Map<Object?, Object?>;
+  if (!block.containsKey('modules')) return null;
+  final modules = block['modules'];
+  if (modules is! Map<Object?, Object?>) return '$pointer/modules';
+  for (final entry in modules.entries) {
+    final location = '$pointer/modules/${_pointerKey(entry.key as String)}';
+    final ruleError = _validateModuleRule(entry.value, location);
+    if (ruleError != null) return ruleError;
+  }
   return null;
+}
+
+String? _validateModuleRule(Object? value, String pointer) {
+  final error = _validateFields(value, [], ['deny'], pointer);
+  if (error != null) return error;
+  final rule = value as Map<Object?, Object?>;
+  return rule.containsKey('deny')
+      ? _validateArray(rule['deny'], _validPackageSelector, '$pointer/deny')
+      : null;
 }
 
 String? _validateFields(

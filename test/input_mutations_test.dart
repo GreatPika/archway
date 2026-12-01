@@ -19,6 +19,50 @@ import 'support/json_values.dart';
 // Keep conflict and recheck scenarios together to expose retained findings and conservation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'inactive package rules preserve checks and manifest read attempts',
+    () async {
+      final root = await dartFixture(
+        main: "import '../core/private.dart'; import 'dart:io';",
+      );
+      final policy = File('${root.path}/architecture.yaml');
+      final original = await policy.readAsString();
+      Map<String, Object?>? expected;
+      List<String>? expectedAttempts;
+      for (final suffix in [
+        '',
+        '\nexternal_dependencies: {}\n',
+        '\nexternal_dependencies: {modules: {}}\n',
+        '\nexternal_dependencies: {modules: {app: {}}}\n',
+        '\nexternal_dependencies: {modules: {app: {deny: []}}}\n',
+      ]) {
+        await policy.writeAsString('$original$suffix');
+        final attempts = <String>[];
+        final native = _NativeFiles();
+        final report = await IOOverrides.runZoned(
+          () => Inspection().check(RepositorySelection(root.path)),
+          createFile: (path) {
+            final file = native.createFile(path);
+            return path.endsWith('pubspec.yaml')
+                ? _SourceReadFile(file, null, attempt: () => attempts.add(path))
+                : file;
+          },
+        );
+        expect(report.status, 'negative');
+        final payload = jsonObject(jsonDecode(jsonEncode(report.payload)));
+        final identity = jsonObject(payload['input_identity']);
+        identity['inputs'] = jsonObjects(identity['inputs'])
+            .where((row) => row['kind'] != 'policy')
+            .toList();
+        attempts.sort();
+        expected ??= payload;
+        expectedAttempts ??= attempts;
+        expect(payload, expected, reason: suffix);
+        expect(attempts, expectedAttempts, reason: suffix);
+        expect(attempts, isNotEmpty);
+      }
+    },
+  );
   test('delivered cancellation retains overlapping candidates and aggregate conservation', () async {
     final root = await siblingContextFixture();
     await File('${root.path}/a/lib/entry.dart')
@@ -750,8 +794,9 @@ final class _NativeFiles extends IOOverrides {}
 // ignore: number-of-methods
 class _SourceReadFile implements File {
   final File _file;
-  final void Function() _read;
-  _SourceReadFile(this._file, this._read);
+  final void Function()? _read;
+  final void Function()? attempt;
+  _SourceReadFile(this._file, this._read, {this.attempt});
   @override
   String get path => _file.path;
   @override
@@ -774,13 +819,18 @@ class _SourceReadFile implements File {
   Future<FileStat> stat() => _file.stat();
   @override
   Uint8List readAsBytesSync() {
+    attempt?.call();
     final bytes = _file.readAsBytesSync();
-    _read();
+    _read?.call();
     return bytes;
   }
 
   @override
-  Future<Uint8List> readAsBytes() => _file.readAsBytes();
+  Future<Uint8List> readAsBytes() {
+    attempt?.call();
+    return _file.readAsBytes();
+  }
+
   @override
   String readAsStringSync({Encoding encoding = utf8}) =>
       encoding.decode(readAsBytesSync());

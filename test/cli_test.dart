@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
+import 'dart_package_origins_test.dart' show hostedFixture, addPackageDeny;
 
 // Each disposable fixture owns its root, buffers and teardown. Direct CLI
 // assertions cover public envelopes, streams and write effects, including usage
@@ -20,6 +21,79 @@ void main() {
       ),
     ),
   );
+  test('CLI package deny preserves exact JSON2 attribution and incomplete precedence', () async {
+    final root = await hostedFixture();
+    await addPackageDeny(root, ['package:collection', 'package:collection']);
+    for (final outcome in ['denied', 'incomplete', 'unowned']) {
+      final incomplete = outcome == 'incomplete';
+      if (outcome == 'unowned') {
+        final policy = File('${root.path}/architecture.yaml');
+        await policy.writeAsString(
+          (await policy.readAsString()).replaceFirst(
+            'owns: [lib/app/]',
+            'owns: [lib/ordinary/]',
+          ),
+        );
+      }
+      await File('${root.path}/lib/app/main.dart').writeAsString(
+        "import 'package:collection/collection.dart';\n"
+        "export 'package:collection/collection.dart';\n"
+        "${incomplete ? "import 'missing.dart';\n" : ''}",
+      );
+      final out = StringBuffer(), err = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      expect(exit, incomplete ? 2 : 1);
+      expect(err.toString(), '');
+      expect(out.toString().split('\n'), hasLength(2));
+      final value = jsonObject(jsonDecode(out.toString()));
+      expect(schema.errors(value), isEmpty);
+      expect(value['schema_version'], 2);
+      expect(value['status'], incomplete ? 'incomplete' : 'negative');
+      final payload = jsonObject(value['payload']);
+      expect(payload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': incomplete ? 3 : 2,
+      });
+      final violations = jsonObjects(payload['violations']);
+      if (outcome == 'unowned') {
+        expect(violations.single['code'], 'SOURCE_UNOWNED');
+        expect(violations.single['path'], 'lib/app/main.dart');
+        continue;
+      }
+      expect(violations, hasLength(2));
+      for (final (index, item) in violations.indexed) {
+        expect(item['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+        expect(
+          item['rule_pointer'],
+          '/external_dependencies/modules/app/deny/0',
+        );
+        expect(item['path'], 'lib/app/main.dart');
+        expect(item['project_id'], 'app');
+        expect(item['message'], contains('package:collection'));
+        expect(item['source_range'], {
+          'path': 'lib/app/main.dart',
+          'start': {'line': index + 1, 'column': 1},
+          'end': {'line': index + 1, 'column': 45},
+        });
+      }
+      final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+      expect(
+        edges.take(2).map((edge) => edge['resolution']),
+        everyElement({
+          'kind': 'external',
+          'identity': 'package:collection/collection.dart',
+        }),
+      );
+      expect(payload['nodes'], 2);
+      expect(payload['projects'], 1);
+      expect(jsonObjects(payload['unknowns']).isNotEmpty, incomplete);
+    }
+  });
   test(
     'CLI init emits one complete JSON result and creates its two files',
     () async {

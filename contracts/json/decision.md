@@ -195,9 +195,42 @@ For check, use the final resolved local physical target under the existing alias
 
 The predicate applies uniformly to reliable import/export/import_type/require/dynamic_import/part/part_of facts. A public barrel may re-export same-owner private files; importers must reach the barrel itself. Public is not transitive, and symbol-level visibility, exported names, dataflow, callable APIs or runtime reachability are not verified. Unresolved evidence remains unknown/incomplete, never TARGET_NOT_PUBLIC invented from text. External and builtin classifications are unchanged.
 
+## External package use rules
+
+Both existing dialects accept an optional closed `external_dependencies` mapping.
+Its currently supported optional `modules` field maps existing module IDs to
+closed rules with optional string-array `deny`. Selectors are exactly
+`package:<name>` with case-sensitive ASCII `[A-Za-z_][A-Za-z0-9_]*`; no trimming,
+coercion, wildcard, subpath, query, fragment or encoding syntax is admitted.
+Unknown fields, null/wrong types and malformed tokens are POLICY_SCHEMA_INVALID
+at their original RFC6901 pointer. Unknown module references are UNKNOWN_NODE_ID
+at the escaped original mapping entry, validated before contract probes and Plan
+publication without SDK or manifest acquisition. Future allow, owner, SDK-library
+and declaration rule forms are rejected until their enforcement is delivered.
+
+For each reliable direct occurrence with an owned source and proved nonlocal
+package target, Plan performs an exact deny lookup for that source module.
+EXTERNAL_DEPENDENCY_NOT_ALLOWED includes the exact dependency key and governing
+rule in its message, first original duplicate deny-element rule_pointer, project,
+source path and full directive range. Imports, exports, every supported conditional
+arm and applicable part relations share this predicate. No implicit/transitive
+edge is synthesized. Local targets retain local policy, unresolved targets remain
+unknown, and SOURCE_UNOWNED does not receive an invented module verdict. Physical
+aliases use the package name already proved by the installed-origin join, never
+directive or cache spelling. Proof-bound names are internal and preserve existing
+public URI identities and JSON2 fields/counts/order/deduplication. Incomplete/2
+still dominates known violations. Omitted/empty rules preserve permissions,
+classifications, local query/export projections and acquisition; policy hashes
+continue to reflect actual bytes. Rules/indexes are immutable per Plan generation.
+
+Upgrade the CLI before enabling this optional key: older binaries reject it.
+Policy dialect and response versions stay unchanged, with no conversion or
+alternate writer. Package rules do not prepare dependencies, scan declarations
+or establish SDK-free complete analysis.
+
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison deliberately covers owned-source edge fixtures only; file-level source ownership and compiler/discovery diagnostics are outside that comparator. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison deliberately covers owned-source edge fixtures only; file-level source ownership and compiler/discovery diagnostics are outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 
@@ -205,7 +238,7 @@ Assignment freezes one candidate per admitted logical project/context pair, not 
 
 After terminal retirement, the [ordered raw observation merge](#cross-project-observation-conflicts) determines affected project IDs before Assessment decides each representable repeated project/context/file group. For each group, a raw-invalidated project discards its repeat scope without adjudication or derived repeat messages; otherwise Assessment reconciles the group once. This does not impose a relative order between discarding a group and reconciling an unrelated group. All group decisions precede per-file unresolved-project IDs, monotonic conflict downgrade and coverage projection, before original fact/policy admission. For an eligible group, associate each real append with its original cell, actual directive occurrence in that parsed source and actual per-directive operand ordinal. A single part or part_of has ordinal zero. Preserve full public range endpoints as lexical shape; neither final wire equality nor spelling reconstructs occurrence identity. Attribution is repeat-only, uses the original emission without additional source/line-map snapshots or compiler/provider work, and is consumed before independent G/report.
 
-At an exact original occurrence/ordinal, incompatible positive lexical shapes (source, full public range, directive kind, specifier and type_only) withhold the entire slot, including contextual unresolved positives. With compatible shape, competing proved semantic endpoints likewise withhold the entire slot, never falling back to unresolved. Local endpoints compare canonical_file_uri and accepted nullable path, not via_path; external/builtin endpoints compare exact kind and identity. Keep every genuine wire alias variant of one compatible proved endpoint. A matching unresolved occurrence is positive shape evidence, not endpoint dissent: compatible proof supersedes its unresolved fact but not its genuine diagnostic; with no proved endpoint, retain one exact compatible unresolved wire fact. Absence never vetoes independent evidence. Other original occurrences and ordinals remain independent, even with identical spelling or wire output.
+At an exact original occurrence/ordinal, incompatible positive lexical shapes (source, full public range, directive kind, specifier and type_only) withhold the entire slot, including contextual unresolved positives. With compatible shape, competing proved semantic endpoints likewise withhold the entire slot, never falling back to unresolved. Local endpoints compare canonical_file_uri and accepted nullable path, not via_path; external/builtin endpoints compare exact kind, public identity and their proof-bound internal dependency key. Keep every genuine wire alias variant of one compatible proved endpoint. A matching unresolved occurrence is positive shape evidence, not endpoint dissent: compatible proof supersedes its unresolved fact but not its genuine diagnostic; with no proved endpoint, retain one exact compatible unresolved wire fact. Absence never vetoes independent evidence. Other original occurrences and ordinals remain independent, even with identical spelling or wire output.
 
 Coverage uses original terminal cell outcomes and exact attributed slot-and-wire inventories, as sets, not multisets. All eligible originals complete with concordant inventories, including authentic empty, gives complete. Different genuinely complete inventories, including presence/empty, original location/ordinal or actual wire alias differences, give partial without removing compatible positives. All skipped gives not_attempted; only failures among attempts gives failed; any other genuinely useful complete/partial work gives partial, even with no surviving fact. A partial peer's reliable fact survives a complete-empty peer. Original cell outcomes and actual once-per-project file/analyzed counts remain unchanged. A repeated group with incompatible shape/targets or differing complete inventories emits exactly one F-owned DART_ANALYSIS_FAILED unknown, scoped to project and file, null range, with message `Dart context <full-ID> has inconsistent repeated evidence.` Distinct affected full IDs remain distinct under final diagnostic normalization. No fabricated raw observation or operational error accompanies it; genuine faults/unknowns survive. The owning project is at most partial.
 

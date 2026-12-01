@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:analyzer/src/dart/analysis/experiments.dart';
 
 import '../tool/validation/json_schema.dart';
+import '../tool/ci/fixture_pins.dart';
 import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
@@ -258,6 +259,81 @@ nodes:
           File(p.join(sdk, 'version')).readAsStringSync().trim(),
       'Dart version mismatch',
     );
+
+    final originalPolicy = policy.readAsStringSync();
+    final originalMain = at('lib/app/main.dart').readAsStringSync();
+    final originalSpec = at('pubspec.yaml').readAsStringSync();
+    at('pubspec.yaml').writeAsStringSync(
+      '$originalSpec'
+      'dependencies:\n  collection: $fixtureCollectionVersion\n',
+    );
+    await checked(
+      [dartExecutable(sdk), '--suppress-analytics', 'pub', 'get', '--offline'],
+      seconds: 45,
+      cwd: root.path,
+    );
+    policy.writeAsStringSync(
+      '$originalPolicy\nexternal_dependencies: '
+      '{modules: {app: {deny: [package:collection, package:collection]}}}\n',
+    );
+    for (final incomplete in [false, true]) {
+      at('lib/app/main.dart').writeAsStringSync(
+        "import 'package:collection/collection.dart';\n"
+        "export 'package:collection/collection.dart';\n"
+        "${incomplete ? "import 'missing.dart';\n" : ''}",
+      );
+      value = await invoke(
+        incomplete ? 2 : 1,
+        realPath,
+        expectedSdk: selectedSdkVersion,
+      );
+      check(
+        value['status'] == (incomplete ? 'incomplete' : 'negative'),
+        'Package deny precedence',
+      );
+      final payload = jsonObject(value['payload']);
+      final violations = jsonObjects(payload['violations']);
+      check(violations.length == 2, 'Package deny count');
+      for (final (index, item) in violations.indexed) {
+        check(
+          item['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
+              item['rule_pointer'] ==
+                  '/external_dependencies/modules/app/deny/0' &&
+              item['project_id'] == 'dart' &&
+              item['path'] == 'lib/app/main.dart' &&
+              (item['message'] as String).contains('package:collection') &&
+              sameJson(item['source_range'], {
+                'path': 'lib/app/main.dart',
+                'start': {'line': index + 1, 'column': 1},
+                'end': {'line': index + 1, 'column': 45},
+              }),
+          'Package deny attribution',
+        );
+      }
+      check(
+        sameJson(payload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': incomplete ? 3 : 2,
+        }),
+        'Package deny observations',
+      );
+      final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+      check(
+        edges
+            .take(2)
+            .every(
+              (edge) => sameJson(edge['resolution'], {
+                'kind': 'external',
+                'identity': 'package:collection/collection.dart',
+              }),
+            ),
+        'Package deny URI projection',
+      );
+    }
+    policy.writeAsStringSync(originalPolicy);
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
+    at('pubspec.yaml').writeAsStringSync(originalSpec);
 
     final runtime = Directory(p.join(base.path, 'runtime boundary fixture'));
     Directory(p.join(runtime.path, 'bin')).createSync(recursive: true);

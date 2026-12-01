@@ -52,7 +52,9 @@ class DartTargetResolver {
 
   // Each call supplies distinct compiler target/URI/context evidence and its
   // library/part constraints; project dependencies are immutable resolver fields.
-  // ignore: number-of-parameters
+  // Physical observation, complete origin proof and guarded named projection
+  // remain one target-resolution transaction with no alternate identity source.
+  // ignore: number-of-parameters, halstead-volume
   DartTargetResolution resolve(
     state.FileState? target,
     Uri? actualUri,
@@ -84,13 +86,18 @@ class DartTargetResolver {
       context,
       sourcePath,
     );
+    final key = origin.dependencyKey;
     return switch (origin.origin) {
-      DartOrigin.builtin => DartBuiltinTarget(
+      DartOrigin.builtin when key != null => DartBuiltinTarget(
         (actualUri.scheme == 'dart' ? actualUri : sourceUri).toString(),
+        key,
       ),
-      DartOrigin.external => DartExternalTarget(sourceUri.toString()),
+      DartOrigin.external when key != null => DartExternalTarget(
+        sourceUri.toString(),
+        key,
+      ),
       DartOrigin.local => _localResolution(physical),
-      null => DartUnresolvedTarget(origin.causes),
+      _ => DartUnresolvedTarget(origin.causes),
     };
   }
 
@@ -167,7 +174,10 @@ class DartTargetResolver {
                     .resolveSymbolicLinksSync()
                     .path ==
                 canonical) {
-          return const DartProvenance.proven(DartOrigin.builtin);
+          return DartProvenance.proven(
+            DartOrigin.builtin,
+            identity.toString().split('/').first,
+          );
         }
       } on Object catch (_) {
         return DartProvenance.unresolved([

@@ -273,16 +273,52 @@ void main() {
   test('repeat endpoints withhold disputed originals and keep an independent policy fact', () {
     final endpoints = <(DirectTarget, DirectTarget)>[
       (
-        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io'),
-        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:async'),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'same',
+          'package:river',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'same',
+          'package:harbor',
+        ),
       ),
       (
-        const DirectNamedTarget(DirectNamedTargetKind.external, 'pkg:a'),
-        const DirectNamedTarget(DirectNamedTargetKind.external, 'pkg:b'),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'dart:io',
+          'dart:io',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'dart:async',
+          'dart:async',
+        ),
       ),
       (
-        const DirectNamedTarget(DirectNamedTargetKind.external, 'same'),
-        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'same'),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'pkg:a',
+          'package:a',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'pkg:b',
+          'package:b',
+        ),
+      ),
+      (
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'same',
+          'package:same',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'same',
+          'package:same',
+        ),
       ),
       (
         const DirectLocalTarget(
@@ -425,7 +461,11 @@ void main() {
     for (final reverse in [false, true]) {
       final (plan, evidence, cells) = _repeatFixture();
       final proof = _fact(
-        const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io'),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'dart:io',
+          'dart:io',
+        ),
       );
       final unresolved = _fact(const DirectUnresolvedTarget());
       _append(evidence, cells[0], (
@@ -499,7 +539,11 @@ void main() {
   });
 
   test('complete repeated inventories compare attributed sets without vetoing real positives', () {
-    const builtin = DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io');
+    const builtin = DirectNamedTarget(
+      DirectNamedTargetKind.builtin,
+      'dart:io',
+      'dart:io',
+    );
     for (final variant in [
       'left-empty',
       'right-empty',

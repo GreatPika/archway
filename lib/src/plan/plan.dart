@@ -24,6 +24,7 @@ class Plan {
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
   final Map<String, int> _layerRanks;
+  final Map<String, Map<String, String>> _externalDeny;
   final Map<String?, List<String>> childrenByParent;
 
   /// Internal construction seam for normalized, schema-checked policy values.
@@ -36,11 +37,18 @@ class Plan {
     List<PlanNode> nodes, {
     this.policyVersion = 1,
     List<PlanSubsystem> subsystems = const [],
+    Map<String, Map<String, String>> externalDeny = const {},
   }) : projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
        nodes = List.unmodifiable(nodes),
        subsystems = List.unmodifiable(subsystems),
+       _externalDeny = Map.unmodifiable(
+         externalDeny.map(
+           (module, deny) =>
+               MapEntry(module, Map<String, String>.unmodifiable(deny)),
+         ),
+       ),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
@@ -51,6 +59,14 @@ class Plan {
            for (final (rank, group) in (s.layers ?? <PlanLayer>[]).indexed)
              for (final child in group.members) child: rank,
        });
+
+  /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
+  PolicyDecision nonlocalUse(String module, String dependencyKey) {
+    final pointer = _externalDeny[module]?[dependencyKey];
+    return pointer == null
+        ? const PolicyDecision('allowed', 'external_unrestricted')
+        : PolicyDecision('denied', 'external_denied', pointer);
+  }
 
   bool containsNode(String id) => _nodesById.containsKey(id);
 

@@ -28,7 +28,10 @@ projects containing Dart parts remains supported.
   that tool at runtime. `Plan.validated`
   is an internal constructor whose caller must supply validated normalized
   values; the loader is its production caller. The model never imports its loader,
-  filesystem I/O, YAML, Inspection or an analyzer.
+  filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
+  nonlocal-use predicate and immutable module/selector-to-first-pointer deny
+  indexes. Loading validates module references before contract probes; rule
+  validation does not acquire manifests or an SDK.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
@@ -44,8 +47,12 @@ projects containing Dart parts remains supported.
   dedicated hop witnesses independently, even after an earlier failure;
   `input_observation.dart` holds its immutable factual value without
   filesystem operations. `project_evidence.dart` owns request/evidence values
-  and source-kind classification. Assessment is independent of I/O and analyzer
-  implementation, including through repository-owned imports.
+  and source-kind classification. Named facts carry immutable proof-derived
+  dependency keys with their unchanged public URI identities for the invocation's
+  existing evidence lifetime. Repeated semantic endpoint admission includes the
+  key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
+  parses URIs nor repeats origin acquisition. Assessment is independent of I/O
+  and analyzer implementation, including through repository-owned imports.
 - **Dart implementation:** `dart_adapter.dart` owns project/context lifecycle;
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
   `dart_context.dart` validates stable context descriptors;

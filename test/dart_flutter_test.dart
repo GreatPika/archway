@@ -59,6 +59,37 @@ void main() {
       );
       expect(err.toString(), '');
       expect(out.toString().split('\n'), hasLength(2));
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        '${await policy.readAsString()}\nexternal_dependencies: {modules: {app: {deny: [package:flutter]}}}\n',
+      );
+      out.clear();
+      err.clear();
+      final deniedExit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      final denied = jsonObject(jsonDecode(out.toString()));
+      expect(deniedExit, 1);
+      final violation = jsonObjects(jsonObject(denied['payload'])['violations'])
+          .single;
+      expect(violation['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+      expect(
+        violation['rule_pointer'],
+        '/external_dependencies/modules/app/deny/0',
+      );
+      expect(violation['message'], contains('package:flutter'));
+      expect(violation['path'], 'lib/app/main.dart');
+      expect(
+        jsonObjects(jsonObject(jsonObject(denied['payload'])['facts'])['edges'])
+            .map((edge) => edge['resolution']),
+        [
+          {'kind': 'builtin', 'identity': 'package:flutter/foundation.dart'},
+          {'kind': 'builtin', 'identity': 'dart:ui'},
+        ],
+      );
+      expect(err.toString(), '');
     },
     skip: prepared == null
         ? 'Set ARCHWAY_FLUTTER_FIXTURE to a real prepared compatible Flutter project.'

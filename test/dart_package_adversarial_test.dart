@@ -18,7 +18,12 @@ import 'dart_inspection_test.dart' show dartFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
 import 'dart_package_mutations_test.dart' show isolatedGit;
 import 'dart_package_origins_test.dart'
-    show hostedFixture, hostedPartFixture, pathFixture, copyTree;
+    show
+        hostedFixture,
+        hostedPartFixture,
+        pathFixture,
+        copyTree,
+        addPackageDeny;
 import 'support/json_values.dart';
 
 // Independent hosted, path, Git and workspace cases check provenance attribution
@@ -30,6 +35,7 @@ void main() {
     'proven path package aliases retain local provenance and input aliases',
     () async {
       final root = await pathFixture();
+      await addPackageDeny(root, ['package:outside_pkg']);
       final configFile = File('${root.path}/.dart_tool/package_config.json');
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
       final entry = jsonObjects(config['packages'])
@@ -76,6 +82,7 @@ void main() {
       'hosted $damage stays incomplete beside independent local and SDK facts',
       () async {
         final root = await hostedFixture();
+        await addPackageDeny(root, ['package:collection']);
         final lock = File('${root.path}/pubspec.lock');
         if (damage == 'missing lock') {
           await lock.delete();
@@ -192,6 +199,7 @@ void main() {
 
   test('workspace peer version conflict names that peer manifest', () async {
     final root = await workspaceFixture();
+    await addPackageDeny(root, ['package:core']);
     final peer = File('${root.path}/packages/core/pubspec.yaml');
     await peer.writeAsString(
       '${await peer.readAsString()}dependencies:\n  core: ^9.0.0\n',
@@ -630,8 +638,22 @@ void main() {
     await File(
       '${root.path}/lib/app/main.dart',
     ).writeAsString("import '${File('$targetRoot/lib/collection.dart').uri}';");
+    final policy = File('${root.path}/architecture.yaml');
+    await policy.writeAsString(
+      '${await policy.readAsString()}\nexternal_dependencies:\n  modules:\n    app:\n      deny: [package:collection, package:collection]\n',
+    );
     final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'ok', reason: jsonEncode(report.payload));
+    expect(report.status, 'negative', reason: jsonEncode(report.payload));
+    final violation = jsonObjects(report.payload['violations']).single;
+    expect(violation['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+    expect(
+      violation['rule_pointer'],
+      '/external_dependencies/modules/app/deny/0',
+    );
+    expect(violation['message'], contains('package:collection'));
+    expect(violation['path'], 'lib/app/main.dart');
+    expect(violation['project_id'], 'app');
+    expect(violation['source_range'], isNotNull);
     expect(
       jsonObject(
         jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -701,12 +723,29 @@ void main() {
       await config.writeAsString(
         (await config.readAsString()).replaceFirst(cache.path, origin),
       );
+      final packageRoot = await _verifiedGitPackage(root, checkout);
+      final physical = File('$packageRoot/lib/path.dart').uri.toString();
+      await File('${root.path}/lib/app/main.dart').writeAsString(
+        "import 'package:path/path.dart';\nexport '$physical';\n",
+      );
+      await addPackageDeny(root, ['package:path']);
       final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'ok', reason: jsonEncode(report.payload));
-      expect(
-        jsonObjects(jsonObject(report.payload['facts'])['edges'])
-            .single['resolution'],
+      expect(report.status, 'negative', reason: jsonEncode(report.payload));
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.map((edge) => edge['resolution']), [
         {'kind': 'external', 'identity': 'package:path/path.dart'},
+        {'kind': 'external', 'identity': 'package:path/path.dart'},
+      ]);
+      expect(edges.last['specifier'], physical);
+      final violations = jsonObjects(report.payload['violations']);
+      expect(violations, hasLength(2));
+      expect(
+        violations.map((item) => item['code']),
+        everyElement('EXTERNAL_DEPENDENCY_NOT_ALLOWED'),
+      );
+      expect(
+        violations.map((item) => item['rule_pointer']),
+        everyElement('/external_dependencies/modules/app/deny/0'),
       );
       expect(
         jsonObject(report.payload['input_identity'])['inputs'],

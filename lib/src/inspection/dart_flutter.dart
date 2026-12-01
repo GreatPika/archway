@@ -130,7 +130,7 @@ class FlutterSdk {
       if (lockConflict != null) return lockConflict;
       return candidate.identity.scheme == 'dart'
           ? _embedder(candidate, package.lib, resources)
-          : const DartProvenance.proven(DartOrigin.builtin);
+          : DartProvenance.proven(DartOrigin.builtin, 'package:$name');
     } on ProvenanceInputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
     } on Object catch (_) {
@@ -450,7 +450,9 @@ class FlutterSdk {
 
   // The selected embedder identity must resolve to the actual canonical target
   // inside this package library; mapping and path failures have distinct inputs.
-  // ignore: halstead-volume
+  // Keep the selected embedder read, exact lookup, canonical target/containment
+  // checks and proved key publication in one indivisible mapping transaction.
+  // ignore: halstead-volume, source-lines-of-code
   DartProvenance _embedder(
     _BuiltinCandidate candidate,
     String lib,
@@ -490,7 +492,10 @@ class FlutterSdk {
       );
     }
     return expected == candidate.target && p.isWithin(lib, expected)
-        ? const DartProvenance.proven(DartOrigin.builtin)
+        ? DartProvenance.proven(
+            DartOrigin.builtin,
+            candidate.identity.toString(),
+          )
         : _failure(
             ProvenanceOwner.flutterEmbedder,
             ProvenanceFailure.mappingConflict,

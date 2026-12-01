@@ -44,17 +44,23 @@ class ProvenanceCause {
 class DartProvenance {
   final DartOrigin? origin;
   final bool notApplicable;
+  final String? dependencyKey;
   final List<ProvenanceCause> causes;
 
-  const DartProvenance._(this.origin, this.notApplicable, this.causes);
+  const DartProvenance._(
+    this.origin,
+    this.notApplicable,
+    this.causes,
+    this.dependencyKey,
+  );
 
-  const DartProvenance.proven(DartOrigin origin)
-    : this._(origin, false, const []);
+  const DartProvenance.proven(DartOrigin origin, [String? dependencyKey])
+    : this._(origin, false, const [], dependencyKey);
 
-  const DartProvenance.notApplicable() : this._(null, true, const []);
+  const DartProvenance.notApplicable() : this._(null, true, const [], null);
 
   DartProvenance.unresolved(Iterable<ProvenanceCause> causes)
-    : this._(null, false, _sortedCauses(causes));
+    : this._(null, false, _sortedCauses(causes), null);
 
   static List<ProvenanceCause> _sortedCauses(Iterable<ProvenanceCause> causes) {
     final unique = <String, ProvenanceCause>{};
@@ -87,14 +93,16 @@ final class DartLocalTarget extends DartTargetResolution {
 
 final class DartExternalTarget extends DartTargetResolution {
   final String identity;
+  final String dependencyKey;
 
-  const DartExternalTarget(this.identity) : super._();
+  const DartExternalTarget(this.identity, this.dependencyKey) : super._();
 }
 
 final class DartBuiltinTarget extends DartTargetResolution {
   final String identity;
+  final String dependencyKey;
 
-  const DartBuiltinTarget(this.identity) : super._();
+  const DartBuiltinTarget(this.identity, this.dependencyKey) : super._();
 }
 
 final class DartUnresolvedTarget extends DartTargetResolution {

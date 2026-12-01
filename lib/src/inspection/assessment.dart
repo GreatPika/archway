@@ -347,8 +347,9 @@ InspectionAssessment assignEvidence(
 }
 
 // Local-target precedence selects one diagnostic; Plan owns denial provenance.
-// Keeping these branches together prevents independent boundary decisions.
-// ignore: cyclomatic-complexity
+// Keeping these branches together preserves the ordered local-target, graph
+// and public-file precedence while dispatching named facts to their own branch.
+// ignore: cyclomatic-complexity, halstead-volume
 Map<String, Object?>? _boundary(
   Plan plan,
   String projectId,
@@ -356,6 +357,9 @@ Map<String, Object?>? _boundary(
   Map<String, Object?> range,
 ) {
   final target = fact.target;
+  if (target is DirectNamedTarget) {
+    return _namedBoundary(plan, projectId, fact, range);
+  }
   if (target is! DirectLocalTarget) return null;
   final source = fact.source;
   final path = target.path;
@@ -387,6 +391,28 @@ Map<String, Object?>? _boundary(
           range: range,
           pointer: pointer,
         );
+}
+
+Map<String, Object?>? _namedBoundary(
+  Plan plan,
+  String projectId,
+  DirectDependencyFact fact,
+  Map<String, Object?> range,
+) {
+  final target = fact.target as DirectNamedTarget;
+  final module = plan.owner(fact.source).ownerId;
+  if (module == null) return null;
+  final decision = plan.nonlocalUse(module, target.dependencyKey);
+  return decision.decision == 'denied'
+      ? inspectionDiagnostic(
+          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
+          path: fact.source,
+          project: projectId,
+          range: range,
+          pointer: decision.rulePointer,
+        )
+      : null;
 }
 
 // Terminal repeated-cell reconciliation stays at the existing fact/policy owner.
@@ -481,7 +507,7 @@ WorkCoverage _workCoverage(Iterable<WorkCoverage> states) {
 
 Object? _endpoint(DirectTarget target) => switch (target) {
   DirectLocalTarget() => ('local', target.canonicalFileUri, target.path),
-  DirectNamedTarget() => (target.kind, target.identity),
+  DirectNamedTarget() => (target.kind, target.identity, target.dependencyKey),
   DirectUnresolvedTarget() => null,
 };
 

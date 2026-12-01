@@ -360,7 +360,8 @@ class DartPackages {
 
   // Keep target selection, source/self admission and dependency-origin proof
   // explicit under the same input-failure boundary and invocation-local evidence.
-  // ignore: halstead-volume
+  // Publish the joined name in this same complete origin-proof transaction.
+  // ignore: halstead-volume, source-lines-of-code
   DartProvenance classify(Uri actualUri, String target, String source) {
     final seen = <String, Map<Object?, Object?>?>{};
     final configPath = _context.contextRoot.packagesFile?.path;
@@ -392,7 +393,13 @@ class DartPackages {
         case _Evidence(:final value):
           dependency = value;
       }
-      return _origin(join, dependency);
+      final result = _origin(join, dependency);
+      return result.origin == DartOrigin.external
+          ? DartProvenance.proven(
+              DartOrigin.external,
+              'package:${instance.name}',
+            )
+          : result;
     } on _InputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
     } on Object catch (_) {

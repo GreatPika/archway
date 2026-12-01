@@ -154,6 +154,28 @@
         ],
         "additionalProperties": false
       }
+    },
+    "external_dependencies": {
+      "type": "object",
+      "properties": {
+        "modules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "deny": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*$"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
