@@ -400,6 +400,158 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
+  // These are delivered signals on real acquisition, after Plan loading. A sync
+  // signal can be observed inside issued synchronous work; it cannot preempt it.
+  // Ordinary signals require the collector's yield before another binding/SDK.
+  for (final (boundary, completed, attempted) in [
+    ('before first binding', 0, <String>[]),
+    ('before native read', 1, ['first', 'middle']),
+    ('after native read', 1, ['first', 'middle']),
+    ('between bindings', 1, ['first']),
+    ('before SDK', 3, ['first', 'middle', 'last']),
+  ]) {
+    test(
+      'delivered manifest cancellation $boundary retains completed sections and stops work',
+      () async {
+        final root = await _prepared(sources: false);
+        const roots = ['first', 'middle', 'last'];
+        for (final name in roots) {
+          await _manifest(
+            root,
+            name,
+            'dependencies: {runtime: any}\ndev_dependencies: {lint: any}\n',
+          );
+        }
+        await _policy(root, '''  packages:
+    - {project: app, root: first/, dependencies: {allow: []}, dev_dependencies: {allow: []}}
+    - {project: app, root: middle/, dependencies: {allow: []}, dev_dependencies: {allow: []}}
+    - {project: app, root: last/, dependencies: {allow: []}, dev_dependencies: {allow: []}}
+''');
+        final signal =
+            boundary == 'between bindings' || boundary == 'before SDK'
+            ? Completer<void>()
+            : Completer<void>.sync();
+        final events = <String>[];
+        void deliver() {
+          events.add('cancel');
+          signal.complete();
+        }
+
+        final middle = '${root.path}/middle/pubspec.yaml';
+        final trace = _FileTrace(
+          {for (final name in roots) '${root.path}/$name/pubspec.yaml'},
+          events,
+          onRead: (path, phase) {
+            if (phase == 'before') {
+              if (boundary == 'before native read' && path == middle) deliver();
+            } else if ((boundary == 'after native read' && path == middle) ||
+                (boundary == 'between bindings' &&
+                    path.endsWith('/first/pubspec.yaml')) ||
+                (boundary == 'before SDK' &&
+                    path.endsWith('/last/pubspec.yaml'))) {
+              deliver();
+            }
+          },
+        );
+        final report = await trace.run(
+          () => runZoned(
+            () => Inspection(
+              cancelled: signal.future,
+              startProcess:
+                  (
+                    executable,
+                    arguments, {
+                    required workingDirectory,
+                    required environment,
+                  }) {
+                    events.add('sdk');
+                    return Process.start(
+                      executable,
+                      arguments,
+                      workingDirectory: workingDirectory,
+                      environment: environment,
+                      includeParentEnvironment: false,
+                    );
+                  },
+            ).check(RepositorySelection(root.path)),
+            zoneValues: {
+              #archwayBeforeProjectInspection: (String id) {
+                expect(id, 'app');
+                expect(signal.isCompleted, false);
+                if (boundary == 'before first binding') deliver();
+              },
+            },
+          ),
+        );
+        expect(events.where((event) => event == 'cancel'), hasLength(1));
+        for (final operation in ['sync', 'read']) {
+          expect(events.where((event) => event.startsWith('$operation:')), [
+            for (final name in attempted)
+              '$operation:${root.path}/$name/pubspec.yaml',
+          ]);
+        }
+        if (boundary == 'before native read' ||
+            boundary == 'after native read') {
+          expect(
+            events.indexOf('sync:$middle'),
+            lessThan(events.indexOf('cancel')),
+          );
+          expect(
+            events.indexOf('read:$middle'),
+            boundary == 'before native read'
+                ? greaterThan(events.indexOf('cancel'))
+                : lessThan(events.indexOf('cancel')),
+          );
+        }
+        expect(events, isNot(contains('sdk')));
+        expect(report.status, 'incomplete');
+        expect(report.payload['policy_valid'], true);
+        expect(report.policyHash, isNotNull);
+        expect(report.payload['analysis_complete'], false);
+        final violations = jsonObjects(report.payload['violations']);
+        final unknowns = jsonObjects(report.payload['unknowns']);
+        expect(violations, hasLength(completed * 2));
+        expect(unknowns, hasLength((3 - completed) * 2));
+        for (var index = 0; index < roots.length; index++) {
+          for (final section in ['dependencies', 'dev_dependencies']) {
+            final row = (index < completed ? violations : unknowns).singleWhere(
+              (row) =>
+                  row['rule_pointer'] ==
+                  '/external_dependencies/packages/$index/$section${index < completed ? '/allow' : ''}',
+            );
+            expect(row['path'], '${roots[index]}/pubspec.yaml');
+            expect(row['project_id'], 'app');
+            expect(row['source_range'], isNull);
+            expect(
+              row['code'],
+              index < completed
+                  ? 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
+                  : 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+            );
+            expect(
+              row['message'],
+              contains(
+                index < completed
+                    ? 'Dependency ${section == 'dependencies' ? 'runtime' : 'lint'} in $section'
+                    : 'Inspection cancelled.',
+              ),
+            );
+          }
+        }
+        expect(
+          jsonObjects(report.payload['tool_errors']).map((row) => row['code']),
+          contains('INSPECTION_CANCELLED'),
+        );
+        expect(report.payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+      },
+    );
+  }
+
   test('active bindings read once before SDK and inactive controls add no manifest work', () async {
     final root = await _prepared();
     await _manifest(
@@ -461,8 +613,8 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
           await _FileTrace(
             {selected, alias, inactive},
             events,
-            onSync: (path) {
-              if (!preparing) prefix.add(path);
+            onRead: (path, phase) {
+              if (phase == 'before' && !preparing) prefix.add(path);
             },
           ).run(
             () => Inspection(
@@ -540,8 +692,8 @@ class _FileTrace {
   final Set<String> paths;
   final List<String> events;
   final String? refused;
-  final void Function(String)? onSync;
-  _FileTrace(this.paths, this.events, {this.refused, this.onSync});
+  final void Function(String, String)? onRead;
+  _FileTrace(this.paths, this.events, {this.refused, this.onRead});
 
   Future<T> run<T>(Future<T> Function() action) => IOOverrides.runZoned(
     action,
@@ -553,14 +705,7 @@ class _FileTrace {
     },
     createFile: (path) {
       final native = Zone.root.run(() => File(path));
-      return paths.contains(path)
-          ? _TracedFile(
-              native,
-              events,
-              refused: path == refused,
-              onSync: onSync,
-            )
-          : native;
+      return paths.contains(path) ? _TracedFile(native, this) : native;
     },
   );
 }
@@ -570,10 +715,8 @@ class _FileTrace {
 // ignore: number-of-methods
 class _TracedFile implements File {
   final File native;
-  final List<String> events;
-  final bool refused;
-  final void Function(String)? onSync;
-  _TracedFile(this.native, this.events, {required this.refused, this.onSync});
+  final _FileTrace trace;
+  _TracedFile(this.native, this.trace);
   @override
   String get path => native.path;
   @override
@@ -598,15 +741,20 @@ class _TracedFile implements File {
   DateTime lastModifiedSync() => native.lastModifiedSync();
   @override
   Uint8List readAsBytesSync() {
-    events.add('sync:$path');
-    onSync?.call(path);
-    if (refused) throw FileSystemException('Native read refused.', path);
-    return native.readAsBytesSync();
+    trace.events.add('sync:$path');
+    trace.onRead?.call(path, 'before');
+    if (path == trace.refused) {
+      throw FileSystemException('Native read refused.', path);
+    }
+    final bytes = native.readAsBytesSync();
+    trace.events.add('read:$path');
+    trace.onRead?.call(path, 'after');
+    return bytes;
   }
 
   @override
   Future<Uint8List> readAsBytes() {
-    events.add('async:$path');
+    trace.events.add('async:$path');
     return native.readAsBytes();
   }
 
