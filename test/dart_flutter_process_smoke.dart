@@ -138,7 +138,8 @@ nodes:
     at('lib/app/main.dart').writeAsStringSync(
       "import 'package:flutter/foundation.dart';\n"
       "import 'package:flutter_test/flutter_test.dart';\n"
-      "import 'dart:ui';\nimport '../core/value.g.dart';\n"
+      "import 'dart:ui';\nimport 'dart:nativewrappers';\n"
+      "import '../core/value.g.dart';\n"
       "part 'part.g.dart';\n",
     );
     at('lib/app/part.g.dart')
@@ -237,7 +238,7 @@ nodes:
       sameJson(jsonObject(value['payload'])['observed'], {
         'files': 3,
         'analyzed_files': 3,
-        'edges': 6,
+        'edges': 7,
       }),
       'Baseline observations',
     );
@@ -245,8 +246,8 @@ nodes:
       jsonObjects(jsonObject(jsonObject(value['payload'])['facts'])['edges'])
               .where((e) => jsonObject(e['resolution'])['kind'] == 'builtin')
               .length ==
-          3,
-      'Expected three builtin edges',
+          4,
+      'Expected four builtin edges',
     );
     void checkViolation(Map<String, Object?> value) => check(
       sameJson(
@@ -277,6 +278,112 @@ nodes:
     );
 
     passed('baseline', 1);
+    final originalPolicy = at('architecture.yaml').readAsStringSync();
+    final originalMain = at('lib/app/main.dart').readAsStringSync();
+    for (final (rule, pointers) in <(String, List<String>)>[
+      (
+        '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
+        [],
+      ),
+      (
+        '{allow: [package:flutter], deny: [package:flutter]}',
+        ['deny/0', 'allow', 'allow', 'allow'],
+      ),
+    ]) {
+      at('architecture.yaml').writeAsStringSync(
+        '$originalPolicy\nexternal_dependencies: {modules: {app: $rule}}\n',
+      );
+      for (final incomplete in [false, true]) {
+        at('lib/app/main.dart').writeAsStringSync(
+          incomplete
+              ? originalMain.replaceFirst(
+                  "part 'part.g.dart';",
+                  "import 'missing.dart';\npart 'part.g.dart';",
+                )
+              : originalMain,
+        );
+        value = await invoke(incomplete ? 2 : 1);
+        final payload = jsonObject(value['payload']);
+        final violations = jsonObjects(payload['violations']);
+        check(
+          value['status'] == (incomplete ? 'incomplete' : 'negative'),
+          'Flutter permission status',
+        );
+        check(
+          payload['analysis_complete'] == !incomplete,
+          'Flutter permission completeness',
+        );
+        check(
+          sameJson(payload['observed'], {
+            'files': 3,
+            'analyzed_files': 3,
+            'edges': incomplete ? 8 : 7,
+          }),
+          'Flutter permission observations',
+        );
+        check(
+          violations.length == pointers.length + 1,
+          'Flutter permission count',
+        );
+        check(
+          violations.last['code'] == 'DEPENDENCY_NOT_ALLOWED',
+          'Independent local violation lost',
+        );
+        for (final (index, item) in violations.take(pointers.length).indexed) {
+          check(
+            item['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
+                item['rule_pointer'] ==
+                    '/external_dependencies/modules/app/${pointers[index]}' &&
+                item['project_id'] == 'app' &&
+                item['path'] == 'lib/app/main.dart' &&
+                (item['message'] as String).contains(
+                  [
+                    'package:flutter',
+                    'package:flutter_test',
+                    'dart:ui',
+                    'dart:nativewrappers',
+                  ][index],
+                ) &&
+                sameJson(item['source_range'], {
+                  'path': 'lib/app/main.dart',
+                  'start': {'line': index + 1, 'column': 1},
+                  'end': {
+                    'line': index + 1,
+                    'column': [42, 49, 18, 30][index],
+                  },
+                }),
+            'Flutter permission attribution',
+          );
+        }
+        check(
+          sameJson(
+            jsonObjects(jsonObject(payload['facts'])['edges'])
+                .take(4)
+                .map((edge) => edge['resolution'])
+                .toList(),
+            [
+              {
+                'kind': 'builtin',
+                'identity': 'package:flutter/foundation.dart',
+              },
+              {
+                'kind': 'builtin',
+                'identity': 'package:flutter_test/flutter_test.dart',
+              },
+              {'kind': 'builtin', 'identity': 'dart:ui'},
+              {'kind': 'builtin', 'identity': 'dart:nativewrappers'},
+            ],
+          ),
+          'Flutter permission changed public identities',
+        );
+        passed(
+          'SDK package/embedder ${pointers.isEmpty ? 'matching allow' : 'deny and closed misses'} incomplete=$incomplete',
+          incomplete ? 2 : 1,
+        );
+      }
+    }
+    at('architecture.yaml').writeAsStringSync(originalPolicy);
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
     final embedder = File(
       p.join(sdk.path, 'bin/cache/pkg/sky_engine/lib/_embedder.yaml'),
     );
@@ -286,6 +393,87 @@ nodes:
       embedderText.contains('"ui/ui.dart"'),
       'Prepared embedder mapping missing',
     );
+    // The private mapping and distinct target exercise full key transport.
+    // This substitution supplies no fetched origin or authenticity evidence.
+    final probe = File(
+      p.join(embedder.parent.path, 'ui', 'permission_probe.dart'),
+    );
+    File(p.join(embedder.parent.path, '_empty.dart')).copySync(probe.path);
+    embedder.writeAsStringSync(
+      '$embedderText\n  "dart:ui/permission_probe.dart": "ui/permission_probe.dart"\n',
+    );
+    at('architecture.yaml').writeAsStringSync(
+      '$originalPolicy\nexternal_dependencies: {modules: {app: {allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}}}\n',
+    );
+    at('lib/app/main.dart').writeAsStringSync(
+      originalMain.replaceFirst(
+        "part 'part.g.dart';",
+        "import 'dart:ui/permission_probe.dart';\npart 'part.g.dart';",
+      ),
+    );
+    value = await invoke(1);
+    final probePayload = jsonObject(value['payload']);
+    check(
+      probePayload['analysis_complete'] == true,
+      'Exact embedder probe incomplete',
+    );
+    check(
+      sameJson(probePayload['observed'], {
+        'files': 3,
+        'analyzed_files': 3,
+        'edges': 8,
+      }),
+      'Exact embedder observations',
+    );
+    check(
+      jsonObjects(jsonObject(probePayload['input_identity'])['inputs']).any(
+        (input) =>
+            input['kind'] == 'source' &&
+            input['presence'] == 'present' &&
+            jsonObject(input['location'])['canonical_file_uri'] ==
+                probe.uri.toString(),
+      ),
+      'Distinct embedder target was not observed',
+    );
+    final probeEdge = jsonObjects(jsonObject(probePayload['facts'])['edges'])
+        .firstWhere(
+          (edge) => edge['specifier'] == 'dart:ui/permission_probe.dart',
+        );
+    check(
+      sameJson(probeEdge['resolution'], {
+        'kind': 'builtin',
+        'identity': 'dart:ui/permission_probe.dart',
+      }),
+      'Full embedder identity lost',
+    );
+    final probeViolations = jsonObjects(probePayload['violations']);
+    check(
+      probeViolations.length == 2 &&
+          probeViolations.first['code'] == 'DEPENDENCY_NOT_ALLOWED',
+      'Exact embedder violation count',
+    );
+    final deniedProbe = probeViolations.last;
+    check(
+      deniedProbe['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
+          deniedProbe['rule_pointer'] ==
+              '/external_dependencies/modules/app/allow' &&
+          deniedProbe['project_id'] == 'app' &&
+          deniedProbe['path'] == 'lib/app/main.dart' &&
+          (deniedProbe['message'] as String).contains(
+            'dart:ui/permission_probe.dart',
+          ) &&
+          sameJson(deniedProbe['source_range'], {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 6, 'column': 1},
+            'end': {'line': 6, 'column': 40},
+          }),
+      'Closed allow granted a prefix of the full embedder key',
+    );
+    passed('exact nonstandard embedder key', 1);
+    embedder.writeAsBytesSync(embedderBytes);
+    probe.deleteSync();
+    at('architecture.yaml').writeAsStringSync(originalPolicy);
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
     embedder.deleteSync();
     embedder.writeAsStringSync(
       embedderText.replaceAll('"ui/ui.dart"', '"ui/../ui/ui.dart"'),

@@ -64,7 +64,7 @@ projects containing Dart parts remains supported.
   discovery, package provenance and prepared Flutter recognition have concrete
   implementation owners. Ordinary SDK proof transports the successful mapping's
   raw library prefix after mapped-file/canonical-target validation; Plan alone
-  matches its exact selector. SDK proof admission and public URI identity remain
+  matches its exact selector. `dart_flutter.dart` supplies the selected SDK package name or the full successful embedder lookup key after canonical-target equality and containment; the common named-fact handoff and Plan predicate preserve that distinction without narrowing proof keys to selector grammar. SDK proof admission and public URI identity remain
   unchanged, with no catalogue, extra classifier read or URI parsing in Assessment.
   `dart_package_config_shape.dart` shares only pure raw
   map/list and Dart numeric-v2 recognition; Context, Pub and Flutter retain

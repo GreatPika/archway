@@ -169,7 +169,10 @@ After preparation exits zero, temporarily save the following as
 Run it with the same absolute driver Dart and three arguments:
 `"$DRIVER_DART" --suppress-analytics run .dart_tool/local_flutter_evidence.dart "$RUN/fixtures" "$CANDIDATE_SHA" "$HOST_TARGET"`.
 Capture stdout, stderr and the process exit in the run record. The recorder
-uses the owning suites' emitted identities rather than another list of cases.
+uses the owning suites' emitted identities and successful completion records
+rather than another list or count of cases. Source results must be nonempty
+and unskipped except for the explicit Windows dispatch control below. The AOT
+suite's terminal summary must agree with its total and unique PASS records.
 It uses the receipt's fixture selectors and embedded SDK, but revalidates the
 candidate's locked driver dependencies under that SDK in the same private
 driver cache, offline, against the bytes prepared by the first lock-enforced
@@ -306,8 +309,10 @@ Future<void> main(List<String> args) async {
     }
   }
   const dispatch = 'rejected synthetic Flutter candidate permits complete Git pub proof';
-  require(frames.last['type'] == 'done' && frames.last['success'] == true &&
-      results.remove(dispatch) == windows && results.length == 10 &&
+  require(frames.isNotEmpty && frames.last['type'] == 'done' &&
+      frames.last['success'] == true &&
+      frames.where((frame) => frame['type'] == 'done').length == 1 &&
+      results.remove(dispatch) == windows && results.isNotEmpty &&
       results.values.every((skipped) => !skipped), 'Required source cases missing');
   stdout.writeln(jsonEncode({'source_passed': results.keys.toList(),
     'synthetic_dispatch': windows ? 'intentional Windows skip' : 'passed'}));
@@ -325,10 +330,15 @@ Future<void> main(List<String> args) async {
       p.join(repo.path, 'test', 'dart_flutter_process_smoke.dart'),
       exe, flutter, fixture], repo.path, driverEnv);
     final lines = const LineSplitter().convert(utf8.decode(aot.stdout));
-    final passed = lines.where((line) => line.startsWith('PASS flutter ')).toSet();
-    require(passed.length == 5 &&
-        lines.where((line) => line.startsWith('PASS flutter ')).length == 5,
-        'Required installed Flutter cases missing');
+    final passes = lines.where((line) => line.startsWith('PASS flutter ')).toList();
+    final summary = RegExp(r'^([0-9]+) real Flutter AOT checks passed; no launcher execution or project writes; syscall tracing=(true|false)$');
+    final completions = lines.where(summary.hasMatch).toList();
+    require(completions.length == 1 && completions.single == lines.last,
+        'Missing or duplicate installed Flutter completion');
+    final completed = int.parse(summary.firstMatch(completions.single)!.group(1)!);
+    require(completed > 0 && passes.length == completed &&
+        passes.toSet().length == completed,
+        'Required installed Flutter cases missing or duplicated');
     String onePath(String prefix) =>
         lines.singleWhere((line) => line.startsWith(prefix)).substring(prefix.length);
     final sdkCopy = onePath('SDK copy: ');

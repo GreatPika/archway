@@ -210,7 +210,7 @@ publication without SDK or manifest acquisition. Future owner
 and declaration rule forms are rejected until their enforcement is delivered.
 
 For each reliable direct occurrence with an owned source and proved nonlocal
-package or ordinary SDK library target, Plan applies that source module's exact
+package or SDK library target, Plan applies that source module's exact
 name rules. Omitted allow is unrestricted; present empty allow rejects every
 proved name. Exact deny wins even when the name is allowed; otherwise a name
 absent from a present allow is denied at the original allow-field pointer.
@@ -229,7 +229,7 @@ directive or cache spelling. Ordinary SDK targets use the exact raw library key
 selected before the first slash by the successful pinned SDK mapping, after
 mapped-file existence and canonical-target equality checks. A supported suffix
 such as `dart:io/io.dart` uses key `dart:io` while retaining its full public URI.
-Missing or mismatched mappings stay unknown; selector syntax neither creates
+Flutter SDK packages use their validated selected package names. Flutter embedder targets use the full successful `embedded_libs` lookup key after mapped-target canonical equality and containment, including admitted nonstandard keys; the ordinary SDK prefix rule does not replace that key. A closed allow rejects any proved key absent from its literal index, even when selector grammar cannot express it. Missing or mismatched mappings stay unknown; selector syntax neither creates
 proof nor narrows existing SDK origin admission. Proof-bound names are internal
 and preserve existing
 public URI identities and JSON2 fields/counts/order/deduplication. Incomplete/2

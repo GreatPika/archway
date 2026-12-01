@@ -26,7 +26,7 @@ A missing required join, conflicting version/root/alias/workspace override, or m
 
 ## Acceptance cases
 
-For pub, run real prepared-package fixtures for registry inside root, workspace inside root, local path outside root, supported remote Git, missing required lock and conflicting alias/version. Include missing config and workspace membership despite hosted-looking constraints. Flutter cases cover SDK package imports and dart:ui, plus misleading SDK metadata pointing outside the selected SDK. Change each classifier input during observation and verify incomplete while retaining independent facts. These requirements need measured results from real compiler runs; the scenarios alone are not evidence of execution.
+For pub, run real prepared-package fixtures for registry inside root, workspace inside root, local path outside root, supported remote Git, missing required lock and conflicting alias/version. Include missing config and workspace membership despite hosted-looking constraints. Flutter cases cover selected SDK package imports (flutter and another genuine SDK package), dart:ui and another successful embedder key under the same module rules, plus misleading SDK metadata pointing outside the selected SDK. A bounded private embedder mapping with a distinct physical target tests full-key preservation and rejection by an allow containing only its ordinary prefix; it establishes that mapping seam, not another fetched origin, archive authenticity or unexecuted host support. Change each classifier input during observation and verify incomplete while retaining independent facts. These requirements need measured results from real compiler runs; the scenarios alone are not evidence of execution.
 
 ## Primary sources
 
