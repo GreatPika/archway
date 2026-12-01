@@ -6,8 +6,8 @@ import 'package:test/test.dart';
 
 import '../tool/ci/process_capture.dart';
 
-// Raw capture, deadline cleanup, and capture-write failure exercise the real preparation seam.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// The four completion gates and independent failure/deadline schedules exercise the real capture boundary; registration branches select those observable cases.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   late Directory temp;
   late File outFile, errFile;
@@ -95,23 +95,24 @@ void main() {
     },
   );
 
-  test(
-    'late launch rejection is observed after the original timeout',
-    () async {
-      await _withoutUncaught(() async {
-        final spawn = Completer<Process>();
-        final result = captureMaintainerProcess(
-          () => spawn.future,
-          (_) {},
-          (_) {},
-          const Duration(milliseconds: 20),
-        );
-        await expectLater(result, throwsA(isA<TimeoutException>()));
-        spawn.completeError(StateError('late launch rejection'));
-        await _turn();
-      });
-    },
-  );
+  test('late launch rejection is observed after the original timeout', () async {
+    await _withoutUncaught(() async {
+      final spawn = Completer<Process>();
+      final result = captureMaintainerProcess(
+        () => spawn.future,
+        // The late launch rejection oracle deliberately discards stdout bytes.
+        // ignore: no-empty-block
+        (_) {},
+        // The late launch rejection oracle deliberately discards stderr bytes.
+        // ignore: no-empty-block
+        (_) {},
+        const Duration(milliseconds: 20),
+      );
+      await expectLater(result, throwsA(isA<TimeoutException>()));
+      spawn.completeError(StateError('late launch rejection'));
+      await _turn();
+    });
+  });
 
   test(
     'quiet child spends only the original remaining launch budget',
@@ -126,7 +127,11 @@ void main() {
       final elapsed = Stopwatch()..start();
       final result = captureMaintainerProcess(
         () => spawn.future,
+        // The quiet-child launch budget oracle deliberately discards stdout bytes.
+        // ignore: no-empty-block
         (_) {},
+        // The quiet-child launch budget oracle deliberately discards stderr bytes.
+        // ignore: no-empty-block
         (_) {},
         budget,
       );
@@ -272,35 +277,35 @@ void main() {
     });
   });
 
-  test(
-    'throwing direct-child kill cannot defer any other late disposer',
-    () async {
-      await _withoutUncaught(() async {
-        final spawn = Completer<Process>();
-        final child = _Child()
-          ..killFault = StateError('synchronous kill fault');
-        final result = captureMaintainerProcess(
-          () => spawn.future,
-          (_) {},
-          (_) {},
-          const Duration(milliseconds: 20),
-        );
-        await expectLater(result, throwsA(isA<TimeoutException>()));
-        spawn.complete(child);
-        await _turn();
-        try {
-          expect(child.kills, 1);
-          expect(child.exitRequests, 1);
-          expect(child.input.closes, 1);
-          expect(child.output.cancels, 1);
-          expect(child.errors.cancels, 1);
-          expect(child.exit.isCompleted, isFalse);
-        } finally {
-          child.finish();
-        }
-      });
-    },
-  );
+  test('throwing direct-child kill cannot defer any other late disposer', () async {
+    await _withoutUncaught(() async {
+      final spawn = Completer<Process>();
+      final child = _Child()..killFault = StateError('synchronous kill fault');
+      final result = captureMaintainerProcess(
+        () => spawn.future,
+        // The throwing-kill disposal oracle deliberately discards stdout bytes.
+        // ignore: no-empty-block
+        (_) {},
+        // The throwing-kill disposal oracle deliberately discards stderr bytes.
+        // ignore: no-empty-block
+        (_) {},
+        const Duration(milliseconds: 20),
+      );
+      await expectLater(result, throwsA(isA<TimeoutException>()));
+      spawn.complete(child);
+      await _turn();
+      try {
+        expect(child.kills, 1);
+        expect(child.exitRequests, 1);
+        expect(child.input.closes, 1);
+        expect(child.output.cancels, 1);
+        expect(child.errors.cancels, 1);
+        expect(child.exit.isCompleted, isFalse);
+      } finally {
+        child.finish();
+      }
+    });
+  });
 
   test(
     'elapsed final completion cannot become success before delayed timer',
@@ -420,7 +425,11 @@ void main() {
       final child = _Child()..stderrFault = StateError('expired capture setup');
       final result = captureMaintainerProcess(
         () => spawn.future,
+        // The expired-spawn admission oracle deliberately discards stdout bytes.
+        // ignore: no-empty-block
         (_) {},
+        // The expired-spawn admission oracle deliberately discards stderr bytes.
+        // ignore: no-empty-block
         (_) {},
         budget,
       );
@@ -718,6 +727,8 @@ Future<void> _withHeldDeadline(
 
 void _expire(Duration budget) {
   final elapsed = Stopwatch()..start();
+  // Keep this synchronous so elapsed expiry precedes deferred timer delivery.
+  // ignore: no-empty-block
   while (elapsed.elapsed < budget + const Duration(milliseconds: 5)) {
     // A bounded synchronous interval makes elapsed expiry precede timer delivery.
   }

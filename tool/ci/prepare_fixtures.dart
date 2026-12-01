@@ -1,4 +1,7 @@
 // Maintainer-only preparation of genuine fixtures, never called by inspection.
+// SDK/archive acquisition, pinned package preparation and source identity are
+// concrete dependencies of this preparation pipeline.
+// ignore_for_file: number-of-external-imports, number-of-imports
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
@@ -446,7 +449,8 @@ Future<_PreparedPackages> _preparePackageFixtures(
 }
 
 // The selected package, checkout, bare-cache origin, and lock form one provenance proof.
-// ignore: source-lines-of-code, halstead-volume
+// Each check is a conjunctive prerequisite for accepting the final manifest hash.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<String> _verifyGitFixture(
   Directory root,
   Map<String, String> environment,
@@ -477,7 +481,11 @@ Future<String> _verifyGitFixture(
   final cache = path('pub-cache/git');
   final repository = Uri.parse(fixtureGitUrl).pathSegments.last;
   final basename = repository.endsWith('.git')
-      ? repository.substring(0, repository.length - '.git'.length)
+      ? repository.replaceRange(
+          repository.length - '.git'.length,
+          repository.length,
+          '',
+        )
       : repository;
   final checkoutPath = p.join(cache, '$basename-$fixtureGitRef');
   final components = fixtureGitPackageSubpath.split('/');

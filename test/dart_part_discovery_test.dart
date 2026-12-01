@@ -142,11 +142,15 @@ void main() {
     );
   });
 
+  // _budgetReportWitness asserts the real CLI report and both evidence groups.
+  // ignore: missing-test-assertion
   test(
     'small count exhaustion retains the matched import denial and distinct owner reasons',
     () => _budgetReportWitness(literalScale: false),
   );
 
+  // Reuse the same CLI report assertions at the literal candidate limit.
+  // ignore: missing-test-assertion
   test(
     'count exhaustion reports named uncertainty while retaining independent evidence',
     () => _budgetReportWitness(literalScale: true),
@@ -197,8 +201,10 @@ void main() {
   });
 }
 
-// One real CLI report oracle protects the same evidence at ordinary and literal
-// scales; only fixture preparation and the invocation-local allowance differ.
+// Both candidate limits exercise one real CLI invocation and the same report
+// envelope and retained evidence. Keep preparation and limit selection together
+// with that shared invocation so both scales reach the same assertion groups.
+// ignore: halstead-volume
 Future<void> _budgetReportWitness({required bool literalScale}) async {
   final root = await dartFixture(
     main: "library budgeted;\nimport '../core/private.dart';\npart '../core/member.dart';\n",
@@ -226,6 +232,15 @@ Future<void> _budgetReportWitness({required bool literalScale}) async {
   expect(report['exit_code'], exit);
   expect(report['status'], 'incomplete');
   final payload = jsonObject(report['payload']);
+  _expectRetainedImportDenial(payload);
+  _expectPartOwnerUncertainty(payload, literalScale ? 100000 : 2);
+}
+
+// Keep the literal import range with its project, path and local resolution
+// assertions and its matched denial. An unrelated diagnostic cannot establish
+// retained evidence for that fact.
+// ignore: halstead-volume
+void _expectRetainedImportDenial(Map<String, Object?> payload) {
   final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
   final imported = edges.singleWhere(
     (edge) =>
@@ -250,7 +265,13 @@ Future<void> _budgetReportWitness({required bool literalScale}) async {
         jsonEncode(violation['source_range']) == jsonEncode(importRange),
   );
   expect(matchedDenials, hasLength(1));
+}
 
+// Named discovery exhaustion and the unrelated URI orphan have distinct reasons.
+void _expectPartOwnerUncertainty(
+  Map<String, Object?> payload,
+  int candidateLimit,
+) {
   final ownerUnknowns = jsonObjects(payload['unknowns'])
       .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
   final namedIssue = ownerUnknowns.singleWhere(
@@ -263,12 +284,11 @@ Future<void> _budgetReportWitness({required bool literalScale}) async {
               'end': {'line': 3, 'column': 28},
             }),
   );
-  final count = literalScale ? 100000 : 2;
   expect(namedIssue['project_id'], 'app');
   expect(
     namedIssue['message'],
     contains(
-      'Part-owner discovery candidate budget exhausted ($count context-path candidates).',
+      'Part-owner discovery candidate budget exhausted ($candidateLimit context-path candidates).',
     ),
   );
   final uriIssue = ownerUnknowns.singleWhere(

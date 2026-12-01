@@ -37,8 +37,9 @@ typedef _PartRelation = ({
 /// Per-project directive acquisition. Evidence is appended immediately so that
 /// a later failed directive does not discard earlier factual observations.
 // Compiler branch acquisition and independent part ownership share immediate
-// publication and the one project part index; splitting these owners would copy state.
-// ignore: coupling-between-object-classes, weighted-methods-per-class
+// publication and the one project part index without duplicating their state.
+// The separate membership-proof phase still uses that same index and publisher.
+// ignore: coupling-between-object-classes, weighted-methods-per-class, number-of-methods
 class DartDirectives {
   final ProjectRequest _request;
   final DartResources _resources;
@@ -125,14 +126,16 @@ class DartDirectives {
 
   // Keep source-order counters, synchronous URI-part work and the sole named-owner
   // await together, so a later failure cannot defer earlier evidence publication.
-  // ignore: halstead-volume, source-lines-of-code
+  // The remaining branches select compiler directive kinds in source order.
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
-    String file,
-    String contextId, {
-    SourceCell? repeatedCell,
-  }) async {
+    SourceCell cell,
+  ) async {
+    final file = cell.file;
+    final contextId = cell.contextId;
+    final repeatedCell = cell.repeated ? cell : null;
     final absolute = p.joinAll([_request.selection.root, ...file.split('/')]);
     _complete = true;
     final sourceState = context.driver.fsState.getFileForPath(absolute);
@@ -154,11 +157,10 @@ class DartDirectives {
         String? ownerExhaustionCause;
         final before = _resources.failures.length;
         try {
-          if (!projectAdmissionComplete) {
-            // A reduced own-project set cannot prove either kind of owner.
-          } else if (directive.uri != null) {
+          // A reduced own-project set cannot prove either kind of owner.
+          if (projectAdmissionComplete && directive.uri != null) {
             owner = dartUriPartOwner(absolute, _collection, _resources);
-          } else {
+          } else if (projectAdmissionComplete) {
             final index = _namedPartIndex;
             owner = await index.uniqueOwner(absolute, context);
             ownerExhaustionCause = index.exhaustionCause;
@@ -219,32 +221,44 @@ class DartDirectives {
         sourcePath: absolute,
         libraryTarget: false,
       );
-      final before = _resources.failures.length;
-      try {
-        final targetPath = File(target.path).resolveSymbolicLinksSync();
-        if (!projectAdmissionComplete) {
-          return (
-            target: targetResolution,
-            membershipProven: false,
-            ownerExhaustionCause: null,
-          );
-        }
-        if (part.includedPart is state.PartOfUriFileKind) {
-          membershipProven =
-              dartUriPartOwner(targetPath, _collection, _resources) ==
-              File(absolute).resolveSymbolicLinksSync();
-        } else {
-          final index = _namedPartIndex;
-          membershipProven = index.hasUniqueOwner(targetPath);
-          ownerExhaustionCause = index.exhaustionCause;
-        }
-      } on Object catch (_) {
-        // Membership discovery is independent of known target origin.
-      }
-      if (_resources.failures.length != before) membershipProven = false;
+      final proof = _proveIncludedPart(part, absolute);
+      membershipProven = proof.membershipProven;
+      ownerExhaustionCause = proof.ownerExhaustionCause;
     }
     return (
       target: targetResolution,
+      membershipProven: membershipProven,
+      ownerExhaustionCause: ownerExhaustionCause,
+    );
+  }
+
+  ({bool membershipProven, String? ownerExhaustionCause}) _proveIncludedPart(
+    state.PartIncludeWithFile part,
+    String absolute,
+  ) {
+    var membershipProven = false;
+    String? ownerExhaustionCause;
+    final before = _resources.failures.length;
+    try {
+      final targetPath = File(part.includedFile.path)
+          .resolveSymbolicLinksSync();
+      if (!projectAdmissionComplete) {
+        return (membershipProven: false, ownerExhaustionCause: null);
+      }
+      if (part.includedPart is state.PartOfUriFileKind) {
+        membershipProven =
+            dartUriPartOwner(targetPath, _collection, _resources) ==
+            File(absolute).resolveSymbolicLinksSync();
+      } else {
+        final index = _namedPartIndex;
+        membershipProven = index.hasUniqueOwner(targetPath);
+        ownerExhaustionCause = index.exhaustionCause;
+      }
+    } on Object catch (_) {
+      // Membership discovery is independent of known target origin.
+    }
+    if (_resources.failures.length != before) membershipProven = false;
+    return (
       membershipProven: membershipProven,
       ownerExhaustionCause: ownerExhaustionCause,
     );

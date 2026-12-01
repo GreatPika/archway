@@ -10,10 +10,12 @@ import 'physical_paths.dart';
 import 'project_evidence.dart';
 import 'report.dart';
 
-// Prefix admission precedes traversal; both retain observations in the same
-// invocation recorder, including failures that must remain in the corpus result.
+// Prefix admission and traversal record their observations in invocation order.
+// Failed observations remain available in the returned corpus result.
 // The local recursive visitor retains one files/visited lifetime and its failures.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Plan, recorder, unknowns, warnings and cancellation have independent roles.
+// A parameter holder would only obscure this invocation boundary.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, number-of-parameters
 Future<CanonicalCorpus> enumerateCorpus(
   Plan plan,
   ObservedInputs inputs,
@@ -191,8 +193,9 @@ bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
 // Inventory each selected prefix before accepting its physical spelling.
 // Keep inventory, kind admission and refusal precedence in the same ordered walk
 // before advancing, preserving absent-prefix evidence and pruning known directories.
-// NFC equality cannot silently substitute a different directory entry.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// NFC equality cannot silently substitute a different directory entry. Scope,
+// exclusions, recorder, diagnostics and cancellation remain explicit inputs.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, number-of-parameters, maintainability-index
 Future<({bool admitted, FileSystemEntityType? type})> _admitScope(
   String scope,
   List<String> exclude,

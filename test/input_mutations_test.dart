@@ -1,3 +1,6 @@
+// Native IOOverrides/byte operations, the report schema, and shared physical
+// fixtures are all needed to check cancellation and recheck conservation.
+// ignore_for_file: number-of-imports
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -742,6 +745,9 @@ void expectConservation(
 // read queues the existing cancellation signal. No compiler result is replaced.
 final class _NativeFiles extends IOOverrides {}
 
+// Delegate the SDK File surface required by real acquisition; only synchronous
+// source-byte reads signal cancellation, so splitting this proxy would hide it.
+// ignore: number-of-methods
 class _SourceReadFile implements File {
   final File _file;
   final void Function() _read;
@@ -782,5 +788,5 @@ class _SourceReadFile implements File {
   Future<String> readAsString({Encoding encoding = utf8}) =>
       _file.readAsString(encoding: encoding);
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

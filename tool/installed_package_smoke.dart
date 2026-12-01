@@ -651,8 +651,9 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     };
     // Validate exit, streams, JSON framing, and public envelope before accepting each
     // installed-command result, using this probe's cwd, environment, and version.
-    // Selected policy identity belongs to that same admission boundary.
-    // ignore: halstead-volume, cyclomatic-complexity
+    // Selected policy identity belongs to that same admission boundary. Only
+    // after every check passes may this invocation increment the probe count.
+    // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
     Future<Map<String, Object?>> run(List<String> command, int expected) async {
       final arguments = [binary, '--root', project.path, ...command];
       final result = await runProcess(
@@ -677,7 +678,9 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         'archway': expectedVersion ?? versions['archway'],
         'dart_adapter': command.first == 'check' ? '0.1.0' : null,
         'dart_sdk': command.first == 'check'
-            ? File(p.join(p.dirname(sdkBin), 'version')).readAsStringSync().trim()
+            ? File(p.join(p.dirname(sdkBin), 'version'))
+                  .readAsStringSync()
+                  .trim()
             : null,
       })) {
         throw StateError('Incorrect installed version metadata: $command');

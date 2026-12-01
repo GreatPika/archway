@@ -1,3 +1,6 @@
+// This preparation suite crosses SDK ABI/I/O, HTTP, checksum, and real Pub/Git
+// boundaries; keep their owning APIs and independent test assertions explicit.
+// ignore_for_file: number-of-imports, number-of-external-imports
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
@@ -57,7 +60,7 @@ void _testGitLockFields() {
   }
 }
 
-void _testGitLockFailures() {
+void _testMissingGitLock() {
   test('Git lock failure preserves native missing-file error', () {
     final lock = _temporaryLock();
     expect(
@@ -65,6 +68,9 @@ void _testGitLockFailures() {
       throwsA(isA<FileSystemException>()),
     );
   });
+}
+
+void _testMalformedGitLock() {
   const badInputs = {
     'invalid YAML': 'packages: [',
     'missing root': '',
@@ -91,6 +97,9 @@ void _testGitLockFailures() {
       );
     });
   }
+}
+
+void _testGitLockFieldTypes() {
   for (final field in _gitLockFields.keys) {
     test('Git lock failure rejects non-string selected $field', () {
       final fields = {..._gitLockFields, field: true};
@@ -110,7 +119,9 @@ void _testGitLockFailures() {
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   _testGitLockFields();
-  _testGitLockFailures();
+  _testMissingGitLock();
+  _testMalformedGitLock();
+  _testGitLockFieldTypes();
   test(
     'successful Git child cannot admit contradictory selected lock',
     () async {
@@ -382,89 +393,96 @@ exit 0
     },
   );
 
-  test(
-    'prepares genuine offline hosted, path and workspace projects',
-    () async {
-      final cache = Platform.environment['PUB_CACHE'];
-      if (cache == null || cache.isEmpty) {
-        fail(
-          'Preparation prerequisite: PUB_CACHE must identify a prepared cache.',
-        );
-      }
-      final collection = Directory(
-        p.join(cache, 'hosted', 'pub.dev', 'collection-$fixtureCollectionVersion'),
+  test('prepares genuine offline hosted, path and workspace projects', () async {
+    final cache = Platform.environment['PUB_CACHE'];
+    if (cache == null || cache.isEmpty) {
+      fail(
+        'Preparation prerequisite: PUB_CACHE must identify a prepared cache.',
       );
-      if (!collection.existsSync()) {
-        fail(
-          'Preparation prerequisite: collection $fixtureCollectionVersion is missing from PUB_CACHE.',
-        );
-      }
-      final sourceHash = File(
-        p.join(cache, 'hosted-hashes', 'pub.dev', 'collection-$fixtureCollectionVersion.sha256'),
+    }
+    final collection = Directory(
+      p.join(
+        cache,
+        'hosted',
+        'pub.dev',
+        'collection-$fixtureCollectionVersion',
+      ),
+    );
+    if (!collection.existsSync()) {
+      fail(
+        'Preparation prerequisite: collection $fixtureCollectionVersion is missing from PUB_CACHE.',
       );
-      if (!sourceHash.existsSync()) {
-        fail(
-          'Preparation prerequisite: collection $fixtureCollectionVersion cache checksum is missing.',
-        );
-      }
-      final root = Directory.systemTemp.createTempSync('prepare-real-pub-');
-      addTearDown(() => root.deleteSync(recursive: true));
-      final env = preparationEnvironment(
-        root,
-        Platform.resolvedExecutable,
-        '',
-        git: preparationGit(),
+    }
+    final sourceHash = File(
+      p.join(
+        cache,
+        'hosted-hashes',
+        'pub.dev',
+        'collection-$fixtureCollectionVersion.sha256',
+      ),
+    );
+    if (!sourceHash.existsSync()) {
+      fail(
+        'Preparation prerequisite: collection $fixtureCollectionVersion cache checksum is missing.',
       );
-      for (final entity in collection.listSync(recursive: true)) {
-        final destination = p.join(
-          env['PUB_CACHE']!,
-          'hosted',
-          'pub.dev',
-          'collection-$fixtureCollectionVersion',
-          p.relative(entity.path, from: collection.path),
-        );
-        if (entity is Directory) {
-          Directory(destination).createSync(recursive: true);
-        }
-        if (entity is File) {
-          File(destination).parent.createSync(recursive: true);
-          entity.copySync(destination);
-        }
+    }
+    final root = Directory.systemTemp.createTempSync('prepare-real-pub-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final env = preparationEnvironment(
+      root,
+      Platform.resolvedExecutable,
+      '',
+      git: preparationGit(),
+    );
+    for (final entity in collection.listSync(recursive: true)) {
+      final destination = p.join(
+        env['PUB_CACHE']!,
+        'hosted',
+        'pub.dev',
+        'collection-$fixtureCollectionVersion',
+        p.relative(entity.path, from: collection.path),
+      );
+      if (entity is Directory) {
+        Directory(destination).createSync(recursive: true);
       }
-      final hashes = File(
-        p.join(
-          env['PUB_CACHE']!,
-          'hosted-hashes',
-          'pub.dev',
-          'collection-$fixtureCollectionVersion.sha256',
+      if (entity is File) {
+        File(destination).parent.createSync(recursive: true);
+        entity.copySync(destination);
+      }
+    }
+    final hashes = File(
+      p.join(
+        env['PUB_CACHE']!,
+        'hosted-hashes',
+        'pub.dev',
+        'collection-$fixtureCollectionVersion.sha256',
+      ),
+    );
+    hashes.parent.createSync(recursive: true);
+    sourceHash.copySync(hashes.path);
+    final base = Directory(p.join(root.path, 'pub'));
+    await preparePubFixtures(base, Platform.resolvedExecutable, env);
+    for (final name in ['hosted', 'path', 'workspace']) {
+      final path = p.join(base.path, name);
+      expect(File(p.join(path, 'pubspec.lock')).existsSync(), isTrue);
+      final config = jsonObject(
+        jsonDecode(
+          File(p.join(path, '.dart_tool/package_config.json'))
+              .readAsStringSync(),
         ),
       );
-      hashes.parent.createSync(recursive: true);
-      sourceHash.copySync(hashes.path);
-      final base = Directory(p.join(root.path, 'pub'));
-      await preparePubFixtures(base, Platform.resolvedExecutable, env);
-      for (final name in ['hosted', 'path', 'workspace']) {
-        final path = p.join(base.path, name);
-        expect(File(p.join(path, 'pubspec.lock')).existsSync(), isTrue);
-        final config = jsonObject(
-          jsonDecode(
-            File(p.join(path, '.dart_tool/package_config.json'))
-                .readAsStringSync(),
-          ),
-        );
-        expect(config['generatorVersion'], Platform.version.split(' ').first);
-        final names = jsonObjects(config['packages']).map((e) => e['name']);
-        expect(
-          names,
-          containsAll(switch (name) {
-            'hosted' => ['fixture', 'collection'],
-            'path' => ['fixture', 'outside_pkg'],
-            _ => ['workspace_root', 'app', 'core'],
-          }),
-        );
-      }
-    },
-  );
+      expect(config['generatorVersion'], Platform.version.split(' ').first);
+      final names = jsonObjects(config['packages']).map((e) => e['name']);
+      expect(
+        names,
+        containsAll(switch (name) {
+          'hosted' => ['fixture', 'collection'],
+          'path' => ['fixture', 'outside_pkg'],
+          _ => ['workspace_root', 'app', 'core'],
+        }),
+      );
+    }
+  });
 
   test(
     'manifest preserves pinned provenance, readiness and excludes proxies',

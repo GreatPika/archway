@@ -9,7 +9,9 @@ final class ExportTargetExists extends FileSystemException {
   ExportTargetExists(String path) : super('Output target already exists', path);
 }
 
-// Preserve failed-Future delivery for synchronous file preflight/write errors.
+// Keep parent admission, exclusive reservation, policy protection and writing in
+// their required order, with failed-Future delivery for synchronous failures.
+// ignore: halstead-volume
 Future<void> writeExport(
   RepositorySelection selection,
   String filename,
@@ -55,12 +57,15 @@ void _requireDistinctPolicy(RepositorySelection selection, File output) {
       );
     }
     sameFile = FileSystemEntity.identicalSync(policy, output.path);
-  } on FileSystemException catch (error) {
+  } on FileSystemException catch (error, stackTrace) {
     // Identity failures are never destination-creation conflicts.
-    throw FileSystemException(
-      'Cannot establish selected policy and output identity: ${error.message}',
-      output.path,
-      error.osError,
+    Error.throwWithStackTrace(
+      FileSystemException(
+        'Cannot establish selected policy and output identity: ${error.message}',
+        output.path,
+        error.osError,
+      ),
+      stackTrace,
     );
   }
   if (sameFile) {

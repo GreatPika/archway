@@ -117,6 +117,9 @@ class ObservationInventory {
 
 // Only complete admitted evidence is assembled; supplied bytes are precisely
 // the bytes returned by the analyzer, never a request for a replacement read.
+// Physical identity, attribution and kind-specific evidence are independent
+// facts checked together here for both native acquisition transports.
+// ignore: number-of-parameters
 InputObservation completeObservation({
   required String native,
   required String kind,
@@ -237,7 +240,12 @@ Future<ObservedInputAcquisition> observeCorpusInput(
 // One observation couples route/canonical identity with kind-specific content
 // evidence; publishing any partial observation would weaken later revalidation.
 // Corpus adds a before-effect closure, without changing eligible resolver rules.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// Path, role and project describe the input; corpus root and admitted kind are
+// independent optional pre-read gates, not another stored input model.
+// Publish once after the selected branch has acquired all kind-specific facts.
+// Route brackets and corpus admission finish before content reads. Their native
+// progression and final publication share one physical observation lifetime.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, number-of-parameters, maintainability-index
 Future<ObservedInputAcquisition> _acquireInput(
   String native,
   String role,
@@ -258,73 +266,58 @@ Future<ObservedInputAcquisition> _acquireInput(
   final type = await FileSystemEntity.type(native);
   if (admittedType != null) requireCorpusKind(native, admittedType, type);
   final kind = observationKind(type);
+  String? canonical;
+  List<int>? bytes;
+  String? inventoryHash;
+  var entries = const <ObservedInventoryEntry>[];
   if (kind == 'absent') {
     final noFollow = await FileSystemEntity.type(native, followLinks: false);
     requireResolvableAbsence(native, noFollow);
     if (admittedType != null) requireCorpusKind(native, admittedType, noFollow);
-    return (
-      observation: completeObservation(
-        native: native,
-        kind: kind,
-        canonical: null,
-        role: role,
-        project: project,
-        hops: route.hops,
-      ),
-      entries: const <ObservedInventoryEntry>[],
-    );
-  }
-  (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
-      ?.call(native);
-  final canonical = fileUri(await File(native).resolveSymbolicLinks());
-  if (needsCanonicalBracket(route.path, canonical)) {
-    // Sample both routes on each side of the independent endpoint resolver.
-    final beforeEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
-    final beforeOriginal = PhysicalPaths.trace(native, onLink: admitHop);
-    requireUnchangedRoute(native, route, beforeEndpoint, beforeOriginal);
-    final endpoint = fileUri(await File(route.path).resolveSymbolicLinks());
-    requireCanonicalAgreement(native, canonical, endpoint);
-    final afterEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
-    final afterOriginal = PhysicalPaths.trace(native, onLink: admitHop);
-    requireUnchangedRoute(native, route, afterEndpoint, afterOriginal);
-  }
-  requireSupportedObservation(kind, native);
-  if (admittedType != null) {
-    // This late sample closes corpus kind admission before a positive effect.
-    // Handoffs themselves still use only their existing first/selected samples.
-    requireCorpusKind(
-      native,
-      admittedType,
-      await FileSystemEntity.type(native, followLinks: false),
-    );
-    final fresh = PhysicalPaths.trace(native, onLink: admitHop);
-    if (fresh.path != route.path ||
-        jsonEncode(fresh.hops) != jsonEncode(route.hops)) {
-      throw FileSystemException(
-        'Physical route changed during canonicalization',
+  } else {
+    (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
+        ?.call(native);
+    canonical = fileUri(await File(native).resolveSymbolicLinks());
+    if (needsCanonicalBracket(route.path, canonical)) {
+      // Sample both routes on each side of the independent endpoint resolver.
+      final beforeEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
+      final beforeOriginal = PhysicalPaths.trace(native, onLink: admitHop);
+      requireUnchangedRoute(native, route, beforeEndpoint, beforeOriginal);
+      final endpoint = fileUri(await File(route.path).resolveSymbolicLinks());
+      requireCanonicalAgreement(native, canonical, endpoint);
+      final afterEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
+      final afterOriginal = PhysicalPaths.trace(native, onLink: admitHop);
+      requireUnchangedRoute(native, route, afterEndpoint, afterOriginal);
+    }
+    requireSupportedObservation(kind, native);
+    if (admittedType != null) {
+      // This late sample closes corpus kind admission before a positive effect.
+      // Handoffs themselves still use only their existing first/selected samples.
+      requireCorpusKind(
         native,
+        admittedType,
+        await FileSystemEntity.type(native, followLinks: false),
       );
+      final fresh = PhysicalPaths.trace(native, onLink: admitHop);
+      if (fresh.path != route.path ||
+          jsonEncode(fresh.hops) != jsonEncode(route.hops)) {
+        throw FileSystemException(
+          'Physical route changed during canonicalization',
+          native,
+        );
+      }
+    }
+    if (kind == 'file') {
+      bytes = await File(native).readAsBytes();
+    } else {
+      final inventory = await _directoryInventory(
+        native,
+        retainEntries: corpusRoot != null,
+      );
+      inventoryHash = inventory.hash;
+      entries = inventory.entries;
     }
   }
-  if (kind == 'file') {
-    final bytes = await File(native).readAsBytes();
-    return (
-      observation: completeObservation(
-        native: native,
-        kind: kind,
-        canonical: canonical,
-        role: role,
-        project: project,
-        hops: route.hops,
-        bytes: bytes,
-      ),
-      entries: const <ObservedInventoryEntry>[],
-    );
-  }
-  final inventory = await _directoryInventory(
-    native,
-    retainEntries: corpusRoot != null,
-  );
   return (
     observation: completeObservation(
       native: native,
@@ -333,9 +326,10 @@ Future<ObservedInputAcquisition> _acquireInput(
       role: role,
       project: project,
       hops: route.hops,
-      inventoryHash: inventory.hash,
+      bytes: bytes,
+      inventoryHash: inventoryHash,
     ),
-    entries: inventory.entries,
+    entries: entries,
   );
 }
 

@@ -23,19 +23,16 @@ void main() {
       ),
   };
   final validators = {
-    for (final entry in schemas.entries)
-      entry.key: ContractSchema(entry.value),
+    for (final entry in schemas.entries) entry.key: ContractSchema(entry.value),
   };
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
   test('standalone export versions match canonical public versions', () {
     for (final name in ['public-result', 'export-diagnostics']) {
-      expect(
-        jsonObject(schemas[name]!['properties'])['tool_versions'],
-        {r'$ref': r'#/$defs/versions'},
-        reason: '$name must bind only its local version definition',
-      );
+      expect(jsonObject(schemas[name]!['properties'])['tool_versions'], {
+        r'$ref': r'#/$defs/versions',
+      }, reason: '$name must bind only its local version definition');
     }
     expect(
       jsonObject(schemas['export-diagnostics']![r'$defs'])['versions'],
@@ -217,6 +214,8 @@ void main() {
       rows = _requireFixtureCoverage(directory, index);
     });
     for (final row in index) {
+      // _expectFixture owns stage, cause, original-field, and repair assertions.
+      // ignore: missing-test-assertion
       test(row['file'] as String, () {
         final policy = _qualifiedPolicy(row, rows, directory, validators);
         _expectFixture(
@@ -473,6 +472,9 @@ _Rejection? _firstRejection(
 
 typedef _RejectFixture = _Rejection? Function(Map<String, Object?>);
 
+// Qualify one fixture through stage, cause, original field, repair, and isolated
+// witness checks together so an unrelated rejection cannot count as proof.
+// ignore: halstead-volume
 void _expectFixture(
   Map<String, Object?> row,
   Map<String, Object?> value,
@@ -640,7 +642,7 @@ void _correctFixtureField(
   Map<String, Object?> fixture,
   List<Object?> keys,
 ) {
-  var parent = fixture as Object?;
+  Object? parent = fixture;
   for (final segment in keys.take(keys.length - 1)) {
     parent = _fixtureChild(parent, segment);
   }
@@ -723,6 +725,9 @@ void _fixtureMembershipControls() {
   });
 }
 
+// Index qualification and actual schema/semantic bytes are separate negative
+// controls for the same backing-policy admission boundary.
+// ignore: source-lines-of-code, halstead-volume
 void _backingPolicyControls(Map<String, ContractSchema> validators) {
   test(
     'linked context requires indexed positive policy, regardless of bytes',
@@ -798,6 +803,9 @@ Map<String, Object?> _backingPolicy({
   ],
 };
 
+// Keep the independent wrong-stage, wrong-path, and insufficient-repair
+// counterexamples visible beside their common fixture-qualification oracle.
+// ignore: halstead-volume
 void _fixtureRejectionControls(
   Directory directory,
   Iterable<Map<String, Object?>> index,

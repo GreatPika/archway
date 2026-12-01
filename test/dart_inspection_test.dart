@@ -660,36 +660,7 @@ Future<Directory> siblingContextFixture() async {
   final root = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => root.delete(recursive: true));
   for (final name in ['a', 'm', 'z']) {
-    await Directory('${root.path}/$name/lib').create(recursive: true);
-    await Directory('${root.path}/$name/.dart_tool').create();
-    await File('${root.path}/$name/pubspec.yaml').writeAsString(
-      'name: fixture_$name\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
-    );
-    await File('${root.path}/$name/.dart_tool/package_config.json')
-        .writeAsString(
-          jsonEncode({
-            'configVersion': 2,
-            'packages': [
-              {
-                'name': 'fixture_$name',
-                'rootUri': '../',
-                'packageUri': 'lib/',
-                'languageVersion': '3.13',
-              },
-            ],
-            'generator': 'pub',
-            'generatorVersion': '3.13.3',
-          }),
-        );
-    await File('${root.path}/$name/analysis_options.yaml')
-        .writeAsString('analyzer:\n  language:\n    strict-casts: true\n');
-    await File('${root.path}/$name/lib/entry.dart').writeAsString(
-      "import 'value.dart';\npart 'helper.dart';\nint entry() => value + offset;\n",
-    );
-    await File('${root.path}/$name/lib/helper.dart')
-        .writeAsString("part of 'entry.dart';\nconst offset = 10;\n");
-    await File('${root.path}/$name/lib/value.dart')
-        .writeAsString('const value = 23;\n');
+    await _writeSiblingPackage(root, name);
   }
   await File('${root.path}/architecture.yaml').writeAsString('''version: 1
 projects:
@@ -714,4 +685,37 @@ nodes:
     public: []
 ''');
   return root;
+}
+
+// Materialize one ordinary package with its own analyzer inputs and part files.
+Future<void> _writeSiblingPackage(Directory root, String name) async {
+  await Directory('${root.path}/$name/lib').create(recursive: true);
+  await Directory('${root.path}/$name/.dart_tool').create();
+  await File('${root.path}/$name/pubspec.yaml').writeAsString(
+    'name: fixture_$name\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
+  );
+  await File('${root.path}/$name/.dart_tool/package_config.json').writeAsString(
+    jsonEncode({
+      'configVersion': 2,
+      'packages': [
+        {
+          'name': 'fixture_$name',
+          'rootUri': '../',
+          'packageUri': 'lib/',
+          'languageVersion': '3.13',
+        },
+      ],
+      'generator': 'pub',
+      'generatorVersion': '3.13.3',
+    }),
+  );
+  await File('${root.path}/$name/analysis_options.yaml')
+      .writeAsString('analyzer:\n  language:\n    strict-casts: true\n');
+  await File('${root.path}/$name/lib/entry.dart').writeAsString(
+    "import 'value.dart';\npart 'helper.dart';\nint entry() => value + offset;\n",
+  );
+  await File('${root.path}/$name/lib/helper.dart')
+      .writeAsString("part of 'entry.dart';\nconst offset = 10;\n");
+  await File('${root.path}/$name/lib/value.dart')
+      .writeAsString('const value = 23;\n');
 }

@@ -9,7 +9,9 @@ typedef PathPermission = ({
 
 // Public context, ownership and permission queries share one immutable model.
 // Keep the conjunctive decision at this owner rather than split its authority.
-// ignore: weighted-methods-per-class, number-of-methods
+// Queries reuse the same immutable declarations, hierarchy indexes and path
+// predicate; splitting the response set would scatter that policy authority.
+// ignore: weighted-methods-per-class, number-of-methods, response-for-class
 class Plan {
   int get projectCount => projects.length;
   final List<PlanProject> projects;

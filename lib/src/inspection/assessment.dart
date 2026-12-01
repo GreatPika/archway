@@ -18,6 +18,58 @@ class _FileAssessment {
   List<String> unresolved;
   WorkCoverage analysis = WorkCoverage.notAttempted;
 
+  bool projectCoverage(
+    Plan plan,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+    Map<SourceCell, WorkCoverage> groupCoverage,
+  ) {
+    _applyDiscoveryConflicts(plan, conflictedProjects);
+    final acquiredCoverage = _workCoverage(
+      evidence.values
+          .expand((result) => result.memberships(path))
+          .map((cell) => groupCoverage[cell] ?? cell.coverage),
+    );
+    analysis =
+        acquiredCoverage == WorkCoverage.complete &&
+            assignment != _Assignment.assigned
+        ? WorkCoverage.partial
+        : acquiredCoverage;
+    return analysis == WorkCoverage.complete ||
+        analysis == WorkCoverage.partial;
+  }
+
+  void _applyDiscoveryConflicts(Plan plan, Set<String> conflictedProjects) {
+    final unresolvedProjects = unresolved.toSet();
+    if (conflictedProjects.isNotEmpty && plan.projects.isNotEmpty) {
+      final language = sourceLanguage(path);
+      for (final project in plan.projects) {
+        if (project.adapter == language &&
+            conflictedProjects.contains(project.id)) {
+          unresolvedProjects.add(project.id);
+        }
+      }
+    }
+    unresolved = unresolvedProjects.toList()..sort(comparePlanText);
+    if (unresolvedProjects.isNotEmpty) assignment = _Assignment.failed;
+  }
+
+  Map<String, Object?>? assignmentDiagnostic() {
+    final code = switch (assignment) {
+      _Assignment.missing => 'ANALYSIS_CONTEXT_MISSING',
+      _Assignment.ambiguous => 'ANALYSIS_CONTEXT_AMBIGUOUS',
+      _Assignment.failed => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+      _Assignment.assigned => null,
+    };
+    return code == null
+        ? null
+        : inspectionDiagnostic(
+            code,
+            'Source assignment is ${assignment.name}.',
+            path: path,
+          );
+  }
+
   Map<String, Object?> toWire() {
     final selected = assignment == _Assignment.assigned
         ? candidates.first
@@ -51,7 +103,9 @@ class _FileAssessment {
 /// Late input changes do not erase independently retained facts.
 // These phases append to one aggregate: coverage includes conflicted projects,
 // while fact admission suppresses only their evidence without reassigning files.
-// ignore: weighted-methods-per-class
+// Frozen assignment rows and their terminal coverage and fact projections share
+// this aggregate, so the response set includes all three without copying state.
+// ignore: weighted-methods-per-class, response-for-class
 class InspectionAssessment {
   final _files = <_FileAssessment>[];
 
@@ -124,8 +178,46 @@ class InspectionAssessment {
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
-    // These invocation-local projections are consumed here, after raw dissent,
-    // and never transferred to the independent recheck or Report.
+    // Repeated evidence is consumed after raw dissent and before the independent
+    // recheck. These projections remain local to this terminal assessment.
+    final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
+    final coverage = _projectFileCoverage(
+      plan,
+      evidence,
+      conflictedProjects,
+      repeated.groupCoverage,
+    );
+    final ordered = plan.projects.toList()
+      ..sort((a, b) => comparePlanText(a.id, b.id));
+    for (final project in ordered) {
+      final acquired = evidence[project.id];
+      final conflict = conflictedProjects.contains(project.id);
+      _recordProjectCoverage(
+        project,
+        acquired,
+        conflict || repeated.partialProjects.contains(project.id),
+        coverage.projects[project.id] ?? (files: 0, analyzedFiles: 0),
+      );
+      if (acquired != null && !conflict) {
+        _admitProjectFacts(
+          plan,
+          project.id,
+          acquired.facts.where((fact) => !repeated.withheld.contains(fact)),
+        );
+      }
+    }
+    return coverage.analyzedFiles;
+  }
+
+  ({
+    Map<SourceCell, WorkCoverage> groupCoverage,
+    Set<DirectDependencyFact> withheld,
+    Set<String> partialProjects,
+  })
+  _reconcileRepeatedEvidence(
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+  ) {
     final groupCoverage = <SourceCell, WorkCoverage>{};
     final withheld = Set<DirectDependencyFact>.identity();
     final partialProjects = <String>{};
@@ -157,37 +249,29 @@ class InspectionAssessment {
         }
       }
     }
+    return (
+      groupCoverage: groupCoverage,
+      withheld: withheld,
+      partialProjects: partialProjects,
+    );
+  }
+
+  ({Map<String, ({int files, int analyzedFiles})> projects, int analyzedFiles})
+  _projectFileCoverage(
+    Plan plan,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+    Map<SourceCell, WorkCoverage> groupCoverage,
+  ) {
     final coverage = <String, ({int files, int analyzedFiles})>{};
     var analyzedFiles = 0;
-    final hasRawAdditions =
-        conflictedProjects.isNotEmpty && plan.projects.isNotEmpty;
     for (final row in _files) {
-      final file = row.path;
-      final unresolved = row.unresolved.toSet();
-      if (hasRawAdditions) {
-        final language = sourceLanguage(file);
-        for (final project in plan.projects) {
-          if (project.adapter == language &&
-              conflictedProjects.contains(project.id)) {
-            unresolved.add(project.id);
-          }
-        }
-      }
-      row.unresolved = unresolved.toList()..sort(comparePlanText);
-      if (unresolved.isNotEmpty) row.assignment = _Assignment.failed;
-      final analysis = _workCoverage(
-        evidence.values
-            .expand((result) => result.memberships(file))
-            .map((cell) => groupCoverage[cell] ?? cell.coverage),
+      final analyzed = row.projectCoverage(
+        plan,
+        evidence,
+        conflictedProjects,
+        groupCoverage,
       );
-      row.analysis =
-          analysis == WorkCoverage.complete &&
-              row.assignment != _Assignment.assigned
-          ? WorkCoverage.partial
-          : analysis;
-      final analyzed =
-          row.analysis == WorkCoverage.complete ||
-          row.analysis == WorkCoverage.partial;
       if (analyzed) analyzedFiles++;
       String? previousProjectId;
       for (final candidate in row.candidates) {
@@ -200,42 +284,10 @@ class InspectionAssessment {
           analyzedFiles: current.analyzedFiles + (analyzed ? 1 : 0),
         );
       }
-      final code = switch (row.assignment) {
-        _Assignment.missing => 'ANALYSIS_CONTEXT_MISSING',
-        _Assignment.ambiguous => 'ANALYSIS_CONTEXT_AMBIGUOUS',
-        _Assignment.failed => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
-        _Assignment.assigned => null,
-      };
-      if (code != null) {
-        unknowns.add(
-          inspectionDiagnostic(
-            code,
-            'Source assignment is ${row.assignment.name}.',
-            path: file,
-          ),
-        );
-      }
+      final diagnostic = row.assignmentDiagnostic();
+      if (diagnostic != null) unknowns.add(diagnostic);
     }
-    final ordered = plan.projects.toList()
-      ..sort((a, b) => comparePlanText(a.id, b.id));
-    for (final project in ordered) {
-      final acquired = evidence[project.id];
-      final conflict = conflictedProjects.contains(project.id);
-      _recordProjectCoverage(
-        project,
-        acquired,
-        conflict || partialProjects.contains(project.id),
-        coverage[project.id] ?? (files: 0, analyzedFiles: 0),
-      );
-      if (acquired != null && !conflict) {
-        _admitProjectFacts(
-          plan,
-          project.id,
-          acquired.facts.where((fact) => !withheld.contains(fact)),
-        );
-      }
-    }
-    return analyzedFiles;
+    return (projects: coverage, analyzedFiles: analyzedFiles);
   }
 
   void _recordProjectCoverage(
@@ -335,8 +387,28 @@ Map<String, Object?>? _boundary(
 // Facts are original append references, not another raw-evidence authority.
 ({WorkCoverage coverage, bool disagreement, Set<DirectDependencyFact> withheld})
 _reconcile(List<SourceCell> group) {
-  final slots = <(int, int), List<DartOperand>>{};
   final withheld = Set<DirectDependencyFact>.identity();
+  final collected = _collectRepeatedOperands(group, withheld);
+  var disagreement = collected.disagreement;
+  for (final operands in collected.slots.values) {
+    // Evaluate every slot even after an earlier contradiction.
+    if (_reconcileSlot(operands, withheld)) disagreement = true;
+  }
+  return (
+    coverage: disagreement
+        ? WorkCoverage.partial
+        : _workCoverage(group.map((cell) => cell.coverage)),
+    disagreement: disagreement,
+    withheld: withheld,
+  );
+}
+
+({Map<(int, int), List<DartOperand>> slots, bool disagreement})
+_collectRepeatedOperands(
+  List<SourceCell> group,
+  Set<DirectDependencyFact> withheld,
+) {
+  final slots = <(int, int), List<DartOperand>>{};
   Set<Object>? completeInventory;
   var disagreement = false;
   for (final cell in group) {
@@ -360,33 +432,30 @@ _reconcile(List<SourceCell> group) {
       }
     }
   }
-  for (final operands in slots.values) {
-    final endpoints = <Object>{};
-    for (final operand in operands) {
-      final endpoint = _endpoint(operand.fact.target);
-      if (endpoint != null) endpoints.add(endpoint);
-    }
-    if (endpoints.length > 1 ||
-        operands.map((o) => _shape(o.fact)).toSet().length > 1) {
-      disagreement = true;
+  return (slots: slots, disagreement: disagreement);
+}
+
+bool _reconcileSlot(
+  List<DartOperand> operands,
+  Set<DirectDependencyFact> withheld,
+) {
+  final endpoints = <Object>{};
+  for (final operand in operands) {
+    final endpoint = _endpoint(operand.fact.target);
+    if (endpoint != null) endpoints.add(endpoint);
+  }
+  if (endpoints.length > 1 ||
+      operands.map((o) => _shape(o.fact)).toSet().length > 1) {
+    return true;
+  }
+  final unique = <Object>{};
+  for (final operand in operands) {
+    if (endpoints.isNotEmpty && operand.fact.target is DirectUnresolvedTarget) {
       continue;
     }
-    final unique = <Object>{};
-    for (final operand in operands) {
-      if (endpoints.isNotEmpty &&
-          operand.fact.target is DirectUnresolvedTarget) {
-        continue;
-      }
-      if (unique.add(_wire(operand.fact))) withheld.remove(operand.fact);
-    }
+    if (unique.add(_wire(operand.fact))) withheld.remove(operand.fact);
   }
-  return (
-    coverage: disagreement
-        ? WorkCoverage.partial
-        : _workCoverage(group.map((cell) => cell.coverage)),
-    disagreement: disagreement,
-    withheld: withheld,
-  );
+  return false;
 }
 
 WorkCoverage _workCoverage(Iterable<WorkCoverage> states) {

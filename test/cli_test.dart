@@ -215,6 +215,9 @@ void main() {
         await Link('${temp.path}/$name').create(target);
       }
 
+      // Each selected alias has independent exit, status, root, and diagnostic
+      // expectations; keep those envelope assertions explicit at this boundary.
+      // ignore: number-of-parameters
       Future<void> expectRoot(
         String name,
         int expectedExit,

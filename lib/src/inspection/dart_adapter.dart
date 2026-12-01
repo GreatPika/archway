@@ -25,7 +25,10 @@ import 'runtime_process.dart';
 /// Pinned analyzer implementation seams are intentional: see Dart feasibility
 /// evidence. Upgrading analyzer requires re-verifying these source contracts.
 // The adapter is the integration boundary for compiler contexts, SDK selection and evidence acquisition.
-// ignore: coupling-between-object-classes
+// Admission and acquisition reuse this same SDK preparation and original contexts.
+// Their integrated response and complexity avoid a second compiler-state authority.
+// The returned handle retains the terminal retirement operation.
+// ignore: coupling-between-object-classes, response-for-class, weighted-methods-per-class
 class DartAdapter {
   final RuntimeProcesses _runtime;
   final DartRuntime _dartRuntime;
@@ -36,34 +39,16 @@ class DartAdapter {
 
   /// Admission owns the original collection until terminal retirement. No
   /// dependency collector is run until Inspection has frozen every project.
+  // Preflight, one collection creation, sibling admission recovery and handle
+  // handoff share one failure bracket and must retain the returned collection.
+  // Context staging and listing-failure accumulation have independent owners below.
+  // ignore: source-lines-of-code, halstead-volume
   Future<DartProjectHandle> admit(ProjectRequest request) async {
     final resources = DartResources(request.project.id);
     final admitted = <ContextAdmission>[];
     final originals = <DriverBasedAnalysisContext>[];
-    final errors = <Map<String, Object?>>[];
+    final failures = _AdmissionFailures(resources, _dartRuntime);
     AnalysisContextCollection? collection;
-    var complete = true;
-    var reportedFailures = 0;
-    void failure(Object error) {
-      complete = false;
-      if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
-        errors.add(diagnostic);
-      }
-      errors.add({
-        'code': sdkVersion == null
-            ? 'DART_SDK_UNAVAILABLE'
-            : 'DART_ANALYSIS_FAILED',
-        'message': error.toString(),
-      });
-    }
-
-    void listingFailures() {
-      if (resources.failures.length == reportedFailures) return;
-      failure(
-        FormatException(resources.failures.skip(reportedFailures).join('; ')),
-      );
-      reportedFailures = resources.failures.length;
-    }
 
     try {
       if (_runtime.cancelled) {
@@ -84,63 +69,35 @@ class DartAdapter {
         resourceProvider: resources,
         sdkPath: _dartRuntime.sdkPath,
       );
-      listingFailures();
+      failures.reportListing();
       for (final context
           in collection.contexts.cast<DriverBasedAnalysisContext>()) {
         final before = resources.failures.length;
         try {
-          final descriptor = describeDartContext(
-            context,
-            request,
-            resources,
-            sdkVersion!,
-          );
-          final contextId =
-              'dart:${request.project.id}:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
-          for (final _ in context.contextRoot.analyzedFiles()) {
-            // Drain the inventory for its observations, not its paths.
-          }
-          final cells = <SourceCell>[];
-          final nonmembers = <String>[];
-          for (final file in request.expectedFiles) {
-            final absolute = p.joinAll([
-              request.selection.root,
-              ...file.split('/'),
-            ]);
-            final participates = roots.any(
-              (r) => r == absolute || p.isWithin(r, absolute),
-            );
-            if (participates && context.contextRoot.isAnalyzed(absolute)) {
-              cells.add(SourceCell(file, contextId));
-            } else {
-              nonmembers.add(file);
-            }
-          }
+          final atom = _admitContext(context, request, resources, roots);
           if (resources.failures.length != before) {
-            listingFailures();
+            failures.reportListing();
             continue;
           }
           // This is the only publication point, after every fallible stage.
-          admitted.add(
-            ContextAdmission(contextId, descriptor, cells, nonmembers),
-          );
+          admitted.add(atom);
           originals.add(context);
         } on Object catch (error) {
-          failure(error);
+          failures.record(error);
         }
-        listingFailures();
+        failures.reportListing();
       }
     } on Object catch (error) {
-      failure(error);
+      failures.record(error);
     }
-    listingFailures();
+    failures.reportListing();
     return DartProjectHandle._(
       ProjectEvidence(
         request,
         admitted,
         resources.observations,
-        errors,
-        discoveryComplete: complete,
+        failures.errors,
+        discoveryComplete: failures.complete,
       ),
       resources,
       collection,
@@ -148,12 +105,107 @@ class DartAdapter {
     );
   }
 
+  // The descriptor, observed inventory and all memberships form one private atom.
+  // The caller publishes it only after the complete resource-failure delta check.
+  // ignore: halstead-volume
+  ContextAdmission _admitContext(
+    DriverBasedAnalysisContext context,
+    ProjectRequest request,
+    DartResources resources,
+    List<String> roots,
+  ) {
+    final version = sdkVersion;
+    if (version == null) throw StateError('Dart SDK has not been prepared.');
+    final descriptor = describeDartContext(
+      context,
+      request,
+      resources,
+      version,
+    );
+    final contextId =
+        'dart:${request.project.id}:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    for (final _ in context.contextRoot.analyzedFiles()) {
+      // Each iterator advance records observations; no path is retained.
+      continue;
+    }
+    final cells = <SourceCell>[];
+    final nonmembers = <String>[];
+    for (final file in request.expectedFiles) {
+      final absolute = p.joinAll([request.selection.root, ...file.split('/')]);
+      final participates = roots.any(
+        (r) => r == absolute || p.isWithin(r, absolute),
+      );
+      if (participates && context.contextRoot.isAnalyzed(absolute)) {
+        cells.add(SourceCell(file, contextId));
+      } else {
+        nonmembers.add(file);
+      }
+    }
+    return ContextAdmission(contextId, descriptor, cells, nonmembers);
+  }
+
+  // Keep the original source transaction and its only extraction await in this
+  // loop: cancellation is checked before each cell, while both fact and provider
+  // ledgers are finalized even when parsing returns no physical unit. Remaining
+  // branches are the ordered cancellation, eligibility and recovery dispositions.
+  // ignore: halstead-volume, cyclomatic-complexity
   Future<void> acquire(DartProjectHandle handle) async {
     final result = handle.evidence;
     final collection = handle._collection;
     if (collection == null || _runtime.cancelled) return;
-    final sdkPath = _dartRuntime.sdkPath!;
-    final directives = DartDirectives(
+    final directives = _directivesFor(handle, collection);
+    for (var index = 0; index < result.admission.length; index++) {
+      if (!result.isEligible(result.admission[index])) continue;
+      final context = handle._contexts[index];
+      for (final cell in result.admission[index].cells) {
+        if (_runtime.cancelled) return;
+        final beforeFailures = handle._resources.failures.length;
+        final beforeFacts = result.facts.length;
+        cell.coverage = WorkCoverage.complete;
+        try {
+          final parsed = _parseCell(context, cell, result);
+          if (parsed == null) continue;
+          await directives.collect(parsed, context, cell);
+          if (!directives.complete) cell.coverage = WorkCoverage.partial;
+        } on Object catch (error) {
+          _recordCellFailure(cell, result, beforeFacts, error);
+        } finally {
+          if (handle._resources.failures.length != beforeFailures) {
+            _recordCellFailure(
+              cell,
+              result,
+              beforeFacts,
+              handle._resources.failures.skip(beforeFailures).join('; '),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  void _recordCellFailure(
+    SourceCell cell,
+    ProjectEvidence result,
+    int beforeFacts,
+    Object error,
+  ) {
+    cell.coverage = result.facts.length > beforeFacts
+        ? WorkCoverage.partial
+        : WorkCoverage.failed;
+    result.toolErrors.add({
+      'code': 'DART_ANALYSIS_FAILED',
+      'message': error.toString(),
+    });
+  }
+
+  DartDirectives _directivesFor(
+    DartProjectHandle handle,
+    AnalysisContextCollection collection,
+  ) {
+    final result = handle.evidence;
+    final sdkPath = _dartRuntime.sdkPath;
+    if (sdkPath == null) throw StateError('Dart SDK has not been prepared.');
+    return DartDirectives(
       result.request,
       handle._resources,
       sdkPath,
@@ -168,86 +220,95 @@ class DartAdapter {
       projectAdmissionComplete: result.discoveryComplete,
       partCandidateLimitOverride: _partCandidateLimitOverride,
     );
-    for (var index = 0; index < result.admission.length; index++) {
-      if (!result.isEligible(result.admission[index])) continue;
-      final context = handle._contexts[index];
-      for (final cell in result.admission[index].cells) {
-        if (_runtime.cancelled) return;
-        final beforeFailures = handle._resources.failures.length;
-        final beforeFacts = result.facts.length;
-        cell.coverage = WorkCoverage.complete;
-        try {
-          final absolute = p.joinAll([
-            result.request.selection.root,
-            ...cell.file.split('/'),
-          ]);
-          final parsed = context.currentSession.getParsedUnit(absolute);
-          if (parsed is! ParsedUnitResult) {
-            cell.coverage = WorkCoverage.failed;
-            result.unknowns.add({
-              'code': 'DART_ANALYSIS_FAILED',
-              'message': 'No physical parsed unit.',
-              'path': cell.file,
-            });
-            continue;
-          }
-          void issue(String code, String message) {
-            cell.coverage = WorkCoverage.partial;
-            result.unknowns.add({
-              'code': code,
-              'message': message,
-              'path': cell.file,
-            });
-          }
+  }
 
-          if (parsed.diagnostics.isNotEmpty) {
-            issue('DART_PARSE_ERROR', 'Source has syntax errors.');
-          }
-          final language = parsed.unit.languageVersion;
-          final effective = language.effective;
-          final override = language.override;
-          if (!supportsDartLanguageVersion(
-                effective.major,
-                effective.minor,
-                sdkVersion!,
-              ) ||
-              (override != null && override > language.package)) {
-            issue(
-              'UNSUPPORTED_ANALYSIS_CONFIGURATION',
-              'Dart language version exceeds the supported SDK, analyzer or package envelope.',
-            );
-          }
-          await directives.collect(
-            parsed,
-            context,
-            cell.file,
-            cell.contextId,
-            repeatedCell: cell.repeated ? cell : null,
-          );
-          if (!directives.complete) cell.coverage = WorkCoverage.partial;
-        } on Object catch (error) {
-          cell.coverage = result.facts.length > beforeFacts
-              ? WorkCoverage.partial
-              : WorkCoverage.failed;
-          result.toolErrors.add({
-            'code': 'DART_ANALYSIS_FAILED',
-            'message': error.toString(),
-          });
-        } finally {
-          if (handle._resources.failures.length != beforeFailures) {
-            cell.coverage = result.facts.length > beforeFacts
-                ? WorkCoverage.partial
-                : WorkCoverage.failed;
-            result.toolErrors.add({
-              'code': 'DART_ANALYSIS_FAILED',
-              'message': handle._resources.failures
-                  .skip(beforeFailures)
-                  .join('; '),
-            });
-          }
-        }
-      }
+  ParsedUnitResult? _parseCell(
+    DriverBasedAnalysisContext context,
+    SourceCell cell,
+    ProjectEvidence result,
+  ) {
+    final absolute = p.joinAll([
+      result.request.selection.root,
+      ...cell.file.split('/'),
+    ]);
+    final parsed = context.currentSession.getParsedUnit(absolute);
+    if (parsed is! ParsedUnitResult) {
+      cell.coverage = WorkCoverage.failed;
+      result.unknowns.add({
+        'code': 'DART_ANALYSIS_FAILED',
+        'message': 'No physical parsed unit.',
+        'path': cell.file,
+      });
+      return null;
     }
+    _checkParsedUnit(parsed, cell, result);
+    return parsed;
+  }
+
+  void _checkParsedUnit(
+    ParsedUnitResult parsed,
+    SourceCell cell,
+    ProjectEvidence result,
+  ) {
+    final version = sdkVersion;
+    if (version == null) throw StateError('Dart SDK has not been prepared.');
+    void issue(String code, String message) {
+      cell.coverage = WorkCoverage.partial;
+      result.unknowns.add({
+        'code': code,
+        'message': message,
+        'path': cell.file,
+      });
+    }
+
+    if (parsed.diagnostics.isNotEmpty) {
+      issue('DART_PARSE_ERROR', 'Source has syntax errors.');
+    }
+    final language = parsed.unit.languageVersion;
+    final effective = language.effective;
+    final override = language.override;
+    if (!supportsDartLanguageVersion(
+          effective.major,
+          effective.minor,
+          version,
+        ) ||
+        (override != null && override > language.package)) {
+      issue(
+        'UNSUPPORTED_ANALYSIS_CONFIGURATION',
+        'Dart language version exceeds the supported SDK, analyzer or package envelope.',
+      );
+    }
+  }
+}
+
+/// Admission failures and listing deltas share one project-local cursor.
+class _AdmissionFailures {
+  final DartResources resources;
+  final DartRuntime runtime;
+  final errors = <Map<String, Object?>>[];
+  bool complete = true;
+  int _reportedListings = 0;
+  _AdmissionFailures(this.resources, this.runtime);
+
+  void record(Object error) {
+    complete = false;
+    if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
+      errors.add(diagnostic);
+    }
+    errors.add({
+      'code': runtime.sdkVersion == null
+          ? 'DART_SDK_UNAVAILABLE'
+          : 'DART_ANALYSIS_FAILED',
+      'message': error.toString(),
+    });
+  }
+
+  void reportListing() {
+    if (resources.failures.length == _reportedListings) return;
+    record(
+      FormatException(resources.failures.skip(_reportedListings).join('; ')),
+    );
+    _reportedListings = resources.failures.length;
   }
 }
 

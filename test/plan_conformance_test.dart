@@ -574,6 +574,10 @@ void main() {
   );
 }
 
+// The full version × field × input matrix compares loader admission and the
+// independent schema with original diagnostic pointers for each rejected input.
+// Keep the explicit cross-product and literal edge cases as one parity oracle.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level
 void _pathShapeConformance() {
   test(
     'portable path shape agrees across policy versions and fields',
@@ -664,6 +668,9 @@ Map<String, Object?> _pathPolicy(int version, String field, Object? value) => {
   if (version == 2) 'subsystems': <Object?>[],
 };
 
+// These competing scope, owns and public defects test the first original pointer.
+// Literal competing policies keep the ordering oracle independent.
+// ignore: halstead-volume
 void _pathOrderConformance() {
   test('competing path defects retain the first original pointer', () async {
     final root = await Directory.systemTemp.createTemp('archway-path-order-');
@@ -707,6 +714,9 @@ void _pathOrderConformance() {
   });
 }
 
+// Independent schema positives distinguish YAML number typing and normalized
+// path semantics from coarse parsed shape admission in the same matrix.
+// ignore: halstead-volume
 void _pathBoundaryConformance() {
   test('parsed shape does not replace YAML typing or path semantics', () async {
     final root = await Directory.systemTemp.createTemp(

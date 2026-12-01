@@ -31,6 +31,8 @@ class ProductionGraph {
   final Map<String, Set<String>> edges;
 }
 
+// Root admission, complete inventory and immutable graph publication form one scan.
+// ignore: halstead-volume
 ProductionGraph readProductionGraph(
   Directory checkout, {
   SourceAccess access = const SourceAccess(),
@@ -39,8 +41,11 @@ ProductionGraph readProductionGraph(
     final FileSystemEntityType kind;
     try {
       kind = access.kind(p.join(checkout.path, name));
-    } on FileSystemException catch (error) {
-      throw _AdmissionFailure('root', name, '$error');
+    } on FileSystemException catch (error, stack) {
+      Error.throwWithStackTrace(
+        _AdmissionFailure('root', name, '$error'),
+        stack,
+      );
     }
     if (kind != FileSystemEntityType.directory) {
       throw _AdmissionFailure('root', name, 'expected ordinary directory');
@@ -73,7 +78,8 @@ String _sourceName(String path, Directory checkout) =>
     p.relative(path, from: checkout.path).split(p.separator).join('/');
 
 // Parsing owns declaration admission, never import resolution or compilation.
-// ignore: number-of-parameters
+// Keep each namespace arm under the same AST admission and lexical target check.
+// ignore: number-of-parameters, halstead-volume
 Set<String> _sourceEdges(
   File file,
   Directory checkout,
@@ -85,8 +91,11 @@ Set<String> _sourceEdges(
   final String content;
   try {
     content = access.read(file.path);
-  } on FileSystemException catch (error) {
-    throw _AdmissionFailure('source-read', name, '$error');
+  } on FileSystemException catch (error, stack) {
+    Error.throwWithStackTrace(
+      _AdmissionFailure('source-read', name, '$error'),
+      stack,
+    );
   }
   final parsed = parseString(content: content, throwIfDiagnostics: false);
   if (parsed.errors.isNotEmpty) {
@@ -265,7 +274,8 @@ const _analyzerRoles = {
 const _adapter = 'lib/src/inspection/dart_adapter.dart';
 
 String _role(String name) =>
-    name.startsWith('lib/src/') ? name.substring(8) : name;
+    name.startsWith('lib/src/') ? name.replaceFirst('lib/src/', '') : name;
+
 bool _analyzer(String name) => name.startsWith('package:analyzer/');
 
 Set<String> _adapterClosure(Map<String, Set<String>> edges) {
@@ -317,6 +327,8 @@ bool _callback(String source, String target, Set<String> rooted) {
 
 // Leaf-first Kahn ordering accounts for every node, including disconnected ones.
 // Each local edge enters/removes one pending dependency; no source-root restarts.
+// Keep the queue/count invariant together rather than hide phases behind helpers.
+// ignore: cyclomatic-complexity, halstead-volume
 List<String>? _acyclicOrder(Map<String, Set<String>> edges) {
   final remaining = {for (final source in edges.keys) source: 0};
   final parents = {for (final source in edges.keys) source: <String>[]};
@@ -372,6 +384,9 @@ enum _Reach {
   process,
 }
 
+// One closed classification owns the canonical reach-family spelling. Splitting
+// these alternatives would scatter that authority without adding a responsibility.
+// ignore: cyclomatic-complexity, halstead-volume
 _Reach? _targetFamily(String target) {
   if (target == 'dart:io') return _Reach.io;
   if (_analyzer(target)) return _Reach.analyzer;
@@ -455,27 +470,40 @@ List<String> _reachFailures(
     for (final entry in reachable.entries) {
       final family = entry.key;
       final witness = '$source -> ${entry.value}';
-      if (source == 'lib/src/plan/plan.dart' && family == _Reach.yaml) {
-        failures.add('plan-query: $witness');
-      }
-      if (source == 'lib/src/inspection/assessment.dart' &&
-          _assessmentAcquisition.contains(family)) {
-        failures.add('assessment: $witness');
-      }
-      if (_dartSource(source, rooted) && _dartEvaluation.contains(family)) {
-        failures.add('dart-direction: $witness');
-      }
-      if (source == 'lib/src/inspection/dart_context.dart' &&
-          (family == _Reach.runtime || family == _Reach.process)) {
-        failures.add('context-preparation: $witness');
-      }
-      if (source == 'lib/src/inspection/runtime_process.dart' &&
-          family == _Reach.analyzer) {
-        failures.add('process-analyzer: $witness');
+      for (final restriction in _reachRestrictions(source, family, rooted)) {
+        failures.add('$restriction: $witness');
       }
     }
   }
   return failures;
+}
+
+// These five restrictions apply independently; retain every applicable verdict
+// while keeping their finite reachability policy in one place.
+// ignore: cyclomatic-complexity
+Iterable<String> _reachRestrictions(
+  String source,
+  _Reach family,
+  Set<String> rooted,
+) sync* {
+  if (source == 'lib/src/plan/plan.dart' && family == _Reach.yaml) {
+    yield 'plan-query';
+  }
+  if (source == 'lib/src/inspection/assessment.dart' &&
+      _assessmentAcquisition.contains(family)) {
+    yield 'assessment';
+  }
+  if (_dartSource(source, rooted) && _dartEvaluation.contains(family)) {
+    yield 'dart-direction';
+  }
+  if (source == 'lib/src/inspection/dart_context.dart' &&
+      (family == _Reach.runtime || family == _Reach.process)) {
+    yield 'context-preparation';
+  }
+  if (source == 'lib/src/inspection/runtime_process.dart' &&
+      family == _Reach.analyzer) {
+    yield 'process-analyzer';
+  }
 }
 
 List<String> productionFailures(ProductionGraph graph) {
@@ -487,6 +515,20 @@ List<String> productionFailures(ProductionGraph graph) {
     for (final role in _requiredSeams)
       if (!edges.containsKey('lib/src/$role')) 'seam: lib/src/$role',
   ];
+  failures.addAll(_directFailures(edges, rooted));
+  final order = _acyclicOrder(edges);
+  if (order == null) failures.add('cycle: production namespace graph');
+  if (failures.isEmpty && order != null) {
+    failures.addAll(_reachFailures(edges, order, rooted));
+  }
+  return failures;
+}
+
+List<String> _directFailures(
+  Map<String, Set<String>> edges,
+  Set<String> rooted,
+) {
+  final failures = <String>[];
   for (final entry in edges.entries) {
     for (final target in entry.value.where(edges.containsKey)) {
       if (_callback(entry.key, target, rooted)) {
@@ -496,21 +538,19 @@ List<String> productionFailures(ProductionGraph graph) {
     for (final target in entry.value.where(
       (target) => !edges.containsKey(target),
     )) {
-      final role = _role(entry.key);
-      final allowed =
-          _owner(entry.key) != null &&
-          (_analyzer(target)
-              ? _analyzerRoles.contains(role) && rooted.contains(entry.key)
-              : (_externalGrants[target]?.contains(role) ?? false));
+      final allowed = _capabilityAllowed(entry.key, target, rooted);
       if (!allowed) failures.add('capability: ${entry.key} -> $target');
     }
   }
-  final order = _acyclicOrder(edges);
-  if (order == null) failures.add('cycle: production namespace graph');
-  if (failures.isEmpty && order != null) {
-    failures.addAll(_reachFailures(edges, order, rooted));
-  }
   return failures;
+}
+
+bool _capabilityAllowed(String source, String target, Set<String> rooted) {
+  final role = _role(source);
+  return _owner(source) != null &&
+      (_analyzer(target)
+          ? _analyzerRoles.contains(role) && rooted.contains(source)
+          : (_externalGrants[target]?.contains(role) ?? false));
 }
 
 class _AdmissionFailure extends StateError {
@@ -531,8 +571,11 @@ void _inventory(
     final FileSystemEntityType kind;
     try {
       kind = access.kind(entry.path);
-    } on FileSystemException catch (error) {
-      throw _AdmissionFailure('native-kind', name, '$error');
+    } on FileSystemException catch (error, stack) {
+      Error.throwWithStackTrace(
+        _AdmissionFailure('native-kind', name, '$error'),
+        stack,
+      );
     }
     if (kind == FileSystemEntityType.notFound) {
       throw _AdmissionFailure('native-kind', name, 'unavailable native kind');
@@ -577,6 +620,8 @@ String _exactUri(StringLiteral literal, String content, String source) {
   if (literal is! SimpleStringLiteral || value == null || literal.isSynthetic) {
     refuse();
   }
+  // Analyzer source offsets index UTF-16 code units, not grapheme clusters.
+  // ignore: avoid-substring
   final raw = content.substring(literal.contentsOffset, literal.contentsEnd);
   if (raw != value ||
       value.isEmpty ||
@@ -588,7 +633,9 @@ String _exactUri(StringLiteral literal, String content, String source) {
     if (!RegExp(r'^dart:[a-z_][a-z0-9_]*$').hasMatch(value)) refuse();
     return value;
   }
-  final path = value.startsWith('package:') ? value.substring(8) : value;
+  final path = value.startsWith('package:')
+      ? value.replaceFirst('package:', '')
+      : value;
   final segments = path.split('/');
   if (segments.any((segment) => segment.isEmpty || segment.contains(':'))) {
     refuse();
@@ -652,8 +699,11 @@ String _packageName(Directory checkout, SourceAccess access) {
   final FileSystemEntityType kind;
   try {
     kind = access.kind(path);
-  } on FileSystemException catch (error) {
-    throw _AdmissionFailure('manifest-kind', 'pubspec.yaml', '$error');
+  } on FileSystemException catch (error, stack) {
+    Error.throwWithStackTrace(
+      _AdmissionFailure('manifest-kind', 'pubspec.yaml', '$error'),
+      stack,
+    );
   }
   if (kind != FileSystemEntityType.file) {
     throw _AdmissionFailure(
@@ -665,14 +715,24 @@ String _packageName(Directory checkout, SourceAccess access) {
   final String content;
   try {
     content = access.read(path);
-  } on FileSystemException catch (error) {
-    throw _AdmissionFailure('manifest-read', 'pubspec.yaml', '$error');
+  } on FileSystemException catch (error, stack) {
+    Error.throwWithStackTrace(
+      _AdmissionFailure('manifest-read', 'pubspec.yaml', '$error'),
+      stack,
+    );
   }
+  return _manifestName(content);
+}
+
+String _manifestName(String content) {
   final Object? yaml;
   try {
     yaml = loadYaml(content);
-  } on YamlException catch (error) {
-    throw _AdmissionFailure('manifest-name', 'pubspec.yaml', '$error');
+  } on YamlException catch (error, stack) {
+    Error.throwWithStackTrace(
+      _AdmissionFailure('manifest-name', 'pubspec.yaml', '$error'),
+      stack,
+    );
   }
   final name = yaml is YamlMap ? yaml['name'] : null;
   if (name is! String ||
@@ -1212,6 +1272,16 @@ void _attach(Directory root, String source) {
 }
 
 void _capabilityTests() {
+  _yamlCapabilityTests();
+  _packageEntryCapabilityTests();
+  _yamlInternalCapabilityTests();
+  _fileCapabilityTests();
+  _planCapabilityTests();
+  _exportCapabilityTests();
+  _analyzerCapabilityTests();
+}
+
+void _yamlCapabilityTests() {
   test(
     'exact provenance input role acquires public YAML without a wildcard',
     () {
@@ -1239,6 +1309,9 @@ void _capabilityTests() {
     _edge(root, source, uri);
     expect(_verdict(root), ['capability: $source -> $uri']);
   });
+}
+
+void _packageEntryCapabilityTests() {
   for (final (source, uri) in [
     ('lib/src/bootstrap/bootstrap.dart', 'package:path/path.dart'),
     ('lib/src/plan/policy_loader.dart', 'package:crypto/crypto.dart'),
@@ -1257,11 +1330,14 @@ void _capabilityTests() {
       final root = _policyFixture();
       _edge(root, source, uri);
       expect(_verdict(root), isEmpty);
-      final sibling = '${uri.substring(0, uri.indexOf('/'))}/ungranted.dart';
+      final sibling = '${uri.split('/').first}/ungranted.dart';
       _edge(root, source, sibling);
       expect(_verdict(root), ['capability: $source -> $sibling']);
     });
   }
+}
+
+void _yamlInternalCapabilityTests() {
   for (final internal in [
     'package:yaml/src/parser.dart',
     'package:yaml/src/event.dart',
@@ -1280,6 +1356,9 @@ void _capabilityTests() {
       }
     });
   }
+}
+
+void _fileCapabilityTests() {
   for (final (source, uri) in [
     ('lib/src/bootstrap/bootstrap.dart', 'dart:async'),
     ('lib/src/bootstrap/bootstrap.dart', 'dart:io'),
@@ -1297,6 +1376,9 @@ void _capabilityTests() {
       expect(_verdict(root), ['capability: $helper -> $uri']);
     });
   }
+}
+
+void _planCapabilityTests() {
   for (final uri in [
     'dart:async',
     'dart:convert',
@@ -1319,6 +1401,9 @@ void _capabilityTests() {
       expect(_verdict(root), ['capability: $source -> $uri']);
     });
   }
+}
+
+void _exportCapabilityTests() {
   test('external export uses the same capability rule and unowned sources gain none', () {
     final root = _policyFixture();
     const uri = 'dart:convert';
@@ -1336,6 +1421,9 @@ void _capabilityTests() {
       _write(root, source, 'library;');
     }
   });
+}
+
+void _analyzerCapabilityTests() {
   test('analyzer requires exact anchor and actual adapter attachment', () {
     const uri = 'package:analyzer/dart/ast/ast.dart';
     final root = _policyFixture();
@@ -1362,6 +1450,15 @@ void _capabilityTests() {
 }
 
 void _localGraphTests() {
+  _ownerDirectionTests();
+  _executableEntryTests();
+  _callbackTests();
+  _cycleTests();
+  _requiredSeamTests();
+  _ordinaryRemovalTests();
+}
+
+void _ownerDirectionTests() {
   test('every local owner direction is closed with admitted neighbors', () {
     const owners = ['cli', 'inspection', 'bootstrap', 'plan', 'io'];
     for (final sourceOwner in owners) {
@@ -1384,6 +1481,11 @@ void _localGraphTests() {
         );
       }
     }
+  });
+}
+
+void _executableEntryTests() {
+  test('executable admits only the exact CLI composition entry', () {
     final root = _policyFixture();
     const executable = 'bin/archway.dart';
     const lookalike = 'lib/src/cli/nested/cli.dart';
@@ -1395,6 +1497,9 @@ void _localGraphTests() {
     expect(graph.edges[executable], {lookalike});
     expect(productionFailures(graph), ['direction: $executable -> $lookalike']);
   });
+}
+
+void _callbackTests() {
   for (final (source, target) in [
     ('lib/src/cli/helper.dart', 'lib/src/cli/cli.dart'),
     ('lib/src/inspection/helper.dart', 'lib/src/inspection/inspection.dart'),
@@ -1413,6 +1518,9 @@ void _localGraphTests() {
       expect(_verdict(root), ['callback: $source -> $target']);
     });
   }
+}
+
+void _cycleTests() {
   for (final self in [false, true]) {
     test(
       'local graph rejects ${self ? 'self-loop' : 'two-node cycle'} independently',
@@ -1428,6 +1536,9 @@ void _localGraphTests() {
       },
     );
   }
+}
+
+void _requiredSeamTests() {
   for (final seam in [
     'plan/plan.dart',
     'plan/policy_loader.dart',
@@ -1452,6 +1563,9 @@ void _localGraphTests() {
       expect(_verdict(root), contains('seam: lib/src/$seam'));
     });
   }
+}
+
+void _ordinaryRemovalTests() {
   test('ordinary non-anchor removal leaves no exhaustive source list', () {
     final root = _policyFixture();
     _write(root, 'lib/src/plan/ordinary.dart', 'library;');
@@ -1482,6 +1596,18 @@ void _expectReach(Directory root, String stage, String source, String target) {
 }
 
 void _reachabilityTests() {
+  _planQueryReachTests();
+  _assessmentRoleReachTests();
+  _assessmentExternalReachTests();
+  _dartEvaluationReachTests();
+  _rootedValueReachTests();
+  _detachedProvenanceReachTests();
+  _contextPreparationReachTests();
+  _processAnalyzerReachTests();
+  _pureNeighborReachTests();
+}
+
+void _planQueryReachTests() {
   test(
     'Plan query cannot reach authorized YAML syntax over admitted Plan edges',
     () {
@@ -1496,6 +1622,9 @@ void _reachabilityTests() {
       _expectReach(root, 'plan-query', query, yaml);
     },
   );
+}
+
+void _assessmentRoleReachTests() {
   for (final target in [
     'plan/policy_loader.dart',
     'io/file_output.dart',
@@ -1528,6 +1657,9 @@ void _reachabilityTests() {
       _expectReach(root, 'assessment', source, 'lib/src/$target');
     });
   }
+}
+
+void _assessmentExternalReachTests() {
   for (final (owner, uri) in [
     ('lib/src/plan/policy_loader.dart', 'dart:io'),
     ('lib/src/plan/policy_yaml.dart', 'package:yaml/yaml.dart'),
@@ -1546,6 +1678,9 @@ void _reachabilityTests() {
       _expectReach(root, 'assessment', source, uri);
     });
   }
+}
+
+void _dartEvaluationReachTests() {
   for (final target in [
     'lib/src/plan/policy_loader.dart',
     'lib/src/plan/plan.dart',
@@ -1571,6 +1706,9 @@ void _reachabilityTests() {
       );
     }
   }
+}
+
+void _rootedValueReachTests() {
   for (final source in [
     'lib/src/inspection/project_evidence.dart',
     'lib/src/inspection/input_observation.dart',
@@ -1596,6 +1734,9 @@ void _reachabilityTests() {
       );
     });
   }
+}
+
+void _detachedProvenanceReachTests() {
   for (final target in [
     'lib/src/plan/plan.dart',
     'lib/src/inspection/report.dart',
@@ -1612,6 +1753,9 @@ void _reachabilityTests() {
       _expectReach(root, 'dart-direction', source, target);
     });
   }
+}
+
+void _contextPreparationReachTests() {
   for (final target in [
     'lib/src/inspection/dart_runtime.dart',
     'lib/src/inspection/runtime_process.dart',
@@ -1627,6 +1771,9 @@ void _reachabilityTests() {
       _expectReach(root, 'context-preparation', source, target);
     });
   }
+}
+
+void _processAnalyzerReachTests() {
   test(
     'process independently refuses analyzer through rooted authorized context',
     () {
@@ -1641,20 +1788,20 @@ void _reachabilityTests() {
       _expectReach(root, 'process-analyzer', process, analyzer);
     },
   );
+}
+
+// One admitted graph jointly exercises pure-value, lexical and runtime neighbors.
+// Keep its explicit edges beside the single complete-graph verdict.
+// ignore: source-lines-of-code
+void _pureNeighborReachTests() {
   test('pure values encoding policy lexical and adapter runtime neighbors stay usable', () {
     final root = _policyFixture();
-    _edge(
-      root,
-      'lib/src/inspection/assessment.dart',
-      'lib/src/inspection/project_evidence.dart',
-    );
     _edge(
       root,
       'lib/src/inspection/project_evidence.dart',
       'lib/src/inspection/input_observation.dart',
     );
     _edge(root, 'lib/src/inspection/input_observation.dart', 'dart:convert');
-    _attach(root, 'lib/src/inspection/project_evidence.dart');
     _write(
       root,
       'lib/src/inspection/assessment.dart',
