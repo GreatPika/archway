@@ -42,16 +42,28 @@ class DartResources implements afs.ResourceProvider {
     }
   }
 
+  void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
+
   // Identity, directory inventory and alias observations are recorded together from one physical input observation.
   // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
-  void record(String path, [List<int>? bytes]) {
-    final route = PhysicalPaths.trace(path);
+  void _record(String path, {List<int>? bytes, bool absenceOnly = false}) {
+    final route = PhysicalPaths.trace(absenceOnly ? p.dirname(path) : path);
     final hops = route.hops;
-    final type = FileSystemEntity.typeSync(path);
+    final type = absenceOnly
+        ? FileSystemEntity.typeSync(path, followLinks: false)
+        : FileSystemEntity.typeSync(path);
     final kind = observationKind(type);
     String? canonical;
     String? inventoryHash;
-    if (kind == 'absent') {
+    if (absenceOnly) {
+      // A refused read may keep evidence, but must not reacquire the leaf
+      // either directly or by replaying it as an ancestor alias.
+      final requested = fileUri(path);
+      if (type != FileSystemEntityType.notFound ||
+          hops.any((hop) => hop['observed_uri'] == requested)) {
+        throw FileSystemException('Cannot verify absent analyzer input', path);
+      }
+    } else if (kind == 'absent') {
       requireResolvableAbsence(
         path,
         FileSystemEntity.typeSync(path, followLinks: false),
@@ -206,7 +218,11 @@ class _DartFile extends _DartResource implements afs.File {
     // ResourceProvider.File is an interface, not proof of a regular OS file.
     // Reject devices/FIFOs/sockets before a potentially blocking synchronous open.
     // This checks the observed type; it is not an atomic guard against replacement.
-    if (FileSystemEntity.typeSync(path) != FileSystemEntityType.file) {
+    final type = FileSystemEntity.typeSync(path);
+    if (type != FileSystemEntityType.file) {
+      if (type == FileSystemEntityType.notFound) {
+        provider._record(path, absenceOnly: true);
+      }
       throw FileSystemException('Analyzer input is not a regular file', path);
     }
     final Uint8List bytes;
