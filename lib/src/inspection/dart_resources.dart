@@ -101,6 +101,7 @@ class DartResources implements afs.ResourceProvider {
     bool absenceOnly = false,
     PhysicalPathTrace? traced,
   }) {
+    path = absoluteObservationPath(path);
     final terminalType = absenceOnly
         ? FileSystemEntity.typeSync(path, followLinks: false)
         : null;
@@ -165,6 +166,7 @@ class DartResources implements afs.ResourceProvider {
         inventoryHash = inventory.completeHash();
       }
     }
+    canonical ??= fileUri(route.path);
     return completeObservation(
       native: path,
       kind: kind,

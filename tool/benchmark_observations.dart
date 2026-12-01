@@ -63,8 +63,17 @@ void _reportMedians(Directory root, List<int> sizes, int repeats, int warmups) {
 // ignore: halstead-volume
 int _sampleMedian(Directory root, int size, int repeats, int warmups) {
   final observations = List.generate(size, (index) {
-    final uri = root.uri.resolve('$index.dart').toString();
-    return InputObservation('file', uri, uri, 'hash-$index', 'source', 'app');
+    final native = '${root.path}${Platform.pathSeparator}$index.dart';
+    final uri = File(native).uri.toString();
+    return InputObservation(
+      native,
+      'file',
+      uri,
+      uri,
+      'hash-$index',
+      'source',
+      'app',
+    );
   });
   final samples = <int>[];
   for (var run = 0; run < warmups + repeats; run++) {

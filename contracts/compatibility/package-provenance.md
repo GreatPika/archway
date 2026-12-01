@@ -34,9 +34,15 @@ acquisition failures. Analyzer negative existence probes may return native false
 while retaining the actual first prefix and independently observed aliases; they
 never fabricate an absent deep leaf or relax direct acquisition/read failure.
 See the [filesystem guide](../../docs/implementation/filesystem-io.md#physical-observations)
-for typed evidence and the remaining original-route replay/caller limits. These
-facts establish working-copy consistency, not an atomic snapshot or raw OS-byte
-identity.
+for typed evidence and original-route replay. Both observation transports retain
+original native absolute routes and safe absent endpoints; warm SDK copies keep
+these facts while changing only supplier attribution. Final replay checks every
+original route and old hop independently, and changed raw-dot locations retain
+the baseline endpoint. Existing origin callers that normalize native path text
+before acquisition still require the separate caller cutover in the
+[implementation plan](../../docs/planning/plans/2026-12-02-dependency-entries-and-declarations.md).
+These facts establish working-copy consistency, not an atomic snapshot or raw
+OS-byte identity.
 
 ## Acceptance cases
 

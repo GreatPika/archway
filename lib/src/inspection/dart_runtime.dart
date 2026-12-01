@@ -29,6 +29,7 @@ class DartRuntime {
       resources.observations.addAll(
         _preparationInputs.map(
           (o) => InputObservation(
+            o.native,
             o.kind,
             o.observed,
             o.canonical,

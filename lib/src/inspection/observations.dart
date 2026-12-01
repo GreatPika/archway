@@ -141,14 +141,15 @@ InputObservation completeObservation({
       canonical != null &&
       inventoryHash != null) {
     hash = inventoryHash;
-  } else if (kind == 'absent' && canonical == null) {
+  } else if (kind == 'absent' && canonical != null) {
     hash = null;
   } else {
     throw StateError('Incomplete physical observation');
   }
   return InputObservation(
+    native,
     kind,
-    fileUri(native),
+    observedFileUri(native),
     canonical,
     hash,
     role,
@@ -258,6 +259,7 @@ Future<ObservedInputAcquisition> _acquireInput(
   String? corpusRoot,
   FileSystemEntityType? admittedType,
 }) async {
+  native = absoluteObservationPath(native);
   void admitHop(String link) {
     if (corpusRoot != null && p.isWithin(corpusRoot, link)) {
       throw FileSystemException(
@@ -279,6 +281,7 @@ Future<ObservedInputAcquisition> _acquireInput(
     final noFollow = await FileSystemEntity.type(native, followLinks: false);
     requireResolvableAbsence(native, noFollow, route);
     if (admittedType != null) requireCorpusKind(native, admittedType, noFollow);
+    canonical = fileUri(route.path);
   } else {
     (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
         ?.call(native);
@@ -379,20 +382,26 @@ class ObservedInputs {
   void add(InputObservation item) {
     final identity = item.identity;
     _observed
-        .putIfAbsent(item.observed, () => _ObservationBucket(identity))
+        .putIfAbsent(item.observed, () => _ObservationBucket(identity, item))
         .add(identity, item, _markConflicted);
     final canonical = item.canonical;
     if (canonical != null) {
       final contentIdentity = item.contentIdentity;
       _canonical
-          .putIfAbsent(canonical, () => _ObservationBucket(contentIdentity))
+          .putIfAbsent(
+            canonical,
+            () => _ObservationBucket(contentIdentity, item),
+          )
           .add(contentIdentity, item, _markConflicted);
     }
     // Process hops sequentially so a repeated key within this item can conflict.
     for (final hop in item.symlinkHops) {
       final target = hop['target'];
       _hops
-          .putIfAbsent(hop['observed_uri'], () => _ObservationBucket(target))
+          .putIfAbsent(
+            hop['observed_uri'],
+            () => _ObservationBucket(target, item),
+          )
           .add(target, item, _markConflicted);
     }
     _observations.add(item);
@@ -427,10 +436,7 @@ class ObservedInputs {
         }
       }
       try {
-        final fresh = await observeInput(
-          PhysicalPaths.fromFileUri(Uri.parse(old.observed)),
-          old.role,
-        );
+        final fresh = await observeInput(old.native, old.role);
         if (fresh.identity != old.identity) changed.add(old.observed);
       } on Object catch (error) {
         failure ??= error;
@@ -440,7 +446,13 @@ class ObservedInputs {
     rechecked = true;
   }
 
-  Map<String, Object?> location(String uri) {
+  // The first original row supplies raw-dot baseline attribution. Normalized
+  // changed aliases retain their observed-location convention. No fresh I/O.
+  Map<String, Object?> location(String observed) {
+    final baseline = _observed[observed]?.first;
+    final uri = baseline != null && hasNativeDotSegments(baseline.native)
+        ? baseline.canonical ?? observed
+        : observed;
     final relative = inputPhysicalPath(
       repositoryRelativePath(root, PhysicalPaths.fromFileUri(Uri.parse(uri))),
     );
@@ -493,9 +505,11 @@ class ObservedInputs {
 
 class _ObservationBucket {
   final String? _signature;
+  // Index the original baseline row, never a second stored location.
+  final InputObservation first;
   List<InputObservation>? _suppliers = [];
 
-  _ObservationBucket(this._signature);
+  _ObservationBucket(this._signature, this.first);
 
   void add(
     String? signature,
