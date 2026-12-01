@@ -105,6 +105,8 @@ class DependencyNameRules {
   final Map<String, String> deny;
   final String allowPointer;
 
+  bool get isActive => allow != null || deny.isNotEmpty;
+
   DependencyNameRules({
     required String pointer,
     List<String>? allow,

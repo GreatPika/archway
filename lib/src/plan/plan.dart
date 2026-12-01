@@ -54,7 +54,10 @@ class Plan {
              entry.value,
            ),
        }),
-       _externalRules = Map.unmodifiable(externalRules),
+       _externalRules = Map.unmodifiable({
+         for (final entry in externalRules.entries)
+           if (entry.value.isActive) entry.key: entry.value,
+       }),
        _externalOwners = Map.unmodifiable(externalOwners),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
        _subsystemsById = Map.unmodifiable({
@@ -66,6 +69,9 @@ class Plan {
            for (final (rank, group) in (s.layers ?? <PlanLayer>[]).indexed)
              for (final child in group.members) child: rank,
        });
+
+  bool get hasNonlocalConstraints =>
+      _externalRules.isNotEmpty || _externalOwners.isNotEmpty;
 
   /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
   PolicyDecision nonlocalUse(String module, String dependencyKey) {
@@ -83,7 +89,7 @@ class Plan {
       final sections = <String, String>{};
       for (final section in ['dependencies', 'dev_dependencies']) {
         final rules = binding.sectionRules(section);
-        if (rules != null && (rules.allow != null || rules.deny.isNotEmpty)) {
+        if (rules != null && rules.isActive) {
           sections[section] = '${binding.pointer}/$section';
         }
       }

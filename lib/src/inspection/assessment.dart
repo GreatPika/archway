@@ -9,7 +9,12 @@ typedef _FileCandidate = ({String projectId, String contextId});
 enum _Assignment { assigned, missing, ambiguous, failed }
 
 class _FileAssessment {
-  _FileAssessment(this.path, this.candidates, this.assignment, this.unresolved);
+  _FileAssessment(
+    this.ownership,
+    this.candidates,
+    this.assignment,
+    this.unresolved,
+  );
 
   // One D row combines positive candidates with discovery gaps before applying
   // assignment precedence. Its sorted candidate list is transferred once.
@@ -44,10 +49,16 @@ class _FileAssessment {
         : candidates.length > 1
         ? _Assignment.ambiguous
         : _Assignment.assigned;
-    return _FileAssessment(file, candidates, assignment, unresolved);
+    return _FileAssessment(
+      plan.owner(file),
+      candidates,
+      assignment,
+      unresolved,
+    );
   }
 
-  final String path;
+  final Ownership ownership;
+  String get path => ownership.path;
   // D sorts and transfers the only backing list; later phases only iterate.
   final Iterable<_FileCandidate> candidates;
   _Assignment assignment;
@@ -139,13 +150,15 @@ class _FileAssessment {
 /// Late input changes do not erase independently retained facts.
 // These phases append to one aggregate: coverage includes conflicted projects,
 // while fact admission suppresses only their evidence without reassigning files.
-// Frozen assignment rows and their terminal coverage and fact projections share
-// this aggregate, retaining one lifetime for these ordered assessment phases.
-// ignore: weighted-methods-per-class
+// Frozen assignment, coverage/conflict projection and final evidence admission
+// share these ordered rows. The named ownership join reuses that primary state
+// until appendFilesTo publishes and clears it as one terminal handoff.
+// ignore: weighted-methods-per-class, response-for-class
 class InspectionAssessment {
-  final _files = <_FileAssessment>[];
+  final _files = <String, _FileAssessment>{};
 
-  Iterable<Map<String, Object?>> get files => _files.map((row) => row.toWire());
+  Iterable<Map<String, Object?>> get files =>
+      _files.values.map((row) => row.toWire());
 
   // Publish at the terminal handoff, then release the private rows before G.
   void appendFilesTo(List<Map<String, Object?>> destination) {
@@ -164,8 +177,9 @@ class InspectionAssessment {
     Map<String, ProjectEvidence> evidence,
   ) {
     for (final file in corpus) {
-      _files.add(_FileAssessment.discover(plan, file, evidence));
-      if (plan.owner(file).ownerId == null) {
+      final row = _FileAssessment.discover(plan, file, evidence);
+      _files[file] = row;
+      if (row.ownership.ownerId == null) {
         violations.add(
           inspectionDiagnostic(
             'SOURCE_UNOWNED',
@@ -274,7 +288,7 @@ class InspectionAssessment {
   ) {
     final coverage = <String, ({int files, int analyzedFiles})>{};
     var analyzedFiles = 0;
-    for (final row in _files) {
+    for (final row in _files.values) {
       final analyzed = row.projectCoverage(
         plan,
         evidence,
@@ -363,9 +377,42 @@ class InspectionAssessment {
         'type_only': fact.typeOnly,
         'resolution': _targetWire(fact.target),
       });
-      final violation = _boundary(plan, projectId, fact, range);
+      final violation = fact.target is DirectNamedTarget
+          ? _namedBoundary(plan, projectId, fact, range)
+          : _boundary(plan, projectId, fact, range);
       if (violation != null) violations.add(violation);
     }
+  }
+
+  Map<String, Object?>? _namedBoundary(
+    Plan plan,
+    String projectId,
+    DirectDependencyFact fact,
+    Map<String, Object?> range,
+  ) {
+    if (!plan.hasNonlocalConstraints) return null;
+    final target = fact.target as DirectNamedTarget;
+    // Acquired sources reuse their corpus row. Preserve ownership semantics for
+    // extra facts supplied directly through the compiler-neutral evidence seam.
+    final ownership = _files[fact.source]?.ownership ?? plan.owner(fact.source);
+    final module = ownership.ownerId;
+    if (module == null) return null;
+    final decision = plan.nonlocalUse(module, target.dependencyKey);
+    final foreignOwner = decision.reason == 'external_owned_by_other';
+    return decision.decision == 'denied'
+        ? inspectionDiagnostic(
+            foreignOwner
+                ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
+                : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+            foreignOwner
+                ? 'External dependency ${target.dependencyKey} is assigned to another module by ${decision.rulePointer}.'
+                : 'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
+            path: fact.source,
+            project: projectId,
+            range: range,
+            pointer: decision.rulePointer,
+          )
+        : null;
   }
 }
 
@@ -390,9 +437,6 @@ Map<String, Object?>? _boundary(
   Map<String, Object?> range,
 ) {
   final target = fact.target;
-  if (target is DirectNamedTarget) {
-    return _namedBoundary(plan, projectId, fact, range);
-  }
   if (target is! DirectLocalTarget) return null;
   final source = fact.source;
   final path = target.path;
@@ -424,33 +468,6 @@ Map<String, Object?>? _boundary(
           range: range,
           pointer: pointer,
         );
-}
-
-Map<String, Object?>? _namedBoundary(
-  Plan plan,
-  String projectId,
-  DirectDependencyFact fact,
-  Map<String, Object?> range,
-) {
-  final target = fact.target as DirectNamedTarget;
-  final module = plan.owner(fact.source).ownerId;
-  if (module == null) return null;
-  final decision = plan.nonlocalUse(module, target.dependencyKey);
-  final foreignOwner = decision.reason == 'external_owned_by_other';
-  return decision.decision == 'denied'
-      ? inspectionDiagnostic(
-          foreignOwner
-              ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
-              : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-          foreignOwner
-              ? 'External dependency ${target.dependencyKey} is assigned to another module by ${decision.rulePointer}.'
-              : 'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
-          path: fact.source,
-          project: projectId,
-          range: range,
-          pointer: decision.rulePointer,
-        )
-      : null;
 }
 
 // Terminal repeated-cell reconciliation stays at the existing fact/policy owner.
