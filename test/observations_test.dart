@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:archway/src/inspection/input_observation.dart';
+import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:test/test.dart';
 
@@ -8,6 +9,89 @@ import 'package:test/test.dart';
 // first output projection remain visible alongside conflicting observations.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test(
+    'native absence requires a readable traced parent inventory',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-absence-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final actual = await Directory('${root.path}/actual/child')
+          .create(recursive: true);
+      await Link('${root.path}/alias').create('actual/child');
+      final valid = '${root.path}/alias/../missing';
+      expect(FileSystemEntity.typeSync(valid), FileSystemEntityType.notFound);
+      final trace = PhysicalPaths.trace(valid);
+      expect(
+        trace,
+        isA<TerminalAbsent>()
+            .having(
+              (route) => route.parentInventory.path,
+              'actual missing parent',
+              '${root.path}/actual',
+            )
+            .having(
+              (route) => route.parentInventory.names,
+              'readable parent names',
+              ['child'],
+            ),
+      );
+      expect(trace.path, '${root.path}/actual/missing');
+      final observed = await observeInput(valid, 'config');
+      expect(observed.kind, 'absent');
+      expect(observed.symlinkHops, trace.hops);
+      expect(observed.hash, isNull);
+      final invalid = '${root.path}/missing/../missing';
+      expect(FileSystemEntity.typeSync(invalid), FileSystemEntityType.notFound);
+      await expectLater(
+        observeInput(invalid, 'config'),
+        throwsA(isA<InvalidIntermediate>()),
+      );
+      await Link('${root.path}/dangling').create('missing');
+      await expectLater(
+        observeInput('${root.path}/dangling', 'config'),
+        throwsA(isA<FileSystemException>()),
+      );
+      final denied = Directory('${actual.path}/denied')..createSync();
+      addTearDown(() => Process.runSync('/bin/chmod', ['700', denied.path]));
+      for (final permissions in ['000', '400']) {
+        final mode = await Process.run('/bin/chmod', [
+          permissions,
+          denied.path,
+        ]);
+        expect(mode.exitCode, 0);
+        if (FileSystemEntity.typeSync('${denied.path}/.') ==
+            FileSystemEntityType.directory) {
+          markTestSkipped(
+            'Host identity can search a mode-$permissions directory.',
+          );
+          return;
+        }
+        if (permissions == '400') expect(denied.listSync(), isEmpty);
+        final native = '${denied.path}/missing';
+        expect(
+          FileSystemEntity.typeSync(native),
+          FileSystemEntityType.notFound,
+        );
+        await expectLater(
+          observeInput(native, 'config'),
+          throwsA(
+            isA<UnconfirmedAbsence>().having(
+              (error) => error.path,
+              'unconfirmed prefix',
+              native,
+            ),
+          ),
+          reason: 'Parent mode $permissions cannot traverse child names.',
+        );
+      }
+    },
+    skip: Platform.isWindows
+        ? 'Requires POSIX directory access permissions.'
+        : false,
+  );
+
   group('observation conflicts', () {
     final root = Directory.systemTemp;
     final a = root.uri.resolve('a.dart').toString();

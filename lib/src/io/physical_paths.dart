@@ -50,28 +50,54 @@ class PhysicalPaths {
   // Alias witnesses and the recursive walk share one hop budget and cycle set
   // for the selected physical route. Dot segments, cycle refusal, hop witnesses
   // and onLink-before-expansion admission follow that same filesystem order.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-  static ({String path, List<Map<String, String>> hops}) trace(
+  // Keep this route transaction together with its shared cycle/hop state.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  static PhysicalPathTrace trace(
     String native, {
     void Function(String)? onLink,
+    // Only the synchronous refused-read transaction supplies this already
+    // acquired sample; it is never applied to a recursive expansion.
+    FileSystemEntityType? terminalNoFollowType,
   }) {
     final aliases = <Map<String, String>>[];
     final active = <String>{};
     var hops = 0;
     // Resolve path segments in kernel order while updating the enclosing
-    // hop/cycle witnesses.
-    // ignore: halstead-volume
-    String walk(String path) {
+    // hop/cycle witnesses. The recursive continuation must preserve the same
+    // transient type and first-prefix evidence before any subsequent segment.
+    // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
+    ({String path, FileSystemEntityType type, PhysicalParentInventory? parent})
+    walk(String path, {FileSystemEntityType? terminalType}) {
       var current = p.rootPrefix(path);
-      for (final segment in p.split(path).skip(1)) {
+      var type = FileSystemEntity.typeSync(current, followLinks: false);
+      PhysicalParentInventory? parent;
+      final segments = p.split(path).skip(1).toList();
+      for (var index = 0; index < segments.length; index++) {
+        final segment = segments[index];
+        if (type != FileSystemEntityType.directory) {
+          throw InvalidIntermediate(
+            current,
+            type,
+            aliases,
+            parent,
+            targetFailure: active.isNotEmpty,
+          );
+        }
         if (segment == '.') continue;
         if (segment == '..') {
           current = p.dirname(current);
           continue;
         }
         current = p.join(current, segment);
-        if (FileSystemEntity.typeSync(current, followLinks: false) !=
-            FileSystemEntityType.link) {
+        // A refused analyzer read can supply its already acquired no-follow
+        // terminal sample. Expanded targets and every intermediate stay native.
+        type = index == segments.length - 1 && terminalType != null
+            ? terminalType
+            : FileSystemEntity.typeSync(current, followLinks: false);
+        parent = type == FileSystemEntityType.notFound
+            ? _confirmMissing(current, aliases)
+            : null;
+        if (type != FileSystemEntityType.link) {
           continue;
         }
         if (++hops > 40 || !active.add(current)) {
@@ -92,23 +118,118 @@ class PhysicalPaths {
         final expanded = p.isAbsolute(target)
             ? target
             : '${p.dirname(link)}${p.separator}$target';
-        current = walk(expanded);
+        final targetRoute = walk(expanded);
+        current = targetRoute.path;
+        type = targetRoute.type;
+        parent = targetRoute.parent;
         // Check the original route: missing/../exists and file/../exists are
         // invalid kernel walks even if lexical collapse ends at a real entry.
-        if (FileSystemEntity.typeSync(expanded) ==
-            FileSystemEntityType.notFound) {
-          throw FileSystemException('Broken symbolic link', link);
+        if (type == FileSystemEntityType.notFound) {
+          throw InvalidIntermediate(
+            current,
+            type,
+            aliases,
+            parent,
+            targetFailure: true,
+          );
         }
         active.remove(link);
       }
-      return current;
+      return (path: current, type: type, parent: parent);
     }
 
     final result = walk(
       p.isAbsolute(native)
           ? native
           : '${Directory.current.path}${p.separator}$native',
+      terminalType: terminalNoFollowType,
     );
-    return (path: result, hops: aliases);
+    final parent = result.parent;
+    return parent == null
+        ? PhysicalPathTrace(result.path, result.type, aliases)
+        : TerminalAbsent(result.path, aliases, parent);
   }
+
+  static PhysicalParentInventory _confirmMissing(
+    String path,
+    List<Map<String, String>> hops,
+  ) {
+    final parent = p.dirname(path);
+    // Listing alone can succeed with read permission but no search permission.
+    // Keep the dot lookup native so path joining cannot erase this access check.
+    if (FileSystemEntity.typeSync('$parent${p.separator}.') !=
+        FileSystemEntityType.directory) {
+      throw UnconfirmedAbsence(path, hops, null);
+    }
+    try {
+      final names = Directory(parent)
+          .listSync(followLinks: false)
+          .map((entry) => p.basename(entry.path))
+          .toList();
+      if (!names.contains(p.basename(path))) {
+        return (path: parent, names: List.unmodifiable(names));
+      }
+    } on FileSystemException catch (error, stack) {
+      Error.throwWithStackTrace(
+        UnconfirmedAbsence(path, hops, error.osError),
+        stack,
+      );
+    }
+    throw UnconfirmedAbsence(path, hops, null);
+  }
+}
+
+/// Completed native walk; an absent terminal is distinct from an invalid prefix.
+class PhysicalPathTrace {
+  final String path;
+  final FileSystemEntityType type;
+  final List<Map<String, String>> hops;
+
+  PhysicalPathTrace(this.path, this.type, List<Map<String, String>> hops)
+    : hops = List.unmodifiable(hops.map(Map<String, String>.unmodifiable));
+}
+
+/// First non-directory prefix encountered before a native continuation.
+class InvalidIntermediate extends FileSystemException {
+  final FileSystemEntityType kind;
+  final List<Map<String, String>> hops;
+  final PhysicalParentInventory? parentInventory;
+  final bool targetFailure;
+
+  // Keep the prefix facts together with the alias-expansion stage so negative
+  // existence queries cannot admit unresolved alias targets.
+  // ignore: number-of-parameters
+  InvalidIntermediate(
+    String path,
+    this.kind,
+    List<Map<String, String>> hops,
+    this.parentInventory, {
+    this.targetFailure = false,
+  }) : hops = List.unmodifiable(hops.map(Map<String, String>.unmodifiable)),
+       super('Invalid intermediate filesystem component', path);
+}
+
+/// Minimal readable-parent evidence for an otherwise ambiguous notFound sample.
+typedef PhysicalParentInventory = ({String path, List<String> names});
+
+class TerminalAbsent extends PhysicalPathTrace {
+  final PhysicalParentInventory parentInventory;
+
+  TerminalAbsent(
+    String path,
+    List<Map<String, String>> hops,
+    this.parentInventory,
+  ) : super(path, FileSystemEntityType.notFound, hops);
+}
+
+/// Native notFound could not be confirmed by an accessible parent inventory.
+class UnconfirmedAbsence extends FileSystemException {
+  final List<Map<String, String>> hops;
+
+  UnconfirmedAbsence(
+    String path,
+    List<Map<String, String>> hops,
+    OSError? cause,
+  ) : hops = List.unmodifiable(hops.map(Map<String, String>.unmodifiable)),
+      super('Cannot confirm absent filesystem entry', path, cause);
 }

@@ -52,12 +52,36 @@ path remains, including failure before creation; it does not promise deletion.
   distinctions between malformed raw names are outside the SDK text boundary.
 - For Inspection inputs, ordered link-hop witnesses precede canonicalization,
   including intermediate routes and absent child probes. Dot segments follow
-  filesystem-order expansion.
+  filesystem-order expansion. The shared trace retains the current component
+  kind through recursive link expansion and outer continuation. Every following
+  component, including `.` and `..`, requires a real directory. A missing or
+  non-directory intermediate raises `InvalidIntermediate` with completed hops,
+  the first failing prefix/kind and any confirmed missing-parent inventory;
+  it never supplies a collapsed full endpoint.
+- A `TerminalAbsent` trace requires a missing actual terminal and a readable
+  inventory of its traced parent that does not contain the terminal name. A
+  native parent-dot lookup must also confirm directory traversal: a readable
+  directory without search permission cannot establish terminal absence.
+  Dangling aliases are refused. An unreadable/indeterminate parent or a listed
+  name with native `notFound` raises `UnconfirmedAbsence`, preserving completed
+  hops and the failing prefix instead of recording absence. Both acquisition
+  transports require this typed terminal evidence before publishing an absent
+  observation. A refused analyzer read supplies its existing no-follow terminal
+  sample to the trace without reacquiring that leaf; recursive targets retain
+  their own native queries. Analyzer negative existence queries can return the
+  native `false` after an invalid continuation while retaining a complete
+  observation of the actual first missing/file prefix and independent completed
+  aliases. They never record the requested deep leaf. This does not admit a
+  failed route to direct acquisition or reads; unresolved link targets and
+  unconfirmed absence still fail the query.
 - Conflicting route observations invalidate affected discovery/facts; stable
   distinct routes to the same target are allowed. Independently known violations
   survive changed-input reporting.
 - Every recorded observation is independently rechecked. This covers an
-  observation window, with `atomic_snapshot` false.
+  observation window, with `atomic_snapshot` false. Final replay currently uses
+  the observed URI; original raw-dot replay and callers that normalize native
+  provenance text remain separate corrections in the
+  [implementation plan](../planning/plans/2026-12-02-dependency-entries-and-declarations.md).
 
 For CLI root selection, native resolution runs first on the original path so the
 CLI can distinguish missing targets from operational failures. After native

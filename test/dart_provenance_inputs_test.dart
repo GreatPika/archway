@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:archway/src/inspection/dart_provenance.dart';
+import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/dart_provenance_inputs.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/observations.dart';
@@ -22,6 +23,144 @@ void main() {
     resources = DartResources(root.path);
     addTearDown(() => root.deleteSync(recursive: true));
   });
+
+  test('refused analyzer read admits only confirmed terminal absence', () {
+    final ordinary = File(p.join(root.path, 'ordinary'))
+      ..writeAsStringSync('file');
+    final alias = Link(p.join(root.path, 'alias'))..createSync('ordinary');
+    final nested = Link(p.join(root.path, 'nested'))..createSync('alias');
+    for (final prefix in [ordinary.path, nested.path]) {
+      final native = p.join(prefix, 'missing.yaml');
+      expect(FileSystemEntity.typeSync(native), FileSystemEntityType.notFound);
+      expect(
+        () => File(native).readAsBytesSync(),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(
+        () => resources.getFile(native).readAsBytesSync(),
+        throwsA(
+          isA<InvalidIntermediate>()
+              .having(
+                (error) => error.path,
+                'first invalid prefix',
+                ordinary.path,
+              )
+              .having(
+                (error) => error.kind,
+                'prefix kind',
+                FileSystemEntityType.file,
+              )
+              .having(
+                (error) => error.hops,
+                'completed hops',
+                prefix == nested.path
+                    ? [
+                        {
+                          'observed_uri': nested.uri.toString(),
+                          'target': 'alias',
+                        },
+                        {
+                          'observed_uri': alias.uri.toString(),
+                          'target': 'ordinary',
+                        },
+                      ]
+                    : isEmpty,
+              ),
+        ),
+      );
+      expect(resources.observations, isEmpty);
+    }
+    final missing = p.join(root.path, 'missing.yaml');
+    expect(
+      () => resources.getFile(missing).readAsBytesSync(),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(resources.observations.single.kind, 'absent');
+    expect(resources.observations.single.hash, isNull);
+    expect(
+      resources.observations.single.observed,
+      File(missing).uri.toString(),
+    );
+  });
+
+  test(
+    'analyzer negative existence retains only actual prefix evidence',
+    () async {
+      final actual = Directory(p.join(root.path, 'actual'))..createSync();
+      final ordinary = File(p.join(root.path, 'ordinary'))
+        ..writeAsStringSync('file');
+      final alias = Link(p.join(root.path, 'directory-alias'))
+        ..createSync('actual');
+      for (final (native, prefix, kind, expectedAlias) in [
+        (
+          p.join(root.path, 'missing', 'child.yaml'),
+          p.join(root.path, 'missing'),
+          'absent',
+          false,
+        ),
+        (p.join(ordinary.path, 'child.yaml'), ordinary.path, 'file', false),
+        (
+          p.join(alias.path, 'missing', 'child.yaml'),
+          p.join(actual.path, 'missing'),
+          'absent',
+          true,
+        ),
+      ]) {
+        final provider = DartResources(root.path);
+        expect(
+          FileSystemEntity.typeSync(native),
+          FileSystemEntityType.notFound,
+        );
+        expect(provider.getFile(native).exists, isFalse);
+        expect(
+          provider.observations.any(
+            (item) => item.observed == File(native).uri.toString(),
+          ),
+          isFalse,
+        );
+        final observed = provider.observations.singleWhere(
+          (item) => item.observed == File(prefix).uri.toString(),
+        );
+        expect(observed.kind, kind);
+        expect(
+          provider.observations.any(
+            (item) => item.observed == alias.uri.toString(),
+          ),
+          expectedAlias,
+        );
+        if (expectedAlias) {
+          expect(
+            provider.observations
+                .singleWhere((item) => item.observed == alias.uri.toString())
+                .symlinkHops,
+            [
+              {'observed_uri': alias.uri.toString(), 'target': 'actual'},
+            ],
+          );
+          final inputs = ObservedInputs(root.path);
+          for (final item in provider.observations) {
+            inputs.add(item);
+          }
+          Directory(prefix).createSync();
+          await inputs.recheck();
+          expect(inputs.changed, contains(File(prefix).uri.toString()));
+          Directory(prefix).deleteSync();
+        }
+        expect(
+          () => provider.record(native),
+          throwsA(isA<InvalidIntermediate>()),
+        );
+      }
+      final dangling = Link(p.join(root.path, 'dangling'))
+        ..createSync('not-present');
+      final provider = DartResources(root.path);
+      expect(
+        () => provider.getFile(p.join(dangling.path, 'child.yaml')).exists,
+        throwsA(isA<InvalidIntermediate>()),
+      );
+      expect(provider.observations, isEmpty);
+    },
+  );
 
   test('refused native read retains phase, path, owner and origin', () async {
     final path = p.join(root.path, 'missing.yaml');
