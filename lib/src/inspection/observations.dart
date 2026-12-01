@@ -321,7 +321,10 @@ Future<ObservedInputAcquisition> _acquireInput(
       entries: const <ObservedInventoryEntry>[],
     );
   }
-  final inventory = await _directoryInventory(native);
+  final inventory = await _directoryInventory(
+    native,
+    retainEntries: corpusRoot != null,
+  );
   return (
     observation: completeObservation(
       native: native,
@@ -339,19 +342,21 @@ Future<ObservedInputAcquisition> _acquireInput(
 // Validate and hash one complete immediate listing before returning either the
 // names used for traversal or their identity. Later acquisitions list afresh.
 Future<({String hash, List<ObservedInventoryEntry> entries})>
-_directoryInventory(String native) async {
+_directoryInventory(String native, {required bool retainEntries}) async {
   final inventory = ObservationInventory(native);
-  final entries = <ObservedInventoryEntry>[];
+  final entries = retainEntries ? <ObservedInventoryEntry>[] : null;
   await for (final entry in observedDirectoryEntries(native)) {
     (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
         ?.call(entry.path);
     final kind = await FileSystemEntity.type(entry.path, followLinks: false);
     inventory.add(entry, kind);
-    entries.add((path: entry.path, type: kind));
+    entries?.add((path: entry.path, type: kind));
   }
   return (
     hash: inventory.completeHash(),
-    entries: List<ObservedInventoryEntry>.unmodifiable(entries),
+    entries: entries == null
+        ? const <ObservedInventoryEntry>[]
+        : List<ObservedInventoryEntry>.unmodifiable(entries),
   );
 }
 
