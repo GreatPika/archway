@@ -21,7 +21,7 @@ acquireDeclarations(
         ? 'pubspec.yaml'
         : '${selection.root}pubspec.yaml';
     if (cancelled()) {
-      issues.add(_unknown(selection, path, 'Inspection cancelled.'));
+      issues.addAll(_bindingUnknowns(selection, path, 'Inspection cancelled.'));
       continue;
     }
     final acquired = _readBinding(
@@ -41,8 +41,9 @@ acquireDeclarations(
 
 // The read/decode/admit transaction must finish synchronously before its caller
 // yields, so text, YAML and lazy iterators cannot enter the outer async frame.
-// Cancellation and whole-document failure share this single admission boundary.
-// ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity
+// Whole-document admission and independent eager section transactions stay together
+// so no text/YAML escapes into an async frame or section fault clears prior rows.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity, maintainability-index
 ({List<PackageDependencyFact> rows, List<Map<String, Object?>> issues})
 _readBinding(
   ProjectRequest request,
@@ -53,6 +54,7 @@ _readBinding(
 ) {
   final rows = <PackageDependencyFact>[];
   final issues = <Map<String, Object?>>[];
+  final Map<Object?, Object?> document;
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final native = p.join(request.selection.root, path);
@@ -62,52 +64,79 @@ _readBinding(
       resources,
     );
     if (cancelled()) throw const FormatException('Inspection cancelled.');
-    final document = parseProvenanceYaml(
+    final parsed = parseProvenanceYaml(
       text,
       native,
       ProvenanceOwner.sourceManifest,
     );
     if (cancelled()) throw const FormatException('Inspection cancelled.');
-    if (document is! Map<Object?, Object?>) {
+    if (parsed is! Map<Object?, Object?>) {
       throw const FormatException('Manifest must be a mapping.');
     }
-    final section = document['dependencies'];
-    if (section != null) {
-      if (section is! Map<Object?, Object?>) {
-        throw const FormatException('Dependencies must be a mapping.');
+    document = parsed;
+  } on Object catch (error) {
+    return (
+      rows: const [],
+      issues: _bindingUnknowns(selection, path, error.toString()),
+    );
+  }
+  for (final entry in selection.sections.entries) {
+    final sectionName = entry.key;
+    final sectionRows = <PackageDependencyFact>[];
+    final sectionIssues = <Map<String, Object?>>[];
+    try {
+      if (cancelled()) throw const FormatException('Inspection cancelled.');
+      final section = document[sectionName];
+      if (section != null && section is! Map<Object?, Object?>) {
+        throw FormatException('$sectionName must be a mapping.');
       }
-      for (final name in section.keys) {
+      for (final name
+          in (section as Map<Object?, Object?>?)?.keys ?? <Object?>[]) {
         if (!isDependencyName(name)) {
-          issues.add(
-            _unknown(selection, path, 'Invalid dependencies name $name.'),
+          sectionIssues.add(
+            _unknown(
+              entry.value,
+              sectionName,
+              path,
+              'Invalid $sectionName name $name.',
+            ),
           );
           continue;
         }
-        rows.add((
+        sectionRows.add((
           root: selection.root,
-          section: 'dependencies',
+          section: sectionName,
           name: name as String,
           path: path,
         ));
       }
+      if (cancelled()) throw const FormatException('Inspection cancelled.');
+      rows.addAll(sectionRows);
+      issues.addAll(sectionIssues);
+    } on Object catch (error) {
+      issues.add(_unknown(entry.value, sectionName, path, error.toString()));
     }
-    if (cancelled()) throw const FormatException('Inspection cancelled.');
-  } on Object catch (error) {
-    return (
-      rows: const [],
-      issues: [_unknown(selection, path, error.toString())],
-    );
   }
   return (rows: rows, issues: issues);
 }
 
-Map<String, Object?> _unknown(
+List<Map<String, Object?>> _bindingUnknowns(
   PackageDependencySelection selection,
+  String path,
+  String detail,
+) => [
+  for (final entry in selection.sections.entries)
+    _unknown(entry.value, entry.key, path, detail),
+];
+
+Map<String, Object?> _unknown(
+  String pointer,
+  String section,
   String path,
   String detail,
 ) => {
   'code': 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
-  'message': 'Cannot analyze dependencies in $path: $detail',
+  'message': 'Cannot analyze $section in $path ($pointer): $detail',
   'path': path,
-  'rule_pointer': selection.sectionPointer,
+  'rule_pointer': pointer,
 };

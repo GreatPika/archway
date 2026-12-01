@@ -42,7 +42,9 @@ projects containing Dart parts remains supported.
   one immutable project-to-normalized-root map, retaining original binding/section
   pointers and the same exact-name indexes. Each project gets one ordered immutable
   acquisition-only projection; each declaration decision joins its exact binding in
-  O(1), without module grants or package-owner permission.
+  O(1), selecting that section's independent rule without module grants or
+  package-owner permission. Each active root projects a small immutable ordered
+  section-to-original-pointer map, containing acquisition configuration only.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
@@ -72,7 +74,9 @@ projects containing Dart parts remains supported.
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
   `dart_declarations.dart` acquires explicit active manifest sections through the
   same project provider before SDK preparation, using the shared provenance YAML
-  decoder and retaining only eager names/issues across event-loop yields. Its
+  decoder once per active binding and retaining only eager names/issues across
+  event-loop yields. Successful whole-document decode precedes independent active
+  section/entry admission; faults do not discard independently completed names. Its
   cancellation closure reads the invocation runtime directly. The SDK cache owns
   only the observation suffix emitted by preparation, while the full original
   provider list remains live for extraction, consolidation and independent recheck;

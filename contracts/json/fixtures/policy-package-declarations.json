@@ -26,6 +26,15 @@
             "unused_sdk",
             "unused_sdk"
           ]
+        },
+        "dev_dependencies": {
+          "allow": [
+            "unused_path"
+          ],
+          "deny": [
+            "lint",
+            "lint"
+          ]
         }
       }
     ]

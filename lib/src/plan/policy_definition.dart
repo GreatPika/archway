@@ -134,11 +134,24 @@ bool isDependencyName(Object? value) =>
 class PackageDependencyBinding {
   final String root;
   final String pointer;
-  final DependencyNameRules dependencies;
-  PackageDependencyBinding(this.root, this.pointer, this.dependencies);
+  final DependencyNameRules? dependencies;
+  final DependencyNameRules? devDependencies;
+  PackageDependencyBinding(
+    this.root,
+    this.pointer,
+    this.dependencies, [
+    this.devDependencies,
+  ]);
 
-  bool get active => dependencies.allow != null || dependencies.deny.isNotEmpty;
+  DependencyNameRules? sectionRules(String section) => switch (section) {
+    'dependencies' => dependencies,
+    'dev_dependencies' => devDependencies,
+    _ => null,
+  };
 }
 
 /// Acquisition-only projection; contains no permission evaluator or rule index.
-typedef PackageDependencySelection = ({String root, String sectionPointer});
+typedef PackageDependencySelection = ({
+  String root,
+  Map<String, String> sections,
+});

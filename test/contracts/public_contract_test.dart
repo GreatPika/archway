@@ -56,6 +56,18 @@ void main() {
         'section': 'dependencies',
         'name': 'allowed',
       },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'section': 'dev_dependencies',
+        'name': 'lint',
+      },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'section': 'dev_dependencies',
+        'name': 'unused_path',
+      },
     ];
     expect(
       () => verifyLinked(correct, policy, declarations: declarations),
@@ -77,6 +89,21 @@ void main() {
         1,
         'rule_pointer',
         '/external_dependencies/packages/0/dependencies/allow',
+      ),
+      (
+        2,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependencies/deny/0',
+      ),
+      (
+        2,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dev_dependencies/deny/1',
+      ),
+      (
+        2,
+        'message',
+        'Dependency lint in dependencies at packages/nested/ is denied.',
       ),
       (1, 'project_id', 'other'),
       (1, 'path', 'packages/other/pubspec.yaml'),

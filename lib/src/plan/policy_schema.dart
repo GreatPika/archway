@@ -161,19 +161,28 @@ String? _validateExternal(Map<Object?, Object?> policy) {
 String? _validatePackageBinding(Object? value, String pointer) {
   final error = _validateFields(
     value,
-    ['project', 'root', 'dependencies'],
-    [],
+    ['project', 'root'],
+    ['dependencies', 'dev_dependencies'],
     pointer,
   );
   if (error != null) return error;
   final binding = value as Map<Object?, Object?>;
   if (!_identifier(binding['project'])) return '$pointer/project';
   if (!_schemaPath(binding['root'])) return '$pointer/root';
-  return _validateModuleRule(
-    binding['dependencies'],
-    '$pointer/dependencies',
-    bare: true,
-  );
+  if (!binding.containsKey('dependencies') &&
+      !binding.containsKey('dev_dependencies')) {
+    return '$pointer/dependencies';
+  }
+  for (final section in ['dependencies', 'dev_dependencies']) {
+    if (!binding.containsKey(section)) continue;
+    final error = _validateModuleRule(
+      binding[section],
+      '$pointer/$section',
+      bare: true,
+    );
+    if (error != null) return error;
+  }
+  return null;
 }
 
 String? _validateModuleRule(
