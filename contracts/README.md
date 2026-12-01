@@ -22,7 +22,7 @@ policy semantics remain; current unreleased sources require manual tag-free synt
 conversion for tag-bearing policy1 and policy2 under the
 [parser rules](json/decision.md#policy-shape-and-parser-rules). The immutable
 published release is unchanged. TypeScript project declarations are unsupported.
-Optional package-use deny rules extend the existing [policy/check semantics](json/decision.md#external-package-use-rules) without changing dialect versions, JSON2 or query projections. Upgrade the CLI before opting in; older binaries reject the key. [Package provenance](compatibility/package-provenance.md#internal-semantic-identity) owns proof-bound internal names. Plan/Inspection owner tests, captured CLI and existing real check process routes establish their respective behavior; finite linked fixtures use explicit name inputs and cannot certify physical origin or process execution.
+Optional package and ordinary SDK-library deny rules extend the existing [policy/check semantics](json/decision.md#external-dependency-use-rules) without changing dialect versions, JSON2 or query projections. Upgrade the CLI before opting in; older binaries reject the key. [Package provenance](compatibility/package-provenance.md#internal-semantic-identity) owns proof-bound internal names. Plan/Inspection owner tests, captured CLI and existing real check process routes establish their respective behavior; finite linked fixtures use explicit name inputs and cannot certify physical origin or process execution.
 
 The [public machine contract](json/decision.md#transport-and-versioning) governs
 the current tool-version metadata. Private helper delivery/protocol is removed.

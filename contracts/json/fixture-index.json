@@ -1378,7 +1378,8 @@
     "valid": true,
     "policy": "fixtures/policy-package-deny.json",
     "named_keys": {
-      "file:///installed/ordinary/lib/value.dart": "package:river"
+      "file:///installed/ordinary/lib/value.dart": "package:river",
+      "dart:io/io.dart": "dart:io"
     }
   }
 ]

@@ -31,6 +31,26 @@
       "project_id": "web",
       "path": "src/app/main.ts",
       "recovery_hints": []
+    },
+    {
+      "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
+      "severity": "error",
+      "message": "External dependency dart:io is not allowed by /external_dependencies/modules/app/deny/2.",
+      "rule_pointer": "/external_dependencies/modules/app/deny/2",
+      "source_range": {
+        "path": "src/app/main.ts",
+        "start": {
+          "line": 2,
+          "column": 1
+        },
+        "end": {
+          "line": 2,
+          "column": 20
+        }
+      },
+      "project_id": "web",
+      "path": "src/app/main.ts",
+      "recovery_hints": []
     }
   ],
   "payload": {
@@ -56,6 +76,26 @@
         "project_id": "web",
         "path": "src/app/main.ts",
         "recovery_hints": []
+      },
+      {
+        "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "External dependency dart:io is not allowed by /external_dependencies/modules/app/deny/2.",
+        "rule_pointer": "/external_dependencies/modules/app/deny/2",
+        "source_range": {
+          "path": "src/app/main.ts",
+          "start": {
+            "line": 2,
+            "column": 1
+          },
+          "end": {
+            "line": 2,
+            "column": 20
+          }
+        },
+        "project_id": "web",
+        "path": "src/app/main.ts",
+        "recovery_hints": []
       }
     ],
     "unknowns": [],
@@ -64,7 +104,7 @@
     "observed": {
       "files": 1,
       "analyzed_files": 1,
-      "edges": 1
+      "edges": 2
     },
     "coverage": {
       "projects": [
@@ -132,6 +172,29 @@
           "resolution": {
             "kind": "external",
             "identity": "file:///installed/ordinary/lib/value.dart"
+          }
+        },
+        {
+          "project_id": "web",
+          "context_id": "dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e",
+          "source": "src/app/main.ts",
+          "source_range": {
+            "path": "src/app/main.ts",
+            "start": {
+              "line": 2,
+              "column": 1
+            },
+            "end": {
+              "line": 2,
+              "column": 20
+            }
+          },
+          "kind": "import",
+          "specifier": "dart:io/io.dart",
+          "type_only": false,
+          "resolution": {
+            "kind": "builtin",
+            "identity": "dart:io/io.dart"
           }
         }
       ]

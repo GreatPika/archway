@@ -28,28 +28,45 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
-  test('finite package deny checks explicit names and rejects wrong principal evidence', () {
+  test('finite nonlocal deny checks explicit names and rejects wrong principal evidence', () {
     final policy = _readFixture(directory, 'fixtures/policy-package-deny.json');
     final correct = _readFixture(directory, 'fixtures/check-package-deny.json');
     final keys = <String, String>{
       'file:///installed/ordinary/lib/value.dart': 'package:river',
+      'dart:io/io.dart': 'dart:io',
     };
     expect(
       () => verifyLinked(correct, policy, namedKeys: keys),
       returnsNormally,
     );
-    for (final (field, wrong) in [
-      ('code', 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'),
-      ('rule_pointer', '/external_dependencies/modules/app/deny/1'),
+    for (final (index, wrongPointer) in [
+      (0, '/external_dependencies/modules/app/deny/1'),
+      (1, '/external_dependencies/modules/app/deny/3'),
     ]) {
-      final value = jsonObject(jsonDecode(jsonEncode(correct)));
-      jsonObjects(jsonObject(value['payload'])['violations']).single[field] =
-          wrong;
-      expect(
-        () => verifyLinked(value, policy, namedKeys: keys),
-        throwsFormatException,
-      );
+      for (final (field, wrong) in [
+        ('code', 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'),
+        ('rule_pointer', wrongPointer),
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(value['payload'])['violations'])[index][field] =
+            wrong;
+        expect(
+          () => verifyLinked(value, policy, namedKeys: keys),
+          throwsFormatException,
+        );
+      }
     }
+    expect(
+      () => verifyLinked(
+        correct,
+        policy,
+        namedKeys: {
+          'file:///installed/ordinary/lib/value.dart': 'package:river',
+          'dart:io/io.dart': 'dart:io/io.dart',
+        },
+      ),
+      throwsFormatException,
+    );
   });
   test('standalone export versions match canonical public versions', () {
     for (final name in ['public-result', 'export-diagnostics']) {

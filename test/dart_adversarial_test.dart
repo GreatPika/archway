@@ -196,32 +196,44 @@ void main() {
     );
   }
 
-  test(
-    'a custom embedder cannot relabel an ordinary SDK file as dart:ui',
-    () async {
-      final root = await dartFixture(main: "import 'dart:ui';");
-      final sdk = Directory(Platform.resolvedExecutable).parent.parent.path;
-      final core = jsonEncode(File('$sdk/lib/core/core.dart').path);
-      await Directory('${root.path}/fake/lib').create(recursive: true);
-      await File('${root.path}/fake/lib/_embedder.yaml').writeAsString(
-        'embedded_libs:\n  "dart:core": $core\n  "dart:ui": $core\n',
-      );
-      final file = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonObject(jsonDecode(await file.readAsString()));
-      jsonObjects(config['packages']).add({
-        'name': 'sky_engine',
-        'rootUri': '../fake/',
-        'packageUri': 'lib/',
-        'languageVersion': '3.13',
-      });
-      await file.writeAsString(jsonEncode(config));
-      final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
-      expect(
-        jsonObjects(jsonObject(report.payload['facts'])['edges'])
-            .single['resolution'],
-        {'kind': 'unresolved'},
-      );
-    },
-  );
+  for (final identity in ['dart:ui', 'dart:io']) {
+    test(
+      'a custom embedder cannot relabel an ordinary SDK file as $identity',
+      () async {
+        final root = await dartFixture(
+          main: "import '$identity';",
+          policy:
+              '$dartPolicy\nexternal_dependencies:\n  modules:\n    app:\n'
+              '      deny: [dart:io]\n',
+        );
+        final sdk = Directory(Platform.resolvedExecutable).parent.parent.path;
+        final core = jsonEncode(File('$sdk/lib/core/core.dart').path);
+        await Directory('${root.path}/fake/lib').create(recursive: true);
+        await File('${root.path}/fake/lib/_embedder.yaml').writeAsString(
+          'embedded_libs:\n  "dart:core": $core\n  "$identity": $core\n',
+        );
+        final file = File('${root.path}/.dart_tool/package_config.json');
+        final config = jsonObject(jsonDecode(await file.readAsString()));
+        jsonObjects(config['packages']).add({
+          'name': 'sky_engine',
+          'rootUri': '../fake/',
+          'packageUri': 'lib/',
+          'languageVersion': '3.13',
+        });
+        await file.writeAsString(jsonEncode(config));
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        expect(report.payload['violations'], isEmpty);
+        expect(
+          jsonObjects(report.payload['unknowns']).single['message'],
+          contains('mapping conflicts'),
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['facts'])['edges'])
+              .single['resolution'],
+          {'kind': 'unresolved'},
+        );
+      },
+    );
+  }
 }

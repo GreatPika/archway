@@ -52,30 +52,32 @@ void main() {
       expect(() => reference.validatePolicy(policy), throwsFormatException);
     },
   );
-  test('package deny keeps first pointers and exact module rules', () async {
-    for (final (module, package) in [
-      ('a', 'River'),
-      ('root_module', '_ordinary7'),
+  test('nonlocal deny keeps first pointers and exact module rules', () async {
+    for (final (module, prefix, package) in [
+      ('a', 'package', 'River'),
+      ('root_module', 'package', '_ordinary7'),
+      ('a', 'dart', 'River'),
+      ('root_module', 'dart', '_ordinary7'),
     ]) {
       final policy = layerPolicy();
       policy['external_dependencies'] = {
         'modules': {
           module: {
-            'deny': ['package:$package', 'package:other', 'package:$package'],
+            'deny': ['$prefix:$package', '$prefix:other', '$prefix:$package'],
           },
         },
       };
       final loaded = await loadPolicy(policy);
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected a loaded Plan.');
-      expect(plan.nonlocalUse(module, 'package:$package').decision, 'denied');
+      expect(plan.nonlocalUse(module, '$prefix:$package').decision, 'denied');
       expect(
-        plan.nonlocalUse(module, 'package:$package').rulePointer,
+        plan.nonlocalUse(module, '$prefix:$package').rulePointer,
         '/external_dependencies/modules/$module/deny/0',
       );
       for (final (source, key) in [
-        ('b', 'package:$package'),
-        (module, 'package:${package.toLowerCase()}x'),
+        ('b', '$prefix:$package'),
+        (module, '$prefix:${package.toLowerCase()}x'),
         (module, 'dart:io'),
       ]) {
         expect(plan.nonlocalUse(source, key).decision, 'allowed');

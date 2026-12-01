@@ -30,7 +30,8 @@ projects containing Dart parts remains supported.
   values; the loader is its production caller. The model never imports its loader,
   filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
   nonlocal-use predicate and immutable module/selector-to-first-pointer deny
-  indexes. Loading validates module references before contract probes; rule
+  indexes for admitted package and ordinary SDK keys. Loading validates module
+  references before contract probes; rule
   validation does not acquire manifests or an SDK.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
@@ -58,7 +59,11 @@ projects containing Dart parts remains supported.
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete
-  implementation owners. `dart_package_config_shape.dart` shares only pure raw
+  implementation owners. Ordinary SDK proof transports the successful mapping's
+  raw library prefix after mapped-file/canonical-target validation; Plan alone
+  matches its exact selector. SDK proof admission and public URI identity remain
+  unchanged, with no catalogue, extra classifier read or URI parsing in Assessment.
+  `dart_package_config_shape.dart` shares only pure raw
   map/list and Dart numeric-v2 recognition; Context, Pub and Flutter retain
   independent reads, decoders and failure policy, and Flutter has no version gate.
   Every adapter-reachable Inspection library and detached

@@ -58,15 +58,19 @@ root/member dependencies and dev_dependencies must allow the installed version.
 Scalar and mapping-form constraints use the locked pub_semver implementation.
 Missing or contradictory metadata cannot establish an external origin.
 
-For an owned source, a proved external package key is checked by Plan against
-its module's optional exact package deny rules. Direct exports, every supported
+For an owned source, a proved external package or ordinary SDK library key is
+checked by Plan against its module's optional exact deny rules. Direct exports, every supported
 conditional arm and applicable part relations use the same decision. Physical
 URI aliases keep the joined package name; local workspace/path dependencies and
 unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
 source-level finding. No declaration-name scan, dependency preparation or new
 classifier read is performed by these rules. Empty rules add no acquisition.
-SDK/Flutter proof keys are transported without imposing a new name whitelist;
-SDK-library rule syntax remains rejected until its enforcement is delivered.
+SDK/Flutter proof keys are transported without imposing a new name whitelist.
+Ordinary `dart:<library>` selectors match the exact raw library prefix selected
+before the first slash by the pinned SDK mapping, after mapped-file existence
+and canonical-target equality. For example, real `dart:io/io.dart` and `dart:io`
+targets share key `dart:io`, while their public URIs remain distinct. Missing or
+mismatched mappings stay unknown; no URI spelling establishes provenance.
 
 Tests prepare hosted/path/workspace fixtures with the real offline pub resolver.
 The hosted cache must already contain the selected `collection` version and its

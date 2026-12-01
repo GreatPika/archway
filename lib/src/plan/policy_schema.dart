@@ -101,9 +101,9 @@ String? _validateShape(Map<Object?, Object?> policy) {
   return _validateExternal(policy);
 }
 
-final _packageSelector = RegExp(r'^package:[A-Za-z_][A-Za-z0-9_]*$');
-bool _validPackageSelector(Object? value) =>
-    value is String && _packageSelector.hasMatch(value);
+final _dependencySelector = RegExp(r'^(package|dart):[A-Za-z_][A-Za-z0-9_]*$');
+bool _validDependencySelector(Object? value) =>
+    value is String && _dependencySelector.hasMatch(value);
 
 String? _validateExternal(Map<Object?, Object?> policy) {
   if (!policy.containsKey('external_dependencies')) return null;
@@ -128,7 +128,7 @@ String? _validateModuleRule(Object? value, String pointer) {
   if (error != null) return error;
   final rule = value as Map<Object?, Object?>;
   return rule.containsKey('deny')
-      ? _validateArray(rule['deny'], _validPackageSelector, '$pointer/deny')
+      ? _validateArray(rule['deny'], _validDependencySelector, '$pointer/deny')
       : null;
 }
 

@@ -274,12 +274,14 @@ nodes:
     );
     policy.writeAsStringSync(
       '$originalPolicy\nexternal_dependencies: '
-      '{modules: {app: {deny: [package:collection, package:collection]}}}\n',
+      '{modules: {app: {deny: [package:collection, package:collection, '
+      'dart:io, dart:io]}}}\n',
     );
     for (final incomplete in [false, true]) {
       at('lib/app/main.dart').writeAsStringSync(
         "import 'package:collection/collection.dart';\n"
         "export 'package:collection/collection.dart';\n"
+        "import 'dart:io';\nimport 'dart:io/io.dart';\nimport 'dart:async';\n"
         "${incomplete ? "import 'missing.dart';\n" : ''}",
       );
       value = await invoke(
@@ -289,34 +291,43 @@ nodes:
       );
       check(
         value['status'] == (incomplete ? 'incomplete' : 'negative'),
-        'Package deny precedence',
+        'External deny precedence',
       );
       final payload = jsonObject(value['payload']);
       final violations = jsonObjects(payload['violations']);
-      check(violations.length == 2, 'Package deny count');
+      check(violations.length == 4, 'External deny count');
+      check(
+        payload['analysis_complete'] == !incomplete,
+        'External completeness',
+      );
       for (final (index, item) in violations.indexed) {
         check(
           item['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
               item['rule_pointer'] ==
-                  '/external_dependencies/modules/app/deny/0' &&
+                  '/external_dependencies/modules/app/deny/${index < 2 ? 0 : 2}' &&
               item['project_id'] == 'dart' &&
               item['path'] == 'lib/app/main.dart' &&
-              (item['message'] as String).contains('package:collection') &&
+              (item['message'] as String).contains(
+                index < 2 ? 'package:collection' : 'dart:io',
+              ) &&
               sameJson(item['source_range'], {
                 'path': 'lib/app/main.dart',
                 'start': {'line': index + 1, 'column': 1},
-                'end': {'line': index + 1, 'column': 45},
+                'end': {
+                  'line': index + 1,
+                  'column': [45, 45, 18, 26][index],
+                },
               }),
-          'Package deny attribution',
+          'External deny attribution',
         );
       }
       check(
         sameJson(payload['observed'], {
           'files': 2,
           'analyzed_files': 2,
-          'edges': incomplete ? 3 : 2,
+          'edges': incomplete ? 6 : 5,
         }),
-        'Package deny observations',
+        'External deny observations',
       );
       final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
       check(
@@ -329,6 +340,17 @@ nodes:
               }),
             ),
         'Package deny URI projection',
+      );
+      check(
+        sameJson(
+          edges.skip(2).take(3).map((edge) => edge['resolution']).toList(),
+          [
+            {'kind': 'builtin', 'identity': 'dart:io'},
+            {'kind': 'builtin', 'identity': 'dart:io/io.dart'},
+            {'kind': 'builtin', 'identity': 'dart:async'},
+          ],
+        ),
+        'SDK deny URI projection',
       );
     }
     policy.writeAsStringSync(originalPolicy);

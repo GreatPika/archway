@@ -554,19 +554,70 @@ void main() {
     },
   );
   test('explicit SDK imports use verified physical SDK provenance without synthetic edges', () async {
-    final root = await dartFixture(main: "import 'dart:io';\n");
+    final root = await dartFixture(
+      main: "import 'dart:io';\nimport 'dart:io/io.dart';\nimport 'dart:async';\n",
+    );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'ok');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
-    expect(edges.single['resolution'], {
-      'kind': 'builtin',
-      'identity': 'dart:io',
-    });
+    expect(edges.map((edge) => edge['resolution']), [
+      {'kind': 'builtin', 'identity': 'dart:io'},
+      {'kind': 'builtin', 'identity': 'dart:io/io.dart'},
+      {'kind': 'builtin', 'identity': 'dart:async'},
+    ]);
     expect(report.payload['observed'], {
       'files': 2,
       'analyzed_files': 2,
-      'edges': 1,
+      'edges': 3,
     });
+    await File('${root.path}/architecture.yaml').writeAsString(
+      '$dartPolicy\nexternal_dependencies:\n  modules:\n    app:\n'
+      '      deny: [dart:io, dart:io]\n',
+    );
+    final denied = await Inspection().check(RepositorySelection(root.path));
+    expect(denied.status, 'negative');
+    expect(denied.payload['analysis_complete'], true);
+    expect(jsonObject(denied.payload['facts'])['edges'], edges);
+    expect(
+      jsonObjects(denied.payload['violations']).map(
+        (issue) => [
+          issue['code'],
+          issue['rule_pointer'],
+          jsonObject(jsonObject(issue['source_range'])['start'])['line'],
+        ],
+      ),
+      [
+        [
+          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          '/external_dependencies/modules/app/deny/0',
+          1,
+        ],
+        [
+          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          '/external_dependencies/modules/app/deny/0',
+          2,
+        ],
+      ],
+    );
+    expect(denied.payload['unknowns'], isEmpty);
+    expect(denied.payload['tool_errors'], isEmpty);
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import 'dart:io';\nimport 'dart:io/io.dart';\nimport 'dart:async';\n"
+      "import 'dart:ordinary_missing';\nimport 'dart:io/ordinary_missing.dart';\n",
+    );
+    final missing = await Inspection().check(RepositorySelection(root.path));
+    expect(missing.status, 'incomplete');
+    expect(jsonObjects(missing.payload['violations']), hasLength(2));
+    expect(
+      jsonObjects(jsonObject(missing.payload['facts'])['edges'])
+          .skip(3)
+          .map((edge) => edge['resolution']),
+      [
+        {'kind': 'unresolved'},
+        {'kind': 'unresolved'},
+      ],
+    );
+    expect(jsonObjects(missing.payload['unknowns']), hasLength(2));
   });
 }
 

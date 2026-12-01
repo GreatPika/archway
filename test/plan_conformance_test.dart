@@ -13,7 +13,7 @@ import '../tool/validation/json_schema.dart';
 // competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
-  test('package deny shape is optional and closed in both dialects', () async {
+  test('nonlocal deny shape is optional and closed in both dialects', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-package-shape-',
     );
@@ -77,7 +77,12 @@ void main() {
           {
             'modules': {
               'client': {
-                'deny': ['package:river', 'package:_Z9'],
+                'deny': [
+                  'package:river',
+                  'package:_Z9',
+                  'dart:io',
+                  'dart:_Ordinary7',
+                ],
               },
             },
           },
@@ -130,7 +135,15 @@ void main() {
           null,
           3,
           'river',
-          'dart:io',
+          'dart:',
+          'dart:1bad',
+          ' dart:io',
+          'dart:io/io.dart',
+          'dart:io?x',
+          'dart:i%6f',
+          'dart:io#x',
+          'dart:*',
+          'dart:io\n',
           'package:1bad',
           ' package:river',
           'package:river/',
