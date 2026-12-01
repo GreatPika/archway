@@ -23,7 +23,6 @@ from design_lint_validation_common import (
     _is_meaningful,
     _ordered_records,
     _schema_object,
-    _selected_form,
     _single_reference,
     _strip_code,
 )
@@ -460,12 +459,7 @@ def _requirement_carry_findings(
     parsed: ParsedDesign,
     requirements: list[Record],
 ) -> list[Finding]:
-    selected = _selected_form(parsed)
-    decisions = [
-        record
-        for record in _ordered_records(parsed, "D", "Decision Register")
-        if selected is not None and record.fields.get("Form") == selected
-    ]
+    decisions = _ordered_records(parsed, "D", "Decision Register")
     blockers = _ordered_records(parsed, "B", "Open Blockers")
     decisions_by_requirement = _records_by_reference(decisions, "Basis")
     blockers_by_requirement = _records_by_reference(blockers, "Related")

@@ -1,5 +1,5 @@
 ---
-schema: architecture-design/v4
+schema: architecture-design/v5
 date: {{DATE}}
 commit: {{COMMIT}}
 branch: {{BRANCH}}
@@ -41,26 +41,7 @@ outcome: R-001
 | --- | --- | --- | --- | --- |
 | R-001 | outcome | {{USER_OUTCOME}} | S-001, E-001 | {{OUTCOME_OPEN_SHAPE}} |
 
-## Candidate Analysis
-
-- Comparison: `two_or_three`
-- Result: `selected F-001`
-- Result basis: F-001, F-002, M-001, R-001, E-001
-
-### Forms
-
-| ID | Form | Hard constraints | Main trade-off | Basis |
-| --- | --- | --- | --- | --- |
-| F-001 | {{FORM_A}} | pass | {{TRADE_OFF_A}} | R-001, E-001 |
-| F-002 | {{FORM_B}} | pass | {{TRADE_OFF_B}} | R-001, E-001 |
-
-### Material-Obligation Delta
-
-| ID | Material obligation | F-001 | F-002 | Independent authority |
-| --- | --- | --- | --- | --- |
-| M-001 | R-001 | yes | yes | R-001 |
-
-### Future Pressures
+## Future Pressures
 
 | ID | Pressure | Basis | Treatment | Closure refs | Accepted cost or risk |
 | --- | --- | --- | --- | --- | --- |
@@ -73,8 +54,6 @@ outcome: R-001
 - Lock: {{LOCKED_ARCHITECTURE}}
 - Open: {{IMPLEMENTATION_FREEDOM}}
 - Basis: R-001, E-001
-- Form: F-001
-- Realizes: M-001
 - Depends on: none
 - Contract targets: `classification`, `owner`, `unit_family`
 - Rationale: {{RATIONALE}}
@@ -148,7 +127,6 @@ None: D-001 makes the relevant ownership and boundary explicit.
 | Source-Truth Minimality | {{STATUS}} | {{REFS}} |
 | Boundary-Owned Policy | {{STATUS}} | {{REFS}} |
 | Dependency Direction | {{STATUS}} | {{REFS}} |
-| Solution Proportionality | pass | F-001, F-002, M-001, R-001 |
 | Outcome-Proof Fit | pass | A-001 |
 | Verification | pass | A-001 |
 | Future Pressure | pass | P-001 |

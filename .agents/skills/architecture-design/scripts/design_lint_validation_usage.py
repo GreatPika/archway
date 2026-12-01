@@ -20,11 +20,12 @@ from design_lint_validation_common import (
 )
 
 
-_CAUSAL_KINDS = frozenset({"S", "E", "R", "F", "M", "P", "D", "A", "I", "H", "B"})
+# Open Blockers is a root output; B records need no separate consumer.
+_CAUSAL_KINDS = frozenset({"S", "E", "R", "P", "D", "A", "I", "H"})
 _RECORD_REFERENCE_FIELDS = {
-    "E": ("Source",), "R": ("Basis",), "F": ("Basis",),
-    "M": ("Independent authority",), "P": ("Basis", "Closure refs"),
-    "D": ("Basis", "Form", "Realizes", "Depends on"), "A": ("Verifies",),
+    "E": ("Source",), "R": ("Basis",),
+    "P": ("Basis", "Closure refs"),
+    "D": ("Basis", "Depends on"), "A": ("Verifies",),
     "I": ("Required by",), "H": ("Invalidates",), "DG": ("Supports",),
     "B": ("Related",),
 }
@@ -150,38 +151,8 @@ class _UsageGraph:
         rules = records.get(record.kind, {})
         for field in _RECORD_REFERENCE_FIELDS.get(record.kind, ()):
             self.add_rule(record, field, rules[field])
-        if record.kind == "M":
-            obligation = _strip_code(record.fields.get("Material obligation", ""))
-            if schema.id_patterns["requirement"].fullmatch(obligation) is not None:
-                self.add(record, record.identifier, "Material obligation", obligation,
-                         rules["Material obligation"])
-        elif record.kind == "I" and record.fields.get("Resulting authority") != "unchanged":
+        if record.kind == "I" and record.fields.get("Resulting authority") != "unchanged":
             self.add_rule(record, "Resulting authority", rules["Resulting authority"])
-
-    def validate_candidate(self, schema: DesignSchema) -> None:
-        candidate = self.parsed.records.get("CANDIDATE")
-        if candidate is None:
-            return
-
-        rules = cast(Mapping[str, object], _schema_object(schema, "references")["candidate"])
-        result = _strip_code(candidate.fields.get("Result", ""))
-        wrapper, separator, identifiers = result.partition(" ")
-        if separator and wrapper in {"selected", "blocked"}:
-            result_rules = cast(Mapping[str, Mapping[str, object]], rules["Result"])
-            self.add(
-                candidate,
-                candidate.identifier,
-                "Result",
-                identifiers,
-                result_rules[wrapper],
-            )
-        self.add(
-            candidate,
-            candidate.identifier,
-            "Result basis",
-            candidate.fields.get("Result basis", ""),
-            cast(Mapping[str, object], rules["Result basis"]),
-        )
 
     def validate_projection_tables(self, schema: DesignSchema) -> None:
         policies = cast(Mapping[str, Mapping[str, Mapping[str, object]]],
@@ -246,7 +217,6 @@ def validate_usage(
     graph = _UsageGraph(parsed, resolve_kinds=resolve_kinds)
     for record in graph.canonical.values():
         graph.validate_record(record, schema)
-    graph.validate_candidate(schema)
     graph.validate_projection_tables(schema)
     if check_orphans:
         graph.findings.extend(graph.orphan_findings())

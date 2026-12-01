@@ -9,7 +9,7 @@ from typing import cast
 from design_lint_model import DesignSchema, ParsedDesign, Record, Table
 
 
-_SYNTHETIC_KINDS = frozenset({"candidate", "contract"})
+_SYNTHETIC_KINDS = frozenset({"contract"})
 
 
 def _ordered_records(
@@ -34,15 +34,6 @@ def _ordered_records(
         if record.kind == kind and key not in seen_keys
     )
     return result
-
-
-def _selected_form(parsed: ParsedDesign) -> str | None:
-    candidate = parsed.records.get("CANDIDATE")
-    if candidate is None:
-        return None
-    value = _strip_code(candidate.fields.get("Result", ""))
-    prefix = "selected "
-    return value[len(prefix) :] if value.startswith(prefix) else None
 
 
 def _strip_code(value: str) -> str:

@@ -2,7 +2,7 @@
 
 ## 1. Write boundary
 
-Create/update only one active `architecture-design/v4` artifact from
+Create/update only one active `architecture-design/v5` artifact from
 `assets/design-artifact-template.md` at `docs/planning/designs/YYYY-MM-DD-topic.md`.
 Before review or any edit, apply the active-placement gate in `reviewing.md` §1.
 No other repository writes: planning map, research, Change Contract,
@@ -13,51 +13,39 @@ implementation plan/code, product truth, ADR, or other files.
 First read only the Reading map and §§1–3 and §8 of `design-rules.md`.
 Locate the headings and read bounded section ranges; intake does not load the whole file.
 Read every explicit source and targeted evidence those sections require. Collection is read-only and does not invoke `$research-codebase`.
-Build `S -> E -> R`, then Source Coverage from the final `S` set. Classify before brainstorming:
-- missing/stale/contradictory/unverifiable facts preventing viable comparison:
-  `BLOCKED`, exact `B.Kind=research`, skip brainstorming;
+Build `S -> E -> R`, then Source Coverage from the final `S` set. Classify the input:
+- missing/stale/contradictory/unverifiable facts preventing architecture closure:
+  `BLOCKED`, exact `B.Kind=research`;
 - current architecture appears to close the outcome without a new architecture choice:
   read all of `design-rules.md` before confirming `DESIGN_NOT_REQUIRED` through
-  existing `R/E` closure and skip brainstorming. Before filling the template, read
-  `design-artifact-schema.json`'s DESIGN_NOT_REQUIRED profile and Candidate Analysis
-  rules: required records describe the evidenced existing form, not a new form selection;
-- architecture work remains: resolve or validate the solution under §3.
+  existing `R/E` closure. Read the schema's disposition profile before filling the template;
+- architecture work remains: obtain a resolved solution under §3.
 
-## 3. Resolve the architecture solution
+## 3. Obtain the architecture solution
 
-Before comparison or validating a supplied solution, read all of `design-rules.md`.
-Reuse an accessible accepted solution without renewed brainstorming/interview only
-when its evidence and comparison close every material axis under these criteria.
-A selected approach with open material decisions is not sufficient; retain its
-closed Ground and accepted decisions, then resolve only the remaining choices.
+Read all of `design-rules.md`. Reuse an accessible accepted solution when it closes
+all material decisions and agrees with current requirements and repository facts.
+Keep its accepted decisions and sufficient Ground; resolve only actual gaps.
 
 For unresolved choices, follow the repository-root-relative
 `.agents/skills/develop-solution/SKILL.md` as a bounded subtask of this authoring
-session. Carry the existing `S/E/R` basis, shared criteria, accepted decisions,
-scope, delegated decision authority and §1 write boundary into that process.
-Reuse sufficient Ground; investigate specific gaps. Its griller interview is
-mandatory. Shared rules, including §4's `F/M`, applicable `P`, strict dominance,
-independent authority and incomparable trade-offs, govern selection over generic
-efficiency preferences. Solution comparison needs source-linked meaning, not
-pre-filled v4 registries or IDs.
+session. Carry the existing `S/E/R` basis, accepted decisions, scope, delegated
+decision authority and §1 write boundary. Its griller interview is mandatory.
 
-Its Deliver returns here for recording the comparison in `F/M/P` and formalizing
-`D/I/A/H` under §4; it does not start implementation, a Change Contract or another
-architecture-design run. Use the accessible result and evidence directly; no
-separate solution artifact is required. If the comparison determines the selection
-within accepted scope and decisions, record it without requesting approval.
-When user input is required, ask one question at a time. If viable forms retain
-incomparable material trade-offs, obtain the user's
-decision under `design-rules.md` §4 or retain the exact `B.Kind=user_decision`
-and `BLOCKED` required there. Approval covers only presented material axes/deltas.
-Preserve the write boundary; do not commit.
+Its Deliver returns here for recording the selected architecture in `D/I/A/H`
+and relevant pressures in `P`; it does not start implementation, a Change Contract
+or another architecture-design run. Use the accessible result and evidence directly;
+no separate solution artifact or comparison record is required. Record resolved
+in-scope decisions without requesting approval. When user input is required, ask
+one question at a time; retain exact `B.Kind=user_decision` and `BLOCKED` for an
+unresolved decision. Preserve the write boundary; do not commit.
 
 ## 4. Author and hand off
 
 Complete the design in template section order, keeping only disposition-allowed sections.
 Retain loaded criteria and follow `design-rules.md`'s reading map for reached records.
-Derive uniquely forced consequences of accepted norms and the selected form, and fix
-recording/projection errors locally. A new material choice, conflict or changed
+Derive uniquely forced consequences of accepted norms and the selected architecture;
+fix recording/projection errors locally. A new material choice, conflict or changed
 material cost returns only the affected branch to §3, retaining settled decisions
 and the same griller when continuing its interview. For review findings, apply §5
 admission first; solving supplies no authority to change approved decisions, expand
@@ -137,8 +125,8 @@ terminal state below.
 Fresh PASS confirms stored `READY_FOR_CONTRACT` or `DESIGN_NOT_REQUIRED`.
 After repairing every ADMIT and discarding every REJECT, if unresolved findings remain
 and each is NEEDS_RESEARCH or NEEDS_USER_DECISION, store BLOCKED: one `B` per independent
-reason, respectively research/user_decision; both may coexist. Candidate Result lists
-every `B`; frontmatter never stores review routes.
+reason, respectively research/user_decision; both may coexist. Open Blockers owns
+the complete `B` set; frontmatter never stores review routes.
 
 If a confirmed terminal result changes stored disposition, record it and repair every
 affected section. On latest content rerun full lint, the entire Final Consistency Check, and

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lint the canonical architecture-design/v4 Markdown artifact."""
+"""Lint the canonical architecture-design/v5 Markdown artifact."""
 
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def lint_checkpoint_file(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Lint an active architecture-design/v4 artifact.",
+        description="Lint an active architecture-design/v5 artifact.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             f"Schema: {SCHEMA_PATH}\nContract vocabulary: JSON key 'vocabulary' "

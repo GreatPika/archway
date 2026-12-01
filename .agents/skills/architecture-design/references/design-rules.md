@@ -10,12 +10,12 @@ intake for a review, nor load semantic rules before a review's full lint gate.
 
 - Authoring intake: read only this map and §§1–3 and §8 before classifying the evidence.
   Locate headings and use bounded section ranges. An early research-blocked path
-  may stop there without developing candidates.
+  may stop there without resolving a solution.
 - Before any reached Decision Register or optional partial Readiness Matrix, read
   §§5–6. Before reached Impact Register, Assurance Register, Stop Conditions or
   Contract Interface, read §§5–7; before reached Diagrams, read §9. Retain loaded
   sections and apply all their rules; a research blocker does not waive reached-record rules.
-- Before meaningful candidate comparison or a DESIGN_NOT_REQUIRED conclusion, read
+- Before recording a selected solution or a DESIGN_NOT_REQUIRED conclusion, read
   this entire file. It includes criteria that can invalidate a choice, regardless of
   when their records occur in the template. Retain the file during authoring.
 - After clean full lint, apply the entire §10 Final Consistency Check. An early BLOCKED
@@ -25,7 +25,7 @@ intake for a review, nor load semantic rules before a review's full lint gate.
 - Before finding admission, complete any unread part of this file.
 
 Sections follow the dependencies: §1 purpose/dispositions; §2 record ownership/grammar;
-§3 evidence/authority; §4 comparison; §5 commitments/freedom; §6 gates/proof;
+§3 evidence/authority; §4 solution and pressures; §5 commitments/freedom; §6 gates/proof;
 §7 impacts/stops/interface; §8 current blockers; §9 explanatory diagrams; §10 final reconciliation.
 
 ## 1. Purpose, authority, dispositions
@@ -34,10 +34,10 @@ Produce one self-contained architecture decision graph for future Change Contrac
 close every material downstream choice, preserve the exact blocker set, or prove no
 new choice exists. This is readiness evidence, never implementation/completion evidence.
 
-`design-artifact-schema.json` solely owns v4 grammar, shape, profiles, fields, reference
+`design-artifact-schema.json` solely owns v5 grammar, shape, profiles, fields, reference
 types, cardinality, order, mappings, projections and deterministic closure declarations.
 `design_lint.py` only verifies them mechanically. These shared rules own truth and
-sufficiency: required lint success cannot establish true evidence, proportionality,
+sufficiency: required lint success cannot establish true evidence,
 direct oracles or consumable handoff.
 
 Use exactly one schema disposition:
@@ -62,10 +62,8 @@ Meaning belongs once to its canonical record:
 | S | Input identity, kind, locator/authority, intended use. |
 | E | One observed fact at an exact location inside one S. |
 | R | One accepted outcome, constraint, user decision, repository rule or exclusion, including intentionally open shape. |
-| F | One viable architecture form and principal trade-off. |
-| M | One material obligation axis across forms. |
 | P | One known future pressure, treatment, closure, accepted cost/risk. |
-| D | Selected architecture, locks, freedom, basis, dependencies, realization, rationale, contract targets. |
+| D | Selected architecture, locks, freedom, basis, dependencies, rationale, contract targets. |
 | I | Impact Register alone: one durable authority transition and complete future contract requirement. |
 | A | Assurance Register alone: one independently observable claim/failure/oracle boundary and exact R, D/concern or I subject. |
 | H | Stop Conditions alone: one future invalidating condition requiring architecture re-entry. |
@@ -76,9 +74,8 @@ Source Coverage, Architecture Closure, Gate Closure and Contract Interface are
 non-owning typed projections. CONTRACT is synthetic Gate Closure reference only:
 no architecture ownership or proof of consumability. §7 owns exact interface projections.
 
-Never paraphrase one norm into multiple canonical records. Common mandatory M
-obligations refer to their owning R. Role-specific causality (observed E fact,
-D.Rationale selection effect) may explain without creating another editable norm.
+Never paraphrase one norm into multiple canonical records. Role-specific causality
+(observed E fact, D.Rationale) may explain without creating another editable norm.
 Duplicate/contradictory ownership blocks.
 
 Every non-empty artifact line belongs to schema grammar: no architecture in free
@@ -128,77 +125,38 @@ mirrors are not authority. Intentional duplication requires distinct durable con
 owner, lifecycle, consumers, invariant and direct verification; otherwise remove mirror
 or block unsafe source of truth.
 
-## 4. Candidate analysis and proportionality
+## 4. Selected solution and future pressures
 
-F is an architecture form, not contract profile/execution plan. Forms may extend/move
-existing responsibility; create/replace/split/consolidate/retire seams; add boundary
-validation/ports; separate/consolidate state; remove duplicate truth; add bounded
-structural enforcement; or schedule later durable-source updates.
+Record the resolved architecture and its reasons, preserving accepted decisions and
+scope. Each commitment needs an exact accepted requirement or supporting repository
+fact. Mechanisms, convenience and downstream artifacts cannot authorize themselves.
+Later material obligations require a resolved decision unless already forced by an
+accepted norm; mandatory constraints may justify in-scope work or block, never expand scope.
 
-Compare two or three materially different viable forms; one only if evidence shows
-every material alternative violates hard constraints.
+Check the selected architecture against current outcomes, constraints, owners,
+compatibility and applicable gates. Missing choices or changed material facts return
+the affected branch to authoring §3; recording errors and uniquely forced consequences
+are local corrections. Option search and comparison belong to that solution workflow,
+not to artifact authoring or terminal review.
 
-F owns form/principal trade-off; M owns every material delta: observable behavior,
-state/lifecycle, coordination/order, owner/seam/abstraction, compatibility/migration/
-retirement, verification seam/failure family or durable artifact.
-For each M × F cell, write `yes` when realizing F requires carrying M, otherwise `no`.
-Common mandatory
-obligations contain the canonical R ID. Every selected obligation has exactly one
-D.Realizes owner.
-
-Fill `Independent authority` with `none` or comma-separated R/E IDs; put explanations
-outside the cell. An accepted R must require this exact M obligation. Otherwise,
-R/E must establish a concrete failure of an accepted norm that this obligation
-prevents in the selected form, with no simpler repair. Work needed only because an
-unselected form introduces its own mechanism has `none`; retain the M row and its
-per-form membership. For example, selected F-001 computes directly; unselected
-F-002 adds a cache requiring invalidation. Stale-cache evidence and a correct-results
-norm do not require F-001 to acquire cache invalidation: that M row has `none`.
-Mechanisms, P, convenience and downstream artifacts cannot authorize themselves.
-
-Selection order:
-1. Reject violations of accepted outcomes, mandatory constraints, repository authority
-   or applicable gates.
-2. Compare survivors on owner fit, hard constraints, migration cost, evidence strength,
-   truth safety, compatibility, drift risk and every M axis.
-3. Evidence-backed future pressure breaks ties only where neither form is strictly simpler.
-4. Select or record exact B set.
-
-Viability preserves every accepted outcome/mandatory constraint. For two viable forms,
-establish strict simplicity by naming at least one material obligation required only
-by the alternative and checking that none is required only by the selected form, with
-every accepted norm preserved. Any obligation required only by the selected form
-defeats that claim. Line/declaration count, precedent, convenience, test ease, speculative
-flexibility and specification completeness cannot establish it.
-
-Each selected-unique obligation needs independent authority for that exact axis or a
-concrete evidenced failure violating an accepted norm, prevented by this obligation
-and not by a simpler repair. Strictly simpler viable forms and unsupported removable
-organization preferences block as DISPROPORTIONATE_SOLUTION; never manufacture a user
-decision for complexity. Incomparable material trade-offs require user_decision B and
-BLOCKED; reviewer preference cannot decide. No global least-complex form is required.
-Approval covers compared material axes/deltas only; later material obligations require
-new decisions unless already forced by an accepted norm. Mandatory constraints may
-justify in-scope work or block, never expand scope.
-
-Before selection inspect request, active plan/files, documentation, historical
-research, code comments, tests, repository rules and read-only source-query output
-for known pressure. Each P records evidence, absorbed/deferred/rejected treatment,
-closure references and accepted cost/migration risk. If none exists and profile permits
-none, say so without future-proofing claims. Pressure not accepted as outcome/mandatory
-constraint only breaks proportional ties; it cannot justify present obligations.
-Deferred pressure never silently enters present scope.
+Inspect the request, active plan/files, documentation, historical research, code
+comments, tests, repository rules and read-only source-query output for known pressure.
+Each P records evidence, absorbed/deferred/rejected treatment, closure references and
+accepted cost/migration risk. If none exists and the profile permits none, say so without
+future-proofing claims. Pressure does not authorize present obligations; deferred
+pressure never silently enters present scope.
 
 ## 5. Closure and implementation freedom
 
 Every selected commitment is D: Lock is architecture the contract preserves, Open
-is freedom inside it. Basis/Form/Realizes/Depends on/Contract targets/Rationale give:
+is freedom inside it. Basis/Depends on/Contract targets/Rationale give:
 source/repository fact -> accepted R/E -> D -> exact contract target.
 
 Schema owns concerns, target mappings, reference types and acyclic dependencies.
 Each applicable concern is determinate and D-owned; each D necessary, evidenced,
-selected-F-consistent and sufficient for its targets. Architecture Closure projects
-concern-owning D exactly forward/reverse; permitted non-applicability is evidenced.
+consistent with the resolved solution and sufficient for its targets. Architecture
+Closure projects concern-owning D exactly forward/reverse; permitted non-applicability
+is evidenced.
 
 Behavior, policy, invariant, state and durable meaning have one owner. Entry/exit
 boundaries own validation, normalization, compatibility, redaction and policy.
@@ -227,7 +185,6 @@ Core gate meanings:
 - Source-Truth Minimality: no second durable signal only certifying an owned value;
 - Boundary-Owned Policy: entry/exit policy at owner;
 - Dependency Direction: valid repository layer/import direction;
-- Solution Proportionality: complete §4 F/M/R/E reconstruction passes;
 - Outcome-Proof Fit: complete canonical A per observable claim;
 - Verification: direct oracle, feasible evidence at stated boundary;
 - Future Pressure: every known P treated without authorizing scope;
@@ -329,21 +286,18 @@ concerns; all §2 forbidden-content rules apply.
 ## 8. Blockers and partial closure
 
 B (never placeholders) states kind, affected gate, exact needed fact/decision, why
-comparison/closure cannot continue, resolution and related records. Research B asks
+closure cannot continue, resolution and related records. Research B asks
 exact answerable questions; user_decision B states the unresolved choice without
-guessing. Candidate Result lists every B.
+guessing. Open Blockers owns the complete B set.
 
 BLOCKED contains only pre-blocker-valid analysis. Optional partial Readiness Matrix
 ends at one failed/unresolved gate, references every B there; omit if nothing safely
 evaluable. Never manufacture closure. DESIGN_NOT_REQUIRED has no current blocker and
 proves existing closure with current R/E authority; small implementation is insufficient.
 
-Blocked comparison preserves
-pre-blocker-valid candidate work with exact B result, never ready-shaped inventions.
-Keep Candidate Analysis and its scalar fields. In BLOCKED, omit unreached Forms,
-Material-Obligation Delta or Future Pressures; retain any reached subset in schema
-order. Every present table remains populated and subject to its existing rules.
-DESIGN_NOT_REQUIRED needs evidence no form selection is required.
+Retain only reached, pre-blocker-valid records in schema order. Unreached optional
+sections may be omitted; every present table remains populated and subject to its rules.
+DESIGN_NOT_REQUIRED needs evidence that existing architecture closes the outcome.
 
 ## 9. Diagrams
 
@@ -360,7 +314,7 @@ during design.
 ## 10. Final Consistency Check
 
 After lint, before any terminal result, reconcile frontmatter outcome/disposition
-against every S/E/R/F/M/P/D/A/I/H/DG/B, derived view, current fact and interface projection.
+against every S/E/R/P/D/A/I/H/DG/B, derived view, current fact and interface projection.
 Confirm all:
 - exactly one evidenced disposition/canonical outcome owner; frontmatter outcome points
   to that R.Kind=outcome under every disposition;
@@ -371,19 +325,18 @@ Confirm all:
 - diagrams only explain records; no execution content/completion claims.
 
 Apply exact disposition profile:
-- READY_FOR_CONTRACT: true candidate viability, every material delta, independent
-  authority, selection, realization, dominance and P treatment; selected D carries
-  outcome, A assures it; every applicable concern/gate closed by exact owner, every
-  non-applicable result evidenced, every observable claim directly/fully assured;
+- READY_FOR_CONTRACT: the resolved solution and P treatment agree with current
+  requirements and facts; D carries the outcome, A assures it; every applicable
+  concern/gate closed by exact owner, every non-applicable result evidenced, every observable claim directly/fully assured;
   every applicable durable/ADR transition and H complete/exactly projected;
   interface introduces no decision or downstream architecture invention.
 - DESIGN_NOT_REQUIRED: current R/E closes exact outcome and proves each existing/
-  non-applicable concern/gate result; Candidate Analysis resolves no required design;
+  non-applicable concern/gate result;
   no manufactured Decision Register, selected D or ready-only handoff.
-- BLOCKED: Candidate Analysis resolves complete B set; only pre-blocker-valid records;
+- BLOCKED: Open Blockers contains the complete B set; only pre-blocker-valid records;
   optional partial matrix includes evaluated closure plus matching failed/unresolved
   gate/blocker set, as permitted by schema.
 
 Any contradiction, orphaned semantic record, false source, incomplete transition,
-proxy-only oracle, disproportionate mechanism or invented handoff decision blocks
+proxy-only oracle or invented handoff decision blocks
 regardless of lint/completeness.

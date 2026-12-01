@@ -9,9 +9,9 @@ from typing import cast
 from design_lint_model import ContractVocabulary, DesignSchema, Finding, ParsedDesign
 from design_lint_validation_assurance import validate_assurance
 from design_lint_validation_basis import validate_basis
-from design_lint_validation_candidates import (
+from design_lint_validation_pressures import (
     _validate_checkpoint_pressure_references,
-    validate_candidates,
+    validate_pressures,
 )
 from design_lint_validation_common import _schema_object
 from design_lint_validation_contract import (
@@ -29,7 +29,7 @@ from design_lint_validation_usage import validate_usage
 
 _SECTION_RECORD_KINDS = {
     "Basis": frozenset({"S", "E", "R"}),
-    "Candidate Analysis": frozenset({"F", "M", "P"}),
+    "Future Pressures": frozenset({"P"}),
     "Decision Register": frozenset({"D"}),
     "Impact Register": frozenset({"I"}),
     "Assurance Register": frozenset({"A"}),
@@ -99,7 +99,7 @@ def validate_design(
     validators = (
         validate_frontmatter_and_profile,
         validate_basis,
-        validate_candidates,
+        validate_pressures,
         validate_decisions,
         validate_durable_impact_correspondence,
         validate_assurance,
@@ -196,13 +196,8 @@ def _validate_checkpoint_basis(context: _CheckpointContext) -> list[Finding]:
     )
 
 
-def _validate_checkpoint_candidates(context: _CheckpointContext) -> list[Finding]:
-    return validate_candidates(
-        context.parsed,
-        context.schema,
-        context.vocabulary,
-        checkpoint=True,
-    )
+def _validate_checkpoint_pressures(context: _CheckpointContext) -> list[Finding]:
+    return validate_pressures(context.parsed, context.schema, context.vocabulary)
 
 
 def _validate_checkpoint_assurance(context: _CheckpointContext) -> list[Finding]:
@@ -217,7 +212,7 @@ def _validate_checkpoint_assurance(context: _CheckpointContext) -> list[Finding]
 _CHECKPOINT_STAGES = (
     _CheckpointStage("Basis", _validate_checkpoint_frontmatter),
     _CheckpointStage("Basis", _validate_checkpoint_basis),
-    _CheckpointStage("Candidate Analysis", _validate_checkpoint_candidates),
+    _CheckpointStage("Future Pressures", _validate_checkpoint_pressures),
     _CheckpointStage(
         "Decision Register",
         _adapt_checkpoint_validator(validate_decisions),
@@ -248,7 +243,7 @@ __all__ = [
     "validate_checkpoint_design",
     "validate_frontmatter_and_profile",
     "validate_basis",
-    "validate_candidates",
+    "validate_pressures",
     "validate_decisions",
     "validate_durable_impact_correspondence",
     "validate_assurance",

@@ -18,7 +18,6 @@ from design_lint_validation_common import (
     _duplicates,
     _ordered_records,
     _schema_object,
-    _selected_form,
 )
 
 
@@ -202,6 +201,19 @@ def validate_decisions(
     policy = _DecisionPolicy.from_schema(schema)
     graph = _DecisionGraph([decision.identifier for decision in decisions])
     findings: list[Finding] = []
+    if (
+        parsed.frontmatter.get("disposition") == "READY_FOR_CONTRACT"
+        and "Decision Register" in parsed.sections
+    ):
+        owners = [decision for decision in decisions if "form" in decision.concerns]
+        if len(owners) != 1:
+            findings.append(
+                Finding(
+                    parsed.sections["Decision Register"].line,
+                    "decision-owner",
+                    "ready design requires exactly one architecture form-owning decision",
+                )
+            )
     for decision in decisions:
         findings.extend(_decision_shape_findings(decision, policy))
         findings.extend(_dependency_findings(decision, graph, schema))
@@ -274,12 +286,9 @@ class _DurableImpactIndex:
 
 def _missing_impact_findings(
     index: _DurableImpactIndex,
-    selected_form: str | None,
 ) -> list[Finding]:
     findings: list[Finding] = []
     for decision in index.decisions:
-        if decision.record.fields.get("Form") != selected_form:
-            continue
         if "durable_impact" not in decision.targets:
             continue
         if decision.identifier in index.required_by_decision:
@@ -329,6 +338,6 @@ def validate_durable_impact_correspondence(
 
     index = _DurableImpactIndex.build(parsed)
     return [
-        *_missing_impact_findings(index, _selected_form(parsed)),
+        *_missing_impact_findings(index),
         *_invalid_impact_owner_findings(index),
     ]

@@ -24,7 +24,7 @@ from design_lint_parser_common import (
 def _parse_section(context: _Context, section: _SectionSlice) -> None:
     parsers = {
         "Basis": _parse_basis,
-        "Candidate Analysis": _parse_candidate,
+        "Future Pressures": _parse_pressures,
         "Decision Register": _parse_decisions,
         "Impact Register": _parse_impacts,
         "Assurance Register": _parse_assurance,
@@ -64,94 +64,27 @@ def _parse_basis(context: _Context, section: _SectionSlice) -> None:
             )
 
 
-def _parse_candidate(context: _Context, section: _SectionSlice) -> None:
-    candidate = _schema_object(context.schema, "candidate")
-    headings = _level_headings(context, section.heading_index + 1, section.end_index, 3)
-    fields_end = headings[0] if headings else section.end_index
-    fields, field_lines = _parse_field_block(
-        context,
-        section.heading_index + 1,
-        fields_end,
-        tuple(cast(list[str], candidate["fields"])),
-        section.heading_index + 1,
-    )
-    context.add_record(
-        section.name,
-        Record(
-            identifier="CANDIDATE",
-            kind="candidate",
-            title="Candidate Analysis",
-            fields=fields,
-            field_lines=field_lines,
-            line=section.heading_index + 1,
-        ),
-    )
-
-    expected_names = ("Forms", "Material-Obligation Delta", "Future Pressures")
-    subsections = _subsections(
-        context,
-        section,
-        expected_names,
-        allow_missing=(
-            not context.template
-            and context.disposition in cast(
-                list[str], candidate["optional_subsection_dispositions"]
-            )
-        ),
-    )
-    if "Forms" in subsections:
-        heading, end = subsections["Forms"]
+def _parse_pressures(context: _Context, section: _SectionSlice) -> None:
+    pressure = _schema_object(context.schema, "pressure")
+    start, end = section.heading_index + 1, section.end_index
+    content = _outside_fence_nonempty(context, start, end)
+    if (
+        not context.template
+        and context.disposition in cast(list[str], pressure["none_dispositions"])
+        and len(content) == 1
+        and context.lines[content[0]] == pressure["none_literal"]
+    ):
+        context.consume(content[0])
+    else:
         _parse_table(
             context,
             section.name,
-            "Forms",
-            heading + 1,
-            end,
-            cast(list[str], candidate["forms_header"]),
-            "form",
-        )
-    if "Material-Obligation Delta" in subsections:
-        heading, end = subsections["Material-Obligation Delta"]
-        forms = context.tables.get("Forms")
-        form_ids = [row[0] for row in forms.rows] if forms is not None else []
-        header = (
-            cast(list[str], candidate["material_prefix"])
-            + form_ids
-            + cast(list[str], candidate["material_suffix"])
-        )
-        _parse_table(
-            context,
             section.name,
-            "Material-Obligation Delta",
-            heading + 1,
+            start,
             end,
-            header,
-            "material_obligation",
+            cast(list[str], pressure["header"]),
+            "pressure",
         )
-    if "Future Pressures" in subsections:
-        heading, end = subsections["Future Pressures"]
-        none_dispositions = set(
-            cast(list[str], candidate["future_pressure_none_dispositions"])
-        )
-        none_literal = cast(str, candidate["future_pressure_none_literal"])
-        content = _outside_fence_nonempty(context, heading + 1, end)
-        if (
-            not context.template
-            and context.disposition in none_dispositions
-            and len(content) == 1
-            and context.lines[content[0]] == none_literal
-        ):
-            context.consume(content[0])
-        else:
-            _parse_table(
-                context,
-                section.name,
-                "Future Pressures",
-                heading + 1,
-                end,
-                cast(list[str], candidate["future_pressure_header"]),
-                "pressure",
-            )
 
 
 def _parse_decisions(context: _Context, section: _SectionSlice) -> None:

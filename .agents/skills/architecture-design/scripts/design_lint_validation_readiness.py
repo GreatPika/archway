@@ -663,27 +663,7 @@ def _blocker_identity_and_kind_findings(
     disposition: str,
     allowed_kinds: frozenset[str],
 ) -> list[Finding]:
-    candidate = parsed.records.get("CANDIDATE")
-    result = _strip_code(candidate.fields.get("Result", "")) if candidate else ""
-    wrapper, separator, raw_candidate_blockers = result.partition(" ")
-    candidate_blockers = _csv_tokens(raw_candidate_blockers) if separator else []
-
     findings: list[Finding] = []
-    if (
-        wrapper != "blocked"
-        or set(candidate_blockers) != set(blockers.identifiers)
-        or len(candidate_blockers) != len(blockers.identifiers)
-    ):
-        findings.append(
-            Finding(
-                candidate.field_lines.get("Result", candidate.line)
-                if candidate is not None
-                else parsed.body_line,
-                "blocker-identity",
-                "Candidate Result must reference exact blocker set "
-                f"{', '.join(blockers.identifiers)}",
-            )
-        )
     for blocker in blockers.records:
         blocker_kind = _strip_code(blocker.fields.get("Kind", ""))
         if blocker_kind not in allowed_kinds:
@@ -864,11 +844,10 @@ def validate_blockers(
         return []
 
     blocker_records = _ordered_records(parsed, "B", "Open Blockers")
-    candidate = parsed.records.get("CANDIDATE")
     if not blocker_records:
         return [
             Finding(
-                candidate.line if candidate is not None else parsed.body_line,
+                parsed.sections["Open Blockers"].line if "Open Blockers" in parsed.sections else parsed.body_line,
                 "blocker-profile",
                 f"{disposition} requires an exact blocker",
             )

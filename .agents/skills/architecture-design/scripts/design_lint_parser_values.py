@@ -143,9 +143,7 @@ def parse_vocabulary_list(
 
 def _validate_typed_values(context: _Context) -> None:
     for record in context.records.values():
-        if record.identifier == "CANDIDATE":
-            _validate_candidate_record(context, record)
-        elif record.identifier == "CONTRACT":
+        if record.identifier == "CONTRACT":
             _validate_contract_record(context, record)
         else:
             semantic = _match_identifier_semantic(record.identifier, context.schema)
@@ -153,53 +151,6 @@ def _validate_typed_values(context: _Context) -> None:
                 _validate_canonical_record(context, record, semantic)
     for table in context.tables.values():
         _validate_table_values(context, table)
-
-
-def _validate_candidate_record(context: _Context, record: Record) -> None:
-    candidate = _schema_object(context.schema, "candidate")
-    _add_vocabulary(
-        context,
-        record.fields.get("Comparison", ""),
-        frozenset(cast(list[str], candidate["comparison_values"])),
-        record.field_lines.get("Comparison", record.line),
-    )
-
-    result_value = record.fields.get("Result", "")
-    result = _code_scalar(result_value)
-    if not _is_deferred_marker_value(context, result_value) and result != "not_required":
-        wrapper, separator, payload = result.partition(" ")
-        if wrapper == "selected" and separator:
-            reference_match = _match_reference(payload, context.schema)
-            if reference_match is not None and reference_match[1] == "form":
-                context.references.append(reference_match[0])
-            else:
-                _add_candidate_result_finding(context, record)
-        elif wrapper == "blocked" and separator:
-            _add_references(
-                context,
-                payload,
-                frozenset({"blocker"}),
-                record.field_lines.get("Result", record.line),
-            )
-        else:
-            _add_candidate_result_finding(context, record)
-
-    _add_references(
-        context,
-        record.fields.get("Result basis", ""),
-        None,
-        record.field_lines.get("Result basis", record.line),
-    )
-
-
-def _add_candidate_result_finding(context: _Context, record: Record) -> None:
-    context.findings.append(
-        Finding(
-            record.field_lines.get("Result", record.line),
-            "typed-value",
-            "unparsed candidate result",
-        )
-    )
 
 
 def _validate_contract_record(context: _Context, record: Record) -> None:
@@ -256,19 +207,6 @@ def _validate_decision_record(context: _Context, record: Record) -> None:
         record.fields.get("Basis", ""),
         frozenset({"requirement", "evidence"}),
         record.field_lines.get("Basis", record.line),
-    )
-    _add_references(
-        context,
-        record.fields.get("Form", ""),
-        frozenset({"form"}),
-        record.field_lines.get("Form", record.line),
-    )
-    _add_references(
-        context,
-        record.fields.get("Realizes", ""),
-        frozenset({"material_obligation"}),
-        record.field_lines.get("Realizes", record.line),
-        allow_none=True,
     )
     _add_references(
         context,
@@ -476,63 +414,9 @@ def _validate_requirements_table(context: _Context, table: Table) -> None:
         )
 
 
-def _validate_forms_table(context: _Context, table: Table) -> None:
-    for values, line in _table_rows(table):
-        _add_references(
-            context,
-            values.get("Basis", ""),
-            frozenset({"requirement", "evidence"}),
-            line,
-        )
-
-
-def _validate_material_table(context: _Context, table: Table) -> None:
-    candidate = _schema_object(context.schema, "candidate")
-    yes_no = frozenset(cast(list[str], candidate["yes_no"]))
-    prefix = cast(list[str], candidate["material_prefix"])
-    suffix = cast(list[str], candidate["material_suffix"])
-    form_columns = table.header[len(prefix) : len(table.header) - len(suffix)]
-
-    for values, line in _table_rows(table):
-        obligation = values.get("Material obligation", "")
-        first = obligation.split(maxsplit=1)[0] if obligation else ""
-        if not _is_deferred_marker_value(context, obligation):
-            if context.schema.id_patterns["requirement"].fullmatch(obligation):
-                _add_references(
-                    context,
-                    obligation,
-                    frozenset({"requirement"}),
-                    line,
-                )
-            elif context.schema.id_patterns["requirement"].fullmatch(first):
-                context.findings.append(
-                    Finding(
-                        line,
-                        "typed-value",
-                        "unparsed text after common mandatory requirement reference",
-                    )
-                )
-
-        for column in form_columns:
-            _add_known_value(
-                context,
-                values.get(column, ""),
-                yes_no,
-                line,
-                f"unknown membership value for {column}",
-            )
-        _add_references(
-            context,
-            values.get("Independent authority", ""),
-            frozenset({"requirement", "evidence"}),
-            line,
-            allow_none=True,
-        )
-
-
 def _validate_future_pressures_table(context: _Context, table: Table) -> None:
-    candidate = _schema_object(context.schema, "candidate")
-    treatments = frozenset(cast(list[str], candidate["pressure_treatments"]))
+    pressure = _schema_object(context.schema, "pressure")
+    treatments = frozenset(cast(list[str], pressure["treatments"]))
     for values, line in _table_rows(table):
         _add_references(
             context,
@@ -611,8 +495,6 @@ _TABLE_VALIDATORS: dict[str, _TableValidator] = {
     "Source Coverage": _validate_source_coverage_table,
     "Evidence": _validate_evidence_table,
     "Requirements": _validate_requirements_table,
-    "Forms": _validate_forms_table,
-    "Material-Obligation Delta": _validate_material_table,
     "Future Pressures": _validate_future_pressures_table,
     "Architecture Closure": _validate_architecture_closure_table,
     "Gate Closure": _validate_gate_closure_table,
