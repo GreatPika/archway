@@ -470,7 +470,8 @@ void _controlledCaptureTests() {
 
 // Native capture must preserve raw file bytes and bound the real child after sink and deadline failures.
 // Only these native cases acquire both output files and bind their captured bytes to actual nonzero exit, sink failure, deadline and eventual direct-child reaping.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Keep setup, random-access file closure and bounded Windows lock retirement in one fixture lifetime.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, maximum-nesting-level
 void _nativeCaptureTests() {
   group('native capture', () {
     late Directory temp;
@@ -483,10 +484,25 @@ void _nativeCaptureTests() {
       out = outFile.openSync(mode: FileMode.write);
       err = errFile.openSync(mode: FileMode.write);
     });
-    tearDown(() {
+    tearDown(() async {
       out.closeSync();
       err.closeSync();
-      temp.deleteSync(recursive: true);
+      // Capture failure returns before detached disposal. Windows may retain a
+      // native file lock until those requests retire; deletion is the evidence.
+      final elapsed = Stopwatch()..start();
+      while (true) {
+        try {
+          temp.deleteSync(recursive: true);
+          return;
+        } on PathAccessException catch (error) {
+          if (!Platform.isWindows ||
+              error.osError?.errorCode != 32 ||
+              elapsed.elapsed >= const Duration(seconds: 5)) {
+            rethrow;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      }
     });
 
     test('raw streams and actual nonzero exit survive capture', () async {

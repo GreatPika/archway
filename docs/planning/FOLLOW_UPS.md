@@ -14,20 +14,3 @@ This file records concrete, accepted future work outside the current outcome.
 - Remove an item when its owning implementation or contract supersedes it.
 
 ## Items
-
-### FU-001 — Anchor the metrics reference deadline test to its observation
-
-- Change: measure the reference deadline from an observation owned by the
-  command, or remove the scheduler-dependent lower bound while retaining the
-  bounded completion and timeout/provenance assertions.
-- Trigger: running the source suite under concurrent process/compilation load.
-- Evidence: on macOS arm64 with Dart 3.14.0 at
-  `a33e4d2bf144d41479dbe85a253e2eacd7fd3a90`,
-  `test/tool/dcm_metrics/check_metrics_test.dart` case
-  `reference uses earlier deadline for configured 1 seconds` measured 736 ms
-  after `waitForReference()`, below its 750 ms lower bound. The command timeout
-  already runs while the test waits to observe the child event. The two focused
-  deadline cases and a subsequent full source run without concurrent installation
-  checks passed; the full repeat recorded 852 passes and 29 skips.
-- Deferral: this integration updates the audit branch and installed workflow;
-  changing the deadline test requires a separate focused test-quality change.
