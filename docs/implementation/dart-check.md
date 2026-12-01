@@ -113,9 +113,7 @@ identities/hashes. This proves installation consistency, not byte authenticity.
 
 Builtin packages must join the selected map to SDK/packages/<name>/lib or
 SDK/bin/cache/pkg/<name>/lib, matching pubspec and no contradictory lock row.
-Independent SDK evidence can suffice without a lock. dart:ui also needs the
-selected sky_engine embedder mapping; ordinary dart: targets use the selected
-FolderBasedDartSdk mapping. Other packages inherit no builtin origin.
+Independent SDK evidence can suffice without a lock. Selected SDK packages, including flutter and flutter_test, pass their proved package names to the same module allow/deny predicate. Embedder libraries, including dart:ui and other successfully admitted keys, require the selected sky_engine `embedded_libs` entry with canonical-target equality and containment. They retain its full exact lookup key; the ordinary SDK prefix algorithm does not replace it. Closed allow rejects every proved key absent from its literal index, even a key outside selector grammar. Ordinary dart: targets use the selected FolderBasedDartSdk mapping. Other packages inherit no builtin origin.
 
 The [reviewed fixture pins](../../tool/ci/fixture_pins.dart) own the stable
 Flutter and embedded Dart versions and each target's archive locator and
@@ -157,7 +155,7 @@ dart --suppress-analytics run test/dart_flutter_process_smoke.dart "$EXE" "$FLUT
 ```
 
 The Flutter process fixture creates an independent Dart filesystem copy,
-leaving the installed SDK unchanged. Process fixtures
+leaving the installed SDK unchanged. It exercises genuine selected SDK packages and a non-ui embedder key under module rules. A bounded full-key mapping and distinct target copied from the prepared SDK test exact-key transport and closed-allow rejection only; they do not establish another fetched origin, archive authenticity or an unexecuted host. The compiler's suffix-to-file mapping and Flutter's full-key proof lookup are distinct checks. Process fixtures
 check public JSON/schema, exit/streams, foreign working directories, runtime
 failures and retained independent violations. Source tests also cover per-file language versions,
 workspace overrides, origin metadata mutations and part ambiguity.

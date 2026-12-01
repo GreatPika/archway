@@ -24,72 +24,101 @@ final prepared = Platform.environment['ARCHWAY_FLUTTER_FIXTURE'];
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test(
-    'verified Flutter SDK package and dart:ui mappings produce builtin facts',
+    'verified Flutter SDK packages and embedder keys follow exact module rules',
     () async {
       final root = await flutterFixture(
-        "import 'package:flutter/foundation.dart';\nimport 'dart:ui';\n",
+        "import 'package:flutter/foundation.dart';\n"
+        "import 'package:flutter_test/flutter_test.dart';\n"
+        "import 'dart:ui';\n"
+        "import 'dart:nativewrappers';\n",
       );
       final out = StringBuffer(), err = StringBuffer();
-      final exit = await CLI().run([
-        '--root',
-        root.path,
-        'check',
-      ], CliStreams(out, err));
-      final report = jsonObject(jsonDecode(out.toString()));
-      expect(exit, 0, reason: jsonEncode(report['payload']));
-      expect(report['status'], 'ok');
-      expect(jsonObject(report['payload'])['analysis_complete'], true);
-      expect(
-        jsonObjects(jsonObject(jsonObject(report['payload'])['facts'])['edges'])
-            .map((e) => e['resolution']),
-        [
-          {'kind': 'builtin', 'identity': 'package:flutter/foundation.dart'},
-          {'kind': 'builtin', 'identity': 'dart:ui'},
-        ],
-      );
-      expect(
-        jsonObject(report['tool_versions'])['dart_sdk'],
-        Platform.version.split(' ').first,
-      );
-      expect(
-        jsonObject(
-          jsonObject(report['payload'])['input_identity'],
-        )['rechecked'],
-        true,
-      );
-      expect(err.toString(), '');
-      expect(out.toString().split('\n'), hasLength(2));
       final policy = File('${root.path}/architecture.yaml');
-      await policy.writeAsString(
-        '${await policy.readAsString()}\nexternal_dependencies: {modules: {app: {deny: [package:flutter]}}}\n',
-      );
-      out.clear();
-      err.clear();
-      final deniedExit = await CLI().run([
-        '--root',
-        root.path,
-        'check',
-      ], CliStreams(out, err));
-      final denied = jsonObject(jsonDecode(out.toString()));
-      expect(deniedExit, 1);
-      final violation = jsonObjects(jsonObject(denied['payload'])['violations'])
-          .single;
-      expect(violation['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
-      expect(
-        violation['rule_pointer'],
-        '/external_dependencies/modules/app/deny/0',
-      );
-      expect(violation['message'], contains('package:flutter'));
-      expect(violation['path'], 'lib/app/main.dart');
-      expect(
-        jsonObjects(jsonObject(jsonObject(denied['payload'])['facts'])['edges'])
-            .map((edge) => edge['resolution']),
-        [
-          {'kind': 'builtin', 'identity': 'package:flutter/foundation.dart'},
-          {'kind': 'builtin', 'identity': 'dart:ui'},
-        ],
-      );
-      expect(err.toString(), '');
+      final original = await policy.readAsString();
+      const keys = [
+        'package:flutter',
+        'package:flutter_test',
+        'dart:ui',
+        'dart:nativewrappers',
+      ];
+      const resolutions = [
+        {'kind': 'builtin', 'identity': 'package:flutter/foundation.dart'},
+        {
+          'kind': 'builtin',
+          'identity': 'package:flutter_test/flutter_test.dart',
+        },
+        {'kind': 'builtin', 'identity': 'dart:ui'},
+        {'kind': 'builtin', 'identity': 'dart:nativewrappers'},
+      ];
+      for (final (rule, deniedLines, pointers)
+          in <(String?, List<int>, List<String>)>[
+            (null, [], []),
+            (
+              '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
+              [],
+              [],
+            ),
+            (
+              '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers], deny: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
+              [1, 2, 3, 4],
+              ['deny/0', 'deny/1', 'deny/2', 'deny/3'],
+            ),
+            ('{allow: [package:flutter, dart:ui]}', [2, 4], ['allow', 'allow']),
+          ]) {
+        await policy.writeAsString(
+          '$original${rule == null ? '' : '\nexternal_dependencies: {modules: {app: $rule}}\n'}',
+        );
+        out.clear();
+        err.clear();
+        final exit = await CLI().run([
+          '--root',
+          root.path,
+          'check',
+        ], CliStreams(out, err));
+        final report = jsonObject(jsonDecode(out.toString()));
+        final payload = jsonObject(report['payload']);
+        expect(exit, deniedLines.isEmpty ? 0 : 1, reason: jsonEncode(payload));
+        expect(report['status'], deniedLines.isEmpty ? 'ok' : 'negative');
+        expect(payload['analysis_complete'], true);
+        expect(payload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 4,
+        });
+        expect(
+          jsonObjects(jsonObject(payload['facts'])['edges'])
+              .map((edge) => edge['resolution']),
+          resolutions,
+        );
+        final violations = jsonObjects(payload['violations']);
+        expect(violations, hasLength(deniedLines.length));
+        for (final (index, violation) in violations.indexed) {
+          final line = deniedLines[index];
+          expect(violation['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+          expect(
+            violation['rule_pointer'],
+            '/external_dependencies/modules/app/${pointers[index]}',
+          );
+          expect(violation['message'], contains(keys[line - 1]));
+          expect(violation['path'], 'lib/app/main.dart');
+          expect(violation['project_id'], 'app');
+          expect(violation['source_range'], {
+            'path': 'lib/app/main.dart',
+            'start': {'line': line, 'column': 1},
+            'end': {
+              'line': line,
+              'column': [42, 49, 18, 30][line - 1],
+            },
+          });
+        }
+        expect(
+          jsonObject(report['tool_versions'])['dart_sdk'],
+          Platform.version.split(' ').first,
+        );
+        expect(jsonObject(payload['input_identity'])['rechecked'], true);
+        expect(err.toString(), '');
+        expect(out.toString().split('\n'), hasLength(2));
+      }
     },
     skip: prepared == null
         ? 'Set ARCHWAY_FLUTTER_FIXTURE to a real prepared compatible Flutter project.'
