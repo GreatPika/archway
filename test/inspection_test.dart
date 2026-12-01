@@ -229,8 +229,10 @@ void main() {
           'app': evidence,
         });
         expect(assessment.unknowns, isEmpty);
+        final rows = assessment.files.toList();
+        expect(rows.map((row) => row['path']), unorderedEquals(known));
         expect(
-          assessment.files.every((r) => jsonObjects(r['candidates']).isEmpty),
+          rows.every((row) => jsonObjects(row['candidates']).isEmpty),
           true,
         );
         assessment.projectEvidence(plan, {'app': evidence}, {});

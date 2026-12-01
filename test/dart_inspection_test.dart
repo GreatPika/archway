@@ -53,10 +53,19 @@ void main() {
         final rows = jsonObjects(
           jsonObject(report.payload['coverage'])['files'],
         );
+        final rejectedRows = rows
+            .where((row) => (row['path'] as String).startsWith('$rejected/'))
+            .toList();
         expect(
-          rows
-              .where((row) => (row['path'] as String).startsWith('$rejected/'))
-              .every((row) => jsonObjects(row['candidates']).isEmpty),
+          rejectedRows.map((row) => row['path']),
+          unorderedEquals([
+            '$rejected/lib/entry.dart',
+            '$rejected/lib/helper.dart',
+            '$rejected/lib/value.dart',
+          ]),
+        );
+        expect(
+          rejectedRows.every((row) => jsonObjects(row['candidates']).isEmpty),
           true,
         );
       }
