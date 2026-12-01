@@ -31,19 +31,3 @@ This file records concrete, accepted future work outside the current outcome.
   checks passed; the full repeat recorded 852 passes and 29 skips.
 - Deferral: this integration updates the audit branch and installed workflow;
   changing the deadline test requires a separate focused test-quality change.
-
-### FU-002 — Canonicalize temporary roots in native evidence tests
-
-- Change: canonicalize the temporary fixture root before constructing native
-  resources or repository selections in `test/dart_provenance_inputs_test.dart`
-  and `test/dart_nested_test.dart`; retain their intentional alias controls.
-- Trigger: macOS supplies a `TMPDIR` under `/var/folders`, whose `/var` entry
-  resolves to `/private/var`.
-- Evidence: at `e651410473b948732aa7e98a19a8156e90a7754e` on macOS arm64 with
-  Dart 3.13.3, three provenance-input cases fail on extra genuine alias rows,
-  and the repeated nested-context case misses IDs because actual descriptors
-  use canonical external URIs. The unchanged baseline passes all seven cases
-  with `TMPDIR=/private/tmp`; the feature tree reproduces the same distinction.
-- Deferral: this is existing fixture-root fragility outside dependency control.
-  Current verification uses a canonical temporary root without weakening
-  production observation or descriptor semantics.

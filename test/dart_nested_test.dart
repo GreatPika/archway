@@ -15,9 +15,10 @@ import 'support/json_values.dart';
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('repeated real nested contexts assign one logical candidate', () async {
-    final root = await Directory.systemTemp.createTemp(
+    final temporary = await Directory.systemTemp.createTemp(
       'archway-nested-repeat-',
     );
+    final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString('''version: 1
 projects:
