@@ -20,7 +20,6 @@ from design_lint_validation_common import (
     _csv_tokens,
     _ordered_records,
     _schema_object,
-    _selected_form,
 )
 
 
@@ -200,10 +199,8 @@ def _outcome_findings(
     assurance: _AssuranceIndex,
 ) -> list[Finding]:
     findings: list[Finding] = []
-    selected = _selected_form(parsed)
     carried = any(
-        record.fields.get("Form") == selected
-        and outcome.identifier in _csv_tokens(record.fields.get("Basis", ""))
+        outcome.identifier in _csv_tokens(record.fields.get("Basis", ""))
         for record in decisions
     )
     if not carried:

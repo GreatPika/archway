@@ -18,7 +18,7 @@ EXPECTED_SCHEMA_KEYS = frozenset(
         "ids",
         "basis",
         "references",
-        "candidate",
+        "pressure",
         "decision",
         "assurance",
         "impact",
@@ -36,10 +36,8 @@ EXPECTED_SCHEMA_KEYS = frozenset(
 _REFERENCE_RECORD_FIELDS = {
     "E": ("Source",),
     "R": ("Basis",),
-    "F": ("Basis",),
-    "M": ("Independent authority", "Material obligation"),
     "P": ("Basis", "Closure refs"),
-    "D": ("Basis", "Form", "Realizes", "Depends on"),
+    "D": ("Basis", "Depends on"),
     "A": ("Verifies",),
     "I": ("Required by", "Resulting authority"),
     "H": ("Invalidates",),
@@ -47,7 +45,7 @@ _REFERENCE_RECORD_FIELDS = {
     "B": ("Related",),
 }
 _KNOWN_REFERENCE_KINDS = frozenset({
-    "S", "E", "R", "F", "M", "P", "D", "A", "I", "H", "DG", "B", "CONTRACT",
+    "S", "E", "R", "P", "D", "A", "I", "H", "DG", "B", "CONTRACT",
 })
 
 _FRONTMATTER_KEYS = frozenset(
@@ -59,8 +57,6 @@ _ID_KINDS = frozenset(
         "source",
         "evidence",
         "requirement",
-        "form",
-        "material_obligation",
         "pressure",
         "decision",
         "assurance",
@@ -80,23 +76,7 @@ _BASIS_KEYS = frozenset(
         "source_coverage_header",
     }
 )
-_CANDIDATE_KEYS = frozenset(
-    {
-        "fields",
-        "comparison_values",
-        "result_patterns",
-        "forms_header",
-        "material_prefix",
-        "material_suffix",
-        "solution_proportionality_projection",
-        "future_pressure_header",
-        "optional_subsection_dispositions",
-        "future_pressure_none_dispositions",
-        "future_pressure_none_literal",
-        "pressure_treatments",
-        "yes_no",
-    }
-)
+_PRESSURE_KEYS = frozenset({"header", "none_dispositions", "none_literal", "treatments"})
 _DECISION_KEYS = frozenset(
     {
         "fields",
@@ -350,18 +330,13 @@ def _validate_reference_rule(value: object, label: str) -> None:
 
 
 def _validate_references(value: object) -> None:
-    references = _require_exact_keys(value, {"records", "candidate", "projections"}, "references")
+    references = _require_exact_keys(value, {"records", "projections"}, "references")
     records = _require_exact_keys(references["records"], set(_REFERENCE_RECORD_FIELDS), "references.records")
     for kind, fields in _REFERENCE_RECORD_FIELDS.items():
         label = f"references.records.{kind}"
         policies = _require_exact_keys(records[kind], set(fields), label)
         for field in fields:
             _validate_reference_rule(policies[field], f"{label}.{field}")
-    candidate = _require_exact_keys(references["candidate"], {"Result", "Result basis"}, "references.candidate")
-    result = _require_exact_keys(candidate["Result"], {"selected", "blocked"}, "references.candidate.Result")
-    for wrapper in ("selected", "blocked"):
-        _validate_reference_rule(result[wrapper], f"references.candidate.Result.{wrapper}")
-    _validate_reference_rule(candidate["Result basis"], "references.candidate.Result basis")
     projections = _require_exact_keys(
         references["projections"], {"Architecture Closure", "Gate Closure"}, "references.projections",
     )
@@ -389,49 +364,12 @@ def _validate_basis(value: object) -> None:
         raise ValueError("basis.source_kinds must preserve other")
 
 
-def _validate_candidate(value: object) -> None:
-    candidate = _require_exact_keys(value, _CANDIDATE_KEYS, "candidate")
-    if candidate["optional_subsection_dispositions"] != ["BLOCKED"]:
-        raise ValueError(
-            "candidate.optional_subsection_dispositions must be exactly BLOCKED"
-        )
-    _validate_string_fields(
-        candidate,
-        "candidate",
-        (
-            "fields",
-            "comparison_values",
-            "forms_header",
-            "material_prefix",
-            "material_suffix",
-            "solution_proportionality_projection",
-            "future_pressure_header",
-            "future_pressure_none_dispositions",
-            "pressure_treatments",
-            "yes_no",
-        ),
-    )
-    if cast(list[str], candidate["future_pressure_none_dispositions"]) != [
-        "DESIGN_NOT_REQUIRED"
-    ]:
-        raise ValueError(
-            "candidate.future_pressure_none_dispositions must be "
-            "exactly DESIGN_NOT_REQUIRED"
-        )
-    _require_exact_value(candidate, "future_pressure_none_literal", "None")
-    _require_exact_value(
-        candidate,
-        "solution_proportionality_projection",
-        [
-            "form_ids_in_section_order",
-            "material_ids_in_section_order",
-            "unique_refs_from_material_independent_authority_first_occurrence",
-        ],
-    )
-    for index, pattern in enumerate(
-        _unique_strings(candidate["result_patterns"], "candidate.result_patterns")
-    ):
-        _compile_pattern(pattern, f"candidate.result_patterns[{index}]")
+def _validate_pressure(value: object) -> None:
+    pressure = _require_exact_keys(value, _PRESSURE_KEYS, "pressure")
+    _validate_string_fields(pressure, "pressure", ("header", "none_dispositions", "treatments"))
+    if pressure["none_dispositions"] != ["DESIGN_NOT_REQUIRED"]:
+        raise ValueError("pressure.none_dispositions must be exactly DESIGN_NOT_REQUIRED")
+    _require_exact_value(pressure, "none_literal", "None")
 
 
 def _validate_decision(value: object) -> None:
@@ -763,7 +701,7 @@ def _validate_domain_blocks(payload: Mapping[str, object]) -> None:
         raise ValueError("table_grammar.min_data_rows must be a positive integer")
     _validate_references(payload["references"])
     _validate_basis(payload["basis"])
-    _validate_candidate(payload["candidate"])
+    _validate_pressure(payload["pressure"])
     _validate_decision(payload["decision"])
     _validate_assurance(payload["assurance"])
     _validate_impact(payload["impact"])
@@ -792,16 +730,16 @@ def _sets_are_disjoint(*groups: set[str]) -> bool:
 
 def _validate_disposition_and_concern_references(
     frontmatter: Mapping[str, object],
-    candidate: Mapping[str, object],
+    pressure: Mapping[str, object],
     decision: Mapping[str, object],
     coverage: Mapping[str, object],
 ) -> None:
     unknown_none_dispositions = _string_set(
-        candidate, "future_pressure_none_dispositions"
+        pressure, "none_dispositions"
     ) - _string_set(frontmatter, "dispositions")
     if unknown_none_dispositions:
         raise ValueError(
-            "candidate.future_pressure_none_dispositions references unknown disposition"
+            "pressure.none_dispositions references unknown disposition"
         )
 
     unknown_architecture_concerns = _string_set(
@@ -871,7 +809,7 @@ def _validate_meaningful_field_references(
 def _validate_cross_mappings(payload: Mapping[str, object]) -> None:
     frontmatter = cast(dict[str, object], payload["frontmatter"])
     basis = cast(dict[str, object], payload["basis"])
-    candidate = cast(dict[str, object], payload["candidate"])
+    pressure = cast(dict[str, object], payload["pressure"])
     decision = cast(dict[str, object], payload["decision"])
     coverage = cast(dict[str, object], payload["coverage"])
     blocker = cast(dict[str, object], payload["blocker"])
@@ -882,7 +820,7 @@ def _validate_cross_mappings(payload: Mapping[str, object]) -> None:
     guard = cast(dict[str, object], payload["guard"])
 
     _validate_disposition_and_concern_references(
-        frontmatter, candidate, decision, coverage
+        frontmatter, pressure, decision, coverage
     )
     _validate_gate_partitions(coverage, blocker)
     _validate_locator_partition(basis, locators)
@@ -944,7 +882,7 @@ def load_schema(path: Path, *, target_path: Path | None = None) -> DesignSchema:
     repository_root = _find_repository_root(target_path or path)
     payload = _load_json_object(path)
     _require_exact_keys(payload, EXPECTED_SCHEMA_KEYS, "design schema")
-    _require_exact_value(payload, "version", "architecture-design/v4")
+    _require_exact_value(payload, "version", "architecture-design/v5")
     _validate_frontmatter(payload["frontmatter"])
     _validate_section_profiles(payload["sections"])
     _validate_id_patterns(payload["ids"])

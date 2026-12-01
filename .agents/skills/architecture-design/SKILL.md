@@ -5,7 +5,7 @@ description: "Use when the requested outcome requires creating or editing an arc
 
 # Architecture Design
 
-Decide architecture for future Change Contract authoring; never implement, draft a
+Record selected architecture for future Change Contract authoring; never implement, draft a
 Change Contract, or claim implementation evidence.
 
 ## Modes

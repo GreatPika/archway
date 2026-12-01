@@ -22,7 +22,7 @@ source decision -> independent failure family -> acceptance outcome -> Matrix ev
 
 Each `Decision Trace` row names one failure family. Independently falsifiable failures use separate routes; broad labels, citations, owners, or outcomes do not close them. Authorized exclusions still name the prevented failure and route to their authorized `Out of Scope` target.
 
-For an active design, require frontmatter `schema: architecture-design/v4`, read
+For an active design, require frontmatter `schema: architecture-design/v5`, read
 `disposition`, and resolve frontmatter `outcome` to the document's single `R`
 record of kind `outcome`.
 
