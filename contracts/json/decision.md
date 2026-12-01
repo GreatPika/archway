@@ -195,21 +195,23 @@ For check, use the final resolved local physical target under the existing alias
 
 The predicate applies uniformly to reliable import/export/import_type/require/dynamic_import/part/part_of facts. A public barrel may re-export same-owner private files; importers must reach the barrel itself. Public is not transitive, and symbol-level visibility, exported names, dataflow, callable APIs or runtime reachability are not verified. Unresolved evidence remains unknown/incomplete, never TARGET_NOT_PUBLIC invented from text. External and builtin classifications are unchanged.
 
-## External package use rules
+## External dependency use rules
 
 Both existing dialects accept an optional closed `external_dependencies` mapping.
 Its currently supported optional `modules` field maps existing module IDs to
 closed rules with optional string-array `deny`. Selectors are exactly
-`package:<name>` with case-sensitive ASCII `[A-Za-z_][A-Za-z0-9_]*`; no trimming,
+`package:<name>` or `dart:<library>` with case-sensitive ASCII
+`[A-Za-z_][A-Za-z0-9_]*` after the prefix; no trimming,
 coercion, wildcard, subpath, query, fragment or encoding syntax is admitted.
 Unknown fields, null/wrong types and malformed tokens are POLICY_SCHEMA_INVALID
 at their original RFC6901 pointer. Unknown module references are UNKNOWN_NODE_ID
 at the escaped original mapping entry, validated before contract probes and Plan
-publication without SDK or manifest acquisition. Future allow, owner, SDK-library
+publication without SDK or manifest acquisition. Future allow, owner
 and declaration rule forms are rejected until their enforcement is delivered.
 
 For each reliable direct occurrence with an owned source and proved nonlocal
-package target, Plan performs an exact deny lookup for that source module.
+package or ordinary SDK library target, Plan performs an exact deny lookup for
+that source module.
 EXTERNAL_DEPENDENCY_NOT_ALLOWED includes the exact dependency key and governing
 rule in its message, first original duplicate deny-element rule_pointer, project,
 source path and full directive range. Imports, exports, every supported conditional
@@ -217,7 +219,13 @@ arm and applicable part relations share this predicate. No implicit/transitive
 edge is synthesized. Local targets retain local policy, unresolved targets remain
 unknown, and SOURCE_UNOWNED does not receive an invented module verdict. Physical
 aliases use the package name already proved by the installed-origin join, never
-directive or cache spelling. Proof-bound names are internal and preserve existing
+directive or cache spelling. Ordinary SDK targets use the exact raw library key
+selected before the first slash by the successful pinned SDK mapping, after
+mapped-file existence and canonical-target equality checks. A supported suffix
+such as `dart:io/io.dart` uses key `dart:io` while retaining its full public URI.
+Missing or mismatched mappings stay unknown; selector syntax neither creates
+proof nor narrows existing SDK origin admission. Proof-bound names are internal
+and preserve existing
 public URI identities and JSON2 fields/counts/order/deduplication. Incomplete/2
 still dominates known violations. Omitted/empty rules preserve permissions,
 classifications, local query/export projections and acquisition; policy hashes
@@ -225,7 +233,7 @@ continue to reflect actual bytes. Rules/indexes are immutable per Plan generatio
 
 Upgrade the CLI before enabling this optional key: older binaries reject it.
 Policy dialect and response versions stay unchanged, with no conversion or
-alternate writer. Package rules do not prepare dependencies, scan declarations
+alternate writer. Use rules do not prepare dependencies, scan declarations
 or establish SDK-free complete analysis.
 
 ## Executable coverage of the extension

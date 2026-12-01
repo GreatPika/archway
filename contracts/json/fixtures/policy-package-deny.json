@@ -41,7 +41,9 @@
       "app": {
         "deny": [
           "package:river",
-          "package:river"
+          "package:river",
+          "dart:io",
+          "dart:io"
         ]
       }
     }
