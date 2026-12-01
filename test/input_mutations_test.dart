@@ -1,6 +1,6 @@
-// Native IOOverrides/byte operations, the report schema, and shared physical
-// fixtures are all needed to check cancellation and recheck conservation.
-// ignore_for_file: number-of-imports
+// Native IOOverrides/byte operations and physical paths, JSON schema validation,
+// and shared physical fixtures jointly prove cancellation and recheck conservation.
+// ignore_for_file: number-of-imports, number-of-external-imports
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart'
@@ -30,8 +31,10 @@ void main() {
       ], workingDirectory: '${root.path}/packages/$id');
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     }
-    final first = File('${root.path}/packages/a/pubspec.yaml');
-    final independent = File('${root.path}/packages/b/pubspec.yaml');
+    final first = File(p.join(root.path, 'packages', 'a', 'pubspec.yaml'));
+    final independent = File(
+      p.join(root.path, 'packages', 'b', 'pubspec.yaml'),
+    );
     final firstBytes = await first.readAsString();
     final selectedBytes =
         '${firstBytes}dependencies: {blocked_a: any}\n'
@@ -90,11 +93,11 @@ void main() {
       ),
       createFile: (path) {
         final file = native.createFile(path);
-        return path.endsWith('/pubspec.yaml')
+        return p.basename(path) == 'pubspec.yaml'
             ? _SourceReadFile(
                 file,
                 null,
-                attempt: () => attempts.add((current, path)),
+                attempt: () => attempts.add((current, p.normalize(path))),
               )
             : file;
       },
@@ -206,26 +209,31 @@ void main() {
       const declarations =
           'dependencies: {blocked: any}\n'
           'dev_dependencies: {blocked_dev: any}\n';
-      final first = File('${root.path}/configs/selected-first.yaml');
-      final second = File('${root.path}/configs/selected-second.yaml');
+      final first = File(p.join(root.path, 'configs', 'selected-first.yaml'));
+      final second = File(p.join(root.path, 'configs', 'selected-second.yaml'));
       final bytes =
-          '${await File('${root.path}/packages/a/pubspec.yaml').readAsString()}$declarations';
+          '${await File(p.join(root.path, 'packages', 'a', 'pubspec.yaml')).readAsString()}$declarations';
       await first.writeAsString(bytes);
       await second.writeAsString(bytes);
-      final shared = Link('${root.path}/configs/selected.yaml')
+      final shared = Link(p.join(root.path, 'configs', 'selected.yaml'))
         ..createSync('selected-first.yaml');
       for (final id in ['a', 'c']) {
-        final manifest = File('${root.path}/packages/$id/pubspec.yaml');
+        final manifest = File(
+          p.join(root.path, 'packages', id, 'pubspec.yaml'),
+        );
         await manifest.delete();
-        Link(manifest.path).createSync('../../configs/selected.yaml');
+        Link(manifest.path)
+            .createSync(p.join('..', '..', 'configs', 'selected.yaml'));
       }
       final mapping = File(
-        '${root.path}/packages/c/.dart_tool/package_config.json',
+        p.join(root.path, 'packages', 'c', '.dart_tool', 'package_config.json'),
       );
       await mapping.writeAsString(
         (await mapping.readAsString()).replaceFirst('package_c', 'package_a'),
       );
-      final independent = File('${root.path}/packages/b/pubspec.yaml');
+      final independent = File(
+        p.join(root.path, 'packages', 'b', 'pubspec.yaml'),
+      );
       await independent.writeAsString(
         '${await independent.readAsString()}$declarations',
       );
@@ -240,10 +248,17 @@ void main() {
       var current = '';
       final native = _NativeFiles();
       void traceRead(String path, File file) {
-        attempts.add((current, path, file.resolveSymbolicLinksSync()));
+        attempts.add((
+          current,
+          p.normalize(path),
+          file.resolveSymbolicLinksSync(),
+        ));
         if (readFault &&
             current == 'recheck' &&
-            path == '${root.path}/packages/a/pubspec.yaml') {
+            p.equals(
+              path,
+              p.join(root.path, 'packages', 'a', 'pubspec.yaml'),
+            )) {
           throw FileSystemException('Selected recheck failed.', path);
         }
       }
@@ -271,7 +286,7 @@ void main() {
         ),
         createFile: (path) {
           final file = native.createFile(path);
-          return path.endsWith('/pubspec.yaml')
+          return p.basename(path) == 'pubspec.yaml'
               ? _SourceReadFile(
                   file,
                   null,
@@ -282,7 +297,7 @@ void main() {
       );
       final identity = jsonObject(report.payload['input_identity']);
       for (final id in ['a', 'b', 'c']) {
-        final path = '${root.path}/packages/$id/pubspec.yaml';
+        final path = p.join(root.path, 'packages', id, 'pubspec.yaml');
         expect(
           attempts,
           contains((
@@ -418,7 +433,7 @@ void main() {
           contains(
             equals({
               'observed_file_uri': File(
-                '${root.path}/packages/$id/pubspec.yaml',
+                p.join(root.path, 'packages', id, 'pubspec.yaml'),
               ).uri.toString(),
               'canonical_file_uri': (retarget && id == 'c' ? second : first).uri
                   .toString(),
@@ -450,7 +465,7 @@ void main() {
   }
   test('selected manifest rechecks after SDK failure retain completed declarations', () async {
     final root = await dartFixture();
-    final manifest = File('${root.path}/pubspec.yaml');
+    final manifest = File(p.join(root.path, 'pubspec.yaml'));
     final original =
         '${await manifest.readAsString()}dependencies: {kept: any}\n';
     await manifest.writeAsString(original);
@@ -487,7 +502,7 @@ void main() {
       ),
       createFile: (path) {
         final file = native.createFile(path);
-        return path == manifest.path
+        return p.equals(path, manifest.path)
             ? _SourceReadFile(
                 file,
                 null,
@@ -555,8 +570,12 @@ void main() {
           () => Inspection().check(RepositorySelection(root.path)),
           createFile: (path) {
             final file = native.createFile(path);
-            return path.endsWith('pubspec.yaml')
-                ? _SourceReadFile(file, null, attempt: () => attempts.add(path))
+            return p.basename(path) == 'pubspec.yaml'
+                ? _SourceReadFile(
+                    file,
+                    null,
+                    attempt: () => attempts.add(p.normalize(path)),
+                  )
                 : file;
           },
         );
@@ -603,14 +622,14 @@ nodes:
       Timer? delivery;
       var readReached = false;
       final native = _NativeFiles();
-      final helper = '${root.path}/a/lib/helper.dart';
+      final helper = p.join(root.path, 'a', 'lib', 'helper.dart');
       final report = await IOOverrides.runZoned(
         () =>
             Inspection(cancelled: signal.future)
                 .check(RepositorySelection(root.path)),
         createFile: (path) {
           final file = native.createFile(path);
-          if (path != helper) return file;
+          if (!p.equals(path, helper)) return file;
           return _SourceReadFile(file, () {
             if (readReached) return;
             readReached = true;
@@ -972,10 +991,10 @@ nodes:
       }
       await Link('${root.path}/analysis_options.yaml').create('first.yaml');
       final manifestCase = mutation.startsWith('manifest ');
-      final selected = File('${root.path}/selected/pubspec.yaml');
+      final selected = File(p.join(root.path, 'selected', 'pubspec.yaml'));
       if (manifestCase) {
         await selected.parent.create();
-        final independent = File('${root.path}/pubspec.yaml');
+        final independent = File(p.join(root.path, 'pubspec.yaml'));
         await independent.writeAsString(
           '${await independent.readAsString()}dependencies: {kept: any}\n',
         );
@@ -1012,7 +1031,7 @@ nodes:
           () => checkPhysical(root, 2),
           createFile: (path) {
             final file = native.createFile(path);
-            return path == selected.path
+            return p.equals(path, selected.path)
                 ? _SourceReadFile(
                     file,
                     null,
