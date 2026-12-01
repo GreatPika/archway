@@ -33,16 +33,20 @@ void main() {
     final first = File('${root.path}/packages/a/pubspec.yaml');
     final independent = File('${root.path}/packages/b/pubspec.yaml');
     final firstBytes = await first.readAsString();
-    await first.writeAsString('${firstBytes}dependencies: {blocked_a: any}\n');
+    final selectedBytes =
+        '${firstBytes}dependencies: {blocked_a: any}\n'
+        'dev_dependencies: {blocked_dev_a: any}\n';
+    await first.writeAsString(selectedBytes);
     await independent.writeAsString(
-      '${await independent.readAsString()}dependencies: {blocked_b: any}\n',
+      '${await independent.readAsString()}dependencies: {blocked_b: any}\n'
+      'dev_dependencies: {blocked_dev_b: any}\n',
     );
     final policy = File('${root.path}/architecture.yaml');
     await policy.writeAsString(
       '${(await policy.readAsString()).replaceFirst('package_roots: [packages/c/]', 'package_roots: [packages/a/, packages/c/]')}\nexternal_dependencies:\n  packages:\n'
-      '    - {project: a, root: packages/a/, dependencies: {allow: []}}\n'
-      '    - {project: b, root: packages/b/, dependencies: {allow: []}}\n'
-      '    - {project: c, root: packages/a/, dependencies: {allow: []}}\n',
+      '    - {project: a, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n'
+      '    - {project: b, root: packages/b/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n'
+      '    - {project: c, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n',
     );
     var current = '';
     var launches = 0;
@@ -69,11 +73,16 @@ void main() {
               },
         ).check(RepositorySelection(root.path)),
         zoneValues: {
+          #archwayBeforeInputRecheck: () {
+            current = 'recheck';
+            first.writeAsStringSync(selectedBytes);
+          },
           #archwayBeforeProjectInspection: (String id) {
             current = id;
             if (id == 'c') {
               first.writeAsStringSync(
-                '${firstBytes}dependencies: {changed_a: any}\n',
+                '${firstBytes}dependencies: {changed_a: any}\n'
+                'dev_dependencies: {changed_dev_a: any}\n',
               );
             }
           },
@@ -104,6 +113,17 @@ void main() {
           .any((item) => item.$2 == first.path),
       false,
     );
+    expect(
+      attempts.where((item) => item.$1 == 'c').map((item) => item.$2),
+      contains(first.path),
+    );
+    expect(
+      attempts
+          .where((item) => item.$1 == 'recheck' && item.$2 == first.path)
+          .length,
+      greaterThanOrEqualTo(2),
+    );
+    expect(first.readAsStringSync(), selectedBytes);
     expect(launches, 1);
     expect(report.status, 'incomplete');
     expect(
@@ -119,6 +139,7 @@ void main() {
           .map((item) => item['code']),
       unorderedEquals([
         'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+        'PACKAGE_DEPENDENCY_NOT_ALLOWED',
         'DEPENDENCY_NOT_ALLOWED',
       ]),
     );
@@ -128,9 +149,254 @@ void main() {
       ),
       false,
     );
+    expect(violations, hasLength(3));
+    for (final (section, name) in [
+      ('dependencies', 'blocked_b'),
+      ('dev_dependencies', 'blocked_dev_b'),
+    ]) {
+      final row = violations.singleWhere(
+        (row) =>
+            row['message'] ==
+            'Dependency $name in $section at packages/b/ is denied.',
+      );
+      expect(row['path'], 'packages/b/pubspec.yaml');
+      expect(
+        row['rule_pointer'],
+        '/external_dependencies/packages/1/$section/allow',
+      );
+    }
+    expect(
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .map((row) => [row['project_id'], row['source']]),
+      [
+        ['b', 'packages/b/lib/main.dart'],
+      ],
+    );
+    expect(
+      jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+          .map((row) => [row['project_id'], row['status']]),
+      [
+        ['a', 'partial'],
+        ['b', 'complete'],
+        ['c', 'partial'],
+      ],
+    );
+    for (final row in jsonObjects(
+      jsonObject(report.payload['coverage'])['files'],
+    )) {
+      expect(row['assignment'], 'failed');
+      expect(row['analysis'], 'partial');
+      expect(row['discovery_complete'], false);
+      expect(row['unresolved_project_ids'], ['a', 'c']);
+    }
     expect(jsonObjects(report.payload['tool_errors']), isEmpty);
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
+  for (final retarget in [false, true]) {
+    test('selected manifest aliases ${retarget ? 'quarantine both suppliers after route reversion' : 'admit compatible suppliers'}', () async {
+      final root = await projectsFixture();
+      const declarations =
+          'dependencies: {blocked: any}\n'
+          'dev_dependencies: {blocked_dev: any}\n';
+      final first = File('${root.path}/configs/selected-first.yaml');
+      final second = File('${root.path}/configs/selected-second.yaml');
+      final bytes =
+          '${await File('${root.path}/packages/a/pubspec.yaml').readAsString()}$declarations';
+      await first.writeAsString(bytes);
+      await second.writeAsString(bytes);
+      final shared = Link('${root.path}/configs/selected.yaml')
+        ..createSync('selected-first.yaml');
+      for (final id in ['a', 'c']) {
+        final manifest = File('${root.path}/packages/$id/pubspec.yaml');
+        await manifest.delete();
+        Link(manifest.path).createSync('../../configs/selected.yaml');
+      }
+      final mapping = File(
+        '${root.path}/packages/c/.dart_tool/package_config.json',
+      );
+      await mapping.writeAsString(
+        (await mapping.readAsString()).replaceFirst('package_c', 'package_a'),
+      );
+      final independent = File('${root.path}/packages/b/pubspec.yaml');
+      await independent.writeAsString(
+        '${await independent.readAsString()}$declarations',
+      );
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        '${(await policy.readAsString()).replaceFirst('scope: [packages/]', 'scope: [packages/a/lib/, packages/b/lib/, packages/c/lib/]')}\nexternal_dependencies:\n  packages:\n'
+        '    - {project: a, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n'
+        '    - {project: b, root: packages/b/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n'
+        '    - {project: c, root: packages/c/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n',
+      );
+      final attempts = <(String, String, String)>[];
+      var current = '';
+      final native = _NativeFiles();
+      final report = await IOOverrides.runZoned(
+        () => runZoned(
+          () => Inspection().check(RepositorySelection(root.path)),
+          zoneValues: {
+            #archwayBeforeProjectInspection: (String id) {
+              current = id;
+              if (retarget && id == 'c') {
+                shared.updateSync('selected-second.yaml');
+              }
+            },
+            #archwayBeforeInputRecheck: () {
+              current = 'recheck';
+              shared.updateSync('selected-first.yaml');
+            },
+          },
+        ),
+        createFile: (path) {
+          final file = native.createFile(path);
+          return path.endsWith('/pubspec.yaml')
+              ? _SourceReadFile(
+                  file,
+                  null,
+                  attempt: () => attempts.add((
+                    current,
+                    path,
+                    file.resolveSymbolicLinksSync(),
+                  )),
+                )
+              : file;
+        },
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      for (final id in ['a', 'b', 'c']) {
+        final path = '${root.path}/packages/$id/pubspec.yaml';
+        expect(
+          attempts,
+          contains((
+            id,
+            path,
+            id == 'b'
+                ? independent.path
+                : retarget && id == 'c'
+                ? second.path
+                : first.path,
+          )),
+        );
+        expect(
+          attempts,
+          contains((
+            'recheck',
+            path,
+            id == 'b' ? independent.path : first.path,
+          )),
+        );
+      }
+      expect(first.readAsStringSync(), bytes);
+      expect(second.readAsStringSync(), bytes);
+      expect(shared.targetSync(), 'selected-first.yaml');
+      expect(identity['rechecked'], true);
+      expect(identity['atomic_snapshot'], false);
+      expect(report.status, retarget ? 'incomplete' : 'negative');
+      expect(report.payload['analysis_complete'], !retarget);
+      expect(report.payload['tool_errors'], isEmpty);
+      final violations = jsonObjects(report.payload['violations']);
+      final eligible = retarget ? ['b'] : ['a', 'b', 'c'];
+      expect(violations, hasLength(retarget ? 3 : 9));
+      expect(
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .map((row) => row['project_id']),
+        eligible,
+      );
+      for (final (id, index) in [('a', 0), ('b', 1), ('c', 2)]) {
+        final rows = violations
+            .where((row) => row['project_id'] == id)
+            .toList();
+        if (!eligible.contains(id)) {
+          expect(rows, isEmpty);
+          continue;
+        }
+        expect(
+          rows.map((row) => row['code']),
+          unorderedEquals([
+            'DEPENDENCY_NOT_ALLOWED',
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+          ]),
+        );
+        final source = rows.singleWhere(
+          (row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED',
+        );
+        expect(source['path'], 'packages/$id/lib/main.dart');
+        for (final (section, name) in [
+          ('dependencies', 'blocked'),
+          ('dev_dependencies', 'blocked_dev'),
+        ]) {
+          final row = rows.singleWhere(
+            (row) =>
+                row['message'] ==
+                'Dependency $name in $section at packages/$id/ is denied.',
+          );
+          expect(row['path'], 'packages/$id/pubspec.yaml');
+          expect(
+            row['rule_pointer'],
+            '/external_dependencies/packages/$index/$section/allow',
+          );
+        }
+      }
+      if (retarget) {
+        expect(
+          identity['changed_inputs'],
+          contains(
+            equals({'kind': 'repository', 'path': 'packages/a/pubspec.yaml'}),
+          ),
+        );
+        expect(
+          identity['changed_inputs'],
+          contains(
+            equals({'kind': 'repository', 'path': 'packages/c/pubspec.yaml'}),
+          ),
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .map((row) => row['code'])
+              .toSet(),
+          {'INPUT_CHANGED', 'ANALYSIS_CONTEXT_DISCOVERY_FAILED'},
+        );
+      } else {
+        expect(identity['changed_inputs'], isEmpty);
+        expect(report.payload['unknowns'], isEmpty);
+      }
+      for (final id in ['a', 'c']) {
+        expect(
+          identity['aliases'],
+          contains(
+            equals({
+              'observed_file_uri': File(
+                '${root.path}/packages/$id/pubspec.yaml',
+              ).uri.toString(),
+              'canonical_file_uri': (retarget && id == 'c' ? second : first).uri
+                  .toString(),
+            }),
+          ),
+        );
+      }
+      for (final project in jsonObjects(
+        jsonObject(report.payload['coverage'])['projects'],
+      )) {
+        expect(
+          project['status'],
+          retarget && project['project_id'] != 'b' ? 'partial' : 'complete',
+        );
+      }
+      for (final row in jsonObjects(
+        jsonObject(report.payload['coverage'])['files'],
+      )) {
+        expect(row['discovery_complete'], !retarget);
+        expect(
+          row['unresolved_project_ids'],
+          retarget ? ['a', 'c'] : <String>[],
+        );
+        expect(row['assignment'], retarget ? 'failed' : 'assigned');
+        expect(row['analysis'], retarget ? 'partial' : 'complete');
+      }
+      expectConservation(report.payload, expectedPaths: projectPaths);
+    });
+  }
   test(
     'inactive package rules preserve checks and manifest read attempts',
     () async {
