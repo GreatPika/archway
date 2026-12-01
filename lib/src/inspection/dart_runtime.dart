@@ -44,13 +44,18 @@ class DartRuntime {
       return;
     }
     _prepared = true;
+    // A project may already own declaration observations. Replay only the
+    // suffix emitted by SDK preparation, never unrelated project suppliers.
+    final preparationStart = resources.observations.length;
     try {
       await _prepareRuntime(root, resources);
     } on Object catch (error) {
       _preparationError = error;
       rethrow;
     } finally {
-      _preparationInputs = List.of(resources.observations);
+      _preparationInputs = List.of(
+        resources.observations.skip(preparationStart),
+      );
     }
   }
 

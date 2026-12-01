@@ -403,6 +403,77 @@ nodes:
         );
       }
     }
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
+    Directory(p.join(root.path, 'selected')).createSync();
+    at('selected/pubspec.yaml').writeAsStringSync(
+      'dependencies:\n  unused_sdk: {sdk: flutter}\n  unused_path: {path: ../elsewhere}\n  unused_workspace: {workspace: true}\n',
+    );
+    for (final unknown in [false, true]) {
+      policy.writeAsStringSync(
+        '$originalPolicy\nexternal_dependencies:\n  packages:\n'
+        '    - {project: dart, root: selected/, dependencies: {allow: []}}\n'
+        '    - {project: dart, root: missing/, dependencies: ${unknown ? '{allow: []}' : '{deny: []}'}}\n',
+      );
+      value = await invoke(
+        unknown ? 2 : 1,
+        realPath,
+        expectedSdk: selectedSdkVersion,
+      );
+      final payload = jsonObject(value['payload']);
+      check(
+        value['status'] == (unknown ? 'incomplete' : 'negative'),
+        'Selected manifest status',
+      );
+      check(
+        payload['analysis_complete'] == !unknown,
+        'Selected manifest completeness',
+      );
+      final violations = jsonObjects(payload['violations']);
+      check(
+        violations.length == 4 &&
+            violations.any((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+        'Retain independent source finding',
+      );
+      final declarations = violations
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+          .toList();
+      check(declarations.length == 3, 'Unused raw declaration count');
+      for (final row in declarations) {
+        check(
+          row['path'] == 'selected/pubspec.yaml' &&
+              row['project_id'] == 'dart' &&
+              row['source_range'] == null &&
+              row['rule_pointer'] ==
+                  '/external_dependencies/packages/0/dependencies/allow' &&
+              (row['message'] as String).contains('dependencies'),
+          'Selected declaration attribution',
+        );
+      }
+      final issues = jsonObjects(payload['unknowns']);
+      check(
+        issues.length == (unknown ? 1 : 0),
+        'Inactive manifest must add no unknown',
+      );
+      if (unknown) {
+        check(
+          issues.single['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
+              issues.single['path'] == 'missing/pubspec.yaml' &&
+              issues.single['project_id'] == 'dart' &&
+              issues.single['source_range'] == null &&
+              issues.single['rule_pointer'] ==
+                  '/external_dependencies/packages/1/dependencies',
+          'Selected unknown attribution',
+        );
+      }
+      check(
+        sameJson(payload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 1,
+        }),
+        'No declaration source-count fabrication',
+      );
+    }
     policy.writeAsStringSync(originalPolicy);
     at('lib/app/main.dart').writeAsStringSync(originalMain);
     at('pubspec.yaml').writeAsStringSync(originalSpec);

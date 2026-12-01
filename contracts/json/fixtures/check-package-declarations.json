@@ -1,0 +1,117 @@
+{
+  "command": "check",
+  "schema_version": 2,
+  "tool_versions": {
+    "archway": "1.0.0-design",
+    "dart_adapter": null,
+    "dart_sdk": null
+  },
+  "resolved_root": "/repo",
+  "policy_path": "architecture.yaml",
+  "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "negative",
+  "exit_code": 1,
+  "diagnostics": [
+    {
+      "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
+      "severity": "error",
+      "message": "Dependency unused_path in dependencies at packages/nested/ is denied.",
+      "rule_pointer": "/external_dependencies/packages/0/dependencies/allow",
+      "source_range": null,
+      "project_id": "app",
+      "path": "packages/nested/pubspec.yaml",
+      "recovery_hints": []
+    },
+    {
+      "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
+      "severity": "error",
+      "message": "Dependency unused_sdk in dependencies at packages/nested/ is denied.",
+      "rule_pointer": "/external_dependencies/packages/0/dependencies/deny/0",
+      "source_range": null,
+      "project_id": "app",
+      "path": "packages/nested/pubspec.yaml",
+      "recovery_hints": []
+    }
+  ],
+  "payload": {
+    "policy_valid": true,
+    "analysis_complete": true,
+    "violations": [
+      {
+        "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "Dependency unused_path in dependencies at packages/nested/ is denied.",
+        "rule_pointer": "/external_dependencies/packages/0/dependencies/allow",
+        "source_range": null,
+        "project_id": "app",
+        "path": "packages/nested/pubspec.yaml",
+        "recovery_hints": []
+      },
+      {
+        "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "Dependency unused_sdk in dependencies at packages/nested/ is denied.",
+        "rule_pointer": "/external_dependencies/packages/0/dependencies/deny/0",
+        "source_range": null,
+        "project_id": "app",
+        "path": "packages/nested/pubspec.yaml",
+        "recovery_hints": []
+      }
+    ],
+    "unknowns": [],
+    "warnings": [],
+    "tool_errors": [],
+    "observed": {
+      "files": 0,
+      "analyzed_files": 0,
+      "edges": 0
+    },
+    "coverage": {
+      "projects": [
+        {
+          "project_id": "app",
+          "adapter": "dart",
+          "status": "complete",
+          "contexts": [],
+          "files": 0,
+          "analyzed_files": 0
+        }
+      ],
+      "files": []
+    },
+    "facts": {
+      "edges": []
+    },
+    "input_identity": {
+      "algorithm": "sha256",
+      "atomic_snapshot": false,
+      "inputs": [
+        {
+          "kind": "config",
+          "location": {
+            "kind": "repository",
+            "path": "packages/nested/pubspec.yaml"
+          },
+          "presence": "present",
+          "hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "kind": "policy",
+          "location": {
+            "kind": "repository",
+            "path": "architecture.yaml"
+          },
+          "presence": "present",
+          "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "rechecked": true,
+      "changed_inputs": [],
+      "aliases": []
+    },
+    "scope": [],
+    "exclude": [],
+    "projects": 1,
+    "nodes": 0
+  }
+}

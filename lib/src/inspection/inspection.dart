@@ -99,7 +99,12 @@ class Inspection {
       try {
         for (final project in orderedProjects) {
           {
-            final request = ProjectRequest(selection, project, corpus);
+            final request = ProjectRequest(
+              selection,
+              project,
+              corpus,
+              selectedDependencies: plan.selectedDependencies(project.id),
+            );
             // Private deterministic fault seam for cross-project input changes.
             // No CLI or environment control; absent in ordinary execution.
             (Zone.current[#archwayBeforeProjectInspection]
@@ -301,6 +306,7 @@ void _recordProjectDiagnostics(
         project: projectId,
         path: issue['path'] as String?,
         range: issue['source_range'],
+        pointer: issue['rule_pointer'] as String?,
         recoveryHints:
             (issue['recovery_hints'] as List<Object?>?)?.cast<String>() ??
             const [],
@@ -315,6 +321,7 @@ void _recordProjectDiagnostics(
         project: projectId,
         path: issue['path'] as String?,
         range: issue['source_range'],
+        pointer: issue['rule_pointer'] as String?,
       ),
     );
   }

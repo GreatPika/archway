@@ -32,3 +32,15 @@ For pub, run real prepared-package fixtures for registry inside root, workspace 
 
 - [Flutter SDK package lookup and version metadata](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/sdk/flutter.dart)
 - [pub lock source/version/description](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/lock_file.dart), [workspace precedence and shared configuration](https://dart.dev/tools/pub/workspaces), [Git revision and subpath](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/source/git.dart), [SDK identity and package path](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/source/sdk.dart)
+
+## Explicit declaration-name inspection
+
+Selected package declarations are a separate raw-name policy input under the
+[public rules](../json/decision.md#selected-package-declaration-rules). An SDK,
+path or workspace value neither changes the declared name nor proves an import
+origin. Module grants, owners, effective overrides and installed locks do not
+supply declaration permission. This opt-in acquisition uses the existing traced
+provider and strict YAML decoder before SDK preparation, without repeating origin
+joins or changing classifier reads. Whole-document failures supply no trusted
+rows; completed names, failed-parse observations and original aliases remain in
+the existing conflict/recheck lifetime, independently of compiler-context success.

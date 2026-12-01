@@ -101,18 +101,26 @@ String? _validateShape(Map<Object?, Object?> policy) {
   return _validateExternal(policy);
 }
 
-final _dependencySelector = RegExp(r'^(package|dart):[A-Za-z_][A-Za-z0-9_]*$');
-bool _validDependencySelector(Object? value) =>
-    value is String && _dependencySelector.hasMatch(value);
+bool _validDependencySelector(Object? value) {
+  if (value is! String) return false;
+  final parts = value.split(':');
+  return parts.length == 2 &&
+      const ['package', 'dart'].contains(parts.first) &&
+      isDependencyName(parts.last);
+}
 
 // Admit the closed external block atomically, retaining module-before-owner
 // shape precedence and the existing selector grammar at each original entry.
-// ignore: halstead-volume, cyclomatic-complexity
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 String? _validateExternal(Map<Object?, Object?> policy) {
   if (!policy.containsKey('external_dependencies')) return null;
   final value = policy['external_dependencies'];
   const pointer = '/external_dependencies';
-  final error = _validateFields(value, [], ['modules', 'owners'], pointer);
+  final error = _validateFields(value, [], [
+    'modules',
+    'owners',
+    'packages',
+  ], pointer);
   if (error != null) return error;
   final block = value as Map<Object?, Object?>;
   if (block.containsKey('modules')) {
@@ -136,10 +144,43 @@ String? _validateExternal(Map<Object?, Object?> policy) {
       }
     }
   }
+  if (block.containsKey('packages')) {
+    final packages = block['packages'];
+    if (packages is! List<Object?>) return '$pointer/packages';
+    for (var i = 0; i < packages.length; i++) {
+      final error = _validatePackageBinding(
+        packages[i],
+        '$pointer/packages/$i',
+      );
+      if (error != null) return error;
+    }
+  }
   return null;
 }
 
-String? _validateModuleRule(Object? value, String pointer) {
+String? _validatePackageBinding(Object? value, String pointer) {
+  final error = _validateFields(
+    value,
+    ['project', 'root', 'dependencies'],
+    [],
+    pointer,
+  );
+  if (error != null) return error;
+  final binding = value as Map<Object?, Object?>;
+  if (!_identifier(binding['project'])) return '$pointer/project';
+  if (!_schemaPath(binding['root'])) return '$pointer/root';
+  return _validateModuleRule(
+    binding['dependencies'],
+    '$pointer/dependencies',
+    bare: true,
+  );
+}
+
+String? _validateModuleRule(
+  Object? value,
+  String pointer, {
+  bool bare = false,
+}) {
   final error = _validateFields(value, [], ['allow', 'deny'], pointer);
   if (error != null) return error;
   final rule = value as Map<Object?, Object?>;
@@ -147,7 +188,7 @@ String? _validateModuleRule(Object? value, String pointer) {
     if (!rule.containsKey(field)) continue;
     final error = _validateArray(
       rule[field],
-      _validDependencySelector,
+      bare ? isDependencyName : _validDependencySelector,
       '$pointer/$field',
     );
     if (error != null) return error;

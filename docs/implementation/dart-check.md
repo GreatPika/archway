@@ -71,6 +71,19 @@ URI aliases keep the joined package name; local workspace/path dependencies and
 unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
 source-level finding. No declaration-name scan, dependency preparation or new
 classifier read is performed by these rules. Rules add no acquisition; a present empty allow still restricts proved uses.
+Explicit [selected declaration rules](../../contracts/json/decision.md#selected-package-declaration-rules)
+independently inspect raw names in configured root/pubspec.yaml dependencies.
+Only active bindings add work, once before SDK preparation through the existing
+project provider; nested roots need no source or compiler context. Values and
+provenance overrides do not grant declaration permission. Whole-document failures
+produce section-attributed unknowns without compiler listing history; completed
+names survive runtime failure. The bounded synchronous reader releases YAML/text
+before yielding for cancellation, and skipped active work stays unknown. The SDK
+preparation cache replays only its own emitted observation suffix, leaving all
+manifest observations with their original project suppliers. Existing ordered
+conflict admission and final independent rechecks apply to every acquired route.
+`dev_dependencies` policy selection remains unsupported.
+
 SDK/Flutter proof keys are transported without imposing a new name whitelist.
 Ordinary `dart:<library>` selectors match the exact raw library prefix selected
 before the first slash by the pinned SDK mapping, after mapped-file existence

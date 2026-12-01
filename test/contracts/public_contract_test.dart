@@ -28,6 +28,68 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('finite declaration permission uses independent names and original section pointers', () {
+    final policy = _readFixture(
+      directory,
+      'fixtures/policy-package-declarations.json',
+    );
+    final correct = _readFixture(
+      directory,
+      'fixtures/check-package-declarations.json',
+    );
+    const declarations = [
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'section': 'dependencies',
+        'name': 'unused_sdk',
+      },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'section': 'dependencies',
+        'name': 'unused_path',
+      },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'section': 'dependencies',
+        'name': 'allowed',
+      },
+    ];
+    expect(
+      () => verifyLinked(correct, policy, declarations: declarations),
+      returnsNormally,
+    );
+    for (final (index, field, wrong) in [
+      (0, 'code', 'EXTERNAL_DEPENDENCY_NOT_ALLOWED'),
+      (
+        0,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependencies/deny/0',
+      ),
+      (
+        1,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependencies/deny/1',
+      ),
+      (
+        1,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependencies/allow',
+      ),
+      (1, 'project_id', 'other'),
+      (1, 'path', 'packages/other/pubspec.yaml'),
+    ]) {
+      final value = jsonObject(jsonDecode(jsonEncode(correct)));
+      jsonObjects(jsonObject(value['payload'])['violations'])[index][field] =
+          wrong;
+      expect(
+        () => verifyLinked(value, policy, declarations: declarations),
+        throwsFormatException,
+      );
+    }
+  });
   test('finite nonlocal deny checks explicit names and rejects wrong principal evidence', () {
     final policy = _readFixture(directory, 'fixtures/policy-package-deny.json');
     final correct = _readFixture(directory, 'fixtures/check-package-deny.json');
@@ -659,7 +721,12 @@ _Rejection? _firstRejection(
   Map<String, Object?> value,
   String schema,
   Map<String, ContractSchema> validators,
-  ({Map<String, Object?> policy, Map<String, String> namedKeys})? linked,
+  ({
+    Map<String, Object?> policy,
+    Map<String, String> namedKeys,
+    List<Map<String, String>> declarations,
+  })?
+  linked,
 ) {
   final validator =
       validators[schema] ?? fail('unknown fixture schema: $schema');
@@ -684,7 +751,12 @@ _Rejection? _firstRejection(
   }
   try {
     if (linked != null) {
-      verifyLinked(value, linked.policy, namedKeys: linked.namedKeys);
+      verifyLinked(
+        value,
+        linked.policy,
+        namedKeys: linked.namedKeys,
+        declarations: linked.declarations,
+      );
     }
   } on FormatException catch (error) {
     return (stage: _Stage.linked, cause: error);
@@ -714,6 +786,12 @@ void _expectFixture(
             policy: policy,
             namedKeys: (row['named_keys'] as Map<String, Object?>? ?? {})
                 .cast<String, String>(),
+            declarations: [
+              for (final declaration in jsonObjects(
+                row['declarations'] ?? <Object?>[],
+              ))
+                declaration.cast<String, String>(),
+            ],
           ),
   );
   final actual = reject(value);

@@ -32,6 +32,10 @@ Object? readProvenanceYaml(
   DartResources resources,
 ) {
   final text = readProvenanceText(path, owner, resources);
+  return parseProvenanceYaml(text, path, owner);
+}
+
+Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
   try {
     return yaml.loadYaml(text);
   } on Object catch (_, stackTrace) {

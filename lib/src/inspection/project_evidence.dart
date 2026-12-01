@@ -36,9 +36,23 @@ class ProjectRequest {
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
-  ProjectRequest(this.selection, this.project, CanonicalCorpus corpus)
-    : expectedFiles = corpus._forAdapter(project.adapter);
+  final List<PackageDependencySelection> selectedDependencies;
+  ProjectRequest(
+    this.selection,
+    this.project,
+    CanonicalCorpus corpus, {
+    List<PackageDependencySelection> selectedDependencies = const [],
+  }) : expectedFiles = corpus._forAdapter(project.adapter),
+       selectedDependencies = List.unmodifiable(selectedDependencies);
 }
+
+/// Compact eager declarations, independent of compiler contexts and source facts.
+typedef PackageDependencyFact = ({
+  String root,
+  String section,
+  String name,
+  String path,
+});
 
 /// One actual append. Equality of directive evidence belongs to Assessment,
 /// not to the identity of an individual acquisition.
@@ -177,6 +191,7 @@ class ProjectEvidence {
   late final Set<String> _quarantined;
   late List<List<SourceCell>> _repeatedGroups;
   final List<DirectDependencyFact> facts = [];
+  final List<PackageDependencyFact> declarations;
   final List<InputObservation> observations;
   final List<Map<String, Object?>> unknowns = [];
   final List<Map<String, Object?>> toolErrors;
@@ -186,7 +201,9 @@ class ProjectEvidence {
     this.observations,
     this.toolErrors, {
     required bool discoveryComplete,
-  }) : admission = List.unmodifiable(admission) {
+    List<PackageDependencyFact> declarations = const [],
+  }) : declarations = List.unmodifiable(declarations),
+       admission = List.unmodifiable(admission) {
     _admitContexts(discoveryComplete);
     _indexMemberships();
     _attributeRepeatedCells();

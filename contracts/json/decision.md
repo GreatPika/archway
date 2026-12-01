@@ -210,8 +210,8 @@ publication without SDK or manifest acquisition. Optional `owners` maps exact
 `package:<name>` selectors to existing module IDs. SDK-library selectors and
 subsystem IDs cannot be owners. Invalid owner shape uses POLICY_SCHEMA_INVALID;
 unknown module/subsystem references use UNKNOWN_NODE_ID at the original owners
-entry before acquisition. Empty owners is inactive. Future declaration rule forms
-remain rejected until their enforcement is delivered.
+entry before acquisition. Empty owners is inactive. The optional selected-package
+form is defined below; `dev_dependencies` remains unsupported and fails closed.
 
 For each reliable direct occurrence with an owned source and proved nonlocal
 package or SDK library target, Plan first checks the exact package assignment.
@@ -260,9 +260,63 @@ Policy dialect and response versions stay unchanged, with no conversion or
 alternate writer. Use rules do not prepare dependencies, scan declarations
 or establish SDK-free complete analysis.
 
+## Selected package declaration rules
+
+Both dialects also admit optional `external_dependencies.packages`, an array of
+closed `{project, root, dependencies}` bindings. `dependencies` is a closed rule
+with optional `allow` and `deny` arrays of bare case-sensitive ASCII names
+`[A-Za-z_][A-Za-z0-9_]*`. The same omitted/open, empty/closed and deny-first
+algebra applies, independently of module-use rules and package owners. Values,
+versions, SDK/path/workspace sources and overrides grant no declaration permission.
+`dev_dependencies`, unknown fields, malformed names and wrong types fail closed
+with POLICY_SCHEMA_INVALID at their original positions.
+
+Plan normalizes each root as a repository-relative directory and requires equality
+or lexical containment in any configured package_root of the named Dart project.
+Those roots are compiler inclusion roots, not a manifest registry; nested bindings
+are valid without a physical manifest. Unknown project references produce
+UNKNOWN_PROJECT_ID at the binding's project field; unsupported adapter declarations
+retain existing project-shape precedence. An escaping lexical path produces
+POLICY_PATH_INVALID; a root outside that project's inclusion roots produces
+PACKAGE_ROOT_OUTSIDE_PROJECT. Repeated normalized project/root pairs produce
+DUPLICATE_PACKAGE_BINDING at the later original root field. These checks perform
+no manifest stat, SDK acquisition or canonical alias selection. Distinct aliases
+and overlapping projects retain their explicit binding and original pointers.
+
+An active rule has a present allow or a nonempty deny. Inactive-only bindings read
+nothing extra. Before SDK preparation, each project reads exactly root/pubspec.yaml
+once per active normalized binding through its existing traced provider and shared
+strict YAML reader. A whole-document missing/unreadable/nonregular/nonmapping,
+syntax or duplicate-key failure admits no declaration rows. After successful decode,
+an absent/null dependencies section is empty; a nonmapping section is unknown.
+Invalid entry names are unknown while valid peers remain eligible. Only eager
+binding/section/name/path facts and attributed unknowns escape the synchronous
+transaction; no manifest bytes, YAML trees, cache or invented source/context cells
+are retained. Source scope, ownership and compiler membership do not select this work.
+
+Assessment evaluates completed rows under the same project raw-conflict gate as
+source facts, including after SDK/context preparation failure. Emit
+PACKAGE_DEPENDENCY_NOT_ALLOWED with the exact dependency and section in message,
+logical manifest path, explicit project_id, and first deny-element or allow-field
+rule_pointer below the original binding/section. Selected acquisition failures emit
+PACKAGE_DEPENDENCY_ANALYSIS_FAILED at that section's pointer. Null ranges are
+permitted. Counts and source-edge projections remain truthful; incomplete/2 retains
+independent findings, and an unavailable SDK still prevents complete analysis.
+Direct manifest faults do not become compiler listing-failure history.
+
+Cancellation guards bracket read, parse and section admission; deliver pending
+signals between completed bindings and before SDK work. Stop new manifest work
+after cancellation is observed, retain completed rows, and mark every skipped
+active binding/section unknown. Issued synchronous work is not preempted. Existing
+terminal retirement, ordered raw merge and independent recheck retain all original
+observations and aliases, including parse/preparation failures. Conflicted suppliers
+are withheld before evaluation; late changes make the report incomplete without
+erasing independent findings. SDK preparation caches only its own emitted suffix,
+so a warm project never inherits another project's pre-SDK manifest prefix.
+
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison deliberately covers owned-source edge fixtures only; file-level source ownership and compiler/discovery diagnostics are outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section inputs. It compares original deny/allow pointers, code, path, project, null range and dependency/section message tokens. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "app",
+      "adapter": "dart",
+      "package_roots": [
+        "packages/"
+      ]
+    }
+  ],
+  "scope": [],
+  "exclude": [],
+  "nodes": [],
+  "external_dependencies": {
+    "packages": [
+      {
+        "project": "app",
+        "root": "packages/nested/",
+        "dependencies": {
+          "allow": [
+            "allowed",
+            "unused_sdk"
+          ],
+          "deny": [
+            "unused_sdk",
+            "unused_sdk"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -17,6 +17,49 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('selected unused dependency is checked without source or context facts', () async {
+    final root = await dartFixture(
+      policy:
+          '$dartPolicy\nexternal_dependencies:\n  packages:\n    - project: app\n      root: nested/\n      dependencies: {deny: [unused_sdk]}\n',
+    );
+    final prepared = await Process.run(Platform.resolvedExecutable, [
+      '--suppress-analytics',
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: root.path);
+    expect(
+      prepared.exitCode,
+      0,
+      reason: '${prepared.stdout}\n${prepared.stderr}',
+    );
+    await Directory('${root.path}/lib').delete(recursive: true);
+    await Directory('${root.path}/nested').create();
+    await File('${root.path}/nested/pubspec.yaml')
+        .writeAsString('dependencies:\n  unused_sdk: {sdk: flutter}\n');
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'negative');
+    final violation = jsonObjects(report.payload['violations']).single;
+    expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+    expect(
+      violation['rule_pointer'],
+      '/external_dependencies/packages/0/dependencies/deny/0',
+    );
+    expect(violation['path'], 'nested/pubspec.yaml');
+    expect(violation['project_id'], 'app');
+    expect(violation['source_range'], isNull);
+    expect(
+      violation['message'],
+      allOf(contains('unused_sdk'), contains('dependencies')),
+    );
+    expect(report.payload['observed'], {
+      'files': 0,
+      'analyzed_files': 0,
+      'edges': 0,
+    });
+    expect(jsonObjects(jsonObject(report.payload['facts'])['edges']), isEmpty);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
   test('rejected first descriptor retains the healthy sibling and independent denial', () async {
     final root = await siblingContextFixture();
     for (final rejected in [null, 'a', 'z']) {

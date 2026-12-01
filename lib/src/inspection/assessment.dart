@@ -179,6 +179,8 @@ class InspectionAssessment {
 
   /// F consumes the once-decided D rows. Contradictions only downgrade them;
   /// progress never discovers candidates or promotes an assignment.
+  // Source and declaration evidence share this same raw-conflict admission gate.
+  // ignore: halstead-volume
   int projectEvidence(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
@@ -205,6 +207,7 @@ class InspectionAssessment {
         coverage.projects[project.id] ?? (files: 0, analyzedFiles: 0),
       );
       if (acquired != null && !conflict) {
+        _admitDeclarations(plan, project.id, acquired.declarations);
         _admitProjectFacts(
           plan,
           project.id,
@@ -311,6 +314,36 @@ class InspectionAssessment {
       'files': coverage.files,
       'analyzed_files': coverage.analyzedFiles,
     });
+  }
+
+  void _admitDeclarations(
+    Plan plan,
+    String project,
+    List<PackageDependencyFact> rows,
+  ) {
+    for (final row in rows) {
+      final decision = plan.declarationPermission(
+        project,
+        row.root,
+        row.section,
+        row.name,
+      );
+      if (decision.decision == 'allowed') continue;
+      final diagnostic = inspectionDiagnostic(
+        decision.decision == 'denied'
+            ? 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
+            : 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+        'Dependency ${row.name} in ${row.section} at ${row.root} is ${decision.decision}.',
+        project: project,
+        path: row.path,
+        pointer: decision.rulePointer,
+      );
+      if (decision.decision == 'denied') {
+        violations.add(diagnostic);
+      } else {
+        unknowns.add(diagnostic);
+      }
+    }
   }
 
   void _admitProjectFacts(

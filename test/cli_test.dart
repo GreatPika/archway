@@ -21,6 +21,65 @@ void main() {
       ),
     ),
   );
+  test('CLI selected declarations retain JSON2 attribution with incomplete precedence', () async {
+    final root = await hostedFixture();
+    final policy = File('${root.path}/architecture.yaml');
+    final original = await policy.readAsString();
+    await Directory('${root.path}/selected').create();
+    await File('${root.path}/selected/pubspec.yaml')
+        .writeAsString('dependencies: {unused: {path: ../elsewhere}}\n');
+    for (final unknown in [false, true]) {
+      await policy.writeAsString(
+        '$original\nexternal_dependencies:\n  packages:\n'
+        '    - {project: app, root: selected/, dependencies: {deny: [unused, unused]}}\n'
+        '    - {project: app, root: missing/, dependencies: ${unknown ? '{allow: []}' : '{deny: []}'}}\n',
+      );
+      final out = StringBuffer(), err = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      final value = jsonObject(jsonDecode(out.toString()));
+      expect(exit, unknown ? 2 : 1);
+      expect(value['status'], unknown ? 'incomplete' : 'negative');
+      expect(schema.errors(value), isEmpty);
+      expect(err.toString(), '');
+      expect(out.toString().split('\n'), hasLength(2));
+      final payload = jsonObject(value['payload']);
+      final violation = jsonObjects(payload['violations']).single;
+      expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+      expect(
+        violation['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies/deny/0',
+      );
+      expect(violation['path'], 'selected/pubspec.yaml');
+      expect(violation['project_id'], 'app');
+      expect(violation['source_range'], isNull);
+      expect(
+        violation['message'],
+        allOf(contains('unused'), contains('dependencies')),
+      );
+      final issues = jsonObjects(payload['unknowns']);
+      expect(issues, hasLength(unknown ? 1 : 0));
+      if (unknown) {
+        expect(issues.single['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+        expect(
+          issues.single['rule_pointer'],
+          '/external_dependencies/packages/1/dependencies',
+        );
+        expect(issues.single['path'], 'missing/pubspec.yaml');
+        expect(issues.single['project_id'], 'app');
+        expect(issues.single['source_range'], isNull);
+      }
+      expect(payload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 1,
+      });
+      expect(jsonObject(payload['input_identity'])['rechecked'], true);
+    }
+  });
   test('CLI package deny preserves exact JSON2 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     await addPackageDeny(root, ['package:collection', 'package:collection']);
