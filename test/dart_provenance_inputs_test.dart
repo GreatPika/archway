@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:archway/src/inspection/dart_provenance.dart';
 import 'package:archway/src/inspection/dart_provenance_inputs.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
+import 'package:archway/src/inspection/observations.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -14,7 +15,7 @@ void main() {
     addTearDown(() => root.deleteSync(recursive: true));
   });
 
-  test('refused native read retains phase, path, owner and origin', () {
+  test('refused native read retains phase, path, owner and origin', () async {
     final path = '${root.path}/missing.yaml';
     final captured = resources.captureReadAttempts(
       () => _failure(
@@ -31,6 +32,26 @@ void main() {
     final origin = captured.value.stack.toString().split('\n').first;
     expect(origin, contains('dart_resources.dart'));
     expect(captured.value.stack.toString(), isNot(contains('package:yaml/')));
+
+    final file = File(path);
+    final uri = file.uri.toString();
+    final requested = resources.observations.where(
+      (item) => item.observed == uri,
+    );
+    expect(requested, hasLength(1));
+    final item = requested.single;
+    expect(item.kind, 'absent');
+    expect(item.observed, uri);
+    expect(item.project, root.path);
+    expect(item.role, 'config');
+    expect(item.canonical, isNull);
+    expect(item.hash, isNull);
+
+    final inputs = ObservedInputs(root.path)..add(item);
+    file.writeAsStringSync('name: appeared\n');
+    await inputs.recheck();
+    expect(inputs.rechecked, isTrue);
+    expect(inputs.changed, {uri});
   });
 
   test('YAML parses freshly observed native bytes at each demand', () {
