@@ -14,7 +14,10 @@ void main() {
   late Directory root;
   late DartResources resources;
   setUp(() {
-    root = Directory.systemTemp.createTempSync('archway-provenance-inputs-');
+    final temporary = Directory.systemTemp.createTempSync(
+      'archway-provenance-inputs-',
+    );
+    root = Directory(temporary.resolveSymbolicLinksSync());
     resources = DartResources(root.path);
     addTearDown(() => root.deleteSync(recursive: true));
   });
