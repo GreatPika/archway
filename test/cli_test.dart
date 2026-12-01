@@ -24,8 +24,32 @@ void main() {
   test('CLI package deny preserves exact JSON2 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     await addPackageDeny(root, ['package:collection', 'package:collection']);
-    for (final outcome in ['denied', 'incomplete', 'unowned']) {
+    for (final outcome in [
+      'denied',
+      'empty-allow',
+      'overlap',
+      'incomplete',
+      'unowned',
+    ]) {
       final incomplete = outcome == 'incomplete';
+      if (outcome == 'empty-allow' || outcome == 'overlap') {
+        final policy = File('${root.path}/architecture.yaml');
+        final original = (await policy.readAsString())
+            .split('\nexternal_dependencies:')
+            .first;
+        final rule = outcome == 'empty-allow'
+            ? {'allow': <String>[]}
+            : {
+                'allow': ['package:collection'],
+                'deny': ['package:collection', 'package:collection'],
+              };
+        await policy.writeAsString(
+          '$original\nexternal_dependencies: ${jsonEncode({
+            'modules': {'app': rule},
+          })}\n',
+        );
+      }
+
       if (outcome == 'unowned') {
         final policy = File('${root.path}/architecture.yaml');
         await policy.writeAsString(
@@ -70,7 +94,7 @@ void main() {
         expect(item['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
         expect(
           item['rule_pointer'],
-          '/external_dependencies/modules/app/deny/0',
+          '/external_dependencies/modules/app/${outcome == 'empty-allow' ? 'allow' : 'deny/0'}',
         );
         expect(item['path'], 'lib/app/main.dart');
         expect(item['project_id'], 'app');

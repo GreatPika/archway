@@ -59,12 +59,14 @@ Scalar and mapping-form constraints use the locked pub_semver implementation.
 Missing or contradictory metadata cannot establish an external origin.
 
 For an owned source, a proved external package or ordinary SDK library key is
-checked by Plan against its module's optional exact deny rules. Direct exports, every supported
+checked by Plan against its module's optional exact allow/deny rules. Omitted
+allow is open; present empty allow rejects proved names. Deny wins overlap at
+its first original element; otherwise a closed miss points at the allow field. Direct exports, every supported
 conditional arm and applicable part relations use the same decision. Physical
 URI aliases keep the joined package name; local workspace/path dependencies and
 unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
 source-level finding. No declaration-name scan, dependency preparation or new
-classifier read is performed by these rules. Empty rules add no acquisition.
+classifier read is performed by these rules. Rules add no acquisition; a present empty allow still restricts proved uses.
 SDK/Flutter proof keys are transported without imposing a new name whitelist.
 Ordinary `dart:<library>` selectors match the exact raw library prefix selected
 before the first slash by the pinned SDK mapping, after mapped-file existence

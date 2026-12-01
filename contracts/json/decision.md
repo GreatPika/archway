@@ -199,21 +199,27 @@ The predicate applies uniformly to reliable import/export/import_type/require/dy
 
 Both existing dialects accept an optional closed `external_dependencies` mapping.
 Its currently supported optional `modules` field maps existing module IDs to
-closed rules with optional string-array `deny`. Selectors are exactly
+closed rules with optional string-array `allow` and `deny`. Selectors are exactly
 `package:<name>` or `dart:<library>` with case-sensitive ASCII
 `[A-Za-z_][A-Za-z0-9_]*` after the prefix; no trimming,
 coercion, wildcard, subpath, query, fragment or encoding syntax is admitted.
 Unknown fields, null/wrong types and malformed tokens are POLICY_SCHEMA_INVALID
 at their original RFC6901 pointer. Unknown module references are UNKNOWN_NODE_ID
 at the escaped original mapping entry, validated before contract probes and Plan
-publication without SDK or manifest acquisition. Future allow, owner
+publication without SDK or manifest acquisition. Future owner
 and declaration rule forms are rejected until their enforcement is delivered.
 
 For each reliable direct occurrence with an owned source and proved nonlocal
-package or ordinary SDK library target, Plan performs an exact deny lookup for
-that source module.
+package or ordinary SDK library target, Plan applies that source module's exact
+name rules. Omitted allow is unrestricted; present empty allow rejects every
+proved name. Exact deny wins even when the name is allowed; otherwise a name
+absent from a present allow is denied at the original allow-field pointer.
+Rules apply only to the named module, with no subsystem inheritance or owner
+grant. A proof key outside the configuration literal grammar is still rejected
+by a closed allow unless present in it; syntax does not filter proved facts.
 EXTERNAL_DEPENDENCY_NOT_ALLOWED includes the exact dependency key and governing
-rule in its message, first original duplicate deny-element rule_pointer, project,
+rule in its message, the first original duplicate deny-element or allow-field
+rule_pointer, project,
 source path and full directive range. Imports, exports, every supported conditional
 arm and applicable part relations share this predicate. No implicit/transitive
 edge is synthesized. Local targets retain local policy, unresolved targets remain
@@ -227,9 +233,13 @@ Missing or mismatched mappings stay unknown; selector syntax neither creates
 proof nor narrows existing SDK origin admission. Proof-bound names are internal
 and preserve existing
 public URI identities and JSON2 fields/counts/order/deduplication. Incomplete/2
-still dominates known violations. Omitted/empty rules preserve permissions,
+still dominates known violations. Omitted blocks and rules without a closed allow
+or matching deny preserve permissions,
 classifications, local query/export projections and acquisition; policy hashes
-continue to reflect actual bytes. Rules/indexes are immutable per Plan generation.
+continue to reflect actual bytes. Rules/indexes are immutable per Plan generation. Each role retains one nullable
+allow index and one deny index, mapping exact keys to first original pointers;
+the module index refers to these same values. Preparation is O(R), then exact
+matching is O(1) per proved fact, without per-query scans or retained rule lists.
 
 Upgrade the CLI before enabling this optional key: older binaries reject it.
 Policy dialect and response versions stay unchanged, with no conversion or

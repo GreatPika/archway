@@ -13,7 +13,7 @@ import '../tool/validation/json_schema.dart';
 // competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
-  test('nonlocal deny shape is optional and closed in both dialects', () async {
+  test('nonlocal name-rule shape is closed in both dialects', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-package-shape-',
     );
@@ -88,6 +88,15 @@ void main() {
           },
           null,
         ),
+        for (final invalid in <Object?>[null, 'package:river', 3])
+          (
+            {
+              'modules': {
+                'client': {'allow': invalid},
+              },
+            },
+            '/external_dependencies/modules/client/allow',
+          ),
         (null, '/external_dependencies'),
         ({'extra': <String, Object?>{}}, '/external_dependencies/extra'),
         ({'modules': null}, '/external_dependencies/modules'),
@@ -129,40 +138,41 @@ void main() {
               'client': {'allow': <Object?>[]},
             },
           },
-          '/external_dependencies/modules/client/allow',
-        ),
-        for (final token in <Object?>[
           null,
-          3,
-          'river',
-          'dart:',
-          'dart:1bad',
-          ' dart:io',
-          'dart:io/io.dart',
-          'dart:io?x',
-          'dart:i%6f',
-          'dart:io#x',
-          'dart:*',
-          'dart:io\n',
-          'package:1bad',
-          ' package:river',
-          'package:river/',
-          'package:river?x',
-          'package:r%69ver',
-          'package:river#x',
-          'package:*',
-          'package:river\n',
-        ])
-          (
-            {
-              'modules': {
-                'client': {
-                  'deny': [token],
+        ),
+        for (final field in ['allow', 'deny'])
+          for (final token in <Object?>[
+            null,
+            3,
+            'river',
+            'dart:',
+            'dart:1bad',
+            ' dart:io',
+            'dart:io/io.dart',
+            'dart:io?x',
+            'dart:i%6f',
+            'dart:io#x',
+            'dart:*',
+            'dart:io\n',
+            'package:1bad',
+            ' package:river',
+            'package:river/',
+            'package:river?x',
+            'package:r%69ver',
+            'package:river#x',
+            'package:*',
+            'package:river\n',
+          ])
+            (
+              {
+                'modules': {
+                  'client': {
+                    field: [token],
+                  },
                 },
               },
-            },
-            '/external_dependencies/modules/client/deny/0',
-          ),
+              '/external_dependencies/modules/client/$field/0',
+            ),
       ]) {
         final policy = <String, Object?>{
           ...base,

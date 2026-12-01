@@ -29,8 +29,11 @@ projects containing Dart parts remains supported.
   is an internal constructor whose caller must supply validated normalized
   values; the loader is its production caller. The model never imports its loader,
   filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
-  nonlocal-use predicate and immutable module/selector-to-first-pointer deny
-  indexes for admitted package and ordinary SDK keys. Loading validates module
+  nonlocal-use predicate and one immutable nullable allow index plus deny index
+  per exact-name rule role. Pure configuration values retain first original
+  pointers, with the immutable module index referring to the same generation.
+  No normalized lists duplicate indexes. O(R) preparation enables O(1) exact
+  matching per proved package or SDK key; decision logic stays in Plan. Loading validates module
   references before contract probes; rule
   validation does not acquire manifests or an SDK.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;

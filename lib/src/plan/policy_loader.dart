@@ -307,7 +307,7 @@ Plan _validatedPlan(
     _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
     nodes,
     policyVersion: policy['version'] as int,
-    externalDeny: _externalDeny(policy),
+    externalRules: _externalRules(policy),
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
@@ -315,29 +315,25 @@ Plan _validatedPlan(
   return plan;
 }
 
-Map<String, Map<String, String>> _externalDeny(Map<Object?, Object?> policy) {
+Map<String, DependencyNameRules> _externalRules(Map<Object?, Object?> policy) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final modules = external?['modules'] as Map<Object?, Object?>?;
   return {
     for (final entry in modules?.entries ?? <MapEntry<Object?, Object?>>[])
-      entry.key as String: _denyPointers(
+      entry.key as String: _moduleRules(
         entry.key as String,
         entry.value as Map<Object?, Object?>,
       ),
   };
 }
 
-Map<String, String> _denyPointers(String module, Map<Object?, Object?> rule) {
-  final pointers = <String, String>{};
-  final deny = (rule['deny'] ?? <Object?>[]) as List<Object?>;
+DependencyNameRules _moduleRules(String module, Map<Object?, Object?> rule) {
   final escaped = module.replaceAll('~', '~0').replaceAll('/', '~1');
-  for (var i = 0; i < deny.length; i++) {
-    pointers.putIfAbsent(
-      deny[i] as String,
-      () => '/external_dependencies/modules/$escaped/deny/$i',
-    );
-  }
-  return pointers;
+  return DependencyNameRules(
+    allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
+    deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
+    pointer: '/external_dependencies/modules/$escaped',
+  );
 }
 
 void _validateAllows(List<PlanNode> nodes, List<Object?> definitions) {
