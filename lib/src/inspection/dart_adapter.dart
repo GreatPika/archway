@@ -16,6 +16,7 @@ import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import 'project_evidence.dart';
 import 'dart_resources.dart';
+import 'dart_declarations.dart';
 import 'dart_runtime.dart';
 import 'dart_context.dart';
 import 'dart_compatibility.dart';
@@ -49,6 +50,16 @@ class DartAdapter {
     final originals = <DriverBasedAnalysisContext>[];
     final failures = _AdmissionFailures(resources, _dartRuntime);
     AnalysisContextCollection? collection;
+    final declarations = request.selectedDependencies.isEmpty
+        ? (
+            rows: const <PackageDependencyFact>[],
+            issues: const <Map<String, Object?>>[],
+          )
+        : await acquireDeclarations(
+            request,
+            resources,
+            () => _runtime.cancelled,
+          );
 
     try {
       if (_runtime.cancelled) {
@@ -98,7 +109,8 @@ class DartAdapter {
         resources.observations,
         failures.errors,
         discoveryComplete: failures.complete,
-      ),
+        declarations: declarations.rows,
+      )..unknowns.addAll(declarations.issues),
       resources,
       collection,
       originals,

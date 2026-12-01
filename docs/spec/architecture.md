@@ -38,7 +38,11 @@ projects containing Dart parts remains supported.
   matching per proved package or SDK key; decision logic stays in Plan. Loading
   validates module and owner references against the same module-ID set before
   contract probes; rule
-  validation does not acquire manifests or an SDK.
+  validation does not acquire manifests or an SDK. Selected package rules live in
+  one immutable project-to-normalized-root map, retaining original binding/section
+  pointers and the same exact-name indexes. Each project gets one ordered immutable
+  acquisition-only projection; each declaration decision joins its exact binding in
+  O(1), without module grants or package-owner permission.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
@@ -60,8 +64,18 @@ projects containing Dart parts remains supported.
   key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
   parses URIs nor repeats origin acquisition. Assessment is independent of I/O
   and analyzer implementation, including through repository-owned imports.
+  Compact declaration rows are independent of source cells and compiler facts;
+  Assessment joins them to Plan inside the same eligible-project raw-conflict gate,
+  preserving completed rows after SDK/context failures and the shared diagnostic
+  pointer mapper.
 - **Dart implementation:** `dart_adapter.dart` owns project/context lifecycle;
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
+  `dart_declarations.dart` acquires explicit active manifest sections through the
+  same project provider before SDK preparation, using the shared provenance YAML
+  decoder and retaining only eager names/issues across event-loop yields. Its
+  cancellation closure reads the invocation runtime directly. The SDK cache owns
+  only the observation suffix emitted by preparation, while the full original
+  provider list remains live for extraction, consolidation and independent recheck;
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete

@@ -1,0 +1,458 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archway/src/cli/cli.dart';
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/plan/policy_definition.dart';
+import 'package:test/test.dart';
+
+import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/json_values.dart';
+
+// Real selected files are independent of the genuinely prepared outer package.
+// Fault injection changes native acquisition, never supplies declaration evidence.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
+void main() {
+  test(
+    'raw names ignore values and module grants with empty or unrelated sources',
+    () async {
+      for (final sources in [false, true]) {
+        final root = await _prepared(sources: sources);
+        await _manifest(root, 'nested', '''dependencies:
+  unused_sdk: {sdk: flutter}
+  unused_path: {path: ../elsewhere}
+  unused_workspace: {workspace: true}
+''');
+        await _policy(
+          root,
+          '''  owners: {package:unused_sdk: app}
+  modules: {app: {allow: [package:unused_sdk, package:unused_path, package:unused_workspace]}}
+  packages:
+    - {project: app, root: nested/, dependencies: {allow: [], deny: [unused_sdk, unused_sdk]}}
+${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {allow: [unused_sdk]}}\n'}''',
+          overlapping: !sources,
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        final declarations = jsonObjects(report.payload['violations'])
+            .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+            .toList();
+        expect(report.status, 'negative');
+        expect(declarations, hasLength(sources ? 3 : 5));
+        final app = declarations.where((item) => item['project_id'] == 'app');
+        expect(
+          app.map((item) => item['rule_pointer']),
+          unorderedEquals([
+            '/external_dependencies/packages/0/dependencies/deny/0',
+            '/external_dependencies/packages/0/dependencies/allow',
+            '/external_dependencies/packages/0/dependencies/allow',
+          ]),
+        );
+        expect(
+          declarations.every(
+            (item) =>
+                item['path'] == 'nested/pubspec.yaml' &&
+                item['source_range'] == null,
+          ),
+          true,
+        );
+        expect(report.payload['observed'], {
+          'files': sources ? 2 : 0,
+          'analyzed_files': sources ? 2 : 0,
+          'edges': sources ? 1 : 0,
+        });
+        expect(jsonObjects(report.payload['unknowns']), isEmpty);
+      }
+    },
+  );
+
+  test(
+    'absent and null selected sections are empty after a real manifest read',
+    () async {
+      final root = await _prepared(sources: false);
+      await _manifest(root, 'selected', '{}\n');
+      await _policy(
+        root,
+        '  packages: [{project: app, root: selected/, dependencies: {allow: []}}]\n',
+      );
+      final path = '${root.path}/selected/pubspec.yaml';
+      for (final text in ['{}\n', 'dependencies: null\n']) {
+        await File(path).writeAsString(text);
+        final events = <String>[];
+        final report = await _FileTrace(
+          {path},
+          events,
+        ).run(() => Inspection().check(RepositorySelection(root.path)));
+        expect(report.status, 'ok');
+        expect(report.payload['violations'], isEmpty);
+        expect(report.payload['unknowns'], isEmpty);
+        expect(report.payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        expect(events, contains('sync:$path'));
+        expect(events, contains('async:$path'));
+      }
+    },
+  );
+
+  test('whole document faults retain independent declarations and compiler findings', () async {
+    for (final fault in [
+      'missing',
+      'unreadable',
+      'directory',
+      'nonmapping',
+      'syntax',
+      'duplicate',
+    ]) {
+      final root = await _prepared();
+      await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+      await Directory('${root.path}/broken').create();
+      final broken = '${root.path}/broken/pubspec.yaml';
+      if (fault == 'directory') {
+        await Directory(broken).create();
+      } else if (fault != 'missing') {
+        await File(broken).writeAsString(switch (fault) {
+          'nonmapping' => '[forbidden]\n',
+          'syntax' => 'dependencies: {forbidden: any}\nbroken: [\n',
+          'duplicate' =>
+            'dependencies: {forbidden: any}\ndependencies: {other: any}\n',
+          _ => 'dependencies: {forbidden: any}\n',
+        });
+      }
+      await _policy(root, '''  packages:
+    - {project: app, root: broken/, dependencies: {allow: []}}
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
+''');
+      final events = <String>[];
+      final trace = _FileTrace(
+        {broken, '${root.path}/good/pubspec.yaml'},
+        events,
+        refused: fault == 'unreadable' ? broken : null,
+      );
+      final report = await trace.run(
+        () => Inspection().check(RepositorySelection(root.path)),
+      );
+      expect(report.status, 'incomplete', reason: fault);
+      expect(report.payload['analysis_complete'], false);
+      final issues = jsonObjects(report.payload['unknowns'])
+          .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED')
+          .toList();
+      expect(issues, hasLength(1), reason: fault);
+      expect(issues.single['path'], 'broken/pubspec.yaml');
+      expect(
+        issues.single['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies',
+      );
+      expect(issues.single['project_id'], 'app');
+      expect(issues.single['source_range'], isNull);
+      final violations = jsonObjects(report.payload['violations']);
+      expect(
+        violations.map((item) => item['code']),
+        unorderedEquals([
+          'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+          'DEPENDENCY_NOT_ALLOWED',
+        ]),
+        reason: fault,
+      );
+      expect(
+        violations
+            .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+            .single['message'],
+        contains('kept'),
+      );
+      expect(events, contains('type:$broken'));
+      if (!['missing', 'directory'].contains(fault)) {
+        expect(events, contains('sync:$broken'));
+      }
+      expect(events, contains('async:${root.path}/good/pubspec.yaml'));
+      if (!['missing', 'directory', 'unreadable'].contains(fault)) {
+        expect(events, contains('async:$broken'));
+      }
+      if (!['directory', 'unreadable'].contains(fault)) {
+        final inputs = jsonObjects(
+          jsonObject(report.payload['input_identity'])['inputs'],
+        );
+        expect(
+          inputs.any(
+            (item) =>
+                jsonObject(item['location'])['path'] == 'broken/pubspec.yaml',
+          ),
+          true,
+          reason: fault,
+        );
+      }
+      expect(
+        jsonObjects(report.payload['tool_errors']),
+        isEmpty,
+        reason: fault,
+      );
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    }
+  });
+
+  test('manifest prefix survives failed SDK preparation with exact unknown attribution', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+    await _policy(root, '''  packages:
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
+    - {project: app, root: absent/, dependencies: {allow: []}}
+''');
+    final events = <String>[];
+    final good = '${root.path}/good/pubspec.yaml';
+    final trace = _FileTrace({
+      good,
+      '${root.path}/absent/pubspec.yaml',
+    }, events);
+    final report = await trace.run(
+      () => Inspection(
+        startProcess:
+            (
+              executable,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async {
+              events.add('sdk');
+              expect(
+                events.where((event) => event == 'sync:$good'),
+                hasLength(1),
+              );
+              throw StateError('Selected SDK preflight failed.');
+            },
+      ).check(RepositorySelection(root.path)),
+    );
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations']).single['code'],
+      'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+    );
+    expect(
+      jsonObjects(report.payload['unknowns']).single['rule_pointer'],
+      '/external_dependencies/packages/1/dependencies',
+    );
+    expect(
+      jsonObjects(report.payload['tool_errors']).map((item) => item['code']),
+      contains('DART_SDK_UNAVAILABLE'),
+    );
+    expect(events.indexOf('sync:$good'), lessThan(events.indexOf('sdk')));
+    expect(events, contains('async:$good'));
+    expect(report.payload['observed'], {
+      'files': 0,
+      'analyzed_files': 0,
+      'edges': 0,
+    });
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
+
+  test('active bindings read once before SDK and inactive controls add no manifest work', () async {
+    final root = await _prepared();
+    await _manifest(root, 'selected', 'dependencies: {unused: any}\n');
+    await Link('${root.path}/alias').create('selected');
+    final original = await File('${root.path}/architecture.yaml')
+        .readAsString();
+    final selected = '${root.path}/selected/pubspec.yaml';
+    final alias = '${root.path}/alias/pubspec.yaml';
+    final inactive = '${root.path}/inactive/pubspec.yaml';
+    final baseline = await Inspection().check(RepositorySelection(root.path));
+    final baselineQuery = await _query(root);
+    for (final block in [
+      '',
+      '  packages: []\n',
+      '  packages: [{project: app, root: inactive/, dependencies: {deny: []}}]\n',
+    ]) {
+      await File('${root.path}/architecture.yaml').writeAsString(
+        '$original\nexternal_dependencies:\n${block.isEmpty ? '  {}\n' : block}',
+      );
+      final events = <String>[];
+      final report = await _FileTrace({
+        inactive,
+      }, events).run(() => Inspection().check(RepositorySelection(root.path)));
+      expect(events, isEmpty);
+      expect(report.status, baseline.status);
+      for (final key in [
+        'facts',
+        'observed',
+        'violations',
+        'unknowns',
+        'coverage',
+      ]) {
+        expect(report.payload[key], baseline.payload[key]);
+      }
+      expect(await _query(root), baselineQuery);
+      expect(report.policyHash, isNot(baseline.policyHash));
+    }
+    for (final repeats in [1, 3]) {
+      await File('${root.path}/lib/app/main.dart').writeAsString(
+        List.filled(repeats, "import '../core/private.dart';\n").join(),
+      );
+      await _policy(
+        root,
+        '''  modules: {app: {deny: [dart:unused_a, dart:unused_b]}}
+  packages:
+    - {project: app, root: selected/, dependencies: {deny: [unused]}}
+    - {project: app, root: alias/, dependencies: {deny: [unused]}}
+    - {project: app, root: inactive/, dependencies: {deny: []}}
+''',
+      );
+      final events = <String>[];
+      final prefix = <String>[];
+      var preparing = false;
+      final report =
+          await _FileTrace(
+            {selected, alias, inactive},
+            events,
+            onSync: (path) {
+              if (!preparing) prefix.add(path);
+            },
+          ).run(
+            () => Inspection(
+              startProcess:
+                  (
+                    executable,
+                    arguments, {
+                    required workingDirectory,
+                    required environment,
+                  }) {
+                    preparing = true;
+                    return Process.start(
+                      executable,
+                      arguments,
+                      workingDirectory: workingDirectory,
+                      environment: environment,
+                      includeParentEnvironment: false,
+                    );
+                  },
+            ).check(RepositorySelection(root.path)),
+          );
+      expect(prefix, [selected, alias]);
+      expect(events, contains('async:$selected'));
+      expect(events, contains('async:$alias'));
+      expect(events.any((event) => event.endsWith(inactive)), false);
+      expect(report.status, 'negative');
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+        hasLength(2),
+      );
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    }
+  });
+}
+
+Future<Directory> _prepared({bool sources = true}) async {
+  final root = await dartFixture();
+  final result = await Process.run(Platform.resolvedExecutable, [
+    '--suppress-analytics',
+    'pub',
+    'get',
+    '--offline',
+  ], workingDirectory: root.path);
+  expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+  if (!sources) await Directory('${root.path}/lib').delete(recursive: true);
+  return root;
+}
+
+Future<void> _manifest(Directory root, String name, String content) async {
+  await Directory('${root.path}/$name').create();
+  await File('${root.path}/$name/pubspec.yaml').writeAsString(content);
+}
+
+Future<void> _policy(
+  Directory root,
+  String block, {
+  bool overlapping = false,
+}) => File('${root.path}/architecture.yaml').writeAsString(
+  '${overlapping ? dartPolicy.replaceFirst('scope:', '  - {id: overlapping, adapter: dart, package_roots: [./]}\nscope:') : dartPolicy}\nexternal_dependencies:\n$block',
+);
+
+Future<Object?> _query(Directory root) async {
+  final out = StringBuffer(), err = StringBuffer();
+  expect(
+    await CLI().run(['--root', root.path, 'node', 'app'], CliStreams(out, err)),
+    0,
+  );
+  expect(err.toString(), '');
+  return jsonObject(jsonDecode(out.toString()))['payload'];
+}
+
+/// Records real native read attempts; provider tracing and rechecks still run.
+class _FileTrace {
+  final Set<String> paths;
+  final List<String> events;
+  final String? refused;
+  final void Function(String)? onSync;
+  _FileTrace(this.paths, this.events, {this.refused, this.onSync});
+
+  Future<T> run<T>(Future<T> Function() action) => IOOverrides.runZoned(
+    action,
+    fseGetTypeSync: (path, followLinks) {
+      if (paths.contains(path)) events.add('type:$path');
+      return Zone.root.run(
+        () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+      );
+    },
+    createFile: (path) {
+      final native = Zone.root.run(() => File(path));
+      return paths.contains(path)
+          ? _TracedFile(
+              native,
+              events,
+              refused: path == refused,
+              onSync: onSync,
+            )
+          : native;
+    },
+  );
+}
+
+// This native proxy forwards every File acquisition and identity operation.
+// splitting it would hide which real operation is traced or refused.
+// ignore: number-of-methods
+class _TracedFile implements File {
+  final File native;
+  final List<String> events;
+  final bool refused;
+  final void Function(String)? onSync;
+  _TracedFile(this.native, this.events, {required this.refused, this.onSync});
+  @override
+  String get path => native.path;
+  @override
+  Uri get uri => native.uri;
+  @override
+  Directory get parent => native.parent;
+  @override
+  File get absolute => native.absolute;
+  @override
+  bool existsSync() => native.existsSync();
+  @override
+  Future<bool> exists() => native.exists();
+  @override
+  String resolveSymbolicLinksSync() => native.resolveSymbolicLinksSync();
+  @override
+  Future<String> resolveSymbolicLinks() => native.resolveSymbolicLinks();
+  @override
+  FileStat statSync() => native.statSync();
+  @override
+  Future<FileStat> stat() => native.stat();
+  @override
+  DateTime lastModifiedSync() => native.lastModifiedSync();
+  @override
+  Uint8List readAsBytesSync() {
+    events.add('sync:$path');
+    onSync?.call(path);
+    if (refused) throw FileSystemException('Native read refused.', path);
+    return native.readAsBytesSync();
+  }
+
+  @override
+  Future<Uint8List> readAsBytes() {
+    events.add('async:$path');
+    return native.readAsBytes();
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

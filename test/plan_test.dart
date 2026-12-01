@@ -21,6 +21,156 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test('explicit package bindings normalize within their named inclusion roots before acquisition', () async {
+    for (final version in [1, 2]) {
+      for (final (bindings, pointer, code)
+          in <(List<Object?>, String?, String?)>[
+            (
+              [
+                {
+                  'project': 'a',
+                  'root': 'packages/nested/./',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              null,
+              null,
+            ),
+            (
+              [
+                {
+                  'project': 'a',
+                  'root': 'packages/',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              null,
+              null,
+            ),
+            (
+              [
+                {
+                  'project': 'a',
+                  'root': 'packages/alias/',
+                  'dependencies': <String, Object?>{},
+                },
+                {
+                  'project': 'b',
+                  'root': 'packages/alias/',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              null,
+              null,
+            ),
+            (
+              [
+                {
+                  'project': 'a',
+                  'root': 'packages/a/',
+                  'dependencies': <String, Object?>{},
+                },
+                {
+                  'project': 'a',
+                  'root': r'packages\a/./',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              '/external_dependencies/packages/1/root',
+              'DUPLICATE_PACKAGE_BINDING',
+            ),
+            (
+              [
+                {
+                  'project': 'missing',
+                  'root': 'packages/',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              '/external_dependencies/packages/0/project',
+              'UNKNOWN_PROJECT_ID',
+            ),
+            (
+              [
+                {
+                  'project': 'a',
+                  'root': 'outside/',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              '/external_dependencies/packages/0/root',
+              'PACKAGE_ROOT_OUTSIDE_PROJECT',
+            ),
+            (
+              [
+                {
+                  'project': 'a',
+                  'root': '../../outside/',
+                  'dependencies': <String, Object?>{},
+                },
+              ],
+              '/external_dependencies/packages/0/root',
+              'POLICY_PATH_INVALID',
+            ),
+          ]) {
+        final policy = <String, Object?>{
+          'version': version,
+          'projects': [
+            for (final id in ['a', 'b'])
+              {
+                'id': id,
+                'adapter': 'dart',
+                'package_roots': ['packages/'],
+              },
+          ],
+          'scope': [],
+          'exclude': [],
+          'nodes': [],
+          if (version == 2) 'subsystems': [],
+          'external_dependencies': {'packages': bindings},
+        };
+        final native = _NativeFiles();
+        final attempts = <String>[];
+        final loaded = await IOOverrides.runZoned(
+          () => loadPolicy(policy),
+          createFile: (path) {
+            if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+            return native.createFile(path);
+          },
+        );
+        expect(
+          loaded.status,
+          pointer == null ? 'ok' : 'invalid_policy',
+          reason: '$bindings',
+        );
+        expect(attempts, isEmpty);
+        if (pointer != null) {
+          expect(loaded.diagnostics.single.rulePointer, pointer);
+          expect(loaded.diagnostics.single.code, code);
+          expect(() => reference.validatePolicy(policy), throwsFormatException);
+        }
+      }
+    }
+    final wrongAdapter = await loadPolicy({
+      'version': 1,
+      'projects': [
+        {
+          'id': 'a',
+          'adapter': 'other',
+          'package_roots': ['./'],
+        },
+      ],
+      'scope': [],
+      'exclude': [],
+      'nodes': [],
+      'external_dependencies': {
+        'packages': [
+          {'project': 'a', 'root': './', 'dependencies': <String, Object?>{}},
+        ],
+      },
+    });
+    expect(wrongAdapter.diagnostics.single.rulePointer, '/projects/0/adapter');
+  });
   test('external rules reject unknown module and owner references before contract probes', () async {
     for (final version in [1, 2]) {
       for (final (block, pointer) in <(Map<String, Object?>, String)>[
@@ -296,6 +446,21 @@ void main() {
         deny: deny,
         pointer: '/external_dependencies/modules/a~1b~0',
       );
+      final bareAllow = ['safe'];
+      final bareDeny = ['unused', 'unused'];
+      final bindings = {
+        'project': {
+          'nested/': PackageDependencyBinding(
+            'nested/',
+            '/external_dependencies/packages/7',
+            DependencyNameRules(
+              pointer: '/external_dependencies/packages/7/dependencies',
+              allow: bareAllow,
+              deny: bareDeny,
+            ),
+          ),
+        },
+      };
       final modules = {'a/b~': rules};
       final owners = <String, DependencyOwner>{
         'package:river': (
@@ -308,8 +473,50 @@ void main() {
         [],
         [],
         [],
+        packageBindings: bindings,
         externalRules: modules,
         externalOwners: owners,
+      );
+      final selected = plan.selectedDependencies('project');
+      bareAllow.clear();
+      bareDeny.clear();
+      bindings['project']!.clear();
+      bindings.clear();
+      expect(selected.single.root, 'nested/');
+      expect(() => selected.clear(), throwsUnsupportedError);
+      expect(
+        plan
+            .declarationPermission(
+              'project',
+              'nested/',
+              'dependencies',
+              'unused',
+            )
+            .rulePointer,
+        '/external_dependencies/packages/7/dependencies/deny/0',
+      );
+      expect(
+        plan
+            .declarationPermission(
+              'project',
+              'nested/',
+              'dependencies',
+              'other',
+            )
+            .rulePointer,
+        '/external_dependencies/packages/7/dependencies/allow',
+      );
+      expect(
+        plan
+            .declarationPermission('project', 'nested/', 'dependencies', 'safe')
+            .decision,
+        'allowed',
+      );
+      expect(
+        plan
+            .declarationPermission('missing', 'nested/', 'dependencies', 'safe')
+            .decision,
+        'undetermined',
       );
       allow.clear();
       deny.clear();

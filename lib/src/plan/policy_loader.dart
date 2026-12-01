@@ -60,6 +60,7 @@ Future<PlanLoad> _loadPlan(
   try {
     final policy = _checkedPolicy(bytes);
     final projects = _policyProjects(policy['projects'] as List<Object?>);
+    final bindings = _packageBindings(policy, projects);
     final nodeDefinitions = policy['nodes'] as List<Object?>;
     final warnings = <PolicyDiagnostic>[];
     final nodes = <PlanNode>[];
@@ -93,7 +94,7 @@ Future<PlanLoad> _loadPlan(
       nodes.add(_policyNode(definition, i, owns, contracts));
     }
     return _completedLoad(
-      _validatedPlan(policy, projects, nodes),
+      _validatedPlan(policy, projects, nodes, bindings),
       hash,
       warnings,
       cancellation,
@@ -310,6 +311,7 @@ Plan _validatedPlan(
   Map<Object?, Object?> policy,
   List<PlanProject> projects,
   List<PlanNode> nodes,
+  Map<String, Map<String, PackageDependencyBinding>> bindings,
 ) {
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
@@ -325,6 +327,7 @@ Plan _validatedPlan(
     _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
     nodes,
     policyVersion: policy['version'] as int,
+    packageBindings: bindings,
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
@@ -332,6 +335,89 @@ Plan _validatedPlan(
   _validateOwnership(nodes, definitions);
   _validatePublic(plan, definitions);
   return plan;
+}
+
+// Explicit lexical bindings never probe a manifest or select a canonical alias.
+// Reference, containment and duplicate admission retain one original-order
+// transaction and publish only the primary normalized map after all checks.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
+  Map<Object?, Object?> policy,
+  List<PlanProject> projects,
+) {
+  final external = policy['external_dependencies'] as Map<Object?, Object?>?;
+  final definitions = external?['packages'] as List<Object?>? ?? const [];
+  final byId = {for (final project in projects) project.id: project};
+  final result = <String, Map<String, PackageDependencyBinding>>{};
+  for (var i = 0; i < definitions.length; i++) {
+    final definition = definitions[i] as Map<Object?, Object?>;
+    final pointer = '/external_dependencies/packages/$i';
+    final id = definition['project'] as String;
+    final project = byId[id];
+    if (project == null || project.adapter != 'dart') {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_PROJECT_ID',
+          'error',
+          'Expected a configured Dart project.',
+          '$pointer/project',
+        ),
+      );
+    }
+    final String root;
+    try {
+      root = normalizeRepositoryPath(
+        definition['root'] as String,
+        directory: true,
+      );
+    } on FormatException catch (error, stack) {
+      Error.throwWithStackTrace(
+        _PolicyValidationError(
+          PolicyDiagnostic(
+            'POLICY_PATH_INVALID',
+            'error',
+            error.message,
+            '$pointer/root',
+          ),
+        ),
+        stack,
+      );
+    }
+    if (!project.packageRoots.any(
+      (parent) => repositoryPathMatches(parent, root),
+    )) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'PACKAGE_ROOT_OUTSIDE_PROJECT',
+          'error',
+          'Package root must be within its configured project.',
+          '$pointer/root',
+        ),
+      );
+    }
+    final bindings = result.putIfAbsent(id, () => {});
+    if (bindings.containsKey(root)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'DUPLICATE_PACKAGE_BINDING',
+          'error',
+          'Duplicate normalized project/package binding.',
+          '$pointer/root',
+        ),
+      );
+    }
+    final rule = definition['dependencies'] as Map<Object?, Object?>;
+    bindings[root] = PackageDependencyBinding(
+      root,
+      pointer,
+      DependencyNameRules(
+        pointer: '$pointer/dependencies',
+        allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
+        deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
+      ),
+    );
+  }
+  return result;
 }
 
 Map<String, DependencyOwner> _externalOwners(Map<Object?, Object?> policy) {

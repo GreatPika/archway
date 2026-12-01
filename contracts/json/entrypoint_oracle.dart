@@ -159,6 +159,9 @@ void _require(bool valid, String message) {
 }
 
 /// Finite hierarchy admission precedes the existing exact-public checks.
+// Original-order module, binding and owner reference admission is one finite
+// transaction before forest/public checks, independent of production Plan.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 void validatePolicy(Map<String, Object?> policy) {
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final modules = external?['modules'] as Map<String, Object?>?;
@@ -167,6 +170,35 @@ void validatePolicy(Map<String, Object?> policy) {
     _require(
       nodes.any((node) => node['id'] == module),
       'UNKNOWN_NODE_ID: /external_dependencies/modules/${_pointerSegment(module)}',
+    );
+  }
+  final bindings = (external?['packages'] as List<Object?>? ?? const [])
+      .cast<Map<String, Object?>>();
+  final seen = <(String, String)>{};
+  final projects = (policy['projects'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  for (final (index, binding) in bindings.indexed) {
+    final id = binding['project'] as String;
+    final project = projects
+        .where(
+          (candidate) =>
+              candidate['id'] == id && candidate['adapter'] == 'dart',
+        )
+        .firstOrNull;
+    _require(
+      project != null,
+      'UNKNOWN_PROJECT_ID: /external_dependencies/packages/$index/project',
+    );
+    final root = normalize('${binding['root']}/');
+    _require(
+      ((project as Map<String, Object?>)['package_roots'] as List<Object?>).any(
+        (parent) => matches(normalize('$parent/'), root),
+      ),
+      'PACKAGE_ROOT_OUTSIDE_PROJECT: /external_dependencies/packages/$index/root',
+    );
+    _require(
+      seen.add((id, root)),
+      'DUPLICATE_PACKAGE_BINDING: /external_dependencies/packages/$index/root',
     );
   }
   final owners = external?['owners'] as Map<String, Object?>?;
@@ -425,6 +457,7 @@ void verifyLinked(
   Map<String, Object?> result,
   Map<String, Object?> policy, {
   Map<String, String> namedKeys = const {},
+  List<Map<String, String>> declarations = const [],
 }) {
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
@@ -449,7 +482,7 @@ void verifyLinked(
     }
   }
   if (result['command'] == 'check') {
-    _verifyCheckDiagnostics(payload, policy, namedKeys);
+    _verifyCheckDiagnostics(payload, policy, namedKeys, declarations);
   }
 }
 
@@ -582,6 +615,7 @@ void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
   Map<String, String> namedKeys,
+  List<Map<String, String>> declarations,
 ) {
   final facts = payload['facts'] as Map<String, Object?>;
   final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
@@ -593,7 +627,10 @@ void _verifyCheckDiagnostics(
     ),
     'linked fixture requires owned sources',
   );
-  final expected = _edgeDiagnostics(policy, edges, namedKeys);
+  final expected = [
+    ..._edgeDiagnostics(policy, edges, namedKeys),
+    ..._declarationDiagnostics(policy, declarations),
+  ];
   final actual = [
     for (final diagnostic
         in (payload['violations'] as List<Object?>)
@@ -604,9 +641,54 @@ void _verifyCheckDiagnostics(
         diagnostic['path'],
         diagnostic['source_range'],
         diagnostic['project_id'],
+        diagnostic['message'],
       ],
   ];
   _compareDiagnosticMultisets(expected, actual);
+}
+
+// Bounded independently supplied raw names are separate from source proof keys.
+// The finite binding/section/name decision retains one principal allow/deny
+// pointer and literal diagnostic attribution, without a production predicate.
+// ignore: halstead-volume, cyclomatic-complexity
+List<List<Object?>> _declarationDiagnostics(
+  Map<String, Object?> policy,
+  List<Map<String, String>> declarations,
+) {
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final bindings = (external?['packages'] as List<Object?>? ?? const [])
+      .cast<Map<String, Object?>>()
+      .toList();
+  final expected = <List<Object?>>[];
+  for (final row in declarations) {
+    final root = normalize('${row['root']}/');
+    final index = bindings.indexWhere(
+      (binding) =>
+          binding['project'] == row['project'] &&
+          normalize('${binding['root']}/') == root,
+    );
+    _require(
+      index >= 0 && row['section'] == 'dependencies',
+      'finite declaration requires an explicit selected binding/section',
+    );
+    final rule = bindings[index]['dependencies'] as Map<String, Object?>;
+    final deny = rule['deny'] as List<Object?>? ?? const [];
+    final allow = rule['allow'] as List<Object?>?;
+    final denied = deny.indexOf(row['name']);
+    if (denied < 0 && (allow == null || allow.contains(row['name']))) continue;
+    final pointer =
+        '/external_dependencies/packages/$index/dependencies/${denied >= 0 ? 'deny/$denied' : 'allow'}';
+    expected.add([
+      'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+      pointer,
+      root == './' ? 'pubspec.yaml' : '${root}pubspec.yaml',
+      null,
+      row['project'],
+      row['name'],
+      row['section'],
+    ]);
+  }
+  return expected;
 }
 
 List<List<Object?>> _edgeDiagnostics(
@@ -636,7 +718,16 @@ void _compareDiagnosticMultisets(
   // Compare multisets, retaining duplicate diagnostics as evidence mismatches.
   final remaining = [...expected];
   for (final diagnostic in actual) {
-    final index = remaining.indexWhere((value) => sameJson(value, diagnostic));
+    final index = remaining.indexWhere(
+      (value) =>
+          sameJson(value.take(5).toList(), diagnostic.take(5).toList()) &&
+          (value.length == 5 ||
+              [value[5], value[6]].every(
+                (token) => RegExp(
+                  '(^|[^A-Za-z0-9_])${RegExp.escape(token as String)}([^A-Za-z0-9_]|\$)',
+                ).hasMatch(diagnostic[5] as String),
+              )),
+    );
     _require(
       index >= 0,
       'diagnostic evidence differs from linked resolved-edge policy',

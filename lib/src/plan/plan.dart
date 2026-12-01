@@ -26,6 +26,7 @@ class Plan {
   final Map<String, int> _layerRanks;
   final Map<String, DependencyNameRules> _externalRules;
   final Map<String, DependencyOwner> _externalOwners;
+  final Map<String, Map<String, PackageDependencyBinding>> _packageBindings;
   final Map<String?, List<String>> childrenByParent;
 
   /// Internal construction seam for normalized, schema-checked policy values.
@@ -38,6 +39,8 @@ class Plan {
     List<PlanNode> nodes, {
     this.policyVersion = 1,
     List<PlanSubsystem> subsystems = const [],
+    Map<String, Map<String, PackageDependencyBinding>> packageBindings =
+        const {},
     Map<String, DependencyNameRules> externalRules = const {},
     Map<String, DependencyOwner> externalOwners = const {},
   }) : projects = List.unmodifiable(projects),
@@ -45,6 +48,12 @@ class Plan {
        exclude = List.unmodifiable(exclude),
        nodes = List.unmodifiable(nodes),
        subsystems = List.unmodifiable(subsystems),
+       _packageBindings = Map.unmodifiable({
+         for (final entry in packageBindings.entries)
+           entry.key: Map<String, PackageDependencyBinding>.unmodifiable(
+             entry.value,
+           ),
+       }),
        _externalRules = Map.unmodifiable(externalRules),
        _externalOwners = Map.unmodifiable(externalOwners),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
@@ -65,6 +74,28 @@ class Plan {
       return PolicyDecision('denied', 'external_owned_by_other', owner.pointer);
     }
     return _namePermission(_externalRules[module], dependencyKey);
+  }
+
+  List<PackageDependencySelection> selectedDependencies(
+    String project,
+  ) => List.unmodifiable([
+    for (final binding
+        in _packageBindings[project]?.values ?? <PackageDependencyBinding>[])
+      if (binding.active)
+        (root: binding.root, sectionPointer: '${binding.pointer}/dependencies'),
+  ]);
+
+  PolicyDecision declarationPermission(
+    String project,
+    String root,
+    String section,
+    String name,
+  ) {
+    final binding = _packageBindings[project]?[root];
+    if (binding == null || section != 'dependencies') {
+      return const PolicyDecision('undetermined', 'package_binding_unknown');
+    }
+    return _namePermission(binding.dependencies, name);
   }
 
   bool containsNode(String id) => _nodesById.containsKey(id);

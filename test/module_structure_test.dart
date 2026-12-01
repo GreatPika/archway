@@ -214,6 +214,7 @@ const _externalGrants = <String, Set<String>>{
     'inspection/runtime_process.dart',
   },
   'package:path/path.dart': {
+    'inspection/dart_declarations.dart',
     'bootstrap/bootstrap.dart',
     'cli/export_file.dart',
     'io/physical_paths.dart',

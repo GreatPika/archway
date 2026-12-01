@@ -19,6 +19,118 @@ import 'support/json_values.dart';
 // Keep conflict and recheck scenarios together to expose retained findings and conservation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test('warm SDK replay cannot make an unrelated manifest a conflict supplier', () async {
+    final root = await projectsFixture();
+    for (final id in ['a', 'b', 'c']) {
+      final result = await Process.run(Platform.resolvedExecutable, [
+        '--suppress-analytics',
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: '${root.path}/packages/$id');
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    }
+    final first = File('${root.path}/packages/a/pubspec.yaml');
+    final independent = File('${root.path}/packages/b/pubspec.yaml');
+    final firstBytes = await first.readAsString();
+    await first.writeAsString('${firstBytes}dependencies: {blocked_a: any}\n');
+    await independent.writeAsString(
+      '${await independent.readAsString()}dependencies: {blocked_b: any}\n',
+    );
+    final policy = File('${root.path}/architecture.yaml');
+    await policy.writeAsString(
+      '${(await policy.readAsString()).replaceFirst('package_roots: [packages/c/]', 'package_roots: [packages/a/, packages/c/]')}\nexternal_dependencies:\n  packages:\n'
+      '    - {project: a, root: packages/a/, dependencies: {allow: []}}\n'
+      '    - {project: b, root: packages/b/, dependencies: {allow: []}}\n'
+      '    - {project: c, root: packages/a/, dependencies: {allow: []}}\n',
+    );
+    var current = '';
+    var launches = 0;
+    final attempts = <(String, String)>[];
+    final native = _NativeFiles();
+    final report = await IOOverrides.runZoned(
+      () => runZoned(
+        () => Inspection(
+          startProcess:
+              (
+                executable,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) {
+                launches++;
+                return Process.start(
+                  executable,
+                  arguments,
+                  workingDirectory: workingDirectory,
+                  environment: environment,
+                  includeParentEnvironment: false,
+                );
+              },
+        ).check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeProjectInspection: (String id) {
+            current = id;
+            if (id == 'c') {
+              first.writeAsStringSync(
+                '${firstBytes}dependencies: {changed_a: any}\n',
+              );
+            }
+          },
+        },
+      ),
+      createFile: (path) {
+        final file = native.createFile(path);
+        return path.endsWith('/pubspec.yaml')
+            ? _SourceReadFile(
+                file,
+                null,
+                attempt: () => attempts.add((current, path)),
+              )
+            : file;
+      },
+    );
+    expect(
+      attempts.where((item) => item.$1 == 'a').map((item) => item.$2),
+      contains(first.path),
+    );
+    expect(
+      attempts.where((item) => item.$1 == 'b').map((item) => item.$2),
+      contains(independent.path),
+    );
+    expect(
+      attempts
+          .where((item) => item.$1 == 'b')
+          .any((item) => item.$2 == first.path),
+      false,
+    );
+    expect(launches, 1);
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObject(report.payload['input_identity'])['changed_inputs'],
+      contains(
+        equals({'kind': 'repository', 'path': 'packages/a/pubspec.yaml'}),
+      ),
+    );
+    final violations = jsonObjects(report.payload['violations']);
+    expect(
+      violations
+          .where((item) => item['project_id'] == 'b')
+          .map((item) => item['code']),
+      unorderedEquals([
+        'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+        'DEPENDENCY_NOT_ALLOWED',
+      ]),
+    );
+    expect(
+      violations.any(
+        (item) => item['project_id'] == 'a' || item['project_id'] == 'c',
+      ),
+      false,
+    );
+    expect(jsonObjects(report.payload['tool_errors']), isEmpty);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
   test(
     'inactive package rules preserve checks and manifest read attempts',
     () async {

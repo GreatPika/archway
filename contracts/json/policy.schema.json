@@ -191,6 +191,47 @@
             "type": "string",
             "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
           }
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              },
+              "root": {
+                "$ref": "#/$defs/path"
+              },
+              "dependencies": {
+                "type": "object",
+                "properties": {
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  },
+                  "deny": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "project",
+              "root",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

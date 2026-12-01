@@ -25,7 +25,13 @@ void main() {
     for (final version in [1, 2]) {
       final base = <String, Object?>{
         'version': version,
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'fixture',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['lib/'],
         'exclude': <Object?>[],
         'nodes': [
@@ -166,7 +172,67 @@ void main() {
             },
             '/external_dependencies/owners/${selector.replaceAll('~', '~0').replaceAll('/', '~1')}',
           ),
-        ({'packages': <Object?>[]}, '/external_dependencies/packages'),
+        ({'packages': <Object?>[]}, null),
+        (
+          {
+            'packages': [
+              {
+                'project': 'fixture',
+                'root': 'nested/',
+                'dependencies': {
+                  'allow': ['_Z9'],
+                  'deny': ['unused'],
+                },
+              },
+            ],
+          },
+          null,
+        ),
+        for (final binding in <Map<String, Object?>>[
+          {'project': 'fixture', 'root': './'},
+          {
+            'project': 'fixture',
+            'root': './',
+            'dependencies': {},
+            'dev_dependencies': {},
+          },
+          {'project': 'fixture', 'root': './', 'dependencies': null},
+        ])
+          (
+            {
+              'packages': [binding],
+            },
+            binding.containsKey('dev_dependencies')
+                ? '/external_dependencies/packages/0/dev_dependencies'
+                : '/external_dependencies/packages/0/dependencies',
+          ),
+        for (final field in ['allow', 'deny'])
+          for (final token in <Object?>[
+            null,
+            7,
+            '',
+            'package:river',
+            'dart:io',
+            '1bad',
+            'bad-name',
+            'river/x',
+            'river\n',
+            'réseau',
+          ])
+            (
+              {
+                'packages': [
+                  {
+                    'project': 'fixture',
+                    'root': './',
+                    'dependencies': {
+                      field: [token],
+                    },
+                  },
+                ],
+              },
+              '/external_dependencies/packages/0/dependencies/$field/0',
+            ),
         (
           {
             'modules': {
