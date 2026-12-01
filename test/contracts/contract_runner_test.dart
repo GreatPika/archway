@@ -254,8 +254,16 @@ Future<ProcessResult?> _runWithReadOnlyHome(
     return null;
   }
   final errors = result.stderr.toString();
+  final errorLines = const LineSplitter().convert(errors);
+  // This uid_map refusal is emitted by unshare before it can execute the child.
+  final refusedIdentity =
+      result.stdout.toString().isEmpty &&
+      errorLines.length == 1 &&
+      errorLines.single ==
+          'unshare: write failed /proc/self/uid_map: Operation not permitted';
   if (result.exitCode == 77 ||
-      (result.exitCode == 1 && errors.startsWith('unshare: unshare failed:'))) {
+      (result.exitCode == 1 &&
+          (errors.startsWith('unshare: unshare failed:') || refusedIdentity))) {
     markTestSkipped('Host did not permit a private read-only mount: $errors');
     return null;
   }

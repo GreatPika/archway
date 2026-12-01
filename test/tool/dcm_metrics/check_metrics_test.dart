@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../support/process_support.dart';
+
 Map<String, Object?> _map(Object? value) => value as Map<String, Object?>;
 
 const _clean = '✔ no metric violations found!';
@@ -49,12 +51,27 @@ void _referenceDeadlineTests() {
         final fixture = await _Fixture.create();
         addTearDown(fixture.dispose);
         fixture.respond('.', _clean);
+        fixture.respond('--version', 'Prepared native reference');
+        final binary = await _compileDcm(fixture.executable);
+        fixture.write('responses.json', jsonEncode(fixture.responses));
+        // Establish the compiled fixture's ordinary native route before the
+        // short fault budget. Complete exit and both streams precede reset.
+        final preparation = await runProcess(
+          [binary.path, '--version'],
+          timeout: const Duration(seconds: 10),
+          workingDirectory: fixture.root.path,
+        );
+        expect(preparation.exitCode, 0);
+        expect(preparation.stderr, isEmpty);
+        expect(const LineSplitter().convert(utf8.decode(preparation.stdout)), [
+          'Prepared native reference',
+        ]);
+        File('${fixture.root.path}/events.jsonl').deleteSync();
         fixture.respond(
           '--version',
           seconds == 1 ? 'PIPE_HOLD' : 'SLEEP',
           code: 8,
         );
-        final binary = await _compileDcm(fixture.executable);
         final completion = fixture.run(
           extra: ['--timeout-seconds=$seconds', '--dcm=${binary.path}'],
         );
@@ -62,7 +79,8 @@ void _referenceDeadlineTests() {
         final clock = Stopwatch()..start();
         final result = await completion;
         final elapsed = clock.elapsedMilliseconds;
-        expect(elapsed, greaterThan(seconds == 1 ? 750 : 1750));
+        // The command deadline is already running while its event is observed.
+        // Only the upper bound is measured from this later test observation.
         expect(elapsed, lessThan(seconds == 1 ? 1750 : 2900));
         expect(result.exitCode, 0);
         final reference =
@@ -741,7 +759,13 @@ Future<ProcessResult> _observeHolder(
     observer.stderr.transform(utf8.decoder).join(),
   ]);
   try {
-    final result = await completion.timeout(remaining());
+    // Windows has a separate bounded allowance for PowerShell startup and its
+    // output streams. The native WaitForExit argument still uses the holder's
+    // remaining budget; this is not a release-to-exit three-second guarantee.
+    final observationBudget = Platform.isWindows
+        ? const Duration(seconds: 10)
+        : remaining();
+    final result = await completion.timeout(observationBudget);
     return ProcessResult(observer.pid, result[0] as int, result[1], result[2]);
   } on TimeoutException {
     // Native observers do not spawn descendants. Finish their exit and both

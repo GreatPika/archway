@@ -1,3 +1,5 @@
+// Real analyzer contexts, native path identities and budget observations share this witness.
+// ignore_for_file: number-of-external-imports
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -5,6 +7,7 @@ import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:archway/src/inspection/dart_parts.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
@@ -22,12 +25,12 @@ void main() {
         final root = await dartFixture(
           main: "library budgeted; part '../core/member.dart';\n",
         );
-        await File('${root.path}/lib/core/member.dart')
+        await File(p.join(root.path, 'lib', 'core', 'member.dart'))
             .writeAsString('part of budgeted; class Member {}');
         final authored = {
-          '${root.path}/lib/app/main.dart',
-          '${root.path}/lib/core/private.dart',
-          '${root.path}/lib/core/member.dart',
+          p.join(root.path, 'lib', 'app', 'main.dart'),
+          p.join(root.path, 'lib', 'core', 'private.dart'),
+          p.join(root.path, 'lib', 'core', 'member.dart'),
         };
         final authoredUris = authored
             .map((path) => File(path).uri.toString())
@@ -90,8 +93,7 @@ void main() {
             capture.paths
                 .where(
                   (path) =>
-                      path.startsWith('${root.path}/') &&
-                      path.endsWith('.dart'),
+                      p.isWithin(root.path, path) && path.endsWith('.dart'),
                 )
                 .toSet(),
             authored,
