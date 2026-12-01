@@ -97,7 +97,9 @@ class DartAdapter {
           );
           final contextId =
               'dart:${request.project.id}:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
-          context.contextRoot.analyzedFiles().toList();
+          for (final _ in context.contextRoot.analyzedFiles()) {
+            // Drain the inventory for its observations, not its paths.
+          }
           final cells = <SourceCell>[];
           final nonmembers = <String>[];
           for (final file in request.expectedFiles) {
