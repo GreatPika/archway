@@ -211,7 +211,7 @@ publication without SDK or manifest acquisition. Optional `owners` maps exact
 subsystem IDs cannot be owners. Invalid owner shape uses POLICY_SCHEMA_INVALID;
 unknown module/subsystem references use UNKNOWN_NODE_ID at the original owners
 entry before acquisition. Empty owners is inactive. The optional selected-package
-form is defined below; `dev_dependencies` remains unsupported and fails closed.
+form is defined below.
 
 For each reliable direct occurrence with an owned source and proved nonlocal
 package or SDK library target, Plan first checks the exact package assignment.
@@ -263,12 +263,13 @@ or establish SDK-free complete analysis.
 ## Selected package declaration rules
 
 Both dialects also admit optional `external_dependencies.packages`, an array of
-closed `{project, root, dependencies}` bindings. `dependencies` is a closed rule
-with optional `allow` and `deny` arrays of bare case-sensitive ASCII names
+closed bindings with required `project` and `root` and at least one of
+`dependencies` or `dev_dependencies`. Each independently optional section is a
+closed rule with optional `allow` and `deny` arrays of bare case-sensitive ASCII names
 `[A-Za-z_][A-Za-z0-9_]*`. The same omitted/open, empty/closed and deny-first
 algebra applies, independently of module-use rules and package owners. Values,
 versions, SDK/path/workspace sources and overrides grant no declaration permission.
-`dev_dependencies`, unknown fields, malformed names and wrong types fail closed
+Missing both sections, null rules, unknown fields, malformed names and wrong types fail closed
 with POLICY_SCHEMA_INVALID at their original positions.
 
 Plan normalizes each root as a repository-relative directory and requires equality
@@ -288,8 +289,12 @@ nothing extra. Before SDK preparation, each project reads exactly root/pubspec.y
 once per active normalized binding through its existing traced provider and shared
 strict YAML reader. A whole-document missing/unreadable/nonregular/nonmapping,
 syntax or duplicate-key failure admits no declaration rows. After successful decode,
-an absent/null dependencies section is empty; a nonmapping section is unknown.
-Invalid entry names are unknown while valid peers remain eligible. Only eager
+each active dependencies/dev_dependencies section is inspected independently. An
+absent/null manifest section is empty; a nonmapping section is unknown without
+suppressing the other section. Invalid or non-string entry names are unknown while
+valid peers remain eligible. An unconfigured or inactive section is not inspected.
+Both active sections share the one binding read/decode; overrides neither add nor
+remove declared names. Only eager
 binding/section/name/path facts and attributed unknowns escape the synchronous
 transaction; no manifest bytes, YAML trees, cache or invented source/context cells
 are retained. Source scope, ownership and compiler membership do not select this work.
@@ -299,7 +304,9 @@ source facts, including after SDK/context preparation failure. Emit
 PACKAGE_DEPENDENCY_NOT_ALLOWED with the exact dependency and section in message,
 logical manifest path, explicit project_id, and first deny-element or allow-field
 rule_pointer below the original binding/section. Selected acquisition failures emit
-PACKAGE_DEPENDENCY_ANALYSIS_FAILED at that section's pointer. Null ranges are
+PACKAGE_DEPENDENCY_ANALYSIS_FAILED with the exact section and original pointer in
+the message and at that section's pointer. Whole-binding failures attribute each
+active section independently. Null ranges are
 permitted. Counts and source-edge projections remain truthful; incomplete/2 retains
 independent findings, and an unavailable SDK still prevents complete analysis.
 Direct manifest faults do not become compiler listing-failure history.

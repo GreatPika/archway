@@ -406,18 +406,29 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
         ),
       );
     }
-    final rule = definition['dependencies'] as Map<Object?, Object?>;
     bindings[root] = PackageDependencyBinding(
       root,
       pointer,
-      DependencyNameRules(
-        pointer: '$pointer/dependencies',
-        allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
-        deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
-      ),
+      _declarationRules(definition, pointer, 'dependencies'),
+      _declarationRules(definition, pointer, 'dev_dependencies'),
     );
   }
   return result;
+}
+
+DependencyNameRules? _declarationRules(
+  Map<Object?, Object?> binding,
+  String pointer,
+  String section,
+) {
+  final rule = binding[section] as Map<Object?, Object?>?;
+  return rule == null
+      ? null
+      : DependencyNameRules(
+          pointer: '$pointer/$section',
+          allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
+          deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
+        );
 }
 
 Map<String, DependencyOwner> _externalOwners(Map<Object?, Object?> policy) {

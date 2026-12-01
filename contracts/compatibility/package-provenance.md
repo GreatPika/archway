@@ -42,5 +42,8 @@ origin. Module grants, owners, effective overrides and installed locks do not
 supply declaration permission. This opt-in acquisition uses the existing traced
 provider and strict YAML decoder before SDK preparation, without repeating origin
 joins or changing classifier reads. Whole-document failures supply no trusted
-rows; completed names, failed-parse observations and original aliases remain in
+rows; after successful decode, independently selected dependencies/dev_dependencies
+sections share that decode, and section/entry faults preserve valid peers.
+Overrides neither add nor remove these raw names. Completed names, failed-parse
+observations and original aliases remain in
 the existing conflict/recheck lifetime, independently of compiler-context success.

@@ -223,14 +223,45 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "dev_dependencies": {
+                "type": "object",
+                "properties": {
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  },
+                  "deny": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
               "project",
-              "root",
-              "dependencies"
+              "root"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "dependencies"
+                ]
+              },
+              {
+                "required": [
+                  "dev_dependencies"
+                ]
+              }
+            ]
           }
         }
       },

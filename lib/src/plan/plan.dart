@@ -76,14 +76,26 @@ class Plan {
     return _namePermission(_externalRules[module], dependencyKey);
   }
 
-  List<PackageDependencySelection> selectedDependencies(
-    String project,
-  ) => List.unmodifiable([
+  List<PackageDependencySelection> selectedDependencies(String project) {
+    final selected = <PackageDependencySelection>[];
     for (final binding
-        in _packageBindings[project]?.values ?? <PackageDependencyBinding>[])
-      if (binding.active)
-        (root: binding.root, sectionPointer: '${binding.pointer}/dependencies'),
-  ]);
+        in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
+      final sections = <String, String>{};
+      for (final section in ['dependencies', 'dev_dependencies']) {
+        final rules = binding.sectionRules(section);
+        if (rules != null && (rules.allow != null || rules.deny.isNotEmpty)) {
+          sections[section] = '${binding.pointer}/$section';
+        }
+      }
+      if (sections.isNotEmpty) {
+        selected.add((
+          root: binding.root,
+          sections: Map.unmodifiable(sections),
+        ));
+      }
+    }
+    return List.unmodifiable(selected);
+  }
 
   PolicyDecision declarationPermission(
     String project,
@@ -92,10 +104,11 @@ class Plan {
     String name,
   ) {
     final binding = _packageBindings[project]?[root];
-    if (binding == null || section != 'dependencies') {
+    final rules = binding?.sectionRules(section);
+    if (rules == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }
-    return _namePermission(binding.dependencies, name);
+    return _namePermission(rules, name);
   }
 
   bool containsNode(String id) => _nodesById.containsKey(id);

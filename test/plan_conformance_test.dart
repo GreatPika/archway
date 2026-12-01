@@ -188,23 +188,53 @@ void main() {
           },
           null,
         ),
-        for (final binding in <Map<String, Object?>>[
-          {'project': 'fixture', 'root': './'},
+        for (final sections in [
+          {'dev_dependencies': <String, Object?>{}},
           {
-            'project': 'fixture',
-            'root': './',
-            'dependencies': {},
-            'dev_dependencies': {},
+            'dependencies': <String, Object?>{},
+            'dev_dependencies': {'allow': <String>[]},
           },
-          {'project': 'fixture', 'root': './', 'dependencies': null},
         ])
           (
             {
-              'packages': [binding],
+              'packages': [
+                {'project': 'fixture', 'root': './', ...sections},
+              ],
             },
-            binding.containsKey('dev_dependencies')
-                ? '/external_dependencies/packages/0/dev_dependencies'
-                : '/external_dependencies/packages/0/dependencies',
+            null,
+          ),
+        for (final (fields, pointer) in <(Map<String, Object?>, String)>[
+          ({}, 'dependencies'),
+          ({'dev_dependencies': null}, 'dev_dependencies'),
+          ({'dependencies': null}, 'dependencies'),
+          ({'dev_dependencies': []}, 'dev_dependencies'),
+          (
+            {'dependencies': {}, 'other_dependencies': {}},
+            'other_dependencies',
+          ),
+          (
+            {
+              'dependencies': {},
+              'dev_dependencies': {'allow': null},
+            },
+            'dev_dependencies/allow',
+          ),
+          (
+            {
+              'dev_dependencies': {
+                'deny': ['bad-name'],
+              },
+            },
+            'dev_dependencies/deny/0',
+          ),
+        ])
+          (
+            {
+              'packages': [
+                {'project': 'fixture', 'root': './', ...fields},
+              ],
+            },
+            '/external_dependencies/packages/0/$pointer',
           ),
         for (final field in ['allow', 'deny'])
           for (final token in <Object?>[

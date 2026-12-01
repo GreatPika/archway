@@ -668,16 +668,18 @@ List<List<Object?>> _declarationDiagnostics(
           normalize('${binding['root']}/') == root,
     );
     _require(
-      index >= 0 && row['section'] == 'dependencies',
+      index >= 0 &&
+          ['dependencies', 'dev_dependencies'].contains(row['section']) &&
+          bindings[index].containsKey(row['section']),
       'finite declaration requires an explicit selected binding/section',
     );
-    final rule = bindings[index]['dependencies'] as Map<String, Object?>;
+    final rule = bindings[index][row['section']] as Map<String, Object?>;
     final deny = rule['deny'] as List<Object?>? ?? const [];
     final allow = rule['allow'] as List<Object?>?;
     final denied = deny.indexOf(row['name']);
     if (denied < 0 && (allow == null || allow.contains(row['name']))) continue;
     final pointer =
-        '/external_dependencies/packages/$index/dependencies/${denied >= 0 ? 'deny/$denied' : 'allow'}';
+        '/external_dependencies/packages/$index/${row['section']}/${denied >= 0 ? 'deny/$denied' : 'allow'}';
     expected.add([
       'PACKAGE_DEPENDENCY_NOT_ALLOWED',
       pointer,
