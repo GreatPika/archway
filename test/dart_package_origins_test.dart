@@ -136,6 +136,90 @@ void main() {
       jsonObjects(unowned.payload['violations']).map((issue) => issue['code']),
       ['SOURCE_UNOWNED'],
     );
+    await file.writeAsString(
+      '$original\nexternal_dependencies: {modules: {app: {deny: [package:collection]}}}\n',
+    );
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import 'dart:async' if (dart.library.io) 'package:collection/collection.dart';\n"
+      "export 'dart:math' if (dart.library.html) 'package:collection/collection.dart';\n",
+    );
+    final conditional = await Inspection().check(
+      RepositorySelection(root.path),
+    );
+    expect(conditional.payload['analysis_complete'], true);
+    expect(
+      jsonObjects(jsonObject(conditional.payload['facts'])['edges']).map(
+        (edge) => {
+          'kind': edge['kind'],
+          'specifier': edge['specifier'],
+          'resolution': edge['resolution'],
+        },
+      ),
+      [
+        {
+          'kind': 'import',
+          'specifier': 'dart:async',
+          'resolution': {'kind': 'builtin', 'identity': 'dart:async'},
+        },
+        {
+          'kind': 'import',
+          'specifier': 'package:collection/collection.dart',
+          'resolution': {
+            'kind': 'external',
+            'identity': 'package:collection/collection.dart',
+          },
+        },
+        {
+          'kind': 'export',
+          'specifier': 'dart:math',
+          'resolution': {'kind': 'builtin', 'identity': 'dart:math'},
+        },
+        {
+          'kind': 'export',
+          'specifier': 'package:collection/collection.dart',
+          'resolution': {
+            'kind': 'external',
+            'identity': 'package:collection/collection.dart',
+          },
+        },
+      ],
+    );
+    expect(
+      jsonObjects(conditional.payload['violations']).map(
+        (issue) => {
+          'code': issue['code'],
+          'rule_pointer': issue['rule_pointer'],
+          'path': issue['path'],
+          'project_id': issue['project_id'],
+          'source_range': issue['source_range'],
+        },
+      ),
+      [
+        {
+          'code': 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          'rule_pointer': '/external_dependencies/modules/app/deny/0',
+          'path': 'lib/app/main.dart',
+          'project_id': 'app',
+          'source_range': {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 79},
+          },
+        },
+        {
+          'code': 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          'rule_pointer': '/external_dependencies/modules/app/deny/0',
+          'path': 'lib/app/main.dart',
+          'project_id': 'app',
+          'source_range': {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 2, 'column': 1},
+            'end': {'line': 2, 'column': 80},
+          },
+        },
+      ],
+    );
+    expect(conditional.status, 'negative');
   });
   test('real hosted instance outside root is external', () async {
     final root = await hostedFixture();
