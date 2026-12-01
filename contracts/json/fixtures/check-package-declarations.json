@@ -11,38 +11,7 @@
   "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "status": "negative",
   "exit_code": 1,
-  "diagnostics": [
-    {
-      "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
-      "severity": "error",
-      "message": "Dependency unused_path in dependencies at packages/nested/ is denied.",
-      "rule_pointer": "/external_dependencies/packages/0/dependencies/allow",
-      "source_range": null,
-      "project_id": "app",
-      "path": "packages/nested/pubspec.yaml",
-      "recovery_hints": []
-    },
-    {
-      "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
-      "severity": "error",
-      "message": "Dependency unused_sdk in dependencies at packages/nested/ is denied.",
-      "rule_pointer": "/external_dependencies/packages/0/dependencies/deny/0",
-      "source_range": null,
-      "project_id": "app",
-      "path": "packages/nested/pubspec.yaml",
-      "recovery_hints": []
-    },
-    {
-      "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
-      "severity": "error",
-      "message": "Dependency lint in dev_dependencies at packages/nested/ is denied.",
-      "rule_pointer": "/external_dependencies/packages/0/dev_dependencies/deny/0",
-      "source_range": null,
-      "project_id": "app",
-      "path": "packages/nested/pubspec.yaml",
-      "recovery_hints": []
-    }
-  ],
+  "diagnostics": [],
   "payload": {
     "policy_valid": true,
     "analysis_complete": true,

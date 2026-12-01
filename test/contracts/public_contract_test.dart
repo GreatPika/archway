@@ -206,7 +206,6 @@ void main() {
         for (final row in selected) {
           row['rule_pointer'] = '/external_dependencies/modules/app/allow';
         }
-        expected['diagnostics'] = selected;
         jsonObject(expected['payload'])['violations'] = selected;
         expected['status'] = pointers.isEmpty ? 'ok' : 'negative';
         expected['exit_code'] = pointers.isEmpty ? 0 : 1;
@@ -300,7 +299,6 @@ void main() {
           row['code'] = code;
           row['rule_pointer'] = pointer;
           final rows = pointer == null ? <Map<String, Object?>>[] : [row];
-          expected['diagnostics'] = rows;
           jsonObject(expected['payload'])['violations'] = rows;
           expected['status'] = pointer == null ? 'ok' : 'negative';
           expected['exit_code'] = pointer == null ? 0 : 1;

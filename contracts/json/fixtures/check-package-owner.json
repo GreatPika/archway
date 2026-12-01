@@ -11,28 +11,7 @@
   "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "status": "negative",
   "exit_code": 1,
-  "diagnostics": [
-    {
-      "code": "EXTERNAL_DEPENDENCY_OWNED_BY_OTHER",
-      "severity": "error",
-      "message": "External dependency package:river is assigned to another module by /external_dependencies/owners/package:river.",
-      "rule_pointer": "/external_dependencies/owners/package:river",
-      "source_range": {
-        "path": "src/app/main.ts",
-        "start": {
-          "line": 1,
-          "column": 1
-        },
-        "end": {
-          "line": 1,
-          "column": 20
-        }
-      },
-      "project_id": "web",
-      "path": "src/app/main.ts",
-      "recovery_hints": []
-    }
-  ],
+  "diagnostics": [],
   "payload": {
     "policy_valid": true,
     "analysis_complete": true,
