@@ -46,8 +46,23 @@ void main() {
   );
   test('prepared pub workspaces use their common config and retain generated sources', () async {
     final root = await workspaceFixture();
+    final policy = File('${root.path}/architecture.yaml');
+    await policy.writeAsString(
+      '${await policy.readAsString()}\nexternal_dependencies: {owners: {package:core: core}}\n',
+    );
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'negative', reason: jsonEncode(report.payload));
+    expect(
+      jsonObjects(report.payload['violations']).single['code'],
+      'DEPENDENCY_NOT_ALLOWED',
+    );
+    expect(
+      jsonObject(
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .single['resolution'],
+      )['kind'],
+      'local',
+    );
     expect(report.payload['analysis_complete'], true);
     expect(report.payload['observed'], {
       'files': 2,

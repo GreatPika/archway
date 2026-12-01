@@ -129,7 +129,7 @@ void main() {
       expect(jsonObjects(report.payload['unknowns']), hasLength(1));
     }
     await file.writeAsString(
-      '${original.replaceFirst('owns: [lib/app/]', 'owns: [lib/ordinary/]')}\nexternal_dependencies: {modules: {app: {allow: []}}}\n',
+      '${original.replaceFirst('owns: [lib/app/]', 'owns: [lib/ordinary/]')}\nexternal_dependencies: {owners: {package:collection: core}, modules: {app: {allow: []}}}\n',
     );
     final unowned = await Inspection().check(RepositorySelection(root.path));
     expect(

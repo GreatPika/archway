@@ -50,23 +50,36 @@ void main() {
         {'kind': 'builtin', 'identity': 'dart:ui'},
         {'kind': 'builtin', 'identity': 'dart:nativewrappers'},
       ];
-      for (final (rule, deniedLines, pointers)
-          in <(String?, List<int>, List<String>)>[
-            (null, [], []),
+      for (final (rule, owners, deniedLines, pointers)
+          in <(String?, String, List<int>, List<String>)>[
+            (null, '{}', [], []),
             (
               '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
+              '{}',
               [],
               [],
             ),
             (
               '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers], deny: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
+              '{}',
               [1, 2, 3, 4],
               ['deny/0', 'deny/1', 'deny/2', 'deny/3'],
             ),
-            ('{allow: [package:flutter, dart:ui]}', [2, 4], ['allow', 'allow']),
+            (
+              '{allow: [package:flutter, dart:ui]}',
+              '{}',
+              [2, 4],
+              ['allow', 'allow'],
+            ),
+            (
+              '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers], deny: [package:flutter_test]}',
+              '{package:flutter_test: core}',
+              [2],
+              ['owners/package:flutter_test'],
+            ),
           ]) {
         await policy.writeAsString(
-          '$original${rule == null ? '' : '\nexternal_dependencies: {modules: {app: $rule}}\n'}',
+          '$original${rule == null ? '' : '\nexternal_dependencies: {owners: $owners, modules: {app: $rule}}\n'}',
         );
         out.clear();
         err.clear();
@@ -94,10 +107,18 @@ void main() {
         expect(violations, hasLength(deniedLines.length));
         for (final (index, violation) in violations.indexed) {
           final line = deniedLines[index];
-          expect(violation['code'], 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+          final owner = pointers[index].startsWith('owners/');
+          expect(
+            violation['code'],
+            owner
+                ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
+                : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          );
           expect(
             violation['rule_pointer'],
-            '/external_dependencies/modules/app/${pointers[index]}',
+            owner
+                ? '/external_dependencies/${pointers[index]}'
+                : '/external_dependencies/modules/app/${pointers[index]}',
           );
           expect(violation['message'], contains(keys[line - 1]));
           expect(violation['path'], 'lib/app/main.dart');

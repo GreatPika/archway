@@ -180,6 +180,17 @@
             },
             "additionalProperties": false
           }
+        },
+        "owners": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          }
         }
       },
       "additionalProperties": false

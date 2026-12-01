@@ -21,38 +21,145 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
-  test(
-    'external package rules reject unknown modules before contract probes',
-    () async {
-      final policy = layerPolicy();
-      policy['external_dependencies'] = {
-        'modules': {
-          'missing/route~': {
-            'deny': ['package:river'],
+  test('external rules reject unknown module and owner references before contract probes', () async {
+    for (final version in [1, 2]) {
+      for (final (block, pointer) in <(Map<String, Object?>, String)>[
+        (
+          {
+            'modules': {
+              'missing/route~': {
+                'deny': ['package:river'],
+              },
+            },
           },
-        },
-      };
-      final node = (policy['nodes'] as List<Map<String, Object?>>).first;
-      node['contracts'] = ['missing-proof.md'];
-      final attempts = <String>[];
-      final native = _NativeFiles();
-      final loaded = await IOOverrides.runZoned(
-        () => loadPolicy(policy),
-        createFile: (path) => path.endsWith('/missing-proof.md')
-            ? _ContractProbeFile(() => attempts.add(path))
-            : native.createFile(path),
-      );
-      expect(loaded.status, 'invalid_policy');
-      expect(attempts, isEmpty);
-      expect(loaded.plan, isNull);
-      expect(loaded.diagnostics.single.code, 'UNKNOWN_NODE_ID');
-      expect(
-        loaded.diagnostics.single.rulePointer,
-        '/external_dependencies/modules/missing~1route~0',
-      );
-      expect(() => reference.validatePolicy(policy), throwsFormatException);
-    },
-  );
+          '/external_dependencies/modules/missing~1route~0',
+        ),
+        (
+          {
+            'owners': {'package:river': 'missing'},
+          },
+          '/external_dependencies/owners/package:river',
+        ),
+        if (version == 2)
+          (
+            {
+              'owners': {'package:river': 'z'},
+            },
+            '/external_dependencies/owners/package:river',
+          ),
+      ]) {
+        final policy = layerPolicy();
+        if (version == 1) {
+          policy['version'] = 1;
+          policy.remove('subsystems');
+          for (final node in policy['nodes'] as List<Map<String, Object?>>) {
+            node.remove('parent');
+          }
+        }
+        policy['external_dependencies'] = block;
+        final node = (policy['nodes'] as List<Map<String, Object?>>).first;
+        node['contracts'] = ['missing-proof.md'];
+        final attempts = <String>[];
+        final native = _NativeFiles();
+        final loaded = await IOOverrides.runZoned(
+          () => loadPolicy(policy),
+          createFile: (path) => path.endsWith('/missing-proof.md')
+              ? _ContractProbeFile(() => attempts.add(path))
+              : native.createFile(path),
+        );
+        expect(loaded.status, 'invalid_policy');
+        expect(attempts, isEmpty);
+        expect(loaded.plan, isNull);
+        expect(loaded.diagnostics.single.code, 'UNKNOWN_NODE_ID');
+        expect(loaded.diagnostics.single.rulePointer, pointer);
+        expect(() => reference.validatePolicy(policy), throwsFormatException);
+      }
+    }
+  });
+  test('package owners precede deny and allow without granting access', () async {
+    for (final owner in <String?>['b', 'a', null]) {
+      for (final (rule, expectedReason, expectedPointer)
+          in <(Map<String, Object?>, String, String?)>[
+            ({}, 'external_unrestricted', null),
+            (
+              {'allow': <String>[]},
+              'external_not_allowed',
+              '/external_dependencies/modules/a/allow',
+            ),
+            (
+              {
+                'allow': ['package:river'],
+              },
+              'external_unrestricted',
+              null,
+            ),
+            (
+              {
+                'deny': ['package:river', 'package:river'],
+              },
+              'external_denied',
+              '/external_dependencies/modules/a/deny/0',
+            ),
+            (
+              {
+                'allow': <String>[],
+                'deny': ['package:river'],
+              },
+              'external_denied',
+              '/external_dependencies/modules/a/deny/0',
+            ),
+            (
+              {
+                'allow': ['package:river'],
+                'deny': ['package:river'],
+              },
+              'external_denied',
+              '/external_dependencies/modules/a/deny/0',
+            ),
+          ]) {
+        final policy = layerPolicy();
+        policy['external_dependencies'] = {
+          'modules': {'a': rule},
+          'owners': {'package:river': ?owner},
+        };
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok', reason: 'owner=$owner rule=$rule');
+        final plan = loaded.plan ?? fail('Expected package-owner Plan.');
+        final decision = plan.nonlocalUse('a', 'package:river');
+        final reason = owner == 'b'
+            ? 'external_owned_by_other'
+            : expectedReason;
+        final pointer = owner == 'b'
+            ? '/external_dependencies/owners/package:river'
+            : expectedPointer;
+        expect(
+          (decision.decision, decision.reason, decision.rulePointer),
+          (pointer == null ? 'allowed' : 'denied', reason, pointer),
+          reason: 'owner=$owner rule=$rule',
+        );
+        // Siblings and descendants do not inherit the assigned module's access.
+        if (owner == 'a') {
+          for (final module in ['b', 'grandchild']) {
+            final foreign = plan.nonlocalUse(module, 'package:river');
+            expect(
+              (foreign.decision, foreign.reason, foreign.rulePointer),
+              (
+                'denied',
+                'external_owned_by_other',
+                '/external_dependencies/owners/package:river',
+              ),
+            );
+          }
+        }
+        expect(plan.nonlocalUse('b', 'package:River').decision, 'allowed');
+        expect(plan.nonlocalUse('b', 'dart:river').decision, 'allowed');
+        expect(
+          plan.nonlocalUse('b', 'dart:nonstandard/key').decision,
+          'allowed',
+        );
+      }
+    }
+  });
   test('nonlocal allow algebra keeps exact principal decisions', () async {
     for (final (rule, key, verdict, reason, pointer)
         in <(Map<String, Object?>, String, String, String, String?)>[
@@ -146,6 +253,7 @@ void main() {
       final file = File('${root.path}/architecture.yaml');
       final policy = layerPolicy();
       policy['external_dependencies'] = {
+        'owners': {'package:river': 'a'},
         'modules': {
           'a': {
             'allow': ['package:river', 'package:river'],
@@ -158,6 +266,7 @@ void main() {
           (await loadPlan(RepositorySelection(root.path))).plan ??
           fail('Expected original Plan.');
       policy['external_dependencies'] = {
+        'owners': {'package:river': 'b'},
         'modules': {
           'a': {'allow': <String>[]},
         },
@@ -168,12 +277,17 @@ void main() {
           fail('Expected fresh Plan.');
       expect(old.nonlocalUse('a', 'package:river').decision, 'allowed');
       expect(
+        old.nonlocalUse('b', 'package:river').rulePointer,
+        '/external_dependencies/owners/package:river',
+      );
+      expect(fresh.nonlocalUse('b', 'package:river').decision, 'allowed');
+      expect(
         old.nonlocalUse('a', 'dart:io').rulePointer,
         '/external_dependencies/modules/a/deny/0',
       );
       expect(
         fresh.nonlocalUse('a', 'package:river').rulePointer,
-        '/external_dependencies/modules/a/allow',
+        '/external_dependencies/owners/package:river',
       );
       final allow = ['package:river', 'package:river'];
       final deny = ['dart:io', 'dart:io'];
@@ -183,11 +297,29 @@ void main() {
         pointer: '/external_dependencies/modules/a~1b~0',
       );
       final modules = {'a/b~': rules};
-      final plan = Plan.validated([], [], [], [], externalRules: modules);
+      final owners = <String, DependencyOwner>{
+        'package:river': (
+          moduleId: 'a/b~',
+          pointer: '/external_dependencies/owners/package:river',
+        ),
+      };
+      final plan = Plan.validated(
+        [],
+        [],
+        [],
+        [],
+        externalRules: modules,
+        externalOwners: owners,
+      );
       allow.clear();
       deny.clear();
       modules.clear();
+      owners.clear();
       expect(plan.nonlocalUse('a/b~', 'package:river').decision, 'allowed');
+      expect(
+        plan.nonlocalUse('other', 'package:river').rulePointer,
+        '/external_dependencies/owners/package:river',
+      );
       expect(
         plan.nonlocalUse('a/b~', 'dart:io').rulePointer,
         '/external_dependencies/modules/a~1b~0/deny/0',
@@ -227,6 +359,29 @@ void main() {
         (module, 'dart:io'),
       ]) {
         expect(plan.nonlocalUse(source, key).decision, 'allowed');
+      }
+      if (prefix == 'package') {
+        final external =
+            policy['external_dependencies'] as Map<String, Object?>;
+        policy['external_dependencies'] = <String, Object?>{
+          ...external,
+          'owners': {'$prefix:$package': module},
+        };
+        final assigned =
+            (await loadPolicy(policy)).plan ?? fail('Expected assigned Plan.');
+        expect(
+          assigned.nonlocalUse(module, '$prefix:$package').rulePointer,
+          '/external_dependencies/modules/$module/deny/0',
+        );
+        final foreign = assigned.nonlocalUse('b', '$prefix:$package');
+        expect(
+          (foreign.decision, foreign.reason, foreign.rulePointer),
+          (
+            'denied',
+            'external_owned_by_other',
+            '/external_dependencies/owners/$prefix:$package',
+          ),
+        );
       }
     }
   });

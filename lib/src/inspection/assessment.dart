@@ -403,10 +403,15 @@ Map<String, Object?>? _namedBoundary(
   final module = plan.owner(fact.source).ownerId;
   if (module == null) return null;
   final decision = plan.nonlocalUse(module, target.dependencyKey);
+  final foreignOwner = decision.reason == 'external_owned_by_other';
   return decision.decision == 'denied'
       ? inspectionDiagnostic(
-          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-          'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
+          foreignOwner
+              ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
+              : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          foreignOwner
+              ? 'External dependency ${target.dependencyKey} is assigned to another module by ${decision.rulePointer}.'
+              : 'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
           path: fact.source,
           project: projectId,
           range: range,

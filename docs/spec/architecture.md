@@ -32,9 +32,12 @@ projects containing Dart parts remains supported.
   nonlocal-use predicate and one immutable nullable allow index plus deny index
   per exact-name rule role. Pure configuration values retain first original
   pointers, with the immutable module index referring to the same generation.
+  One primary immutable exact package-owner index stores the assigned module ID
+  and original entry pointer; owner mismatch precedes deny and closed allow.
   No normalized lists duplicate indexes. O(R) preparation enables O(1) exact
-  matching per proved package or SDK key; decision logic stays in Plan. Loading validates module
-  references before contract probes; rule
+  matching per proved package or SDK key; decision logic stays in Plan. Loading
+  validates module and owner references against the same module-ID set before
+  contract probes; rule
   validation does not acquire manifests or an SDK.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;

@@ -25,6 +25,7 @@ class Plan {
   final Map<String, PlanSubsystem> _subsystemsById;
   final Map<String, int> _layerRanks;
   final Map<String, DependencyNameRules> _externalRules;
+  final Map<String, DependencyOwner> _externalOwners;
   final Map<String?, List<String>> childrenByParent;
 
   /// Internal construction seam for normalized, schema-checked policy values.
@@ -38,12 +39,14 @@ class Plan {
     this.policyVersion = 1,
     List<PlanSubsystem> subsystems = const [],
     Map<String, DependencyNameRules> externalRules = const {},
+    Map<String, DependencyOwner> externalOwners = const {},
   }) : projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
        nodes = List.unmodifiable(nodes),
        subsystems = List.unmodifiable(subsystems),
        _externalRules = Map.unmodifiable(externalRules),
+       _externalOwners = Map.unmodifiable(externalOwners),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
@@ -57,6 +60,10 @@ class Plan {
 
   /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
   PolicyDecision nonlocalUse(String module, String dependencyKey) {
+    final owner = _externalOwners[dependencyKey];
+    if (owner != null && owner.moduleId != module) {
+      return PolicyDecision('denied', 'external_owned_by_other', owner.pointer);
+    }
     return _namePermission(_externalRules[module], dependencyKey);
   }
 

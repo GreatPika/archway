@@ -121,3 +121,6 @@ Map<String, String> _namePointers(List<String> names, String pointer) {
   }
   return Map.unmodifiable(index);
 }
+
+/// One exact package assignment and its original policy mapping entry.
+typedef DependencyOwner = ({String moduleId, String pointer});

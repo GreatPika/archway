@@ -105,20 +105,36 @@ final _dependencySelector = RegExp(r'^(package|dart):[A-Za-z_][A-Za-z0-9_]*$');
 bool _validDependencySelector(Object? value) =>
     value is String && _dependencySelector.hasMatch(value);
 
+// Admit the closed external block atomically, retaining module-before-owner
+// shape precedence and the existing selector grammar at each original entry.
+// ignore: halstead-volume, cyclomatic-complexity
 String? _validateExternal(Map<Object?, Object?> policy) {
   if (!policy.containsKey('external_dependencies')) return null;
   final value = policy['external_dependencies'];
   const pointer = '/external_dependencies';
-  final error = _validateFields(value, [], ['modules'], pointer);
+  final error = _validateFields(value, [], ['modules', 'owners'], pointer);
   if (error != null) return error;
   final block = value as Map<Object?, Object?>;
-  if (!block.containsKey('modules')) return null;
-  final modules = block['modules'];
-  if (modules is! Map<Object?, Object?>) return '$pointer/modules';
-  for (final entry in modules.entries) {
-    final location = '$pointer/modules/${_pointerKey(entry.key as String)}';
-    final ruleError = _validateModuleRule(entry.value, location);
-    if (ruleError != null) return ruleError;
+  if (block.containsKey('modules')) {
+    final modules = block['modules'];
+    if (modules is! Map<Object?, Object?>) return '$pointer/modules';
+    for (final entry in modules.entries) {
+      final location = '$pointer/modules/${_pointerKey(entry.key as String)}';
+      final ruleError = _validateModuleRule(entry.value, location);
+      if (ruleError != null) return ruleError;
+    }
+  }
+  if (block.containsKey('owners')) {
+    final owners = block['owners'];
+    if (owners is! Map<Object?, Object?>) return '$pointer/owners';
+    for (final entry in owners.entries) {
+      final key = entry.key as String;
+      if (!key.startsWith('package:') ||
+          !_validDependencySelector(key) ||
+          !_identifier(entry.value)) {
+        return '$pointer/owners/${_pointerKey(key)}';
+      }
+    }
   }
   return null;
 }
