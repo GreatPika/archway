@@ -51,8 +51,12 @@ void requireSupportedObservation(
   }
 }
 
-void requireResolvableAbsence(String native, FileSystemEntityType noFollow) {
-  if (noFollow == FileSystemEntityType.link) {
+void requireResolvableAbsence(
+  String native,
+  FileSystemEntityType noFollow,
+  PhysicalPathTrace route,
+) {
+  if (noFollow != FileSystemEntityType.notFound || route is! TerminalAbsent) {
     throw FileSystemException('Cannot resolve observed alias', native);
   }
 }
@@ -62,9 +66,9 @@ bool needsCanonicalBracket(String expanded, String canonical) =>
 
 void requireUnchangedRoute(
   String native,
-  ({String path, List<Map<String, String>> hops}) original,
-  ({String path, List<Map<String, String>> hops}) endpoint,
-  ({String path, List<Map<String, String>> hops}) fresh,
+  PhysicalPathTrace original,
+  PhysicalPathTrace endpoint,
+  PhysicalPathTrace fresh,
 ) {
   if (endpoint.hops.isNotEmpty ||
       endpoint.path != original.path ||
@@ -273,7 +277,7 @@ Future<ObservedInputAcquisition> _acquireInput(
   var entries = const <ObservedInventoryEntry>[];
   if (kind == 'absent') {
     final noFollow = await FileSystemEntity.type(native, followLinks: false);
-    requireResolvableAbsence(native, noFollow);
+    requireResolvableAbsence(native, noFollow, route);
     if (admittedType != null) requireCorpusKind(native, admittedType, noFollow);
   } else {
     (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)

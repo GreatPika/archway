@@ -2,7 +2,7 @@
   "policy_version": 2,
   "public_schema_version": 2,
   "design_revision": 28,
-  "artifact_revision": 64,
+  "artifact_revision": 65,
   "files": {
     "README.md": "bfc6d4130b9e905b7e9318b456c9401ec3bf4e9a5100b89420e8ebb96cf58061",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -15,7 +15,7 @@
     "compatibility/delivery.md": "bb63e20a6ae373888c7cad66107d9a23d11075e63567052488c060fd473d44a8",
     "compatibility/lexical_reference.dart": "649d560a11a1938a889e89ab4cfdd151f38c18a6080e6b7827ea010549f59251",
     "compatibility/observation-acceptance.json": "3c1850e8bdaf342fac01f7105778a821c5b9b383b50a869c389f02876d2f8f81",
-    "compatibility/package-provenance.md": "f55552c5af9c1b88a4d75398d944e780f128f3612f7dbf55cc4b8aef99a2474d",
+    "compatibility/package-provenance.md": "d8b4d8630479e3794b007b6f97b9a16751db6eb55973ee98acb8d45de44706c5",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "entrypoints/language-notes.md": "e2f3ad2c3fef1006ac15ce8413dca3058185d5ff22c296e254f2ec798a479ce9",
     "json/decision.md": "2d917e78683f910ab25da9f2bc9de6306d536a2123115e1bccf43b0f991759ce",

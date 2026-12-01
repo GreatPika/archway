@@ -18,7 +18,8 @@ import 'physical_paths.dart';
 /// closed; no persistent byte store or plugin state directory is supplied.
 // Analyzer interface operations and invocation-local read/identity recording share
 // this provider so every returned resource retains the same tracing boundary.
-// ignore: number-of-methods
+// Its typed route admission and prefix evidence belong to that same transaction.
+// ignore: number-of-methods, coupling-between-object-classes
 class DartResources implements afs.ResourceProvider {
   final _base = PhysicalResourceProvider.INSTANCE;
   final String project;
@@ -51,7 +52,10 @@ class DartResources implements afs.ResourceProvider {
   // one reentrancy guard prevents recursive alias expansion.
   void _record(String path, {List<int>? bytes, bool absenceOnly = false}) {
     final item = _observe(path, bytes: bytes, absenceOnly: absenceOnly);
-    final hops = item.symlinkHops;
+    _append(item, item.symlinkHops);
+  }
+
+  void _append(InputObservation item, List<Map<String, String>> hops) {
     final observed = item.observed;
     if (_seen.add('$observed|${item.identity}')) observations.add(item);
     if (!_recordingAliases && hops.isNotEmpty) {
@@ -66,35 +70,74 @@ class DartResources implements afs.ResourceProvider {
     }
   }
 
+  // Analyzer workspace discovery probes deep optional markers. A native false
+  // exists result can retain the actual failed prefix without acquiring or
+  // inventing an absent requested leaf. Direct observations and reads stay strict.
+  bool _exists(String path, bool Function() nativeExists) {
+    try {
+      record(path);
+    } on InvalidIntermediate catch (error) {
+      if (error.targetFailure || nativeExists()) rethrow;
+      final failed = error.path;
+      if (failed == null) rethrow;
+      final parent = error.parentInventory;
+      final prefix = parent == null
+          ? PhysicalPathTrace(failed, error.kind, const [])
+          : TerminalAbsent(failed, const [], parent);
+      _append(_observe(failed, traced: prefix), error.hops);
+      return false;
+    }
+    return nativeExists();
+  }
+
   // Acquire one complete native observation before the recording phase publishes
   // or deduplicates anything. Supplied analyzer bytes are never read again, and
-  // absence-only refusal traces the parent without reacquiring the refused leaf.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  // absence-only refusal reuses its terminal sample without reacquiring the leaf.
+  // Keep admission and kind-specific evidence in this complete acquisition.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
   InputObservation _observe(
     String path, {
     List<int>? bytes,
     bool absenceOnly = false,
+    PhysicalPathTrace? traced,
   }) {
-    final route = PhysicalPaths.trace(absenceOnly ? p.dirname(path) : path);
-    final hops = route.hops;
-    final type = absenceOnly
+    final terminalType = absenceOnly
         ? FileSystemEntity.typeSync(path, followLinks: false)
-        : FileSystemEntity.typeSync(path);
+        : null;
+    if (absenceOnly && terminalType != FileSystemEntityType.notFound) {
+      throw FileSystemException('Cannot verify absent analyzer input', path);
+    }
+    final route =
+        traced ??
+        PhysicalPaths.trace(
+          path,
+          terminalNoFollowType: terminalType,
+          onLink: absenceOnly
+              ? (link) {
+                  if (fileUri(link) == fileUri(path)) {
+                    throw FileSystemException(
+                      'Cannot verify absent analyzer input',
+                      path,
+                    );
+                  }
+                }
+              : null,
+        );
+    final hops = route.hops;
+    final type =
+        terminalType ?? traced?.type ?? FileSystemEntity.typeSync(path);
     final kind = observationKind(type);
     String? canonical;
     String? inventoryHash;
     if (absenceOnly) {
       // A refused read may keep evidence, but must not reacquire the leaf
       // either directly or by replaying it as an ancestor alias.
-      final requested = fileUri(path);
-      if (type != FileSystemEntityType.notFound ||
-          hops.any((hop) => hop['observed_uri'] == requested)) {
-        throw FileSystemException('Cannot verify absent analyzer input', path);
-      }
+      requireResolvableAbsence(path, type, route);
     } else if (kind == 'absent') {
       requireResolvableAbsence(
         path,
-        FileSystemEntity.typeSync(path, followLinks: false),
+        traced?.type ?? FileSystemEntity.typeSync(path, followLinks: false),
+        route,
       );
     } else {
       canonical = fileUri(File(path).resolveSymbolicLinksSync());
@@ -180,8 +223,7 @@ abstract class _DartResource implements afs.Resource {
   int get hashCode => Object.hash(path, runtimeType);
   @override
   bool get exists {
-    provider.record(path);
-    return _base.exists;
+    return provider._exists(path, () => _base.exists);
   }
 
   @override

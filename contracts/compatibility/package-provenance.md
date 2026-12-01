@@ -24,6 +24,20 @@ Every proved external or builtin target retains an immutable internal dependency
 
 A missing required join, conflicting version/root/alias/workspace override, or multiple applicable package managers leaves the affected reference unknown/incomplete. Preserve independent known local and SDK facts; never choose external to resolve a conflict. Unsupported lock formats affect classifications requiring that metadata, not unrelated relative imports. Missing required Dart package_config remains the existing project configuration/discovery failure. Recheck every classifier input for mutation under the normal input identity contract.
 
+At the physical acquisition boundary, the shared native trace requires a real
+directory before each continuation, including dot components and continuation
+after recursive link expansion. Invalid intermediates retain completed hops and
+the first failing prefix/kind without a fabricated endpoint. A missing actual
+terminal is admitted only after its traced parent is traversable, its inventory
+is readable and it does not contain the terminal name; dangling aliases and unconfirmed native notFound remain
+acquisition failures. Analyzer negative existence probes may return native false
+while retaining the actual first prefix and independently observed aliases; they
+never fabricate an absent deep leaf or relax direct acquisition/read failure.
+See the [filesystem guide](../../docs/implementation/filesystem-io.md#physical-observations)
+for typed evidence and the remaining original-route replay/caller limits. These
+facts establish working-copy consistency, not an atomic snapshot or raw OS-byte
+identity.
+
 ## Acceptance cases
 
 For pub, run real prepared-package fixtures for registry inside root, workspace inside root, local path outside root, supported remote Git, missing required lock and conflicting alias/version. Include missing config and workspace membership despite hosted-looking constraints. Flutter cases cover selected SDK package imports (flutter and another genuine SDK package), dart:ui and another successful embedder key under the same module rules, plus misleading SDK metadata pointing outside the selected SDK. A bounded private embedder mapping with a distinct physical target tests full-key preservation and rejection by an allow containing only its ordinary prefix; it establishes that mapping seam, not another fetched origin, archive authenticity or unexecuted host support. Change each classifier input during observation and verify incomplete while retaining independent facts. These requirements need measured results from real compiler runs; the scenarios alone are not evidence of execution.
