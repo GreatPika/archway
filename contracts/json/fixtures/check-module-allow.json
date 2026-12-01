@@ -11,48 +11,7 @@
   "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "status": "negative",
   "exit_code": 1,
-  "diagnostics": [
-    {
-      "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
-      "severity": "error",
-      "message": "External dependency package:river is not allowed by /external_dependencies/modules/app/deny/0.",
-      "rule_pointer": "/external_dependencies/modules/app/deny/0",
-      "source_range": {
-        "path": "src/app/main.ts",
-        "start": {
-          "line": 1,
-          "column": 1
-        },
-        "end": {
-          "line": 1,
-          "column": 20
-        }
-      },
-      "project_id": "web",
-      "path": "src/app/main.ts",
-      "recovery_hints": []
-    },
-    {
-      "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
-      "severity": "error",
-      "message": "External dependency dart:io is not allowed by /external_dependencies/modules/app/allow.",
-      "rule_pointer": "/external_dependencies/modules/app/allow",
-      "source_range": {
-        "path": "src/app/main.ts",
-        "start": {
-          "line": 2,
-          "column": 1
-        },
-        "end": {
-          "line": 2,
-          "column": 20
-        }
-      },
-      "project_id": "web",
-      "path": "src/app/main.ts",
-      "recovery_hints": []
-    }
-  ],
+  "diagnostics": [],
   "payload": {
     "policy_valid": true,
     "analysis_complete": true,
