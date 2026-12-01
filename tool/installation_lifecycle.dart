@@ -14,6 +14,9 @@ const predecessorVersion = '0.0.0-test';
 
 // Only this literal's source span belongs to the top-level version key. A YAML
 // alias points at somebody else's span, even when its decoded value is valid.
+// Distinct versions, scalar kind and same-line literal ownership admit the one
+// replacement span; keeping the proof here prevents editing a referenced node.
+// ignore: halstead-volume
 String replacePackageVersion(String manifest, String replacement) {
   final admitted = _packageVersion(manifest);
   final document = admitted.document;

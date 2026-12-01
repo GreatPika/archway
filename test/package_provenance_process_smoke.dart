@@ -1,6 +1,6 @@
 // Real AOT package provenance over prepared manager outputs. No preparation here.
-// Reuse schema, fixture pins and process support to keep the installed oracle independent.
-// ignore_for_file: number-of-imports
+// The installed oracle needs independent schema, fixture pins, YAML/SemVer, checksums, paths, and real process support.
+// ignore_for_file: number-of-imports, number-of-external-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -317,6 +317,8 @@ void _stageHostedConflict(File spec, String original) {
   );
 }
 
+// The admitted dependency is one join across the lock, selected config root, and installed manifest; retain all agreement checks together.
+// ignore: halstead-volume
 void _verifyHostedCollection(Directory root) {
   final lock = loadYaml(
     File(p.join(root.path, 'pubspec.lock')).readAsStringSync(),

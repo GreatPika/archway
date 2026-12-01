@@ -213,8 +213,13 @@ CliOutcome _allowsQuery(
       'mode': paths ? 'paths' : 'ids',
       'policy_only': true,
       'decision_scope': paths ? 'file' : 'module',
-      if (pair != null) 'from': pair.from.toJson() else 'from_id': from,
-      if (pair != null) 'to': pair.to.toJson() else 'to_id': to,
+      if (pair != null) ...{
+        'from': pair.from.toJson(),
+        'to': pair.to.toJson(),
+      } else ...{
+        'from_id': from,
+        'to_id': to,
+      },
       'policy_decision': decision.decision,
       'reason': decision.reason,
       'rule_pointer': decision.rulePointer,

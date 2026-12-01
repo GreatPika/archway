@@ -12,8 +12,9 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Catalogue pagination and export output scenarios stay together at their CLI proof owner.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Keep platform export-route setup, permission skips, and byte-preservation
+// assertions together in each CLI scenario; their nesting is fixture control.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
   test(
     'CLI maximum pagination retains exact metadata and JSON transport',
@@ -436,7 +437,7 @@ void main() {
           ]),
           out,
           selection,
-          admitted.policyHash!,
+          admitted.policyHash ?? fail('admitted policy must provide its hash'),
         );
         expect(await selectedFile.readAsBytes(), before);
         expect(await destination.readAsBytes(), before);
@@ -452,7 +453,8 @@ void main() {
       final admitted = await loadPlan(selection);
       expect(admitted.plan, isNotNull);
       expect(admitted.diagnostics, isEmpty);
-      final hash = admitted.policyHash!;
+      final hash =
+          admitted.policyHash ?? fail('admitted policy must provide its hash');
       final diagram = await run(root, _mermaidExport);
       expect(diagram.$1, 0);
       expect(diagram.$2, contains(hash));

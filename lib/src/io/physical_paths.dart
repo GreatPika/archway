@@ -48,8 +48,9 @@ class PhysicalPaths {
   }
 
   // Alias witnesses and the recursive walk share one hop budget and cycle set
-  // for the selected physical route.
-  // ignore: source-lines-of-code, halstead-volume
+  // for the selected physical route. Dot segments, cycle refusal, hop witnesses
+  // and onLink-before-expansion admission follow that same filesystem order.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
   static ({String path, List<Map<String, String>> hops}) trace(
     String native, {
     void Function(String)? onLink,

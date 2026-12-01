@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-Map<String, Object?> _map(Object? value) => value! as Map<String, Object?>;
+Map<String, Object?> _map(Object? value) => value as Map<String, Object?>;
 
 const _clean = '✔ no metric violations found!';
 const _limit =
@@ -19,9 +19,11 @@ void main() {
   _splitTests();
   _violationTest();
   _failureTests();
-  _processTests();
+  _launchFailureTest();
+  _captureTimeoutTest();
   _inheritedPipeTest();
   _inventoryTests();
+  _preflightRejectionTests();
   _emptyInventoryTest();
   test('reports a complete clean run without changing sources', () async {
     final fixture = await _Fixture.create();
@@ -37,6 +39,8 @@ void main() {
   });
 }
 
+// The measured deadline, command receipt, and native child observations form one temporal oracle.
+// ignore: halstead-volume, source-lines-of-code
 void _referenceDeadlineTests() {
   for (final seconds in [1, 4]) {
     test(
@@ -50,7 +54,7 @@ void _referenceDeadlineTests() {
           seconds == 1 ? 'PIPE_HOLD' : 'SLEEP',
           code: 8,
         );
-        final binary = await fixture.compile();
+        final binary = await _compileDcm(fixture.executable);
         final completion = fixture.run(
           extra: ['--timeout-seconds=$seconds', '--dcm=${binary.path}'],
         );
@@ -71,21 +75,25 @@ void _referenceDeadlineTests() {
           seconds == 1 ? 8 : isNull,
         );
         if (seconds == 1 && !Platform.isWindows) {
-          await fixture.expectChildExited('--version');
-          await fixture.expectHolderAlive();
+          await _expectChildExited(fixture.events(), '--version');
+          await _expectHolderAlive(
+            File('${fixture.directory.path}/holder.pid'),
+          );
         }
       },
     );
   }
 }
 
+// One PATH-selector invocation must agree across native argv/cwd/launcher evidence and the full reported command identity.
+// ignore: source-lines-of-code, halstead-volume
 void _pathReferenceTest() {
   test('PATH launcher stays a selector rather than effective vendor identity', () async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
     fixture.respond('.', _clean);
     fixture.respond('--version', 'DCM 999.0 synthetic only');
-    final binary = await fixture.compile();
+    final binary = await _compileDcm(fixture.executable);
     final selector = binary.uri.pathSegments.last;
     final result = await fixture.run(
       extra: ['--dcm=$selector'],
@@ -142,6 +150,8 @@ void _pathReferenceTest() {
   });
 }
 
+// Keep the independent raw-byte oracle, truncation flags, overflow-drain witness, and non-summary redaction checks together for each stream.
+// ignore: source-lines-of-code, halstead-volume
 void _rawReferenceTests() {
   for (final overflow in ['stdout', 'stderr']) {
     test(
@@ -197,6 +207,8 @@ void _rawReferenceTests() {
   }
 }
 
+// Each failed reference is checked against the same scan disposition, exact command receipt, raw bytes, and persisted diagnostic log.
+// ignore: source-lines-of-code, halstead-volume
 void _referenceTests() {
   for (final violation in [false, true]) {
     test(
@@ -265,6 +277,8 @@ void _referenceTests() {
   }
 }
 
+// After sharing literal argv flags, each event still needs its ordered command, launch, exit, and failure expectations in one transcript.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void _splitTests() {
   test(
     'splits repeatedly and includes new directories and root files',
@@ -282,42 +296,22 @@ void _splitTests() {
       final result = await fixture.run();
 
       // Frozen from the historical runner, not from fixture response keys.
+      const expectedScopes = [
+        '.',
+        'lib',
+        'lib/a.dart',
+        'new area',
+        'root.dart',
+      ];
       final expectedArguments = [
-        [
-          'calculate-metrics',
-          '.',
-          '--concise',
-          '--fatal-level=high',
-          '--no-analytics',
-        ],
-        [
-          'calculate-metrics',
-          'lib',
-          '--concise',
-          '--fatal-level=high',
-          '--no-analytics',
-        ],
-        [
-          'calculate-metrics',
-          'lib/a.dart',
-          '--concise',
-          '--fatal-level=high',
-          '--no-analytics',
-        ],
-        [
-          'calculate-metrics',
-          'new area',
-          '--concise',
-          '--fatal-level=high',
-          '--no-analytics',
-        ],
-        [
-          'calculate-metrics',
-          'root.dart',
-          '--concise',
-          '--fatal-level=high',
-          '--no-analytics',
-        ],
+        for (final scope in expectedScopes)
+          [
+            'calculate-metrics',
+            scope,
+            '--concise',
+            '--fatal-level=high',
+            '--no-analytics',
+          ],
       ];
       final events = fixture.events();
       expect(events.map((event) => event['arguments']), [
@@ -415,7 +409,7 @@ void _failureTests() {
   }
 }
 
-void _processTests() {
+void _launchFailureTest() {
   test('missing executable produces an incomplete report', () async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
@@ -435,6 +429,9 @@ void _processTests() {
     expect(command['timedOut'], isFalse);
     expect(fixture.eventsOrEmpty(), isEmpty);
   });
+}
+
+void _captureTimeoutTest() {
   test('timed out live metrics child has no observed exit', () async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
@@ -476,7 +473,7 @@ void _inventoryTests() {
   );
 }
 
-void _emptyInventoryTest() {
+void _preflightRejectionTests() {
   for (final route in ['help', 'invalid option', 'invalid root']) {
     test('$route never invokes the reference', () async {
       final fixture = await _Fixture.create();
@@ -492,6 +489,9 @@ void _emptyInventoryTest() {
       expect(fixture.eventsOrEmpty(), isEmpty);
     });
   }
+}
+
+void _emptyInventoryTest() {
   test('empty inventory cannot produce a green report', () async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
@@ -506,6 +506,8 @@ void _emptyInventoryTest() {
   });
 }
 
+// The wrapper exit, inherited-pipe timeout, and live descendant observations jointly distinguish direct-child ownership from descendant lifetime.
+// ignore: halstead-volume
 void _inheritedPipeTest() {
   test('timeout also bounds pipes retained by a wrapper child', () async {
     final fixture = await _Fixture.create();
@@ -527,8 +529,8 @@ void _inheritedPipeTest() {
     expect(_map(part['command'])['failurePhase'], 'capture');
     expect(_map(part['command'])['timedOut'], isTrue);
     if (!Platform.isWindows) {
-      await fixture.expectChildExited('calculate-metrics');
-      await fixture.expectHolderAlive();
+      await _expectChildExited(fixture.events(), 'calculate-metrics');
+      await _expectHolderAlive(File('${fixture.directory.path}/holder.pid'));
     }
   });
 }
@@ -584,20 +586,6 @@ class _Fixture {
     return result;
   }
 
-  Future<File> compile() async {
-    final name = Platform.isWindows ? 'owned-dcm.exe' : 'owned-dcm';
-    final binary = File('${directory.path}/$name');
-    final result = await Process.run(Platform.resolvedExecutable, [
-      'compile',
-      'exe',
-      executable.path,
-      '-o',
-      binary.path,
-    ]);
-    expect(result.exitCode, 0, reason: '${result.stderr}');
-    return binary;
-  }
-
   Future<void> waitForReference() async {
     final deadline = Stopwatch()..start();
     while (deadline.elapsed < const Duration(seconds: 5)) {
@@ -609,36 +597,6 @@ class _Fixture {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     throw StateError('No started reference event');
-  }
-
-  Future<void> expectChildExited(String command) async {
-    final event = events().singleWhere(
-      (event) => (event['arguments'] as List<Object?>).first == command,
-    );
-    final childPid = event['pid']! as int;
-    final observed = await Process.run('/bin/ps', [
-      '-p',
-      '$childPid',
-      '-o',
-      'pid=',
-    ]);
-    expect(observed.exitCode, 1);
-    expect(observed.stdout, isEmpty);
-    expect(observed.stderr, isEmpty);
-  }
-
-  Future<void> expectHolderAlive() async {
-    final holderPid = int.parse(
-      File('${directory.path}/holder.pid').readAsStringSync(),
-    );
-    final holder = await Process.run('/bin/ps', [
-      '-p',
-      '$holderPid',
-      '-o',
-      'pid=',
-    ]);
-    expect(holder.exitCode, 0);
-    expect((holder.stdout as String).trim(), '$holderPid');
   }
 
   List<Map<String, Object?>> eventsOrEmpty() =>
@@ -661,6 +619,51 @@ class _Fixture {
     directory.deleteSync(recursive: true);
     if (output.isNotEmpty) Directory(output).deleteSync(recursive: true);
   }
+}
+
+Future<File> _compileDcm(File source) async {
+  final name = Platform.isWindows ? 'owned-dcm.exe' : 'owned-dcm';
+  final binary = File('${source.parent.path}/$name');
+  final result = await Process.run(Platform.resolvedExecutable, [
+    'compile',
+    'exe',
+    source.path,
+    '-o',
+    binary.path,
+  ]);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+  return binary;
+}
+
+Future<void> _expectChildExited(
+  List<Map<String, Object?>> events,
+  String command,
+) async {
+  final event = events.singleWhere(
+    (event) => (event['arguments'] as List<Object?>).first == command,
+  );
+  final childPid = event['pid']! as int;
+  final observed = await Process.run('/bin/ps', [
+    '-p',
+    '$childPid',
+    '-o',
+    'pid=',
+  ]);
+  expect(observed.exitCode, 1);
+  expect(observed.stdout, isEmpty);
+  expect(observed.stderr, isEmpty);
+}
+
+Future<void> _expectHolderAlive(File receipt) async {
+  final holderPid = int.parse(receipt.readAsStringSync());
+  final holder = await Process.run('/bin/ps', [
+    '-p',
+    '$holderPid',
+    '-o',
+    'pid=',
+  ]);
+  expect(holder.exitCode, 0);
+  expect((holder.stdout as String).trim(), '$holderPid');
 }
 
 // This fixture owns the holder; the metrics runner only owns its direct child.

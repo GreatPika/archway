@@ -1,3 +1,6 @@
+// Exercise Plan, frozen compiler-neutral evidence, assignment, and real
+// CLI/Inspection reports directly while reusing prepared Dart fixtures.
+// ignore_for_file: number-of-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -311,10 +314,22 @@ void main() {
         final first = _fact(left);
         final second = _fact(right);
         final sibling = _siblingFact();
-        _append(evidence, cells[0], reverse ? second : first, 0, 0);
-        _append(evidence, cells[1], reverse ? first : second, 0, 0);
-        _append(evidence, cells[0], sibling, 25, 0);
-        _append(evidence, cells[1], _siblingFact(), 25, 0);
+        _append(evidence, cells[0], (
+          fact: reverse ? second : first,
+          locus: 0,
+          ordinal: 0,
+        ));
+        _append(evidence, cells[1], (
+          fact: reverse ? first : second,
+          locus: 0,
+          ordinal: 0,
+        ));
+        _append(evidence, cells[0], (fact: sibling, locus: 25, ordinal: 0));
+        _append(evidence, cells[1], (
+          fact: _siblingFact(),
+          locus: 25,
+          ordinal: 0,
+        ));
         final result = assignEvidence(
           plan,
           ['lib/app/main.dart'],
@@ -351,15 +366,18 @@ void main() {
       for (final differing in [
         _fact(_localTarget(), kind: DirectDirectiveKind.exportDirective),
         _fact(_localTarget(), specifier: 'other'),
-        _fact(_localTarget(), end: 19),
+        _fact(
+          _localTarget(),
+          span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 19),
+        ),
         _fact(const DirectUnresolvedTarget(), specifier: 'other'),
       ]) {
         final (plan, evidence, cells) = _repeatFixture();
         final original = _fact(_localTarget());
         final sibling = _siblingFact();
-        _append(evidence, cells[0], original, 0, 0);
-        _append(evidence, cells[1], differing, 0, 0);
-        _append(evidence, cells[0], sibling, 25, 0);
+        _append(evidence, cells[0], (fact: original, locus: 0, ordinal: 0));
+        _append(evidence, cells[1], (fact: differing, locus: 0, ordinal: 0));
+        _append(evidence, cells[0], (fact: sibling, locus: 25, ordinal: 0));
         if (differing.target is DirectUnresolvedTarget) {
           cells[1].coverage = WorkCoverage.partial;
           evidence.unknowns.add({
@@ -409,8 +427,16 @@ void main() {
         const DirectNamedTarget(DirectNamedTargetKind.builtin, 'dart:io'),
       );
       final unresolved = _fact(const DirectUnresolvedTarget());
-      _append(evidence, cells[0], reverse ? proof : unresolved, 0, 0);
-      _append(evidence, cells[1], reverse ? unresolved : proof, 0, 0);
+      _append(evidence, cells[0], (
+        fact: reverse ? proof : unresolved,
+        locus: 0,
+        ordinal: 0,
+      ));
+      _append(evidence, cells[1], (
+        fact: reverse ? unresolved : proof,
+        locus: 0,
+        ordinal: 0,
+      ));
       evidence.unknowns.add({
         'code': 'UNRESOLVED_IMPORT',
         'message': 'Original unresolved evidence.',
@@ -440,7 +466,11 @@ void main() {
     final (plan, evidence, cells) = _repeatFixture();
     for (final cell in cells) {
       cell.coverage = WorkCoverage.partial;
-      _append(evidence, cell, _fact(const DirectUnresolvedTarget()), 0, 0);
+      _append(evidence, cell, (
+        fact: _fact(const DirectUnresolvedTarget()),
+        locus: 0,
+        ordinal: 0,
+      ));
     }
     evidence.unknowns.add({
       'code': 'UNRESOLVED_IMPORT',
@@ -486,22 +516,27 @@ void main() {
       final right = variant == 'alias'
           ? _fact(_localTarget())
           : variant == 'locus'
-          ? _fact(builtin, line: 2)
+          ? _fact(
+              builtin,
+              span: (startLine: 2, startColumn: 1, endLine: 2, endColumn: 18),
+            )
           : _fact(builtin);
       if (variant != 'left-empty' && variant != 'empty') {
-        _append(evidence, cells[0], left, 0, 0);
+        _append(evidence, cells[0], (fact: left, locus: 0, ordinal: 0));
       }
       if (variant != 'right-empty' && variant != 'empty') {
-        _append(
-          evidence,
-          cells[1],
-          right,
-          variant == 'locus' ? 19 : 0,
-          variant == 'ordinal' ? 1 : 0,
-        );
+        _append(evidence, cells[1], (
+          fact: right,
+          locus: variant == 'locus' ? 19 : 0,
+          ordinal: variant == 'ordinal' ? 1 : 0,
+        ));
       }
       if (variant == 'identical-repeat') {
-        _append(evidence, cells[0], _fact(builtin), 0, 0);
+        _append(evidence, cells[0], (
+          fact: _fact(builtin),
+          locus: 0,
+          ordinal: 0,
+        ));
       }
       final result = assignEvidence(
         plan,
@@ -917,6 +952,9 @@ Map<String, Object?> _descriptor() => {
   'sdk_version': '3.13.3',
 };
 
+// One literal policy and two distinct cells with equal logical descriptors
+// establish repeated-evidence admission independently of production rendering.
+// ignore: halstead-volume
 (Plan, ProjectEvidence, List<SourceCell>) _repeatFixture() {
   final project = PlanProject('app', 'dart', ['./'], 0);
   final plan = Plan.validated([project], ['lib/'], [], [
@@ -962,22 +1000,24 @@ Map<String, Object?> _descriptor() => {
 
 DirectDependencyFact _fact(
   DirectTarget target, {
-  int line = 1,
+  DirectSpan span = (startLine: 1, startColumn: 1, endLine: 1, endColumn: 18),
   String specifier = 'shared',
   DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
-  int end = 18,
 }) => DirectDependencyFact(
   contextId: 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
   source: 'lib/app/main.dart',
-  span: (startLine: line, startColumn: 1, endLine: line, endColumn: end),
+  span: span,
   kind: kind,
   specifier: specifier,
   typeOnly: false,
   target: target,
 );
 
-DirectDependencyFact _siblingFact() =>
-    _fact(_localTarget(), line: 3, specifier: '../core/private.dart', end: 31);
+DirectDependencyFact _siblingFact() => _fact(
+  _localTarget(),
+  span: (startLine: 3, startColumn: 1, endLine: 3, endColumn: 31),
+  specifier: '../core/private.dart',
+);
 
 Map<String, Object?> _literalEdge(
   Map<String, Object?> target, {
@@ -998,15 +1038,9 @@ Map<String, Object?> _literalEdge(
   'type_only': false,
   'resolution': target,
 };
-void _append(
-  ProjectEvidence evidence,
-  SourceCell cell,
-  DirectDependencyFact fact,
-  int locus,
-  int ordinal,
-) {
-  evidence.facts.add(fact);
-  cell.recordOperand(fact, locus, ordinal);
+void _append(ProjectEvidence evidence, SourceCell cell, DartOperand operand) {
+  evidence.facts.add(operand.fact);
+  cell.recordOperand(operand.fact, operand.locus, operand.ordinal);
 }
 
 DirectLocalTarget _localTarget([String? alias]) => DirectLocalTarget(

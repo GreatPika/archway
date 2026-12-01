@@ -170,10 +170,10 @@ nodes:
 ''');
     String path(List<String> dirs) => dirs.join(Platform.isWindows ? ';' : ':');
     final realPath = path([p.join(sdk, 'bin')]);
-    final selectedSdkVersion = File(
-      p.join(sdk, 'version'),
-    ).readAsStringSync().trim();
-    // A single runtime invocation binds physical inspection output to exit, schema, and stream evidence.
+    final selectedSdkVersion = File(p.join(sdk, 'version'))
+        .readAsStringSync()
+        .trim();
+    // A single installed invocation binds exit, framed streams, schema, version metadata, and input recheck evidence.
     // ignore: halstead-volume
     Future<Map<String, Object?>> invoke(
       int expected,
@@ -210,10 +210,7 @@ nodes:
             versions['dart_adapter'] == '0.1.0',
         'Unexpected Dart version metadata',
       );
-      check(
-        versions['dart_sdk'] == expectedSdk,
-        'Unexpected Dart SDK version',
-      );
+      check(versions['dart_sdk'] == expectedSdk, 'Unexpected Dart SDK version');
       check(
         jsonObject(
               jsonObject(value['payload'])['input_identity'],
@@ -376,11 +373,7 @@ nodes:
     final aliases = Directory(p.join(base.path, 'aliases'))..createSync();
     Link(p.join(aliases.path, p.basename(wrapper.path)))
         .createSync(wrapper.path);
-    await invoke(
-      2,
-      path([aliases.path, root.path]),
-      expectedSdk: null,
-    );
+    await invoke(2, path([aliases.path, root.path]), expectedSdk: null);
     check(!marker.existsSync(), 'Project-local runtime executed through alias');
 
     Directory(p.join(root.path, 'lib/ignored')).createSync();

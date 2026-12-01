@@ -161,6 +161,9 @@ class ContextAdmission {
 }
 
 /// Frozen factual admission, followed by independently recorded acquisition.
+// Admission reconciliation, immutable membership indexes and repeated-cell
+// attribution share one lifetime and retain the same original eligible cells.
+// ignore: number-of-methods
 class ProjectEvidence {
   final ProjectRequest request;
   late final bool discoveryComplete;
@@ -181,6 +184,15 @@ class ProjectEvidence {
     this.toolErrors, {
     required bool discoveryComplete,
   }) : admission = List.unmodifiable(admission) {
+    _admitContexts(discoveryComplete);
+    _indexMemberships();
+    _attributeRepeatedCells();
+  }
+
+  // Descriptor collisions dominate membership gaps for each full context ID.
+  // This single pass keeps discovery sticky and emits exactly one diagnostic per ID.
+  // ignore: halstead-volume
+  void _admitContexts(bool admissionComplete) {
     final unique = <String, ContextAdmission>{};
     final gaps = <String>{};
     final collisions = <String>{};
@@ -198,7 +210,7 @@ class ProjectEvidence {
     }
     _quarantined = Set.unmodifiable(collisions);
     gaps.addAll(collisions);
-    this.discoveryComplete = discoveryComplete && gaps.isEmpty;
+    discoveryComplete = admissionComplete && gaps.isEmpty;
     for (final id in gaps.toList()..sort(comparePlanText)) {
       unknowns.add({
         'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
@@ -207,25 +219,27 @@ class ProjectEvidence {
             : 'Dart context $id has inconsistent admitted membership.',
       });
     }
-    _contexts = List<Map<String, Object?>>.unmodifiable(
-      <Map<String, Object?>>[
-        for (final context in unique.values)
-          if (isEligible(context))
-            Map<String, Object?>.unmodifiable({
-              'context_id': context.contextId,
-              'descriptor': context.descriptor,
-            }),
-      ]..sort(
-        (a, b) => comparePlanText(
-          a['context_id'] as String,
-          b['context_id'] as String,
-        ),
-      ),
-    );
+    _contexts = _contextRows(unique.values.where(isEligible));
+  }
+
+  void _indexMemberships() {
     final index = <String, List<SourceCell>>{};
     for (final cell in cells) {
       index.putIfAbsent(cell.file, () => []).add(cell);
     }
+    _candidates = Map.unmodifiable({
+      for (final entry in index.entries)
+        entry.key: List<String>.unmodifiable(
+          entry.value.map((cell) => cell.contextId).toSet(),
+        ),
+    });
+    _byFile = Map.unmodifiable({
+      for (final entry in index.entries)
+        entry.key: List<SourceCell>.unmodifiable(entry.value),
+    });
+  }
+
+  void _attributeRepeatedCells() {
     final groups = <(String, String), List<SourceCell>>{};
     for (final cell in cells) {
       groups.putIfAbsent((cell.contextId, cell.file), () => []).add(cell);
@@ -239,16 +253,6 @@ class ProjectEvidence {
         cell._operands = [];
       }
     }
-    _candidates = Map.unmodifiable({
-      for (final entry in index.entries)
-        entry.key: List<String>.unmodifiable(
-          entry.value.map((cell) => cell.contextId).toSet(),
-        ),
-    });
-    _byFile = Map.unmodifiable({
-      for (final entry in index.entries)
-        entry.key: List<SourceCell>.unmodifiable(entry.value),
-    });
   }
 
   /// Terminal Assessment consumes or discards attribution once, before G.
@@ -277,6 +281,21 @@ class ProjectEvidence {
     if (admission.isNotEmpty || discoveryComplete) return 'partial';
     return 'failed';
   }
+}
+
+List<Map<String, Object?>> _contextRows(Iterable<ContextAdmission> contexts) {
+  return List<Map<String, Object?>>.unmodifiable(
+    <Map<String, Object?>>[
+      for (final context in contexts)
+        Map<String, Object?>.unmodifiable({
+          'context_id': context.contextId,
+          'descriptor': context.descriptor,
+        }),
+    ]..sort(
+      (a, b) =>
+          comparePlanText(a['context_id'] as String, b['context_id'] as String),
+    ),
+  );
 }
 
 String? sourceLanguage(String file) {

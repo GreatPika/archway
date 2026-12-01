@@ -16,6 +16,9 @@ import 'physical_paths.dart';
 
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
+// Analyzer interface operations and invocation-local read/identity recording share
+// this provider so every returned resource retains the same tracing boundary.
+// ignore: number-of-methods
 class DartResources implements afs.ResourceProvider {
   final _base = PhysicalResourceProvider.INSTANCE;
   final String project;

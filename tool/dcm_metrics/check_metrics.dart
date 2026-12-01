@@ -100,6 +100,9 @@ final class _MetricsRun {
   final _entries = <Map<String, Object>>[];
   Map<String, Object>? _reference;
 
+  // One report entry retains launch facts, log, classification and subdivision.
+  // The same captured result determines recursion and final leaf publication.
+  // ignore: halstead-volume
   Future<void> scan(String scope, List<String> files) async {
     final id = _entries.length + 1;
     final entry = <String, Object>{'scope': scope, 'log': '$id.log'};
@@ -242,6 +245,9 @@ Future<({int code, String text})> _execute(
   }
 }
 
+// Exit and both pipe EOFs share one deadline and command-provenance lifetime.
+// Raw version bytes and decoded metric text retain the same cleanup boundary.
+// ignore: halstead-volume
 Future<({int code, String text})> _capture(
   Process process,
   Duration timeout,

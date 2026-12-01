@@ -217,14 +217,14 @@ class FlutterSdk {
     }
     final mapping = packageConfigMap(config);
     final entries = mapping == null ? null : packageConfigEntries(mapping);
-    if (entries == null) {
+    if (mapping == null || entries == null) {
       return failure(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
         configPath,
       );
     }
-    final declaredRoot = mapping!['flutterRoot'];
+    final declaredRoot = mapping['flutterRoot'];
     if (declaredRoot != null) {
       if (declaredRoot is! String) {
         return failure(

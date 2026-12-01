@@ -1,5 +1,6 @@
-// Reuse package and workspace fixture owners for provenance contradictions instead of duplicating their preparation.
-// ignore_for_file: number-of-imports
+// Reuse package/workspace fixture preparation while directly checking CLI,
+// Inspection, path, version, and YAML provenance boundaries.
+// ignore_for_file: number-of-imports, number-of-external-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -642,7 +643,7 @@ void main() {
   for (final remote in [
     'ssh://git@${origin.authority}${origin.path}',
     'git://${origin.authority}${origin.path}',
-    'git@${origin.host}:${origin.path.substring(1)}',
+    'git@${origin.host}:${origin.path.replaceFirst(RegExp(r'^/'), '')}',
   ]) {
     test(
       'prepared Git metadata accepts remote spelling $remote',

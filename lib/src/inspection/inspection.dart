@@ -25,7 +25,9 @@ export 'report.dart' show Report;
 
 // This facade coordinates acquisition, assessment, and revalidation in their
 // required order; the leaf owners supply the work rather than a second pipeline.
-// ignore: response-for-class
+// Concrete policy, corpus, runtime, adapter, evidence and report types are
+// composed here; a facade would duplicate this required acquisition sequence.
+// ignore: response-for-class, coupling-between-object-classes
 class Inspection {
   final Future<Process> Function(
     String,

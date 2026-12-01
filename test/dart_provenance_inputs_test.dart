@@ -6,6 +6,10 @@ import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:test/test.dart';
 
+// These five native acquisition witnesses share resources and retain literal
+// read, origin, alias, and re-observation assertions at their owning boundary.
+// Registration and oracle data stay visible together, rather than split by size.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   late Directory root;
   late DartResources resources;

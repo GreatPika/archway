@@ -72,6 +72,9 @@ class _CommandCapture {
     unawaited(completion.then<void>(receive, onError: _fail));
   }
 
+  // Exit and stdin completions are observed before the next fallible attachment.
+  // Partial setup retains the same direct child for cleanup.
+  // ignore: halstead-volume
   void _attach(Process process) {
     final child = _DirectChild(process);
     if (_settled) {
@@ -176,14 +179,35 @@ class _DirectChild {
 }
 
 // Discard errors as well as bytes while immediate cancellation is still pending.
-StreamSubscription<List<int>> _discard(Stream<List<int>> pipe) =>
-    pipe.listen((_) {}, onError: (Object _, StackTrace _) {});
+StreamSubscription<List<int>> _discard(Stream<List<int>> pipe) => pipe.listen(
+  // Caller sinks are revoked, so bytes are intentionally discarded.
+  // ignore: no-empty-block
+  (_) {
+    // Caller sinks are revoked; consume bytes until cancellation settles.
+  },
+  // Pipe errors are intentionally consumed after caller delivery has settled.
+  // ignore: no-empty-block
+  onError: (Object _, StackTrace _) {
+    // Detached pipe errors cannot change the already settled capture.
+  },
+);
 
 // timeout observes late errors as well; it does not stop a stuck native operation.
 void _dispose(FutureOr<Object?> Function() request) {
   unawaited(
     Future<Object?>.sync(request)
         .timeout(const Duration(seconds: 5))
-        .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+        .then<void>(
+          // Disposal results are intentionally discarded after capture settles.
+          // ignore: no-empty-block
+          (_) {
+            // Best-effort disposal has no result for the settled caller.
+          },
+          // Late disposal errors are intentionally consumed without caller delivery.
+          // ignore: no-empty-block
+          onError: (Object _, StackTrace _) {
+            // Observe late disposal failures without reopening caller delivery.
+          },
+        ),
   );
 }

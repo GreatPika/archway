@@ -16,8 +16,11 @@ List<int> renderPolicyPathPattern(String schemaSource) {
   // Match the pinned JSON Schema validator's ECMAScript Unicode mode.
   try {
     RegExp(pattern, unicode: true);
-  } on FormatException catch (error) {
-    throw FormatException('Invalid regex at $_patternField: ${error.message}');
+  } on FormatException catch (error, stack) {
+    Error.throwWithStackTrace(
+      FormatException('Invalid regex at $_patternField: ${error.message}'),
+      stack,
+    );
   }
 
   // A JSON double-quoted literal needs Dart interpolation escaping too.

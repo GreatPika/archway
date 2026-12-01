@@ -1,3 +1,6 @@
+// Direct CLI/Inspection provenance assertions reuse hosted, path, Git, and
+// workspace fixture owners so their physical preparation is not duplicated.
+// ignore_for_file: number-of-imports
 import 'dart:convert';
 import 'dart:io';
 
