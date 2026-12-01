@@ -169,6 +169,13 @@
                   "type": "string",
                   "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
                 }
+              },
+              "allow": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+                }
               }
             },
             "additionalProperties": false

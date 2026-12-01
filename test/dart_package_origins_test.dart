@@ -19,8 +19,8 @@ import 'support/json_values.dart';
 // Genuine Pub fixtures distinguish local self, path and workspace targets from
 // hosted and Git origins even under broad policy ownership. Valid library/part
 // mappings are paired with explicit unresolved outcomes for contradictory
-// override metadata.
-// ignore: halstead-volume, source-lines-of-code, maintainability-index
+// override metadata. Each callback owns its full physical origin/control setup.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity
 void main() {
   test(
     'self package identity remains local without an ordinary lock',
@@ -60,6 +60,83 @@ void main() {
       );
     },
   );
+  test('closed module allow checks every proved occurrence and preserves controls', () async {
+    final root = await hostedFixture();
+    final file = File('${root.path}/architecture.yaml');
+    final original = await file.readAsString();
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import 'package:collection/collection.dart' if (dart.library.io) 'package:collection/collection.dart' if (dart.library.html) 'package:collection/collection.dart';\n"
+      "export 'package:collection/collection.dart' if (dart.library.io) 'package:collection/collection.dart';\n"
+      "import 'dart:io';\nimport '../core/private.dart';\nimport 'missing.dart';\n",
+    );
+    for (final (rule, pointers) in <(Map<String, Object?>, List<String>)>[
+      ({}, []),
+      ({'allow': <String>[]}, ['allow', 'allow', 'allow']),
+      (
+        {
+          'allow': ['package:collection', 'dart:io'],
+        },
+        [],
+      ),
+      (
+        {
+          'allow': ['dart:io'],
+        },
+        ['allow', 'allow'],
+      ),
+      (
+        {
+          'allow': ['package:collection', 'dart:io'],
+          'deny': ['package:collection', 'package:collection'],
+        },
+        ['deny/0', 'deny/0'],
+      ),
+    ]) {
+      await file.writeAsString(
+        '$original\nexternal_dependencies: ${jsonEncode({
+          'modules': {'app': rule},
+        })}\n',
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      final violations = jsonObjects(report.payload['violations']);
+      final named = violations
+          .where((issue) => issue['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED')
+          .toList();
+      expect(
+        named.map((issue) => issue['rule_pointer']),
+        pointers.map(
+          (pointer) => '/external_dependencies/modules/app/$pointer',
+        ),
+        reason: jsonEncode(report.payload),
+      );
+      expect(
+        named.map((issue) => issue['source_range']),
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .where(
+              (edge) =>
+                  pointers.isNotEmpty &&
+                      jsonObject(edge['resolution'])['kind'] == 'external' ||
+                  pointers.length == 3 &&
+                      jsonObject(edge['resolution'])['kind'] == 'builtin',
+            )
+            .map((edge) => edge['source_range']),
+      );
+      expect(
+        violations.where((issue) => issue['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+        hasLength(1),
+      );
+      expect(jsonObjects(report.payload['unknowns']), hasLength(1));
+    }
+    await file.writeAsString(
+      '${original.replaceFirst('owns: [lib/app/]', 'owns: [lib/ordinary/]')}\nexternal_dependencies: {modules: {app: {allow: []}}}\n',
+    );
+    final unowned = await Inspection().check(RepositorySelection(root.path));
+    expect(
+      jsonObjects(unowned.payload['violations']).map((issue) => issue['code']),
+      ['SOURCE_UNOWNED'],
+    );
+  });
   test('real hosted instance outside root is external', () async {
     final root = await hostedFixture();
     final report = await Inspection().check(RepositorySelection(root.path));
@@ -78,28 +155,30 @@ void main() {
       true,
     );
   });
-  test(
-    'a genuine hosted part_of agrees with its imported library origin',
-    () async {
-      final root = await hostedPartFixture();
-      final owner = File(
-        '${root.path}/lib/app/vendor/fe/lib/src/exhaustiveness/types.dart',
-      );
-      const packageUri =
-          'package:_fe_analyzer_shared/src/exhaustiveness/types.dart';
-      await File('${root.path}/lib/app/main.dart').writeAsString(
-        "import '$packageUri';\n"
-        "import '${owner.uri}' if (dart.library.io) '$packageUri';\n"
-        "export '$packageUri' if (dart.library.html) '${owner.uri}';\n",
-      );
-      final policy = File('${root.path}/architecture.yaml');
+  test('a genuine hosted part_of agrees with its imported library origin', () async {
+    final root = await hostedPartFixture();
+    final owner = File(
+      '${root.path}/lib/app/vendor/fe/lib/src/exhaustiveness/types.dart',
+    );
+    const packageUri =
+        'package:_fe_analyzer_shared/src/exhaustiveness/types.dart';
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import '$packageUri';\n"
+      "import '${owner.uri}' if (dart.library.io) '$packageUri';\n"
+      "export '$packageUri' if (dart.library.html) '${owner.uri}';\n",
+    );
+    final policy = File('${root.path}/architecture.yaml');
+    await policy.writeAsString(
+      (await policy.readAsString()).replaceFirst(
+        'exclude: [lib/app/vendor/fe/lib/src/exhaustiveness/types.dart]',
+        'exclude: []',
+      ),
+    );
+    final original = await policy.readAsString();
+    for (final field in ['deny', 'allow']) {
       await policy.writeAsString(
-        (await policy.readAsString()).replaceFirst(
-          'exclude: [lib/app/vendor/fe/lib/src/exhaustiveness/types.dart]',
-          'exclude: []',
-        ),
+        '$original\nexternal_dependencies: {modules: {app: {$field: ${field == 'deny' ? '[package:_fe_analyzer_shared]' : '[]'}}}}\n',
       );
-      await addPackageDeny(root, ['package:_fe_analyzer_shared']);
       final report = await Inspection().check(RepositorySelection(root.path));
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
@@ -146,9 +225,13 @@ void main() {
         everyElement('external'),
       );
       final violations = jsonObjects(report.payload['violations']);
-      _expectPackageDeniedEdges([...appEdges, part, ...forward], violations);
-    },
-  );
+      _expectPackageDeniedEdges(
+        [...appEdges, part, ...forward],
+        violations,
+        pointer: field == 'deny' ? 'deny/0' : 'allow',
+      );
+    }
+  });
   test('hosted instance inside broad ownership remains external through a relative URI', () async {
     final root = await hostedFixture();
     final configFile = File('${root.path}/.dart_tool/package_config.json');
@@ -435,8 +518,9 @@ Future<void> addPackageDeny(
 
 void _expectPackageDeniedEdges(
   Iterable<Map<String, Object?>> edges,
-  List<Map<String, Object?>> violations,
-) {
+  List<Map<String, Object?>> violations, {
+  String pointer = 'deny/0',
+}) {
   for (final edge in edges) {
     expect(
       violations,
@@ -445,7 +529,7 @@ void _expectPackageDeniedEdges(
           (item) =>
               item['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
               item['rule_pointer'] ==
-                  '/external_dependencies/modules/app/deny/0' &&
+                  '/external_dependencies/modules/app/$pointer' &&
               item['path'] == edge['source'] &&
               jsonEncode(item['source_range']) ==
                   jsonEncode(edge['source_range']),

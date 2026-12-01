@@ -124,12 +124,19 @@ String? _validateExternal(Map<Object?, Object?> policy) {
 }
 
 String? _validateModuleRule(Object? value, String pointer) {
-  final error = _validateFields(value, [], ['deny'], pointer);
+  final error = _validateFields(value, [], ['allow', 'deny'], pointer);
   if (error != null) return error;
   final rule = value as Map<Object?, Object?>;
-  return rule.containsKey('deny')
-      ? _validateArray(rule['deny'], _validDependencySelector, '$pointer/deny')
-      : null;
+  for (final field in ['allow', 'deny']) {
+    if (!rule.containsKey(field)) continue;
+    final error = _validateArray(
+      rule[field],
+      _validDependencySelector,
+      '$pointer/$field',
+    );
+    if (error != null) return error;
+  }
+  return null;
 }
 
 String? _validateFields(

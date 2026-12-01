@@ -68,6 +68,79 @@ void main() {
       throwsFormatException,
     );
   });
+  test(
+    'finite closed allow rejects wrong principal and allow-field pointers',
+    () {
+      final policy = _readFixture(
+        directory,
+        'fixtures/policy-module-allow.json',
+      );
+      final correct = _readFixture(
+        directory,
+        'fixtures/check-module-allow.json',
+      );
+      const keys = {
+        'file:///installed/ordinary/lib/value.dart': 'package:river',
+        'dart:io/io.dart': 'dart:io',
+      };
+      expect(
+        () => verifyLinked(correct, policy, namedKeys: keys),
+        returnsNormally,
+      );
+      for (final (rule, pointers) in <(Map<String, Object?>, List<String>)>[
+        ({}, []),
+        ({'allow': <String>[]}, ['allow', 'allow']),
+        (
+          {
+            'allow': ['package:river', 'dart:io'],
+          },
+          [],
+        ),
+        (
+          {
+            'allow': ['package:river'],
+          },
+          ['allow'],
+        ),
+      ]) {
+        final input = jsonObject(jsonDecode(jsonEncode(policy)));
+        input['external_dependencies'] = {
+          'modules': {'app': rule},
+        };
+        final expected = jsonObject(jsonDecode(jsonEncode(correct)));
+        final rows = jsonObjects(jsonObject(expected['payload'])['violations']);
+        final selected = pointers.isEmpty
+            ? <Map<String, Object?>>[]
+            : pointers.length == 1
+            ? [rows[1]]
+            : rows;
+        for (final row in selected) {
+          row['rule_pointer'] = '/external_dependencies/modules/app/allow';
+        }
+        expected['diagnostics'] = selected;
+        jsonObject(expected['payload'])['violations'] = selected;
+        expected['status'] = pointers.isEmpty ? 'ok' : 'negative';
+        expected['exit_code'] = pointers.isEmpty ? 0 : 1;
+        expect(
+          () => verifyLinked(expected, input, namedKeys: keys),
+          returnsNormally,
+        );
+      }
+      for (final (index, field, wrong) in [
+        (0, 'rule_pointer', '/external_dependencies/modules/app/allow'),
+        (1, 'rule_pointer', '/external_dependencies/modules/app/allow/0'),
+        (1, 'code', 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'),
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(value['payload'])['violations'])[index][field] =
+            wrong;
+        expect(
+          () => verifyLinked(value, policy, namedKeys: keys),
+          throwsFormatException,
+        );
+      }
+    },
+  );
   test('standalone export versions match canonical public versions', () {
     for (final name in ['public-result', 'export-diagnostics']) {
       expect(jsonObject(schemas[name]!['properties'])['tool_versions'], {

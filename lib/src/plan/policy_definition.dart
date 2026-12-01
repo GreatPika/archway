@@ -97,3 +97,27 @@ class PolicyDecision {
   final String? rulePointer;
   const PolicyDecision(this.decision, this.reason, [this.rulePointer]);
 }
+
+/// Frozen exact-name configuration; policy decisions belong exclusively to Plan.
+/// Null allow is unrestricted; original positions survive duplicate normalization.
+class DependencyNameRules {
+  final Map<String, String>? allow;
+  final Map<String, String> deny;
+  final String allowPointer;
+
+  DependencyNameRules({
+    required String pointer,
+    List<String>? allow,
+    List<String> deny = const [],
+  }) : allow = allow == null ? null : _namePointers(allow, '$pointer/allow'),
+       deny = _namePointers(deny, '$pointer/deny'),
+       allowPointer = '$pointer/allow';
+}
+
+Map<String, String> _namePointers(List<String> names, String pointer) {
+  final index = <String, String>{};
+  for (final (position, name) in names.indexed) {
+    index.putIfAbsent(name, () => '$pointer/$position');
+  }
+  return Map.unmodifiable(index);
+}

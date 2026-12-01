@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
@@ -50,6 +51,151 @@ void main() {
         '/external_dependencies/modules/missing~1route~0',
       );
       expect(() => reference.validatePolicy(policy), throwsFormatException);
+    },
+  );
+  test('nonlocal allow algebra keeps exact principal decisions', () async {
+    for (final (rule, key, verdict, reason, pointer)
+        in <(Map<String, Object?>, String, String, String, String?)>[
+          ({}, 'package:river', 'allowed', 'external_unrestricted', null),
+          (
+            {'allow': <String>[]},
+            'package:river',
+            'denied',
+            'external_not_allowed',
+            '/external_dependencies/modules/a/allow',
+          ),
+          (
+            {
+              'allow': ['package:River', 'dart:io'],
+            },
+            'package:River',
+            'allowed',
+            'external_unrestricted',
+            null,
+          ),
+          (
+            {
+              'allow': ['package:River', 'dart:io'],
+            },
+            'package:river',
+            'denied',
+            'external_not_allowed',
+            '/external_dependencies/modules/a/allow',
+          ),
+          (
+            {
+              'allow': ['dart:io'],
+            },
+            'dart:io',
+            'allowed',
+            'external_unrestricted',
+            null,
+          ),
+          (
+            {'allow': <String>[]},
+            'dart:nonstandard/key',
+            'denied',
+            'external_not_allowed',
+            '/external_dependencies/modules/a/allow',
+          ),
+          (
+            {
+              'allow': ['package:river'],
+              'deny': ['package:river', 'package:river'],
+            },
+            'package:river',
+            'denied',
+            'external_denied',
+            '/external_dependencies/modules/a/deny/0',
+          ),
+          (
+            {
+              'allow': <String>[],
+              'deny': ['dart:io', 'dart:io'],
+            },
+            'dart:io',
+            'denied',
+            'external_denied',
+            '/external_dependencies/modules/a/deny/0',
+          ),
+        ]) {
+      final policy = layerPolicy();
+      policy['external_dependencies'] = {
+        'modules': {'a': rule},
+      };
+      final loaded = await loadPolicy(policy);
+      expect(loaded.status, 'ok');
+      final plan = loaded.plan ?? fail('Expected loaded Plan.');
+      final decision = plan.nonlocalUse('a', key);
+      expect(
+        (decision.decision, decision.reason, decision.rulePointer),
+        (verdict, reason, pointer),
+        reason: '$rule / $key',
+      );
+      expect(plan.nonlocalUse('b', key).decision, 'allowed');
+      expect(plan.nonlocalUse('grandchild', key).decision, 'allowed');
+    }
+  });
+  test(
+    'nonlocal generations survive real file and caller container mutation',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-rule-generation-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/architecture.yaml');
+      final policy = layerPolicy();
+      policy['external_dependencies'] = {
+        'modules': {
+          'a': {
+            'allow': ['package:river', 'package:river'],
+            'deny': ['dart:io', 'dart:io'],
+          },
+        },
+      };
+      await file.writeAsString(jsonEncode(policy));
+      final old =
+          (await loadPlan(RepositorySelection(root.path))).plan ??
+          fail('Expected original Plan.');
+      policy['external_dependencies'] = {
+        'modules': {
+          'a': {'allow': <String>[]},
+        },
+      };
+      await file.writeAsString(jsonEncode(policy));
+      final fresh =
+          (await loadPlan(RepositorySelection(root.path))).plan ??
+          fail('Expected fresh Plan.');
+      expect(old.nonlocalUse('a', 'package:river').decision, 'allowed');
+      expect(
+        old.nonlocalUse('a', 'dart:io').rulePointer,
+        '/external_dependencies/modules/a/deny/0',
+      );
+      expect(
+        fresh.nonlocalUse('a', 'package:river').rulePointer,
+        '/external_dependencies/modules/a/allow',
+      );
+      final allow = ['package:river', 'package:river'];
+      final deny = ['dart:io', 'dart:io'];
+      final rules = DependencyNameRules(
+        allow: allow,
+        deny: deny,
+        pointer: '/external_dependencies/modules/a~1b~0',
+      );
+      final modules = {'a/b~': rules};
+      final plan = Plan.validated([], [], [], [], externalRules: modules);
+      allow.clear();
+      deny.clear();
+      modules.clear();
+      expect(plan.nonlocalUse('a/b~', 'package:river').decision, 'allowed');
+      expect(
+        plan.nonlocalUse('a/b~', 'dart:io').rulePointer,
+        '/external_dependencies/modules/a~1b~0/deny/0',
+      );
+      expect(
+        plan.nonlocalUse('a/b~', 'package:other').rulePointer,
+        '/external_dependencies/modules/a~1b~0/allow',
+      );
     },
   );
   test('nonlocal deny keeps first pointers and exact module rules', () async {

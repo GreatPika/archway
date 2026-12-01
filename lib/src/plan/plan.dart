@@ -24,7 +24,7 @@ class Plan {
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
   final Map<String, int> _layerRanks;
-  final Map<String, Map<String, String>> _externalDeny;
+  final Map<String, DependencyNameRules> _externalRules;
   final Map<String?, List<String>> childrenByParent;
 
   /// Internal construction seam for normalized, schema-checked policy values.
@@ -37,18 +37,13 @@ class Plan {
     List<PlanNode> nodes, {
     this.policyVersion = 1,
     List<PlanSubsystem> subsystems = const [],
-    Map<String, Map<String, String>> externalDeny = const {},
+    Map<String, DependencyNameRules> externalRules = const {},
   }) : projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
        nodes = List.unmodifiable(nodes),
        subsystems = List.unmodifiable(subsystems),
-       _externalDeny = Map.unmodifiable(
-         externalDeny.map(
-           (module, deny) =>
-               MapEntry(module, Map<String, String>.unmodifiable(deny)),
-         ),
-       ),
+       _externalRules = Map.unmodifiable(externalRules),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
@@ -62,10 +57,7 @@ class Plan {
 
   /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
   PolicyDecision nonlocalUse(String module, String dependencyKey) {
-    final pointer = _externalDeny[module]?[dependencyKey];
-    return pointer == null
-        ? const PolicyDecision('allowed', 'external_unrestricted')
-        : PolicyDecision('denied', 'external_denied', pointer);
+    return _namePermission(_externalRules[module], dependencyKey);
   }
 
   bool containsNode(String id) => _nodesById.containsKey(id);
@@ -323,4 +315,17 @@ String? _layerDenial(
     branch = parent;
   }
   return null;
+}
+
+// The same exact-name algebra serves each configuration role owned by Plan.
+PolicyDecision _namePermission(DependencyNameRules? rules, String key) {
+  final denied = rules?.deny[key];
+  if (denied != null) {
+    return PolicyDecision('denied', 'external_denied', denied);
+  }
+  final allow = rules?.allow;
+  if (rules != null && allow != null && !allow.containsKey(key)) {
+    return PolicyDecision('denied', 'external_not_allowed', rules.allowPointer);
+  }
+  return const PolicyDecision('allowed', 'external_unrestricted');
 }

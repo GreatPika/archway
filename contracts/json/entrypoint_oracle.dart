@@ -363,9 +363,10 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
 }
 
 // Explicit finite proof inputs are separate from public identities and compiler truth.
-// Keep eligibility, first original deny index and principal diagnostic provenance
+// Keep eligibility, first original rule index and principal diagnostic provenance
 // together in this independent decision without sharing production policy truth.
-// ignore: halstead-volume
+// Keep the complete finite eligibility and principal allow/deny decision atomic.
+// ignore: halstead-volume, cyclomatic-complexity
 (String?, String?) _namedDecision(
   Map<String, Object?> policy,
   Map<String, Object?> edge,
@@ -382,16 +383,18 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   if (module == null) return (null, null);
   final rules = modules[module] as Map<String, Object?>?;
   final deny = (rules?['deny'] ?? <Object?>[]) as List<Object?>;
-  if (deny.isEmpty) return (null, null);
+  final allow = rules?['allow'] as List<Object?>?;
+  if (deny.isEmpty && allow == null) return (null, null);
   final key = namedKeys[resolution['identity']];
   _require(key != null, 'finite named edge requires an explicit proof key');
   final index = deny.indexOf(key);
-  return index < 0
-      ? (null, null)
-      : (
-          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-          '/external_dependencies/modules/${_pointerSegment(module)}/deny/$index',
-        );
+  final base = '/external_dependencies/modules/${_pointerSegment(module)}';
+  if (index >= 0) {
+    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/deny/$index');
+  }
+  return allow != null && !allow.contains(key)
+      ? ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/allow')
+      : (null, null);
 }
 
 void verifyLinked(
