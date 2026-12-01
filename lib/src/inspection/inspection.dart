@@ -41,6 +41,8 @@ class Inspection {
 
   // Keep the acquire-assess-revalidate lifetime together so late input changes
   // cannot erase independently retained violations or bypass completeness checks.
+  // All returned handles retire in finally before raw observation merge and F.
+  // Only the independent G recheck permits the final completeness decision.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<Report> check(RepositorySelection selection) async {
     // Private invocation-local witness; DartParts owns limit admission.

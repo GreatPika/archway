@@ -8,7 +8,9 @@ import 'package:test/test.dart';
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
 import 'support/json_values.dart';
 
-// Keep unsupported-input variants together at the prepared compiler boundary.
+// Unsupported options, mappings, paths and language inputs must stay incomplete
+// while independent boundary facts survive. Native access and stable entries
+// outside scope prevent unrelated failures from satisfying that refusal.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
   for (final alias in [false, true]) {

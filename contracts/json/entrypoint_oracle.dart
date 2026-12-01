@@ -166,7 +166,7 @@ void validatePolicy(Map<String, Object?> policy) {
 
 // This finite oracle deliberately walks each declaration independently; it does
 // not share the production forest algorithm, normalized model or sparse indexes.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// ignore: halstead-volume, cyclomatic-complexity
 void _validateForest(Map<String, Object?> policy) {
   final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
   final subsystems = (policy['subsystems'] as List<Object?>)
@@ -252,7 +252,6 @@ void _validateLayers(Map<String, Object?> policy) {
 }
 
 // The oracle validates each public path with its exact node/index diagnostic pointer.
-// ignore: halstead-volume
 void validatePublic(Map<String, Object?> policy) {
   final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
   for (var i = 0; i < nodes.length; i++) {

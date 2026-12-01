@@ -9,7 +9,9 @@ import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, layeredPolicy;
 
-// Runtime failure recovery, cancellation, and unreaped-child probes share one lifetime-proof suite.
+// Per-scenario launcher and signal faults assert bounded cleanup and recovery
+// or blocked relaunch after unconfirmed cleanup. Cancellation probes retain
+// independent facts while checking the same invocation lifetime boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
@@ -295,10 +297,10 @@ void main() {
       final recovered = await inspection.check(RepositorySelection(root.path));
       expect(launches, 2);
       expect(recovered.status, 'negative');
-      expect(
-        recovered.toolVersions,
-        {'dart_adapter': '0.1.0', 'dart_sdk': Platform.version.split(' ').first},
-      );
+      expect(recovered.toolVersions, {
+        'dart_adapter': '0.1.0',
+        'dart_sdk': Platform.version.split(' ').first,
+      });
       expect(
         (recovered.payload['facts'] as Map<String, Object?>)['edges'],
         hasLength(1),

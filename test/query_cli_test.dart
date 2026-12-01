@@ -7,7 +7,9 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Policy-only queries and their admission tables share one CLI envelope and fixture lifetime.
+// Policy-only queries share public JSON transport and a common policy shape.
+// Each callback owns its disposable query root and supplies literal payload,
+// grammar and diagnostic expectations for that command boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(

@@ -13,7 +13,9 @@ import 'dart_package_origins_test.dart'
     show hostedFixture, prepare, verifyHostedCollection;
 import 'support/json_values.dart';
 
-// Register locked-version, workspace, and override conflicts together against the shared prepared package fixtures.
+// Effective ordinary, workspace and override constraints must agree with the
+// genuinely installed instance. Compatible ranges and real local overrides
+// distinguish valid provenance from stale locked metadata and version conflicts.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test(

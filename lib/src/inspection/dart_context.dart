@@ -124,30 +124,28 @@ _PreparedPackages _preparedPackages(
     );
   }
   final entries = packageConfigEntries(config);
-  if (entries != null) {
-    for (final entry in entries) {
-      final version = entry is Map<Object?, Object?>
-          ? entry['languageVersion']
-          : null;
-      final match = version is String
-          ? RegExp(r'^(2|3)\.([0-9]+)$').firstMatch(version)
-          : null;
-      if (match == null ||
-          !supportsDartLanguageVersion(
-            int.parse(match[1] as String),
-            int.parse(match[2] as String),
-            sdkVersion,
-          )) {
-        throw const FormatException(
-          'Unsupported prepared package language version.',
-        );
-      }
-    }
-  }
   if (entries == null) {
     throw const FormatException(
       'Declared context lacks a prepared package mapping.',
     );
+  }
+  for (final entry in entries) {
+    final version = entry is Map<Object?, Object?>
+        ? entry['languageVersion']
+        : null;
+    final match = version is String
+        ? RegExp(r'^(2|3)\.([0-9]+)$').firstMatch(version)
+        : null;
+    if (match == null ||
+        !supportsDartLanguageVersion(
+          int.parse(match[1] as String),
+          int.parse(match[2] as String),
+          sdkVersion,
+        )) {
+      throw const FormatException(
+        'Unsupported prepared package language version.',
+      );
+    }
   }
   return (path: configPath, entries: entries);
 }

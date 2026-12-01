@@ -11,6 +11,42 @@ enum _Assignment { assigned, missing, ambiguous, failed }
 class _FileAssessment {
   _FileAssessment(this.path, this.candidates, this.assignment, this.unresolved);
 
+  // One D row combines positive candidates with discovery gaps before applying
+  // assignment precedence. Its sorted candidate list is transferred once.
+  // ignore: halstead-volume, cyclomatic-complexity
+  factory _FileAssessment.discover(
+    Plan plan,
+    String file,
+    Map<String, ProjectEvidence> evidence,
+  ) {
+    final language = sourceLanguage(file);
+    final relevant = plan.projects.where((p) => p.adapter == language);
+    final candidates = <_FileCandidate>[];
+    final unresolved = <String>[];
+    for (final project in relevant) {
+      final result = evidence[project.id];
+      if (result == null || !result.discoveryComplete) {
+        unresolved.add(project.id);
+      }
+      for (final contextId in result?.candidates(file) ?? <String>[]) {
+        candidates.add((projectId: project.id, contextId: contextId));
+      }
+    }
+    unresolved.sort(comparePlanText);
+    candidates.sort((a, b) {
+      final project = comparePlanText(a.projectId, b.projectId);
+      return project != 0 ? project : comparePlanText(a.contextId, b.contextId);
+    });
+    final assignment = unresolved.isNotEmpty
+        ? _Assignment.failed
+        : candidates.isEmpty
+        ? _Assignment.missing
+        : candidates.length > 1
+        ? _Assignment.ambiguous
+        : _Assignment.assigned;
+    return _FileAssessment(file, candidates, assignment, unresolved);
+  }
+
   final String path;
   // D sorts and transfers the only backing list; later phases only iterate.
   final Iterable<_FileCandidate> candidates;
@@ -104,8 +140,8 @@ class _FileAssessment {
 // These phases append to one aggregate: coverage includes conflicted projects,
 // while fact admission suppresses only their evidence without reassigning files.
 // Frozen assignment rows and their terminal coverage and fact projections share
-// this aggregate, so the response set includes all three without copying state.
-// ignore: weighted-methods-per-class, response-for-class
+// this aggregate, retaining one lifetime for these ordered assessment phases.
+// ignore: weighted-methods-per-class
 class InspectionAssessment {
   final _files = <_FileAssessment>[];
 
@@ -122,43 +158,13 @@ class InspectionAssessment {
   final violations = <Map<String, Object?>>[];
   final unknowns = <Map<String, Object?>>[];
 
-  // Candidate discovery, assignment precedence, and uncertainty form one pass.
-  // Splitting their mutable candidates would duplicate assignment state.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   void _assignFiles(
     Plan plan,
     List<String> corpus,
     Map<String, ProjectEvidence> evidence,
   ) {
     for (final file in corpus) {
-      final language = sourceLanguage(file);
-      final relevant = plan.projects.where((p) => p.adapter == language);
-      final candidates = <_FileCandidate>[];
-      final unresolved = <String>[];
-      for (final project in relevant) {
-        final result = evidence[project.id];
-        if (result == null || !result.discoveryComplete) {
-          unresolved.add(project.id);
-        }
-        for (final contextId in result?.candidates(file) ?? <String>[]) {
-          candidates.add((projectId: project.id, contextId: contextId));
-        }
-      }
-      unresolved.sort(comparePlanText);
-      candidates.sort((a, b) {
-        final project = comparePlanText(a.projectId, b.projectId);
-        return project != 0
-            ? project
-            : comparePlanText(a.contextId, b.contextId);
-      });
-      final assignment = unresolved.isNotEmpty
-          ? _Assignment.failed
-          : candidates.isEmpty
-          ? _Assignment.missing
-          : candidates.length > 1
-          ? _Assignment.ambiguous
-          : _Assignment.assigned;
-      _files.add(_FileAssessment(file, candidates, assignment, unresolved));
+      _files.add(_FileAssessment.discover(plan, file, evidence));
       if (plan.owner(file).ownerId == null) {
         violations.add(
           inspectionDiagnostic(
@@ -342,7 +348,7 @@ InspectionAssessment assignEvidence(
 
 // Local-target precedence selects one diagnostic; Plan owns denial provenance.
 // Keeping these branches together prevents independent boundary decisions.
-// ignore: halstead-volume, cyclomatic-complexity
+// ignore: cyclomatic-complexity
 Map<String, Object?>? _boundary(
   Plan plan,
   String projectId,

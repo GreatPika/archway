@@ -160,6 +160,12 @@ class FlutterSdk {
     String? path,
   ]) => DartProvenance.unresolved([ProvenanceCause(owner, kind, path)]);
 
+  _FlutterStage<T> _refusal<T>(
+    ProvenanceOwner owner,
+    ProvenanceFailure kind, [
+    String? path,
+  ]) => _FlutterDecision(_failure(owner, kind, path));
+
   String _nativeFilePath(Uri uri, String configPath) {
     if (uri.scheme != 'file' || uri.host.isNotEmpty) {
       throw ProvenanceInputFailure(
@@ -193,11 +199,6 @@ class FlutterSdk {
     String configPath,
     DartResources resources,
   ) {
-    _FlutterStage<List<Object?>> failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _FlutterDecision(_failure(owner, kind, path));
     final Object? config;
     try {
       config = jsonDecode(
@@ -209,7 +210,7 @@ class FlutterSdk {
       );
     } on Object catch (error) {
       if (error is ProvenanceInputFailure) rethrow;
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
         configPath,
@@ -218,7 +219,7 @@ class FlutterSdk {
     final mapping = packageConfigMap(config);
     final entries = mapping == null ? null : packageConfigEntries(mapping);
     if (mapping == null || entries == null) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.parseFailure,
         configPath,
@@ -227,7 +228,7 @@ class FlutterSdk {
     final declaredRoot = mapping['flutterRoot'];
     if (declaredRoot != null) {
       if (declaredRoot is! String) {
-        return failure(
+        return _refusal(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.mappingConflict,
           configPath,
@@ -237,7 +238,7 @@ class FlutterSdk {
       try {
         rootUri = Uri.parse(declaredRoot);
       } on Object catch (_) {
-        return failure(
+        return _refusal(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.mappingConflict,
           configPath,
@@ -249,7 +250,7 @@ class FlutterSdk {
             resources,
           ) !=
           _root) {
-        return failure(
+        return _refusal(
           ProvenanceOwner.packageConfig,
           ProvenanceFailure.mappingConflict,
           configPath,
@@ -268,11 +269,6 @@ class FlutterSdk {
     DartResources resources,
   ) {
     final configPath = candidate.configPath;
-    _FlutterStage<_SelectedBuiltin> failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _FlutterDecision(_failure(owner, kind, path));
     final List<Object?> entries;
     switch (_configuration(configPath, resources)) {
       case _FlutterDecision(:final provenance):
@@ -303,7 +299,7 @@ class FlutterSdk {
         resources,
       );
       if (pubspec is! Map<Object?, Object?> || pubspec['name'] != name) {
-        return failure(
+        return _refusal(
           ProvenanceOwner.flutterManifest,
           ProvenanceFailure.mappingConflict,
           manifestPath,
@@ -316,7 +312,7 @@ class FlutterSdk {
         version: pubspec['version'] ?? '0.0.0',
       ));
     }
-    return failure(
+    return _refusal(
       ProvenanceOwner.packageConfig,
       ProvenanceFailure.mappingConflict,
       configPath,
@@ -334,13 +330,8 @@ class FlutterSdk {
   ) {
     final configPath = candidate.configPath;
     final name = candidate.name;
-    _FlutterStage<String> failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _FlutterDecision(_failure(owner, kind, path));
     if (entry['rootUri'] is! String || entry['packageUri'] != 'lib/') {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
@@ -350,7 +341,7 @@ class FlutterSdk {
     try {
       mapped = File(configPath).uri.resolve(entry['rootUri'] as String);
     } on Object catch (_) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
@@ -366,7 +357,7 @@ class FlutterSdk {
       p.join(_root, 'bin', 'cache', 'pkg', name),
     ];
     if (!trusted.contains(packageRoot)) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
@@ -374,7 +365,7 @@ class FlutterSdk {
     }
     final lib = p.join(packageRoot, 'lib');
     if (!p.isWithin(lib, candidate.target)) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
@@ -388,7 +379,7 @@ class FlutterSdk {
               resources,
             ) !=
             lib) {
-      return failure(
+      return _refusal(
         ProvenanceOwner.packageConfig,
         ProvenanceFailure.mappingConflict,
         configPath,
@@ -406,18 +397,13 @@ class FlutterSdk {
     DartResources resources,
   ) {
     final configPath = candidate.configPath;
-    DartProvenance failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _failure(owner, kind, path);
     final lockPath = p.join(p.dirname(p.dirname(configPath)), 'pubspec.lock');
     final lock = resources.getFile(lockPath);
     bool lockExists;
     try {
       lockExists = lock.exists;
     } on Object catch (_) {
-      return failure(
+      return _failure(
         ProvenanceOwner.lock,
         ProvenanceFailure.readFailure,
         lockPath,
@@ -437,7 +423,7 @@ class FlutterSdk {
         if (row is! Map<Object?, Object?> ||
             row['source'] != 'sdk' ||
             row['description'] != 'flutter') {
-          return failure(
+          return _failure(
             ProvenanceOwner.lock,
             ProvenanceFailure.mappingConflict,
             lockPath,
@@ -464,17 +450,12 @@ class FlutterSdk {
 
   // The selected embedder identity must resolve to the actual canonical target
   // inside this package library; mapping and path failures have distinct inputs.
-  // ignore: halstead-volume, source-lines-of-code
+  // ignore: halstead-volume
   DartProvenance _embedder(
     _BuiltinCandidate candidate,
     String lib,
     DartResources resources,
   ) {
-    DartProvenance failure(
-      ProvenanceOwner owner,
-      ProvenanceFailure kind, [
-      String? path,
-    ]) => _failure(owner, kind, path);
     final embedderPath = p.join(lib, '_embedder.yaml');
     final embedder = readProvenanceYaml(
       embedderPath,
@@ -488,7 +469,7 @@ class FlutterSdk {
         ? libraries[candidate.identity.toString()]
         : null;
     if (path is! String) {
-      return failure(
+      return _failure(
         ProvenanceOwner.flutterEmbedder,
         ProvenanceFailure.mappingConflict,
         embedderPath,
@@ -502,7 +483,7 @@ class FlutterSdk {
           .resolveSymbolicLinksSync()
           .path;
     } on Object catch (_) {
-      return failure(
+      return _failure(
         ProvenanceOwner.flutterEmbedder,
         ProvenanceFailure.pathFailure,
         expectedPath,
@@ -510,7 +491,7 @@ class FlutterSdk {
     }
     return expected == candidate.target && p.isWithin(lib, expected)
         ? const DartProvenance.proven(DartOrigin.builtin)
-        : failure(
+        : _failure(
             ProvenanceOwner.flutterEmbedder,
             ProvenanceFailure.mappingConflict,
             embedderPath,

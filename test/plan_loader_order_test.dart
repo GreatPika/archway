@@ -6,7 +6,9 @@ import 'package:archway/src/plan/policy_loader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-// Validation precedence cases share the same policy-loading proof owner and registration.
+// Competing-fault policies assert the first original diagnostic and pointer
+// alongside the exact-byte policy hash. Warning-discard controls distinguish
+// fatal admission precedence from otherwise valid policy observations.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.

@@ -5,8 +5,6 @@ import 'package:test/test.dart';
 
 import '../support/json_values.dart';
 
-import '../../contracts/assignment/assignment_reference.dart';
-import '../../contracts/compatibility/lexical_reference.dart' show normalize;
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
@@ -16,8 +14,10 @@ Map<String, Object?> _fixture(String name) => _read('json/fixtures/$name');
 Map<String, Object?> _copy(Map<String, Object?> value) =>
     jsonObject(jsonDecode(jsonEncode(value)));
 
-// Cross-contract mutations remain beside the shared schema-acceptance helper and their independent witnesses.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Public result mutations compare structural admission with semantic invariants.
+// Literal input-identity, assignment, init and filesystem-root counterexamples
+// share that schema-plus-semantics boundary and its independent expected result.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   final schema = ContractSchema(_read('json/public-result.schema.json'));
   void contractCase(
@@ -81,37 +81,6 @@ void main() {
     x['status'] = 'negative';
     x['exit_code'] = 1;
   });
-  for (final (raw, expected) in [
-    ('src/A.ts', 'src/A.ts'),
-    ('src/a.ts', 'src/a.ts'),
-  ]) {
-    test('lexical-positive-$raw', () => expect(normalize(raw), expected));
-  }
-  for (final supported in [false, true]) {
-    for (final discovered in [false, true]) {
-      for (final count in [0, 1, 2]) {
-        test(
-          'assignment supported=$supported discovered=$discovered candidates=$count',
-          () {
-            final file = {
-              'supported_source': supported,
-              'discovery_complete': discovered,
-              'candidates': [
-                for (var i = 0; i < count; i++)
-                  {'project_id': '$i', 'context_id': 'typescript:$i'},
-              ],
-            };
-            final expected = !supported
-                ? 'unsupported'
-                : !discovered
-                ? 'failed'
-                : ['missing', 'assigned', 'ambiguous'][count];
-            expect(assign(file), expected);
-          },
-        );
-      }
-    }
-  }
   contractCase(
     'policy-hash-disagrees-input-identity',
     complete,

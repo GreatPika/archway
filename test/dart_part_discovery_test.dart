@@ -12,7 +12,9 @@ import 'dart_inspection_test.dart'
 import 'support/dart_part_budget_fixture.dart';
 import 'support/json_values.dart';
 
-// Keep part-owner ambiguity and discovery exhaustion together at the Inspection seam.
+// Rejected siblings, inactive URI closure and conflicting package contexts must
+// preserve proved forward facts without inventing a unique part owner. Exact
+// range controls distinguish budget exhaustion from unrelated owner uncertainty.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('rejected sibling refuses URI ownership without losing the proved forward target', () async {

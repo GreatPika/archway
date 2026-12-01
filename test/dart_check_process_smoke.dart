@@ -100,7 +100,7 @@ void main(List<String> args) {
   }
 }
 
-// Runtime identity and prepared Dart inspection probes share one installed executable and fixture lifetime.
+// Runtime admission calibrates a native tripwire, verifies one preflight, and rejects unsupported, mismatched, missing or project-local SDKs while preserving independent facts.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length != 2 || args.any((arg) => arg.startsWith('--'))) {
@@ -376,32 +376,48 @@ nodes:
     await invoke(2, path([aliases.path, root.path]), expectedSdk: null);
     check(!marker.existsSync(), 'Project-local runtime executed through alias');
 
-    Directory(p.join(root.path, 'lib/ignored')).createSync();
-    at('lib/ignored/bad[1].dart').writeAsStringSync('class Odd {}');
-    at('lib/app/main.dart')
-        .writeAsStringSync("import '../ignored/bad[1].dart';");
-    policy.writeAsStringSync(
-      original.replaceFirst('exclude: []', 'exclude: [lib/ignored/]'),
-    );
-    value = await invoke(2, realPath, expectedSdk: selectedSdkVersion);
-    final edge = jsonObjects(
-      jsonObject(jsonObject(value['payload'])['facts'])['edges'],
-    ).firstWhere((edge) => edge['project_id'] == 'dart');
-    check(
-      sameJson(edge['resolution'], {'kind': 'unresolved'}),
-      'Unsupported spelling became a Plan operand',
-    );
-    check(
-      jsonObjects(
-        jsonObject(jsonObject(value['payload'])['input_identity'])['inputs'],
-      ).any(
-        (input) =>
-            jsonObject(input['location'])['path'] == 'lib/ignored/bad[1].dart',
-      ),
-      'Physical input evidence lost',
+    await _checkRejectedSourceSpelling(
+      root,
+      policy,
+      original,
+      () => invoke(2, realPath, expectedSdk: selectedSdkVersion),
     );
   } finally {
     base.deleteSync(recursive: true);
   }
   stdout.writeln('$count real Dart AOT process checks passed');
+}
+
+// One rejected physical spelling must remain unresolved as a policy operand while retaining the independently observed physical input.
+// ignore: halstead-volume
+Future<void> _checkRejectedSourceSpelling(
+  Directory root,
+  File policy,
+  String original,
+  Future<Map<String, Object?>> Function() inspect,
+) async {
+  File at(String name) => File(p.join(root.path, name));
+  Directory(p.join(root.path, 'lib/ignored')).createSync();
+  at('lib/ignored/bad[1].dart').writeAsStringSync('class Odd {}');
+  at('lib/app/main.dart').writeAsStringSync("import '../ignored/bad[1].dart';");
+  policy.writeAsStringSync(
+    original.replaceFirst('exclude: []', 'exclude: [lib/ignored/]'),
+  );
+  final value = await inspect();
+  final edge = jsonObjects(
+    jsonObject(jsonObject(value['payload'])['facts'])['edges'],
+  ).firstWhere((edge) => edge['project_id'] == 'dart');
+  check(
+    sameJson(edge['resolution'], {'kind': 'unresolved'}),
+    'Unsupported spelling became a Plan operand',
+  );
+  check(
+    jsonObjects(
+      jsonObject(jsonObject(value['payload'])['input_identity'])['inputs'],
+    ).any(
+      (input) =>
+          jsonObject(input['location'])['path'] == 'lib/ignored/bad[1].dart',
+    ),
+    'Physical input evidence lost',
+  );
 }

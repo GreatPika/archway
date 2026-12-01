@@ -47,7 +47,7 @@ Map<String, String> snapshot(Directory root) => {
           .toString(),
 };
 
-// Exercise each provenance mutation against the same installed-command baseline and keep its process artifacts and cleanup together.
+// Independently classify hosted placement, contradictory or missing locks, outside path, workspace and pinned Git targets through the installed command.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 Future<void> main(List<String> args) async {
   if (args.length != 5) {

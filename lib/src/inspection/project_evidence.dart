@@ -126,7 +126,8 @@ class SourceCell {
   final String contextId;
   WorkCoverage coverage = WorkCoverage.notAttempted;
   List<DartOperand>? _operands;
-  bool get repeated => _operands != null;
+  // Ordinary cells have no recorder, so attribution is a no-op. Repeated
+  // recorders are consumed only at terminal F, after extraction and retirement.
   void recordOperand(DirectDependencyFact fact, int locus, int ordinal) =>
       _operands?.add((fact: fact, locus: locus, ordinal: ordinal));
   List<DartOperand> takeOperands() {

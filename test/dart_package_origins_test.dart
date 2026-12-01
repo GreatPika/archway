@@ -16,7 +16,10 @@ import 'dart_inspection_test.dart' show dartFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
 import 'support/json_values.dart';
 
-// Register hosted, path, Git, and workspace provenance cases together against the same physical-boundary expectations.
+// Genuine Pub fixtures distinguish local self, path and workspace targets from
+// hosted and Git origins even under broad policy ownership. Valid library/part
+// mappings are paired with explicit unresolved outcomes for contradictory
+// override metadata.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test(

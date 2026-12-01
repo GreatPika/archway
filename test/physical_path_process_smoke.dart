@@ -8,7 +8,7 @@ import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 
-// Physical-path fault probes share the same executable, policy fixture, and temporary-root cleanup.
+// Calibrate a valid root alias before cycle and hop-limit refusals, binding every native path result to the same independently written policy.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 2) {

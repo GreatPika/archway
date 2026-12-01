@@ -252,7 +252,6 @@ class DartTargetResolver {
 
   // Validate canonical repository spelling before the URI projection, retaining
   // the separate lexical-format and physical-URI failure boundaries.
-  // ignore: source-lines-of-code
   DartTargetResolution _localResolution(_PhysicalTarget physical) {
     final relative = repositoryRelativePath(_root, physical.canonical);
     if (relative != null) {

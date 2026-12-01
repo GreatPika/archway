@@ -8,7 +8,9 @@ import 'package:test/test.dart';
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 
-// CLI envelope and filesystem outcomes remain registered together at the public command seam.
+// Each disposable fixture owns its root, buffers and teardown. Direct CLI
+// assertions cover public envelopes, streams and write effects, including usage
+// refusal and partial init outcomes at the same command boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   final schema = ContractSchema(

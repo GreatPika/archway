@@ -2,9 +2,9 @@
 import 'dart:async';
 import 'dart:io';
 
-// The direct child, deadline, pipe completion, and cleanup form one lifetime; splitting them
-// would distribute termination ownership.
-// ignore: source-lines-of-code, number-of-parameters, halstead-volume, maintainability-index
+// This transport boundary keeps command, cwd, environment, two independent raw
+// sinks and timeout explicit. _CommandCapture owns the child and deadline lifetime.
+// ignore: number-of-parameters
 Future<int> captureAcceptanceProcess(
   List<String> command,
   String repository,

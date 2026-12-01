@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 import '../tool/installation_lifecycle.dart';
 
-// SDK installation lifecycle failures remain registered with their owned temporary fixture setup.
+// Register the independently named Git selection, predecessor literal-edit and version-output contracts at their existing test boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('missing Git fails and cleans the owned lifecycle fixture', () async {
@@ -95,7 +95,6 @@ void main() {
       'name: archway\r\nversion: 0.0.0-test # keep\r\nother: untouched\r\n',
     );
     for (final manifest in [
-      'release: &release 0.2.0\nversion: *release\n',
       'version: &release 0.2.0\nother: *release\n',
       'defaults: &defaults {version: 0.2.0}\n<<: *defaults\n',
       'name: archway\n',

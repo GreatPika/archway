@@ -10,166 +10,163 @@ import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 
-// Standalone CLI grammar and stream probes share one executable and temporary-root lifetime.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 1) {
     stderr.writeln('Usage: dart run test/cli_process_smoke.dart <executable>');
     exitCode = 64;
     return;
   }
-  final executable = File(arguments.single).absolute.path;
-  ContractSchema schema(String name) => ContractSchema(
-    jsonObject(
-      jsonDecode(
-        File.fromUri(
-          Platform.script.resolve('../contracts/json/$name.schema.json'),
-        ).readAsStringSync(),
-      ),
-    ),
+  final probe = _CliProbe(File(arguments.single).absolute.path);
+  try {
+    final policyBytes = await probe.checkBootstrap();
+    await probe.checkSelectedPolicies(policyBytes);
+    await probe.checkGrammar();
+  } finally {
+    probe.dispose();
+  }
+  stdout.writeln(
+    '${probe.count} real executable transport/schema checks passed (runtime PATH cleared).'
+    '${Platform.isWindows ? ' 2 policy FIFO scenarios skipped (mkfifo unavailable).' : ''}',
   );
-  final public = schema('public-result');
-  final export = schema('export-diagnostics');
+}
+
+// The executable, scratch root, foreign cwd, schemas and single admitted-process count have one issuer across transport and semantic phases.
+// ignore: response-for-class, weighted-methods-per-class
+class _CliProbe {
+  _CliProbe(this.executable);
+  final String executable;
   final base = Directory(
     Directory.systemTemp
         .createTempSync('archway-process-')
         .resolveSymbolicLinksSync(),
   );
-  var count = 0;
-  try {
-    final cwd = Directory(p.join(base.path, 'unrelated cwd ü'))..createSync();
-    Future<CapturedProcess> run(List<String> args) => runProcess(
-      [executable, ...args],
-      timeout: const Duration(seconds: 10),
-      workingDirectory: cwd.path,
-      environment: {...Platform.environment, 'PATH': '/no-runtime-here'},
+  late final cwd = Directory(p.join(base.path, 'unrelated cwd ü'))
+    ..createSync();
+  late final public = _schema('public-result');
+  late final export = _schema('export-diagnostics');
+  int count = 0;
+  Future<CapturedProcess> run(List<String> args) => runProcess(
+    [executable, ...args],
+    timeout: const Duration(seconds: 10),
+    workingDirectory: cwd.path,
+    environment: {...Platform.environment, 'PATH': '/no-runtime-here'},
+  );
+
+  // One invocation validates the complete CLI transport envelope before returning it to grammar probes.
+  // ignore: halstead-volume
+  Future<Map<String, Object?>> invoke(
+    List<String> args,
+    int expected, {
+    bool exportMode = false,
+  }) async {
+    final result = await run(args);
+    _check(
+      result.exitCode == expected,
+      '$args: exit ${result.exitCode}; stdout=${result.stdout}; stderr=${result.stderr}',
     );
+    final content = exportMode ? result.stderr : result.stdout;
+    final other = exportMode ? result.stdout : result.stderr;
+    _check(other.isEmpty, '$args: unexpected other stream: $other');
+    _check(
+      content.isNotEmpty &&
+          content.last == 10 &&
+          content.where((byte) => byte == 10).length == 1 &&
+          !(content.length >= 3 &&
+              content[0] == 0xef &&
+              content[1] == 0xbb &&
+              content[2] == 0xbf),
+      '$args: expected one newline-terminated JSON value without BOM',
+    );
+    final value = jsonObject(jsonDecode(utf8.decode(content)));
+    final errors = (exportMode ? export : public).errors(value);
+    _check(errors.isEmpty, '$args: $errors');
+    _check(
+      value['exit_code'] == result.exitCode,
+      '$args: envelope exit mismatch',
+    );
+    count++;
+    return value;
+  }
 
-    // One invocation validates the complete CLI transport envelope before returning it to grammar probes.
-    // ignore: halstead-volume
-    Future<Map<String, Object?>> invoke(
-      List<String> args,
-      int expected, {
-      bool exportMode = false,
-    }) async {
-      final result = await run(args);
-      _check(
-        result.exitCode == expected,
-        '$args: exit ${result.exitCode}; stdout=${result.stdout}; stderr=${result.stderr}',
-      );
-      final content = exportMode ? result.stderr : result.stdout;
-      final other = exportMode ? result.stdout : result.stderr;
-      _check(other.isEmpty, '$args: unexpected other stream: $other');
-      _check(
-        content.isNotEmpty &&
-            content.last == 10 &&
-            content.where((byte) => byte == 10).length == 1 &&
-            !(content.length >= 3 &&
-                content[0] == 0xef &&
-                content[1] == 0xbb &&
-                content[2] == 0xbf),
-        '$args: expected one newline-terminated JSON value without BOM',
-      );
-      final value = jsonObject(jsonDecode(utf8.decode(content)));
-      final errors = (exportMode ? export : public).errors(value);
-      _check(errors.isEmpty, '$args: $errors');
-      _check(
-        value['exit_code'] == result.exitCode,
-        '$args: envelope exit mismatch',
-      );
-      count++;
-      return value;
-    }
-
-    final policies = <String>{};
-    for (final template in ['dart']) {
-      final root = Directory(p.join(base.path, '$template root café'))
-        ..createSync();
-      final preview = await invoke([
-        '--root',
-        root.path,
-        'init',
-        '--template',
-        template,
-        '--dry-run',
-      ], 0);
-      _check(root.listSync().isEmpty, '$template: dry-run wrote files');
-      final created = await invoke([
-        'init',
-        '--template=$template',
-        '--root=${root.path}',
-      ], 0);
-      _check(
-        jsonObject(created['payload'])['outcome'] == 'created',
-        '$template: init outcome',
-      );
-      final names =
-          root.listSync().map((entry) => p.basename(entry.path)).toList()
-            ..sort();
-      _check(
-        sameJson(names, ['ARCHITECTURE.md', 'architecture.yaml']),
-        '$template: unexpected bootstrap files: $names',
-      );
-      for (final file in jsonObjects(
-        jsonObject(preview['payload'])['planned_files'],
-      )) {
-        _check(
-          sameJson(
-            File(p.join(root.path, file['path'] as String)).readAsBytesSync(),
-            utf8.encode(file['content'] as String),
-          ),
-          '$template: preview differs from written bytes',
-        );
-      }
-      final validated = await invoke(['validate', '--root', root.path], 0);
-      final policy = File(p.join(root.path, 'architecture.yaml'))
-          .readAsBytesSync();
-      _check(
-        validated['policy_hash'] == 'sha256:${sha256.convert(policy)}',
-        '$template: policy hash differs from exact bytes',
-      );
-      _check(
-        sameJson(validated['payload'], {
-          'policy_valid': true,
-          'projects': 0,
-          'nodes': 0,
-        }),
-        '$template: validation payload',
-      );
+  // Explicit Dart preview, creation, byte identity, validation and conflict form one bootstrap lifecycle with default and unsupported-template controls.
+  // ignore: source-lines-of-code, halstead-volume, maintainability-index
+  Future<List<int>> checkBootstrap() async {
+    final root = Directory(p.join(base.path, 'dart root café'))..createSync();
+    final preview = await invoke([
+      '--root',
+      root.path,
+      'init',
+      '--template',
+      'dart',
+      '--dry-run',
+    ], 0);
+    _check(root.listSync().isEmpty, 'dart: dry-run wrote files');
+    final created = await invoke([
+      'init',
+      '--template=dart',
+      '--root=${root.path}',
+    ], 0);
+    _check(
+      jsonObject(created['payload'])['outcome'] == 'created',
+      'dart: init outcome',
+    );
+    final names =
+        root.listSync().map((entry) => p.basename(entry.path)).toList()..sort();
+    _check(
+      sameJson(names, ['ARCHITECTURE.md', 'architecture.yaml']),
+      'dart: unexpected bootstrap files: $names',
+    );
+    for (final file in jsonObjects(
+      jsonObject(preview['payload'])['planned_files'],
+    )) {
       _check(
         sameJson(
-          jsonObjects(validated['diagnostics']).map((d) => d['code']).toList(),
-          ['EMPTY_PLAN'],
+          File(p.join(root.path, file['path'] as String)).readAsBytesSync(),
+          utf8.encode(file['content'] as String),
         ),
-        '$template: expected EMPTY_PLAN',
-      );
-      policies.add(
-        utf8
-            .decode(policy)
-            .split('\n')
-            .where((line) => !line.startsWith('#'))
-            .join('\n'),
-      );
-      final conflict = await invoke([
-        'init',
-        '--root',
-        root.path,
-        '--template',
-        template,
-        '--dry-run',
-      ], 2);
-      _check(
-        jsonObject(conflict['payload'])['outcome'] == 'conflict',
-        '$template: expected conflict',
-      );
-      _check(
-        (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
-                .length ==
-            2,
-        '$template: conflict must retain both planned files',
+        'dart: preview differs from written bytes',
       );
     }
-    _check(policies.length == 1, 'Templates differ beyond policy comments');
+    final validated = await invoke(['validate', '--root', root.path], 0);
+    final policy = File(p.join(root.path, 'architecture.yaml'))
+        .readAsBytesSync();
+    _check(
+      validated['policy_hash'] == 'sha256:${sha256.convert(policy)}',
+      'dart: policy hash differs from exact bytes',
+    );
+    _check(
+      sameJson(validated['payload'], {
+        'policy_valid': true,
+        'projects': 0,
+        'nodes': 0,
+      }),
+      'dart: validation payload',
+    );
+    _check(
+      sameJson(
+        jsonObjects(validated['diagnostics']).map((d) => d['code']).toList(),
+        ['EMPTY_PLAN'],
+      ),
+      'dart: expected EMPTY_PLAN',
+    );
+    final conflict = await invoke([
+      'init',
+      '--root',
+      root.path,
+      '--template',
+      'dart',
+      '--dry-run',
+    ], 2);
+    _check(
+      jsonObject(conflict['payload'])['outcome'] == 'conflict',
+      'dart: expected conflict',
+    );
+    _check(
+      (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
+              .length ==
+          2,
+      'dart: conflict must retain both planned files',
+    );
     final defaultRoot = Directory(p.join(base.path, 'default Dart'))
       ..createSync();
     final defaultInit = await invoke(['--root', defaultRoot.path, 'init'], 0);
@@ -180,11 +177,16 @@ Future<void> main(List<String> arguments) async {
     for (final unsupported in ['typescript', 'mixed']) {
       await invoke(['init', '--template', unsupported], 64);
     }
+    return File(p.join(defaultRoot.path, 'architecture.yaml'))
+        .readAsBytesSync();
+  }
+
+  // One selected pathname transitions through regular, linked, missing and nonregular states while exact hashes and new/existing export outputs remain independently checked.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  Future<void> checkSelectedPolicies(List<int> policyBytes) async {
     final policyRoot = Directory(p.join(base.path, 'policy targets'))
       ..createSync();
     final policyPath = File(p.join(policyRoot.path, 'architecture.yaml'));
-    final policyBytes = File(p.join(defaultRoot.path, 'architecture.yaml'))
-        .readAsBytesSync();
     policyPath.writeAsBytesSync(policyBytes);
     final expectedHash = 'sha256:${sha256.convert(policyBytes)}';
     Future<Map<String, Object?>> policyCommand(
@@ -196,29 +198,24 @@ Future<void> main(List<String> arguments) async {
       exit,
       exportMode: exportMode,
     );
-    for (final args in [
-      ['validate'],
-      ['check'],
-    ]) {
-      final result = await policyCommand(args, 0);
-      _check(
-        result['status'] == 'ok' && result['policy_hash'] == expectedHash,
-        '$args: regular policy result or exact-byte hash changed',
-      );
+    Future<void> acceptedPolicy(String kind) async {
+      for (final args in [
+        ['validate'],
+        ['check'],
+      ]) {
+        final result = await policyCommand(args, 0);
+        _check(
+          result['status'] == 'ok' && result['policy_hash'] == expectedHash,
+          '$args: $kind policy result or exact-byte hash changed',
+        );
+      }
     }
+
+    await acceptedPolicy('regular');
     policyPath.deleteSync();
     Link(policyPath.path).createSync('regular.yaml');
     File(p.join(policyRoot.path, 'regular.yaml')).writeAsBytesSync(policyBytes);
-    for (final args in [
-      ['validate'],
-      ['check'],
-    ]) {
-      final result = await policyCommand(args, 0);
-      _check(
-        result['status'] == 'ok' && result['policy_hash'] == expectedHash,
-        '$args: linked regular policy result or exact-byte hash changed',
-      );
-    }
+    await acceptedPolicy('linked regular');
     Link(policyPath.path).deleteSync();
     Future<void> rejectedPolicy() async {
       for (final args in [
@@ -282,6 +279,11 @@ Future<void> main(List<String> arguments) async {
       await rejectedPolicy();
       policyPath.deleteSync();
     }
+  }
+
+  // Grammar refusals and informational commands must retain their selected stream and exact installed transport contract.
+  // ignore: halstead-volume
+  Future<void> checkGrammar() async {
     await invoke(['validate'], 2); // No parent/repository search from cwd.
     await invoke(['init', '--template', 'dart', '--policy', 'x'], 64);
     await invoke(['validate', '--policy', '../escape'], 64);
@@ -307,14 +309,20 @@ Future<void> main(List<String> arguments) async {
       );
       count++;
     }
-  } finally {
-    base.deleteSync(recursive: true);
   }
-  stdout.writeln(
-    '$count real executable transport/schema checks passed (runtime PATH cleared).'
-    '${Platform.isWindows ? ' 2 policy FIFO scenarios skipped (mkfifo unavailable).' : ''}',
-  );
+
+  void dispose() => base.deleteSync(recursive: true);
 }
+
+ContractSchema _schema(String name) => ContractSchema(
+  jsonObject(
+    jsonDecode(
+      File.fromUri(
+        Platform.script.resolve('../contracts/json/$name.schema.json'),
+      ).readAsStringSync(),
+    ),
+  ),
+);
 
 void _check(bool valid, String message) {
   if (!valid) throw StateError(message);

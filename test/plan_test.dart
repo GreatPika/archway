@@ -1,4 +1,6 @@
-// The suite directly exercises the package, filesystem/process, and test APIs whose integration it proves.
+// Native policy bytes, typed streams and cancellation require the Dart I/O,
+// async, conversion and byte APIs. Crypto supplies independent policy hashes
+// alongside the test API at the Plan loading boundary.
 // ignore_for_file: number-of-external-imports
 
 import 'dart:async';
@@ -13,7 +15,9 @@ import 'package:test/test.dart';
 
 import '../contracts/json/entrypoint_oracle.dart' as reference;
 
-// Plan ownership, permissions, validation, and loading lifetimes remain registered at the Plan seam.
+// Independent callbacks isolate policy bytes, I/O overrides and teardown while
+// checking immutable publication, permissions, original diagnostics and hashes.
+// Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(

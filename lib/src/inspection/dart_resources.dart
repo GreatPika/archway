@@ -1,5 +1,5 @@
 // The tracing provider implements analyzer filesystem interfaces and records physical identity and hashes.
-// ignore_for_file: number-of-external-imports, number-of-imports
+// ignore_for_file: number-of-external-imports
 
 import 'dart:convert';
 import 'dart:io';
@@ -47,9 +47,34 @@ class DartResources implements afs.ResourceProvider {
 
   void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
 
-  // Identity, directory inventory and alias observations are recorded together from one physical input observation.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
+  // Commit only complete observations, then record each independent alias while
+  // one reentrancy guard prevents recursive alias expansion.
   void _record(String path, {List<int>? bytes, bool absenceOnly = false}) {
+    final item = _observe(path, bytes: bytes, absenceOnly: absenceOnly);
+    final hops = item.symlinkHops;
+    final observed = item.observed;
+    if (_seen.add('$observed|${item.identity}')) observations.add(item);
+    if (!_recordingAliases && hops.isNotEmpty) {
+      _recordingAliases = true;
+      try {
+        for (final alias in hops) {
+          record(PhysicalPaths.fromFileUri(Uri.parse(alias['observed_uri']!)));
+        }
+      } finally {
+        _recordingAliases = false;
+      }
+    }
+  }
+
+  // Acquire one complete native observation before the recording phase publishes
+  // or deduplicates anything. Supplied analyzer bytes are never read again, and
+  // absence-only refusal traces the parent without reacquiring the refused leaf.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  InputObservation _observe(
+    String path, {
+    List<int>? bytes,
+    bool absenceOnly = false,
+  }) {
     final route = PhysicalPaths.trace(absenceOnly ? p.dirname(path) : path);
     final hops = route.hops;
     final type = absenceOnly
@@ -97,7 +122,7 @@ class DartResources implements afs.ResourceProvider {
         inventoryHash = inventory.completeHash();
       }
     }
-    final item = completeObservation(
+    return completeObservation(
       native: path,
       kind: kind,
       canonical: canonical,
@@ -107,18 +132,6 @@ class DartResources implements afs.ResourceProvider {
       bytes: bytes,
       inventoryHash: inventoryHash,
     );
-    final observed = item.observed;
-    if (_seen.add('$observed|${item.identity}')) observations.add(item);
-    if (!_recordingAliases && hops.isNotEmpty) {
-      _recordingAliases = true;
-      try {
-        for (final alias in hops) {
-          record(PhysicalPaths.fromFileUri(Uri.parse(alias['observed_uri']!)));
-        }
-      } finally {
-        _recordingAliases = false;
-      }
-    }
   }
 
   @override

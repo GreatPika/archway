@@ -54,7 +54,9 @@ class DartRuntime {
     }
   }
 
-  // External runtime selection and metadata verification form one preflight before SDK paths are published.
+  // Select and verify one external runtime in order. The selected SDK path is
+  // retained before verification, while sdkVersion is published only on success.
+  // Failure and partial preparation observations remain cached for this invocation.
   // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Future<void> _prepareRuntime(String root, DartResources resources) async {
     final cwd = await Directory.current.resolveSymbolicLinks();

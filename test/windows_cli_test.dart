@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Windows link and CLI stream cases share the same native-runner proof registration.
+// One Windows init invocation binds success and framed CLI streams to the exact two files created in a fresh native root.
 // ignore: halstead-volume
 void main() {
   test('Windows CLI init creates both files in a fresh root', () async {

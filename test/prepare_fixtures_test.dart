@@ -115,7 +115,8 @@ void _testGitLockFieldTypes() {
   }
 }
 
-// Fixture readiness and offline provenance cases share one preparation acceptance suite.
+// Named callbacks register Flutter metadata, environment, downloads, readiness, Pub,
+// manifests, ABI, extraction and Git admission with their existing local fixtures.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   _testGitLockFields();
@@ -168,7 +169,6 @@ exit 0
     },
     skip: Platform.isWindows ? 'POSIX controlled preparation child' : false,
   );
-
   test(
     'official Flutter metadata requires a unique exact reviewed release',
     () {
@@ -260,7 +260,6 @@ exit 0
       );
     },
   );
-
   test(
     'downloads retry only transient HTTP failures and never bad bytes',
     () async {
@@ -321,7 +320,6 @@ exit 0
       }
     },
   );
-
   test(
     'readiness binds real specs, locks and pinned generator configs',
     () async {
@@ -392,7 +390,6 @@ exit 0
       );
     },
   );
-
   test('prepares genuine offline hosted, path and workspace projects', () async {
     final cache = Platform.environment['PUB_CACHE'];
     if (cache == null || cache.isEmpty) {
@@ -483,7 +480,6 @@ exit 0
       );
     }
   });
-
   test(
     'manifest preserves pinned provenance, readiness and excludes proxies',
     () async {
@@ -560,7 +556,6 @@ exit 0
       );
     },
   );
-
   test(
     'preparation admits only exact reviewed ABIs before source or output work',
     () async {

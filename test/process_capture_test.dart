@@ -6,25 +6,15 @@ import 'package:test/test.dart';
 
 import '../tool/ci/process_capture.dart';
 
-// The four completion gates and independent failure/deadline schedules exercise the real capture boundary; registration branches select those observable cases.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
-  late Directory temp;
-  late File outFile, errFile;
-  late RandomAccessFile out, err;
-  setUp(() {
-    temp = Directory.systemTemp.createTempSync('process-capture-');
-    outFile = File(p.join(temp.path, 'stdout'));
-    errFile = File(p.join(temp.path, 'stderr'));
-    out = outFile.openSync(mode: FileMode.write);
-    err = errFile.openSync(mode: FileMode.write);
-  });
-  tearDown(() {
-    out.closeSync();
-    err.closeSync();
-    temp.deleteSync(recursive: true);
-  });
+  _controlledCaptureTests();
+  _nativeCaptureTests();
+}
 
+// Controlled child schedules jointly probe completion gating, synchronous sink revocation,
+// deadline admission and detached disposal without creating filesystem resources.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
+void _controlledCaptureTests() {
   test(
     'pending launch times out and its late child is disposed without EOF',
     () async {
@@ -476,31 +466,53 @@ void main() {
       }
     },
   );
+}
 
-  test('raw streams and actual nonzero exit survive capture', () async {
-    final script = File(p.join(temp.path, 'child.dart'))
-      ..writeAsStringSync(
-        "import 'dart:io'; void main() { stdout.add([0, 255, 10]); stderr.write('fault'); exitCode = 7; }",
+// Native capture must preserve raw file bytes and bound the real child after sink and deadline failures.
+// Only these native cases acquire both output files and bind their captured bytes to actual nonzero exit, sink failure, deadline and eventual direct-child reaping.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+void _nativeCaptureTests() {
+  group('native capture', () {
+    late Directory temp;
+    late File outFile, errFile;
+    late RandomAccessFile out, err;
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('process-capture-');
+      outFile = File(p.join(temp.path, 'stdout'));
+      errFile = File(p.join(temp.path, 'stderr'));
+      out = outFile.openSync(mode: FileMode.write);
+      err = errFile.openSync(mode: FileMode.write);
+    });
+    tearDown(() {
+      out.closeSync();
+      err.closeSync();
+      temp.deleteSync(recursive: true);
+    });
+
+    test('raw streams and actual nonzero exit survive capture', () async {
+      final script = File(p.join(temp.path, 'child.dart'))
+        ..writeAsStringSync(
+          "import 'dart:io'; void main() { stdout.add([0, 255, 10]); stderr.write('fault'); exitCode = 7; }",
+        );
+      expect(
+        await captureAcceptanceProcess(
+          [Platform.resolvedExecutable, script.path],
+          temp.path,
+          Platform.environment,
+          out,
+          err,
+          const Duration(seconds: 30),
+        ),
+        7,
       );
-    expect(
-      await captureAcceptanceProcess(
-        [Platform.resolvedExecutable, script.path],
-        temp.path,
-        Platform.environment,
-        out,
-        err,
-        const Duration(seconds: 30),
-      ),
-      7,
-    );
-    expect(outFile.readAsBytesSync(), [0, 255, 10]);
-    expect(errFile.readAsStringSync(), 'fault');
-  });
+      expect(outFile.readAsBytesSync(), [0, 255, 10]);
+      expect(errFile.readAsStringSync(), 'fault');
+    });
 
-  test('capture write failure terminates a still-running child', () async {
-    final marker = File(p.join(temp.path, 'pid'));
-    final script = File(p.join(temp.path, 'child.dart'))
-      ..writeAsStringSync(r'''
+    test('capture write failure terminates a still-running child', () async {
+      final marker = File(p.join(temp.path, 'pid'));
+      final script = File(p.join(temp.path, 'child.dart'))
+        ..writeAsStringSync(r'''
 import 'dart:io';
 Future<void> main(List<String> args) async {
  File(args.single).writeAsStringSync('$pid');
@@ -508,41 +520,8 @@ Future<void> main(List<String> args) async {
  await Future<void>.delayed(const Duration(seconds: 30));
 }
 ''');
-    out.closeSync();
-    out = outFile.openSync();
-    final elapsed = Stopwatch()..start();
-    await expectLater(
-      captureAcceptanceProcess(
-        [Platform.resolvedExecutable, script.path, marker.path],
-        temp.path,
-        Platform.environment,
-        out,
-        err,
-        const Duration(seconds: 20),
-      ),
-      throwsA(isA<FileSystemException>()),
-    );
-    expect(elapsed.elapsed, lessThan(const Duration(seconds: 10)));
-    expect(marker.existsSync(), isTrue);
-    if (!Platform.isWindows) {
-      await _expectChildReaped(marker);
-    }
-  });
-
-  test(
-    'deadline preserves partial streams and reaps the direct child',
-    () async {
-      final marker = File(p.join(temp.path, 'pid'));
-      final script = File(p.join(temp.path, 'child.dart'))
-        ..writeAsStringSync(r'''
-import 'dart:io';
-Future<void> main(List<String> args) async {
- stdout.write('partial'); stderr.write('fault');
- await stdout.flush(); await stderr.flush();
- File(args.single).writeAsStringSync('$pid');
- await Future<void>.delayed(const Duration(seconds: 30));
-}
-''');
+      out.closeSync();
+      out = outFile.openSync();
       final elapsed = Stopwatch()..start();
       await expectLater(
         captureAcceptanceProcess(
@@ -551,19 +530,53 @@ Future<void> main(List<String> args) async {
           Platform.environment,
           out,
           err,
-          const Duration(seconds: 3),
+          const Duration(seconds: 20),
         ),
-        throwsA(isA<TimeoutException>()),
+        throwsA(isA<FileSystemException>()),
       );
       expect(elapsed.elapsed, lessThan(const Duration(seconds: 10)));
       expect(marker.existsSync(), isTrue);
-      expect(outFile.readAsStringSync(), 'partial');
-      expect(errFile.readAsStringSync(), 'fault');
       if (!Platform.isWindows) {
         await _expectChildReaped(marker);
       }
-    },
-  );
+    });
+
+    test(
+      'deadline preserves partial streams and reaps the direct child',
+      () async {
+        final marker = File(p.join(temp.path, 'pid'));
+        final script = File(p.join(temp.path, 'child.dart'))
+          ..writeAsStringSync(r'''
+import 'dart:io';
+Future<void> main(List<String> args) async {
+ stdout.write('partial'); stderr.write('fault');
+ await stdout.flush(); await stderr.flush();
+ File(args.single).writeAsStringSync('$pid');
+ await Future<void>.delayed(const Duration(seconds: 30));
+}
+''');
+        final elapsed = Stopwatch()..start();
+        await expectLater(
+          captureAcceptanceProcess(
+            [Platform.resolvedExecutable, script.path, marker.path],
+            temp.path,
+            Platform.environment,
+            out,
+            err,
+            const Duration(seconds: 3),
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(elapsed.elapsed, lessThan(const Duration(seconds: 10)));
+        expect(marker.existsSync(), isTrue);
+        expect(outFile.readAsStringSync(), 'partial');
+        expect(errFile.readAsStringSync(), 'fault');
+        if (!Platform.isWindows) {
+          await _expectChildReaped(marker);
+        }
+      },
+    );
+  });
 }
 
 Future<void> _expectChildReaped(File marker) async {

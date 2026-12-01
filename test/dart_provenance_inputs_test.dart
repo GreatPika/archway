@@ -6,9 +6,9 @@ import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:test/test.dart';
 
-// These five native acquisition witnesses share resources and retain literal
-// read, origin, alias, and re-observation assertions at their owning boundary.
-// Registration and oracle data stay visible together, rather than split by size.
+// Each witness receives a fresh root and DartResources from setUp. Native reads
+// retain literal failure attribution and stack origins, while fresh bytes and
+// alias observations and absence rechecks verify observation behavior.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   late Directory root;
@@ -180,7 +180,6 @@ void main() {
 }
 
 // One assertion group keeps each independently supplied failure identity visible.
-// ignore: number-of-parameters
 void _expectCause(
   ({ProvenanceInputFailure error, StackTrace stack}) actual,
   ProvenanceOwner owner,

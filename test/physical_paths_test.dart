@@ -46,7 +46,9 @@ Future<Map<String, Object?>> checkPhysical(
   return report;
 }
 
-// Keep native root and alias acceptance cases together with the physical CLI fixture.
+// Native route and kind witnesses distinguish accepted root aliases from
+// refused corpus aliases and changed input routes. Exact exclusion, spelling
+// and inventory controls retain genuine platform access checks and skips.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(

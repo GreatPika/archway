@@ -609,7 +609,7 @@ class SourceAccess {
 }
 
 // All spelling exclusions precede family and target classification.
-// ignore: cyclomatic-complexity, halstead-volume, maintainability-index
+// ignore: cyclomatic-complexity, halstead-volume
 String _exactUri(StringLiteral literal, String content, String source) {
   Never refuse() => throw _AdmissionFailure(
     'uri',
@@ -651,7 +651,7 @@ String _exactUri(StringLiteral literal, String content, String source) {
 }
 
 // Preserve relative traversal intent before canonical inventory lookup.
-// ignore: cyclomatic-complexity, halstead-volume, maintainability-index
+// ignore: cyclomatic-complexity, halstead-volume
 String _target(
   String uri,
   String source,
@@ -765,6 +765,8 @@ void _write(Directory root, String name, String source) {
 }
 
 // Contract U1 pairs each refusal with its ordinary native/AST control in this owner.
+// DCM aggregates these independently named native/AST admission cases. Each
+// callback retains its own fixture and complete positive/negative controls.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void _admissionTests() {
   test('native kinds precede suffix and listed class without omission', () {
@@ -1271,17 +1273,10 @@ void _attach(Directory root, String source) {
   if (source != adapter) _edge(root, adapter, source);
 }
 
+// DCM aggregates independently named capability cases and literal grant controls.
+// Their fixtures and assertions stay directly visible in this policy registry.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void _capabilityTests() {
-  _yamlCapabilityTests();
-  _packageEntryCapabilityTests();
-  _yamlInternalCapabilityTests();
-  _fileCapabilityTests();
-  _planCapabilityTests();
-  _exportCapabilityTests();
-  _analyzerCapabilityTests();
-}
-
-void _yamlCapabilityTests() {
   test(
     'exact provenance input role acquires public YAML without a wildcard',
     () {
@@ -1309,9 +1304,6 @@ void _yamlCapabilityTests() {
     _edge(root, source, uri);
     expect(_verdict(root), ['capability: $source -> $uri']);
   });
-}
-
-void _packageEntryCapabilityTests() {
   for (final (source, uri) in [
     ('lib/src/bootstrap/bootstrap.dart', 'package:path/path.dart'),
     ('lib/src/plan/policy_loader.dart', 'package:crypto/crypto.dart'),
@@ -1335,9 +1327,6 @@ void _packageEntryCapabilityTests() {
       expect(_verdict(root), ['capability: $source -> $sibling']);
     });
   }
-}
-
-void _yamlInternalCapabilityTests() {
   for (final internal in [
     'package:yaml/src/parser.dart',
     'package:yaml/src/event.dart',
@@ -1356,9 +1345,6 @@ void _yamlInternalCapabilityTests() {
       }
     });
   }
-}
-
-void _fileCapabilityTests() {
   for (final (source, uri) in [
     ('lib/src/bootstrap/bootstrap.dart', 'dart:async'),
     ('lib/src/bootstrap/bootstrap.dart', 'dart:io'),
@@ -1376,9 +1362,6 @@ void _fileCapabilityTests() {
       expect(_verdict(root), ['capability: $helper -> $uri']);
     });
   }
-}
-
-void _planCapabilityTests() {
   for (final uri in [
     'dart:async',
     'dart:convert',
@@ -1401,9 +1384,6 @@ void _planCapabilityTests() {
       expect(_verdict(root), ['capability: $source -> $uri']);
     });
   }
-}
-
-void _exportCapabilityTests() {
   test('external export uses the same capability rule and unowned sources gain none', () {
     final root = _policyFixture();
     const uri = 'dart:convert';
@@ -1421,9 +1401,6 @@ void _exportCapabilityTests() {
       _write(root, source, 'library;');
     }
   });
-}
-
-void _analyzerCapabilityTests() {
   test('analyzer requires exact anchor and actual adapter attachment', () {
     const uri = 'package:analyzer/dart/ast/ast.dart';
     final root = _policyFixture();
@@ -1449,16 +1426,10 @@ void _analyzerCapabilityTests() {
   });
 }
 
+// Independent direction, executable identity, callback, cycle and seam cases
+// remain distinct callbacks. DCM aggregates them under this direct registry.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void _localGraphTests() {
-  _ownerDirectionTests();
-  _executableEntryTests();
-  _callbackTests();
-  _cycleTests();
-  _requiredSeamTests();
-  _ordinaryRemovalTests();
-}
-
-void _ownerDirectionTests() {
   test('every local owner direction is closed with admitted neighbors', () {
     const owners = ['cli', 'inspection', 'bootstrap', 'plan', 'io'];
     for (final sourceOwner in owners) {
@@ -1482,9 +1453,6 @@ void _ownerDirectionTests() {
       }
     }
   });
-}
-
-void _executableEntryTests() {
   test('executable admits only the exact CLI composition entry', () {
     final root = _policyFixture();
     const executable = 'bin/archway.dart';
@@ -1497,9 +1465,6 @@ void _executableEntryTests() {
     expect(graph.edges[executable], {lookalike});
     expect(productionFailures(graph), ['direction: $executable -> $lookalike']);
   });
-}
-
-void _callbackTests() {
   for (final (source, target) in [
     ('lib/src/cli/helper.dart', 'lib/src/cli/cli.dart'),
     ('lib/src/inspection/helper.dart', 'lib/src/inspection/inspection.dart'),
@@ -1518,9 +1483,6 @@ void _callbackTests() {
       expect(_verdict(root), ['callback: $source -> $target']);
     });
   }
-}
-
-void _cycleTests() {
   for (final self in [false, true]) {
     test(
       'local graph rejects ${self ? 'self-loop' : 'two-node cycle'} independently',
@@ -1536,9 +1498,6 @@ void _cycleTests() {
       },
     );
   }
-}
-
-void _requiredSeamTests() {
   for (final seam in [
     'plan/plan.dart',
     'plan/policy_loader.dart',
@@ -1563,9 +1522,6 @@ void _requiredSeamTests() {
       expect(_verdict(root), contains('seam: lib/src/$seam'));
     });
   }
-}
-
-void _ordinaryRemovalTests() {
   test('ordinary non-anchor removal leaves no exhaustive source list', () {
     final root = _policyFixture();
     _write(root, 'lib/src/plan/ordinary.dart', 'library;');
@@ -1595,19 +1551,10 @@ void _expectReach(Directory root, String stage, String source, String target) {
   );
 }
 
+// Each named reach-boundary case keeps its own complete graph and verdict.
+// DCM aggregates these independent callbacks, including the admitted control.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void _reachabilityTests() {
-  _planQueryReachTests();
-  _assessmentRoleReachTests();
-  _assessmentExternalReachTests();
-  _dartEvaluationReachTests();
-  _rootedValueReachTests();
-  _detachedProvenanceReachTests();
-  _contextPreparationReachTests();
-  _processAnalyzerReachTests();
-  _pureNeighborReachTests();
-}
-
-void _planQueryReachTests() {
   test(
     'Plan query cannot reach authorized YAML syntax over admitted Plan edges',
     () {
@@ -1622,9 +1569,6 @@ void _planQueryReachTests() {
       _expectReach(root, 'plan-query', query, yaml);
     },
   );
-}
-
-void _assessmentRoleReachTests() {
   for (final target in [
     'plan/policy_loader.dart',
     'io/file_output.dart',
@@ -1657,9 +1601,6 @@ void _assessmentRoleReachTests() {
       _expectReach(root, 'assessment', source, 'lib/src/$target');
     });
   }
-}
-
-void _assessmentExternalReachTests() {
   for (final (owner, uri) in [
     ('lib/src/plan/policy_loader.dart', 'dart:io'),
     ('lib/src/plan/policy_yaml.dart', 'package:yaml/yaml.dart'),
@@ -1678,9 +1619,6 @@ void _assessmentExternalReachTests() {
       _expectReach(root, 'assessment', source, uri);
     });
   }
-}
-
-void _dartEvaluationReachTests() {
   for (final target in [
     'lib/src/plan/policy_loader.dart',
     'lib/src/plan/plan.dart',
@@ -1706,9 +1644,6 @@ void _dartEvaluationReachTests() {
       );
     }
   }
-}
-
-void _rootedValueReachTests() {
   for (final source in [
     'lib/src/inspection/project_evidence.dart',
     'lib/src/inspection/input_observation.dart',
@@ -1734,9 +1669,6 @@ void _rootedValueReachTests() {
       );
     });
   }
-}
-
-void _detachedProvenanceReachTests() {
   for (final target in [
     'lib/src/plan/plan.dart',
     'lib/src/inspection/report.dart',
@@ -1753,9 +1685,6 @@ void _detachedProvenanceReachTests() {
       _expectReach(root, 'dart-direction', source, target);
     });
   }
-}
-
-void _contextPreparationReachTests() {
   for (final target in [
     'lib/src/inspection/dart_runtime.dart',
     'lib/src/inspection/runtime_process.dart',
@@ -1771,9 +1700,6 @@ void _contextPreparationReachTests() {
       _expectReach(root, 'context-preparation', source, target);
     });
   }
-}
-
-void _processAnalyzerReachTests() {
   test(
     'process independently refuses analyzer through rooted authorized context',
     () {
@@ -1788,12 +1714,6 @@ void _processAnalyzerReachTests() {
       _expectReach(root, 'process-analyzer', process, analyzer);
     },
   );
-}
-
-// One admitted graph jointly exercises pure-value, lexical and runtime neighbors.
-// Keep its explicit edges beside the single complete-graph verdict.
-// ignore: source-lines-of-code
-void _pureNeighborReachTests() {
   test('pure values encoding policy lexical and adapter runtime neighbors stay usable', () {
     final root = _policyFixture();
     _edge(

@@ -9,7 +9,7 @@ import '../tool/validation/json_values.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 
-// Resource fault and retained-fact probes share one prepared runtime and cleanup lifetime.
+// Calibrate a working SDK before nonregular version, libraries and options faults, then verify recovery and retained alias identity.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 2) {
