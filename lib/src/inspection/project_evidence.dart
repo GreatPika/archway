@@ -108,7 +108,9 @@ final class DirectNamedTarget extends DirectTarget {
   final DirectNamedTargetKind kind;
   final String identity;
 
-  const DirectNamedTarget(this.kind, this.identity);
+  final String dependencyKey;
+
+  const DirectNamedTarget(this.kind, this.identity, this.dependencyKey);
 }
 
 final class DirectUnresolvedTarget extends DirectTarget {

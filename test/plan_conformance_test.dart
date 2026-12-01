@@ -13,6 +13,217 @@ import '../tool/validation/json_schema.dart';
 // competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('package deny shape is optional and closed in both dialects', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-package-shape-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final schema = ContractSchema(
+      jsonDecode(await File('contracts/json/policy.schema.json').readAsString())
+          as Map<String, Object?>,
+    );
+    for (final version in [1, 2]) {
+      final base = <String, Object?>{
+        'version': version,
+        'projects': <Object?>[],
+        'scope': ['lib/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'client',
+            'responsibility': 'Client',
+            'owns': ['lib/client/'],
+            'public': <Object?>[],
+            'allows': ['store'],
+            if (version == 2) 'parent': 'feature',
+          },
+          {
+            'id': 'store',
+            'responsibility': 'Storage',
+            'owns': ['lib/store/'],
+            'public': ['lib/store/api.dart'],
+            'allows': <Object?>[],
+            if (version == 2) 'parent': 'feature',
+          },
+        ],
+        if (version == 2)
+          'subsystems': [
+            {'id': 'feature', 'responsibility': 'Feature'},
+          ],
+      };
+      final file = File('${root.path}/architecture.yaml');
+      await file.writeAsString(jsonEncode(base));
+      final absent = await loadPlan(RepositorySelection(root.path));
+      expect(absent.status, 'ok');
+      final original = absent.plan ?? fail('Expected absent-key Plan.');
+      for (final (block, pointer) in <(Object?, String?)>[
+        (<String, Object?>{}, null),
+        ({'modules': <String, Object?>{}}, null),
+        (
+          {
+            'modules': {'client': <String, Object?>{}},
+          },
+          null,
+        ),
+        (
+          {
+            'modules': {
+              'client': {'deny': <String>[]},
+            },
+          },
+          null,
+        ),
+        (
+          {
+            'modules': {
+              'client': {
+                'deny': ['package:river', 'package:_Z9'],
+              },
+            },
+          },
+          null,
+        ),
+        (null, '/external_dependencies'),
+        ({'extra': <String, Object?>{}}, '/external_dependencies/extra'),
+        ({'modules': null}, '/external_dependencies/modules'),
+        (
+          {
+            'modules': {'client': null},
+          },
+          '/external_dependencies/modules/client',
+        ),
+        (
+          {
+            'modules': {
+              'client': {'deny': null},
+            },
+          },
+          '/external_dependencies/modules/client/deny',
+        ),
+        (
+          {
+            'modules': {
+              'client': {'deny': 'package:river'},
+            },
+          },
+          '/external_dependencies/modules/client/deny',
+        ),
+        (
+          {
+            'modules': {
+              'client': {'denny': <Object?>[]},
+            },
+          },
+          '/external_dependencies/modules/client/denny',
+        ),
+        ({'owners': <String, Object?>{}}, '/external_dependencies/owners'),
+        ({'packages': <Object?>[]}, '/external_dependencies/packages'),
+        (
+          {
+            'modules': {
+              'client': {'allow': <Object?>[]},
+            },
+          },
+          '/external_dependencies/modules/client/allow',
+        ),
+        for (final token in <Object?>[
+          null,
+          3,
+          'river',
+          'dart:io',
+          'package:1bad',
+          ' package:river',
+          'package:river/',
+          'package:river?x',
+          'package:r%69ver',
+          'package:river#x',
+          'package:*',
+          'package:river\n',
+        ])
+          (
+            {
+              'modules': {
+                'client': {
+                  'deny': [token],
+                },
+              },
+            },
+            '/external_dependencies/modules/client/deny/0',
+          ),
+      ]) {
+        final policy = <String, Object?>{
+          ...base,
+          'external_dependencies': block,
+        };
+        await File('${root.path}/architecture.yaml')
+            .writeAsString(jsonEncode(policy));
+        final loaded = await loadPlan(RepositorySelection(root.path));
+        expect(
+          schema.errors(policy).isEmpty,
+          pointer == null,
+          reason: '$block',
+        );
+        expect(
+          loaded.status,
+          pointer == null ? 'ok' : 'invalid_policy',
+          reason: '$block',
+        );
+        if (pointer != null) {
+          expect(loaded.plan, isNull);
+          expect(loaded.diagnostics.single.rulePointer, pointer);
+        } else {
+          final plan =
+              loaded.plan ?? fail('Expected valid optional-block Plan.');
+          expect(plan.node('client'), original.node('client'));
+          expect(plan.catalogue(), original.catalogue());
+          expect(plan.subsystemCatalogue(), original.subsystemCatalogue());
+          expect(plan.subsystem('feature'), original.subsystem('feature'));
+          expect(
+            plan.owner('lib/client/main.dart').toJson(),
+            original.owner('lib/client/main.dart').toJson(),
+          );
+          expect(
+            plan.declaredProjection().map((row) => row.id),
+            original.declaredProjection().map((row) => row.id),
+          );
+          expect(
+            plan.declaredProjection().map((row) => row.responsibility),
+            original.declaredProjection().map((row) => row.responsibility),
+          );
+          expect(
+            plan.declaredProjection().map((row) => row.allows),
+            original.declaredProjection().map((row) => row.allows),
+          );
+          final declared = plan.allows('client', 'store');
+          final originalDeclared = original.allows('client', 'store');
+          expect(
+            (declared.decision, declared.reason, declared.rulePointer),
+            (
+              originalDeclared.decision,
+              originalDeclared.reason,
+              originalDeclared.rulePointer,
+            ),
+          );
+          final paths = plan.allowsPaths(
+            'lib/client/main.dart',
+            'lib/store/api.dart',
+          );
+          final originalPaths = original.allowsPaths(
+            'lib/client/main.dart',
+            'lib/store/api.dart',
+          );
+          expect(
+            (paths.decision, paths.reason, paths.rulePointer),
+            (
+              originalPaths.decision,
+              originalPaths.reason,
+              originalPaths.rulePointer,
+            ),
+          );
+        }
+      }
+    }
+  });
   _pathShapeConformance();
   _pathOrderConformance();
   _pathBoundaryConformance();

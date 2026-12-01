@@ -92,6 +92,14 @@ void main() {
         "import '${owner.uri}' if (dart.library.io) '$packageUri';\n"
         "export '$packageUri' if (dart.library.html) '${owner.uri}';\n",
       );
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        (await policy.readAsString()).replaceFirst(
+          'exclude: [lib/app/vendor/fe/lib/src/exhaustiveness/types.dart]',
+          'exclude: []',
+        ),
+      );
+      await addPackageDeny(root, ['package:_fe_analyzer_shared']);
       final report = await Inspection().check(RepositorySelection(root.path));
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
@@ -126,7 +134,19 @@ void main() {
         hasLength(2),
       );
       expect(jsonObject(part['resolution'])['kind'], 'external');
-      expect(report.payload['violations'], isEmpty);
+      final forward = edges.where(
+        (edge) =>
+            edge['kind'] == 'part' &&
+            edge['source'] ==
+                'lib/app/vendor/fe/lib/src/exhaustiveness/types.dart',
+      );
+      expect(forward, isNotEmpty);
+      expect(
+        forward.map((edge) => jsonObject(edge['resolution'])['kind']),
+        everyElement('external'),
+      );
+      final violations = jsonObjects(report.payload['violations']);
+      _expectPackageDeniedEdges([...appEdges, part, ...forward], violations);
     },
   );
   test('hosted instance inside broad ownership remains external through a relative URI', () async {
@@ -180,6 +200,7 @@ void main() {
       await File('${root.path}/packages/app/lib/main.dart')
           .writeAsString("import 'package:core/value.g.dart';");
       await prepare(root);
+      await addPackageDeny(root, ['package:core']);
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: jsonEncode(report.payload));
       expect(report.payload['analysis_complete'], true);
@@ -399,4 +420,37 @@ Future<Directory> gitFixture() async {
     await File('$prepared/$name').copy('${root.path}/$name');
   }
   return root;
+}
+
+Future<void> addPackageDeny(
+  Directory root,
+  List<String> selectors, {
+  String module = 'app',
+}) async {
+  final file = File('${root.path}/architecture.yaml');
+  await file.writeAsString(
+    '${await file.readAsString()}\nexternal_dependencies:\n  modules:\n    $module:\n      deny: ${jsonEncode(selectors)}\n',
+  );
+}
+
+void _expectPackageDeniedEdges(
+  Iterable<Map<String, Object?>> edges,
+  List<Map<String, Object?>> violations,
+) {
+  for (final edge in edges) {
+    expect(
+      violations,
+      contains(
+        predicate<Map<String, Object?>>(
+          (item) =>
+              item['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED' &&
+              item['rule_pointer'] ==
+                  '/external_dependencies/modules/app/deny/0' &&
+              item['path'] == edge['source'] &&
+              jsonEncode(item['source_range']) ==
+                  jsonEncode(edge['source_range']),
+        ),
+      ),
+    );
+  }
 }

@@ -1366,5 +1366,19 @@
         {"at": ["payload", "subsystem", "children", 0, "kind"], "before": "module", "after": "subsystem"}
       ]
     }
+  },
+  {
+    "file": "fixtures/policy-package-deny.json",
+    "schema": "policy",
+    "valid": true
+  },
+  {
+    "file": "fixtures/check-package-deny.json",
+    "schema": "public-result",
+    "valid": true,
+    "policy": "fixtures/policy-package-deny.json",
+    "named_keys": {
+      "file:///installed/ordinary/lib/value.dart": "package:river"
+    }
   }
 ]

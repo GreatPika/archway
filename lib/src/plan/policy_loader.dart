@@ -147,7 +147,29 @@ Map<Object?, Object?> _checkedPolicy(List<int> bytes) {
   if (schemaError != null) throw _PolicyValidationError(schemaError);
   final policy = parsed as Map<Object?, Object?>;
   _validateUniqueIds(policy);
+  _validateExternalModules(policy);
   return policy;
+}
+
+void _validateExternalModules(Map<Object?, Object?> policy) {
+  final external = policy['external_dependencies'] as Map<Object?, Object?>?;
+  final modules = external?['modules'] as Map<Object?, Object?>?;
+  final ids = (policy['nodes'] as List<Object?>)
+      .cast<Map<Object?, Object?>>()
+      .map((node) => node['id'])
+      .toSet();
+  for (final id in modules?.keys ?? <Object?>[]) {
+    if (ids.contains(id)) continue;
+    final escaped = (id as String).replaceAll('~', '~0').replaceAll('/', '~1');
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'UNKNOWN_NODE_ID',
+        'error',
+        'Unknown external dependency module $id.',
+        '/external_dependencies/modules/$escaped',
+      ),
+    );
+  }
 }
 
 void _validateUniqueIds(Map<Object?, Object?> policy) {
@@ -263,6 +285,9 @@ PlanNode _policyNode(
 
 // Construct the private ownership view only after reference validation, then
 // expose it to the loader only after overlap and public ownership validation.
+// The full admission transaction binds references, forest and ownership to the
+// same immutable Plan before publication, including its nonlocal rule index.
+// ignore: halstead-volume
 Plan _validatedPlan(
   Map<Object?, Object?> policy,
   List<PlanProject> projects,
@@ -282,11 +307,37 @@ Plan _validatedPlan(
     _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
     nodes,
     policyVersion: policy['version'] as int,
+    externalDeny: _externalDeny(policy),
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
   _validatePublic(plan, definitions);
   return plan;
+}
+
+Map<String, Map<String, String>> _externalDeny(Map<Object?, Object?> policy) {
+  final external = policy['external_dependencies'] as Map<Object?, Object?>?;
+  final modules = external?['modules'] as Map<Object?, Object?>?;
+  return {
+    for (final entry in modules?.entries ?? <MapEntry<Object?, Object?>>[])
+      entry.key as String: _denyPointers(
+        entry.key as String,
+        entry.value as Map<Object?, Object?>,
+      ),
+  };
+}
+
+Map<String, String> _denyPointers(String module, Map<Object?, Object?> rule) {
+  final pointers = <String, String>{};
+  final deny = (rule['deny'] ?? <Object?>[]) as List<Object?>;
+  final escaped = module.replaceAll('~', '~0').replaceAll('/', '~1');
+  for (var i = 0; i < deny.length; i++) {
+    pointers.putIfAbsent(
+      deny[i] as String,
+      () => '/external_dependencies/modules/$escaped/deny/$i',
+    );
+  }
+  return pointers;
 }
 
 void _validateAllows(List<PlanNode> nodes, List<Object?> definitions) {

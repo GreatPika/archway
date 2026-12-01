@@ -28,6 +28,29 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('finite package deny checks explicit names and rejects wrong principal evidence', () {
+    final policy = _readFixture(directory, 'fixtures/policy-package-deny.json');
+    final correct = _readFixture(directory, 'fixtures/check-package-deny.json');
+    final keys = <String, String>{
+      'file:///installed/ordinary/lib/value.dart': 'package:river',
+    };
+    expect(
+      () => verifyLinked(correct, policy, namedKeys: keys),
+      returnsNormally,
+    );
+    for (final (field, wrong) in [
+      ('code', 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'),
+      ('rule_pointer', '/external_dependencies/modules/app/deny/1'),
+    ]) {
+      final value = jsonObject(jsonDecode(jsonEncode(correct)));
+      jsonObjects(jsonObject(value['payload'])['violations']).single[field] =
+          wrong;
+      expect(
+        () => verifyLinked(value, policy, namedKeys: keys),
+        throwsFormatException,
+      );
+    }
+  });
   test('standalone export versions match canonical public versions', () {
     for (final name in ['public-result', 'export-diagnostics']) {
       expect(jsonObject(schemas[name]!['properties'])['tool_versions'], {
@@ -439,7 +462,7 @@ _Rejection? _firstRejection(
   Map<String, Object?> value,
   String schema,
   Map<String, ContractSchema> validators,
-  Map<String, Object?>? policy,
+  ({Map<String, Object?> policy, Map<String, String> namedKeys})? linked,
 ) {
   final validator =
       validators[schema] ?? fail('unknown fixture schema: $schema');
@@ -463,7 +486,9 @@ _Rejection? _firstRejection(
     return (stage: _Stage.own, cause: error);
   }
   try {
-    if (policy != null) verifyLinked(value, policy);
+    if (linked != null) {
+      verifyLinked(value, linked.policy, namedKeys: linked.namedKeys);
+    }
   } on FormatException catch (error) {
     return (stage: _Stage.linked, cause: error);
   }
@@ -482,8 +507,18 @@ void _expectFixture(
   Map<String, Object?>? policy,
 ) {
   final schema = row['schema'] as String;
-  _Rejection? reject(Map<String, Object?> result) =>
-      _firstRejection(result, schema, validators, policy);
+  _Rejection? reject(Map<String, Object?> result) => _firstRejection(
+    result,
+    schema,
+    validators,
+    policy == null
+        ? null
+        : (
+            policy: policy,
+            namedKeys: (row['named_keys'] as Map<String, Object?>? ?? {})
+                .cast<String, String>(),
+          ),
+  );
   final actual = reject(value);
   if (row['valid'] as bool) {
     expect(row.containsKey('rejection'), isFalse);

@@ -382,10 +382,12 @@ DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
   DartExternalTarget() => DirectNamedTarget(
     DirectNamedTargetKind.external,
     target.identity,
+    target.dependencyKey,
   ),
   DartBuiltinTarget() => DirectNamedTarget(
     DirectNamedTargetKind.builtin,
     target.identity,
+    target.dependencyKey,
   ),
   DartUnresolvedTarget() || null => const DirectUnresolvedTarget(),
 };
