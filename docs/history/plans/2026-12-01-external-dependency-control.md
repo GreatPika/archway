@@ -8,7 +8,7 @@ Archway checks explicit module permissions for proved external packages and SDK 
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `external-control-design` | docs/planning/designs/2026-12-01-external-dependency-control.md |
+| Design | `external-control-design` | docs/history/designs/2026-12-01-external-dependency-control.md |
 | Research | none | none |
 | PLAN | none | none |
 | Other | `feature-request` | user request |
@@ -149,7 +149,7 @@ Work Budget And Cost Displacement: Construction/import: build exact-key immutabl
 
 ## Execution Units
 
-### [ ] Unit 1: Reject forbidden proved package uses
+### [x] Unit 1: Reject forbidden proved package uses
 
 Owner: Plan's nonlocal-use decision and its compile-atomic Inspection handoff.
 Boundary: A thin package deny path, from both policy dialects through existing physical origin proof and named-fact admission to check diagnostics.
@@ -177,7 +177,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Enforce closed module allow lists
+### [x] Unit 2: Enforce closed module allow lists
 
 Owner: Plan's exact nonlocal rule algebra.
 Boundary: Optional/present-empty allow, deny overlap, original pointer normalization and immutable lookup lifetime.
@@ -196,7 +196,7 @@ Depends On:
 
 - Unit 1 — produces: proof-keyed named facts and package-deny decision/report path; consumed as: the same nonlocal decision path for closed allow.
 
-### [ ] Unit 3: Check ordinary Dart SDK library permissions
+### [x] Unit 3: Check ordinary Dart SDK library permissions
 
 Owner: The existing ordinary SDK target proof and its Plan consumer.
 Boundary: Successful pinned SDK mapping, including supported suffix URIs, through actual compiler facts and exact dart selectors.
@@ -213,7 +213,7 @@ Depends On:
 
 - Unit 1 — produces: named-fact semantic-key handoff and Plan deny evaluation; consumed as: ordinary SDK key transport and library denial.
 
-### [ ] Unit 4: Check Flutter SDK package and embedder permissions
+### [x] Unit 4: Check Flutter SDK package and embedder permissions
 
 Owner: The existing Flutter selected-package and exact embedder proof routes.
 Boundary: Genuine prepared Flutter package/library origins and their distinct compiler-to-policy mappings.
@@ -231,7 +231,7 @@ Depends On:
 - Unit 3 — produces: SDK permission integration on the named-key handoff; consumed as: the common decision/report path with Flutter's distinct proof mapping.
 - Unit 2 — produces: closed allow/deny predicate and original pointers; consumed as: rejection of proved Flutter/embedder keys absent from a present allow.
 
-### [ ] Unit 5: Restrict a package to its exclusive module
+### [x] Unit 5: Restrict a package to its exclusive module
 
 Owner: Plan's principal nonlocal permission decision.
 Boundary: Existing-module owner references and owner-before-deny-before-allow precedence for proved package endpoints.
@@ -249,7 +249,7 @@ Depends On:
 - Unit 2 — produces: closed allow/deny predicate and pointers; consumed as: the restrictions remaining after owner match.
 - Unit 4 — produces: package/SDK proof integration; consumed as: proven package identity across supported origin families.
 
-### [ ] Unit 6: Check selected dependencies declarations before SDK preparation
+### [x] Unit 6: Check selected dependencies declarations before SDK preparation
 
 Owner: Explicit declaration-name acquisition and Plan evaluation in the existing project lifetime.
 Boundary: One selected dependencies section per binding, independent of source/context existence, using the current traced resource provider.
@@ -271,7 +271,7 @@ Depends On:
 
 - Unit 2 — produces: immutable exact allow/deny rules and selected denial pointers; consumed as: the same algebra for bare declaration names.
 
-### [ ] Unit 7: Isolate dependencies and dev_dependencies decisions
+### [x] Unit 7: Isolate dependencies and dev_dependencies decisions
 
 Owner: Selected-section declaration evidence and independent Plan section rules.
 Boundary: One decoded manifest, two independently active sections, independently valid entries and overrides.
@@ -289,7 +289,7 @@ Depends On:
 
 - Unit 6 — produces: explicit binding acquisition, compact rows and terminal declaration evaluation; consumed as: independently active section evidence within that same decode/lifetime.
 
-### [ ] Unit 8: Establish cross-project manifest conflict quarantine
+### [x] Unit 8: Establish cross-project manifest conflict quarantine
 
 Owner: Existing raw observation admission into Assessment.
 Boundary: Cross-project/alias observation windows that couple declaration rows and source facts to inherited project inputs.
@@ -306,7 +306,7 @@ Depends On:
 
 - Unit 7 — produces: independent declaration sections in project evidence; consumed as: all completed rows subject to the existing inherited-project conflict gate.
 
-### [ ] Unit 9: Establish final independent manifest and alias rechecks
+### [x] Unit 9: Establish final independent manifest and alias rechecks
 
 Owner: Existing terminal ObservedInputs revalidation and report publication.
 Boundary: Late changes after assessment, including observations from failed parse/preparation paths.
@@ -323,7 +323,7 @@ Depends On:
 
 - Unit 6 — produces: selected manifest observations in the existing project provider; consumed as: original input/alias rows for terminal independent recheck.
 
-### [ ] Unit 10: Establish delivered cancellation across manifest acquisition
+### [x] Unit 10: Establish delivered cancellation across manifest acquisition
 
 Owner: Existing invocation cancellation and adapter admission continuation.
 Boundary: Actual cancellation delivery before, between and after completed binding work, including active sections and source-empty projects.
