@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../plan/plan.dart';
+import '../io/physical_paths.dart';
 import '../plan/policy_definition.dart';
 import '../plan/pub_policy_codec.dart';
 import '../plan/repository_path.dart';
@@ -198,7 +199,13 @@ class _CorpusTraversal {
             type,
           );
           inputs.add(acquired.observation);
-          _recordKinds(active, type, relative, search);
+          _recordKinds(
+            active,
+            type,
+            relative,
+            search,
+            acquired.observation.canonical,
+          );
           if (boundary case final childBoundary?
               when childBoundary.children.isNotEmpty) {
             if (!isCancelled()) {
@@ -234,7 +241,13 @@ class _CorpusTraversal {
             type,
           );
           inputs.add(acquired.observation);
-          _recordKinds(active, type, relative, search);
+          _recordKinds(
+            active,
+            type,
+            relative,
+            search,
+            acquired.observation.canonical,
+          );
         } else {
           if (isCancelled()) return;
           final acquired = await observeCorpusInput(
@@ -244,7 +257,13 @@ class _CorpusTraversal {
             type,
           );
           inputs.add(acquired.observation);
-          _recordKinds(active, type, relative, search);
+          _recordKinds(
+            active,
+            type,
+            relative,
+            search,
+            acquired.observation.canonical,
+          );
           if (isCancelled()) return;
           boundary ??= _Boundary();
           final entries = acquired.entries.toList()
@@ -262,7 +281,12 @@ class _CorpusTraversal {
                         p.basename(entry.path) == pubMainManifestName &&
                         entry.type == FileSystemEntityType.file,
                   )) {
-            _preparePackages(relative, search, boundary);
+            _preparePackages(
+              relative,
+              search,
+              boundary,
+              acquired.observation.canonical,
+            );
           }
           final refused = <String>{};
           for (final entry in boundary.children.entries) {
@@ -348,7 +372,13 @@ class _CorpusTraversal {
           inputs.add(acquired.observation);
           proof = acquired.observation;
           _files.add(relative);
-          _recordKinds(active, type, relative, search);
+          _recordKinds(
+            active,
+            type,
+            relative,
+            search,
+            acquired.observation.canonical,
+          );
         } else if (active.any((purpose) => purpose.probe != null)) {
           final acquired = await observeCorpusInput(
             native,
@@ -358,7 +388,13 @@ class _CorpusTraversal {
           );
           inputs.add(acquired.observation);
           proof = acquired.observation;
-          _recordKinds(active, type, relative, search);
+          _recordKinds(
+            active,
+            type,
+            relative,
+            search,
+            acquired.observation.canonical,
+          );
         }
         if (boundary case final childBoundary?
             when childBoundary.children.isNotEmpty) {
@@ -394,7 +430,13 @@ class _CorpusTraversal {
           type,
         );
         inputs.add(acquired.observation);
-        _recordKinds(active, type, relative, search);
+        _recordKinds(
+          active,
+          type,
+          relative,
+          search,
+          acquired.observation.canonical,
+        );
         if (boundary case final childBoundary?
             when childBoundary.children.isNotEmpty) {
           if (!isCancelled()) {
@@ -417,7 +459,13 @@ class _CorpusTraversal {
           type,
         );
         inputs.add(acquired.observation);
-        _recordKinds(active, type, relative, search);
+        _recordKinds(
+          active,
+          type,
+          relative,
+          search,
+          acquired.observation.canonical,
+        );
         if (boundary case final childBoundary?
             when childBoundary.children.isNotEmpty) {
           if (!isCancelled()) {
@@ -469,11 +517,15 @@ class _CorpusTraversal {
     }
   }
 
+  // Preserve this same acquisition's canonical facet without another endpoint
+  // probe; dispatch, kind and search provenance remain one publication.
+  // ignore: number-of-parameters
   void _recordKinds(
     List<_Purpose> active,
     FileSystemEntityType type,
     String relative,
     Set<_SearchProgress> searching,
+    String? canonical,
   ) {
     for (final purpose in active) {
       final probe = purpose.probe;
@@ -487,6 +539,9 @@ class _CorpusTraversal {
           type == FileSystemEntityType.notFound
               ? 'absent'
               : inventoryEntryKind(type),
+          canonical: canonical == null
+              ? null
+              : PhysicalPaths.fromFileUri(Uri.parse(canonical)),
           inSearch: searching.contains(purpose.search),
         );
       }
@@ -546,6 +601,7 @@ class _CorpusTraversal {
     String relative,
     Set<_SearchProgress> searching,
     _Boundary boundary,
+    String? canonical,
   ) {
     for (final progress in searching) {
       final profile = progress.profile;
@@ -563,6 +619,9 @@ class _CorpusTraversal {
           probe.roots[sourceRoot] = SourceRootFact(
             _directoryPath(relative),
             'directory',
+            canonical: canonical == null
+                ? null
+                : PhysicalPaths.fromFileUri(Uri.parse(canonical)),
             inSearch: true,
           );
         } else {

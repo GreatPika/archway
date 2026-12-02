@@ -175,8 +175,57 @@ exposes affected original routes even without project IDs before structural
 coverage. Every original and old hop replays independently after handle
 retirement, including after an earlier failure. Structural no-follow replay
 stops before a new forbidden link target; ordinary native alias rights are
-unchanged. No public wire kind or JSON2 field is added. Native name, membership
-and placement predicates are not enabled by these discovery profiles.
+unchanged. No public wire kind or JSON2 field is added.
+
+A profile's selected expected roots and actual discovered candidates demand MAIN
+facts before SDK preparation, independently of selected declaration sections.
+They introduce neither registration nor permissions nor compiler/source admission.
+The existing strict synchronous reader shares one logical MAIN decode across
+these roles, retains compact facts through later section/SDK failures and releases
+raw bytes/YAML before its next yield. Structural-only demands select no companion;
+only an original active dependency_overrides section does so. Independent native
+target routes remain freshly acquired before project-local compact name reuse.
+
+Each profile is a separate name namespace over its selected actual/expected roots.
+A malformed/unreadable document cannot supply a valid name: malformed UTF-8/YAML
+and nonmaps are known `STRUCTURE_PACKAGE_DOCUMENT_INVALID`; a valid map with a
+missing, nonstring or native-invalid name is `STRUCTURE_PACKAGE_NAME_INVALID`.
+Native Dart/Pub syntax reuses the existing declaration-name codec. Distinct valid
+names pass and repeated valid native names yield
+`STRUCTURE_PACKAGE_NAME_DUPLICATE`, including names rejected by independent
+architectural constraints. Unavailable or raw-conflicted inputs yield
+`STRUCTURE_UNAVAILABLE` and supply no dependent name/uniqueness proof. Findings
+use the actual logical MAIN path, original profile pointer, project and null range.
+
+Optional `name_format` is a closed object requiring nonempty `first` and `rest`
+arrays. A character token is exactly one Unicode scalar or a three-scalar
+ascending range whose middle scalar is `-`; surrogate scalars are invalid. Range
+ordering is semantic validation beyond the schema's token shape. Optional closed
+`segments` requires a single-scalar `separator` and nonempty `first`/`rest` lists.
+Split by that exact separator into nonempty segments; primary lists constrain the
+first segment and the segment lists constrain each later segment. No separator
+means ordinary first/rest matching, so explicitly permitting `_` in rest admits
+`a_` and `a__b`. No arbitrary regex or project-specific vocabulary is inferred.
+`STRUCTURE_PACKAGE_NAME_FORMAT` points at the original `name_format` field.
+Optional `forbidden_names` is a finite list of nonempty exact strings, with first
+duplicate pointers retained. Each match independently yields
+`STRUCTURE_PACKAGE_NAME_FORBIDDEN` at that original element. Omission of both
+fields imposes only native validity and namespace uniqueness. Unrelated profiles
+and projects are never compared.
+
+Physical package identity is the actual canonical package directory paired with
+canonical MAIN, never dirname(canonical MAIN), bytes, inode or normalized spelling.
+Native root proof runs once per requested project/logical root; MAIN proof reuses
+its selected document transaction. Distinct logical roots in one profile claiming
+one pair yield `STRUCTURE_PACKAGE_IDENTITY_DUPLICATE` at the original profile,
+logical package root, project and null range. Repeated compatible references in
+other profiles/projects share facts without merging registration permissions.
+Equal bytes or hardlinked MAINs in different canonical directories remain distinct;
+a shared canonical MAIN alone also does not collapse distinct directories.
+Unavailable/conflicting identity withholds dependent proof. Actual no-follow
+refusals and ordinary supported aliases retain their own facts and original replay;
+native alias admission cannot repair the realized discovery set. Membership and
+placement predicates remain later structural units.
 
 ## Policy shape and parser rules
 

@@ -384,24 +384,87 @@ String? _validateDiscovery(Map<Object?, Object?> structure) {
   for (final entry in value.entries) {
     final pointer = '$prefix/${_pointerKey(entry.key as String)}';
     if (!_identifier(entry.key)) return pointer;
-    final error = _validateFields(
-      entry.value,
-      ['project', 'bindings', 'scope', 'exclude', 'source_roots'],
-      [],
-      pointer,
+    final error = _validateDiscoveryProfile(entry.value, pointer);
+    if (error != null) return error;
+  }
+  return null;
+}
+
+String? _validateDiscoveryProfile(Object? value, String pointer) {
+  final error = _validateFields(
+    value,
+    ['project', 'bindings', 'scope', 'exclude', 'source_roots'],
+    ['name_format', 'forbidden_names'],
+    pointer,
+  );
+  if (error != null) return error;
+  final profile = value as Map<Object?, Object?>;
+  if (!_identifier(profile['project'])) return '$pointer/project';
+  for (final key in ['bindings', 'scope', 'exclude', 'source_roots']) {
+    final error = _validateArray(
+      profile[key],
+      _schemaPath,
+      '$pointer/$key',
+      nonempty: key == 'source_roots',
     );
     if (error != null) return error;
-    final profile = entry.value as Map<Object?, Object?>;
-    if (!_identifier(profile['project'])) return '$pointer/project';
-    for (final key in ['bindings', 'scope', 'exclude', 'source_roots']) {
-      final error = _validateArray(
-        profile[key],
-        _schemaPath,
-        '$pointer/$key',
-        nonempty: key == 'source_roots',
-      );
-      if (error != null) return error;
+  }
+  if (profile.containsKey('forbidden_names')) {
+    final error = _validateArray(
+      profile['forbidden_names'],
+      _nonemptyString,
+      '$pointer/forbidden_names',
+    );
+    if (error != null) return error;
+  }
+  if (profile.containsKey('name_format')) {
+    final error = _validateNameFormat(
+      profile['name_format'],
+      '$pointer/name_format',
+    );
+    if (error != null) return error;
+  }
+  return null;
+}
+
+// Closed fields, finite character sets and optional segment scalar checks share
+// one recursive grammar transaction and original-pointer error precedence.
+// ignore: cyclomatic-complexity
+String? _validateNameFormat(
+  Object? value,
+  String pointer, {
+  bool segment = false,
+}) {
+  final error = _validateFields(
+    value,
+    ['first', 'rest', if (segment) 'separator'],
+    [if (!segment) 'segments'],
+    pointer,
+  );
+  if (error != null) return error;
+  final format = value as Map<Object?, Object?>;
+  for (final key in ['first', 'rest']) {
+    final error = _validateArray(
+      format[key],
+      NameCharacterSet.isToken,
+      '$pointer/$key',
+      nonempty: true,
+    );
+    if (error != null) return error;
+  }
+  if (segment) {
+    final separator = format['separator'];
+    if (separator is! String ||
+        separator.runes.length != 1 ||
+        !NameCharacterSet.isScalar(separator.runes.single)) {
+      return '$pointer/separator';
     }
+  } else if (format.containsKey('segments')) {
+    return _validateNameFormat(
+      format['segments'],
+      '$pointer/segments',
+      segment: true,
+    );
   }
   return null;
 }

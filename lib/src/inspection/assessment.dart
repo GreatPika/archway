@@ -319,6 +319,120 @@ class InspectionAssessment {
     }
   }
 
+  /// Names belong to each selected profile namespace, never to registration.
+  // Native validity and independent name constraints consume the same admitted
+  // profile roots after conflicts; keep their one namespace reduction together.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  void assessPackageMains(
+    Plan plan,
+    CanonicalCorpus corpus,
+    Map<String, ProjectEvidence> evidence,
+    Iterable<String> conflictedPaths,
+  ) {
+    final conflicts = conflictedPaths.toList();
+    for (final entry in plan.structure.discovery.entries) {
+      final profile = entry.value;
+      final search = corpus.packageSearches[entry.key]!;
+      final roots = {
+        ...profile.bindings.map((binding) => binding.root),
+        ...search.packages.entries
+            .where((package) => package.value.isCandidate)
+            .map((package) => package.key),
+      };
+      final names = <String>{};
+      final identities = <(String, String)>{};
+      for (final root in roots) {
+        final path = '${root == './' ? '' : root}$pubMainManifestName';
+        final declaration = evidence[profile.project.id]?.declarations[root];
+        _assessPackageIdentity(
+          profile,
+          root,
+          declaration,
+          identities,
+          conflicts,
+        );
+        final fact = declaration?.mainFact;
+        final String? code;
+        if (fact == null ||
+            fact.documentStatus == 'unknown' ||
+            _structuralDependencyConflicted(path, conflicts)) {
+          code = 'STRUCTURE_UNAVAILABLE';
+        } else if (fact.documentStatus == 'invalid') {
+          code = 'STRUCTURE_PACKAGE_DOCUMENT_INVALID';
+        } else if (fact.nameStatus != 'valid') {
+          code = 'STRUCTURE_PACKAGE_NAME_INVALID';
+        } else {
+          code = null;
+        }
+        if (code != null) {
+          (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
+            inspectionDiagnostic(
+              code,
+              'Package MAIN must supply a valid distinct native name.',
+              path: path,
+              project: profile.project.id,
+              pointer: profile.pointer,
+            ),
+          );
+          continue;
+        }
+        final name = fact?.name;
+        if (name == null) continue;
+        final findings = <(String, String)>[
+          if (!names.add(name))
+            ('STRUCTURE_PACKAGE_NAME_DUPLICATE', profile.pointer),
+          if (profile.nameFormat case final format? when !format.accepts(name))
+            ('STRUCTURE_PACKAGE_NAME_FORMAT', '${profile.pointer}/name_format'),
+          if (profile.forbiddenNames[name] case final pointer?)
+            ('STRUCTURE_PACKAGE_NAME_FORBIDDEN', pointer),
+        ];
+        for (final (code, pointer) in findings) {
+          violations.add(
+            inspectionDiagnostic(
+              code,
+              'Package name $name violates the selected namespace.',
+              path: path,
+              project: profile.project.id,
+              pointer: pointer,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  // The canonical pair and both original route dependencies form one obligation.
+  // ignore: number-of-parameters, cyclomatic-complexity
+  void _assessPackageIdentity(
+    PackageDiscoveryProfile profile,
+    String root,
+    PackageDeclarationRoot? declaration,
+    Set<(String, String)> identities,
+    List<String> conflicts,
+  ) {
+    final directory = declaration?.canonicalDirectory;
+    final main = declaration?.mainManifest?.canonical;
+    final path = '${root == './' ? '' : root}$pubMainManifestName';
+    final unavailable =
+        directory == null ||
+        main == null ||
+        _structuralDependencyConflicted(root, conflicts) ||
+        _structuralDependencyConflicted(path, conflicts);
+    if (unavailable || !identities.add((directory, main))) {
+      (unavailable ? unknowns : violations).add(
+        inspectionDiagnostic(
+          unavailable
+              ? 'STRUCTURE_UNAVAILABLE'
+              : 'STRUCTURE_PACKAGE_IDENTITY_DUPLICATE',
+          unavailable ? 'Native package identity is unavailable.' : 'Distinct logical packages claim the same native directory and MAIN.',
+          path: root,
+          project: profile.project.id,
+          pointer: profile.pointer,
+        ),
+      );
+    }
+  }
+
   /// Reuse D's sole ownership assignment; compiler membership is irrelevant.
   void assessNodeOccupancy(
     Plan plan,
@@ -600,7 +714,7 @@ class InspectionAssessment {
       if (conflictedProjects.contains(project.key)) continue;
       for (final root in project.value.declarations.entries) {
         final binding = plan.manifestBinding(project.key, root.key);
-        if (binding != null) {
+        if (binding != null && root.value.selectedForDeclarations) {
           associate(
             project.key,
             binding,

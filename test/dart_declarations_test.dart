@@ -25,6 +25,314 @@ import 'support/process_support.dart';
 // in their existing owning family instead of mirroring private helper structure.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test('discovery validates actual native package documents and name namespaces', () async {
+    final root = await _prepared(sources: false);
+    await Directory(p.join(root.path, 'packages')).create();
+    for (final name in ['first', 'second']) {
+      await _manifest(root, 'packages/$name', 'name: $name\n');
+      await Directory(p.join(root.path, 'packages', name, 'lib')).create();
+    }
+    await _policy(root, '''  packages:
+    - {project: app, root: packages/first/}
+    - {project: app, root: packages/second/}
+''');
+    final policy = File(p.join(root.path, 'architecture.yaml'));
+    await policy.writeAsString(
+      '${await policy.readAsString()}\nstructure:\n  discovery:\n    manifests: {project: app, bindings: [packages/first/, packages/second/], scope: [packages/], exclude: [], source_roots: [lib/]}\n',
+    );
+    final main = File(p.join(root.path, 'packages', 'second', 'pubspec.yaml'));
+    for (final (text, code) in <(String, String?)>[
+      ('name: second\n', null),
+      ('name: a_\n', null),
+      ('name: a__b\n', null),
+      ('broken: [\n', 'STRUCTURE_PACKAGE_DOCUMENT_INVALID'),
+      ('[second]\n', 'STRUCTURE_PACKAGE_DOCUMENT_INVALID'),
+      ('{}\n', 'STRUCTURE_PACKAGE_NAME_INVALID'),
+      ('name: 42\n', 'STRUCTURE_PACKAGE_NAME_INVALID'),
+      ('name: invalid-name\n', 'STRUCTURE_PACKAGE_NAME_INVALID'),
+      ('name: first\n', 'STRUCTURE_PACKAGE_NAME_DUPLICATE'),
+    ]) {
+      await main.writeAsString(text);
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, code == null ? 'ok' : 'negative', reason: text);
+      expect(jsonObjects(report.payload['unknowns']), isEmpty, reason: text);
+      final rows = jsonObjects(report.payload['violations']);
+      expect(rows, hasLength(code == null ? 0 : 1), reason: text);
+      if (code != null) {
+        expect(rows.single['code'], code);
+        expect(rows.single['path'], 'packages/second/pubspec.yaml');
+        expect(rows.single['project_id'], 'app');
+        expect(rows.single['rule_pointer'], '/structure/discovery/manifests');
+        expect(rows.single['source_range'], isNull);
+      }
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    }
+  });
+  test('discovery name vocabulary is finite and local to each selected profile', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'selected', 'name: alpha\n');
+    await Directory(p.join(root.path, 'selected', 'lib')).create();
+    await _policy(root, '  packages: [{project: app, root: selected/}]\n');
+    final policy = File(p.join(root.path, 'architecture.yaml'));
+    final base = await policy.readAsString();
+    const format =
+        "{first: [a-z], rest: [a-z, 0-9, _], segments: {separator: _, first: [a-z], rest: [a-z, 0-9]}}";
+    await policy.writeAsString('''$base
+structure:
+  discovery:
+    manifests: {project: app, bindings: [selected/], scope: [selected/], exclude: [], source_roots: [lib/]}
+    routes: {project: app, bindings: [selected/], scope: [selected/], exclude: [], source_roots: [lib/], name_format: $format, forbidden_names: [reserved, reserved]}
+''');
+    final main = File(p.join(root.path, 'selected', 'pubspec.yaml'));
+    for (final (name, code, pointer) in <(String, String?, String?)>[
+      ('alpha', null, null),
+      ('a_b2', null, null),
+      (
+        'a_',
+        'STRUCTURE_PACKAGE_NAME_FORMAT',
+        '/structure/discovery/routes/name_format',
+      ),
+      (
+        'a__b',
+        'STRUCTURE_PACKAGE_NAME_FORMAT',
+        '/structure/discovery/routes/name_format',
+      ),
+      (
+        'reserved',
+        'STRUCTURE_PACKAGE_NAME_FORBIDDEN',
+        '/structure/discovery/routes/forbidden_names/0',
+      ),
+    ]) {
+      await main.writeAsString('name: $name\n');
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, code == null ? 'ok' : 'negative', reason: name);
+      expect(jsonObjects(report.payload['unknowns']), isEmpty);
+      final rows = jsonObjects(report.payload['violations']);
+      expect(rows, hasLength(code == null ? 0 : 1), reason: name);
+      if (code != null) {
+        expect(rows.single['code'], code);
+        expect(rows.single['rule_pointer'], pointer);
+        expect(rows.single['path'], 'selected/pubspec.yaml');
+        expect(rows.single['project_id'], 'app');
+        expect(rows.single['source_range'], isNull);
+      }
+    }
+    for (final (configuration, pointer) in [
+      ('{first: [], rest: [a-z]}', '/first'),
+      ('{first: [z-a], rest: [a-z]}', '/first/0'),
+      ('{first: [ab], rest: [a-z]}', '/first/0'),
+      (
+        '{first: [a-z], rest: [a-z], segments: {separator: "__", first: [a], rest: [a]}}',
+        '/segments/separator',
+      ),
+      ('{first: [a-z], rest: [a-z], extra: []}', '/extra'),
+    ]) {
+      await policy.writeAsString('''$base
+structure:
+  discovery:
+    invalid: {project: app, bindings: [selected/], scope: [], exclude: [], source_roots: [lib/], name_format: $configuration}
+''');
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'invalid_policy');
+      expect(
+        report.diagnostics.single['rule_pointer'],
+        '/structure/discovery/invalid/name_format$pointer',
+      );
+    }
+  });
+  test('discovery physical identity uses the actual directory and MAIN pair without merging permissions', () async {
+    final root = await _prepared(sources: false);
+    await Directory(p.join(root.path, 'packages')).create();
+    for (final name in ['first', 'second']) {
+      await _manifest(
+        root,
+        'packages/$name',
+        'name: shared\ndependencies: {blocked: any}\n',
+      );
+      await Directory(p.join(root.path, 'packages', name, 'lib')).create();
+    }
+    await _policy(root, '''  packages:
+    - {project: app, root: packages/first/, dependencies: {deny: [blocked]}}
+    - {project: app, root: packages/second/}
+''');
+    final policy = File(p.join(root.path, 'architecture.yaml'));
+    await policy.writeAsString('''${await policy.readAsString()}
+structure:
+  discovery:
+    manifests: {project: app, bindings: [packages/first/, packages/second/], scope: [packages/], exclude: [], source_roots: [lib/]}
+''');
+    final first = p.join(root.path, 'packages', 'first');
+    final second = p.join(root.path, 'packages', 'second');
+    for (final mode in [
+      'equal-bytes',
+      if (!Platform.isWindows) 'hardlink',
+      'main-alias',
+      'root-alias',
+    ]) {
+      if (mode == 'hardlink') {
+        await File(p.join(second, 'pubspec.yaml')).delete();
+        final linked = await Process.run('ln', [
+          p.join(first, 'pubspec.yaml'),
+          p.join(second, 'pubspec.yaml'),
+        ]);
+        expect(linked.exitCode, 0, reason: '${linked.stdout} ${linked.stderr}');
+      }
+      if (mode == 'main-alias') {
+        await File(p.join(second, 'pubspec.yaml')).delete();
+        await Link(p.join(second, 'pubspec.yaml'))
+            .create(p.join(first, 'pubspec.yaml'));
+      }
+      if (mode == 'root-alias') {
+        await Directory(second).delete(recursive: true);
+        await Link(second).create(first);
+      }
+      final report = await Inspection().check(RepositorySelection(root.path));
+      final violations = jsonObjects(report.payload['violations']);
+      final identities = violations
+          .where((row) => row['code'] == 'STRUCTURE_PACKAGE_IDENTITY_DUPLICATE')
+          .toList();
+      expect(identities, hasLength(mode == 'root-alias' ? 1 : 0), reason: mode);
+      if (identities.isNotEmpty) {
+        expect(identities.single['path'], 'packages/second/');
+        expect(identities.single['project_id'], 'app');
+        expect(
+          identities.single['rule_pointer'],
+          '/structure/discovery/manifests',
+        );
+        expect(identities.single['source_range'], isNull);
+      }
+      final denials = violations
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+          .toList();
+      expect(denials, hasLength(1), reason: '$mode ${report.payload}');
+      expect(denials.single['path'], 'packages/first/pubspec.yaml');
+      expect(
+        denials.single['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies/deny/0',
+      );
+      if (mode == 'root-alias') {
+        expect(
+          violations.any(
+            (row) => row['code'] == 'STRUCTURE_SOURCE_ROOT_INVALID',
+          ),
+          true,
+        );
+      }
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      final paths = jsonObjects(identity['inputs'])
+          .map((row) => jsonObject(row['location'])['path'])
+          .toSet();
+      paths.addAll(
+        jsonObjects(identity['aliases']).map(
+          (row) => p
+              .relative(
+                Uri.parse(row['observed_file_uri'] as String).toFilePath(),
+                from: root.path,
+              )
+              .replaceAll(p.separator, '/'),
+        ),
+      );
+      expect(
+        paths,
+        containsAll([
+          'packages/first/pubspec.yaml',
+          'packages/second/pubspec.yaml',
+        ]),
+      );
+    }
+    await _policy(root, '''  packages:
+    - {project: app, root: packages/first/, dependencies: {deny: [blocked]}}
+    - {project: overlapping, root: packages/first/, dependencies: {allow: [blocked]}}
+''', overlapping: true);
+    await policy.writeAsString('''${await policy.readAsString()}
+structure:
+  discovery:
+    one: {project: app, bindings: [packages/first/], scope: [packages/first/], exclude: [], source_roots: [lib/]}
+    two: {project: overlapping, bindings: [packages/first/], scope: [packages/first/], exclude: [], source_roots: [lib/]}
+''');
+    final compatible = await Inspection().check(RepositorySelection(root.path));
+    final compatibleRows = jsonObjects(compatible.payload['violations']);
+    expect(compatibleRows, hasLength(1));
+    expect(compatibleRows.single['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+    expect(compatibleRows.single['project_id'], 'app');
+    expect(jsonObjects(compatible.payload['unknowns']), isEmpty);
+    final unavailable = await _FileTrace(
+      {p.join(first, 'pubspec.yaml')},
+      [],
+      refused: p.join(first, 'pubspec.yaml'),
+    ).run(() => Inspection().check(RepositorySelection(root.path)));
+    expect(unavailable.status, 'incomplete');
+    expect(jsonObjects(unavailable.payload['violations']), isEmpty);
+    final gaps = jsonObjects(unavailable.payload['unknowns'])
+        .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+        .toList();
+    expect(gaps.map((row) => row['project_id']).toSet(), {
+      'app',
+      'overlapping',
+    });
+    expect(gaps.every((row) => row['source_range'] == null), true);
+    expect(
+      jsonObject(unavailable.payload['input_identity'])['rechecked'],
+      true,
+    );
+    final changed = await runZoned(
+      () => Inspection().check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeProjectInspection: (String id) {
+          if (id == 'overlapping') {
+            File(p.join(first, 'pubspec.yaml')).writeAsStringSync(
+              'name: changed\ndependencies: {blocked: any}\n',
+            );
+          }
+        },
+      },
+    );
+    expect(changed.status, 'incomplete');
+    expect(jsonObjects(changed.payload['violations']), isEmpty);
+    expect(
+      jsonObjects(changed.payload['unknowns'])
+          .any((row) => row['code'] == 'STRUCTURE_UNAVAILABLE'),
+      true,
+    );
+    expect(jsonObject(changed.payload['input_identity'])['rechecked'], true);
+    await _manifest(
+      root,
+      'selected',
+      'name: selected\ndependencies: {target: {path: ../packages/first}}\n',
+    );
+    await File(p.join(first, 'pubspec.yaml')).writeAsString('name: target\n');
+    await File(p.join(first, 'lib', 'core.api')).writeAsString('');
+    await _policy(root, '''  packages:
+    - {project: app, root: selected/, owner: core, dependencies: {constraints: {target: {source: path, roots: [{project: app, root: packages/first/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: packages/first/, owner: core}
+    - {project: app, root: packages/second/, owner: app}
+''');
+    await policy.writeAsString(
+      '''${(await policy.readAsString()).replaceFirst('scope: [lib/]', 'scope: [lib/, packages/first/lib/]').replaceFirst('owns: [lib/core/]', 'owns: [lib/core/, packages/first/lib/]')}
+structure:
+  discovery:
+    manifests: {project: app, bindings: [packages/second/], scope: [], exclude: [], source_roots: [lib/]}
+''',
+    );
+    final factualOnly = await Inspection().check(
+      RepositorySelection(root.path),
+    );
+    expect(
+      jsonObjects(factualOnly.payload['unknowns'])
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED'),
+      isEmpty,
+    );
+    expect(
+      jsonObjects(factualOnly.payload['violations'])
+          .where((row) => row['path'] == 'selected/pubspec.yaml'),
+      isEmpty,
+    );
+    expect(
+      jsonObject(factualOnly.payload['input_identity'])['rechecked'],
+      true,
+    );
+  });
   test('path declarations require the closed native source form at its source pointer', () async {
     final root = await _prepared(sources: false);
     await _manifest(root, 'selected', 'dependencies: {core: any}\n');

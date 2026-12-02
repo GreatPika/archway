@@ -68,7 +68,24 @@ richer content without false conflict, while retaining the first known content
 proof and sticky conflicting suppliers. Every actual original and old hop
 replays independently after handle retirement, even after an earlier failure.
 No second mutable conflict authority, corpus, YAML reader or retained inventory
-cache is introduced.
+cache is introduced. Source-root facts preserve the canonical endpoint already
+acquired by traversal without another native probe. Inspection groups structural
+MAIN demands by project/logical root from the same actual candidates and selected
+expected binding roots. ProjectRequest carries these factual roots separately
+from selected declaration sections; the existing declaration owner forms their
+work union once and publishes compact immutable MAIN document/name/directory
+identity on its primary per-root evidence. No role adds another MAIN decode or
+permission registry. An immutable original declaration-selection reason survives
+whole-document faults; structural-only roots cannot become declaration source
+roles, while genuine source:path target associations remain independent. Native root proof runs once per requesting logical root;
+source:path target routes remain mandatory independent native work before the
+project-local name memo. Pure terminal assessment compares profile-local name
+namespaces and canonical directory/MAIN pairs after raw conflicts. Plan owns the
+finite optional name-format value and exact forbidden-name pointers. These facts
+survive section/SDK faults and do not assign compiler contexts or declaration
+roles. Raw YAML ends before every native yield; work masks and target memos end
+with acquisition, while compact facts and originals follow existing assessment
+and independent replay lifetimes.
 
 ## Four modules
 

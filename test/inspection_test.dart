@@ -387,7 +387,11 @@ void main() {
               row['source_range'],
             ),
           ),
-      [('z', '/structure/discovery/workspace', 'app', null)],
+      [
+        ('a/', '/structure/discovery/workspace', 'app', null),
+        ('a/pubspec.yaml', '/structure/discovery/workspace', 'app', null),
+        ('z', '/structure/discovery/workspace', 'app', null),
+      ],
     );
   });
   test('unrelated source content conflicts retain independently observed unexpected packages', () async {
@@ -598,8 +602,22 @@ void main() {
             ),
           ),
           [
+            if (missing) ...[
+              ('a/', 'app', '/structure/discovery/workspace', null),
+              ('a/pubspec.yaml', 'app', '/structure/discovery/workspace', null),
+            ],
+            // Discovery and native root identity fail independently here.
             if (unknown)
               ('denied/a/', 'app', '/structure/discovery/workspace', null),
+            if (unknown)
+              ('denied/a/', 'app', '/structure/discovery/workspace', null),
+            if (unknown)
+              (
+                'denied/a/pubspec.yaml',
+                'app',
+                '/structure/discovery/workspace',
+                null,
+              ),
           ],
         );
       }
@@ -675,10 +693,18 @@ void main() {
       jsonObjects(report.payload['unknowns'])
           .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
           .map(
-            (row) =>
-                (row['rule_pointer'], row['project_id'], row['source_range']),
+            (row) => (
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+              row['source_range'],
+            ),
           ),
-      [('/structure/discovery/workspace', 'app', null)],
+      [
+        ('./', '/structure/discovery/workspace', 'app', null),
+        ('a/', '/structure/discovery/workspace', 'app', null),
+        ('a/pubspec.yaml', '/structure/discovery/workspace', 'app', null),
+      ],
     );
     expect(visits, isNot(contains('${root.path}/c')));
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
@@ -803,7 +829,7 @@ void main() {
     for (final path in ['packages', 'packages/b', 'vendor/hidden']) {
       await Directory('${root.path}/$path/lib').create(recursive: true);
       await File('${root.path}/$path/pubspec.yaml')
-          .writeAsString('name: actual');
+          .writeAsString('name: ${path.replaceAll('/', '_')}');
     }
     final policy = <String, Object?>{
       'version': 1,

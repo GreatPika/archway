@@ -239,17 +239,79 @@ class PackageDiscoveryProfile {
   final List<String> scope;
   final List<String> exclude;
   final Map<String, String> sourceRoots;
+  final FiniteNameFormat? nameFormat;
+  final Map<String, String> forbiddenNames;
   PackageDiscoveryProfile(
     this.pointer,
     this.project,
     List<PackageDependencyBinding> bindings,
     List<String> scope,
     List<String> exclude,
-    Map<String, String> sourceRoots,
-  ) : bindings = List.unmodifiable(bindings),
-      scope = List.unmodifiable(scope),
-      exclude = List.unmodifiable(exclude),
-      sourceRoots = Map.unmodifiable(sourceRoots);
+    Map<String, String> sourceRoots, {
+    this.nameFormat,
+    Map<String, String> forbiddenNames = const {},
+  }) : bindings = List.unmodifiable(bindings),
+       scope = List.unmodifiable(scope),
+       exclude = List.unmodifiable(exclude),
+       sourceRoots = Map.unmodifiable(sourceRoots),
+       forbiddenNames = Map.unmodifiable(forbiddenNames);
+}
+
+/// Literal scalar tokens or ascending scalar ranges; no regular expressions.
+class NameCharacterSet {
+  final List<(int, int)> _ranges;
+  NameCharacterSet(Iterable<String> tokens)
+    : _ranges = List.unmodifiable(
+        tokens.map((token) {
+          final scalars = token.runes.toList();
+          return (scalars.first, scalars.last);
+        }),
+      );
+
+  static bool isScalar(int scalar) => scalar < 0xd800 || scalar > 0xdfff;
+
+  static bool isToken(Object? token) {
+    if (token is! String) return false;
+    final scalars = token.runes.toList();
+    return scalars.every(isScalar) &&
+        (scalars.length == 1 ||
+            (scalars.length == 3 &&
+                scalars[1] == 0x2d &&
+                scalars.first <= scalars.last));
+  }
+
+  bool contains(int scalar) =>
+      _ranges.any((range) => scalar >= range.$1 && scalar <= range.$2);
+}
+
+/// A finite name grammar, independent of any concrete language or vocabulary.
+class FiniteNameFormat {
+  final NameCharacterSet first;
+  final NameCharacterSet rest;
+  final ({String separator, NameCharacterSet first, NameCharacterSet rest})?
+  segments;
+  const FiniteNameFormat(this.first, this.rest, {this.segments});
+
+  bool accepts(String name) {
+    final split = segments;
+    if (split == null) return _acceptsSegment(name, first, rest);
+    final parts = name.split(split.separator);
+    return _acceptsSegment(parts.first, first, rest) &&
+        parts
+            .skip(1)
+            .every((part) => _acceptsSegment(part, split.first, split.rest));
+  }
+
+  bool _acceptsSegment(
+    String part,
+    NameCharacterSet first,
+    NameCharacterSet rest,
+  ) {
+    final scalars = part.runes;
+    return scalars.isNotEmpty &&
+        first.contains(scalars.first) &&
+        scalars.skip(1).every(rest.contains);
+  }
 }
 
 /// Acquisition-only projection; contains no permission evaluator or rule index.

@@ -27,11 +27,33 @@ acquireDeclarations(
   final demands = <_PathDemand?>[];
   // Project-local semantic facts only. Every route is still read before lookup.
   final names = <(String, String), _TargetName>{};
-  for (final selection in request.selectedDependencies) {
+  final work = {
+    for (final selection in request.selectedDependencies)
+      selection.root: selection,
+  };
+  for (final root in request.structuralPackageRoots) {
+    work.putIfAbsent(
+      root,
+      () => (root: root, sections: const {}, constraints: const {}),
+    );
+  }
+  for (final selection in work.values) {
     final builder = roots.putIfAbsent(
       selection.root,
       _DeclarationRootBuilder.new,
     );
+    builder.selectedForDeclarations = selection.sections.isNotEmpty;
+    if (request.structuralPackageRoots.contains(selection.root) &&
+        !cancelled()) {
+      try {
+        builder.directory = resources.canonicalPath(
+          p.join(request.selection.root, selection.root),
+          expectedKind: 'directory',
+        );
+      } on Object {
+        // Directory identity is independent of MAIN document/name validity.
+      }
+    }
     final prefix = selection.root == './' ? '' : selection.root;
     final overrides = selection.sections['dependency_overrides'];
     final files = [
@@ -73,6 +95,7 @@ acquireDeclarations(
       );
       builder.files.add(acquired.collections);
       if (!file.optional) {
+        builder.mainFact = acquired.mainFact;
         builder.main = acquired.collections.keys.toSet();
         final canonical = acquired.canonical;
         builder.manifest = canonical == null
@@ -119,6 +142,9 @@ class _DeclarationRootBuilder {
   final files = <Map<String, Map<String, List<PackageDependencyOccurrence>>>>[];
   Set<String> main = const {};
   ({String canonical, String? path})? manifest;
+  PackageMainFact? mainFact;
+  String? directory;
+  bool selectedForDeclarations = false;
 
   PackageDeclarationRoot freeze() {
     final collections =
@@ -131,13 +157,19 @@ class _DeclarationRootBuilder {
         }
       }
     }
-    return PackageDeclarationRoot({
-      for (final entry in collections.entries)
-        entry.key: PackageDeclarationCollection(
-          entry.value,
-          mainNamesComplete: main.contains(entry.key),
-        ),
-    }, mainManifest: manifest);
+    return PackageDeclarationRoot(
+      {
+        for (final entry in collections.entries)
+          entry.key: PackageDeclarationCollection(
+            entry.value,
+            mainNamesComplete: main.contains(entry.key),
+          ),
+      },
+      mainManifest: manifest,
+      mainFact: mainFact,
+      canonicalDirectory: directory,
+      selectedForDeclarations: selectedForDeclarations,
+    );
   }
 }
 
@@ -294,6 +326,7 @@ bool _knownTargetInvalid(Object error) =>
   Map<String, Map<String, List<PackageDependencyOccurrence>>> collections,
   List<Map<String, Object?>> issues,
   String? canonical,
+  PackageMainFact mainFact,
 })
 _readBinding(
   ProjectRequest request,
@@ -311,6 +344,7 @@ _readBinding(
   final Map<Object?, Object?> document;
   String? canonical;
   (String, String)? sourceKey;
+  var mainFact = const PackageMainFact('unknown', null, 'unknown');
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final native = p.normalize(p.join(request.selection.root, path));
@@ -337,15 +371,21 @@ _readBinding(
     );
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     if (parsed is! Map<Object?, Object?>) {
+      mainFact = const PackageMainFact('invalid', null, 'unknown');
       if (sourceKey != null) targetNames[sourceKey] = _targetName(parsed);
       throw const FormatException('Manifest must be a mapping.');
     }
     document = parsed;
+    final name = _targetName(document);
+    mainFact = PackageMainFact('valid', name.name, name.status);
     if (!optional) {
       targetNames[(input.canonicalPath, input.observation.contentIdentity)] =
-          _targetName(document);
+          name;
     }
   } on Object catch (error) {
+    if (error is ProvenanceDataFailure || error is InputTextDataFailure) {
+      mainFact = const PackageMainFact('invalid', null, 'unknown');
+    }
     if (sourceKey != null) {
       targetNames.putIfAbsent(
         sourceKey,
@@ -356,12 +396,18 @@ _readBinding(
       );
     }
     if (optional && error is ConfirmedAbsentInput) {
-      return (collections: const {}, issues: const [], canonical: null);
+      return (
+        collections: const {},
+        issues: const [],
+        canonical: null,
+        mainFact: mainFact,
+      );
     }
     return (
       canonical: canonical,
       collections: const {},
       issues: _bindingUnknowns(selection, path, error.toString()),
+      mainFact: mainFact,
     );
   }
   for (final entry in selection.sections.entries) {
@@ -429,7 +475,12 @@ _readBinding(
       issues.add(_unknown(entry.value, sectionName, path, error.toString()));
     }
   }
-  return (collections: collections, issues: issues, canonical: canonical);
+  return (
+    collections: collections,
+    issues: issues,
+    canonical: canonical,
+    mainFact: mainFact,
+  );
 }
 
 List<Map<String, Object?>> _bindingUnknowns(

@@ -59,8 +59,30 @@ original rule, logical path and project, with null source range. These searches
 share source traversal but cannot enlarge C or compiler candidates. Source and
 discovery exclusions remain independent. Cancellation stops later issuance,
 retains issued observations and completed independent findings, and always
-performs final original-input replay. Native names, membership and placement
-remain later structural units.
+performs final original-input replay. Each profile also checks actual MAIN document/name validity, native package
+identity and name uniqueness within its selected actual/expected roots. Malformed
+YAML or a nonmapping MAIN yields `STRUCTURE_PACKAGE_DOCUMENT_INVALID`; missing,
+nonstring or invalid native names yield `STRUCTURE_PACKAGE_NAME_INVALID`.
+`STRUCTURE_PACKAGE_NAME_DUPLICATE` reports namespace collisions. Optional
+`name_format` and `forbidden_names` independently constrain that profile's names;
+failures use `STRUCTURE_PACKAGE_NAME_FORMAT` and
+`STRUCTURE_PACKAGE_NAME_FORBIDDEN`. Other profiles/projects have separate
+namespaces. The finite format declares nonempty `first`/`rest` character token
+lists; tokens are literal Unicode scalars or ascending scalar ranges such as
+`a-z`. Optional `segments` declares a scalar `separator` and its own nonempty
+`first`/`rest` lists for later nonempty segments. Without segments, explicit
+underscores in `rest` admit both `a_` and `a__b`. No default project vocabulary is
+imposed beyond native name syntax.
+
+Physical identity is the actual canonical package directory and canonical MAIN
+pair. Distinct selected logical roots claiming the same pair yield
+`STRUCTURE_PACKAGE_IDENTITY_DUPLICATE`; equal bytes, hardlinked MAINs in distinct
+canonical roots and a shared MAIN alone do not merge packages. Native acquisition
+retains compatible aliases and independent original replay without repairing
+no-follow discovery refusal or merging declaration permissions. Unavailable or
+conflicting inputs withhold dependent structural proof. Compact MAIN facts are
+acquired in the existing pre-SDK transaction and survive SDK failure. Membership
+and placement remain later structural units.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

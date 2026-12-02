@@ -40,6 +40,25 @@ heal an excluded linked MAIN mismatch. Distinct requested impossible endpoints
 share their actual failed-prefix proof and retain separate refused-route replay,
 while repeated reasons for one route share that same actual observation.
 
+Actual native MAIN tests must separately distinguish malformed YAML/nonmapping
+documents, missing/nonstring/native-invalid names, configured format/forbidden
+names and duplicate valid names from unreadable or conflicted unknowns. Two real
+physical packages and profile-local vocabularies must exercise permissive `a_`
+and `a__b` independently of stricter segment grammar. Verify the first original
+forbidden pointer and original format/profile pointers with actual MAIN paths,
+project and null ranges. Native aliases, supported hardlinks and equal bytes in
+different canonical roots distinguish the actual directory/MAIN pair from bytes,
+inode and dirname(canonical MAIN). Compatible project/profile references cannot
+merge registration permissions. Preserve original no-follow refusal and independent
+native alias replay; retargets/conflicts withhold dependent proof.
+
+Temporary traces distinguish one/many selected MAIN roles from mandatory actual
+target/root/entry/provenance and replay reads, including discovered-only,
+registered-only, separate-project and SDK-failure controls. Structural-only roots
+select no companion. Inspect raw/YAML release before native yields, transient
+work retirement, unchanged publication/query/cleanup work and terminal one-close
+handle retirement.
+
 Verify profile/source-root pointers, actual logical path/project and null ranges.
 Retain exact C under opposing source/discovery exclusions, generated and
 compiler-excluded sources, data controls, exact-file scopes and full-root source
