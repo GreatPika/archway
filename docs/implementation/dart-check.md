@@ -156,10 +156,13 @@ retains valid peers and other-section names; absent/null manifest sections are
 empty, and unconfigured/inactive sections produce no section diagnostics.
 
 Constrained occurrences add a second pre-SDK demand phase after all selected source
-documents. The shared native reader opens original raw routes directly while
-retaining type-before-open, analyzer exception/device handling and same-read bytes/
-canonical observation; no normalized analyzer File wrapper changes native dot
-semantics. Observe actual/permitted roots and each demanded MAIN before compact
+documents. The shared native transaction traces original raw routes first,
+retaining the expanded native parent plus original literal terminal component
+from that same walk. One analyzer-owned read uses this normalized read route,
+preserving leaf-name device handling, type-before-open, attributed analyzer
+exceptions and same-read bytes/canonical observation. It never lexically collapses
+an untraced parent, repeats a parent walk, or retries failed content acquisition
+for evidence; original native routes remain the ledger and final replay inputs. Observe actual/permitted roots and each demanded MAIN before compact
 name reuse keyed by this project/canonical MAIN/content. Source name facts survive
 unrelated section faults, not failed whole documents; stable invalid/unavailable
 memo entries retain no YAML/errors/source text. Raw demands end after consumption,

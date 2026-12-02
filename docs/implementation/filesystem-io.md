@@ -84,9 +84,14 @@ path remains, including failure before creation; it does not promise deletion.
   absence still fail the query, and direct acquisition/reads remain refused.
 - Demanded local declarations use this same resource owner for original actual
   and permitted root routes, regular MAIN bytes/canonical identity, and entry
-  files. A raw native File read avoids the analyzer provider's normalized-path
-  precondition while retaining type-before-open and its operational exception/
-  Windows device safeguards. Strict data-invalid target facts are distinct from
+  files. One native walk expands the original parent route and retains its
+  literal terminal component before final-alias expansion. The shared synchronous
+  transaction reads that normalized parent/leaf route once through analyzer,
+  retaining its own exception/device safeguards and the original leaf name.
+  Type-before-open and original-route/canonical evidence use the same acquisition;
+  supplied bytes are not reacquired, and failed content reads are never retried for
+  evidence. Error paths retain the original requested route and incoming analyzer
+  exception stacks; the derived read route ends with the synchronous transaction. Strict data-invalid target facts are distinct from
   inaccessible, unconfirmed, unexpected or unstable acquisition. Portable entry
   admission compares the actual canonical file without backslash or Unicode
   renaming, before Plan ownership. Project-local semantic name memo reuse never

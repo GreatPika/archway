@@ -485,9 +485,15 @@ package name equals the current Pub slot. A known matching permitted root proves
 root admissibility even if another candidate route is unavailable. Continue
 independent target-name, entry and scope proof, retaining candidate incompleteness
 only for surviving role/access admission. With no known match and unavailable
-candidates, roots remain unknown and no target MAIN is read. The shared native reader opens the raw
-route directly, retaining type-before-open, analyzer exception/device safeguards,
-same-read bytes/canonical identity and independent final replay. Read every actual
+candidates, roots remain unknown and no target MAIN is read. The shared native
+transaction traces the original route first and obtains its expanded parent plus
+original literal terminal component from that same walk, before final-alias
+expansion. One analyzer-owned content read uses that normalized read route,
+preserving the original leaf-name device safeguard, type-before-open and same-read
+bytes/canonical identity. Supplied bytes are not reread; failed reads are not retried
+for evidence. Exception paths retain the original request and incoming analyzer
+stacks. The derived read route ends synchronously; the ledger and independent final
+replay retain the original native route. Read every actual
 demand before consulting a project-local canonical-MAIN/content-identity memo.
 A successfully decoded source mapping can supply its compact name despite an
 unrelated section fault; a failed document supplies no known name. Stable invalid

@@ -81,7 +81,7 @@ class DartResources implements afs.ResourceProvider {
 
   /// Return content and its admitted endpoint from one shared read/record transaction.
   /// Regularity is checked before opening; supplied bytes feed the observation.
-  // Raw native open, analyzer-compatible failure and same-byte identity belong
+  // Original native proof, analyzer-owned read and same-byte identity belong
   // to one operation; successful clients must not obtain a second observation.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
   ({Uint8List bytes, InputObservation observation, String canonicalPath})
@@ -93,7 +93,7 @@ class DartResources implements afs.ResourceProvider {
         _record(path, absenceOnly: true);
         throw ConfirmedAbsentInput(path);
       }
-      final observed = _record(path, allowRefusedKind: true);
+      final observed = _record(path, allowRefusedKind: true).observation;
       if (observed.kind != (refusedNativeKind(type) ?? observationKind(type))) {
         throw FileSystemException(
           'Native input kind changed during admission',
@@ -102,45 +102,8 @@ class DartResources implements afs.ResourceProvider {
       }
       throw NativeInputKindMismatch(path, 'file');
     }
-    final Uint8List bytes;
-    try {
-      // Analyzer's provider rejects raw dot routes before opening. The shared
-      // native transaction must read the original route without normalization.
-      if (Platform.isWindows &&
-          const [
-            'CON',
-            'PRN',
-            'AUX',
-            r'CLOCK$',
-            'NUL',
-            'COM1',
-            'LPT1',
-            'LPT2',
-            'LPT3',
-            'COM2',
-            'COM3',
-            'COM4',
-          ].contains(p.basename(path).toUpperCase())) {
-        throw afs.FileSystemException(
-          path,
-          'Windows device drivers cannot be read.',
-        );
-      }
-      try {
-        bytes = File(path).readAsBytesSync();
-      } on FileSystemException catch (error, stack) {
-        Error.throwWithStackTrace(
-          error is PathNotFoundException
-              ? afs.PathNotFoundException(error.path ?? path, error.message)
-              : afs.FileSystemException(error.path ?? path, error.message),
-          stack,
-        );
-      }
-    } on Object {
-      record(path);
-      rethrow;
-    }
-    final observation = _record(path, bytes: bytes, allowRefusedKind: true);
+    final acquired = _record(path, allowRefusedKind: true);
+    final observation = acquired.observation;
     if (observation.kind != 'file') {
       throw FileSystemException('Analyzer input is not a regular file', path);
     }
@@ -149,7 +112,7 @@ class DartResources implements afs.ResourceProvider {
       throw StateError('Read input has no canonical endpoint');
     }
     return (
-      bytes: bytes,
+      bytes: acquired.bytes ?? (throw StateError('Read input has no bytes.')),
       observation: observation,
       canonicalPath: PhysicalPaths.fromFileUri(Uri.parse(canonical)),
     );
@@ -168,7 +131,7 @@ class DartResources implements afs.ResourceProvider {
 
   /// Acquire and record one native route before admitting the caller's kind.
   String canonicalPath(String path, {required String expectedKind}) {
-    final item = _record(path, allowRefusedKind: true);
+    final item = _record(path, allowRefusedKind: true).observation;
     if (item.kind != expectedKind) {
       throw NativeInputKindMismatch(path, expectedKind);
     }
@@ -183,15 +146,15 @@ class DartResources implements afs.ResourceProvider {
 
   // Commit only complete observations, then record each independent alias while
   // one reentrancy guard prevents recursive alias expansion.
-  InputObservation _record(
+  ({InputObservation observation, Uint8List? bytes}) _record(
     String path, {
     List<int>? bytes,
     bool absenceOnly = false,
     bool allowRefusedKind = false,
   }) {
-    final InputObservation item;
+    final ({InputObservation observation, Uint8List? bytes}) acquired;
     try {
-      item = _observe(
+      acquired = _observe(
         path,
         bytes: bytes,
         absenceOnly: absenceOnly,
@@ -201,6 +164,7 @@ class DartResources implements afs.ResourceProvider {
       _recordInvalidRoute(path, error);
       Error.throwWithStackTrace(error, stack);
     }
+    final item = acquired.observation;
     try {
       _commit(item);
     } on InvalidIntermediate catch (error, stack) {
@@ -213,7 +177,7 @@ class DartResources implements afs.ResourceProvider {
         stack,
       );
     }
-    return item;
+    return acquired;
   }
 
   // Admit the actual failed prefix once. Its own ordinary route is independent
@@ -226,7 +190,7 @@ class DartResources implements afs.ResourceProvider {
       if (failed == null) {
         throw StateError('Invalid route has no failed prefix.');
       }
-      final prefix = _observe(failed, allowRefusedKind: true);
+      final prefix = _observe(failed, allowRefusedKind: true).observation;
       if (prefix.kind !=
           (refusedNativeKind(error.kind) ?? observationKind(error.kind))) {
         throw FileSystemException(
@@ -315,7 +279,7 @@ class DartResources implements afs.ResourceProvider {
   // absence-only refusal reuses its terminal sample without reacquiring the leaf.
   // Keep admission and kind-specific evidence in this complete acquisition.
   // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index, number-of-parameters
-  InputObservation _observe(
+  ({InputObservation observation, Uint8List? bytes}) _observe(
     String path, {
     List<int>? bytes,
     bool absenceOnly = false,
@@ -331,6 +295,7 @@ class DartResources implements afs.ResourceProvider {
     final route = PhysicalPaths.trace(
       path,
       terminalNoFollowType: terminalType,
+      forFileRead: bytes == null && !absenceOnly,
       onLink: absenceOnly
           ? (link) {
               if (fileUri(link) == fileUri(path)) {
@@ -347,6 +312,7 @@ class DartResources implements afs.ResourceProvider {
     final kind = observationKind(type);
     String? canonical;
     String? inventoryHash;
+    Uint8List? readBytes;
     if (absenceOnly) {
       // A refused read may keep evidence, but must not reacquire the leaf
       // either directly or by replaying it as an ancestor alias.
@@ -377,19 +343,43 @@ class DartResources implements afs.ResourceProvider {
             path,
           );
         }
-        return NativeKindRefusal(
-          path,
-          refused,
-          observedFileUri(path),
-          canonical,
-          'config',
-          project,
-          hops,
+        return (
+          observation: NativeKindRefusal(
+            path,
+            refused,
+            observedFileUri(path),
+            canonical,
+            'config',
+            project,
+            hops,
+          ),
+          bytes: null,
         );
       }
       requireSupportedObservation(kind, path, analyzer: true);
       if (kind == 'file') {
-        bytes ??= File(path).readAsBytesSync();
+        if (bytes == null) {
+          if (route is! PhysicalFileTrace) {
+            throw FileSystemException(
+              'Native input kind changed before read',
+              path,
+            );
+          }
+          try {
+            // The same walk expanded the parent; the literal leaf still owns
+            // analyzer's device guard and final-alias semantics. Never retry a
+            // failed content read through the observation path.
+            readBytes = _base.getFile(route.readPath).readAsBytesSync();
+          } on afs.FileSystemException catch (error, stack) {
+            Error.throwWithStackTrace(
+              error is afs.PathNotFoundException
+                  ? afs.PathNotFoundException(path, error.message)
+                  : afs.FileSystemException(path, error.message),
+              stack,
+            );
+          }
+          bytes = readBytes;
+        }
       } else {
         final inventory = ObservationInventory(path);
         for (final entry in Directory(path).listSync(followLinks: false)) {
@@ -402,15 +392,18 @@ class DartResources implements afs.ResourceProvider {
       }
     }
     canonical ??= fileUri(route.path);
-    return completeObservation(
-      native: path,
-      kind: kind,
-      canonical: canonical,
-      role: path.endsWith('.dart') ? 'source' : 'config',
-      project: project,
-      hops: hops,
-      bytes: bytes,
-      inventoryHash: inventoryHash,
+    return (
+      observation: completeObservation(
+        native: path,
+        kind: kind,
+        canonical: canonical,
+        role: path.endsWith('.dart') ? 'source' : 'config',
+        project: project,
+        hops: hops,
+        bytes: bytes,
+        inventoryHash: inventoryHash,
+      ),
+      bytes: readBytes,
     );
   }
 
