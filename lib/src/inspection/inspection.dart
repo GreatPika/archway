@@ -160,6 +160,13 @@ class Inspection {
         evidence,
         inputs.conflictedProjects,
       );
+      assessment.assessPackageMembership(
+        plan,
+        corpus,
+        evidence,
+        inputs.conflictedProjects,
+        inputs.affectedOriginalPaths,
+      );
       assessment.assessNodeOccupancy(
         plan,
         corpus,

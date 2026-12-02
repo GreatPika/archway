@@ -489,6 +489,59 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "membership": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/path"
+                    }
+                  },
+                  "exclude": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/path"
+                    }
+                  },
+                  "source_roots": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/path"
+                    }
+                  },
+                  "non_role": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/path"
+                    }
+                  },
+                  "contains_owners": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "root",
+                        "owner"
+                      ],
+                      "properties": {
+                        "root": {
+                          "$ref": "#/$defs/path"
+                        },
+                        "owner": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "singular": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false

@@ -224,8 +224,60 @@ Equal bytes or hardlinked MAINs in different canonical directories remain distin
 a shared canonical MAIN alone also does not collapse distinct directories.
 Unavailable/conflicting identity withholds dependent proof. Actual no-follow
 refusals and ordinary supported aliases retain their own facts and original replay;
-native alias admission cannot repair the realized discovery set. Membership and
-placement predicates remain later structural units.
+native alias admission cannot repair the realized discovery set. Placement
+predicates remain a later structural unit.
+
+## Factual package membership
+
+A discovery profile may additionally select closed `membership: {scope?, exclude?,
+source_roots?, contains_owners?, singular?, non_role?}`. Omission adds no membership
+sweep, index or findings. An empty object enables only unique file membership.
+`scope` and `exclude` are literal repository exact/prefix paths; absent scope
+selects the union of the selected configured package source roots. Explicit scope
+selects only that subset and cannot establish whole-root fullness. Exclusions
+subtract from this domain. `source_roots` is a finite subset of this profile's
+already configured normalized root keys, defaulting to all. Each
+`contains_owners` entry is exactly `{root, owner}`: root references one of this
+profile's selected original binding objects; owner references an existing module.
+Original occurrence pointers remain distinct. `singular` defaults to false;
+`non_role` is a finite list of selected binding roots, meaningful only with
+singular true. Invalid references, escapes and closed-shape errors reject before
+acquisition. No option creates a registration, declaration role or permission.
+
+The profile's explicit project/binding/source-root/path selection partitions its
+membership domain independently of compiler contexts. Join C only with actual
+admitted no-follow directory endpoints and native canonical package-directory/MAIN
+identity after the sole raw-conflict gate. Canonical native spelling is not
+rewritten. A logical prefix qualifies membership only with these actual facts and
+C's existing source admission. Retain all applicable package/source-root relations:
+two known relations yield `STRUCTURE_MEMBERSHIP_AMBIGUOUS`, with no nearest-root
+winner; no relation in a complete selected domain yields
+`STRUCTURE_MEMBERSHIP_UNMAPPED`. One known relation plus an unfinished competitor
+is `STRUCTURE_UNAVAILABLE`, not unique. Membership never removes C or alters
+compiler candidates. Literal membership does not require a valid native name;
+unavailable or invalid name findings remain independent.
+
+Actual owner membership requires a qualifying uniquely owned current source with
+one proved package/root relation. A registered static role or a source in another
+package cannot satisfy `contains_owners`. A known positive witness survives
+unrelated gaps. Complete relevant absence yields `STRUCTURE_OWNER_MISSING` at
+that original contains occurrence; incomplete root/source/membership proof yields
+`STRUCTURE_UNAVAILABLE`. Full-root absence requires actual ordinary source
+coverage. Ordinary Plan exclusions are unobserved gaps unless explicitly aligned
+with membership exclusions; a completed ancestor cannot hide them.
+
+Many owners are valid by default. Selected singular attribution first rejects any
+known unowned/nonsingular member as `STRUCTURE_ATTRIBUTION_OWNER_INVALID`.
+Unfinished relevant membership then remains `STRUCTURE_UNAVAILABLE`; complete
+empty membership is `STRUCTURE_ATTRIBUTION_UNMAPPED`. Only after these prerequisites
+may a configured `non_role` binding waive attribution, including A+B with
+individually valid owners. Otherwise exactly one distinct owner is required;
+several owners yield `STRUCTURE_ATTRIBUTION_AMBIGUOUS`. The exemption waives
+neither contains-owner nor original declaration roles. Singular findings point to
+`membership/singular`, file relation findings to `membership`; all retain the
+actual logical file/root, profile project and null source range. Existing JSON2
+counts, deterministic sorting/deduplication, independent findings, final replay
+and incomplete-before-negative status apply.
 
 ## Policy shape and parser rules
 

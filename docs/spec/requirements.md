@@ -81,8 +81,30 @@ canonical roots and a shared MAIN alone do not merge packages. Native acquisitio
 retains compatible aliases and independent original replay without repairing
 no-follow discovery refusal or merging declaration permissions. Unavailable or
 conflicting inputs withhold dependent structural proof. Compact MAIN facts are
-acquired in the existing pre-SDK transaction and survive SDK failure. Membership
-and placement remain later structural units.
+acquired in the existing pre-SDK transaction and survive SDK failure. Placement
+remains a later structural unit.
+
+Profiles optionally enable factual `membership`. Its optional literal `scope`,
+`exclude` and selected `source_roots` partition the profile's existing bindings;
+without scope, the domain is their configured source-root union. No membership
+configuration adds source reads or compiler candidates. Each selected C file
+requires exactly one actual admitted package/source-root relation. Nested or
+overlapping roots retain every match: two known relations are ambiguous, and a
+known relation plus an unfinished competitor remains unknown. Compiler contexts
+and nearest-root guesses cannot disambiguate.
+
+Optional `contains_owners: [{root, owner}]` requires a current uniquely owned
+source of that module in that exact selected package. A static role or another
+package's source is insufficient. Positive witnesses survive unrelated gaps;
+negative absence needs finished relevant ordinary coverage with aligned explicit
+membership exclusions. Explicit scope proves only its subset. Default many-owner
+packages remain valid. `singular: true` first rejects known nonsingular members,
+then requires complete membership, then rejects an empty owner set. Only then may
+an explicit `non_role` selected binding waive single-owner attribution; otherwise
+exactly one distinct owner is required. The exemption grants no declaration role
+or permission and does not waive contains-owner. Findings retain original rule
+pointers, logical paths/projects and null source ranges. The normative contract
+defines the closed shape and diagnostic codes.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

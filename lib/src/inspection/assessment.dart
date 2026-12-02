@@ -3,6 +3,7 @@ import '../plan/policy_definition.dart';
 import '../plan/pub_policy_codec.dart';
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
+import 'membership.dart';
 import 'report.dart';
 
 typedef _FileCandidate = ({String projectId, String contextId});
@@ -158,6 +159,141 @@ class _FileAssessment {
 // ignore: weighted-methods-per-class, response-for-class, number-of-methods, coupling-between-object-classes
 class InspectionAssessment {
   final _files = <String, _FileAssessment>{};
+  late final PackageMembershipEvidence? membership;
+
+  /// Build once after the sole raw ledger gate, sharing existing ownership rows.
+  // Ledger project and original-route gates qualify different native dependencies.
+  // ignore: number-of-parameters
+  void assessPackageMembership(
+    Plan plan,
+    CanonicalCorpus corpus,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+    Iterable<String> conflictedPaths,
+  ) {
+    if (!plan.structure.discovery.values.any(
+      (profile) => profile.membership != null,
+    )) {
+      membership = null;
+      return;
+    }
+    final relation = PackageMembershipJoin(
+      plan,
+      corpus,
+      evidence,
+      conflictedProjects,
+      conflictedPaths,
+    ).build(_files.values.map((row) => row.ownership));
+    membership = relation;
+    _assessContainsMembership(plan, relation);
+    for (final file in relation.files) {
+      _assessFileMembership(file);
+    }
+  }
+
+  // Original obligations share one binding index and each package's owner set.
+  // ignore: halstead-volume, cyclomatic-complexity
+  void _assessContainsMembership(
+    Plan plan,
+    PackageMembershipEvidence relation,
+  ) {
+    final obligations =
+        <
+          PackageDiscoveryProfile,
+          Map<PackageDependencyBinding, List<ContainsOwnerObligation>>
+        >{};
+    for (final profile in plan.structure.discovery.values) {
+      for (final obligation
+          in profile.membership?.containsOwners ??
+              <ContainsOwnerObligation>[]) {
+        obligations
+            .putIfAbsent(profile, () => {})
+            .putIfAbsent(obligation.binding, () => [])
+            .add(obligation);
+      }
+    }
+    for (final package in relation.packages) {
+      _assessSingularMembership(package);
+      for (final obligation
+          in obligations[package.profile]?[package.binding] ??
+              <ContainsOwnerObligation>[]) {
+        if (package.owners.contains(obligation.owner)) continue;
+        (package.complete ? violations : unknowns).add(
+          inspectionDiagnostic(
+            package.complete
+                ? 'STRUCTURE_OWNER_MISSING'
+                : 'STRUCTURE_UNAVAILABLE',
+            'Selected package requires a uniquely owned current source of ${obligation.owner}.',
+            path: package.binding.root,
+            project: package.profile.project.id,
+            pointer: obligation.pointer,
+          ),
+        );
+      }
+    }
+  }
+
+  void _assessFileMembership(MembershipFileFact file) {
+    final String? code;
+    if (!file.sourceAvailable) {
+      code = 'STRUCTURE_UNAVAILABLE';
+    } else if (file.roots.length > 1) {
+      code = 'STRUCTURE_MEMBERSHIP_AMBIGUOUS';
+    } else if (file.unfinishedRoots.isNotEmpty) {
+      code = 'STRUCTURE_UNAVAILABLE';
+    } else if (file.roots.isEmpty) {
+      code = 'STRUCTURE_MEMBERSHIP_UNMAPPED';
+    } else {
+      code = null;
+    }
+    if (code == null) return;
+    (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
+      inspectionDiagnostic(
+        code,
+        'Source requires one proved package/source-root relation.',
+        path: file.ownership.path,
+        pointer: '${file.profile.pointer}/membership',
+        project: file.profile.project.id,
+      ),
+    );
+  }
+
+  // Ordered prerequisites retain independent negatives before any exemption.
+  // ignore: halstead-volume, cyclomatic-complexity
+  void _assessSingularMembership(PackageMembershipFact package) {
+    final selection = package.profile.membership;
+    if (selection == null) return;
+    if (!selection.singular) return;
+    final String? code;
+    if (package.files.any(
+      (file) =>
+          file.sourceAvailable &&
+          file.roots.any((root) => identical(root.binding, package.binding)) &&
+          file.ownership.ownerId == null,
+    )) {
+      code = 'STRUCTURE_ATTRIBUTION_OWNER_INVALID';
+    } else if (!package.complete) {
+      code = 'STRUCTURE_UNAVAILABLE';
+    } else if (package.owners.isEmpty) {
+      code = 'STRUCTURE_ATTRIBUTION_UNMAPPED';
+    } else if (selection.nonRole.contains(package.binding)) {
+      code = null;
+    } else if (package.owners.length != 1) {
+      code = 'STRUCTURE_ATTRIBUTION_AMBIGUOUS';
+    } else {
+      code = null;
+    }
+    if (code == null) return;
+    (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
+      inspectionDiagnostic(
+        code,
+        'Selected package requires complete singular owner attribution.',
+        path: package.binding.root,
+        project: package.profile.project.id,
+        pointer: '${selection.pointer}/singular',
+      ),
+    );
+  }
 
   Iterable<Map<String, Object?>> get files =>
       _files.values.map((row) => row.toWire());
@@ -468,7 +604,7 @@ class InspectionAssessment {
     for (final row in _files.values) {
       final owner = row.ownership.ownerId;
       if (owner != null &&
-          !conflicts.any((path) => _sourceDomainsOverlap(path, row.path))) {
+          !conflicts.any((path) => sourceDomainsOverlap(path, row.path))) {
         witnessed.add(owner);
       }
     }
@@ -1258,17 +1394,6 @@ Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
   DirectUnresolvedTarget() => {'kind': 'unresolved'},
 };
 
-// An observed inventory/route can qualify every descendant of its native path.
-// Scope and owns retain exact/prefix semantics in their own admission checks.
-bool _sourceDomainsOverlap(String left, String right) {
-  String prefix(String path) => path.endsWith('/') ? path : '$path/';
-  return left == './' ||
-      right == './' ||
-      left == right ||
-      prefix(left).startsWith(prefix(right)) ||
-      prefix(right).startsWith(prefix(left));
-}
-
 // Complete relevant absence requires each original domain to be covered and no
 // intersecting unknown/excluded route; this never scans the source corpus.
 bool _sourceDomainComplete(
@@ -1278,7 +1403,7 @@ bool _sourceDomainComplete(
 ) => owns.every(
   (own) =>
       completedScopes.any((scope) => repositoryPathMatches(scope, own)) &&
-      !gaps.any((gap) => _sourceDomainsOverlap(own, gap)),
+      !gaps.any((gap) => sourceDomainsOverlap(own, gap)),
 );
 
 bool _packageCandidate(
@@ -1314,7 +1439,7 @@ bool _structuralDependencyConflicted(String path, List<String> conflicts) {
 }
 
 bool _discoveryConflictRelevant(PackageDiscoveryProfile profile, String path) =>
-    profile.scope.any((scope) => _sourceDomainsOverlap(scope, path)) &&
+    profile.scope.any((scope) => sourceDomainsOverlap(scope, path)) &&
     !profile.exclude.any(
       (exclude) =>
           repositoryPathMatches(exclude, path) ||
