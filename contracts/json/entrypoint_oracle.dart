@@ -172,11 +172,13 @@ void validatePolicy(Map<String, Object?> policy) {
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final modules = external?['modules'] as Map<String, Object?>?;
   final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
-  for (final module in modules?.keys ?? <String>[]) {
+  for (final rule in modules?.entries ?? <MapEntry<String, Object?>>[]) {
+    final module = rule.key;
     _require(
       nodes.any((node) => node['id'] == module),
       'UNKNOWN_NODE_ID: /external_dependencies/modules/${_pointerSegment(module)}',
     );
+    _validateModuleTargets(rule.value as Map<String, Object?>);
   }
   final bindings = (external?['packages'] as List<Object?>? ?? const [])
       .cast<Map<String, Object?>>();
@@ -224,6 +226,31 @@ void validatePolicy(Map<String, Object?> policy) {
   validatePublic(policy);
 }
 
+// Target lists admit normalized equivalent files, never directory operands.
+void _validateModuleTargets(Map<String, Object?> module) {
+  final entries = module['entrypoints'] as Map<String, Object?>? ?? const {};
+  for (final value in entries.values) {
+    final entry = value as Map<String, Object?>;
+    final targets = entry['targets'] as Map<String, Object?>? ?? const {};
+    for (final role in ['allow', 'deny']) {
+      for (final operand in targets[role] as List<Object?>? ?? const []) {
+        _normalizeExactFile(operand);
+      }
+    }
+  }
+}
+
+// The independent lexical model supplies portability and normalization. A
+// terminal separator or dot-only component still denotes a directory operand.
+String _normalizeExactFile(Object? operand) {
+  final file = normalize(operand);
+  _require(
+    file != './' && !RegExp(r'(?:^|[\\/])\.{0,2}$').hasMatch(operand as String),
+    'Expected an exact portable file.',
+  );
+  return file;
+}
+
 // The finite specification scans explicit refs independently of Plan indexes.
 // Keep source role, exact file and every target reference in one finite admission.
 // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
@@ -250,11 +277,9 @@ void _validatePathConstraints(
           (constraint['roots'] as List<Object?>).isNotEmpty,
           'Empty path roots',
         );
-        final entry = normalize(constraint['entrypoint']);
+        final entry = _normalizeExactFile(constraint['entrypoint']);
         _require(
-          entry == constraint['entrypoint'] &&
-              entry != './' &&
-              !entry.endsWith('/'),
+          entry == constraint['entrypoint'],
           'Path constraint entrypoint must be an exact portable file.',
         );
         for (final raw in constraint['roots'] as List<Object?>) {
