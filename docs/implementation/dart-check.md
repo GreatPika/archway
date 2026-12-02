@@ -83,10 +83,13 @@ Explicit [selected declaration rules](../../contracts/json/decision.md#selected-
 independently inspect raw names in configured root/pubspec.yaml dependencies,
 dev_dependencies and dependency_overrides with separate optional rules. Raw
 override values, including null/scalars, never decide name permission. No
-companion pubspec_overrides.yaml read or effective merge is performed yet;
-upgrade before opting into the new section. Required/role/constraint/entry
+effective merge is performed. Active override rules also select only the raw
+dependency_overrides section in optional pubspec_overrides.yaml; repeats,
+replacement and null remain distinct actual-file occurrences. Confirmed terminal
+absence makes the optional companion empty; missing base, dangling aliases and
+unconfirmed/invalid routes stay unknown. Upgrade before opting into the new section. Required/role/constraint/entry
 configuration remains rejected.
-Only active bindings add work, once before SDK preparation through the existing
+Only active bindings add work before SDK preparation through the existing
 project provider; nested roots need no source or compiler context. Values and
 provenance overrides do not grant declaration permission. Whole-document failures
 produce section-attributed unknowns without compiler listing history; completed
@@ -95,7 +98,10 @@ before yielding for cancellation, and skipped active work stays unknown. The SDK
 preparation cache replays only its own emitted observation suffix, leaving all
 manifest observations with their original project suppliers. Existing ordered
 conflict admission and final independent rechecks apply to every acquired route.
-All active sections share one strict decode. A malformed section or invalid entry
+All active main-manifest sections share one strict decode; each selected file
+completes a separate read/decode/admit transaction in binding order and drops
+raw parse state before yielding. The companion is read once without an
+exists-then-read probe, and faults preserve completed other-file findings. A malformed section or invalid entry
 retains valid peers and other-section names; absent/null manifest sections are
 empty, and unconfigured/inactive sections produce no section diagnostics.
 

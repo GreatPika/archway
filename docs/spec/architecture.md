@@ -77,16 +77,22 @@ projects containing Dart parts remains supported.
   truth, with no flat rows or synchronized membership index. Assessment iterates
   it directly and joins Plan inside the same eligible-project raw-conflict gate,
   preserving completed occurrences after SDK/context failures. All selected
-  main-manifest roles share one strict synchronous read/decode; no YAML crosses
-  its yield and no companion file is acquired in this increment.
+  main-manifest roles share one strict synchronous read/decode. An active override
+  rule additionally selects only the override section in pubspec_overrides.yaml.
+  Each file transaction retains completed peers and releases text/YAML/bytes
+  before its yield; repeated names retain separate actual-file occurrences.
 - **Dart implementation:** `dart_adapter.dart` owns project/context lifecycle;
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
   `dart_declarations.dart` acquires explicit active manifest sections through the
   same project provider before SDK preparation, using the shared provenance YAML
-  decoder once per active binding and retaining only eager names/issues across
+  decoder once per selected logical document and retaining only eager names/issues across
   event-loop yields. Successful whole-document decode precedes independent active
   section/entry admission; faults do not discard independently completed names. Its
-  cancellation closure reads the invocation runtime directly. The SDK cache owns
+  cancellation closure reads the invocation runtime directly, guarding read, parse,
+  admission and each next file. Optional companion absence is consumed only from
+  a typed confirmation after the native read records terminal absence; required
+  reads retain attributed failure and original stack. No exists/read double
+  acquisition or persistent absence lookup is introduced. The SDK cache owns
   only the observation suffix emitted by preparation, while the full original
   provider list remains live for extraction, consolidation and independent recheck;
   `dart_context.dart` validates stable context descriptors;

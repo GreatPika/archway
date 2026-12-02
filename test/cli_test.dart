@@ -26,6 +26,9 @@ void main() {
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
     await Directory('${root.path}/selected').create();
+    await Directory('${root.path}/missing').create();
+    await File('${root.path}/selected/pubspec_overrides.yaml')
+        .writeAsString('dependency_overrides: {unused: null}\n');
     await File('${root.path}/selected/pubspec.yaml')
         .writeAsString('dependencies: {unused: {path: ../elsewhere}}\n');
     for (final section in [
@@ -55,19 +58,28 @@ void main() {
         expect(err.toString(), '');
         expect(out.toString().split('\n'), hasLength(2));
         final payload = jsonObject(value['payload']);
-        final violation = jsonObjects(payload['violations']).single;
-        expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+        final violations = jsonObjects(payload['violations']);
         expect(
-          violation['rule_pointer'],
-          '/external_dependencies/packages/0/$section/deny/0',
+          violations.map((row) => row['path']),
+          unorderedEquals([
+            'selected/pubspec.yaml',
+            if (section == 'dependency_overrides')
+              'selected/pubspec_overrides.yaml',
+          ]),
         );
-        expect(violation['path'], 'selected/pubspec.yaml');
-        expect(violation['project_id'], 'app');
-        expect(violation['source_range'], isNull);
-        expect(
-          violation['message'],
-          allOf(contains('unused'), contains(section)),
-        );
+        for (final violation in violations) {
+          expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+          expect(
+            violation['rule_pointer'],
+            '/external_dependencies/packages/0/$section/deny/0',
+          );
+          expect(violation['project_id'], 'app');
+          expect(violation['source_range'], isNull);
+          expect(
+            violation['message'],
+            allOf(contains('unused'), contains(section)),
+          );
+        }
         final issues = jsonObjects(payload['unknowns']);
         expect(issues, hasLength(unknown ? 1 : 0));
         if (unknown) {

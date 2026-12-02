@@ -14,6 +14,13 @@ import 'input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
 
+/// A terminal absence confirmed and recorded by the native read transaction.
+/// Unresolved routes and failed regular-file reads never produce this marker.
+class ConfirmedAbsentInput extends FileSystemException {
+  ConfirmedAbsentInput(String path)
+    : super('Analyzer input is not a regular file', path);
+}
+
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
 // Analyzer interface operations and invocation-local read/identity recording share
@@ -302,6 +309,7 @@ class _DartFile extends _DartResource implements afs.File {
     if (type != FileSystemEntityType.file) {
       if (type == FileSystemEntityType.notFound) {
         provider._record(path, absenceOnly: true);
+        throw ConfirmedAbsentInput(path);
       }
       throw FileSystemException('Analyzer input is not a regular file', path);
     }

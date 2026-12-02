@@ -287,18 +287,26 @@ no manifest stat, SDK acquisition or canonical alias selection. Distinct aliases
 and overlapping projects retain their explicit binding and original pointers.
 
 An active rule has a present allow or a nonempty deny. Inactive-only bindings read
-nothing extra. Before SDK preparation, each project reads exactly root/pubspec.yaml
-once per active normalized binding through its existing traced provider and shared
-strict YAML reader. A whole-document missing/unreadable/nonregular/nonmapping,
-syntax or duplicate-key failure admits no declaration occurrences. After successful decode,
+nothing extra. Before SDK preparation, each project reads root/pubspec.yaml once
+per active normalized binding through its existing traced provider and shared
+strict YAML reader. An active dependency_overrides rule additionally selects
+root/pubspec_overrides.yaml, immediately after the main file in binding order,
+for dependency_overrides only. Each selected file is an independent synchronous
+read/decode/admit transaction. A missing main file is unknown. Only confirmed
+terminal absence makes the optional companion empty; inaccessible, dangling or
+invalid intermediate routes remain unknown. No exists-then-read duplicates a
+present file acquisition. A whole-document unreadable/nonregular/nonmapping,
+syntax or duplicate-key failure admits no occurrences from that file and never
+discards completed other-file facts. After successful decode,
 each active dependencies/dev_dependencies/dependency_overrides section is inspected independently. An
 absent/null manifest section is empty; a nonmapping section is unknown without
 suppressing the other section. Invalid or non-string entry names are unknown while
 valid peers remain eligible. An unconfigured or inactive section is not inspected.
-All active sections share the one binding read/decode. Raw main-manifest override
-names are independent occurrences for any value, including null, scalar, sequence
-or source mapping. No effective merge erases a base occurrence. This increment
-does not read `pubspec_overrides.yaml`; registration-only bindings, owner/roles,
+All active main-manifest sections share its one read/decode; the companion
+selects only dependency_overrides. Raw override names in both files are independent
+occurrences for any value, including null, scalar, sequence or source mapping.
+Repeating, replacing or nulling a name in the companion never erases a base
+occurrence. Registration-only bindings, owner/roles,
 required, constraints, central placement and entry rules remain rejected. Upgrade
 the CLI before opting in: older binaries reject the new optional section.
 Only a compact root-to-native-collection-to-name-to-ordered-occurrences index and
@@ -312,16 +320,16 @@ PACKAGE_DEPENDENCY_NOT_ALLOWED with the exact dependency and section in message,
 logical manifest path, explicit project_id, and first deny-element or allow-field
 rule_pointer below the original binding/section. Selected acquisition failures emit
 PACKAGE_DEPENDENCY_ANALYSIS_FAILED with the exact section and original pointer in
-the message and at that section's pointer. Whole-binding failures attribute each
-active section independently. Null ranges are
+the message and at that section's pointer. Whole-file failures attribute each
+selected section independently to its actual file. Null ranges are
 permitted. Counts and source-edge projections remain truthful; incomplete/2 retains
 independent findings, and an unavailable SDK still prevents complete analysis.
 Direct manifest faults do not become compiler listing-failure history.
 
 Cancellation guards bracket read, parse and section admission; deliver pending
-signals between completed bindings and before SDK work. Stop new manifest work
+signals between completed file transactions and before SDK work. Stop new manifest work
 after cancellation is observed, retain completed rows, and mark every skipped
-active binding/section unknown. Issued synchronous work is not preempted. Existing
+selected file/section unknown. Issued synchronous work is not preempted. Existing
 terminal retirement, ordered raw merge and independent recheck retain all original
 observations and aliases, including parse/preparation failures. Conflicted suppliers
 are withheld before evaluation; late changes make the report incomplete without
@@ -330,7 +338,7 @@ so a warm project never inherits another project's pre-SDK manifest prefix.
 
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section inputs. It compares original deny/allow pointers, code, path, project, null range and dependency/section message tokens. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original deny/allow pointers, code, path, project, null range and dependency/section message tokens. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 

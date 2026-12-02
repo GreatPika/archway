@@ -41,12 +41,14 @@ void main() {
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dependency_overrides',
         'name': 'unused_sdk',
       },
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dependency_overrides',
         'name': 'replacement',
       },
@@ -54,32 +56,51 @@ void main() {
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dependencies',
         'name': 'unused_sdk',
       },
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dependencies',
         'name': 'unused_path',
       },
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dependencies',
         'name': 'allowed',
       },
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dev_dependencies',
         'name': 'lint',
       },
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
         'section': 'dev_dependencies',
         'name': 'unused_path',
+      },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec_overrides.yaml',
+        'section': 'dependency_overrides',
+        'name': 'unused_sdk',
+      },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec_overrides.yaml',
+        'section': 'dependency_overrides',
+        'name': 'replacement',
       },
     ];
     expect(
@@ -102,6 +123,14 @@ void main() {
       () => verifyLinked(omitted, policy, declarations: declarations),
       throwsFormatException,
     );
+    final erased = jsonObject(jsonDecode(jsonEncode(correct)));
+    (jsonObject(erased['payload'])['violations'] as List<Object?>).removeAt(5);
+    expect(validators['public-result']!.errors(erased), isEmpty);
+    expect(() => invariants(erased), returnsNormally);
+    expect(
+      () => verifyLinked(erased, policy, declarations: declarations),
+      throwsFormatException,
+    );
     for (final (index, field, wrong) in [
       (0, 'code', 'EXTERNAL_DEPENDENCY_NOT_ALLOWED'),
       (
@@ -116,6 +145,19 @@ void main() {
       ),
       (4, 'project_id', 'other'),
       (4, 'path', 'packages/other/pubspec.yaml'),
+      (5, 'path', 'packages/nested/pubspec.yaml'),
+      (3, 'path', 'packages/nested/pubspec_overrides.yaml'),
+      (5, 'project_id', 'other'),
+      (
+        5,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependencies/deny/0',
+      ),
+      (
+        5,
+        'message',
+        'Dependency unused_sdk in dependencies at packages/nested/ is denied.',
+      ),
       (
         4,
         'message',
