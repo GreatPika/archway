@@ -30,6 +30,17 @@ After cleanup and output flush the entrypoint exits with its result code; this
 prevents an unconfirmed child handle keeping the CLI VM alive, but does not itself
 prove child termination. Broken streams/forced termination can prevent delivery.
 
+The declaration cancellation family in `test/dart_declarations_test.dart` delivers
+real Futures after Plan loading at source/companion and demanded-target
+boundaries. Earlier projects complete cold and warm SDK preparation before the
+canceled project's native acquisition. Completed native findings remain;
+skipped source collections and target details stay unknown. Synchronous reads
+already issued may finish; later independent reads and semantic reductions stop
+when the runtime observes delivery. Final input rechecks remain permitted.
+These bounded native hooks do not establish exact inner-phase OS signal timing;
+the compiled policy-loading SIGINT family and actual executable process suites
+own their separate signal and terminal framing evidence.
+
 Run `dart test test/runtime_failure_test.dart` for deterministic OS-boundary faults
 and the retained process suites for actual exit/EOF/cancellation behavior. Preserve
 real subprocess tests and no-project-code tripwires when changing the runner.
