@@ -132,7 +132,7 @@ class FlutterSdk {
       final lockConflict = _lockConflict(candidate, package, resources);
       if (lockConflict != null) return lockConflict;
       return candidate.identity.scheme == 'dart'
-          ? _embedder(candidate, package.lib, resources)
+          ? _embedder(candidate, package.lib, resources, entryFileKeys)
           : DartProvenance.proven(
               DartOrigin.builtin,
               'package:$name',
@@ -466,6 +466,7 @@ class FlutterSdk {
     _BuiltinCandidate candidate,
     String lib,
     DartResources resources,
+    Set<String> entryFileKeys,
   ) {
     final embedderPath = p.join(lib, '_embedder.yaml');
     final embedder = readProvenanceYaml(
@@ -501,6 +502,9 @@ class FlutterSdk {
         ? DartProvenance.proven(
             DartOrigin.builtin,
             candidate.identity.toString(),
+            entryFileKeys.contains(candidate.identity.toString())
+                ? entryPhysicalFile(lib, expected)
+                : null,
           )
         : _failure(
             ProvenanceOwner.flutterEmbedder,

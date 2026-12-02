@@ -186,25 +186,14 @@
                 "additionalProperties": {
                   "type": "object",
                   "properties": {
+                    "targets": {
+                      "$ref": "#/$defs/entryTargets"
+                    },
                     "specifiers": {
                       "$ref": "#/$defs/entrySpecifiers"
                     }
                   },
                   "additionalProperties": false
-                },
-                "patternProperties": {
-                  "^package:": {
-                    "type": "object",
-                    "properties": {
-                      "targets": {
-                        "$ref": "#/$defs/entryTargets"
-                      },
-                      "specifiers": {
-                        "$ref": "#/$defs/entrySpecifiers"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
                 }
               }
             },

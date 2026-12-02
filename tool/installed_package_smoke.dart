@@ -958,6 +958,57 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         'Installed package target attribution, base proof or counts differ: $packagePayload',
       );
     }
+    // SDK suffix mapping uses the verified SDK root, not a library dirname.
+    actualPolicy.writeAsStringSync(
+      '$pathPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {targets: {deny: ["lib/io/../io/io.dart", "lib/io/io.dart"]}}}}}}\n',
+    );
+    final sdkResult = await run(['check'], 1);
+    final sdkPayload = sdkResult['payload'] as Map<String, Object?>;
+    final sdkViolations = (sdkPayload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final sdkFinding = sdkViolations.singleWhere(
+      (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+    );
+    final sdkEdge =
+        ((sdkPayload['facts'] as Map<String, Object?>)['edges']
+                as List<Object?>)
+            .cast<Map<String, Object?>>()
+            .singleWhere((edge) => edge['specifier'] == 'dart:io/io.dart');
+    const sdkRange = {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 2, 'column': 1},
+      'end': {'line': 2, 'column': 26},
+    };
+    if (sdkResult['status'] != 'negative' ||
+        sdkPayload['analysis_complete'] != true ||
+        sdkFinding['rule_pointer'] !=
+            '/external_dependencies/modules/app/entrypoints/dart:io/targets/deny/0' ||
+        sdkFinding['project_id'] != 'app' ||
+        sdkFinding['path'] != 'lib/app/main.dart' ||
+        !(sdkFinding['message'] as String).contains('dart:io') ||
+        !sameJson(sdkFinding['source_range'], sdkRange) ||
+        !sameJson(sdkEdge['source_range'], sdkRange) ||
+        sdkEdge['project_id'] != 'app' ||
+        sdkEdge['source'] != 'lib/app/main.dart' ||
+        !sameJson(sdkEdge['resolution'], {
+          'kind': 'builtin',
+          'identity': 'dart:io/io.dart',
+        }) ||
+        sdkViolations.length != 2 ||
+        sdkViolations
+                .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
+                .length !=
+            1 ||
+        (sdkPayload['unknowns'] as List<Object?>).isNotEmpty ||
+        !sameJson(sdkPayload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 3,
+        })) {
+      throw StateError(
+        'Installed SDK target attribution, base proof or counts differ: $sdkPayload',
+      );
+    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',

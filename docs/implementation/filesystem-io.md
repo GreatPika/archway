@@ -154,10 +154,14 @@ Windows. Record actual runner hosts and executed cases, with failures and fixtur
 skips reported separately. See the [CI guide](../../tool/ci/README.md) for fixture
 preparation and limits.
 
-Package entry-file facets project only already proved canonical namespace/target
+Named entry-file facets project only already proved canonical namespace/target
 paths through native relative text. They add no filesystem observation, alias
 transaction or replay path. Portable/NFC equality is admission of that optional
 short facet, never permission to rename a native file or weaken its base origin.
 Literal percent/hash and case stay exact; POSIX backslash and NFD requiring
 rewriting leave the requested facet unavailable. Original input ledgers and
-independent rechecks continue unchanged; see [Dart proof](dart-check.md#prepared-pub-origins).
+independent rechecks continue unchanged. Ordinary SDK proof uses the verified SDK
+root as its namespace; Flutter embedder proof uses the selected embedder library.
+Both reuse successful canonical target proof without another observation or
+route. The ordinary mapping check admits regularity and canonical identity in
+one shared native record transaction. See [Dart proof](dart-check.md#prepared-pub-origins).
