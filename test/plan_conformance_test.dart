@@ -98,6 +98,26 @@ void main() {
           {},
           {'package:river': <String, Object?>{}},
           {
+            'package:river': {'targets': <String, Object?>{}},
+          },
+          {
+            'package:river': {
+              'targets': {'allow': <String>[]},
+            },
+          },
+          {
+            'package:river': {
+              'targets': {
+                'deny': [
+                  r'a\..\api.dart',
+                  'é.dart',
+                  'e\u0301.dart',
+                  'A%#.dart',
+                ],
+              },
+            },
+          },
+          {
             'dart:io': {'specifiers': <String, Object?>{}},
           },
           {
@@ -126,6 +146,32 @@ void main() {
             '/package:river~1file.dart',
           ),
           ({'dart:io': null}, '/dart:io'),
+          (
+            {
+              'package:river': {'targets': null},
+            },
+            '/package:river/targets',
+          ),
+          (
+            {
+              'package:river': {
+                'targets': {'required': <String>[]},
+              },
+            },
+            '/package:river/targets/required',
+          ),
+          for (final path in ['', '/api.dart', '*.dart'])
+            (
+              {
+                'package:river': {
+                  'targets': {
+                    'allow': [path],
+                  },
+                },
+              },
+              '/package:river/targets/allow/0',
+            ),
+
           (
             {
               'dart:io': {'targets': <String, Object?>{}},

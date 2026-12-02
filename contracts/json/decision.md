@@ -259,28 +259,54 @@ O(R), then exact
 matching is O(1) per proved fact, without per-query scans or retained rule lists.
 
 `modules.<module>.entrypoints` maps those same exact qualified selectors to closed
-objects with optional `specifiers`. Each specifiers object accepts only optional
-`allow` and `deny` arrays of exact nonempty decoded source strings. Empty mappings
-and empty role objects are inactive. Strings are never trimmed or normalized:
-URI encoding, dot segments, separators, case and Unicode composition remain
-significant. Targets and every other entry role are rejected before acquisition;
-physical entry-file restrictions are not supported by this increment.
+objects with optional `specifiers` and, for `package:` keys only, `targets`.
+Each role accepts only optional `allow` and `deny` arrays. Empty entry/role
+mappings are inactive. Specifiers are exact nonempty decoded strings without
+URI, dot, separator, case or Unicode normalization. Target entries use the current
+portable exact-file normalization, reject namespace escape/directories, and
+retain the first original pointer after normalized duplicates. Dart-library
+`targets` remains rejected until both SDK and embedder file producers are delivered.
 
-After owner and name permission, Plan compares the already decoded directive
-specifier under its independently proved nonlocal key. A decisive owner/name
-denial ends entry evaluation. Exact specifier deny wins overlap, pointing at the
-first original duplicate element; otherwise a closed allow miss points at that
-role's original allow field. For example, `entrypoints: {package:river:
-{specifiers: {allow: ["package:river/api.dart"]}}}` restricts spellings for the
-proved package:river key, including a physical URI alias of that same package.
-The diagnostic remains EXTERNAL_DEPENDENCY_NOT_ALLOWED with actual project,
-source path and directive range. A spelling cannot create a key for local or
-unresolved references. Check observed direct supported imports, exports and
-conditional arms only; synthesize no transitive consumer-to-exported-origin edge.
-This role reuses the same immutable exact-list indexes, without native declaration
-capabilities or parallel module state. It adds no decoding, provenance acquisition,
-file projection or native reads. The adapter's existing decoded literal is the
-sole source spelling input; policy-only query projections stay unchanged.
+For owned sources, Plan applies package owner, module deny and closed allow once.
+A decisive owner/name denial ends entry evaluation. Targets then precede specifiers;
+within each role exact deny precedes closed allow, using the first original deny
+pointer or the original allow field. Package targets compare the canonical native
+file relative to the successful selected canonical packageUri library namespace,
+including proved Flutter SDK packages. A custom `custom/api/` namespace yields
+`client.dart`, not `custom/api/client.dart` or a guessed `lib/client.dart`.
+A public symlink to `src/private.dart` compares `src/private.dart`. Public URI,
+proof key and literal source spelling remain separate and unchanged. Relative
+native spelling must already equal its portable normalized/NFC form: POSIX
+literal backslash or decomposed Unicode requiring rewriting makes only that
+requested file facet unavailable. Literal percent/hash and case are preserved.
+No URI parsing, re-resolution, classifier read or native rename supplies the facet.
+Local and unresolved references never gain a key from spelling.
+
+All actual compatible proved named peers at one original occurrence/ordinal must
+agree on a needed file before wire deduplication. A different or unavailable
+positive file makes the facet unknown; absent and unresolved peers do not dissent.
+The existing lexical/base kind/public-identity/key conflict gate still withholds
+the whole slot under DART_ANALYSIS_FAILED. File-only disputes retain compatible
+base facts and public identities. A genuine needed-file unknown emits
+EXTERNAL_DEPENDENCY_ANALYSIS_FAILED with actual project/source/range and null
+pointer, downgrading relevant file/project coverage before projection. Independent
+literal denial remains EXTERNAL_DEPENDENCY_NOT_ALLOWED alongside that unknown.
+A known target denial is principal and ends literal evaluation. Empty targets.allow
+is a universal known denial: an agreed exact deny wins when available; otherwise
+the empty allow field is principal, with no unknown solely for unused file evidence.
+Unrelated genuine compiler/input unknowns remain.
+
+One immutable generation-level `entryFileKeys` acquisition view captures keys only
+for nonempty target allow or deny indexes; requests share it by reference. Empty
+allow alone and literal-only rules need no file capture. A source's own rule,
+not another module's capture request, determines file dependence. Producers retain
+only relevant short facets from successful proofs, without a long namespace/target
+memo or new I/O. O(R) preparation and O(E + D + Q) exact matching exclude existing
+native/compiler work; query/freeze/cleanup add no preparation or origin work.
+The pure single-decision query projects the same complete verdict; unavailable
+needed files yield undetermined unless an independent known denial is available.
+Check observed direct supported imports, exports and conditional arms only;
+synthesize no transitive consumer-to-exported-origin edge. JSON2 gains no fields.
 
 Upgrade the CLI before enabling this optional key: older binaries reject it.
 Policy dialect and response versions stay unchanged, with no conversion or
@@ -531,7 +557,7 @@ based compiler-origin inference is added. Upgrade before opting into these field
 
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required and path-stage/access pointers, code, path, project, null range and dependency/section message tokens. Constrained rows supply independent source-form, physical root/name/entry validity, matched binding, portable entry and role-admission facts; they do not derive native proof from URI spelling. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Literal-entry cases additionally compare independently supplied decoded spellings, with correct and omitted/wrong verdict, first-pointer, project and source/range challenges. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required and path-stage/access pointers, code, path, project, null range and dependency/section message tokens. Constrained rows supply independent source-form, physical root/name/entry validity, matched binding, portable entry and role-admission facts; they do not derive native proof from URI spelling. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Literal-entry cases additionally compare independently supplied decoded spellings, with correct and omitted/wrong verdict, first-pointer, project and source/range challenges. Package-target examples additionally supply independent occurrence-scoped file/null facts keyed by exact project/context/source/range/kind/specifier/type/resolution selector; one index is prepared per finite comparison. Two distinct occurrences may share a public identity/key yet select different files. This bounded supplied wire projection does not reconcile indistinguishable actual compiler positives; Assessment owns that admission. Correct/wrong verdict, target-before-literal pointer, project/source/range, missing unknown and empty-allow challenges remain otherwise valid reports. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 
@@ -540,6 +566,8 @@ Assignment freezes one candidate per admitted logical project/context pair, not 
 After terminal retirement, the [ordered raw observation merge](#cross-project-observation-conflicts) determines affected project IDs before Assessment decides each representable repeated project/context/file group. For each group, a raw-invalidated project discards its repeat scope without adjudication or derived repeat messages; otherwise Assessment reconciles the group once. This does not impose a relative order between discarding a group and reconciling an unrelated group. All group decisions precede per-file unresolved-project IDs, monotonic conflict downgrade and coverage projection, before original fact/policy admission. For an eligible group, associate each real append with its original cell, actual directive occurrence in that parsed source and actual per-directive operand ordinal. A single part or part_of has ordinal zero. Preserve full public range endpoints as lexical shape; neither final wire equality nor spelling reconstructs occurrence identity. Attribution is repeat-only, uses the original emission without additional source/line-map snapshots or compiler/provider work, and is consumed before independent G/report.
 
 At an exact original occurrence/ordinal, incompatible positive lexical shapes (source, full public range, directive kind, specifier and type_only) withhold the entire slot, including contextual unresolved positives. With compatible shape, competing proved semantic endpoints likewise withhold the entire slot, never falling back to unresolved. Local endpoints compare canonical_file_uri and accepted nullable path, not via_path; external/builtin endpoints compare exact kind, public identity and their proof-bound internal dependency key. Keep every genuine wire alias variant of one compatible proved endpoint. A matching unresolved occurrence is positive shape evidence, not endpoint dissent: compatible proof supersedes its unresolved fact but not its genuine diagnostic; with no proved endpoint, retain one exact compatible unresolved wire fact. Absence never vetoes independent evidence. Other original occurrences and ordinals remain independent, even with identical spelling or wire output.
+
+After that lexical/base gate, every actual compatible proved named supplier contributes its optional file facet before wire deduplication. Unavailable or differing positive files make only file-dependent target decisions unknown; absent/unresolved peers do not dissent. The optional file is never part of base endpoint identity or public JSON2. Empty target allow remains known, preferring an agreed exact deny when available and otherwise its allow field. Once-only policy evaluation and genuine file uncertainty precede coverage projection, preserving failed/not-attempted/partial cell outcomes and unrelated unknowns.
 
 Coverage uses original terminal cell outcomes and exact attributed slot-and-wire inventories, as sets, not multisets. All eligible originals complete with concordant inventories, including authentic empty, gives complete. Different genuinely complete inventories, including presence/empty, original location/ordinal or actual wire alias differences, give partial without removing compatible positives. All skipped gives not_attempted; only failures among attempts gives failed; any other genuinely useful complete/partial work gives partial, even with no surviving fact. A partial peer's reliable fact survives a complete-empty peer. Original cell outcomes and actual once-per-project file/analyzed counts remain unchanged. A repeated group with incompatible shape/targets or differing complete inventories emits exactly one F-owned DART_ANALYSIS_FAILED unknown, scoped to project and file, null range, with message `Dart context <full-ID> has inconsistent repeated evidence.` Distinct affected full IDs remain distinct under final diagnostic normalization. No fabricated raw observation or operational error accompanies it; genuine faults/unknowns survive. The owning project is at most partial.
 

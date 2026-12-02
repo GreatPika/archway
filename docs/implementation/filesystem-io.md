@@ -153,3 +153,11 @@ Automated CI runs filesystem and installed-process checks on Linux, macOS and
 Windows. Record actual runner hosts and executed cases, with failures and fixture
 skips reported separately. See the [CI guide](../../tool/ci/README.md) for fixture
 preparation and limits.
+
+Package entry-file facets project only already proved canonical namespace/target
+paths through native relative text. They add no filesystem observation, alias
+transaction or replay path. Portable/NFC equality is admission of that optional
+short facet, never permission to rename a native file or weaken its base origin.
+Literal percent/hash and case stay exact; POSIX backslash and NFD requiring
+rewriting leave the requested facet unavailable. Original input ledgers and
+independent rechecks continue unchanged; see [Dart proof](dart-check.md#prepared-pub-origins).

@@ -25,8 +25,29 @@ this nonlocal proof and the owner/name principal gates. Package/physical URI
 aliases may therefore share one proved key and receive different exact literal
 verdicts. No URI, dot, separator or Unicode normalization, second decode,
 classifier read, file projection or provenance capture is added. Local and
-unresolved spellings cannot fabricate a proof key. The current entrypoint role
-is specifiers-only; all targets syntax remains rejected.
+unresolved spellings cannot fabricate a proof key. Package entry targets additionally retain only a requested short file facet from
+the already successful canonical selected packageUri library and target. Pub keeps
+the selected canonical library through its final external proof; the genuine
+Flutter SDK-package branch uses the package library already proved by SourceFactory
+mapping and containment. Custom namespaces and public-to-private symlinks compare
+the actual namespace-relative file, not a URI or root/lib guess. Native relative
+spelling must already be portable/NFC: literal backslash or NFD requiring rewrite
+makes only the facet unavailable; percent/hash and case stay exact. No additional
+native observation or classifier join occurs. One Plan-generation entryFileKeys
+view is shared by requests; only nonempty target allow/deny requests capture.
+Empty allow alone needs no file, while nonempty deny can request exact attribution.
+No long namespace/target pair cache survives the proof. Dart-library target syntax
+still rejects; SDK/embedder key proof and literal rules remain unchanged.
+
+The optional file never enters base endpoint identity. After the existing lexical
+and base gate, all actual compatible proved suppliers agree before wire dedup;
+unavailable/different positive files make only needed file decisions unknown.
+Unresolved/absent peers do not dissent, and base conflict withholds the entire slot.
+File-only disputes retain base proof/public identity. Owner/name denial ends entry
+work, target denial precedes literal denial, and genuine target unknown can coexist
+with literal denial. Empty target allow denies without synthetic unknown, using an
+agreed exact deny first or its own field otherwise. Assessment evaluates once and
+prepares relevant partial coverage before projecting files/projects.
 
 ## Incomplete evidence
 

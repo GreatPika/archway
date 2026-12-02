@@ -666,17 +666,39 @@ DependencyUseRules _moduleRules(String module, Map<Object?, Object?> rule) {
     allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
     deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
     pointer: pointer,
-    specifiers: {
+    entrypoints: {
       for (final entry in entries.entries)
-        if ((entry.value as Map<Object?, Object?>)['specifiers']
-            case final Map<Object?, Object?> literals)
-          entry.key as String: DependencyNameRules(
-            pointer: '$pointer/entrypoints/${entry.key}/specifiers',
-            allow: (literals['allow'] as List<Object?>?)?.cast<String>(),
-            deny: (literals['deny'] as List<Object?>? ?? const [])
-                .cast<String>(),
+        entry.key as String: DependencyEntryRules(
+          targets: _entryRole(
+            entry.value as Map<Object?, Object?>,
+            'targets',
+            '$pointer/entrypoints/${entry.key}',
           ),
+          specifiers: _entryRole(
+            entry.value as Map<Object?, Object?>,
+            'specifiers',
+            '$pointer/entrypoints/${entry.key}',
+          ),
+        ),
     },
+  );
+}
+
+DependencyNameRules? _entryRole(
+  Map<Object?, Object?> entry,
+  String role,
+  String pointer,
+) {
+  final value = entry[role] as Map<Object?, Object?>?;
+  if (value == null) return null;
+  List<String> values(Object? list) => [
+    for (final value in (list as List<Object?>? ?? const []).cast<String>())
+      role == 'targets' ? normalizeRepositoryPath(value, file: true) : value,
+  ];
+  return DependencyNameRules(
+    pointer: '$pointer/$role',
+    allow: value.containsKey('allow') ? values(value['allow']) : null,
+    deny: values(value['deny']),
   );
 }
 

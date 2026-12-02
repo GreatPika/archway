@@ -21,7 +21,8 @@ import 'support/json_values.dart';
 // jointly protect public report projection. Literal frozen evidence catches
 // assignment conflicts while physical cases retain policy, corpus and transport
 // expectations at that same report boundary.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
+// Keep the actual operand/role cross-product in its one compiler-neutral owner.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test('raw-conflicted manifest suppliers cannot poison eligible roles before coverage', () {
     final projects = [
@@ -598,6 +599,198 @@ void main() {
     expect(equal.contexts, hasLength(1));
     expect(equal.unknowns, isEmpty);
   });
+
+  test(
+    'repeated named file facets reconcile all actual positives before coverage',
+    () {
+      const key = 'package:river';
+      const prefix = '/external_dependencies/modules/app';
+      const targetPointer = '$prefix/entrypoints/package:river/targets';
+      const literalPointer = '$prefix/entrypoints/package:river/specifiers';
+      DirectNamedTarget named(String? file, {String key = key}) =>
+          DirectNamedTarget(
+            DirectNamedTargetKind.external,
+            'package:river/public.dart',
+            key,
+            entryFile: file,
+          );
+      for (final (peers, disputed, baseConflict, compilerPartial)
+          in <(List<DirectTarget?>, bool, bool, bool)>[
+            (
+              [named('private.dart'), named('private.dart')],
+              false,
+              false,
+              false,
+            ),
+            ([named('private.dart'), named(null)], true, false, false),
+            ([named(null), named('private.dart')], true, false, false),
+            ([named('private.dart'), named('other.dart')], true, false, false),
+            (
+              [named('private.dart'), const DirectUnresolvedTarget()],
+              false,
+              false,
+              true,
+            ),
+            ([named('private.dart'), null], false, false, true),
+            (
+              [
+                named('private.dart'),
+                named('private.dart', key: 'package:other'),
+              ],
+              false,
+              true,
+              false,
+            ),
+          ]) {
+        for (final (allow, deny, literalDeny, expectedPointer)
+            in <(List<String>?, List<String>, bool, String?)>[
+              (
+                ['public.dart'],
+                ['private.dart'],
+                false,
+                '$targetPointer/deny/0',
+              ),
+              (
+                ['public.dart'],
+                ['private.dart'],
+                true,
+                '$targetPointer/deny/0',
+              ),
+              (<String>[], [], true, '$targetPointer/allow'),
+              (<String>[], ['private.dart'], true, '$targetPointer/deny/0'),
+              (null, [], true, '$literalPointer/deny/0'),
+            ]) {
+          final hasFileRule = allow?.isNotEmpty == true || deny.isNotEmpty;
+          final fileUnknown =
+              disputed &&
+              hasFileRule &&
+              allow?.isEmpty != true &&
+              !baseConflict;
+          final expected = baseConflict
+              ? null
+              : fileUnknown
+              ? (literalDeny ? '$literalPointer/deny/0' : null)
+              : disputed && allow?.isEmpty == true
+              ? '$targetPointer/allow'
+              : expectedPointer;
+          final (plan, evidence, cells) = _repeatFixture(
+            externalRules: {
+              'app': DependencyUseRules(
+                pointer: prefix,
+                entrypoints: {
+                  key: DependencyEntryRules(
+                    targets: DependencyNameRules(
+                      pointer: targetPointer,
+                      allow: allow,
+                      deny: deny,
+                    ),
+                    specifiers: literalDeny
+                        ? DependencyNameRules(
+                            pointer: literalPointer,
+                            deny: ['shared'],
+                          )
+                        : null,
+                  ),
+                },
+              ),
+              // Another source's capture request must never make app depend on files.
+              'core': DependencyUseRules(
+                pointer: '/core',
+                entrypoints: {
+                  key: DependencyEntryRules(
+                    targets: DependencyNameRules(
+                      pointer: '/core/target',
+                      deny: ['private.dart'],
+                    ),
+                  ),
+                },
+              ),
+            },
+          );
+          for (final (i, peer) in peers.indexed) {
+            if (peer != null) {
+              _append(evidence, cells[i], (
+                fact: _fact(peer),
+                locus: 0,
+                ordinal: 0,
+              ));
+            }
+            if (compilerPartial && i == 1) {
+              cells[i].coverage = WorkCoverage.partial;
+            }
+            _append(evidence, cells[i], (
+              fact: _siblingFact(),
+              locus: 25,
+              ordinal: 0,
+            ));
+          }
+          if (compilerPartial) {
+            evidence.unknowns.add({
+              'code': 'UNRESOLVED_IMPORT',
+              'message': 'Independent compiler uncertainty.',
+              'path': 'lib/app/main.dart',
+            });
+          }
+          final result = assignEvidence(
+            plan,
+            ['lib/app/main.dart'],
+            {'app': evidence},
+          );
+          final count = result.projectEvidence(plan, {'app': evidence}, {});
+          expect(count, 1);
+          expect(
+            result.facts.length,
+            baseConflict ? 1 : 2,
+            reason: '$peers $allow $deny',
+          );
+          if (!baseConflict) {
+            expect(result.facts.first['resolution'], {
+              'kind': 'external',
+              'identity': 'package:river/public.dart',
+            });
+          }
+          final namedFindings = result.violations.where(
+            (v) => v['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          );
+          expect(namedFindings.map((v) => v['rule_pointer']), [
+            ?expected,
+          ], reason: '$peers $allow $deny');
+          expect(result.unknowns.map((v) => v['code']), [
+            if (baseConflict) 'DART_ANALYSIS_FAILED',
+            if (fileUnknown) 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+          ]);
+          if (fileUnknown) {
+            expect(result.unknowns.single['project_id'], 'app');
+            expect(
+              result.unknowns.single['source_range'],
+              _literalEdge({})['source_range'],
+            );
+          }
+          expect(
+            result.files.single['analysis'],
+            baseConflict || fileUnknown || compilerPartial
+                ? 'partial'
+                : 'complete',
+          );
+          expect(
+            result.projects.single['status'],
+            baseConflict || fileUnknown || compilerPartial
+                ? 'partial'
+                : 'complete',
+          );
+          expect(result.projects.single['files'], 1);
+          expect(result.projects.single['analyzed_files'], 1);
+          expect(evidence.unknowns.length, compilerPartial ? 1 : 0);
+          expect(
+            result.violations.where(
+              (v) => v['code'] == 'DEPENDENCY_NOT_ALLOWED',
+            ),
+            hasLength(1),
+          );
+        }
+      }
+    },
+  );
 
   test('repeat endpoints withhold disputed originals and keep an independent policy fact', () {
     final endpoints = <(DirectTarget, DirectTarget)>[
@@ -1329,7 +1522,9 @@ Map<String, Object?> _descriptor() => {
 // One literal policy and two distinct cells with equal logical descriptors
 // establish repeated-evidence admission independently of production rendering.
 // ignore: halstead-volume
-(Plan, ProjectEvidence, List<SourceCell>) _repeatFixture() {
+(Plan, ProjectEvidence, List<SourceCell>) _repeatFixture({
+  Map<String, DependencyUseRules> externalRules = const {},
+}) {
   final project = PlanProject('app', 'dart', ['./'], 0);
   final plan = Plan.validated([project], ['lib/'], [], [
     PlanNode('app', 'app', ['lib/app/'], [], [], [], 0),
@@ -1342,7 +1537,7 @@ Map<String, Object?> _descriptor() => {
       [],
       1,
     ),
-  ]);
+  ], externalRules: externalRules);
   final cells = [
     for (var i = 0; i < 2; i++)
       SourceCell(

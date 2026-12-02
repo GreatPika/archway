@@ -713,6 +713,188 @@ void main() {
       );
     }
   });
+  test('finite package targets reject wrong verdict attribution and unknown versus empty allow', () {
+    final policy = _readFixture(
+      directory,
+      'fixtures/policy-package-entry.json',
+    );
+    final correct = _readFixture(
+      directory,
+      'fixtures/check-package-entry.json',
+    );
+    const identity = 'file:///installed/ordinary/lib/value.dart';
+    const keys = {identity: 'package:river'};
+    final occurrence = jsonObjects(
+      jsonObject(jsonObject(correct['payload'])['facts'])['edges'],
+    ).single;
+    final files = [
+      {'edge': occurrence, 'file': 'src/private.dart'},
+    ];
+    final unavailable = [
+      {'edge': occurrence, 'file': null},
+    ];
+    const prefix =
+        '/external_dependencies/modules/app/entrypoints/package:river';
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(validators['public-result']!.errors(correct), isEmpty);
+    expect(() => invariants(correct), returnsNormally);
+    expect(
+      () => verifyLinked(correct, policy, namedKeys: keys, namedFiles: files),
+      returnsNormally,
+    );
+    for (final (field, wrong) in <(String, Object?)>[
+      ('code', 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'),
+      ('rule_pointer', '$prefix/targets/deny/1'),
+      ('rule_pointer', '$prefix/specifiers/deny/0'),
+      ('project_id', 'other'),
+      ('path', 'lib/app/other.dart'),
+      (
+        'source_range',
+        {
+          'path': 'lib/app/main.dart',
+          'start': {'line': 2, 'column': 1},
+          'end': {'line': 2, 'column': 20},
+        },
+      ),
+    ]) {
+      final value = jsonObject(jsonDecode(jsonEncode(correct)));
+      jsonObjects(jsonObject(value['payload'])['violations']).single[field] =
+          wrong;
+      expect(validators['public-result']!.errors(value), isEmpty);
+      expect(() => invariants(value), returnsNormally);
+      expect(
+        () => verifyLinked(value, policy, namedKeys: keys, namedFiles: files),
+        throwsFormatException,
+      );
+    }
+    final omitted = jsonObject(jsonDecode(jsonEncode(correct)));
+    omitted['status'] = 'ok';
+    omitted['exit_code'] = 0;
+    jsonObject(omitted['payload'])['violations'] = <Object?>[];
+    expect(() => invariants(omitted), returnsNormally);
+    expect(
+      () => verifyLinked(omitted, policy, namedKeys: keys, namedFiles: files),
+      throwsFormatException,
+    );
+    final unknown = jsonObject(jsonDecode(jsonEncode(correct)));
+    unknown['status'] = 'incomplete';
+    unknown['exit_code'] = 2;
+    final payload = jsonObject(unknown['payload']);
+    payload['analysis_complete'] = false;
+    jsonObjects(jsonObject(payload['coverage'])['projects']).single['status'] =
+        'partial';
+    jsonObjects(jsonObject(payload['coverage'])['files']).single['analysis'] =
+        'partial';
+    final issue = jsonObjects(payload['violations']).single;
+    issue['rule_pointer'] = '$prefix/specifiers/deny/0';
+    payload['unknowns'] = [
+      {
+        ...issue,
+        'code': 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+        'rule_pointer': null,
+        'message': 'Selected package:river file is unavailable.',
+      },
+    ];
+    expect(() => invariants(unknown), returnsNormally);
+    expect(
+      () => verifyLinked(
+        unknown,
+        policy,
+        namedKeys: keys,
+        namedFiles: unavailable,
+      ),
+      returnsNormally,
+    );
+    for (final (field, wrong) in <(String, Object?)>[
+      ('rule_pointer', '$prefix/targets/allow'),
+      ('project_id', 'other'),
+      ('path', 'lib/app/other.dart'),
+      ('code', 'DART_ANALYSIS_FAILED'),
+    ]) {
+      final value = jsonObject(jsonDecode(jsonEncode(unknown)));
+      jsonObjects(jsonObject(value['payload'])['unknowns']).single[field] =
+          wrong;
+      expect(validators['public-result']!.errors(value), isEmpty);
+      expect(() => invariants(value), returnsNormally);
+      expect(
+        () => verifyLinked(
+          value,
+          policy,
+          namedKeys: keys,
+          namedFiles: unavailable,
+        ),
+        throwsFormatException,
+      );
+    }
+    final empty = jsonObject(jsonDecode(jsonEncode(policy)));
+    final entry = jsonObject(
+      jsonObject(
+        jsonObject(
+          jsonObject(empty['external_dependencies'])['modules'],
+        )['app'],
+      )['entrypoints'],
+    );
+    jsonObject(entry['package:river'])['targets'] = {
+      'allow': <String>[],
+      'deny': ['src/private.dart'],
+    };
+    final fallback = jsonObject(jsonDecode(jsonEncode(correct)));
+    jsonObjects(jsonObject(fallback['payload'])['violations'])
+            .single['rule_pointer'] =
+        '$prefix/targets/allow';
+    expect(() => invariants(fallback), returnsNormally);
+    expect(
+      () => verifyLinked(
+        fallback,
+        empty,
+        namedKeys: keys,
+        namedFiles: unavailable,
+      ),
+      returnsNormally,
+    );
+    expect(
+      () => verifyLinked(
+        unknown,
+        empty,
+        namedKeys: keys,
+        namedFiles: unavailable,
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => verifyLinked(fallback, empty, namedKeys: keys, namedFiles: files),
+      throwsFormatException,
+    );
+    // Same URI/key in distinct original occurrences can select different files.
+    final pair = jsonObject(jsonDecode(jsonEncode(correct)));
+    final pairPayload = jsonObject(pair['payload']);
+    final other = jsonObject(jsonDecode(jsonEncode(occurrence)));
+    final otherRange = jsonObject(other['source_range']);
+    jsonObject(otherRange['start'])['line'] = 2;
+    jsonObject(otherRange['end'])['line'] = 2;
+    (jsonObject(pairPayload['facts'])['edges'] as List<Object?>).add(other);
+    jsonObject(pairPayload['observed'])['edges'] = 2;
+    final otherFinding = {
+      ...jsonObjects(pairPayload['violations']).single,
+      'source_range': otherRange,
+      'rule_pointer': '$prefix/specifiers/deny/0',
+    };
+    (pairPayload['violations'] as List<Object?>).add(otherFinding);
+    final distinct = [
+      ...files,
+      {'edge': other, 'file': 'public.dart'},
+    ];
+    expect(() => invariants(pair), returnsNormally);
+    expect(
+      () => verifyLinked(pair, policy, namedKeys: keys, namedFiles: distinct),
+      returnsNormally,
+    );
+    otherFinding['rule_pointer'] = '$prefix/targets/deny/0';
+    expect(
+      () => verifyLinked(pair, policy, namedKeys: keys, namedFiles: distinct),
+      throwsFormatException,
+    );
+  });
   test(
     'finite literal rules reject omitted verdicts and wrong exact attribution',
     () {
@@ -1478,6 +1660,7 @@ _Rejection? _firstRejection(
   ({
     Map<String, Object?> policy,
     Map<String, String> namedKeys,
+    List<Map<String, Object?>> namedFiles,
     List<Map<String, String>> declarations,
     List<Map<String, Object?>> declarationScans,
   })?
@@ -1510,6 +1693,7 @@ _Rejection? _firstRejection(
         value,
         linked.policy,
         namedKeys: linked.namedKeys,
+        namedFiles: linked.namedFiles,
         declarations: linked.declarations,
         declarationScans: linked.declarationScans,
       );
@@ -1524,7 +1708,8 @@ typedef _RejectFixture = _Rejection? Function(Map<String, Object?>);
 
 // Qualify one fixture through stage, cause, original field, repair, and isolated
 // witness checks together so an unrelated rejection cannot count as proof.
-// ignore: halstead-volume, source-lines-of-code
+// Supplied occurrence-file metadata joins the existing staged admission oracle.
+// ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
 void _expectFixture(
   Map<String, Object?> row,
   Map<String, Object?> value,
@@ -1542,6 +1727,7 @@ void _expectFixture(
             policy: policy,
             namedKeys: (row['named_keys'] as Map<String, Object?>? ?? {})
                 .cast<String, String>(),
+            namedFiles: jsonObjects(row['named_files'] ?? <Object?>[]),
             declarationScans: jsonObjects(
               row['declaration_scans'] ?? <Object?>[],
             ),

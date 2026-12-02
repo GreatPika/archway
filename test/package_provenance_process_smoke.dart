@@ -203,41 +203,56 @@ Future<void> main(List<String> args) async {
   final originalPolicy = literalPolicy.readAsStringSync();
   final literalSource = File(p.join(root, 'lib/app/main.dart'));
   final originalSource = literalSource.readAsStringSync();
-  const literalPointer =
-      '/external_dependencies/modules/app/entrypoints/package:collection/specifiers/deny/0';
-  literalPolicy.writeAsStringSync(
-    '$originalPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {package:collection: {specifiers: {deny: ["package:collection/collection.dart", "package:collection/collection.dart"]}}}}}}\n',
-  );
-  for (final incomplete in [false, true]) {
-    literalSource.writeAsStringSync(
-      '$originalSource${incomplete ? "import 'missing.dart';\n" : ''}',
+  for (final role in ['specifiers', 'targets']) {
+    final literalPointer =
+        '/external_dependencies/modules/app/entrypoints/package:collection/$role/deny/0';
+    literalPolicy.writeAsStringSync(
+      '$originalPolicy\nexternal_dependencies: ${jsonEncode({
+        'modules': {
+          'app': {
+            'entrypoints': {
+              'package:collection': {
+                role: {
+                  'deny': role == 'targets' ? ['lib/../collection.dart', 'collection.dart'] : ['package:collection/collection.dart', 'package:collection/collection.dart'],
+                },
+              },
+            },
+          },
+        },
+      })}\n',
     );
-    final delivered = await invoke(
-      'pub-literal-${incomplete ? 'incomplete' : 'negative'}',
-      root,
-      'external',
-      'package:collection/collection.dart',
-      code: incomplete ? 2 : 1,
-      violation: 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-      identity: 'package:collection/collection.dart',
-    );
-    final payload = jsonObject(delivered['payload']);
-    final named = jsonObjects(payload['violations'])
-        .singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
-    check(
-      named['rule_pointer'] == literalPointer &&
-          named['project_id'] == 'app' &&
-          named['path'] == 'lib/app/main.dart',
-      'Literal attribution: $named',
-    );
-    check(
-      sameJson(named['source_range'], {
-        'path': 'lib/app/main.dart',
-        'start': {'line': 1, 'column': 1},
-        'end': {'line': 1, 'column': 45},
-      }),
-      'Literal directive range: $named',
-    );
+    for (final incomplete in [false, true]) {
+      literalSource.writeAsStringSync(
+        '$originalSource${incomplete ? "import 'missing.dart';\n" : ''}',
+      );
+      final delivered = await invoke(
+        'pub-$role-${incomplete ? 'incomplete' : 'negative'}',
+        root,
+        'external',
+        'package:collection/collection.dart',
+        code: incomplete ? 2 : 1,
+        violation: 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+        identity: 'package:collection/collection.dart',
+      );
+      final payload = jsonObject(delivered['payload']);
+      final named = jsonObjects(
+        payload['violations'],
+      ).singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+      check(
+        named['rule_pointer'] == literalPointer &&
+            named['project_id'] == 'app' &&
+            named['path'] == 'lib/app/main.dart',
+        'Entry attribution: $named',
+      );
+      check(
+        sameJson(named['source_range'], {
+          'path': 'lib/app/main.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 45},
+        }),
+        'Entry directive range: $named',
+      );
+    }
   }
   literalSource.writeAsStringSync(originalSource);
   literalPolicy.writeAsStringSync(originalPolicy);
@@ -369,7 +384,7 @@ Future<void> main(List<String> args) async {
   copyTree(Directory(git), Directory(p.join(fixtures.path, 'pub/git')));
   root = dart('git', 'package:path/path.dart');
   await invoke('pub-pinned-git', root, 'external', 'package:path/path.dart');
-  check(results.length == 9, 'Expected all nine Dart provenance cases');
+  check(results.length == 11, 'Expected all eleven Dart provenance cases');
   stdout.writeln(
     '${results.length} package provenance AOT process checks passed; host-only evidence.',
   );

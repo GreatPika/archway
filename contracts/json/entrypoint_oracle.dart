@@ -528,18 +528,21 @@ String _normalizePublicFile(Object? raw, String pointer) {
 String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
     _edgeDecision(policy, edge).$1;
 
-(String?, String?) _edgeDecision(
+// Local and named outcomes share one independent finite tuple boundary.
+// ignore: halstead-volume
+(String?, String?, bool) _edgeDecision(
   Map<String, Object?> policy,
   Map<String, Object?> edge, [
   Map<String, String> namedKeys = const {},
+  Map<Object, String?> namedFiles = const {},
 ]) {
   // Only a resolved, known local edge is eligible for a boundary decision.
   final resolution = edge['resolution'] as Map<String, Object?>;
   if (resolution['kind'] != 'local') {
-    return _namedDecision(policy, edge, namedKeys);
+    return _namedDecision(policy, edge, namedKeys, namedFiles);
   }
   final target = resolution['path'] as String?;
-  if (target == null) return ('LOCAL_TARGET_OUTSIDE_SCOPE', null);
+  if (target == null) return ('LOCAL_TARGET_OUTSIDE_SCOPE', null, false);
   final (_, state) = ownership(policy, target);
   if (state != 'owned') {
     return (
@@ -549,11 +552,12 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
         'unowned': 'LOCAL_TARGET_UNOWNED',
       }[state],
       null,
+      false,
     );
   }
   // SOURCE_UNOWNED is a separate file diagnostic, not duplicated per edge.
   if (ownership(policy, edge['source'] as String).$1 == null) {
-    return (null, null);
+    return (null, null, false);
   }
   final (_, reason, pointer) = decide(policy, edge['source'] as String, target);
   return (
@@ -563,6 +567,7 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
       'target_not_public': 'TARGET_NOT_PUBLIC',
     }[reason],
     pointer,
+    false,
   );
 }
 
@@ -572,39 +577,42 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
 // Keep eligibility, owner/name denial and literal comparison in one independent
 // principal decision, preserving first-pointer order without a second evaluator.
 // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
-(String?, String?) _namedDecision(
+(String?, String?, bool) _namedDecision(
   Map<String, Object?> policy,
   Map<String, Object?> edge,
   Map<String, String> namedKeys,
+  Map<Object, String?> namedFiles,
 ) {
   final resolution = edge['resolution'] as Map<String, Object?>;
   if (!['external', 'builtin'].contains(resolution['kind'])) {
-    return (null, null);
+    return (null, null, false);
   }
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final modules = external?['modules'] as Map<String, Object?>?;
   final owners = external?['owners'] as Map<String, Object?>?;
   if ((modules == null || modules.isEmpty) &&
       (owners == null || owners.isEmpty)) {
-    return (null, null);
+    return (null, null, false);
   }
   final module = ownership(policy, edge['source'] as String).$1;
-  if (module == null) return (null, null);
+  if (module == null) return (null, null, false);
   final rules = modules?[module] as Map<String, Object?>?;
   final deny = (rules?['deny'] ?? <Object?>[]) as List<Object?>;
   final allow = rules?['allow'] as List<Object?>?;
   final entries = rules?['entrypoints'] as Map<String, Object?>?;
-  final activeLiterals = (entries?.values ?? const <Object?>[]).any((value) {
+  final activeEntries = (entries?.values ?? const <Object?>[]).any((value) {
     final entry = value as Map<String, Object?>;
-    final role = entry['specifiers'] as Map<String, Object?>?;
-    return role?.containsKey('allow') == true ||
-        (role?['deny'] as List<Object?>? ?? const []).isNotEmpty;
+    return ['targets', 'specifiers'].any((role) {
+      final rule = entry[role] as Map<String, Object?>?;
+      return rule?.containsKey('allow') == true ||
+          (rule?['deny'] as List<Object?>? ?? const []).isNotEmpty;
+    });
   });
   if ((owners == null || owners.isEmpty) &&
       deny.isEmpty &&
       allow == null &&
-      !activeLiterals) {
-    return (null, null);
+      !activeEntries) {
+    return (null, null, false);
   }
   final key = namedKeys[resolution['identity']];
   if (key == null) {
@@ -617,28 +625,98 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
     return (
       'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER',
       '/external_dependencies/owners/${_pointerSegment(key)}',
+      false,
     );
   }
   final index = deny.indexOf(key);
   final base = '/external_dependencies/modules/${_pointerSegment(module)}';
   if (index >= 0) {
-    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/deny/$index');
+    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/deny/$index', false);
   }
   if (allow != null && !allow.contains(key)) {
-    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/allow');
+    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/allow', false);
   }
   final entry = entries?[key] as Map<String, Object?>?;
+  final target = entry?['targets'] as Map<String, Object?>?;
+  final forbiddenFiles = target?['deny'] as List<Object?>? ?? const [];
+  final permittedFiles = target?['allow'] as List<Object?>?;
+  String? file;
+  if (forbiddenFiles.isNotEmpty || permittedFiles?.isNotEmpty == true) {
+    final selector = _namedFileSelector(edge);
+    _require(
+      namedFiles.containsKey(selector),
+      'finite target edge requires an explicit occurrence file fact',
+    );
+    file = namedFiles[selector];
+  }
+  final needsFile =
+      forbiddenFiles.isNotEmpty || permittedFiles?.isNotEmpty == true;
+  final unknown = needsFile && file == null && permittedFiles?.isEmpty != true;
+  final targetPointer = '$base/entrypoints/${_pointerSegment(key)}/targets';
+  if (file != null) {
+    final deniedFile = forbiddenFiles.map(normalize).toList().indexOf(file);
+    if (deniedFile >= 0) {
+      return (
+        'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+        '$targetPointer/deny/$deniedFile',
+        false,
+      );
+    }
+    if (permittedFiles != null &&
+        !permittedFiles.map(normalize).contains(file)) {
+      return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$targetPointer/allow', false);
+    }
+  }
+  if (permittedFiles?.isEmpty == true) {
+    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$targetPointer/allow', false);
+  }
   final literals = entry?['specifiers'] as Map<String, Object?>?;
   final forbidden = literals?['deny'] as List<Object?>? ?? const [];
   final permitted = literals?['allow'] as List<Object?>?;
   final position = forbidden.indexOf(edge['specifier']);
   final pointer = '$base/entrypoints/${_pointerSegment(key)}/specifiers';
   if (position >= 0) {
-    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$pointer/deny/$position');
+    return (
+      'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+      '$pointer/deny/$position',
+      unknown,
+    );
   }
   return permitted != null && !permitted.contains(edge['specifier'])
-      ? ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$pointer/allow')
-      : (null, null);
+      ? ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$pointer/allow', unknown)
+      : (null, null, unknown);
+}
+
+// Finite supplied facts identify one wire-distinguishable occurrence, never a URI.
+Object _namedFileSelector(Map<String, Object?> edge) {
+  final range = edge['source_range'] as Map<String, Object?>;
+  final start = range['start'] as Map<String, Object?>;
+  final end = range['end'] as Map<String, Object?>;
+  final resolution = edge['resolution'] as Map<String, Object?>;
+  return (
+    edge['project_id'],
+    edge['context_id'],
+    edge['source'],
+    (range['path'], start['line'], start['column'], end['line'], end['column']),
+    edge['kind'],
+    edge['specifier'],
+    edge['type_only'],
+    resolution['kind'],
+    resolution['identity'],
+  );
+}
+
+Map<Object, String?> _indexNamedFiles(List<Map<String, Object?>> facts) {
+  final index = <Object, String?>{};
+  for (final fact in facts) {
+    final selector = _namedFileSelector(fact['edge'] as Map<String, Object?>);
+    _require(
+      !index.containsKey(selector),
+      'duplicate finite occurrence file fact',
+    );
+    index[selector] = fact['file'] as String?;
+  }
+  return index;
 }
 
 // Each independently supplied finite evidence role remains explicit.
@@ -647,6 +725,7 @@ void verifyLinked(
   Map<String, Object?> result,
   Map<String, Object?> policy, {
   Map<String, String> namedKeys = const {},
+  List<Map<String, Object?>> namedFiles = const [],
   List<Map<String, Object?>> declarations = const [],
   List<Map<String, Object?>> declarationScans = const [],
 }) {
@@ -673,10 +752,12 @@ void verifyLinked(
     }
   }
   if (result['command'] == 'check') {
-    _verifyCheckDiagnostics(payload, policy, namedKeys, (
-      declarations: declarations,
-      scans: declarationScans,
-    ));
+    _verifyCheckDiagnostics(
+      payload,
+      policy,
+      (keys: namedKeys, files: _indexNamedFiles(namedFiles)),
+      (declarations: declarations, scans: declarationScans),
+    );
   }
 }
 
@@ -805,10 +886,12 @@ void _verifyEndpointOwnership(
   }
 }
 
+// Compare principal violations and independent target unknowns in one finite contract.
+// ignore: source-lines-of-code, halstead-volume
 void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
-  Map<String, String> namedKeys,
+  ({Map<String, String> keys, Map<Object, String?> files}) named,
   ({List<Map<String, Object?>> declarations, List<Map<String, Object?>> scans})
   declarationEvidence,
 ) {
@@ -822,8 +905,9 @@ void _verifyCheckDiagnostics(
     ),
     'linked fixture requires owned sources',
   );
+  final edgeDiagnostics = _edgeDiagnostics(policy, edges, named);
   final expected = [
-    ..._edgeDiagnostics(policy, edges, namedKeys),
+    ...edgeDiagnostics.violations,
     ..._declarationDiagnostics(policy, declarationEvidence.declarations),
     ..._requiredDiagnostics(
       policy,
@@ -845,6 +929,18 @@ void _verifyCheckDiagnostics(
       ],
   ];
   _compareDiagnosticMultisets(expected, actual);
+  _compareDiagnosticMultisets(edgeDiagnostics.unknowns, [
+    for (final diagnostic
+        in (payload['unknowns'] as List<Object?>).cast<Map<String, Object?>>())
+      if (diagnostic['code'] == 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED')
+        [
+          diagnostic['code'],
+          diagnostic['rule_pointer'],
+          diagnostic['path'],
+          diagnostic['source_range'],
+          diagnostic['project_id'],
+        ],
+  ]);
 }
 
 // These are independently supplied finite complete-scan facts, not native proof.
@@ -1092,24 +1188,41 @@ List<List<Object?>> _declarationDiagnostics(
   );
 }
 
-List<List<Object?>> _edgeDiagnostics(
+({List<List<Object?>> violations, List<List<Object?>> unknowns})
+_edgeDiagnostics(
   Map<String, Object?> policy,
   List<Map<String, Object?>> edges,
-  Map<String, String> namedKeys,
+  ({Map<String, String> keys, Map<Object, String?> files}) named,
 ) {
-  final expected = <List<Object?>>[];
+  final violations = <List<Object?>>[];
+  final unknowns = <List<Object?>>[];
   for (final edge in edges) {
-    final (code, pointer) = _edgeDecision(policy, edge, namedKeys);
-    if (code == null) continue;
-    expected.add([
-      code,
-      pointer,
-      edge['source'],
-      edge['source_range'],
-      edge['project_id'],
-    ]);
+    final (code, pointer, fileUnknown) = _edgeDecision(
+      policy,
+      edge,
+      named.keys,
+      named.files,
+    );
+    if (code != null) {
+      violations.add([
+        code,
+        pointer,
+        edge['source'],
+        edge['source_range'],
+        edge['project_id'],
+      ]);
+    }
+    if (fileUnknown) {
+      unknowns.add([
+        'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+        null,
+        edge['source'],
+        edge['source_range'],
+        edge['project_id'],
+      ]);
+    }
   }
-  return expected;
+  return (violations: violations, unknowns: unknowns);
 }
 
 void _compareDiagnosticMultisets(

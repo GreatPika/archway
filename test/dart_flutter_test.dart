@@ -54,6 +54,22 @@ void main() {
           in <(String?, String, List<int>, List<String>)>[
             (null, '{}', [], []),
             (
+              '{entrypoints: {package:flutter: {targets: {deny: [foundation.dart, foundation.dart]}}, package:flutter_test: {targets: {allow: []}}}}',
+              '{}',
+              [1, 2],
+              [
+                'entrypoints/package:flutter/targets/deny/0',
+                'entrypoints/package:flutter_test/targets/allow',
+              ],
+            ),
+            (
+              '{entrypoints: {package:flutter: {targets: {allow: [foundation.dart]}}}}',
+              '{}',
+              [],
+              [],
+            ),
+
+            (
               '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
               '{}',
               [],

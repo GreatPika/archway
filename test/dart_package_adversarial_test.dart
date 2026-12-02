@@ -16,7 +16,7 @@ import '../tool/ci/fixture_pins.dart';
 
 import 'dart_inspection_test.dart' show dartFixture;
 import 'dart_workspace_test.dart' show workspaceFixture;
-import 'dart_package_mutations_test.dart' show isolatedGit;
+import 'dart_package_mutations_test.dart' show isolatedGit, isolatedHosted;
 import 'dart_package_origins_test.dart'
     show
         hostedFixture,
@@ -31,6 +31,158 @@ import 'support/json_values.dart';
 // reference-local recovery, while valid aliases and remotes retain proved origins.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('package targets use the selected custom namespace and canonical file without new inputs', () async {
+    for (final origin in [
+      'hosted',
+      if (Platform.environment['ARCHWAY_PUB_GIT_FIXTURE'] != null) 'git',
+    ]) {
+      final Directory root, dependency;
+      final String name;
+      if (origin == 'hosted') {
+        (root, dependency) = await isolatedHosted();
+        name = 'collection';
+      } else {
+        final (project, checkout, _) = await isolatedGit();
+        root = project;
+        dependency = Directory(await _verifiedGitPackage(root, checkout));
+        name = fixtureGitPackageName;
+      }
+      final namespace = Directory('${dependency.path}/custom/api');
+      await Directory('${namespace.path}/src').create(recursive: true);
+      await File('${namespace.path}/src/private.dart')
+          .writeAsString('class Private {}');
+      await Link('${namespace.path}/public.dart').create('src/private.dart');
+      final configFile = File('${root.path}/.dart_tool/package_config.json');
+      final config = jsonObject(jsonDecode(await configFile.readAsString()));
+      final entry = jsonObjects(config['packages'])
+          .singleWhere((e) => e['name'] == name);
+      entry['packageUri'] = 'custom/api/';
+      await configFile.writeAsString(jsonEncode(config));
+      final main = File('${root.path}/lib/app/main.dart');
+      final physical = File('${namespace.path}/src/private.dart').uri
+          .toString();
+      await main.writeAsString(
+        "import 'package:$name/public.dart';\nexport '$physical';\nimport 'package:fixture/core/private.dart';\nimport 'package:missing/entry.dart';\n",
+      );
+      final policy = File('${root.path}/architecture.yaml');
+      final original = await policy.readAsString();
+      final baseline = await Inspection().check(RepositorySelection(root.path));
+      await policy.writeAsString(
+        '$original\nexternal_dependencies: ${jsonEncode({
+          'modules': {
+            'app': {
+              'entrypoints': {
+                'package:$name': {
+                  'targets': {
+                    'deny': ['src/../src/private.dart', 'src/private.dart'],
+                  },
+                  'specifiers': {
+                    'allow': ['package:$name/public.dart'],
+                  },
+                },
+                'package:fixture': {
+                  'targets': {'allow': <String>[]},
+                },
+                'package:missing': {
+                  'targets': {'allow': <String>[]},
+                },
+              },
+            },
+          },
+        })}\n',
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      final findings = jsonObjects(report.payload['violations'])
+          .where((v) => v['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED')
+          .toList();
+      expect(
+        findings.map((v) => v['rule_pointer']),
+        List.filled(
+          2,
+          '/external_dependencies/modules/app/entrypoints/package:$name/targets/deny/0',
+        ),
+        reason: jsonEncode(report.payload),
+      );
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
+        'external',
+        'external',
+        'local',
+        'unresolved',
+      ]);
+      expect(
+        edges.take(2).map((e) => e['resolution']),
+        jsonObjects(jsonObject(baseline.payload['facts'])['edges'])
+            .take(2)
+            .map((e) => e['resolution']),
+      );
+      expect(
+        findings.map((v) => v['source_range']),
+        edges.take(2).map((e) => e['source_range']),
+      );
+      expect(findings.map((v) => v['project_id']), everyElement('app'));
+      expect(jsonObjects(report.payload['unknowns']).map((v) => v['code']), [
+        'UNRESOLVED_IMPORT',
+      ]);
+      final ledger = jsonObject(report.payload['input_identity']);
+      expect(ledger['rechecked'], true);
+      expect(
+        jsonObjects(ledger['inputs']).where((v) => v['kind'] != 'policy'),
+        jsonObjects(jsonObject(baseline.payload['input_identity'])['inputs'])
+            .where((v) => v['kind'] != 'policy'),
+      );
+      // Native characters are transported as physical relative text, not parsed URIs.
+      for (final (filename, portable) in [
+        ('Literal%#.dart', true),
+        ('Case.dart', true),
+        if (!Platform.isWindows) (r'literal\entry.dart', false),
+        ('e\u0301.dart', false),
+      ]) {
+        final file = File('${namespace.path}/$filename');
+        await file.writeAsString('class Entry {}');
+        await main.writeAsString("import '${file.uri}';\n");
+        await policy.writeAsString(
+          '$original\nexternal_dependencies: ${jsonEncode({
+            'modules': {
+              'app': {
+                'entrypoints': {
+                  'package:$name': {
+                    'targets': {
+                      'allow': ['Literal%#.dart', 'Case.dart'],
+                    },
+                    'specifiers': {
+                      'deny': [file.uri.toString()],
+                    },
+                  },
+                },
+              },
+            },
+          })}\n',
+        );
+        final native = await Inspection().check(RepositorySelection(root.path));
+        expect(
+          native.status,
+          portable ? 'negative' : 'incomplete',
+          reason: '$filename ${jsonEncode(native.payload)}',
+        );
+        expect(
+          jsonObject(
+            jsonObjects(jsonObject(native.payload['facts'])['edges'])
+                .single['resolution'],
+          )['kind'],
+          'external',
+        );
+        expect(jsonObjects(native.payload['unknowns']).map((v) => v['code']), [
+          if (!portable) 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+        ]);
+        expect(
+          jsonObjects(native.payload['violations']).single['rule_pointer'],
+          '/external_dependencies/modules/app/entrypoints/package:$name/specifiers/deny/0',
+        );
+      }
+    }
+  });
+
   test(
     'proven path package aliases retain local provenance and input aliases',
     () async {

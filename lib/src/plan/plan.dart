@@ -11,7 +11,8 @@ typedef PathPermission = ({
 // Keep the conjunctive decision at this owner rather than split its authority.
 // Queries reuse the same immutable declarations, hierarchy indexes and path
 // predicate; splitting the response set would scatter that policy authority.
-// ignore: weighted-methods-per-class, number-of-methods, response-for-class
+// Composed entry values stay with the one immutable policy owner.
+// ignore: weighted-methods-per-class, number-of-methods, response-for-class, coupling-between-object-classes
 class Plan {
   int get projectCount => projects.length;
   final List<PlanProject> projects;
@@ -25,6 +26,9 @@ class Plan {
   final Map<String, PlanSubsystem> _subsystemsById;
   final Map<String, int> _layerRanks;
   final Map<String, DependencyUseRules> _externalRules;
+
+  /// Shared acquisition-only view for this immutable generation, prepared O(R).
+  final Set<String> entryFileKeys;
   final Map<String, DependencyOwner> _externalOwners;
   final Map<String, DependencyPlacementRule> _declarationPlacements;
   final Map<String, Map<String, PackageDependencyBinding>> _packageBindings;
@@ -34,6 +38,8 @@ class Plan {
   /// Internal construction seam for normalized, schema-checked policy values.
   /// The loader alone constructs production plans; it completes cross-node
   /// validation before exposing the plan. All collections are copied immutably.
+  // Prepare primary immutable indexes and their one shared capture view together.
+  // ignore: cyclomatic-complexity
   Plan.validated(
     List<PlanProject> projects,
     List<String> scope,
@@ -62,6 +68,13 @@ class Plan {
          for (final entry in externalRules.entries)
            if (entry.value.isActive) entry.key: entry.value,
        }),
+       entryFileKeys = Set.unmodifiable({
+         for (final rules in externalRules.values)
+           for (final entry in rules.entrypoints.entries)
+             if (entry.value.targets case final targets?)
+               if (targets.allow?.isNotEmpty == true || targets.deny.isNotEmpty)
+                 entry.key,
+       }),
        _externalOwners = Map.unmodifiable(externalOwners),
        _declarationPlacements = Map.unmodifiable(declarationPlacements),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
@@ -78,20 +91,62 @@ class Plan {
   bool get hasNonlocalConstraints =>
       _externalRules.isNotEmpty || _externalOwners.isNotEmpty;
 
-  /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
+  /// Compatible single-decision projection of the same complete use verdict.
   PolicyDecision nonlocalUse(
     String module,
     String dependencyKey, {
     String? specifier,
+    String? targetFile,
+  }) => nonlocalUseVerdicts(
+    module,
+    dependencyKey,
+    specifier: specifier,
+    targetFile: targetFile,
+  ).decision;
+
+  /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
+  /// A genuine target uncertainty remains independent of a known literal denial.
+  // Preserve one ordered owner/name/target/literal verdict and independent uncertainty.
+  // ignore: halstead-volume, cyclomatic-complexity
+  ({PolicyDecision decision, bool fileUnknown}) nonlocalUseVerdicts(
+    String module,
+    String dependencyKey, {
+    String? specifier,
+    String? targetFile,
   }) {
     final owner = _externalOwners[dependencyKey];
     if (owner != null && owner.moduleId != module) {
-      return PolicyDecision('denied', 'external_owned_by_other', owner.pointer);
+      return (
+        decision: PolicyDecision(
+          'denied',
+          'external_owned_by_other',
+          owner.pointer,
+        ),
+        fileUnknown: false,
+      );
     }
     final rules = _externalRules[module];
     final principal = _namePermission(rules?.names, dependencyKey);
-    if (principal.decision == 'denied' || specifier == null) return principal;
-    return _namePermission(rules?.specifiers[dependencyKey], specifier);
+    if (principal.decision == 'denied') {
+      return (decision: principal, fileUnknown: false);
+    }
+    final entry = rules?.entrypoints[dependencyKey];
+    final target = entry?.targets;
+    final fileUnknown =
+        target != null && targetFile == null && target.allow?.isEmpty != true;
+    final targetDecision = fileUnknown
+        ? const PolicyDecision('undetermined', 'external_target_unknown')
+        : _namePermission(target, targetFile ?? '');
+    if (targetDecision.decision == 'denied' || specifier == null) {
+      return (decision: targetDecision, fileUnknown: fileUnknown);
+    }
+    final literalDecision = _namePermission(entry?.specifiers, specifier);
+    return (
+      decision: literalDecision.decision == 'denied'
+          ? literalDecision
+          : targetDecision,
+      fileUnknown: fileUnknown,
+    );
   }
 
   // A single acquisition projection joins the native section capabilities of

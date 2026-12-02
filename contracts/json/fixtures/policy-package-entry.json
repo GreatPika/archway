@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "app",
+      "adapter": "dart",
+      "package_roots": [
+        "./"
+      ]
+    }
+  ],
+  "scope": [
+    "lib/"
+  ],
+  "exclude": [],
+  "nodes": [
+    {
+      "id": "app",
+      "responsibility": "Application",
+      "owns": [
+        "lib/app/"
+      ],
+      "allows": [],
+      "public": []
+    }
+  ],
+  "external_dependencies": {
+    "modules": {
+      "app": {
+        "entrypoints": {
+          "package:river": {
+            "targets": {
+              "allow": [
+                "public.dart"
+              ],
+              "deny": [
+                "src/../src/private.dart",
+                "src/private.dart"
+              ]
+            },
+            "specifiers": {
+              "deny": [
+                "package:river/public.dart"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

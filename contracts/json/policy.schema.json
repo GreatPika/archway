@@ -187,27 +187,24 @@
                   "type": "object",
                   "properties": {
                     "specifiers": {
-                      "type": "object",
-                      "properties": {
-                        "allow": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "deny": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        }
-                      },
-                      "additionalProperties": false
+                      "$ref": "#/$defs/entrySpecifiers"
                     }
                   },
                   "additionalProperties": false
+                },
+                "patternProperties": {
+                  "^package:": {
+                    "type": "object",
+                    "properties": {
+                      "targets": {
+                        "$ref": "#/$defs/entryTargets"
+                      },
+                      "specifiers": {
+                        "$ref": "#/$defs/entrySpecifiers"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
                 }
               }
             },
@@ -429,6 +426,44 @@
         "roots",
         "entrypoint"
       ],
+      "additionalProperties": false
+    },
+    "entrySpecifiers": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "entryTargets": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        }
+      },
       "additionalProperties": false
     }
   },

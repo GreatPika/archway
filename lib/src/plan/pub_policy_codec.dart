@@ -66,6 +66,8 @@ String? validatePubDependencyRules(
 }
 
 // Literal lists are decoded strings, never paths or URI selectors.
+// Closed role admission retains one ordered original-pointer transaction.
+// ignore: halstead-volume, cyclomatic-complexity
 String? _validateEntrypoints(Object? value, String pointer) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
@@ -75,7 +77,18 @@ String? _validateEntrypoints(Object? value, String pointer) {
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
-      if (key != 'specifiers') return '$location/${_pointerKey('$key')}';
+      if (key != 'specifiers' &&
+          (key != 'targets' || !(entry.key as String).startsWith('package:'))) {
+        return '$location/${_pointerKey('$key')}';
+      }
+    }
+    if (rule.containsKey('targets')) {
+      final error = _validateSpecifiers(
+        rule['targets'],
+        '$location/targets',
+        files: true,
+      );
+      if (error != null) return error;
     }
     if (!rule.containsKey('specifiers')) continue;
     final error = _validateSpecifiers(
@@ -90,7 +103,11 @@ String? _validateEntrypoints(Object? value, String pointer) {
 // Shape, list and exact-literal checks retain the first original failure pointer
 // as one closed admission transaction, with no normalization or coercion.
 // ignore: cyclomatic-complexity
-String? _validateSpecifiers(Object? value, String pointer) {
+String? _validateSpecifiers(
+  Object? value,
+  String pointer, {
+  bool files = false,
+}) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final key in value.keys) {
     if (key != 'allow' && key != 'deny') {
@@ -103,6 +120,16 @@ String? _validateSpecifiers(Object? value, String pointer) {
     if (literals is! List<Object?>) return '$pointer/$field';
     for (final (i, literal) in literals.indexed) {
       if (literal is! String || literal.isEmpty) return '$pointer/$field/$i';
+      if (files) {
+        if (!RegExp(policyPathPattern).hasMatch(literal)) {
+          return '$pointer/$field/$i';
+        }
+        try {
+          normalizeRepositoryPath(literal, file: true);
+        } on FormatException {
+          return '$pointer/$field/$i';
+        }
+      }
     }
   }
   return null;

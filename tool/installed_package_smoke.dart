@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 
 import '../test/support/process_support.dart';
 import 'validation/json_values.dart';
+import 'ci/fixture_pins.dart';
 
 String sdkWindowsBundleTarget(String script) {
   final match = RegExp(
@@ -342,7 +343,8 @@ final class InstallationSandbox {
 
   // Keep source-free package mapping, hosted-only dependency admission, and staged
   // harness files together so no product source mapping enters the probe.
-  // ignore: halstead-volume
+  // Required fixture-pin source belongs to this same minimal staging transaction.
+  // ignore: halstead-volume, source-lines-of-code
   void _stageHarness(String repository) {
     driverCache =
         Platform.environment['PUB_CACHE'] ??
@@ -375,6 +377,7 @@ final class InstallationSandbox {
     for (final name in [
       'tool/installation_lifecycle.dart',
       'tool/installed_package_smoke.dart',
+      'tool/ci/fixture_pins.dart',
       'tool/validation/json_values.dart',
       'test/support/process_support.dart',
     ]) {
@@ -900,6 +903,61 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         'Installed literal entry attribution or counts differ: $literalPayload',
       );
     }
+    // One package-target representative uses the same genuine offline preparation.
+    actualPolicy.writeAsStringSync(
+      '$pathPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {package:collection: {targets: {deny: ["lib/../collection.dart", "collection.dart"]}}}}}}\n',
+    );
+    literalSource.writeAsStringSync(
+      "import 'package:collection/collection.dart';\n${literalSource.readAsStringSync()}",
+    );
+    final packageResult = await run(['check'], 1);
+    final packagePayload = packageResult['payload'] as Map<String, Object?>;
+    final packageViolations = (packagePayload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final packageFinding = packageViolations.singleWhere(
+      (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+    );
+    final packageEdges =
+        ((packagePayload['facts'] as Map<String, Object?>)['edges']
+                as List<Object?>)
+            .cast<Map<String, Object?>>();
+    final packageEdge = packageEdges.singleWhere(
+      (edge) => edge['specifier'] == 'package:collection/collection.dart',
+    );
+    const packageRange = {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 45},
+    };
+    if (packageResult['status'] != 'negative' ||
+        packagePayload['analysis_complete'] != true ||
+        packageFinding['rule_pointer'] !=
+            '/external_dependencies/modules/app/entrypoints/package:collection/targets/deny/0' ||
+        packageFinding['project_id'] != 'app' ||
+        packageFinding['path'] != 'lib/app/main.dart' ||
+        !sameJson(packageFinding['source_range'], packageRange) ||
+        !sameJson(packageEdge['source_range'], packageRange) ||
+        packageEdge['project_id'] != 'app' ||
+        packageEdge['source'] != 'lib/app/main.dart' ||
+        !sameJson(packageEdge['resolution'], {
+          'kind': 'external',
+          'identity': 'package:collection/collection.dart',
+        }) ||
+        packageViolations.length != 2 ||
+        packageViolations
+                .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
+                .length !=
+            1 ||
+        (packagePayload['unknowns'] as List<Object?>).isNotEmpty ||
+        !sameJson(packagePayload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 3,
+        })) {
+      throw StateError(
+        'Installed package target attribution, base proof or counts differ: $packagePayload',
+      );
+    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',
@@ -1146,7 +1204,7 @@ nodes:
   );
   file('lib/build.js').writeAsStringSync('throw new Error("Never execute");\n');
   file('pubspec.yaml').writeAsStringSync(
-    'name: fixture\nenvironment:\n  sdk: ">=3.13.3 <4.0.0"\n',
+    'name: fixture\nenvironment:\n  sdk: ">=3.13.3 <4.0.0"\ndependencies:\n  collection: $fixtureCollectionVersion\n',
   );
   // Preparation is separate from inspection, using the actual package manager.
   final prep = await Process.run(Platform.resolvedExecutable, [
