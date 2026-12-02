@@ -354,7 +354,7 @@ Plan _validatedPlan(
     policyVersion: policy['version'] as int,
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
-      discovery: _discoveryProfiles(policy, projects, bindings),
+      discovery: _discoveryProfiles(policy, projects, bindings, nodes),
     ),
     packageBindings: bindings,
     externalRules: _externalRules(policy),
@@ -1182,10 +1182,15 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
   Map<String, Map<String, PackageDependencyBinding>> bindings,
+  List<PlanNode> nodes,
 ) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final definitions = structure?['discovery'] as Map<Object?, Object?>?;
   final profiles = <String, PackageDiscoveryProfile>{};
+  // Derive owner admission once, only when a selected obligation needs it.
+  Set<String>? ownerIds;
+  bool hasOwner(String id) =>
+      (ownerIds ??= {for (final node in nodes) node.id}).contains(id);
   for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[]) {
     final id = entry.key as String;
     final pointer = '/structure/discovery/$id';
@@ -1201,7 +1206,7 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
         ),
       );
     }
-    final selected = <PackageDependencyBinding>[];
+    final selected = <String, PackageDependencyBinding>{};
     for (final (index, raw)
         in (definition['bindings'] as List<Object?>).indexed) {
       final location = '$pointer/bindings/$index';
@@ -1217,7 +1222,7 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
           ),
         );
       }
-      if (!selected.contains(binding)) selected.add(binding);
+      selected.putIfAbsent(root, () => binding);
     }
     final scope = _policyPaths(
       definition['scope'] as List<Object?>,
@@ -1259,10 +1264,17 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
     profiles[id] = PackageDiscoveryProfile(
       pointer,
       project,
-      selected,
+      selected.values,
       scope,
       _policyPaths(definition['exclude'] as List<Object?>, '$pointer/exclude'),
       roots,
+      membership: _membershipSelection(
+        definition['membership'] as Map<Object?, Object?>?,
+        '$pointer/membership',
+        selected,
+        roots,
+        hasOwner,
+      ),
       nameFormat: _nameFormat(
         definition['name_format'] as Map<Object?, Object?>?,
       ),
@@ -1288,4 +1300,126 @@ FiniteNameFormat? _nameFormat(Map<Object?, Object?>? definition) {
             rest: characters(segments, 'rest'),
           ),
   );
+}
+
+// Admission resolves every reference before any acquisition or Plan publication.
+// These inputs are distinct existing authorities, not a second profile registry.
+// ignore: number-of-parameters, halstead-volume
+PackageMembershipSelection? _membershipSelection(
+  Map<Object?, Object?>? definition,
+  String pointer,
+  Map<String, PackageDependencyBinding> bindings,
+  Map<String, String> roots,
+  bool Function(String) hasOwner,
+) {
+  if (definition == null) return null;
+  final nonRole = <PackageDependencyBinding>{};
+  for (final (index, raw)
+      in (definition['non_role'] as List<Object?>? ?? const []).indexed) {
+    nonRole.add(_membershipBinding(raw, '$pointer/non_role/$index', bindings));
+  }
+  final singular = definition['singular'] as bool? ?? false;
+  if (nonRole.isNotEmpty && !singular) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'POLICY_SCHEMA_INVALID',
+        'error',
+        'non_role requires singular attribution.',
+        '$pointer/non_role',
+      ),
+    );
+  }
+  return PackageMembershipSelection(
+    pointer,
+    scope: definition.containsKey('scope')
+        ? _policyPaths(definition['scope'] as List<Object?>, '$pointer/scope')
+        : null,
+    exclude: _policyPaths(
+      definition['exclude'] as List<Object?>? ?? const [],
+      '$pointer/exclude',
+    ),
+    sourceRoots: _membershipRoots(definition, pointer, roots),
+    containsOwners: _containsOwners(definition, pointer, bindings, hasOwner),
+    singular: singular,
+    nonRole: nonRole,
+  );
+}
+
+PackageDependencyBinding _membershipBinding(
+  Object? raw,
+  String location,
+  Map<String, PackageDependencyBinding> bindings,
+) {
+  final root = _policyPath(raw as String, location, directory: true);
+  final selected = bindings[root];
+  if (selected == null) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'UNKNOWN_PACKAGE_BINDING',
+        'error',
+        'Membership requires a selected binding.',
+        location,
+      ),
+    );
+  }
+  return selected;
+}
+
+Set<String> _membershipRoots(
+  Map<Object?, Object?> definition,
+  String pointer,
+  Map<String, String> roots,
+) {
+  final selectedRoots = <String>{};
+  for (final (index, raw)
+      in (definition['source_roots'] as List<Object?>? ?? roots.keys.toList())
+          .indexed) {
+    final location = '$pointer/source_roots/$index';
+    final root = _policyPath(raw as String, location, directory: true);
+    if (!roots.containsKey(root)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'POLICY_PATH_INVALID',
+          'error',
+          'Membership source root is not configured by this profile.',
+          location,
+        ),
+      );
+    }
+    selectedRoots.add(root);
+  }
+  return selectedRoots;
+}
+
+List<ContainsOwnerObligation> _containsOwners(
+  Map<Object?, Object?> definition,
+  String pointer,
+  Map<String, PackageDependencyBinding> bindings,
+  bool Function(String) hasOwner,
+) {
+  final contains = <ContainsOwnerObligation>[];
+  for (final (index, raw)
+      in (definition['contains_owners'] as List<Object?>? ?? const [])
+          .indexed) {
+    final location = '$pointer/contains_owners/$index';
+    final value = raw as Map<Object?, Object?>;
+    final selected = _membershipBinding(
+      value['root'],
+      '$location/root',
+      bindings,
+    );
+    final owner = value['owner'] as String;
+    if (!hasOwner(owner)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_NODE_ID',
+          'error',
+          'Unknown membership owner.',
+          '$location/owner',
+        ),
+      );
+    }
+    contains.add(ContainsOwnerObligation(selected, owner, location));
+  }
+  return contains;
 }

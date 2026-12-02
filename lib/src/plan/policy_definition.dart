@@ -239,15 +239,17 @@ class PackageDiscoveryProfile {
   final List<String> scope;
   final List<String> exclude;
   final Map<String, String> sourceRoots;
+  final PackageMembershipSelection? membership;
   final FiniteNameFormat? nameFormat;
   final Map<String, String> forbiddenNames;
   PackageDiscoveryProfile(
     this.pointer,
     this.project,
-    List<PackageDependencyBinding> bindings,
+    Iterable<PackageDependencyBinding> bindings,
     List<String> scope,
     List<String> exclude,
     Map<String, String> sourceRoots, {
+    this.membership,
     this.nameFormat,
     Map<String, String> forbiddenNames = const {},
   }) : bindings = List.unmodifiable(bindings),
@@ -255,6 +257,37 @@ class PackageDiscoveryProfile {
        exclude = List.unmodifiable(exclude),
        sourceRoots = Map.unmodifiable(sourceRoots),
        forbiddenNames = Map.unmodifiable(forbiddenNames);
+}
+
+/// Literal membership demand, retaining original binding and obligation identity.
+class PackageMembershipSelection {
+  final String pointer;
+  final List<String>? scope;
+  final List<String> exclude;
+  final Set<String> sourceRoots;
+  final List<ContainsOwnerObligation> containsOwners;
+  final bool singular;
+  final Set<PackageDependencyBinding> nonRole;
+  PackageMembershipSelection(
+    this.pointer, {
+    required Iterable<String> sourceRoots,
+    List<String>? scope,
+    List<String> exclude = const [],
+    List<ContainsOwnerObligation> containsOwners = const [],
+    this.singular = false,
+    Set<PackageDependencyBinding> nonRole = const {},
+  }) : scope = scope == null ? null : List.unmodifiable(scope),
+       exclude = List.unmodifiable(exclude),
+       sourceRoots = Set.unmodifiable(sourceRoots),
+       containsOwners = List.unmodifiable(containsOwners),
+       nonRole = Set.unmodifiable(nonRole);
+}
+
+class ContainsOwnerObligation {
+  final PackageDependencyBinding binding;
+  final String owner;
+  final String pointer;
+  const ContainsOwnerObligation(this.binding, this.owner, this.pointer);
 }
 
 /// Literal scalar tokens or ascending scalar ranges; no regular expressions.

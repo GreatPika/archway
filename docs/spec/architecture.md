@@ -23,7 +23,8 @@ selected obligations without per-node source scans or I/O, before releasing
 file rows to Report. Independent admitted witnesses survive unrelated gaps;
 late replay changes retain the established report incompleteness semantics.
 Completion facts and obligation projections live only for this invocation.
-Native package names, membership and placement belong to later pipeline units.
+Native package and membership facts follow the pipeline below; placement belongs
+to a later unit.
 
 ## Bounded package discovery
 
@@ -86,6 +87,42 @@ survive section/SDK faults and do not assign compiler contexts or declaration
 roles. Raw YAML ends before every native yield; work masks and target memos end
 with acquisition, while compact facts and originals follow existing assessment
 and independent replay lifetimes.
+
+## Factual package membership
+
+After all original observations enter `ObservedInputs`, pure Assessment builds
+one invocation-owned immutable `PackageMembershipEvidence`. It references the
+original profile/binding/source-root/native-package facts and existing
+`_FileAssessment.ownership`; it never calls Plan.owner again. Actual source-root
+canonical native paths, endpoint/kind, package canonicalDirectory/MAIN and the
+sole ledger's project/original-route conflicts qualify each root. No-follow
+refusals cannot be healed by native manifest aliases; literal selection can keep
+name-independent facts when native name validation fails.
+
+One transient prefix dispatch joins C in one progression, retaining every
+applicable root and unknown competitor per explicit profile partition. It never
+chooses the deepest root or uses compiler assignment. Its temporary route lookup
+is derived only from the ledger's affected originals and checks ancestor keys;
+no second conflict authority is published. Package backreferences point to the
+same immutable file/ownership relation, with one derived distinct owner set per
+package. The invariant is that each referenced member came from that single
+join; contains and singular obligations reuse these facts without per-rule C
+rescans. Dispatch, conflict lookup and build lists end with construction; compact
+identity/root/membership/owner/completion facts remain by reference through this
+assessment invocation. No native work, corpus, permission registry or cache is
+added, including to query, cleanup or publication paths. Absent membership skips
+construction entirely.
+
+Completion uses actual ordinary `completedScopes`, source gaps and relevant raw
+conflicts. Plan exclusions remain gaps unless the membership domain explicitly
+subtracts them. Selected subsets cannot certify whole-root absence. Independently
+proved contains-owner positives survive unrelated gaps; unavailable competing
+relations withhold uniqueness. Ordered singular assessment rejects known invalid
+owners, waits for complete membership, rejects empty membership, then permits an
+explicit non-role exemption or requires one owner. This relation is independent
+of compiler candidates and default many-owner policy. Later placement and A/C
+consumers can reference the same compiler-neutral facts; no future selector or
+language framework is introduced.
 
 ## Four modules
 

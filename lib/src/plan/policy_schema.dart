@@ -390,11 +390,13 @@ String? _validateDiscovery(Map<Object?, Object?> structure) {
   return null;
 }
 
+// Keep profile field order and first shape failure in one closed transaction.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 String? _validateDiscoveryProfile(Object? value, String pointer) {
   final error = _validateFields(
     value,
     ['project', 'bindings', 'scope', 'exclude', 'source_roots'],
-    ['name_format', 'forbidden_names'],
+    ['name_format', 'forbidden_names', 'membership'],
     pointer,
   );
   if (error != null) return error;
@@ -406,6 +408,13 @@ String? _validateDiscoveryProfile(Object? value, String pointer) {
       _schemaPath,
       '$pointer/$key',
       nonempty: key == 'source_roots',
+    );
+    if (error != null) return error;
+  }
+  if (profile.containsKey('membership')) {
+    final error = _validateMembership(
+      profile['membership'],
+      '$pointer/membership',
     );
     if (error != null) return error;
   }
@@ -465,6 +474,45 @@ String? _validateNameFormat(
       '$pointer/segments',
       segment: true,
     );
+  }
+  return null;
+}
+
+String? _validateMembership(Object? value, String pointer) {
+  final error = _validateFields(value, const [], [
+    'scope',
+    'exclude',
+    'source_roots',
+    'contains_owners',
+    'singular',
+    'non_role',
+  ], pointer);
+  if (error != null) return error;
+  final membership = value as Map<Object?, Object?>;
+  for (final key in ['scope', 'exclude', 'source_roots', 'non_role']) {
+    if (!membership.containsKey(key)) continue;
+    final error = _validateArray(membership[key], _schemaPath, '$pointer/$key');
+    if (error != null) return error;
+  }
+  if (membership.containsKey('singular') && membership['singular'] is! bool) {
+    return '$pointer/singular';
+  }
+  if (!membership.containsKey('contains_owners')) return null;
+  return _validateContainsOwners(
+    membership['contains_owners'],
+    '$pointer/contains_owners',
+  );
+}
+
+String? _validateContainsOwners(Object? owners, String pointer) {
+  if (owners is! List<Object?>) return pointer;
+  for (final (index, owner) in owners.indexed) {
+    final location = '$pointer/$index';
+    final error = _validateFields(owner, ['root', 'owner'], const [], location);
+    if (error != null) return error;
+    final fields = owner as Map<Object?, Object?>;
+    if (!_schemaPath(fields['root'])) return '$location/root';
+    if (!_identifier(fields['owner'])) return '$location/owner';
   }
   return null;
 }

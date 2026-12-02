@@ -77,6 +77,35 @@ null hashes or elapsed time alone are insufficient. Keep allowed outer-hop work
 separate. These source-host checks do not establish installation or unexecuted
 platform/process routes; `atomic_snapshot` remains false.
 
+## Factual package membership evidence
+
+At `Inspection.check`, actual native trees with admitted C and no-follow roots
+must distinguish disjoint, nested and overlapping relations without dropping any
+source or compiler candidate. Pure assessment controls additionally retain one
+known relation plus an unfinished competitor, entirely unproved roots and
+explicit project partitions; these supplied facets establish policy algebra,
+not native acquisition. An ambiguous relation is negative; an unknown competitor
+withholds uniqueness. No longest-prefix or compiler-context shortcut is valid.
+
+Within each selected root, exercise A+B, A-only, B-only, empty and unfinished
+source domains. Move A's source to another package: it cannot satisfy current
+contains-owner. A known qualifying A witness survives unrelated gaps, while a
+static role cannot supply source evidence. Full-root absence needs ordinary
+coverage; compare unaligned Plan exclusions with explicitly subtracted membership
+exclusions and exact selected subsets. Default A+B passes. Selected singular
+A+B fails; empty and known unowned controls fail before the non-role exemption.
+An eligible exempt A+B passes attribution but cannot waive contains-owner or
+original declaration roles. Unfinished exempt membership remains unknown.
+
+Verify original membership/contains/singular pointers, actual logical path and
+project, null ranges, unchanged C/candidates/counts and independent SDK-failure
+findings. Temporary actual-owner traces compare one/many obligations with the same
+native bounds: one existing ownership assignment and one membership C progression
+serve all rules, with identical native acquisition attempts. Inspect reference
+lifetimes and the absence of new source reads, cleanup/query/publication scans or
+retained caches. Source tests and finite facets do not establish standalone,
+installed or unexecuted host acceptance.
+
 ## Ordered gates
 
 1. Pin the declared dependencies and verify their availability. Before production expansion, complete the **compiler-host feasibility gate** on small real projects: positive reads, negative probes and directory inventories; every supported Dart conditional URI branch; analyzer contexts; propagation to input identity and independent final revalidation. If trustworthy tracing cannot be achieved, stop dependent implementation and request a supported-boundary decision. A finite model cannot pass this gate.

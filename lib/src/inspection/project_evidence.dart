@@ -93,6 +93,83 @@ class SourceRootFact {
     this.endpoint = true,
     this.inSearch = false,
   });
+
+  /// Compare acquired native canonical facets without spelling repair or I/O.
+  bool withinCanonicalDirectory(String directory) {
+    final native = canonical;
+    return native != null &&
+        (native == directory || p.isWithin(directory, native));
+  }
+}
+
+/// Invocation-local immutable relation; compiler context membership stays separate.
+class PackageMembershipEvidence {
+  final List<MembershipFileFact> files;
+  final List<PackageMembershipFact> packages;
+  PackageMembershipEvidence(
+    List<MembershipFileFact> files,
+    List<PackageMembershipFact> packages,
+  ) : files = List.unmodifiable(files),
+      packages = List.unmodifiable(packages);
+}
+
+class MembershipRootFact {
+  final PackageDiscoveryProfile profile;
+  final PackageDependencyBinding binding;
+  final String sourceRoot;
+  final SourceRootFact? source;
+  final PackageDeclarationRoot? nativePackage;
+  final String path;
+  final bool available;
+  const MembershipRootFact(
+    this.profile,
+    this.binding,
+    this.sourceRoot,
+    this.source,
+    this.nativePackage,
+    this.path,
+    this.available,
+  );
+}
+
+class MembershipFileFact {
+  final PackageDiscoveryProfile profile;
+  final Ownership ownership;
+  final List<MembershipRootFact> roots;
+  final List<MembershipRootFact> unfinishedRoots;
+  final bool sourceAvailable;
+  bool get unique =>
+      sourceAvailable && roots.length == 1 && unfinishedRoots.isEmpty;
+  MembershipFileFact(
+    this.profile,
+    this.ownership,
+    List<MembershipRootFact> roots,
+    List<MembershipRootFact> unfinishedRoots,
+    this.sourceAvailable,
+  ) : roots = List.unmodifiable(roots),
+      unfinishedRoots = List.unmodifiable(unfinishedRoots);
+}
+
+class PackageMembershipFact {
+  final PackageDiscoveryProfile profile;
+  final PackageDependencyBinding binding;
+  final List<MembershipRootFact> roots;
+  final List<MembershipFileFact> files;
+  final bool complete;
+  final Set<String> owners;
+  PackageMembershipFact(
+    this.profile,
+    this.binding,
+    List<MembershipRootFact> roots,
+    List<MembershipFileFact> files,
+    bool complete,
+  ) : roots = List.unmodifiable(roots),
+      files = List.unmodifiable(files),
+      complete = complete && files.every((file) => file.unique),
+      owners = Set.unmodifiable({
+        for (final file in files)
+          if (file.ownership.ownerId case final owner? when file.unique) owner,
+      });
 }
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.
@@ -473,4 +550,15 @@ bool _equalValues(Object? a, Object? b) {
         a.keys.every((k) => b.containsKey(k) && _equalValues(a[k], b[k]));
   }
   return a == b;
+}
+
+// An observed inventory/route can qualify every descendant of its native path.
+// Scope and owns retain exact/prefix semantics in their own admission checks.
+bool sourceDomainsOverlap(String left, String right) {
+  String prefix(String path) => path.endsWith('/') ? path : '$path/';
+  return left == './' ||
+      right == './' ||
+      left == right ||
+      prefix(left).startsWith(prefix(right)) ||
+      prefix(right).startsWith(prefix(left));
 }
