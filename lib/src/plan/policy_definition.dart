@@ -242,6 +242,13 @@ class StructuralConfiguration {
   final Set<String> occupiedOwns;
   final Map<String, PackageDiscoveryProfile> discovery;
   final Map<String, StructuralRoute> routes;
+
+  /// One demand for source completion and terminal observation qualification.
+  bool get needsSourceEvidence =>
+      occupiedNodes.isNotEmpty ||
+      occupiedOwns.isNotEmpty ||
+      discovery.isNotEmpty;
+
   StructuralConfiguration({
     Map<String, String> occupiedNodes = const {},
     Iterable<String> occupiedOwns = const [],

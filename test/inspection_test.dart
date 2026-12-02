@@ -4236,30 +4236,39 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/a/b').create(recursive: true);
     await File('${root.path}/a/x.dart').writeAsString('class X {}');
-    await File('${root.path}/architecture.yaml').writeAsString(
-      jsonEncode({
-        'version': 1,
-        'projects': <Object?>[],
-        'scope': ['a/'],
-        'exclude': <Object?>[],
-        'nodes': [
-          {
-            'id': 'app',
-            'responsibility': 'App',
-            'owns': ['a/', 'a/b/', 'a/b/', 'a/exact.dart'],
-            'public': <Object?>[],
-            'allows': <Object?>[],
-          },
-        ],
-        'structure': {
-          'occupancy': {
-            'nodes': ['app'],
-            'owns': ['app', 'app'],
-          },
+    final occupancy = <String, Object?>{
+      'owns': ['app', 'app'],
+    };
+    final policy = {
+      'version': 1,
+      'projects': <Object?>[],
+      'scope': ['a/'],
+      'exclude': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['a/', 'a/b/', 'a/b/', 'a/exact.dart'],
+          'public': <Object?>[],
+          'allows': <Object?>[],
         },
-      }),
-    );
-    for (final state in ['empty', 'nested', 'full', 'unavailable']) {
+      ],
+      'structure': {'occupancy': occupancy},
+    };
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(jsonEncode(policy));
+    for (final state in [
+      'owns-only',
+      'empty',
+      'nested',
+      'full',
+      'unavailable',
+    ]) {
+      if (state == 'empty') {
+        occupancy['nodes'] = ['app'];
+        await File('${root.path}/architecture.yaml')
+            .writeAsString(jsonEncode(policy));
+      }
       if (state == 'nested') {
         await File('${root.path}/a/b/y.dart').writeAsString('class Y {}');
       }
@@ -4276,11 +4285,11 @@ void main() {
       expect(
         empty.map((row) => (row['code'], row['path'], row['rule_pointer'])),
         [
-          if (state == 'empty') ...[
+          if (state == 'owns-only' || state == 'empty') ...[
             ('STRUCTURE_OWNS_EMPTY', 'a/b/', '/nodes/0/owns/1'),
             ('STRUCTURE_OWNS_EMPTY', 'a/b/', '/nodes/0/owns/2'),
           ],
-          if (state == 'empty' || state == 'nested')
+          if (state == 'owns-only' || state == 'empty' || state == 'nested')
             ('STRUCTURE_OWNS_EMPTY', 'a/exact.dart', '/nodes/0/owns/3'),
         ],
         reason: state,
@@ -4299,7 +4308,13 @@ void main() {
       }
       expect(
         (report.payload['observed'] as Map)['files'],
-        {'empty': 1, 'nested': 2, 'full': 3, 'unavailable': 2}[state],
+        {
+          'owns-only': 1,
+          'empty': 1,
+          'nested': 2,
+          'full': 3,
+          'unavailable': 2,
+        }[state],
       );
     }
   });

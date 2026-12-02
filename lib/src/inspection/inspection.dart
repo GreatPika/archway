@@ -169,10 +169,7 @@ class Inspection {
       // All original native inputs are joined; pure consumers share this one
       // immutable qualification view until the later independent replay.
       final structuralConflicts =
-          inputs.changed.isNotEmpty &&
-              (plan.structure.discovery.isNotEmpty ||
-                  plan.occupiedNodes.isNotEmpty ||
-                  plan.structure.occupiedOwns.isNotEmpty)
+          inputs.changed.isNotEmpty && plan.structure.needsSourceEvidence
           ? List<String>.unmodifiable(inputs.affectedOriginalPaths)
           : const <String>[];
       assessment.assessPackageDiscovery(plan, corpus, structuralConflicts);
