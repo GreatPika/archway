@@ -64,8 +64,34 @@ C/bounds in an isolated source copy: native/Plan.owner events must stay equal,
 rendering scales only with declarations and unrelated pending rows do not multiply
 file/candidate dispatch. No durable instrumentation or retained caches are added.
 Future A/C integration still requires H-001 reconciliation with its then-accepted
-contract; no A artifact or approval is currently supplied. Owner leaves and
-placement occupancy retain later-unit gates.
+contract; no A artifact or approval is currently supplied. Placement occupancy
+retains its later-unit gate.
+
+## Static owner-leaf evidence
+
+Extend the existing Plan route/admission family in both dialects. Select project
+leaf coordinates from the same catalogue; reuse segmented format and forbidden/
+allowed-value controls, including a second vocabulary and permissive manifest
+names. Admit semantic null where the chosen shape permits it and exact declared
+nonempty singular leaves. Reject inconsistent null/value and value/value owner
+claims with every original row pointer, including occupied sources, special rows,
+and different shape/profile labels. Preserve separate repeated-placement errors.
+Shared owners require distinct nonempty leaves; package/source/route/all non-leaf
+values or absence distinguish independent groups. Exact exceptions used only in
+shared/conflicting groups or nowhere remain unused at their original pointers.
+
+Verify source removal cannot change static usage, deep immutable exception
+publication and closed assignment admission before contract probes. The existing
+Inspection public consumer delivers cancellation at the SDK process boundary
+after a valid used exception and empty source tree: policy remains valid while
+inspection is incomplete. An invalid unused Plan stops before native/source/SDK
+work. These controls establish static usage and boundary ordering, without
+claiming compiler, standalone, installed or other-host acceptance. Both-dialect
+canonical JSON Schema tests separately protect optional positive forms, field
+types and closed exception fields. In an isolated copy, measure one/many rows
+and exceptions at fixed C/bounds: grouping/usage scales with declarations and
+coordinate width while native, rendering and owner work is not multiplied by
+exceptions. Inspect construction-index lifetimes; retain no instrumentation.
 
 ## Conditional declaration presence evidence
 

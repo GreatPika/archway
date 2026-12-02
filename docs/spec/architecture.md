@@ -155,6 +155,25 @@ The node metadata index remains lazy and shared with membership obligations.
 Static assignment/address indexes span profiles sharing an original binding and
 end with validation. Distinct overlapping directories are not static conflicts.
 
+Plan's optional route leaf references the same immutable coordinate/format
+catalogue and must participate in the template. Structural exceptions retain
+immutable `FilePlacementRule` core-assignment references in a separate
+`FilePlacementGroup.leafExceptions` list; only `rows` supplies actual placements,
+collisions, rendering and occupancy. The closed exception form reuses core row
+admission and forbids placement-only special-file fields.
+
+One construction-only keyed pass groups original participating rows by original
+binding/project reference, selected source root (including null), route and all
+canonical non-leaf values/absence. It ignores profile and shape labels. Per-owner
+claim records distinguish assigned null from no claim and retain every original
+row. Consistency is resolved before dependent singular/shared cardinality. An
+exact exception index is consumed only by consistent singular groups; remaining
+original exceptions produce unused-policy diagnostics even without occupancy.
+Work is O(rows + exceptions + coordinate width), with no repeated render, native
+probe, Plan.owner classification or independent engine. All mutable grouping and
+usage derivations end before publication; later cancellation cannot alter the
+static result. Runtime exact path exemptions do not share this usage mechanism.
+
 After membership, pure placement builds one profile/binding view from the
 existing package summaries, including qualified native directory, canonical MAIN,
 observed name/status and completion. Native-specific facets stay separate from

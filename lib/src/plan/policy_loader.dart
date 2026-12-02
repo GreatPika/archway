@@ -1296,6 +1296,7 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
     );
   }
   _validatePlacementCollisions(profiles.values);
+  _validateOwnerLeaves(profiles.values);
   return profiles;
 }
 
@@ -1531,6 +1532,7 @@ StructuralRoute _structuralRoute(Map<Object?, Object?> row, String pointer) {
       _invalidRoute('$pointer/template', 'Unknown template coordinate.');
     }
   }
+  final leaf = _routeLeaf(row, pointer, template, coordinates);
   final shapes = _routeShapes(row, pointer, coordinates.keys.toSet());
   final tuples = _routeTuples(row, pointer, coordinates, shapes);
   return StructuralRoute(
@@ -1538,10 +1540,25 @@ StructuralRoute _structuralRoute(Map<Object?, Object?> row, String pointer) {
     './',
     row['match'] as String,
     template: template,
+    leaf: leaf,
     coordinates: coordinates,
     shapes: shapes,
     allowedTuples: tuples,
   );
+}
+
+String? _routeLeaf(
+  Map<Object?, Object?> row,
+  String pointer,
+  StructuralPathTemplate template,
+  Map<String, RouteCoordinate> coordinates,
+) {
+  final leaf = row['leaf'] as String?;
+  if (leaf != null &&
+      (!coordinates.containsKey(leaf) || !template.tokens.contains(leaf))) {
+    _invalidRoute('$pointer/leaf', 'Leaf must be a rendered route coordinate.');
+  }
+  return leaf;
 }
 
 Map<String, RouteCoordinate> _routeCoordinates(
@@ -1740,7 +1757,9 @@ List<String> _nodeRoutes(
 
 // Distinct selected authorities remain explicit; one group resolves one original
 // binding before its rows and never constructs a parallel binding registry.
-// ignore: number-of-parameters
+// Keep shared row/exception admission beside that binding and the original
+// source/node/route catalogues, without a parameter mirror or callback framework.
+// ignore: number-of-parameters, source-lines-of-code, halstead-volume
 List<FilePlacementGroup> _filePlacementGroups(
   Map<Object?, Object?> definition,
   String pointer,
@@ -1766,20 +1785,38 @@ List<FilePlacementGroup> _filePlacementGroups(
         ),
       );
     }
-    final rows = <FilePlacementRule>[];
-    for (final (position, rawRow) in (group['rows'] as List<Object?>).indexed) {
-      final location = '$at/rows/$position';
-      rows.add(
-        _filePlacementRow(
+    List<FilePlacementRule> assignments(String field) {
+      final result = <FilePlacementRule>[];
+      for (final (position, rawRow)
+          in (group[field] as List<Object?>? ?? const []).indexed) {
+        final assignment = _filePlacementRow(
           rawRow as Map<Object?, Object?>,
-          location,
+          '$at/$field/$position',
           roots,
           owner,
           routes,
-        ),
-      );
+        );
+        if (field == 'leaf_exceptions' &&
+            (assignment.route.leaf == null ||
+                assignment.coordinates[assignment.route.leaf] == null)) {
+          _invalidRoute(
+            assignment.pointer,
+            'A leaf exception requires a participating route and concrete leaf.',
+          );
+        }
+        result.add(assignment);
+      }
+      return result;
     }
-    groups.add(FilePlacementGroup(at, binding, rows));
+
+    groups.add(
+      FilePlacementGroup(
+        at,
+        binding,
+        assignments('rows'),
+        leafExceptions: assignments('leaf_exceptions'),
+      ),
+    );
   }
   return groups;
 }
@@ -1953,4 +1990,141 @@ String _placementAssignmentKey(FilePlacementRule row) {
         .map((part) => [part.prefix, part.token, part.suffix])
         .toList(),
   ]);
+}
+
+// Keys use original binding/route authorities and canonical coordinate values.
+// Shape/profile labels do not distinguish otherwise identical declarations.
+String _nonLeafAssignment(FilePlacementRule row) => jsonEncode([
+  row.sourceRoot,
+  row.route.pointer,
+  for (final id in row.route.coordinates.keys)
+    if (id != row.route.leaf) [id, row.coordinates[id]],
+]);
+
+class _OwnerLeafClaim {
+  final String? leaf;
+  final List<FilePlacementRule> rows = [];
+  bool consistent = true;
+  _OwnerLeafClaim(this.leaf);
+  void add(FilePlacementRule row) {
+    consistent = consistent && leaf == row.coordinates[row.route.leaf];
+    rows.add(row);
+  }
+}
+
+// All mutable indexes are construction-only and expire before Plan publication.
+class _OwnerLeafGroup {
+  final Map<String, _OwnerLeafClaim> owners = {};
+  final Map<(String, String), List<FilePlacementRule>> exceptions = {};
+
+  void addRow(FilePlacementRule row) {
+    owners
+        .putIfAbsent(
+          row.owner.id,
+          () => _OwnerLeafClaim(row.coordinates[row.route.leaf]),
+        )
+        .add(row);
+  }
+
+  void addException(FilePlacementRule exception) {
+    exceptions
+        .putIfAbsent((
+          exception.owner.id,
+          exception.coordinates[exception.route.leaf] ?? '',
+        ), () => [])
+        .add(exception);
+  }
+
+  Iterable<PolicyDiagnostic> validate() sync* {
+    final conflicts = owners.values
+        .where((claim) => !claim.consistent)
+        .toList();
+    if (conflicts.isNotEmpty) {
+      yield* _leafDiagnostics(
+        conflicts,
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+        'One owner must declare one consistent leaf per placement group.',
+      );
+    } else if (owners.length == 1) {
+      yield* _singular();
+    } else if (owners.length > 1) {
+      yield* _shared();
+    }
+    for (final assignments in exceptions.values) {
+      for (final exception in assignments) {
+        yield PolicyDiagnostic(
+          'STRUCTURE_LEAF_EXCEPTION_UNUSED',
+          'error',
+          'Leaf exception is not used by a consistent singular-owner group.',
+          exception.pointer,
+        );
+      }
+    }
+  }
+
+  Iterable<PolicyDiagnostic> _singular() sync* {
+    final claim = owners.values.single;
+    final leaf = claim.leaf;
+    if (leaf == null || exceptions.remove((owners.keys.single, leaf)) != null) {
+      return;
+    }
+    yield* _leafDiagnostics(
+      [claim],
+      'STRUCTURE_OWNER_LEAF_INVALID',
+      'A singular owner requires no leaf or an exact leaf exception.',
+    );
+  }
+
+  Iterable<PolicyDiagnostic> _shared() sync* {
+    final leaves = <String?, List<_OwnerLeafClaim>>{};
+    for (final claim in owners.values) {
+      leaves.putIfAbsent(claim.leaf, () => []).add(claim);
+    }
+    for (final leaf in leaves.entries) {
+      if (leaf.key != null && leaf.value.length == 1) continue;
+      yield* _leafDiagnostics(
+        leaf.value,
+        'STRUCTURE_OWNER_LEAF_INVALID',
+        'Shared owners require distinct nonempty leaves.',
+      );
+    }
+  }
+}
+
+Iterable<PolicyDiagnostic> _leafDiagnostics(
+  Iterable<_OwnerLeafClaim> claims,
+  String code,
+  String message,
+) sync* {
+  for (final claim in claims) {
+    for (final row in claim.rows) {
+      yield PolicyDiagnostic(code, 'error', message, row.pointer);
+    }
+  }
+}
+
+void _validateOwnerLeaves(Iterable<PackageDiscoveryProfile> profiles) {
+  final groups = <(PackageDependencyBinding, String), _OwnerLeafGroup>{};
+  for (final profile in profiles) {
+    for (final group
+        in profile.membership?.placements ?? <FilePlacementGroup>[]) {
+      _OwnerLeafGroup selected(FilePlacementRule row) => groups.putIfAbsent((
+        group.binding,
+        _nonLeafAssignment(row),
+      ), _OwnerLeafGroup.new);
+      for (final row in group.rows) {
+        if (row.route.leaf != null) selected(row).addRow(row);
+      }
+      for (final exception in group.leafExceptions) {
+        selected(exception).addException(exception);
+      }
+    }
+  }
+  final diagnostics = [for (final group in groups.values) ...group.validate()];
+  if (diagnostics.isNotEmpty) {
+    throw _PolicyValidationError(
+      diagnostics.first,
+      diagnostics.skip(1).toList(),
+    );
+  }
 }

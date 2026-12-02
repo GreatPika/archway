@@ -137,6 +137,19 @@ same-owner/package addresses reject with both original pointers, statically or
 when native name/identity makes comparison decidable. Distinct overlapping
 regions remain valid declarations, subject to actual file cardinality.
 
+A route may explicitly select one existing rendered coordinate as its leaf.
+Before inspection, all its rows group by original package/project binding,
+selected source root, route and all non-leaf values or absence. Profile and shape
+labels do not split groups. One owner has one consistent nullable leaf; a single
+owner requires null or an exact declared `leaf_exceptions` assignment, while
+several owners require distinct nonempty leaves. Invalid formats and conflicting
+assignments reject at original pointers. Special rows follow the same rule when
+their route participates. Exceptions reuse canonical assignment admission and
+never become placement rows or ownership grants. Only consistent singular groups
+consume their exact exceptions; unused exceptions reject from complete static
+declarations independently of current source occupancy, failures or later
+cancellation. Runtime path exemptions acquire no usage requirement.
+
 Exact special-file rows are subtracted from normal selection before owner and
 cardinality checks. Each selected current qualified file needs one row of its
 unique owner; unowned files cannot disappear through owner filtering. Empty row
@@ -148,8 +161,8 @@ qualification limits dependent matching without suppressing independent
 findings. Stage-specific closed forms forbid backward/self-dependent selection;
 no generic condition evaluator is introduced. Queries stay lexical and JSON2 is
 unchanged. The [normative contract](../../contracts/json/decision.md#literal-current-file-placement)
-defines fields, provenance and diagnostics; owner leaves, required files and
-placement occupancy remain later work.
+defines fields, provenance and diagnostics; required files and placement
+occupancy remain later work.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.
