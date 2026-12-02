@@ -11,6 +11,83 @@ import '../../tool/validation/json_schema.dart';
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test(
+    'both policy dialects accept only the bounded optional occupancy shape',
+    () {
+      final schema = ContractSchema(
+        jsonObject(
+          jsonDecode(
+            File('contracts/json/policy.schema.json').readAsStringSync(),
+          ),
+        ),
+      );
+      for (final version in [1, 2]) {
+        for (final (structure, valid) in <(Object?, bool)>[
+          (<String, Object?>{}, true),
+          ({'occupancy': <String, Object?>{}}, true),
+          (
+            {
+              'occupancy': {'nodes': <Object?>[]},
+            },
+            true,
+          ),
+          (
+            {
+              'occupancy': {
+                'nodes': ['app', 'app'],
+              },
+            },
+            true,
+          ),
+          (null, false),
+          ({'extra': true}, false),
+          (
+            {
+              'occupancy': {'other': <Object?>[]},
+            },
+            false,
+          ),
+          (
+            {
+              'occupancy': {'nodes': 'app'},
+            },
+            false,
+          ),
+          (
+            {
+              'occupancy': {
+                'nodes': [7],
+              },
+            },
+            false,
+          ),
+          (
+            {
+              'occupancy': {
+                'nodes': ['bad/id'],
+              },
+            },
+            false,
+          ),
+        ]) {
+          final policy = {
+            'version': version,
+            'projects': <Object?>[],
+            'scope': <Object?>[],
+            'exclude': <Object?>[],
+            'nodes': <Object?>[],
+            if (version == 2) 'subsystems': <Object?>[],
+            'structure': structure,
+          };
+          expect(
+            schema.errors(policy),
+            valid ? isEmpty : isNotEmpty,
+            reason: '$version: $structure',
+          );
+        }
+      }
+    },
+  );
   test('committed policy path derivative matches its schema source', () {
     final expected = renderPolicyPathPattern(
       File(policySchemaSource).readAsStringSync(),

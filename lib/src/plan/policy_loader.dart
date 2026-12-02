@@ -64,6 +64,7 @@ Future<PlanLoad> _loadPlan(
   }
   try {
     final policy = _checkedPolicy(bytes);
+    final occupiedNodes = _occupiedNodes(policy);
     final projects = {
       for (final project in _policyProjects(
         policy['projects'] as List<Object?>,
@@ -104,7 +105,7 @@ Future<PlanLoad> _loadPlan(
       nodes.add(_policyNode(definition, i, owns, contracts));
     }
     return _completedLoad(
-      _validatedPlan(policy, projects, nodes, bindings),
+      _validatedPlan(policy, projects, nodes, bindings, occupiedNodes),
       hash,
       warnings,
       cancellation,
@@ -316,12 +317,15 @@ PlanNode _policyNode(
 // expose it to the loader only after overlap and public ownership validation.
 // The full admission transaction binds references, forest and ownership to the
 // same immutable Plan before publication, including its nonlocal rule index.
-// ignore: halstead-volume
+// Carry the already-admitted occupancy index rather than rebuild its selection
+// or hide the distinct admission inputs in a parameter-only holder.
+// ignore: halstead-volume, number-of-parameters
 Plan _validatedPlan(
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
   List<PlanNode> nodes,
   Map<String, Map<String, PackageDependencyBinding>> bindings,
+  Map<String, String> occupiedNodes,
 ) {
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
@@ -341,6 +345,7 @@ Plan _validatedPlan(
     exclude,
     nodes,
     policyVersion: policy['version'] as int,
+    occupiedNodes: occupiedNodes,
     packageBindings: bindings,
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
@@ -1130,3 +1135,31 @@ List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
             ],
     ),
 ];
+
+Map<String, String> _occupiedNodes(Map<Object?, Object?> policy) {
+  final structure = policy['structure'] as Map<Object?, Object?>?;
+  final occupancy = structure?['occupancy'] as Map<Object?, Object?>?;
+  final selection = occupancy?['nodes'] as List<Object?>? ?? const [];
+  if (selection.isEmpty) return const {};
+  final ids = (policy['nodes'] as List<Object?>)
+      .cast<Map<Object?, Object?>>()
+      .map((node) => node['id'])
+      .toSet();
+  final result = <String, String>{};
+  for (final (index, value) in selection.indexed) {
+    final id = value as String;
+    final pointer = '/structure/occupancy/nodes/$index';
+    if (!ids.contains(id)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_NODE_ID',
+          'error',
+          'Unknown occupancy node $id.',
+          pointer,
+        ),
+      );
+    }
+    result.putIfAbsent(id, () => pointer);
+  }
+  return result;
+}

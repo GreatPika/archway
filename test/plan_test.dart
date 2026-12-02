@@ -22,6 +22,56 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'both dialects admit selected occupancy and reject exact bad references',
+    () async {
+      for (final version in [1, 2]) {
+        final policy = <String, Object?>{
+          'version': version,
+          'projects': <Object?>[],
+          'scope': ['lib/'],
+          'exclude': <Object?>[],
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': ['lib/'],
+              'allows': <Object?>[],
+              'public': <Object?>[],
+            },
+          ],
+          if (version == 2) 'subsystems': <Object?>[],
+          'structure': {
+            'occupancy': {
+              'nodes': ['app', 'app'],
+            },
+          },
+        };
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok');
+        policy['structure'] = {
+          'occupancy': {
+            'nodes': ['missing'],
+          },
+        };
+        final invalid = await loadPolicy(policy);
+        expect(invalid.status, 'invalid_policy');
+        expect(invalid.diagnostics.single.code, 'UNKNOWN_NODE_ID');
+        expect(
+          invalid.diagnostics.single.rulePointer,
+          '/structure/occupancy/nodes/0',
+        );
+        policy['structure'] = {
+          'occupancy': {'extra': true},
+        };
+        final unknown = await loadPolicy(policy);
+        expect(
+          unknown.diagnostics.single.rulePointer,
+          '/structure/occupancy/extra',
+        );
+      }
+    },
+  );
+  test(
     'both dialects admit exact main override name rules before acquisition',
     () async {
       for (final version in [1, 2]) {
