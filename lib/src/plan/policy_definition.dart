@@ -63,6 +63,7 @@ class PlanNode {
   final List<String> allows;
   final List<String> contracts;
   final int policyIndex;
+  final List<String> routes;
   PlanNode(
     this.id,
     this.responsibility,
@@ -72,7 +73,9 @@ class PlanNode {
     List<String> contracts,
     this.policyIndex, [
     this.parentId,
-  ]) : owns = List.unmodifiable(owns),
+    List<String> routes = const [],
+  ]) : routes = List.unmodifiable(routes),
+       owns = List.unmodifiable(owns),
        public = List.unmodifiable(public),
        allows = List.unmodifiable(allows),
        contracts = List.unmodifiable(contracts);
@@ -225,11 +228,14 @@ class PackageDependencyBinding {
 class StructuralConfiguration {
   final Map<String, String> occupiedNodes;
   final Map<String, PackageDiscoveryProfile> discovery;
+  final Map<String, StructuralRoute> routes;
   StructuralConfiguration({
     Map<String, String> occupiedNodes = const {},
     Map<String, PackageDiscoveryProfile> discovery = const {},
+    Map<String, StructuralRoute> routes = const {},
   }) : occupiedNodes = Map.unmodifiable(occupiedNodes),
-       discovery = Map.unmodifiable(discovery);
+       discovery = Map.unmodifiable(discovery),
+       routes = Map.unmodifiable(routes);
 }
 
 class PackageDiscoveryProfile {
@@ -267,6 +273,7 @@ class PackageMembershipSelection {
   final Set<String> sourceRoots;
   final List<ContainsOwnerObligation> containsOwners;
   final List<DeclarationPresenceObligation> declarationPresence;
+  final List<FilePlacementGroup> placements;
   final bool singular;
   final Set<PackageDependencyBinding> nonRole;
   PackageMembershipSelection(
@@ -276,6 +283,7 @@ class PackageMembershipSelection {
     List<String> exclude = const [],
     List<ContainsOwnerObligation> containsOwners = const [],
     List<DeclarationPresenceObligation> declarationPresence = const [],
+    List<FilePlacementGroup> placements = const [],
     this.singular = false,
     Set<PackageDependencyBinding> nonRole = const {},
   }) : scope = scope == null ? null : List.unmodifiable(scope),
@@ -283,7 +291,8 @@ class PackageMembershipSelection {
        sourceRoots = Set.unmodifiable(sourceRoots),
        containsOwners = List.unmodifiable(containsOwners),
        declarationPresence = List.unmodifiable(declarationPresence),
-       nonRole = Set.unmodifiable(nonRole);
+       nonRole = Set.unmodifiable(nonRole),
+       placements = List.unmodifiable(placements);
 }
 
 /// Conditional MAIN presence and occurrence attribution retain original names.
@@ -379,4 +388,36 @@ class DependencyPathConstraint {
     Map<(String, String), String> roots,
     this.entrypoint,
   ) : roots = Map.unmodifiable(roots);
+}
+
+/// Literal route catalogue; all paths use Plan's portable normalizer.
+class StructuralRoute {
+  final String pointer;
+  final String path;
+  final String match;
+  const StructuralRoute(this.pointer, this.path, this.match);
+}
+
+/// Original binding and row provenance; neither selection grants ownership.
+class FilePlacementGroup {
+  final String pointer;
+  final PackageDependencyBinding binding;
+  final List<FilePlacementRule> rows;
+  FilePlacementGroup(this.pointer, this.binding, List<FilePlacementRule> rows)
+    : rows = List.unmodifiable(rows);
+}
+
+class FilePlacementRule {
+  final String pointer;
+  final PlanNode owner;
+  final StructuralRoute route;
+  final String? sourceRoot;
+  final String? specialPath;
+  const FilePlacementRule(
+    this.pointer,
+    this.owner,
+    this.route,
+    this.sourceRoot,
+    this.specialPath,
+  );
 }

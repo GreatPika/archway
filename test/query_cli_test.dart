@@ -16,7 +16,100 @@ void main() {
     'owner emits full normalized ownership and negative unmatched transport',
     () async {
       final root = await queryRoot();
-      final owned = await invoke(root, ['owner', r'./src\app\new.ts']);
+      final native = _QueryNativeIO();
+      final attempts = <String>[];
+      Future<Map<String, Object?>> tracedOwner() => IOOverrides.runZoned(
+        () => invoke(root, ['owner', r'./src\app\new.ts']),
+        createFile: (path) {
+          attempts.add('file:$path');
+          return native.createFile(path);
+        },
+        createDirectory: (path) {
+          attempts.add('directory:$path');
+          return native.createDirectory(path);
+        },
+        createLink: (path) {
+          attempts.add('link:$path');
+          return native.createLink(path);
+        },
+        fseGetType: (path, followLinks) {
+          attempts.add('type:$path:$followLinks');
+          return native.fseGetType(path, followLinks);
+        },
+        fseGetTypeSync: (path, followLinks) {
+          attempts.add('typeSync:$path:$followLinks');
+          return native.fseGetTypeSync(path, followLinks);
+        },
+      );
+      final owned = await tracedOwner();
+      final originalAttempts = List<String>.of(attempts);
+      final policyFile = File('${root.path}/architecture.yaml');
+      final policy = jsonObject(jsonDecode(await policyFile.readAsString()));
+      policy['projects'] = [
+        {
+          'id': 'p',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ];
+      jsonObjects(policy['nodes'])[0]['routes'] = ['entry'];
+      policy['external_dependencies'] = {
+        'packages': [
+          {'project': 'p', 'root': 'src/'},
+        ],
+      };
+      policy['structure'] = {
+        'routes': {
+          'entry': {'path': './', 'match': 'parent'},
+        },
+        'discovery': {
+          'workspace': {
+            'project': 'p',
+            'bindings': ['src/'],
+            'scope': ['./'],
+            'exclude': <Object?>[],
+            'source_roots': ['app/'],
+            'membership': {
+              'placements': [
+                {
+                  'root': 'src/',
+                  'rows': [
+                    {
+                      'owner': 'app',
+                      'route': 'entry',
+                      'source_root': 'app/',
+                      'special_path': 'new.ts',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      };
+      await policyFile.writeAsString(jsonEncode(policy));
+      final future = File('${root.path}/src/app/new.ts');
+      for (final kind in ['absent', 'file', 'directory']) {
+        if (kind == 'file') {
+          await future.parent.create(recursive: true);
+          await future.writeAsString('current source');
+        }
+        if (kind == 'directory') {
+          await future.delete();
+          await Directory(future.path).create();
+        }
+        attempts.clear();
+        final configured = await tracedOwner();
+        expect(configured['payload'], owned['payload'], reason: kind);
+        expect(configured['status'], 'ok', reason: kind);
+        expect(attempts, originalAttempts, reason: kind);
+        expect(
+          attempts.where((attempt) => attempt.contains('/src')),
+          isEmpty,
+          reason: kind,
+        );
+      }
+
       expect(owned['status'], 'ok');
       expect(owned['exit_code'], 0);
       expect(owned['payload'], {
@@ -513,3 +606,5 @@ Future<Map<String, Object?>> invoke(Directory root, List<String> args) async {
   expect(value['exit_code'], exit);
   return value;
 }
+
+final class _QueryNativeIO extends IOOverrides {}

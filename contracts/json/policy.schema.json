@@ -92,6 +92,13 @@
           "parent": {
             "type": "string",
             "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+            }
           }
         },
         "required": [
@@ -567,11 +574,80 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "placements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "root": {
+                          "$ref": "#/$defs/path"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "owner": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                              },
+                              "route": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                              },
+                              "source_root": {
+                                "$ref": "#/$defs/path"
+                              },
+                              "special_path": {
+                                "$ref": "#/$defs/path"
+                              }
+                            },
+                            "required": [
+                              "owner",
+                              "route"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "root",
+                        "rows"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "additionalProperties": false
               }
             },
+            "additionalProperties": false
+          }
+        },
+        "routes": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "match": {
+                "enum": [
+                  "parent",
+                  "subtree"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "match"
+            ],
             "additionalProperties": false
           }
         }

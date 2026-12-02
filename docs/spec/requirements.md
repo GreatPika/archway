@@ -82,7 +82,7 @@ retains compatible aliases and independent original replay without repairing
 no-follow discovery refusal or merging declaration permissions. Unavailable or
 conflicting inputs withhold dependent structural proof. Compact MAIN facts are
 acquired in the existing pre-SDK transaction and survive SDK failure. Placement
-remains a later structural unit.
+uses the qualified membership relation below.
 
 Profiles optionally enable factual `membership`. Its optional literal `scope`,
 `exclude` and selected `source_roots` partition the profile's existing bindings;
@@ -118,6 +118,21 @@ native validation keeps its invalid-section unknown. These obligations neither
 select a companion nor grant a declaration permission or role, and non-role
 exemptions do not waive them. Original name pointers and actual logical paths,
 projects and null ranges survive independent SDK or section failure.
+
+Literal current-file placement is selected by profile membership `placements`
+groups over original binding roots. `structure.routes` defines literal relative
+directories with explicit parent/subtree matching; each row's owner declares its
+route. Rows use package bases or explicitly selected source roots, never an
+implicit directory. Exact special-file rows are subtracted from normal selection
+before ownership/cardinality checks. Each selected current qualified file needs
+one row of its unique owner; duplicate rows remain ambiguous, and unowned files
+cannot disappear through owner filtering. Empty row groups still check current
+files. Unused future rows assert no presence or occupancy. Existing membership
+qualification limits dependent matching without suppressing independent findings.
+Paths, closed forms and references validate before native effects. Queries stay
+lexical and JSON2 is unchanged. The [normative contract](../../contracts/json/decision.md#literal-current-file-placement)
+defines fields, provenance and diagnostics; templates, leaves and occupancy remain
+later work.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

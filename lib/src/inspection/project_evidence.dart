@@ -180,6 +180,26 @@ class PackageMembershipFact {
       });
 }
 
+/// Immutable literal placement result. All references belong to this invocation
+/// and its original Plan; special witnesses remain distinct for later occupancy.
+class FilePlacementFact {
+  final FilePlacementGroup group;
+  final MembershipFileFact file;
+  final MembershipRootFact root;
+  final List<FilePlacementRule> matches;
+  bool get unique =>
+      file.ownership.ownerId != null &&
+      matches.length == 1 &&
+      matches.single.owner.id == file.ownership.ownerId;
+  bool get special => unique && matches.single.specialPath != null;
+  FilePlacementFact(
+    this.group,
+    this.file,
+    this.root,
+    List<FilePlacementRule> matches,
+  ) : matches = List.unmodifiable(matches);
+}
+
 /// Owned by Inspection; adapters receive the complete relevant corpus.
 class ProjectRequest {
   final RepositorySelection selection;
