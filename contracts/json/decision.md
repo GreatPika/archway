@@ -412,7 +412,7 @@ All active main-manifest sections share its one read/decode; the companion
 selects only dependency_overrides. Raw override names in both files are independent
 occurrences for any value, including null, scalar, sequence or source mapping.
 Repeating, replacing or nulling a name in the companion never erases a base
-occurrence. Module entry rules remain unsupported. Upgrade
+occurrence. Upgrade
 the CLI before opting in: older binaries reject the new optional section.
 Only a compact root-to-native-collection-to-name-to-ordered-occurrences index,
 one immutable main-manifest identity fact per root, and
