@@ -39,6 +39,7 @@ String? validatePubDependencyRules(
       'deny',
       if (requiredNames) 'required',
       if (bare) 'constraints',
+      if (!bare) 'entrypoints',
     ].contains(key)) {
       return '$pointer/${_pointerKey(key)}';
     }
@@ -55,8 +56,54 @@ String? validatePubDependencyRules(
       }
     }
   }
+  if (!bare && value.containsKey('entrypoints')) {
+    return _validateEntrypoints(value['entrypoints'], '$pointer/entrypoints');
+  }
   if (bare && value.containsKey('constraints')) {
     return _validateConstraints(value['constraints'], '$pointer/constraints');
+  }
+  return null;
+}
+
+// Literal lists are decoded strings, never paths or URI selectors.
+String? _validateEntrypoints(Object? value, String pointer) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  for (final entry in value.entries) {
+    if (entry.key is! String) return pointer;
+    final location = '$pointer/${_pointerKey(entry.key as String)}';
+    if (!isPubDependencySelector(entry.key)) return location;
+    final rule = entry.value;
+    if (rule is! Map<Object?, Object?>) return location;
+    for (final key in rule.keys) {
+      if (key != 'specifiers') return '$location/${_pointerKey('$key')}';
+    }
+    if (!rule.containsKey('specifiers')) continue;
+    final error = _validateSpecifiers(
+      rule['specifiers'],
+      '$location/specifiers',
+    );
+    if (error != null) return error;
+  }
+  return null;
+}
+
+// Shape, list and exact-literal checks retain the first original failure pointer
+// as one closed admission transaction, with no normalization or coercion.
+// ignore: cyclomatic-complexity
+String? _validateSpecifiers(Object? value, String pointer) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  for (final key in value.keys) {
+    if (key != 'allow' && key != 'deny') {
+      return '$pointer/${_pointerKey('$key')}';
+    }
+  }
+  for (final field in ['allow', 'deny']) {
+    if (!value.containsKey(field)) continue;
+    final literals = value[field];
+    if (literals is! List<Object?>) return '$pointer/$field';
+    for (final (i, literal) in literals.indexed) {
+      if (literal is! String || literal.isEmpty) return '$pointer/$field/$i';
+    }
   }
   return null;
 }

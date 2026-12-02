@@ -643,7 +643,7 @@ Map<String, DependencyOwner> _externalOwners(Map<Object?, Object?> policy) {
   };
 }
 
-Map<String, DependencyNameRules> _externalRules(Map<Object?, Object?> policy) {
+Map<String, DependencyUseRules> _externalRules(Map<Object?, Object?> policy) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final modules = external?['modules'] as Map<Object?, Object?>?;
   return {
@@ -655,12 +655,28 @@ Map<String, DependencyNameRules> _externalRules(Map<Object?, Object?> policy) {
   };
 }
 
-DependencyNameRules _moduleRules(String module, Map<Object?, Object?> rule) {
+// Compose one primary immutable module generation, retaining both original roles
+// without a second synchronized index or permission logic in the loader.
+// ignore: halstead-volume
+DependencyUseRules _moduleRules(String module, Map<Object?, Object?> rule) {
   final escaped = module.replaceAll('~', '~0').replaceAll('/', '~1');
-  return DependencyNameRules(
+  final pointer = '/external_dependencies/modules/$escaped';
+  final entries = rule['entrypoints'] as Map<Object?, Object?>? ?? const {};
+  return DependencyUseRules(
     allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
     deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
-    pointer: '/external_dependencies/modules/$escaped',
+    pointer: pointer,
+    specifiers: {
+      for (final entry in entries.entries)
+        if ((entry.value as Map<Object?, Object?>)['specifiers']
+            case final Map<Object?, Object?> literals)
+          entry.key as String: DependencyNameRules(
+            pointer: '$pointer/entrypoints/${entry.key}/specifiers',
+            allow: (literals['allow'] as List<Object?>?)?.cast<String>(),
+            deny: (literals['deny'] as List<Object?>? ?? const [])
+                .cast<String>(),
+          ),
+    },
   );
 }
 

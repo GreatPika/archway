@@ -569,8 +569,9 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
 // Explicit finite proof inputs are separate from public identities and compiler truth.
 // Keep eligibility, first original rule index and principal diagnostic provenance
 // together in this independent decision without sharing production policy truth.
-// Keep the complete finite eligibility and principal allow/deny decision atomic.
-// ignore: halstead-volume, cyclomatic-complexity
+// Keep eligibility, owner/name denial and literal comparison in one independent
+// principal decision, preserving first-pointer order without a second evaluator.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
 (String?, String?) _namedDecision(
   Map<String, Object?> policy,
   Map<String, Object?> edge,
@@ -592,7 +593,17 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   final rules = modules?[module] as Map<String, Object?>?;
   final deny = (rules?['deny'] ?? <Object?>[]) as List<Object?>;
   final allow = rules?['allow'] as List<Object?>?;
-  if ((owners == null || owners.isEmpty) && deny.isEmpty && allow == null) {
+  final entries = rules?['entrypoints'] as Map<String, Object?>?;
+  final activeLiterals = (entries?.values ?? const <Object?>[]).any((value) {
+    final entry = value as Map<String, Object?>;
+    final role = entry['specifiers'] as Map<String, Object?>?;
+    return role?.containsKey('allow') == true ||
+        (role?['deny'] as List<Object?>? ?? const []).isNotEmpty;
+  });
+  if ((owners == null || owners.isEmpty) &&
+      deny.isEmpty &&
+      allow == null &&
+      !activeLiterals) {
     return (null, null);
   }
   final key = namedKeys[resolution['identity']];
@@ -613,8 +624,20 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   if (index >= 0) {
     return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/deny/$index');
   }
-  return allow != null && !allow.contains(key)
-      ? ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/allow')
+  if (allow != null && !allow.contains(key)) {
+    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$base/allow');
+  }
+  final entry = entries?[key] as Map<String, Object?>?;
+  final literals = entry?['specifiers'] as Map<String, Object?>?;
+  final forbidden = literals?['deny'] as List<Object?>? ?? const [];
+  final permitted = literals?['allow'] as List<Object?>?;
+  final position = forbidden.indexOf(edge['specifier']);
+  final pointer = '$base/entrypoints/${_pointerSegment(key)}/specifiers';
+  if (position >= 0) {
+    return ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$pointer/deny/$position');
+  }
+  return permitted != null && !permitted.contains(edge['specifier'])
+      ? ('EXTERNAL_DEPENDENCY_NOT_ALLOWED', '$pointer/allow')
       : (null, null);
 }
 

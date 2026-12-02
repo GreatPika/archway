@@ -20,6 +20,14 @@ A verified compiler SDK library target is builtin. Pub source:sdk names an SDK; 
 
 Every proved external or builtin target retains an immutable internal dependency key alongside its unchanged public URI identity. A package key uses the installed mapping/manifest name after the complete existing origin join; Flutter SDK packages use their validated selected package name. Ordinary SDK mappings retain the exact raw `dart:` prefix selected before the first slash; Flutter embedder mappings retain the full successful lookup key, including already admitted nonstandard identities. Configuration admits exact ordinary `dart:<library>` selectors alongside package selectors; it does not narrow origin admission. The exact package-owner lookup consumes proved package keys, including builtin Flutter SDK packages; a foreign assignment restricts use before module allow/deny without changing origin or granting the assigned module access. Local/unresolved endpoints bypass this lookup. Module allow/deny matching consumes every proved key, including nonstandard keys absent from the literal grammar: a present allow rejects an absent key without changing its origin. Ordinary suffix URIs retain their full public identity and use the selected raw library key only after mapped-file existence and canonical-target equality agree. Missing/mismatched mappings remain unknown. Transport the successful proof value through resolved targets and direct facts without a second join, extra classifier reads or Assessment URI parsing. Local/unresolved results do not receive invented keys. Repeated named endpoints compare kind, public identity and this key before policy admission; disagreement withholds disputed facts while independent findings survive. Keys share the existing invocation evidence lifetime and never add a public resolution field.
 
+Literal specifier rules consume the existing decoded directive string only after
+this nonlocal proof and the owner/name principal gates. Package/physical URI
+aliases may therefore share one proved key and receive different exact literal
+verdicts. No URI, dot, separator or Unicode normalization, second decode,
+classifier read, file projection or provenance capture is added. Local and
+unresolved spellings cannot fabricate a proof key. The current entrypoint role
+is specifiers-only; all targets syntax remains rejected.
+
 ## Incomplete evidence
 
 A missing required join, conflicting version/root/alias/workspace override, or multiple applicable package managers leaves the affected reference unknown/incomplete. Preserve independent known local and SDK facts; never choose external to resolve a conflict. Unsupported lock formats affect classifications requiring that metadata, not unrelated relative imports. Missing required Dart package_config remains the existing project configuration/discovery failure. Recheck every classifier input for mutation under the normal input identity contract.

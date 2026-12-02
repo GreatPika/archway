@@ -201,7 +201,8 @@ The predicate applies uniformly to reliable import/export/import_type/require/dy
 
 Both existing dialects accept an optional closed `external_dependencies` mapping.
 Its optional `modules` field maps existing module IDs to
-closed rules with optional string-array `allow` and `deny`. Selectors are exactly
+closed rules with optional string-array `allow` and `deny`, and an optional
+`entrypoints` mapping. Selectors are exactly
 `package:<name>` or `dart:<library>` with case-sensitive ASCII
 `[A-Za-z_][A-Za-z0-9_]*` after the prefix; no trimming,
 coercion, wildcard, subpath, query, fragment or encoding syntax is admitted.
@@ -256,6 +257,30 @@ the module index refers to these same values. One immutable exact package-owner
 index retains each assigned module ID and original entry pointer. Preparation is
 O(R), then exact
 matching is O(1) per proved fact, without per-query scans or retained rule lists.
+
+`modules.<module>.entrypoints` maps those same exact qualified selectors to closed
+objects with optional `specifiers`. Each specifiers object accepts only optional
+`allow` and `deny` arrays of exact nonempty decoded source strings. Empty mappings
+and empty role objects are inactive. Strings are never trimmed or normalized:
+URI encoding, dot segments, separators, case and Unicode composition remain
+significant. Targets and every other entry role are rejected before acquisition;
+physical entry-file restrictions are not supported by this increment.
+
+After owner and name permission, Plan compares the already decoded directive
+specifier under its independently proved nonlocal key. A decisive owner/name
+denial ends entry evaluation. Exact specifier deny wins overlap, pointing at the
+first original duplicate element; otherwise a closed allow miss points at that
+role's original allow field. For example, `entrypoints: {package:river:
+{specifiers: {allow: ["package:river/api.dart"]}}}` restricts spellings for the
+proved package:river key, including a physical URI alias of that same package.
+The diagnostic remains EXTERNAL_DEPENDENCY_NOT_ALLOWED with actual project,
+source path and directive range. A spelling cannot create a key for local or
+unresolved references. Check observed direct supported imports, exports and
+conditional arms only; synthesize no transitive consumer-to-exported-origin edge.
+This role reuses the same immutable exact-list indexes, without native declaration
+capabilities or parallel module state. It adds no decoding, provenance acquisition,
+file projection or native reads. The adapter's existing decoded literal is the
+sole source spelling input; policy-only query projections stay unchanged.
 
 Upgrade the CLI before enabling this optional key: older binaries reject it.
 Policy dialect and response versions stay unchanged, with no conversion or
@@ -506,7 +531,7 @@ based compiler-origin inference is added. Upgrade before opting into these field
 
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required and path-stage/access pointers, code, path, project, null range and dependency/section message tokens. Constrained rows supply independent source-form, physical root/name/entry validity, matched binding, portable entry and role-admission facts; they do not derive native proof from URI spelling. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required and path-stage/access pointers, code, path, project, null range and dependency/section message tokens. Constrained rows supply independent source-form, physical root/name/entry validity, matched binding, portable entry and role-admission facts; they do not derive native proof from URI spelling. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Literal-entry cases additionally compare independently supplied decoded spellings, with correct and omitted/wrong verdict, first-pointer, project and source/range challenges. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 

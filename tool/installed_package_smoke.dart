@@ -869,6 +869,37 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         );
       }
     }
+    actualPolicy.writeAsStringSync(
+      '$pathPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {specifiers: {allow: ["dart:io"]}}}}}}\n',
+    );
+    final literalSource = File(p.join(project.path, 'lib/app/main.dart'));
+    literalSource.writeAsStringSync(
+      "import 'dart:io/io.dart';\n${literalSource.readAsStringSync()}",
+    );
+    final literalResult = await run(['check'], 1);
+    final literalPayload = literalResult['payload'] as Map<String, Object?>;
+    final literal = (literalPayload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+    if (literal['rule_pointer'] !=
+            '/external_dependencies/modules/app/entrypoints/dart:io/specifiers/allow' ||
+        literal['project_id'] != 'app' ||
+        literal['path'] != 'lib/app/main.dart' ||
+        !sameJson(literal['source_range'], {
+          'path': 'lib/app/main.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 26},
+        }) ||
+        (literalPayload['unknowns'] as List<Object?>).isNotEmpty ||
+        !sameJson(literalPayload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 2,
+        })) {
+      throw StateError(
+        'Installed literal entry attribution or counts differ: $literalPayload',
+      );
+    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',

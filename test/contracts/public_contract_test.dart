@@ -713,6 +713,139 @@ void main() {
       );
     }
   });
+  test(
+    'finite literal rules reject omitted verdicts and wrong exact attribution',
+    () {
+      final policy = _readFixture(
+        directory,
+        'fixtures/policy-literal-entry.json',
+      );
+      final correct = _readFixture(
+        directory,
+        'fixtures/check-literal-entry.json',
+      );
+      const keys = {
+        'file:///installed/ordinary/lib/value.dart': 'package:river',
+        'dart:io/io.dart': 'dart:io',
+      };
+      expect(validators['public-result']!.errors(correct), isEmpty);
+      expect(() => invariants(correct), returnsNormally);
+      expect(
+        () => verifyLinked(correct, policy, namedKeys: keys),
+        returnsNormally,
+      );
+      final clear = jsonObject(jsonDecode(jsonEncode(correct)));
+      clear['status'] = 'ok';
+      clear['exit_code'] = 0;
+      jsonObject(clear['payload'])['violations'] = <Object?>[];
+      for (final entries in <Map<String, Object?>>[
+        {},
+        {'package:river': <String, Object?>{}},
+        {
+          'package:river': {'specifiers': <String, Object?>{}},
+        },
+        {
+          'package:river': {
+            'specifiers': {'deny': <String>[]},
+          },
+        },
+      ]) {
+        final inactive = jsonObject(jsonDecode(jsonEncode(policy)));
+        inactive['external_dependencies'] = {
+          'modules': {
+            'app': {'entrypoints': entries},
+          },
+        };
+        expect(() => invariants(clear), returnsNormally);
+        expect(
+          () => verifyLinked(clear, inactive),
+          returnsNormally,
+          reason: '$entries',
+        );
+      }
+      for (final (index, field, wrong) in <(int, String, Object?)>[
+        (0, 'code', 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'),
+        (
+          0,
+          'rule_pointer',
+          '/external_dependencies/modules/app/entrypoints/package:river/specifiers/deny/1',
+        ),
+        (
+          1,
+          'rule_pointer',
+          '/external_dependencies/modules/app/entrypoints/dart:io/specifiers/allow/0',
+        ),
+        (0, 'project_id', 'ordinary'),
+        (0, 'path', 'src/app/other.ts'),
+        (
+          1,
+          'source_range',
+          {
+            'path': 'src/app/main.ts',
+            'start': {'line': 3, 'column': 1},
+            'end': {'line': 3, 'column': 20},
+          },
+        ),
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(value['payload'])['violations'])[index][field] =
+            wrong;
+        expect(validators['public-result']!.errors(value), isEmpty);
+        expect(() => invariants(value), returnsNormally);
+        expect(
+          () => verifyLinked(value, policy, namedKeys: keys),
+          throwsFormatException,
+        );
+      }
+      final omitted = jsonObject(jsonDecode(jsonEncode(correct)));
+      (jsonObject(omitted['payload'])['violations'] as List<Object?>).removeAt(
+        0,
+      );
+      expect(validators['public-result']!.errors(omitted), isEmpty);
+      expect(() => invariants(omitted), returnsNormally);
+      expect(
+        () => verifyLinked(omitted, policy, namedKeys: keys),
+        throwsFormatException,
+      );
+      for (final (literal, denied) in [
+        ('foo', false),
+        ('a/../foo', false),
+        (r'.\foo', false),
+        ('./foo', true),
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(
+          jsonObject(jsonObject(value['payload'])['facts'])['edges'],
+        )[0]['specifier'] = literal;
+        policy['external_dependencies'] = {
+          'modules': {
+            'app': {
+              'entrypoints': {
+                'package:river': {
+                  'specifiers': {
+                    'deny': ['./foo'],
+                  },
+                },
+                'dart:io': {
+                  'specifiers': {
+                    'allow': ['dart:io'],
+                  },
+                },
+              },
+            },
+          },
+        };
+        if (!denied) {
+          (jsonObject(value['payload'])['violations'] as List<Object?>)
+              .removeAt(0);
+        }
+        expect(
+          () => verifyLinked(value, policy, namedKeys: keys),
+          returnsNormally,
+        );
+      }
+    },
+  );
   test('finite nonlocal deny checks explicit names and rejects wrong principal evidence', () {
     final policy = _readFixture(directory, 'fixtures/policy-package-deny.json');
     final correct = _readFixture(directory, 'fixtures/check-package-deny.json');

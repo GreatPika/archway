@@ -608,7 +608,11 @@ class InspectionAssessment {
     final ownership = _files[fact.source]?.ownership ?? plan.owner(fact.source);
     final module = ownership.ownerId;
     if (module == null) return null;
-    final decision = plan.nonlocalUse(module, target.dependencyKey);
+    final decision = plan.nonlocalUse(
+      module,
+      target.dependencyKey,
+      specifier: fact.specifier,
+    );
     final foreignOwner = decision.reason == 'external_owned_by_other';
     return decision.decision == 'denied'
         ? inspectionDiagnostic(

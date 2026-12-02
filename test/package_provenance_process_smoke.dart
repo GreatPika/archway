@@ -197,6 +197,50 @@ Future<void> main(List<String> args) async {
     'external',
     'package:collection/collection.dart',
   );
+  // Literal transport adds a new rule pointer while retaining the actual origin,
+  // local finding and the same JSON2 framing across negative/incomplete exits.
+  final literalPolicy = File(p.join(root, 'architecture.yaml'));
+  final originalPolicy = literalPolicy.readAsStringSync();
+  final literalSource = File(p.join(root, 'lib/app/main.dart'));
+  final originalSource = literalSource.readAsStringSync();
+  const literalPointer =
+      '/external_dependencies/modules/app/entrypoints/package:collection/specifiers/deny/0';
+  literalPolicy.writeAsStringSync(
+    '$originalPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {package:collection: {specifiers: {deny: ["package:collection/collection.dart", "package:collection/collection.dart"]}}}}}}\n',
+  );
+  for (final incomplete in [false, true]) {
+    literalSource.writeAsStringSync(
+      '$originalSource${incomplete ? "import 'missing.dart';\n" : ''}',
+    );
+    final delivered = await invoke(
+      'pub-literal-${incomplete ? 'incomplete' : 'negative'}',
+      root,
+      'external',
+      'package:collection/collection.dart',
+      code: incomplete ? 2 : 1,
+      violation: 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+      identity: 'package:collection/collection.dart',
+    );
+    final payload = jsonObject(delivered['payload']);
+    final named = jsonObjects(payload['violations'])
+        .singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+    check(
+      named['rule_pointer'] == literalPointer &&
+          named['project_id'] == 'app' &&
+          named['path'] == 'lib/app/main.dart',
+      'Literal attribution: $named',
+    );
+    check(
+      sameJson(named['source_range'], {
+        'path': 'lib/app/main.dart',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 45},
+      }),
+      'Literal directive range: $named',
+    );
+  }
+  literalSource.writeAsStringSync(originalSource);
+  literalPolicy.writeAsStringSync(originalPolicy);
   final inside = p.join(fixtures.path, 'pub/hosted-inside');
   copyTree(Directory(root), Directory(inside));
   final config = jsonObject(
@@ -325,7 +369,7 @@ Future<void> main(List<String> args) async {
   copyTree(Directory(git), Directory(p.join(fixtures.path, 'pub/git')));
   root = dart('git', 'package:path/path.dart');
   await invoke('pub-pinned-git', root, 'external', 'package:path/path.dart');
-  check(results.length == 7, 'Expected all seven Dart provenance cases');
+  check(results.length == 9, 'Expected all nine Dart provenance cases');
   stdout.writeln(
     '${results.length} package provenance AOT process checks passed; host-only evidence.',
   );
