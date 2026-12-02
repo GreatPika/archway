@@ -117,6 +117,47 @@ void main() {
         expect(jsonObject(payload['input_identity'])['rechecked'], true);
       }
     }
+    for (final section in [
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+    ]) {
+      await File('${root.path}/selected/pubspec.yaml')
+          .writeAsString('$section: {unused: any}\n');
+      await policy.writeAsString(
+        '$original\nexternal_dependencies:\n  packages: [{project: app, root: selected/, owner: app, $section: {constraints: {unused: {source: path, roots: [{project: app, root: selected/}], entrypoint: lib/api.entry}}}}]\n',
+      );
+      final out = StringBuffer(), err = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      final value = jsonObject(jsonDecode(out.toString()));
+      expect(exit, 1);
+      expect(value['status'], 'negative');
+      expect(schema.errors(value), isEmpty);
+      expect(err.toString(), '');
+      expect(out.toString().split('\n'), hasLength(2));
+      final payload = jsonObject(value['payload']);
+      expect(payload['unknowns'], isEmpty);
+      final rows = jsonObjects(payload['violations']);
+      expect(rows, hasLength(section == 'dependency_overrides' ? 2 : 1));
+      for (final row in rows) {
+        expect(row['code'], 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION');
+        expect(
+          row['rule_pointer'],
+          '/external_dependencies/packages/0/$section/constraints/unused/source',
+        );
+        expect(row['project_id'], 'app');
+        expect(row['source_range'], isNull);
+      }
+      expect(payload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 1,
+      });
+    }
   });
   test('CLI package deny preserves exact JSON2 attribution and incomplete precedence', () async {
     final root = await hostedFixture();

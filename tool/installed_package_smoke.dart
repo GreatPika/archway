@@ -824,6 +824,51 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         'Installed central placement registry attribution differs.',
       );
     }
+    Directory(p.join(project.path, 'local_target', 'lib'))
+        .createSync(recursive: true);
+    File(p.join(project.path, 'local_target', 'lib', 'api.entry'))
+        .writeAsStringSync('local entry');
+    File(p.join(project.path, 'selected', 'pubspec.yaml')).writeAsStringSync(
+      'dependencies: {local_core: {path: ../local_target}}\n',
+    );
+    final pathPolicy = actualPolicy
+        .readAsStringSync()
+        .split('\nexternal_dependencies:')
+        .first;
+    actualPolicy.writeAsStringSync(
+      '$pathPolicy\nexternal_dependencies:\n  packages:\n'
+      '    - {project: app, root: selected/, owner: app, dependencies: {constraints: {local_core: {source: path, roots: [{project: app, root: local_target/}], entrypoint: lib/api.entry}}}}\n'
+      '    - {project: app, root: local_target/, owner: core}\n',
+    );
+    for (final validName in [false, true]) {
+      File(p.join(project.path, 'local_target', 'pubspec.yaml'))
+          .writeAsStringSync('name: ${validName ? 'local_core' : 'wrong'}\n');
+      final pathResult = await run(['check'], 1);
+      final payload = pathResult['payload'] as Map<String, Object?>;
+      final row = (payload['violations'] as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .singleWhere((row) => row['path'] == 'selected/pubspec.yaml');
+      if (row['code'] !=
+              (validName
+                  ? 'LOCAL_TARGET_OUTSIDE_SCOPE'
+                  : 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION') ||
+          row['rule_pointer'] !=
+              (validName
+                  ? null
+                  : '/external_dependencies/packages/0/dependencies/constraints/local_core') ||
+          row['project_id'] != 'app' ||
+          row['source_range'] != null ||
+          (payload['unknowns'] as List<Object?>).isNotEmpty ||
+          !sameJson(payload['observed'], {
+            'files': 2,
+            'analyzed_files': 2,
+            'edges': 1,
+          })) {
+        throw StateError(
+          'Installed constrained local target attribution or counts differ.',
+        );
+      }
+    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',

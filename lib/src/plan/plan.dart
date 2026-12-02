@@ -87,6 +87,9 @@ class Plan {
     return _namePermission(_externalRules[module], dependencyKey);
   }
 
+  // A single acquisition projection joins the native section capabilities of
+  // these primary immutable bindings without a second normalized rule mirror.
+  // ignore: cyclomatic-complexity
   List<PackageDependencySelection> selectedDependencies(String project) {
     final selected = <PackageDependencySelection>[];
     for (final binding
@@ -109,6 +112,11 @@ class Plan {
         selected.add((
           root: binding.root,
           sections: Map.unmodifiable(sections),
+          constraints: Map.unmodifiable({
+            for (final entry in binding.collections.entries)
+              if (entry.value.constraints.isNotEmpty)
+                entry.key: entry.value.constraints,
+          }),
         ));
       }
     }
@@ -314,7 +322,7 @@ class Plan {
     return (
       from: source,
       to: target,
-      decision: _filePermission(source, target),
+      decision: _filePermission(source.ownerId, target),
     );
   }
 
@@ -330,11 +338,34 @@ class Plan {
     if (source.ownerId == null) return (target: target, decision: null);
     normalizeRepositoryPath(from, file: true);
     normalizeRepositoryPath(to, file: true);
-    return (target: target, decision: _filePermission(source, target));
+    return (target: target, decision: _filePermission(source.ownerId, target));
   }
 
-  PolicyDecision _filePermission(Ownership source, Ownership target) {
-    final sourceId = source.ownerId;
+  /// A resolved manifest role is an owner ID, never fabricated file ownership.
+  ({Ownership target, PolicyDecision? decision}) declarationEntryPermission(
+    String sourceOwner,
+    Ownership target,
+  ) {
+    return (
+      target: target,
+      decision: target.ownerId == null
+          ? null
+          : _filePermission(sourceOwner, target),
+    );
+  }
+
+  DependencyPathConstraint? declarationConstraint(
+    String project,
+    String root,
+    String section,
+    String name,
+  ) =>
+      _packageBindings[project]?[root]?.collections[section]?.constraints[name];
+
+  PackageDependencyBinding? manifestBinding(String project, String root) =>
+      _packageBindings[project]?[root];
+
+  PolicyDecision _filePermission(String? sourceId, Ownership target) {
     final targetId = target.ownerId;
     if (sourceId == null || targetId == null) {
       return const PolicyDecision('undetermined', 'ownership_unknown');

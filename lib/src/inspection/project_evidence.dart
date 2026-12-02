@@ -52,7 +52,26 @@ typedef PackageDeclarationIndex = Map<String, PackageDeclarationRoot>;
 
 class PackageDependencyOccurrence {
   final String path;
-  const PackageDependencyOccurrence(this.path);
+  final DeclarationPathDetail? detail;
+  const PackageDependencyOccurrence(this.path, {this.detail});
+}
+
+/// Compact factual path proof. Native acquisition never decides permission.
+class DeclarationPathDetail {
+  final String stage;
+  final String status;
+  final List<(String, String)> targets;
+  final ({String canonical, String? path})? manifest;
+  final String? entry;
+  final bool rootCandidatesComplete;
+  DeclarationPathDetail(
+    this.stage,
+    this.status, {
+    List<(String, String)> targets = const [],
+    this.manifest,
+    this.entry,
+    this.rootCandidatesComplete = true,
+  }) : targets = List.unmodifiable(targets);
 }
 
 /// Completed main enumeration alone proves absence. Diagnostics are independent:

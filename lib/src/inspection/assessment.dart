@@ -194,8 +194,9 @@ class InspectionAssessment {
 
   /// F consumes the once-decided D rows. Contradictions only downgrade them;
   /// progress never discovers candidates or promotes an assignment.
-  // Source and declaration evidence share this same raw-conflict admission gate.
-  // ignore: halstead-volume
+  // Source and declaration evidence pass through the same raw eligibility check.
+  // Dependent uncertainty is prepared before the single coverage projection.
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   int projectEvidence(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
@@ -203,7 +204,23 @@ class InspectionAssessment {
   ) {
     // Repeated evidence is consumed after raw dissent and before the independent
     // recheck. These projections remain local to this terminal assessment.
-    final rolePartial = _admitManifestRoles(plan, evidence, conflictedProjects);
+    final roleAdmission = _admitManifestRoles(
+      plan,
+      evidence,
+      conflictedProjects,
+    );
+    final declarationPartial = <String>{};
+    for (final project in evidence.entries) {
+      if (conflictedProjects.contains(project.key)) continue;
+      if (_admitDeclarations(
+        plan,
+        project.key,
+        project.value.declarations,
+        roleAdmission.unavailable,
+      )) {
+        declarationPartial.add(project.key);
+      }
+    }
     final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
     final coverage = _projectFileCoverage(
       plan,
@@ -221,11 +238,11 @@ class InspectionAssessment {
         acquired,
         conflict ||
             repeated.partialProjects.contains(project.id) ||
-            rolePartial.contains(project.id),
+            roleAdmission.partial.contains(project.id) ||
+            declarationPartial.contains(project.id),
         coverage.projects[project.id] ?? (files: 0, analyzedFiles: 0),
       );
       if (acquired != null && !conflict) {
-        _admitDeclarations(plan, project.id, acquired.declarations);
         _admitRequiredDeclarations(plan, project.id, acquired.declarations);
         _admitProjectFacts(
           plan,
@@ -338,59 +355,99 @@ class InspectionAssessment {
   // Admit only eligible suppliers after the raw gate. Associate every actual
   // MAIN before publishing dependent uncertainty, so no alias can win by order.
   // Keep supplier association and the complete D-008 table in one terminal gate.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-  Set<String> _admitManifestRoles(
+  // The primary declaration index is traversed directly.
+  // Retaining a flat mirror would duplicate factual membership.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
+  ({Set<String> partial, Set<(String, String, String?)> unavailable})
+  _admitManifestRoles(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
     final suppliers =
         <
-          ({
-            String project,
-            PackageDependencyBinding binding,
-            String? canonical,
-            bool admitted,
-          })
-        >[];
+          (String, String, String?),
+          ({PackageDependencyBinding binding, bool admitted, bool source})
+        >{};
     final roles = <String, Set<String>>{};
+    // One D-008 role table serves source and demanded endpoint suppliers.
+    // Source provenance and reused association must be updated atomically.
+    // ignore: cyclomatic-complexity, halstead-volume
+    void associate(
+      String project,
+      PackageDependencyBinding binding,
+      ({String canonical, String? path})? manifest, {
+      bool source = false,
+    }) {
+      final role = binding.owner;
+      if (role == null) return;
+      final canonical = manifest?.canonical;
+      final key = (project, binding.root, canonical);
+      final previous = suppliers[key];
+      if (previous != null) {
+        // A demand can establish association first. Only real source acquisition
+        // adds the independent Unit7 obligation, even when association is reused.
+        if (source && !previous.source) {
+          suppliers[key] = (
+            binding: previous.binding,
+            admitted: previous.admitted,
+            source: true,
+          );
+        }
+        return;
+      }
+      final physical = manifest?.path;
+      final prefix = binding.root == './' ? '' : binding.root;
+      final lexical = plan.owner('${prefix}pubspec.yaml').ownerId;
+      final owner = physical == null ? null : plan.owner(physical);
+      final admitted =
+          owner != null &&
+          (lexical != null
+              ? owner.ownerId == lexical
+              : owner.ownerId == null || owner.ownerId == role);
+      suppliers[key] = (binding: binding, admitted: admitted, source: source);
+      if (canonical != null) roles.putIfAbsent(canonical, () => {}).add(role);
+    }
+
     for (final project in evidence.entries) {
       if (conflictedProjects.contains(project.key)) continue;
-      for (final binding in plan.manifestBindings(project.key)) {
-        final role = binding.owner;
-        if (role == null) continue;
-        final manifest = project.value.declarations[binding.root]?.mainManifest;
-        final canonical = manifest?.canonical;
-        final physical = manifest?.path;
-        final prefix = binding.root == './' ? '' : binding.root;
-        final lexical = plan.owner('${prefix}pubspec.yaml').ownerId;
-        final owner = physical == null ? null : plan.owner(physical);
-        final admitted =
-            owner != null &&
-            (lexical != null
-                ? owner.ownerId == lexical
-                : owner.ownerId == null || owner.ownerId == binding.owner);
-        suppliers.add((
-          project: project.key,
-          binding: binding,
-          canonical: canonical,
-          admitted: admitted,
-        ));
-        if (canonical != null) {
-          roles.putIfAbsent(canonical, () => {}).add(role);
+      for (final root in project.value.declarations.entries) {
+        final binding = plan.manifestBinding(project.key, root.key);
+        if (binding != null) {
+          associate(
+            project.key,
+            binding,
+            root.value.mainManifest,
+            source: true,
+          );
+        }
+        for (final collection in root.value.collections.values) {
+          for (final occurrences in collection.names.values) {
+            for (final occurrence in occurrences) {
+              final detail = occurrence.detail;
+              if (detail == null || detail.manifest == null) continue;
+              for (final ref in detail.targets) {
+                final target = plan.manifestBinding(ref.$1, ref.$2);
+                if (target != null) associate(ref.$1, target, detail.manifest);
+              }
+            }
+          }
         }
       }
     }
     final partial = <String>{};
-    for (final supplier in suppliers) {
-      if (!supplier.binding.requiresRole ||
-          (supplier.admitted &&
-              (roles[supplier.canonical]?.length ?? 0) <= 1)) {
+    final unavailable = <(String, String, String?)>{};
+    for (final entry in suppliers.entries) {
+      final supplier = entry.value;
+      final (project, _, canonical) = entry.key;
+      if (supplier.admitted && (roles[canonical]?.length ?? 0) <= 1) {
         continue;
       }
-      partial.add(supplier.project);
+      unavailable.add(entry.key);
+      if (!supplier.source || !supplier.binding.requiresRole) continue;
+      partial.add(project);
       // Native failure already carries its attributed issue.
-      if (supplier.canonical == null) {
+      if (canonical == null) {
         continue;
       }
       final binding = supplier.binding;
@@ -399,20 +456,25 @@ class InspectionAssessment {
         inspectionDiagnostic(
           'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
           'Manifest role at ${binding.root} has unavailable or ambiguous physical owner evidence.',
-          project: supplier.project,
+          project: project,
           path: '${prefix}pubspec.yaml',
           pointer: binding.pointer,
         ),
       );
     }
-    return partial;
+    return (partial: partial, unavailable: unavailable);
   }
 
-  void _admitDeclarations(
+  // This traversal preserves one principal finding for every occurrence.
+  // Dependent uncertainty is emitted after placement and name admission.
+  // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity
+  bool _admitDeclarations(
     Plan plan,
     String project,
     PackageDeclarationIndex index,
+    Set<(String, String, String?)> unavailableRoles,
   ) {
+    var partial = false;
     for (final root in index.entries) {
       for (final collection in root.value.collections.entries) {
         for (final name in collection.value.names.entries) {
@@ -422,7 +484,37 @@ class InspectionAssessment {
             collection.key,
             name.key,
           );
-          if (decision.decision == 'allowed') continue;
+          if (decision.decision == 'allowed') {
+            final constraint = plan.declarationConstraint(
+              project,
+              root.key,
+              collection.key,
+              name.key,
+            );
+            if (constraint != null) {
+              for (final occurrence in name.value) {
+                final finding = _declarationConstraint(
+                  plan,
+                  project,
+                  root.key,
+                  root.value.mainManifest?.canonical,
+                  collection.key,
+                  name.key,
+                  occurrence,
+                  constraint,
+                  unavailableRoles,
+                );
+                if (finding == null) continue;
+                if (finding['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED') {
+                  unknowns.add(finding);
+                  partial = true;
+                } else {
+                  violations.add(finding);
+                }
+              }
+            }
+            continue;
+          }
           final destination = decision.decision == 'denied'
               ? violations
               : unknowns;
@@ -444,6 +536,7 @@ class InspectionAssessment {
         }
       }
     }
+    return partial;
   }
 
   void _admitRequiredDeclarations(
@@ -559,23 +652,12 @@ Map<String, Object?>? _boundary(
   final source = fact.source;
   final path = target.path;
   final pair = path == null ? null : plan.localPathPermission(source, path);
-  final ownership = pair?.target.ownership ?? 'outside_scope';
-  String? code, pointer;
-  if (ownership != 'owned') {
-    code = switch (ownership) {
-      'excluded' => 'LOCAL_TARGET_EXCLUDED',
-      'outside_scope' => 'LOCAL_TARGET_OUTSIDE_SCOPE',
-      _ => 'LOCAL_TARGET_UNOWNED',
-    };
-  } else if (pair?.decision case final decision?
-      when decision.decision == 'denied') {
-    code = switch (decision.reason) {
-      'target_not_public' => 'TARGET_NOT_PUBLIC',
-      'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
-      _ => 'DEPENDENCY_NOT_ALLOWED',
-    };
-    pointer = decision.rulePointer;
-  }
+  final result = _localBoundaryResult(
+    pair?.target ?? const Ownership('', 'outside_scope', null),
+    pair?.decision,
+  );
+  final code = result?.code;
+  final pointer = result?.pointer;
   return code == null
       ? null
       : inspectionDiagnostic(
@@ -586,6 +668,112 @@ Map<String, Object?>? _boundary(
           range: range,
           pointer: pointer,
         );
+}
+
+// One mapping for every admitted local-target consumer.
+({String code, String? pointer})? _localBoundaryResult(
+  Ownership target,
+  PolicyDecision? decision,
+) {
+  if (target.ownership != 'owned') {
+    return (
+      code: switch (target.ownership) {
+        'excluded' => 'LOCAL_TARGET_EXCLUDED',
+        'outside_scope' => 'LOCAL_TARGET_OUTSIDE_SCOPE',
+        _ => 'LOCAL_TARGET_UNOWNED',
+      },
+      pointer: null,
+    );
+  }
+  if (decision == null || decision.decision != 'denied') return null;
+  return (
+    code: switch (decision.reason) {
+      'target_not_public' => 'TARGET_NOT_PUBLIC',
+      'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
+      _ => 'DEPENDENCY_NOT_ALLOWED',
+    },
+    pointer: decision.rulePointer,
+  );
+}
+
+// Native facts have already proved form/root/name and exact physical identity.
+// The declaration role is an ID; the manifest is never made into a source file.
+// Keep logical attribution, factual stages and transient role admission explicit
+// through one principal decision, rather than a second permission engine/model.
+// ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity, maintainability-index
+Map<String, Object?>? _declarationConstraint(
+  Plan plan,
+  String project,
+  String root,
+  String? sourceManifest,
+  String collection,
+  String name,
+  PackageDependencyOccurrence occurrence,
+  DependencyPathConstraint constraint,
+  Set<(String, String, String?)> unavailableRoles,
+) {
+  final detail = occurrence.detail;
+  final stage = detail?.stage ?? 'source';
+  final pointer = stage == 'name'
+      ? constraint.pointer
+      : '${constraint.pointer}/$stage';
+  Map<String, Object?> finding(String code, String? rule) =>
+      inspectionDiagnostic(
+        code,
+        'Dependency $name in $collection at $root cannot satisfy $stage.',
+        project: project,
+        path: occurrence.path,
+        pointer: rule,
+      );
+  if (detail?.status == 'invalid') {
+    return finding('PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION', pointer);
+  }
+  if (detail == null || detail.status != 'valid') {
+    return finding('PACKAGE_DEPENDENCY_ANALYSIS_FAILED', pointer);
+  }
+  final entry = detail.entry;
+  if (entry == null) {
+    return finding('PACKAGE_DEPENDENCY_ANALYSIS_FAILED', pointer);
+  }
+  final target = plan.owner(entry);
+  final targetScope = _localBoundaryResult(target, null);
+  if (targetScope != null) {
+    return finding(targetScope.code, targetScope.pointer);
+  }
+  if (!detail.rootCandidatesComplete ||
+      detail.manifest == null ||
+      detail.targets.isEmpty ||
+      detail.targets.any(
+        (ref) => unavailableRoles.contains((
+          ref.$1,
+          ref.$2,
+          detail.manifest?.canonical,
+        )),
+      )) {
+    return finding(
+      'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+      '${constraint.pointer}/entrypoint',
+    );
+  }
+  if (detail.targets.any(
+    (ref) => target.ownerId != plan.manifestBinding(ref.$1, ref.$2)?.owner,
+  )) {
+    return finding(
+      'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+      '${constraint.pointer}/entrypoint',
+    );
+  }
+  final sourceOwner = plan.manifestBinding(project, root)?.owner;
+  if (sourceOwner == null ||
+      unavailableRoles.contains((project, root, sourceManifest))) {
+    return finding(
+      'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+      '${constraint.pointer}/entrypoint',
+    );
+  }
+  final permission = plan.declarationEntryPermission(sourceOwner, target);
+  final denied = _localBoundaryResult(permission.target, permission.decision);
+  return denied == null ? null : finding(denied.code, denied.pointer);
 }
 
 // Terminal repeated-cell reconciliation stays at the existing fact/policy owner.

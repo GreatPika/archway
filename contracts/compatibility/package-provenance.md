@@ -31,8 +31,15 @@ the first failing prefix/kind without a fabricated endpoint. A missing actual
 terminal is admitted only after its traced parent is traversable, its inventory
 is readable and it does not contain the terminal name; dangling aliases and unconfirmed native notFound remain
 acquisition failures. Analyzer negative existence probes may return native false
-while retaining the actual first prefix and independently observed aliases; they
-never fabricate an absent deep leaf or relax direct acquisition/read failure.
+after shared admission of the actual first failed prefix and a compact private
+negative-route fact referencing that acquired prefix. It owns original-route,
+failure-mode and completed-hop proof, without copying content or inventing an
+endpoint/alias. Stable prefix and route agreement is required for typed invalidity;
+unavailable proof stays operational unknown. Prefix content, the negative route
+and every old hop recheck independently, including new-hop bypass of unchanged
+prefixes. Changed locations retain the actual first-prefix baseline and warm
+copies preserve the mode. Probes never fabricate an absent deep leaf, repeat
+prefix work after shared admission, or relax direct acquisition/read failure.
 See the [filesystem guide](../../docs/implementation/filesystem-io.md#physical-observations)
 for typed evidence and original-route replay. Both observation transports retain
 original native absolute routes and safe absent endpoints; warm SDK copies keep
@@ -96,6 +103,42 @@ or different roles for the same physical MAIN make dependent role evidence unkno
 Independent names, required presence and placement findings survive. Legacy
 role-inactive rules need no physical role proof. Manifest roles are separate from
 nonlocal-origin proof and external source use-owner assignments, and grant no
-target-file privileges. Source constraints remain unsupported. Completed names, failed-parse
+target-file privileges. Complete native source:path constraints are a separate declaration input, never an import-origin shortcut. Completed names, failed-parse
 observations and original aliases remain in
 the existing conflict/recheck lifetime, independently of compiler-context success.
+
+Constrained declarations first finish all selected source documents, then observe
+actual demanded package paths and every permitted root route through the same
+native resource owner. Preserve original relative/absolute text, including raw
+alias/parent components and the original declaring main/companion directory.
+The exact Pub path/version-only source form, strict matching target MAIN and
+regular contained portable entry are factual admissions; stable data-invalid or
+confirmed missing/nonregular/invalid-intermediate targets differ from operational
+uncertainty. The shared decoder preserves typed YAML data faults before generic
+wrapping, while failed source documents still supply no names. Every actual MAIN
+read precedes project/canonical/content name memo lookup; only compact name/typed
+validity survives a yield. Source-name facts can seed that memo through unrelated
+section faults. Every actual/permitted route and old hop still reaches independent
+replay, including safe absence and failed parse inputs. Target-only registration
+creates no demand by itself. Actual demanded MAIN facts, all matched binding refs
+and source MAIN facts join the physical-role gate after raw-conflicted suppliers
+are excluded; no first alias role wins. Source/root/name/entry/access principal
+ordering and the shared owner-ID/file predicate preserve existing local boundary
+codes, without effective override merge, solving or dependency execution.
+
+FIFO/socket target refusal uses a compact private fact in the same native ledger,
+not an unsupported public input row or second replay cache. One acquired endpoint-
+parent inventory supplies public input evidence, while actual original/canonical
+aliases remain truthful. Independent original route/kind and every old-hop replay
+run without opening the special leaf or its replacement; native-kind changes and
+retargets retain baseline changed locations. Stable supported refusals are known
+constraint violations; failed/unstable kind proof remains unknown. Warm SDK copies
+preserve the refusal mode and supplier attribution.
+
+A definite permitted-root match keeps target-name, entry and scope checks active
+when another candidate route is operationally unavailable. Candidate coverage is
+compact factual detail and withholds only surviving role/access proof; no known
+match plus unavailable candidates remains root uncertainty. Demanded role facts
+belong to their actual eligible requester. A referenced project gains no source
+obligation or partial coverage from another project's demand; independent source
+obligations require that project's own eligible MAIN acquisition.

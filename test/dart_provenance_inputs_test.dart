@@ -13,7 +13,8 @@ import 'package:test/test.dart';
 // Each witness receives a fresh root and DartResources from setUp. Native reads
 // retain literal failure attribution and stack origins, while fresh bytes and
 // alias observations and absence rechecks verify observation behavior.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Warm native-kind and absence routes share the real preparation/replay lifetime.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   late Directory root;
   late DartResources resources;
@@ -26,11 +27,18 @@ void main() {
     addTearDown(() => root.deleteSync(recursive: true));
   });
 
-  test('warm SDK replay preserves an acquired native absent route', () async {
+  test('warm SDK replay preserves acquired absent and refused native routes', () async {
     Directory('${root.path}/actual/child').createSync(recursive: true);
     Link('${root.path}/alias').createSync('actual/child');
     final raw = '${root.path}/alias/../missing';
     final missing = File('${root.path}/actual/missing');
+    final special = File('${root.path}/actual/refused');
+    final guard = File('${root.path}/actual/guard')..writeAsStringSync('file');
+    final invalid = '${root.path}/alias/../guard/../missing';
+    if (!Platform.isWindows) {
+      final made = await Process.run('mkfifo', [special.path]);
+      expect(made.exitCode, 0);
+    }
     final first = DartResources('first');
     final runtime = DartRuntime(
       RuntimeProcesses((
@@ -41,6 +49,16 @@ void main() {
       }) {
         // Acquisition during real SDK preparation belongs to the cached suffix.
         first.record(raw);
+        expect(
+          () => first.record(invalid),
+          throwsA(isA<InvalidIntermediate>()),
+        );
+        if (!Platform.isWindows) {
+          expect(
+            () => first.readInput(special.path),
+            throwsA(isA<NativeInputKindMismatch>()),
+          );
+        }
         return Process.start(
           executable,
           arguments,
@@ -58,6 +76,15 @@ void main() {
     for (final row in warm.observations) {
       inputs.add(row);
     }
+    await inputs.recheck();
+    expect(inputs.rechecked, true);
+    expect(inputs.toJson()['changed_inputs'], isEmpty);
+    if (!Platform.isWindows) {
+      special.deleteSync();
+      special.writeAsStringSync('replacement');
+    }
+    guard.deleteSync();
+    Directory(guard.path).createSync();
     missing.writeAsStringSync('appeared');
     expect(File(raw).resolveSymbolicLinksSync(), missing.path);
     expect(File('${root.path}/missing').existsSync(), false);
@@ -65,8 +92,18 @@ void main() {
     expect(inputs.rechecked, true);
     expect(
       inputs.toJson()['changed_inputs'],
+      contains(equals({'kind': 'repository', 'path': 'actual/guard'})),
+    );
+    expect(
+      inputs.toJson()['changed_inputs'],
       contains(equals({'kind': 'repository', 'path': 'actual/missing'})),
     );
+    if (!Platform.isWindows) {
+      expect(
+        inputs.toJson()['changed_inputs'],
+        contains(equals({'kind': 'repository', 'path': 'actual/refused'})),
+      );
+    }
     expect(
       inputs.toJson()['inputs'],
       contains(
@@ -135,19 +172,44 @@ void main() {
               ),
         ),
       );
-      expect(resources.observations, isEmpty);
+      final inputs = ObservedInputs(root.path);
+      for (final item in resources.observations) {
+        inputs.add(item);
+      }
+      expect(
+        inputs.toJson()['inputs'],
+        contains(
+          allOf(
+            containsPair('location', {
+              'kind': 'repository',
+              'path': 'ordinary',
+            }),
+            containsPair('presence', 'present'),
+          ),
+        ),
+      );
+      expect(
+        inputs.toJson()['inputs'],
+        isNot(
+          contains(
+            containsPair('location', {
+              'kind': 'repository',
+              'path': 'ordinary/missing.yaml',
+            }),
+          ),
+        ),
+      );
     }
     final missing = p.join(root.path, 'missing.yaml');
     expect(
       () => resources.getFile(missing).readAsBytesSync(),
       throwsA(isA<FileSystemException>()),
     );
-    expect(resources.observations.single.kind, 'absent');
-    expect(resources.observations.single.hash, isNull);
-    expect(
-      resources.observations.single.observed,
-      File(missing).uri.toString(),
+    final absent = resources.observations.singleWhere(
+      (item) => item.observed == File(missing).uri.toString(),
     );
+    expect(absent.kind, 'absent');
+    expect(absent.hash, isNull);
   });
 
   test(
@@ -179,35 +241,44 @@ void main() {
           FileSystemEntityType.notFound,
         );
         expect(provider.getFile(native).exists, isFalse);
+        final inputs = ObservedInputs(root.path);
+        for (final item in provider.observations) {
+          inputs.add(item);
+        }
+        final publicInputs = inputs.toJson()['inputs'] as List;
         expect(
-          provider.observations.any(
-            (item) => item.observed == File(native).uri.toString(),
+          publicInputs,
+          contains(
+            allOf(
+              containsPair('location', {
+                'kind': 'repository',
+                'path': p
+                    .relative(prefix, from: root.path)
+                    .split(p.separator)
+                    .join('/'),
+              }),
+              containsPair('presence', kind == 'absent' ? 'absent' : 'present'),
+            ),
           ),
-          isFalse,
         );
-        final observed = provider.observations.singleWhere(
-          (item) => item.observed == File(prefix).uri.toString(),
-        );
-        expect(observed.kind, kind);
         expect(
-          provider.observations.any(
-            (item) => item.observed == alias.uri.toString(),
+          publicInputs,
+          isNot(
+            contains(
+              containsPair('location', {
+                'kind': 'repository',
+                'path': p
+                    .relative(native, from: root.path)
+                    .split(p.separator)
+                    .join('/'),
+              }),
+            ),
           ),
-          expectedAlias,
         );
+        await inputs.recheck();
+        expect(inputs.rechecked, true);
+        expect(inputs.toJson()['changed_inputs'], isEmpty);
         if (expectedAlias) {
-          expect(
-            provider.observations
-                .singleWhere((item) => item.observed == alias.uri.toString())
-                .symlinkHops,
-            [
-              {'observed_uri': alias.uri.toString(), 'target': 'actual'},
-            ],
-          );
-          final inputs = ObservedInputs(root.path);
-          for (final item in provider.observations) {
-            inputs.add(item);
-          }
           Directory(prefix).createSync();
           await inputs.recheck();
           expect(inputs.changed, contains(File(prefix).uri.toString()));
@@ -225,7 +296,24 @@ void main() {
         () => provider.getFile(p.join(dangling.path, 'child.yaml')).exists,
         throwsA(isA<InvalidIntermediate>()),
       );
-      expect(provider.observations, isEmpty);
+      final inputs = ObservedInputs(root.path);
+      for (final item in provider.observations) {
+        inputs.add(item);
+      }
+      expect(
+        inputs.toJson()['inputs'],
+        contains(
+          allOf(
+            containsPair('location', {
+              'kind': 'repository',
+              'path': 'not-present',
+            }),
+            containsPair('presence', 'absent'),
+          ),
+        ),
+      );
+      // Retaining the real missing target does not admit a dangling optional query.
+      expect(inputs.toJson()['aliases'], isEmpty);
     },
   );
 

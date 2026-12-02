@@ -28,6 +28,158 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('finite path constraints reject missing principal verdicts and wrong stage attribution', () {
+    final policy = _readFixture(
+      directory,
+      'fixtures/policy-package-declarations.json',
+    );
+    policy['scope'] = ['target/'];
+    policy['exclude'] = <Object?>[];
+    policy['nodes'] = [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': ['target/app/'],
+        'public': <Object?>[],
+        'allows': ['core'],
+      },
+      {
+        'id': 'core',
+        'responsibility': 'Core',
+        'owns': ['target/lib/'],
+        'public': ['target/lib/core.api'],
+        'allows': <Object?>[],
+      },
+    ];
+    jsonObjects(policy['projects'])[0]['package_roots'] = ['./'];
+    policy['external_dependencies'] = {
+      'packages': [
+        {
+          'project': 'app',
+          'root': 'selected/',
+          'owner': 'app',
+          'dependencies': {
+            'constraints': {
+              'core': {
+                'source': 'path',
+                'roots': [
+                  {'project': 'app', 'root': 'target/'},
+                ],
+                'entrypoint': 'lib/core.api',
+              },
+            },
+          },
+        },
+        {'project': 'app', 'root': 'target/', 'owner': 'core'},
+      ],
+    };
+    for (final (stage, code, suffix) in <(String, String?, String)>[
+      ('source', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION', '/source'),
+      ('roots', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION', '/roots'),
+      ('name', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION', ''),
+      ('entrypoint', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION', '/entrypoint'),
+      (
+        'source-role-mismatch',
+        'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+        '/entrypoint',
+      ),
+      ('public', 'TARGET_NOT_PUBLIC', 'public'),
+      ('valid', null, ''),
+    ]) {
+      final facts = [
+        {
+          'project': 'app',
+          'root': 'selected/',
+          'section': 'dependencies',
+          'file': 'selected/pubspec.yaml',
+          'name': 'core',
+          'detail': {
+            'source_form': stage == 'source' ? 'other' : 'path',
+            'root_status': stage == 'roots' ? 'invalid' : 'valid',
+            'target_name_status': 'valid',
+            'target_name': stage == 'name' ? 'wrong' : 'core',
+            'entry_status': stage == 'entrypoint' ? 'invalid' : 'valid',
+            'entry_path': stage == 'source-role-mismatch'
+                ? 'target/app/api.api'
+                : stage == 'public'
+                ? 'target/lib/private.api'
+                : 'target/lib/core.api',
+            'source_role_admitted': stage != 'source-role-mismatch',
+            'target_roles_admitted': true,
+            'matched_bindings': [
+              {'project': 'app', 'root': 'target/'},
+            ],
+          },
+        },
+      ];
+      final correct = _readFixture(
+        directory,
+        'fixtures/check-package-declarations.json',
+      );
+      jsonObject(correct['payload'])['nodes'] = 2;
+      jsonObject(correct['payload'])['scope'] = ['target/'];
+      correct['status'] = code == null ? 'ok' : 'negative';
+      correct['exit_code'] = code == null ? 0 : 1;
+      final diagnostic = {
+        'code': code ?? 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+        'severity': 'error',
+        'message': 'Dependency core in dependencies violates $stage.',
+        'rule_pointer': suffix == 'public'
+            ? '/nodes/1/public'
+            : '/external_dependencies/packages/0/dependencies/constraints/core$suffix',
+        'source_range': null,
+        'project_id': 'app',
+        'path': 'selected/pubspec.yaml',
+        'recovery_hints': <Object?>[],
+      };
+      jsonObject(correct['payload'])['violations'] = [
+        if (code != null) diagnostic,
+      ];
+      expect(validators['public-result']!.errors(correct), isEmpty);
+      expect(() => invariants(correct), returnsNormally);
+      expect(
+        () => verifyLinked(correct, policy, declarations: facts),
+        returnsNormally,
+        reason: stage,
+      );
+      final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
+      wrong['status'] = code == null ? 'negative' : 'ok';
+      wrong['exit_code'] = code == null ? 1 : 0;
+      jsonObject(wrong['payload'])['violations'] = [
+        if (code == null) diagnostic,
+      ];
+      expect(validators['public-result']!.errors(wrong), isEmpty);
+      expect(() => invariants(wrong), returnsNormally);
+      expect(
+        () => verifyLinked(wrong, policy, declarations: facts),
+        throwsFormatException,
+        reason: stage,
+      );
+      if (code == null) continue;
+      for (final (field, value) in [
+        (
+          'rule_pointer',
+          '/external_dependencies/packages/0/dependencies/allow',
+        ),
+        ('path', 'other/pubspec.yaml'),
+        ('project_id', 'other'),
+        ('code', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+        ('message', 'Dependency wrong in dependencies violates source.'),
+        ('message', 'Dependency core in dev_dependencies violates source.'),
+      ]) {
+        final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(wrong['payload'])['violations']).single[field] =
+            value;
+        expect(validators['public-result']!.errors(wrong), isEmpty);
+        expect(() => invariants(wrong), returnsNormally);
+        expect(
+          () => verifyLinked(wrong, policy, declarations: facts),
+          throwsFormatException,
+          reason: '$stage $field',
+        );
+      }
+    }
+  });
   test('finite central placement rejects wrong verdict pointer and occurrence attribution', () {
     final policy = _readFixture(
       directory,

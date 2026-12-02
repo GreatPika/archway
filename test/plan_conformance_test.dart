@@ -240,6 +240,20 @@ void main() {
         for (final sections in [
           <String, Object?>{},
           {'dev_dependencies': <String, Object?>{}},
+          {
+            'owner': 'client',
+            'dependencies': {
+              'constraints': {
+                'core': {
+                  'source': 'path',
+                  'roots': [
+                    {'project': 'fixture', 'root': './'},
+                  ],
+                  'entrypoint': 'lib/store/api.dart',
+                },
+              },
+            },
+          },
           {'dependency_overrides': <String, Object?>{}, 'owner': 'client'},
           {
             'dependencies': {'required': <String>[]},
@@ -274,6 +288,72 @@ void main() {
             null,
           ),
         for (final (fields, pointer) in <(Map<String, Object?>, String)>[
+          for (final (constraint, suffix) in <(Map<String, Object?>, String)>[
+            (
+              {
+                'source': 'npm',
+                'roots': [
+                  {'project': 'fixture', 'root': './'},
+                ],
+                'entrypoint': 'lib/api.dart',
+              },
+              'core/source',
+            ),
+            (
+              {
+                'source': 'path',
+                'roots': <Object?>[],
+                'entrypoint': 'lib/api.dart',
+              },
+              'core/roots',
+            ),
+            (
+              {
+                'source': 'path',
+                'roots': [
+                  {'project': 'fixture', 'root': './'},
+                ],
+                'entrypoint': null,
+              },
+              'core/entrypoint',
+            ),
+            (
+              {
+                'source': 'path',
+                'roots': [
+                  {'project': 'fixture', 'root': './'},
+                ],
+                'entrypoint': 'lib/api.dart',
+                'extra': null,
+              },
+              'core/extra',
+            ),
+          ])
+            (
+              {
+                'dependency_overrides': {
+                  'constraints': {'core': constraint},
+                },
+              },
+              'dependency_overrides/constraints/$suffix',
+            ),
+          (
+            {
+              'dependencies': {
+                'constraints': {
+                  '@scope/core': {
+                    'source': 'path',
+                    'roots': [
+                      {'project': 'fixture', 'root': './'},
+                    ],
+                    'entrypoint': 'lib/api.dart',
+                  },
+                },
+              },
+            },
+            'dependencies/constraints/@scope~1core',
+          ),
+
           ({'dependency_overrides': null}, 'dependency_overrides'),
           (
             {
@@ -285,7 +365,7 @@ void main() {
           ),
           (
             {
-              'dependency_overrides': {'constraints': <String, Object?>{}},
+              'dependency_overrides': {'constraints': null},
             },
             'dependency_overrides/constraints',
           ),

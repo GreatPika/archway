@@ -172,6 +172,154 @@ void main() {
       }
     },
   );
+  test('path references normalize immutably and reject invalid refs before acquisition', () async {
+    final native = _NativeFiles();
+    for (final (project, root, role, entry, pointer)
+        in <(String, String, String?, String, String?)>[
+          ('p', 'target/./', 'app', 'lib/api.dart', null),
+          ('missing', 'target/', 'app', 'lib/api.dart', '/roots/0/project'),
+          ('q', 'target/', 'app', 'lib/api.dart', '/roots/0/root'),
+          ('p', 'missing/', 'app', 'lib/api.dart', '/roots/0/root'),
+          ('p', '../target/', 'app', 'lib/api.dart', '/roots/0/root'),
+          ('p', 'target/', null, 'lib/api.dart', '/roots/0'),
+          ('p', 'target/', 'app', 'lib/../api.dart', '/entrypoint'),
+          ('p', 'target/', 'app', 'lib/', '/entrypoint'),
+          ('p', 'target/', 'app', '../escape.api', '/entrypoint'),
+        ]) {
+      final policy = <String, Object?>{
+        'version': 1,
+        'projects': [
+          {
+            'id': 'q',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+          {
+            'id': 'p',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': <String>[],
+        'exclude': <String>[],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': <String>[],
+            'public': <String>[],
+            'allows': <String>[],
+          },
+        ],
+        'external_dependencies': {
+          'packages': [
+            {
+              'project': 'p',
+              'root': 'selected/',
+              'owner': 'app',
+              'dependencies': {
+                'constraints': {
+                  'core': {
+                    'source': 'path',
+                    'roots': [
+                      {'project': project, 'root': root},
+                    ],
+                    'entrypoint': entry,
+                  },
+                },
+              },
+            },
+            {'project': 'p', 'root': 'target/', 'owner': ?role},
+          ],
+        },
+      };
+      final attempts = <String>[];
+      final loaded = await IOOverrides.runZoned(
+        () => loadPolicy(policy),
+        createFile: (path) {
+          if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+          return native.createFile(path);
+        },
+      );
+      expect(
+        loaded.status,
+        pointer == null ? 'ok' : 'invalid_policy',
+        reason: root,
+      );
+      expect(attempts, isEmpty);
+      expect(
+        () => reference.validatePolicy(policy),
+        pointer == null ? returnsNormally : throwsFormatException,
+        reason: entry,
+      );
+      if (pointer != null) {
+        expect(loaded.plan, isNull);
+        expect(
+          loaded.diagnostics.single.rulePointer,
+          '/external_dependencies/packages/0/dependencies/constraints/core$pointer',
+        );
+      } else {
+        final plan = loaded.plan ?? fail('Expected path Plan.');
+        final constraint =
+            plan.declarationConstraint(
+              'p',
+              'selected/',
+              'dependencies',
+              'core',
+            ) ??
+            fail('Expected normalized immutable path requirement.');
+        expect(constraint.roots, {
+          ('p', 'target/'): '/external_dependencies/packages/0/dependencies/constraints/core/roots/0',
+        });
+        expect(() => constraint.roots.clear(), throwsUnsupportedError);
+        expect(
+          () => plan.selectedDependencies('p').single.constraints.clear(),
+          throwsUnsupportedError,
+        );
+        final originalBinding =
+            ((policy['external_dependencies']
+                        as Map<String, Object?>)['packages']
+                    as List<Object?>)[0]
+                as Map<String, Object?>;
+        final originalConstraints =
+            (originalBinding['dependencies']
+                    as Map<String, Object?>)['constraints']
+                as Map<String, Object?>;
+        final originalConstraint =
+            originalConstraints['core'] as Map<String, Object?>;
+        final originalRefs = originalConstraint['roots'] as List<Object?>;
+        (originalRefs[0] as Map<String, Object?>)['root'] = 'changed/';
+        (originalRefs[0] as Map<String, Object?>)['project'] = 'q';
+        originalRefs.clear();
+        originalConstraint['entrypoint'] = 'changed.api';
+        originalConstraints.clear();
+        originalBinding.clear();
+        final retained =
+            plan.declarationConstraint(
+              'p',
+              'selected/',
+              'dependencies',
+              'core',
+            ) ??
+            fail('Expected retained path semantics.');
+        expect(retained.roots, {
+          ('p', 'target/'): '/external_dependencies/packages/0/dependencies/constraints/core/roots/0',
+        });
+        expect(retained.entrypoint, 'lib/api.dart');
+        final projected =
+            plan
+                .selectedDependencies('p')
+                .single
+                .constraints['dependencies']?['core'] ??
+            fail('Expected retained acquisition semantics.');
+        expect(projected.roots, {
+          ('p', 'target/'): '/external_dependencies/packages/0/dependencies/constraints/core/roots/0',
+        });
+        expect(projected.entrypoint, 'lib/api.dart');
+        expect(plan.selectedDependencies('p').single.root, 'selected/');
+      }
+    }
+  });
   test('central references and required placement reject before publication without acquisition', () async {
     final native = _NativeFiles();
     for (final version in [1, 2]) {

@@ -3,7 +3,7 @@
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
-- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `subsystem`, `allows` and `declaredProjection`. The file predicate is shared by path-mode queries and Inspection. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
+- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `subsystem`, `allows` and `declaredProjection`. The owner-ID/admitted-target file predicate is shared by path-mode queries, local imports and declaration entry access; declarations never fabricate source manifest ownership. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
 - **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. It loads Plan itself, enumerates the independent corpus, performs project/runtime discovery, runs the Dart analyzer adapter, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
 - **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
@@ -22,7 +22,7 @@ projects containing Dart parts remains supported.
   hash, semantic validation and load diagnostics; `policy_yaml.dart` and
   `policy_schema.dart` own syntax and closed shape validation.
   `pub_policy_codec.dart` is the concrete pure Pub codec for native collection IDs,
-  declaration/selector token admission, closed allow/deny/required grammar and normalized
+  declaration/selector token admission, closed allow/deny/required and source:path constraint grammar and normalized
   rule values. It performs no acquisition or permission evaluation. The
   [policy schema](../../contracts/json/policy.schema.json) owns coarse path
   string admission; Plan compiles and consumes its checked-in Dart derivative.
@@ -61,6 +61,11 @@ projects containing Dart parts remains supported.
   Assessment matches Q required names by exact O(1) native membership lookup,
   alongside its existing D occurrence iteration. Queries/freeze/cleanup build no
   rule index, and the acquisition projection contains no required-policy payload.
+  Native declaration rules additionally own immutable bare-slot path constraints,
+  nonempty normalized binding refs with first pointers, and exact package-relative
+  entry files. All source/target roles and refs resolve before one Plan publication;
+  the acquisition projection carries only factual demand configuration. Assessment
+  reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
@@ -75,7 +80,10 @@ projects containing Dart parts remains supported.
   The same observation owner rechecks every original ledger row and its ordered
   dedicated hop witnesses independently, even after an earlier failure;
   `input_observation.dart` holds its immutable factual value without
-  filesystem operations. `project_evidence.dart` owns request/evidence values
+  filesystem operations. A private native-kind refusal subtype shares that same
+  ledger, conflict indexes, warm-copy and replay lifetime; only truthful parent
+  inventories and native aliases project publicly, never fabricated leaf content.
+  `project_evidence.dart` owns request/evidence values
   and source-kind classification. Named facts carry immutable proof-derived
   dependency keys with their unchanged public URI identities for the invocation's
   existing evidence lifetime. Repeated semantic endpoint admission includes the
@@ -218,6 +226,23 @@ This is test-only implementation enforcement, not runtime project inspection,
 package validation or a public embedding API. Behavioral acceptance remains
 separate. File size is not a correctness criterion; each extraction must own a
 coherent responsibility behind a useful interface.
+
+Path declaration acquisition remains in `dart_declarations.dart` and the shared
+native resource/observation owners. All selected source documents finish first,
+with one decode per logical document and no raw parse state across yields. Phase
+two observes every actual path/root/manifest/entry route, then memoizes only compact
+name/validity by requesting project, canonical MAIN and admitted content identity.
+The memo does not cache native or role proof and ends with acquisition. Consumed
+O(D) raw demands are dropped before yields. Immutable occurrence details retain
+actual MAIN identity, all matched logical refs, typed stage validity and an admitted
+portable entry; Assessment imports no native I/O to interpret them. Its transient
+post-raw-gate role association joins all eligible source and demanded suppliers
+across projects before coverage; path-only unknowns are conditional on surviving
+stages, while required/central uncertainty keeps its independent obligation.
+One transient binding/endpoint association retains actual source-versus-demand
+provenance. Only actual eligible source acquisitions create independent project
+role obligations. A known root match permits independent name/entry/scope proof
+through other candidate uncertainty; incomplete candidates defer role/access only.
 
 ## Installation boundary
 
