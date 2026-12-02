@@ -63,9 +63,13 @@ prepares relevant partial coverage before projecting files/projects.
 
 A missing required join, conflicting version/root/alias/workspace override, or multiple applicable package managers leaves the affected reference unknown/incomplete. Preserve independent known local and SDK facts; never choose external to resolve a conflict. Unsupported lock formats affect classifications requiring that metadata, not unrelated relative imports. Missing required Dart package_config remains the existing project configuration/discovery failure. Recheck every classifier input for mutation under the normal input identity contract.
 
-At the physical acquisition boundary, the shared native trace requires a real
-directory before each continuation, including dot components and continuation
-after recursive link expansion. Invalid intermediates retain completed hops and
+At the physical acquisition boundary, the shared native trace follows host path
+semantics. Windows normalizes dot segments before following links in the original
+route and each expanded link target; POSIX expands links before subsequent dot
+segments. Every remaining continuation requires a real directory, including `.`
+and `..` on Linux and macOS, with component kinds retained through recursive link
+expansion and outer continuation. Original native routes retain their spelling for
+independent replay on both platforms. Invalid intermediates retain completed hops and
 the first failing prefix/kind without a fabricated endpoint. A missing actual
 terminal is admitted only after its traced parent is traversable, its inventory
 is readable and it does not contain the terminal name; dangling aliases and unconfirmed native notFound remain
