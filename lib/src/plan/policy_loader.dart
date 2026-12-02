@@ -338,6 +338,7 @@ Plan _validatedPlan(
     packageBindings: bindings,
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
+    declarationPlacements: _declarationPlacements(policy, bindings),
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
@@ -377,7 +378,12 @@ void _resolveBindingRoles(
         nodes,
       ).ownerId;
       final role = _bindingRole(binding, ids, lexical);
-      bindings[entry.key] = binding.withOwner(role);
+      bindings[entry.key] = binding.withOwner(
+        role,
+        requiresRole: binding.collections.values.any(
+          (rules) => rules.required.isNotEmpty,
+        ),
+      );
     }
   }
 }
@@ -428,7 +434,83 @@ String? _bindingRole(
 // Explicit lexical bindings never probe a manifest or select a canonical alias.
 // Reference, containment and duplicate admission retain one original-order
 // transaction and publish only the primary normalized map after all checks.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// Resolve closed references and required compatibility before the same publication.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
+Map<String, DependencyPlacementRule> _declarationPlacements(
+  Map<Object?, Object?> policy,
+  Map<String, Map<String, PackageDependencyBinding>> projects,
+) {
+  final external = policy['external_dependencies'] as Map<Object?, Object?>?;
+  final definitions = external?['declarations'] as Map<Object?, Object?>?;
+  final result = <String, DependencyPlacementRule>{};
+  final projectIds = {
+    for (final project in policy['projects'] as List<Object?>)
+      (project as Map<Object?, Object?>)['id'],
+  };
+  for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[]) {
+    final key = entry.key as String;
+    final pointer =
+        '/external_dependencies/declarations/${key.replaceAll('~', '~0').replaceAll('/', '~1')}';
+    final references = <(String, String), String>{};
+    for (final (index, value) in (entry.value as List<Object?>).indexed) {
+      final reference = value as Map<Object?, Object?>;
+      final project = reference['project'] as String;
+      final root = _policyPath(
+        reference['root'] as String,
+        '$pointer/$index/root',
+        directory: true,
+      );
+      final binding = projects[project]?[root];
+      if (binding == null || binding.owner == null) {
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
+            binding == null
+                ? 'UNKNOWN_PACKAGE_BINDING'
+                : 'MANIFEST_OWNER_REQUIRED',
+            'error',
+            'Placement references need a registered binding with a resolved manifest module.',
+            '$pointer/$index${binding == null
+                ? projectIds.contains(project)
+                      ? '/root'
+                      : '/project'
+                : ''}',
+          ),
+        );
+      }
+      references.putIfAbsent((project, root), () => '$pointer/$index');
+      projects[project]![root] = binding.withOwner(
+        binding.owner,
+        requiresRole: true,
+      );
+    }
+    result[key] = DependencyPlacementRule(pointer, references);
+  }
+  for (final project in projects.entries) {
+    for (final binding in project.value.values) {
+      for (final rules in binding.collections.values) {
+        for (final required in rules.required.entries) {
+          final placement = result['package:${required.key}'];
+          if (placement == null ||
+              placement.bindings.containsKey((project.key, binding.root))) {
+            continue;
+          }
+          throw _PolicyValidationError(
+            PolicyDiagnostic(
+              'REQUIRED_DEPENDENCY_CONFLICT',
+              'error',
+              'Required dependency is forbidden at its binding.',
+              required.value,
+            ),
+          );
+        }
+      }
+    }
+  }
+  return result;
+}
+
+// Explicit lexical binding admission stays in one original-order transaction.
+// ignore: source-lines-of-code, halstead-volume
 Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
   Map<Object?, Object?> policy,
   List<PlanProject> projects,

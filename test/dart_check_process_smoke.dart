@@ -542,6 +542,71 @@ nodes:
         );
       }
     }
+    Directory(p.join(root.path, 'utility')).createSync();
+    at('selected/pubspec.yaml')
+        .writeAsStringSync('dependencies: {foreign: any}\n');
+    at('utility/pubspec.yaml')
+        .writeAsStringSync('dev_dependencies: {foreign: any}\n');
+    at('utility/pubspec_overrides.yaml')
+        .writeAsStringSync('dependency_overrides: {foreign: null}\n');
+    policy.writeAsStringSync(
+      '$originalPolicy\nexternal_dependencies:\n  declarations: {package:foreign: []}\n  packages:\n'
+      '    - {project: dart, root: selected/, owner: app, dependencies: {required: [needed]}}\n'
+      '    - {project: dart, root: utility/}\n',
+    );
+    value = await invoke(1, realPath, expectedSdk: selectedSdkVersion);
+    final centralPayload = jsonObject(value['payload']);
+    final placements = jsonObjects(centralPayload['violations'])
+        .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_WRONG_ROOT')
+        .toList();
+    check(
+      placements.length == 3,
+      'Central placement includes registration-only companion root',
+    );
+    check(
+      placements.map((row) => row['path']).toSet().containsAll({
+        'selected/pubspec.yaml',
+        'utility/pubspec.yaml',
+        'utility/pubspec_overrides.yaml',
+      }),
+      'Central actual manifest paths',
+    );
+    check(
+      placements.every(
+        (row) =>
+            row['project_id'] == 'dart' &&
+            row['source_range'] == null &&
+            row['rule_pointer'] ==
+                '/external_dependencies/declarations/package:foreign',
+      ),
+      'Central original pointer and project transport',
+    );
+    check(
+      placements.any(
+            (row) => (row['message'] as String).contains(
+              'foreign in dev_dependencies',
+            ),
+          ) &&
+          placements.any(
+            (row) => (row['message'] as String).contains(
+              'foreign in dependency_overrides',
+            ),
+          ),
+      'Central native section transport',
+    );
+    check(
+      jsonObjects(centralPayload['violations']).any(
+        (row) =>
+            row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING' &&
+            row['rule_pointer'] ==
+                '/external_dependencies/packages/0/dependencies/required/0',
+      ),
+      'Central and required findings coexist',
+    );
+    check(
+      jsonObjects(centralPayload['unknowns']).isEmpty,
+      'Central placement is complete',
+    );
     policy.writeAsStringSync(originalPolicy);
     at('lib/app/main.dart').writeAsStringSync(originalMain);
     at('pubspec.yaml').writeAsStringSync(originalSpec);

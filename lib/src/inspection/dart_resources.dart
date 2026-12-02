@@ -26,7 +26,7 @@ class ConfirmedAbsentInput extends FileSystemException {
 // Analyzer interface operations and invocation-local read/identity recording share
 // this provider so every returned resource retains the same tracing boundary.
 // Its typed route admission and prefix evidence belong to that same transaction.
-// ignore: number-of-methods, coupling-between-object-classes
+// ignore: number-of-methods, coupling-between-object-classes, response-for-class
 class DartResources implements afs.ResourceProvider {
   final _base = PhysicalResourceProvider.INSTANCE;
   final String project;
@@ -54,6 +54,52 @@ class DartResources implements afs.ResourceProvider {
   }
 
   void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
+
+  /// Return content and its admitted endpoint from one shared read/record transaction.
+  /// Regularity is checked before opening; supplied bytes feed the observation.
+  ({Uint8List bytes, InputObservation observation, String canonicalPath})
+  readInput(String path) {
+    _readAttempts?.add(path);
+    final type = FileSystemEntity.typeSync(path);
+    if (type != FileSystemEntityType.file) {
+      if (type == FileSystemEntityType.notFound) {
+        _record(path, absenceOnly: true);
+        throw ConfirmedAbsentInput(path);
+      }
+      throw FileSystemException('Analyzer input is not a regular file', path);
+    }
+    final Uint8List bytes;
+    try {
+      bytes = _base.getFile(path).readAsBytesSync();
+    } on Object {
+      record(path);
+      rethrow;
+    }
+    final observation = _record(path, bytes: bytes);
+    if (observation.kind != 'file') {
+      throw FileSystemException('Analyzer input is not a regular file', path);
+    }
+    final canonical = observation.canonical;
+    if (canonical == null) {
+      throw StateError('Read input has no canonical endpoint');
+    }
+    return (
+      bytes: bytes,
+      observation: observation,
+      canonicalPath: PhysicalPaths.fromFileUri(Uri.parse(canonical)),
+    );
+  }
+
+  /// Text clients share UTF-8 decoding at the same native read owner.
+  ({String text, InputObservation observation, String canonicalPath})
+  readTextInput(String path) {
+    final input = readInput(path);
+    return (
+      text: utf8.decode(input.bytes),
+      observation: input.observation,
+      canonicalPath: input.canonicalPath,
+    );
+  }
 
   /// Acquire and record one native route before admitting the caller's kind.
   String canonicalPath(String path, {required String expectedKind}) {
@@ -89,6 +135,9 @@ class DartResources implements afs.ResourceProvider {
       _recordingAliases = true;
       try {
         for (final alias in hops) {
+          // This exact route already has content, canonical identity and hops.
+          // Other hop routes remain independently observed on every acquisition.
+          if (alias['observed_uri'] == item.observed) continue;
           record(PhysicalPaths.fromFileUri(Uri.parse(alias['observed_uri']!)));
         }
       } finally {
@@ -300,33 +349,10 @@ class _DartFile extends _DartResource implements afs.File {
   }
 
   @override
-  Uint8List readAsBytesSync() {
-    provider._readAttempts?.add(path);
-    // ResourceProvider.File is an interface, not proof of a regular OS file.
-    // Reject devices/FIFOs/sockets before a potentially blocking synchronous open.
-    // This checks the observed type; it is not an atomic guard against replacement.
-    final type = FileSystemEntity.typeSync(path);
-    if (type != FileSystemEntityType.file) {
-      if (type == FileSystemEntityType.notFound) {
-        provider._record(path, absenceOnly: true);
-        throw ConfirmedAbsentInput(path);
-      }
-      throw FileSystemException('Analyzer input is not a regular file', path);
-    }
-    final Uint8List bytes;
-    try {
-      bytes = file.readAsBytesSync();
-    } on Object {
-      provider.record(path);
-      rethrow;
-    }
-    // An observation refusal must not fall back to another content acquisition.
-    provider.record(path, bytes);
-    return bytes;
-  }
+  Uint8List readAsBytesSync() => provider.readInput(path).bytes;
 
   @override
-  String readAsStringSync() => utf8.decode(readAsBytesSync());
+  String readAsStringSync() => provider.readTextInput(path).text;
 }
 
 // The analyzer Folder interface requires these delegations to keep child access inside the tracing provider.

@@ -202,6 +202,7 @@ void validatePolicy(Map<String, Object?> policy) {
     );
     _validateBindingRole(policy, binding, root);
   }
+  _validatePlacements(policy, bindings);
   final owners = external?['owners'] as Map<String, Object?>?;
   for (final entry in owners?.entries ?? <MapEntry<String, Object?>>[]) {
     _require(
@@ -214,6 +215,58 @@ void validatePolicy(Map<String, Object?> policy) {
     _validateLayers(policy);
   }
   validatePublic(policy);
+}
+
+// Independent finite placement admission deliberately scans the small registry.
+// Finite reference scans retain independence from production indexes.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+void _validatePlacements(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> bindings,
+) {
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final declarations =
+      external?['declarations'] as Map<String, Object?>? ?? const {};
+  for (final entry in declarations.entries) {
+    for (final reference
+        in (entry.value as List<Object?>).cast<Map<String, Object?>>()) {
+      final selected = bindings
+          .where(
+            (binding) =>
+                binding['project'] == reference['project'] &&
+                normalize('${binding['root']}/') ==
+                    normalize('${reference['root']}/'),
+          )
+          .firstOrNull;
+      _require(selected != null, 'Unknown placement binding');
+      final binding = selected as Map<String, Object?>;
+      final root = normalize('${binding['root']}/');
+      _require(
+        binding['owner'] != null ||
+            ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1 !=
+                null,
+        'Unresolved placement manifest role',
+      );
+    }
+  }
+  for (final binding in bindings) {
+    for (final section in ['dependencies', 'dev_dependencies']) {
+      final rules = binding[section] as Map<String, Object?>?;
+      for (final name in rules?['required'] as List<Object?>? ?? const []) {
+        final allowed = declarations['package:$name'] as List<Object?>?;
+        _require(
+          allowed == null ||
+              allowed.cast<Map<String, Object?>>().any(
+                (reference) =>
+                    reference['project'] == binding['project'] &&
+                    normalize('${reference['root']}/') ==
+                        normalize('${binding['root']}/'),
+              ),
+          'Impossible required placement',
+        );
+      }
+    }
+  }
 }
 
 // Independent finite role validation deliberately shares no production classifier.
@@ -761,7 +814,7 @@ List<List<Object?>> _requiredDiagnostics(
 // The finite binding/section/name decision retains one principal allow/deny
 // pointer and actual-file diagnostic attribution, without a production predicate.
 // Keep this independent finite decision and its complete expected evidence together.
-// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
 List<List<Object?>> _declarationDiagnostics(
   Map<String, Object?> policy,
   List<Map<String, String>> declarations,
@@ -770,6 +823,8 @@ List<List<Object?>> _declarationDiagnostics(
   final bindings = (external?['packages'] as List<Object?>? ?? const [])
       .cast<Map<String, Object?>>()
       .toList();
+  final placements =
+      external?['declarations'] as Map<String, Object?>? ?? const {};
   final expected = <List<Object?>>[];
   for (final row in declarations) {
     final root = normalize('${row['root']}/');
@@ -786,10 +841,30 @@ List<List<Object?>> _declarationDiagnostics(
             'dev_dependencies',
             'dependency_overrides',
           ].contains(row['section']) &&
-          bindings[index].containsKey(row['section']),
+          (placements.isNotEmpty ||
+              bindings[index].containsKey(row['section'])),
       'finite declaration requires an explicit selected binding/section',
     );
-    final rule = bindings[index][row['section']] as Map<String, Object?>;
+    final allowed = placements['package:${row['name']}'] as List<Object?>?;
+    if (allowed != null &&
+        !allowed.cast<Map<String, Object?>>().any(
+          (reference) =>
+              reference['project'] == row['project'] &&
+              normalize('${reference['root']}/') == root,
+        )) {
+      expected.add([
+        'PACKAGE_DEPENDENCY_WRONG_ROOT',
+        '/external_dependencies/declarations/package:${row['name']}',
+        row['file'],
+        null,
+        row['project'],
+        row['name'],
+        row['section'],
+      ]);
+      continue;
+    }
+    final rule =
+        bindings[index][row['section']] as Map<String, Object?>? ?? const {};
     final deny = rule['deny'] as List<Object?>? ?? const [];
     final allow = rule['allow'] as List<Object?>?;
     final denied = deny.indexOf(row['name']);

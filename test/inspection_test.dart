@@ -23,6 +23,80 @@ import 'support/json_values.dart';
 // expectations at that same report boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('raw-conflicted manifest suppliers cannot poison eligible roles before coverage', () {
+    final projects = [
+      PlanProject('a', 'dart', ['./'], 0),
+      PlanProject('b', 'dart', ['./'], 1),
+    ];
+    final plan = Plan.validated(
+      projects,
+      [],
+      [],
+      [
+        PlanNode('app', 'App', [], [], [], [], 0),
+        PlanNode('core', 'Core', [], [], [], [], 1),
+      ],
+      packageBindings: {
+        'a': {
+          'logical/': PackageDependencyBinding(
+            'logical/',
+            '/binding/a',
+            {},
+            owner: 'app',
+            requiresRole: true,
+          ),
+        },
+        'b': {
+          'alias/': PackageDependencyBinding(
+            'alias/',
+            '/binding/b',
+            {},
+            owner: 'core',
+          ),
+        },
+      },
+    );
+    final evidence = <String, ProjectEvidence>{
+      for (final project in projects)
+        project.id: ProjectEvidence(
+          ProjectRequest(
+            const RepositorySelection('/admitted'),
+            project,
+            CanonicalCorpus.fromAdmitted({}),
+          ),
+          [],
+          [],
+          [],
+          discoveryComplete: true,
+          declarations: {
+            project.id == 'a' ? 'logical/' : 'alias/': PackageDeclarationRoot(
+              {},
+              mainManifest: (
+                canonical: '/admitted/shared/pubspec.yaml',
+                path: 'shared/pubspec.yaml',
+              ),
+            ),
+          },
+        ),
+    };
+    for (final conflict in [false, true]) {
+      final assessment = assignEvidence(plan, [], evidence);
+      assessment.projectEvidence(plan, evidence, {if (conflict) 'b'});
+      expect(assessment.unknowns, hasLength(conflict ? 0 : 1));
+      expect(
+        assessment.projects.singleWhere(
+          (row) => row['project_id'] == 'a',
+        )['status'],
+        conflict ? 'complete' : 'partial',
+      );
+      expect(
+        assessment.projects.singleWhere(
+          (row) => row['project_id'] == 'b',
+        )['status'],
+        conflict ? 'partial' : 'complete',
+      );
+    }
+  });
   test(
     'equal logical descriptors keep sticky membership gaps and union positives',
     () {

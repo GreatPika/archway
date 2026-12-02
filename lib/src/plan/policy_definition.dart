@@ -150,28 +150,41 @@ typedef RequiredDependencySelection = ({
 /// One exact package assignment and its original policy mapping entry.
 typedef DependencyOwner = ({String moduleId, String pointer});
 
+/// Exact logical placement references; canonical manifest aliases do not merge them.
+class DependencyPlacementRule {
+  final String pointer;
+  final Map<(String, String), String> bindings;
+  DependencyPlacementRule(this.pointer, Map<(String, String), String> bindings)
+    : bindings = Map.unmodifiable(bindings);
+}
+
 /// One normalized binding in the immutable Plan generation.
 class PackageDependencyBinding {
   final String root;
   final String pointer;
   final Map<String, DependencyDeclarationRules> collections;
   final String? owner;
+  final bool requiresRole;
   PackageDependencyBinding(
     this.root,
     this.pointer,
     Map<String, DependencyDeclarationRules> collections, {
     this.owner,
+    this.requiresRole = false,
   }) : collections = Map.unmodifiable(collections);
 
   PackageDependencyBinding._withOwner(
     PackageDependencyBinding binding,
     this.owner,
+    this.requiresRole,
   ) : root = binding.root,
       pointer = binding.pointer,
       collections = binding.collections;
 
-  PackageDependencyBinding withOwner(String? owner) =>
-      PackageDependencyBinding._withOwner(this, owner);
+  PackageDependencyBinding withOwner(
+    String? owner, {
+    required bool requiresRole,
+  }) => PackageDependencyBinding._withOwner(this, owner, requiresRole);
 }
 
 /// Acquisition-only projection; contains no permission evaluator or rule index.

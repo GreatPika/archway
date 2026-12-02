@@ -92,8 +92,18 @@ support optional module owners admitted statically with scope-aware Plan ownersh
 Only completed main name enumeration proves missing required names; invalid numeric
 keys retain their unknowns alongside known presence/absence. Failed, missing or
 cancelled main scans stay unknown; another section/root/override never satisfies
-required. Empty required lists add no acquisition. Constraints, physical role
-reconciliation and entry configuration remain unsupported.
+required. Empty required lists add no acquisition. Constraints and entry configuration remain unsupported. Central declarations
+select all three sections plus optional overrides companions at every registered
+root, including registration-only bindings; an empty allowed list closes the slot
+throughout that explicit registry. Allowed references need a resolved static role.
+The same shared regular-file read yields compact canonical MAIN identity and its
+already-admitted portable repository path, preserving identity through YAML faults
+without another observation. After raw conflicts, Assessment reconciles actual
+eligible physical role suppliers before coverage. Escape, unrepresentable paths,
+lexical/canonical owner contradiction or same-MAIN differing roles yield dependent
+unknowns while required/name/placement findings survive; legacy role-inactive rules
+need no physical role proof. Manifest roles grant no target access and do not
+change external source use owners.
 Only active bindings add work before SDK preparation through the existing
 project provider; nested roots need no source or compiler context. Values and
 provenance overrides do not grant declaration permission. Whole-document failures
