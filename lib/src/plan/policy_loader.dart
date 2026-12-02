@@ -64,7 +64,12 @@ Future<PlanLoad> _loadPlan(
   }
   try {
     final policy = _checkedPolicy(bytes);
-    final projects = _policyProjects(policy['projects'] as List<Object?>);
+    final projects = {
+      for (final project in _policyProjects(
+        policy['projects'] as List<Object?>,
+      ))
+        project.id: project,
+    };
     final bindings = _packageBindings(policy, projects);
     final nodeDefinitions = policy['nodes'] as List<Object?>;
     final warnings = <PolicyDiagnostic>[];
@@ -314,7 +319,7 @@ PlanNode _policyNode(
 // ignore: halstead-volume
 Plan _validatedPlan(
   Map<Object?, Object?> policy,
-  List<PlanProject> projects,
+  Map<String, PlanProject> projects,
   List<PlanNode> nodes,
   Map<String, Map<String, PackageDependencyBinding>> bindings,
 ) {
@@ -329,8 +334,9 @@ Plan _validatedPlan(
   final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
   _resolveBindingRoles(bindings, nodes, scope, exclude);
+  _validatePathReferences(bindings, projects);
   final plan = Plan.validated(
-    projects,
+    projects.values.toList(),
     scope,
     exclude,
     nodes,
@@ -338,7 +344,7 @@ Plan _validatedPlan(
     packageBindings: bindings,
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
-    declarationPlacements: _declarationPlacements(policy, bindings),
+    declarationPlacements: _declarationPlacements(policy, bindings, projects),
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
@@ -388,6 +394,8 @@ void _resolveBindingRoles(
   }
 }
 
+// Explicit, lexical and required/path role admission share one precedence table.
+// ignore: cyclomatic-complexity
 String? _bindingRole(
   PackageDependencyBinding binding,
   Set<String> ids,
@@ -417,18 +425,58 @@ String? _bindingRole(
   final role = explicit ?? lexical;
   if (role == null) {
     for (final rules in binding.collections.values) {
-      if (rules.required.isEmpty) continue;
+      if (rules.required.isEmpty && rules.constraints.isEmpty) continue;
       throw _PolicyValidationError(
         PolicyDiagnostic(
           'MANIFEST_OWNER_REQUIRED',
           'error',
           'Required declarations need a resolved manifest module.',
-          rules.required.values.first,
+          rules.required.isNotEmpty
+              ? rules.required.values.first
+              : rules.constraints.values.first.pointer,
         ),
       );
     }
   }
   return role;
+}
+
+// Cross-binding path references are resolved before the single Plan publication.
+// Walk each primary collection/slot/ref directly, preserving first source pointers
+// without introducing a flattened duplicate registry.
+// ignore: maximum-nesting-level, cyclomatic-complexity
+void _validatePathReferences(
+  Map<String, Map<String, PackageDependencyBinding>> projects,
+  Map<String, PlanProject> configuredProjects,
+) {
+  for (final bindings in projects.values) {
+    for (final binding in bindings.values) {
+      for (final rules in binding.collections.values) {
+        for (final constraint in rules.constraints.values) {
+          for (final ref in constraint.roots.entries) {
+            final (project, root) = ref.key;
+            final target = projects[project]?[root];
+            if (target == null || target.owner == null) {
+              throw _PolicyValidationError(
+                PolicyDiagnostic(
+                  target == null
+                      ? 'UNKNOWN_PACKAGE_BINDING'
+                      : 'MANIFEST_OWNER_REQUIRED',
+                  'error',
+                  'Path constraints require registered roots with resolved module roles.',
+                  '${ref.value}${target == null
+                      ? configuredProjects.containsKey(project)
+                            ? '/root'
+                            : '/project'
+                      : ''}',
+                ),
+              );
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 // Explicit lexical bindings never probe a manifest or select a canonical alias.
@@ -439,14 +487,12 @@ String? _bindingRole(
 Map<String, DependencyPlacementRule> _declarationPlacements(
   Map<Object?, Object?> policy,
   Map<String, Map<String, PackageDependencyBinding>> projects,
+  Map<String, PlanProject> configuredProjects,
 ) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final definitions = external?['declarations'] as Map<Object?, Object?>?;
   final result = <String, DependencyPlacementRule>{};
-  final projectIds = {
-    for (final project in policy['projects'] as List<Object?>)
-      (project as Map<Object?, Object?>)['id'],
-  };
+
   for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[]) {
     final key = entry.key as String;
     final pointer =
@@ -470,7 +516,7 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
             'error',
             'Placement references need a registered binding with a resolved manifest module.',
             '$pointer/$index${binding == null
-                ? projectIds.contains(project)
+                ? configuredProjects.containsKey(project)
                       ? '/root'
                       : '/project'
                 : ''}',
@@ -513,17 +559,16 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
   Map<Object?, Object?> policy,
-  List<PlanProject> projects,
+  Map<String, PlanProject> projects,
 ) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final definitions = external?['packages'] as List<Object?>? ?? const [];
-  final byId = {for (final project in projects) project.id: project};
   final result = <String, Map<String, PackageDependencyBinding>>{};
   for (var i = 0; i < definitions.length; i++) {
     final definition = definitions[i] as Map<Object?, Object?>;
     final pointer = '/external_dependencies/packages/$i';
     final id = definition['project'] as String;
-    final project = byId[id];
+    final project = projects[id];
     if (project == null || project.adapter != 'dart') {
       throw _PolicyValidationError(
         PolicyDiagnostic(

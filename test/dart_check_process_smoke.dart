@@ -607,6 +607,51 @@ nodes:
       jsonObjects(centralPayload['unknowns']).isEmpty,
       'Central placement is complete',
     );
+    Directory(p.join(root.path, 'local_target', 'lib'))
+        .createSync(recursive: true);
+    at('local_target/lib/api.entry').writeAsStringSync('local entry');
+    at('selected/pubspec.yaml').writeAsStringSync(
+      'dependencies: {local_core: {path: ../local_target, version: null}}\n',
+    );
+    for (final validName in [false, true]) {
+      at('local_target/pubspec.yaml')
+          .writeAsStringSync('name: ${validName ? 'local_core' : 'wrong'}\n');
+      policy.writeAsStringSync(
+        '$originalPolicy\nexternal_dependencies:\n  packages:\n'
+        '    - {project: dart, root: selected/, owner: app, dependencies: {constraints: {local_core: {source: path, roots: [{project: dart, root: local_target/}], entrypoint: lib/api.entry}}}}\n'
+        '    - {project: dart, root: local_target/, owner: core}\n',
+      );
+      final pathValue = await invoke(
+        1,
+        realPath,
+        expectedSdk: selectedSdkVersion,
+      );
+      final pathPayload = jsonObject(pathValue['payload']);
+      final row = jsonObjects(pathPayload['violations'])
+          .singleWhere((row) => row['path'] == 'selected/pubspec.yaml');
+      check(
+        row['code'] ==
+                (validName
+                    ? 'LOCAL_TARGET_OUTSIDE_SCOPE'
+                    : 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION') &&
+            row['rule_pointer'] ==
+                (validName
+                    ? null
+                    : '/external_dependencies/packages/0/dependencies/constraints/local_core') &&
+            row['project_id'] == 'dart' &&
+            row['source_range'] == null,
+        'Demanded local target principal attribution',
+      );
+      check(
+        jsonObjects(pathPayload['unknowns']).isEmpty &&
+            sameJson(pathPayload['observed'], {
+              'files': 2,
+              'analyzed_files': 2,
+              'edges': 1,
+            }),
+        'Demanded local target complete authentic source counts',
+      );
+    }
     policy.writeAsStringSync(originalPolicy);
     at('lib/app/main.dart').writeAsStringSync(originalMain);
     at('pubspec.yaml').writeAsStringSync(originalSpec);

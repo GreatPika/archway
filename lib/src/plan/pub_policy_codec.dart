@@ -1,4 +1,6 @@
 import 'policy_definition.dart';
+import 'repository_path.dart';
+import 'policy_path_pattern.g.dart';
 
 /// The current concrete Pub profile. This codec performs no acquisition and
 /// supplies syntax and immutable values, never permission decisions.
@@ -22,7 +24,7 @@ bool isPubDependencySelector(Object? value) {
 
 /// Closed allow/deny and main-only required syntax at original caller pointers.
 // Field, list and token failures retain one ordered admission transaction.
-// ignore: cyclomatic-complexity
+// ignore: cyclomatic-complexity, halstead-volume
 String? validatePubDependencyRules(
   Object? value,
   String pointer, {
@@ -32,9 +34,13 @@ String? validatePubDependencyRules(
   if (value is! Map<Object?, Object?>) return pointer;
   for (final key in value.keys) {
     if (key is! String) return pointer;
-    if (!['allow', 'deny', if (requiredNames) 'required'].contains(key)) {
-      final escaped = key.replaceAll('~', '~0').replaceAll('/', '~1');
-      return '$pointer/$escaped';
+    if (![
+      'allow',
+      'deny',
+      if (requiredNames) 'required',
+      if (bare) 'constraints',
+    ].contains(key)) {
+      return '$pointer/${_pointerKey(key)}';
     }
   }
   for (final field in ['allow', 'deny', if (requiredNames) 'required']) {
@@ -47,6 +53,68 @@ String? validatePubDependencyRules(
           : isPubDependencySelector(names[i]))) {
         return '$pointer/$field/$i';
       }
+    }
+  }
+  if (bare && value.containsKey('constraints')) {
+    return _validateConstraints(value['constraints'], '$pointer/constraints');
+  }
+  return null;
+}
+
+// Closed source/root-ref/exact-file grammar retains original ordered failures
+// in one codec transaction; no acquisition or permission predicate enters here.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+String? _validateConstraints(Object? value, String pointer) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  for (final entry in value.entries) {
+    if (entry.key is! String) return pointer;
+    final location = '$pointer/${_pointerKey(entry.key as String)}';
+    if (!isPubDependencyName(entry.key)) return location;
+    final rule = entry.value;
+    if (rule is! Map<Object?, Object?>) return location;
+    for (final key in rule.keys) {
+      if (key is! String) return location;
+      if (!['source', 'roots', 'entrypoint'].contains(key)) {
+        return '$location/${_pointerKey(key)}';
+      }
+    }
+    if (rule['source'] != 'path') return '$location/source';
+    final roots = rule['roots'];
+    if (roots is! List<Object?> || roots.isEmpty) return '$location/roots';
+    for (final (i, root) in roots.indexed) {
+      final ref = '$location/roots/$i';
+      if (root is! Map<Object?, Object?>) return ref;
+      for (final key in root.keys) {
+        if (key is! String) return ref;
+        if (!['project', 'root'].contains(key)) {
+          return '$ref/${_pointerKey(key)}';
+        }
+      }
+      final project = root['project'];
+      if (project is! String ||
+          !RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$').hasMatch(project)) {
+        return '$ref/project';
+      }
+      final path = root['root'];
+      if (path is! String || !RegExp(policyPathPattern).hasMatch(path)) {
+        return '$ref/root';
+      }
+      try {
+        normalizeRepositoryPath(path, directory: true);
+      } on FormatException {
+        return '$ref/root';
+      }
+    }
+    final file = rule['entrypoint'];
+    if (file is! String || !RegExp(policyPathPattern).hasMatch(file)) {
+      return '$location/entrypoint';
+    }
+    try {
+      if (normalizeRepositoryPath(file, file: true) != file) {
+        return '$location/entrypoint';
+      }
+    } on FormatException {
+      return '$location/entrypoint';
     }
   }
   return null;
@@ -64,5 +132,53 @@ Map<String, DependencyDeclarationRules> pubDeclarationRules(
         deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
         required: (rule['required'] as List<Object?>? ?? const [])
             .cast<String>(),
+        constraints: {
+          for (final entry
+              in (rule['constraints'] as Map<Object?, Object?>? ?? const {})
+                  .entries)
+            entry.key as String: _pathConstraint(
+              entry.value as Map<Object?, Object?>,
+              '$pointer/$collection/constraints/${entry.key}',
+            ),
+        },
       ),
 };
+
+DependencyPathConstraint _pathConstraint(
+  Map<Object?, Object?> value,
+  String pointer,
+) {
+  final roots = <(String, String), String>{};
+  for (final (i, raw) in (value['roots'] as List<Object?>).indexed) {
+    final ref = raw as Map<Object?, Object?>;
+    roots.putIfAbsent((
+      ref['project'] as String,
+      normalizeRepositoryPath(ref['root'] as String, directory: true),
+    ), () => '$pointer/roots/$i');
+  }
+  return DependencyPathConstraint(
+    pointer,
+    roots,
+    value['entrypoint'] as String,
+  );
+}
+
+/// Only constrained occurrences demand native details; raw path text is retained.
+String? pubPathSource(Object? value) {
+  if (value is! Map<Object?, Object?> ||
+      value.keys.any((key) => key != 'path' && key != 'version')) {
+    return null;
+  }
+  final path = value['path'];
+  if (path is! String ||
+      path.trim().isEmpty ||
+      RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(path)) {
+    return null;
+  }
+  final version = value['version'];
+  if (version != null && version is! String) return null;
+  return path;
+}
+
+String _pointerKey(String key) =>
+    key.replaceAll('~', '~0').replaceAll('/', '~1');

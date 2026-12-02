@@ -27,18 +27,7 @@ class DartRuntime {
   Future<void> prepare(String root, DartResources resources) async {
     if (_prepared) {
       resources.observations.addAll(
-        _preparationInputs.map(
-          (o) => InputObservation(
-            o.native,
-            o.kind,
-            o.observed,
-            o.canonical,
-            o.hash,
-            o.role,
-            resources.project,
-            o.symlinkHops,
-          ),
-        ),
+        _preparationInputs.map((o) => o.forProject(resources.project)),
       );
       final error = _preparationError;
       if (error != null) Error.throwWithStackTrace(error, StackTrace.current);

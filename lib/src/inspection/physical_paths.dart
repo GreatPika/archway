@@ -55,3 +55,11 @@ String? repositoryRelativePath(String root, String native) {
   if (!p.isWithin(root, native)) return null;
   return p.relative(native, from: root).split(p.separator).join('/');
 }
+
+/// Only opted-in native declaration paths apply these platform spelling limits.
+/// POSIX backslash is a literal name; unconstrained provenance remains unchanged.
+bool isConstrainedNativePath(String path) =>
+    !Platform.isWindows ||
+    (!path.startsWith(r'\') &&
+        !path.startsWith('/') &&
+        !RegExp(r'^[A-Za-z]:(?![\\/])').hasMatch(path));

@@ -1,6 +1,9 @@
 import 'package:path/path.dart' as p;
 
+import '../io/physical_paths.dart';
+
 import '../plan/policy_definition.dart';
+import '../plan/repository_path.dart';
 import '../plan/pub_policy_codec.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
@@ -19,9 +22,16 @@ acquireDeclarations(
   DartResources resources,
   bool Function() cancelled,
 ) async {
-  final index = <String, PackageDeclarationRoot>{};
+  final roots = <String, _DeclarationRootBuilder>{};
   final issues = <Map<String, Object?>>[];
+  final demands = <_PathDemand?>[];
+  // Project-local semantic facts only. Every route is still read before lookup.
+  final names = <(String, String), _TargetName>{};
   for (final selection in request.selectedDependencies) {
+    final builder = roots.putIfAbsent(
+      selection.root,
+      _DeclarationRootBuilder.new,
+    );
     final prefix = selection.root == './' ? '' : selection.root;
     final overrides = selection.sections['dependency_overrides'];
     final files = [
@@ -32,6 +42,10 @@ acquireDeclarations(
           selection: (
             root: selection.root,
             sections: {'dependency_overrides': overrides},
+            constraints: {
+              'dependency_overrides':
+                  selection.constraints['dependency_overrides'] ?? const {},
+            },
           ),
           optional: true,
         ),
@@ -49,50 +63,223 @@ acquireDeclarations(
         file.path,
         resources,
         cancelled,
+        names,
+        demands,
         optional: file.optional,
       );
-      final previousRoot = index[selection.root];
-      final collections = <String, PackageDeclarationCollection>{
-        ...?previousRoot?.collections,
-      };
-      for (final collection in acquired.collections.entries) {
-        final previous = collections[collection.key];
-        final names = <String, List<PackageDependencyOccurrence>>{
-          for (final entry
-              in previous?.names.entries ??
-                  <MapEntry<String, List<PackageDependencyOccurrence>>>[])
-            entry.key: [...entry.value],
-        };
-        for (final name in collection.value.entries) {
-          names.putIfAbsent(name.key, () => []).addAll(name.value);
-        }
-        collections[collection.key] = PackageDeclarationCollection(
-          names,
-          mainNamesComplete:
-              !file.optional || (previous?.mainNamesComplete ?? false),
-        );
-      }
-      final canonical = acquired.canonical;
-      index[selection.root] = PackageDeclarationRoot(
-        collections,
-        mainManifest: file.optional
-            ? previousRoot?.mainManifest
-            : canonical == null
+      builder.files.add(acquired.collections);
+      if (!file.optional) {
+        builder.main = acquired.collections.keys.toSet();
+        final canonical = acquired.canonical;
+        builder.manifest = canonical == null
             ? null
             : (
                 canonical: canonical,
                 path: publicPhysicalPath(
                   repositoryRelativePath(request.selection.root, canonical),
                 ),
-              ),
-      );
+              );
+      }
       issues.addAll(acquired.issues);
-      // The complete transaction has dropped native text/YAML before yielding.
+      // All native text/YAML has ended inside the synchronous transaction.
       await Future<void>.delayed(Duration.zero);
     }
   }
-  return (index: index, issues: issues);
+  // Source-first: demands are reduced in place without shifting a growing list.
+  for (var i = 0; i < demands.length; i++) {
+    {
+      final demand =
+          demands[i] ?? (throw StateError('Demand was already consumed.'));
+      final detail = _resolveDemand(
+        request,
+        demand,
+        resources,
+        cancelled,
+        names,
+      );
+      demand.occurrences[demand.position] = PackageDependencyOccurrence(
+        demand.path,
+        detail: detail,
+      );
+      demands[i] = null;
+    }
+    await Future<void>.delayed(Duration.zero);
+  }
+  return (
+    index: {for (final root in roots.entries) root.key: root.value.freeze()},
+    issues: issues,
+  );
 }
+
+class _DeclarationRootBuilder {
+  final files = <Map<String, Map<String, List<PackageDependencyOccurrence>>>>[];
+  Set<String> main = const {};
+  ({String canonical, String? path})? manifest;
+
+  PackageDeclarationRoot freeze() {
+    final collections =
+        <String, Map<String, List<PackageDependencyOccurrence>>>{};
+    for (final file in files) {
+      for (final collection in file.entries) {
+        final names = collections.putIfAbsent(collection.key, () => {});
+        for (final name in collection.value.entries) {
+          names.putIfAbsent(name.key, () => []).addAll(name.value);
+        }
+      }
+    }
+    return PackageDeclarationRoot({
+      for (final entry in collections.entries)
+        entry.key: PackageDeclarationCollection(
+          entry.value,
+          mainNamesComplete: main.contains(entry.key),
+        ),
+    }, mainManifest: manifest);
+  }
+}
+
+class _PathDemand {
+  final String path;
+  final String native;
+  final String name;
+  final DependencyPathConstraint constraint;
+  final List<PackageDependencyOccurrence> occurrences;
+  final int position;
+  _PathDemand(
+    this.path,
+    this.native,
+    this.name,
+    this.constraint,
+    this.occurrences,
+    this.position,
+  );
+}
+
+typedef _TargetName = ({String? name, String status});
+
+_TargetName _targetName(Object? document) {
+  if (document is! Map<Object?, Object?>) {
+    return (name: null, status: 'invalid');
+  }
+  final name = document['name'];
+  return (
+    name: name is String ? name : null,
+    status: isPubDependencyName(name) ? 'valid' : 'invalid',
+  );
+}
+
+// A synchronous demand releases bytes/errors before yielding. Root/name/entry
+// guards and compact result publication form one ordered native transaction.
+// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+DeclarationPathDetail _resolveDemand(
+  ProjectRequest request,
+  _PathDemand demand,
+  DartResources resources,
+  bool Function() cancelled,
+  Map<(String, String), _TargetName> names,
+) {
+  var stage = 'roots';
+  final matched = <(String, String)>[];
+  var rootCandidatesComplete = true;
+  ({String canonical, String? path})? manifest;
+  DeclarationPathDetail result(String status, {String? entry}) =>
+      DeclarationPathDetail(
+        stage,
+        status,
+        targets: matched,
+        manifest: manifest,
+        entry: entry,
+        rootCandidatesComplete: rootCandidatesComplete,
+      );
+  try {
+    void guard() {
+      if (cancelled()) throw const FormatException('Inspection cancelled.');
+    }
+
+    guard();
+    final actual = resources.canonicalPath(
+      demand.native,
+      expectedKind: 'directory',
+    );
+    guard();
+    for (final ref in demand.constraint.roots.keys) {
+      guard();
+      try {
+        final permitted = resources.canonicalPath(
+          '${request.selection.root}${p.separator}${ref.$2}',
+          expectedKind: 'directory',
+        );
+        guard();
+        if (repositoryRelativePath(request.selection.root, permitted) != null &&
+            actual == permitted) {
+          matched.add(ref);
+        }
+      } on Object catch (error) {
+        if (!_knownTargetInvalid(error)) rootCandidatesComplete = false;
+      }
+    }
+    if (matched.isEmpty) {
+      return result(rootCandidatesComplete ? 'invalid' : 'unknown');
+    }
+    stage = 'name';
+    guard();
+    final input = resources.readInput(
+      '${demand.native}${p.separator}pubspec.yaml',
+    );
+    manifest = (
+      canonical: input.canonicalPath,
+      path: publicPhysicalPath(
+        repositoryRelativePath(request.selection.root, input.canonicalPath),
+      ),
+    );
+    guard();
+    final key = (input.canonicalPath, input.observation.contentIdentity);
+    final fact = names[key] ??= _decodeTargetName(input.bytes, demand.native);
+    guard();
+    if (fact.status != 'valid') return result(fact.status);
+    if (fact.name != demand.name) return result('invalid');
+    stage = 'entrypoint';
+    guard();
+    final entry = resources.canonicalPath(
+      '${demand.native}${p.separator}${demand.constraint.entrypoint}',
+      expectedKind: 'file',
+    );
+    guard();
+    final relative = repositoryRelativePath(request.selection.root, entry);
+    final portable = publicPhysicalPath(relative);
+    if (!p.isWithin(actual, entry) ||
+        portable == null ||
+        normalizeRepositoryPath(portable, file: true) != relative) {
+      return result('invalid');
+    }
+    return result('valid', entry: portable);
+  } on Object catch (error) {
+    return result(_knownTargetInvalid(error) ? 'invalid' : 'unknown');
+  }
+}
+
+_TargetName _decodeTargetName(List<int> bytes, String path) {
+  try {
+    return _targetName(
+      parseProvenanceYaml(
+        decodeInputText(bytes),
+        path,
+        ProvenanceOwner.sourceManifest,
+      ),
+    );
+  } on ProvenanceDataFailure {
+    return (name: null, status: 'invalid');
+  } on InputTextDataFailure {
+    return (name: null, status: 'invalid');
+  } on Object {
+    return (name: null, status: 'unknown');
+  }
+}
+
+bool _knownTargetInvalid(Object error) =>
+    error is ConfirmedAbsentInput ||
+    error is NativeInputKindMismatch ||
+    error is InvalidIntermediate ||
+    error is ProvenanceDataFailure;
 
 // The read/decode/admit transaction must finish synchronously before its caller
 // yields, so text, YAML and lazy iterators cannot enter the outer async frame.
@@ -109,7 +296,9 @@ _readBinding(
   PackageDependencySelection selection,
   String path,
   DartResources resources,
-  bool Function() cancelled, {
+  bool Function() cancelled,
+  Map<(String, String), _TargetName> targetNames,
+  List<_PathDemand?> demands, {
   required bool optional,
 }) {
   final collections =
@@ -117,12 +306,25 @@ _readBinding(
   final issues = <Map<String, Object?>>[];
   final Map<Object?, Object?> document;
   String? canonical;
+  (String, String)? sourceKey;
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final native = p.normalize(p.join(request.selection.root, path));
-    final input = resources.readTextInput(native);
+    final input = resources.readInput(native);
     canonical = input.canonicalPath;
-    final text = input.text;
+    if (!optional) {
+      sourceKey = (input.canonicalPath, input.observation.contentIdentity);
+    }
+    if (cancelled()) throw const FormatException('Inspection cancelled.');
+    final String text;
+    try {
+      text = decodeInputText(input.bytes);
+    } on InputTextDataFailure {
+      if (sourceKey != null) {
+        targetNames[sourceKey] = (name: null, status: 'invalid');
+      }
+      rethrow;
+    }
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final parsed = parseProvenanceYaml(
       text,
@@ -131,10 +333,24 @@ _readBinding(
     );
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     if (parsed is! Map<Object?, Object?>) {
+      if (sourceKey != null) targetNames[sourceKey] = _targetName(parsed);
       throw const FormatException('Manifest must be a mapping.');
     }
     document = parsed;
+    if (!optional) {
+      targetNames[(input.canonicalPath, input.observation.contentIdentity)] =
+          _targetName(document);
+    }
   } on Object catch (error) {
+    if (sourceKey != null) {
+      targetNames.putIfAbsent(
+        sourceKey,
+        () => (
+          name: null,
+          status: error is ProvenanceDataFailure ? 'invalid' : 'unknown',
+        ),
+      );
+    }
     if (optional && error is ConfirmedAbsentInput) {
       return (collections: const {}, issues: const [], canonical: null);
     }
@@ -167,9 +383,40 @@ _readBinding(
           );
           continue;
         }
-        names
-            .putIfAbsent(name as String, () => [])
-            .add(PackageDependencyOccurrence(path));
+        final constraint = selection.constraints[sectionName]?[name];
+        final source = constraint == null
+            ? null
+            : pubPathSource((section as Map<Object?, Object?>)[name]);
+        final permittedSpelling =
+            source != null && isConstrainedNativePath(source);
+        final occurrences = names.putIfAbsent(name as String, () => []);
+        final position = occurrences.length;
+        occurrences.add(
+          PackageDependencyOccurrence(
+            path,
+            detail: constraint == null
+                ? null
+                : DeclarationPathDetail(
+                    'source',
+                    permittedSpelling ? 'unknown' : 'invalid',
+                  ),
+          ),
+        );
+        if (constraint != null && permittedSpelling) {
+          final nativeSource = '${request.selection.root}${p.separator}$path';
+          demands.add(
+            _PathDemand(
+              path,
+              p.isAbsolute(source)
+                  ? source
+                  : '${p.dirname(nativeSource)}${p.separator}$source',
+              name,
+              constraint,
+              occurrences,
+              position,
+            ),
+          );
+        }
       }
       if (cancelled()) throw const FormatException('Inspection cancelled.');
       collections[sectionName] = names;

@@ -19,8 +19,1014 @@ import 'support/json_values.dart';
 
 // Real selected files are independent of the genuinely prepared outer package.
 // Fault injection changes native acquisition, never supplies declaration evidence.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
+// Native stage tables keep complete independent setup, faults and public results
+// in their existing owning family instead of mirroring private helper structure.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test('path declarations require the closed native source form at its source pointer', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'selected', 'dependencies: {core: any}\n');
+    await _manifest(root, 'target', 'name: core\n');
+    await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.dart}}}}
+    - {project: app, root: target/, owner: core}
+""");
+    for (final form in [
+      'any',
+      'null',
+      '{}',
+      '{git: ../target}',
+      '{path: " "}',
+      '{path: ../target, git: null}',
+      '{path: ../target, version: 3}',
+      '{path: "bad\\u0000path"}',
+      '{path: "bad\\u0080path"}',
+    ]) {
+      await File(p.join(root.path, 'selected', 'pubspec.yaml'))
+          .writeAsString('dependencies: {core: $form}\n');
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative', reason: form);
+      expect(jsonObjects(report.payload['unknowns']), isEmpty, reason: form);
+      final row = jsonObjects(report.payload['violations']).single;
+      expect(
+        row['code'],
+        'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+        reason: form,
+      );
+      expect(row['path'], 'selected/pubspec.yaml');
+      expect(
+        row['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies/constraints/core/source',
+      );
+      expect(row['message'], contains('core in dependencies'));
+    }
+  });
+  test('path target root and strict manifest name have ordered typed validity', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'selected', '{}\n');
+    await _manifest(root, 'target', 'name: core\n');
+    await _manifest(root, 'other', 'name: core\n');
+    await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.dart}}}}
+    - {project: app, root: target/, owner: core}
+""");
+    for (final (path, text, stage) in [
+      ('../other', 'name: wrong\n', 'roots'),
+      ('../missing', 'name: core\n', 'roots'),
+      ('../target/pubspec.yaml/..', 'name: core\n', 'roots'),
+      (p.join(root.path, 'target'), 'name: wrong\n', ''),
+      ('../target', '!absent', ''),
+      ('../target', '!directory', ''),
+      ('../target', '!utf8', ''),
+      ('../target', 'name: wrong\n', ''),
+      ('../target', '{}\n', ''),
+      ('../target', 'name: 3\n', ''),
+      ('../target', '[core]\n', ''),
+      ('../target', 'name: core\nname: core\n', ''),
+      ('../target', 'name: core\nbroken: [\n', ''),
+    ]) {
+      final manifest = p.join(root.path, 'target', 'pubspec.yaml');
+      if (await Directory(manifest).exists()) {
+        await Directory(manifest).delete();
+      }
+      if (text == '!absent' || text == '!directory') {
+        if (await File(manifest).exists()) await File(manifest).delete();
+        if (text == '!directory') await Directory(manifest).create();
+      } else if (text == '!utf8') {
+        await File(manifest).writeAsBytes([0xff]);
+      } else {
+        await File(manifest).writeAsString(text);
+      }
+      await File(
+        p.join(root.path, 'selected', 'pubspec.yaml'),
+      ).writeAsString('dependencies: {core: {path: $path, version: null}}\n');
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative', reason: '$path $text');
+      expect(jsonObjects(report.payload['unknowns']), isEmpty);
+      final row = jsonObjects(report.payload['violations']).single;
+      expect(row['code'], 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION');
+      expect(
+        row['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies/constraints/core${stage.isEmpty ? '' : '/$stage'}',
+      );
+    }
+  });
+  test('path entry proof requires a regular portable file inside the proved package', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(
+      root,
+      'selected',
+      'dependencies: {core: {path: ../target}}\n',
+    );
+    await _manifest(root, 'target', 'name: core\n');
+    await Directory(p.join(root.path, 'target', 'lib')).create();
+    await File(p.join(root.path, 'outside.api')).writeAsString('');
+    await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: core, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: target/, owner: core}
+""");
+    final policy = File(p.join(root.path, 'architecture.yaml'));
+    final policyText = (await policy.readAsString()).replaceFirst(
+      'owns: [lib/core/]',
+      'owns: [lib/core/, target/lib/]',
+    );
+    final entry = p.join(root.path, 'target', 'lib', 'core.api');
+    for (final state in [
+      'missing',
+      'directory',
+      'escape',
+      if (!Platform.isWindows) 'backslash',
+      'regular',
+    ]) {
+      await policy.writeAsString(
+        state == 'regular'
+            ? policyText.replaceFirst(
+                'scope: [lib/]',
+                'scope: [lib/, target/lib/]',
+              )
+            : policyText,
+      );
+      if (state == 'directory') await Directory(entry).create();
+      if (state == 'escape') {
+        await Directory(entry).delete();
+        await Link(entry).create(p.join(root.path, 'outside.api'));
+      }
+      if (state == 'backslash') {
+        await Link(entry).delete();
+        final odd = p.join(root.path, 'target', 'lib', r'physical\name.api');
+        await File(odd).writeAsString('');
+        await Link(entry).create(odd);
+      }
+      if (state == 'regular') {
+        if (await Link(entry).exists()) await Link(entry).delete();
+        final odd = File(
+          p.join(root.path, 'target', 'lib', r'physical\name.api'),
+        );
+        if (await odd.exists()) await odd.delete();
+        await File(entry).writeAsString('');
+      }
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(
+        report.status,
+        state == 'regular' ? 'ok' : 'negative',
+        reason:
+            '$state ${report.payload['unknowns']} ${report.payload['tool_errors']}',
+      );
+      expect(jsonObjects(report.payload['unknowns']), isEmpty, reason: state);
+      final rows = jsonObjects(report.payload['violations']);
+      expect(rows, hasLength(state == 'regular' ? 0 : 1), reason: state);
+      if (rows.isNotEmpty) {
+        expect(rows.single['code'], 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION');
+        expect(
+          rows.single['rule_pointer'],
+          '/external_dependencies/packages/0/dependencies/constraints/core/entrypoint',
+        );
+      }
+    }
+  });
+  test('declaration owner access shares local scope graph layer and public precedence', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(
+      root,
+      'selected',
+      'dependencies: {core: {path: ../target, version: ">=1.0.0"}}\n',
+    );
+    await _manifest(root, 'target', 'name: core\n');
+    await Directory(p.join(root.path, 'target', 'lib')).create();
+    await File(p.join(root.path, 'target', 'lib', 'core.api'))
+        .writeAsString('');
+    for (final (state, code, pointer) in <(String, String?, String?)>[
+      ('direct', 'DEPENDENCY_NOT_ALLOWED', '/nodes/0/allows'),
+      ('public', 'TARGET_NOT_PUBLIC', '/nodes/1/public'),
+      ('layer', 'LAYER_DEPENDENCY_NOT_ALLOWED', '/subsystems/0/layers'),
+      ('outside', 'LOCAL_TARGET_OUTSIDE_SCOPE', null),
+      ('excluded', 'LOCAL_TARGET_EXCLUDED', null),
+      ('unowned', 'LOCAL_TARGET_UNOWNED', null),
+      (
+        'role',
+        'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+        '/external_dependencies/packages/0/dependencies/constraints/core/entrypoint',
+      ),
+      ('same', null, null),
+      ('allowed', null, null),
+    ]) {
+      await File(p.join(root.path, 'architecture.yaml')).writeAsString(
+        jsonEncode({
+          'version': state == 'layer' ? 2 : 1,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': ['lib/', if (state != 'outside') 'target/lib/'],
+          'exclude': [if (state == 'excluded') 'target/lib/'],
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': ['lib/app/', if (state == 'role') 'target/lib/'],
+              'allows': [if (state != 'direct') 'core'],
+              'public': <String>[],
+              if (state == 'layer') 'parent': 'system',
+            },
+            {
+              'id': 'core',
+              'responsibility': 'Core',
+              'owns': [
+                'lib/core/',
+                if (state != 'role' && state != 'unowned') 'target/lib/',
+              ],
+              'allows': <String>[],
+              'public': [
+                if (state != 'public' &&
+                    state != 'outside' &&
+                    state != 'excluded' &&
+                    state != 'unowned' &&
+                    state != 'role')
+                  'target/lib/core.api',
+              ],
+              if (state == 'layer') 'parent': 'system',
+            },
+          ],
+          if (state == 'layer')
+            'subsystems': [
+              {
+                'id': 'system',
+                'responsibility': 'System',
+                'layers': [
+                  {
+                    'id': 'lower',
+                    'members': ['core'],
+                  },
+                  {
+                    'id': 'higher',
+                    'members': ['app'],
+                  },
+                ],
+              },
+            ],
+          'external_dependencies': {
+            'packages': [
+              {
+                'project': 'app',
+                'root': 'selected/',
+                'owner': state == 'same' ? 'core' : 'app',
+                'dependencies': {
+                  'constraints': {
+                    'core': {
+                      'source': 'path',
+                      'roots': [
+                        {'project': 'app', 'root': 'target/'},
+                      ],
+                      'entrypoint': 'lib/core.api',
+                    },
+                  },
+                },
+              },
+              {'project': 'app', 'root': 'target/', 'owner': 'core'},
+            ],
+          },
+        }),
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(
+        report.status,
+        code == null ? 'ok' : 'negative',
+        reason: '$state ${report.payload}',
+      );
+      expect(report.payload['unknowns'], isEmpty, reason: state);
+      final rows = jsonObjects(report.payload['violations']);
+      expect(rows, hasLength(code == null ? 0 : 1), reason: state);
+      if (code != null) {
+        expect(rows.single['code'], code, reason: state);
+        expect(rows.single['rule_pointer'], pointer, reason: state);
+        expect(rows.single['path'], 'selected/pubspec.yaml');
+      }
+    }
+  });
+  test('demanded target operational uncertainty is conditional and downgrades coverage', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(
+      root,
+      'selected',
+      'dependencies: {core: {path: ../target}}\n',
+    );
+    await _manifest(root, 'target', 'name: core\n');
+    await Directory(p.join(root.path, 'target', 'lib')).create();
+    await File(p.join(root.path, 'target', 'lib', 'core.api'))
+        .writeAsString('');
+    await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: target/, owner: core}
+""");
+    final policy = File(p.join(root.path, 'architecture.yaml'));
+    final original = await policy.readAsString();
+    final target = p.join(root.path, 'target', 'pubspec.yaml');
+    for (final stage in ['needed', 'placement', 'name', 'source', 'absent']) {
+      await policy.writeAsString(
+        stage == 'placement'
+            ? original.replaceFirst(
+                '  packages:',
+                '  declarations: {package:core: []}\n  packages:',
+              )
+            : stage == 'name'
+            ? original.replaceFirst(
+                'dependencies: {constraints:',
+                'dependencies: {deny: [core], constraints:',
+              )
+            : original,
+      );
+      await File(p.join(root.path, 'selected', 'pubspec.yaml')).writeAsString(
+        stage == 'absent'
+            ? 'dependencies: {}\n'
+            : stage == 'source'
+            ? 'dependencies: {core: any}\n'
+            : 'dependencies: {core: {path: ../target}}\n',
+      );
+      final events = <String>[];
+      final report = await _FileTrace(
+        {target},
+        events,
+        refused: target,
+      ).run(() => Inspection().check(RepositorySelection(root.path)));
+      final dependent = jsonObjects(report.payload['unknowns']).where(
+        (row) =>
+            row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
+            row['path'] == 'selected/pubspec.yaml',
+      );
+      if (stage == 'needed') {
+        expect(report.status, 'incomplete');
+        expect(
+          dependent.single['rule_pointer'],
+          '/external_dependencies/packages/0/dependencies/constraints/core',
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+              .single['status'],
+          'partial',
+        );
+        expect(report.payload['violations'], isEmpty);
+      } else if (stage == 'absent') {
+        expect(report.status, 'ok');
+        expect(report.payload['unknowns'], isEmpty);
+        expect(report.payload['violations'], isEmpty);
+      } else {
+        expect(dependent, isEmpty, reason: stage);
+        expect(
+          jsonObjects(report.payload['violations']).single['code'],
+          switch (stage) {
+            'placement' => 'PACKAGE_DEPENDENCY_WRONG_ROOT',
+            'name' => 'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+            _ => 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+          },
+        );
+      }
+      if (stage == 'source' || stage == 'absent') {
+        expect(
+          events.where(
+            (event) => event.startsWith('sync:') || event.startsWith('async:'),
+          ),
+          isEmpty,
+        );
+      }
+    }
+    final uncertain = p.join(root.path, 'uncertain');
+    await Directory(uncertain).create();
+    final candidatePolicy = original
+        .replaceFirst(
+          'roots: [{project: app, root: target/}]',
+          'roots: [{project: app, root: target/}, {project: app, root: uncertain/}]',
+        )
+        .replaceFirst('scope: [lib/]', 'scope: [lib/, target/lib/]')
+        .replaceFirst('allows: []', 'allows: [core]')
+        .replaceFirst('owns: [lib/core/]', 'owns: [lib/core/, target/lib/]')
+        .replaceFirst(
+          'public: []\n\nexternal_dependencies:',
+          'public: [target/lib/core.api]\n\nexternal_dependencies:',
+        );
+    await policy.writeAsString(
+      '$candidatePolicy    - {project: app, root: uncertain/, owner: app}\n',
+    );
+    await File(p.join(root.path, 'selected', 'pubspec.yaml'))
+        .writeAsString('dependencies: {core: {path: ../target}}\n');
+    for (final name in ['wrong', 'core']) {
+      await File(target).writeAsString('name: $name\n');
+      final events = <String>[];
+      final report = await _FileTrace(
+        {target, uncertain},
+        events,
+        refusedType: uncertain,
+      ).run(() => Inspection().check(RepositorySelection(root.path)));
+      final findings = jsonObjects(report.payload['violations'])
+          .where((row) => row['path'] == 'selected/pubspec.yaml');
+      final unknowns = jsonObjects(report.payload['unknowns'])
+          .where((row) => row['path'] == 'selected/pubspec.yaml');
+      if (name == 'wrong') {
+        expect(findings, hasLength(1));
+        expect(
+          findings.single['code'],
+          'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+        );
+        expect(
+          findings.single['rule_pointer'],
+          '/external_dependencies/packages/0/dependencies/constraints/core',
+        );
+        expect(unknowns, isEmpty);
+      } else {
+        expect(findings, isEmpty);
+        expect(
+          unknowns.single['rule_pointer'],
+          '/external_dependencies/packages/0/dependencies/constraints/core/entrypoint',
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+              .single['status'],
+          'partial',
+        );
+      }
+      expect(
+        events.any(
+          (event) =>
+              event.startsWith('sync:') &&
+              p.normalize(event.replaceFirst('sync:', '')) == target,
+        ),
+        true,
+      );
+    }
+  });
+  test('target name reuse keeps decoded names independent of selected section faults', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(
+      root,
+      'selected',
+      'dependencies: {core: {path: ../target}}\n',
+    );
+    await _manifest(
+      root,
+      'target',
+      'name: core\ndev_dependencies: [invalid]\n',
+    );
+    await Directory(p.join(root.path, 'target', 'lib')).create();
+    await File(p.join(root.path, 'target', 'lib', 'core.api'))
+        .writeAsString('');
+    await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: target/, owner: core, dev_dependencies: {deny: [unused]}}
+""");
+    for (final (text, expected) in [
+      (
+        'name: core\ndev_dependencies: [invalid]\n',
+        'LOCAL_TARGET_OUTSIDE_SCOPE',
+      ),
+      ('[core]\n', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION'),
+      ('name: core\nname: core\n', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION'),
+    ]) {
+      await File(p.join(root.path, 'target', 'pubspec.yaml'))
+          .writeAsString(text);
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      final constraints = jsonObjects(report.payload['violations']);
+      expect(constraints, hasLength(1), reason: text);
+      expect(constraints.single['code'], expected, reason: text);
+      expect(
+        jsonObjects(report.payload['unknowns']).single['path'],
+        'target/pubspec.yaml',
+      );
+    }
+  });
+  test('demanded aliases associate all physical roles across requesting projects', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'selected', '{}\n');
+    await _manifest(root, 'physical', 'name: core\n');
+    await Directory(p.join(root.path, 'physical', 'lib')).create();
+    await File(p.join(root.path, 'physical', 'lib', 'core.api'))
+        .writeAsString('');
+    await Link(p.join(root.path, 'alias'))
+        .create(p.join(root.path, 'physical'));
+    for (final (source, aliasRole, expected) in [
+      ('any', 'app', 'negative'),
+      ('{path: ../alias}', 'app', 'incomplete'),
+      ('{path: ../alias}', 'core', 'ok'),
+    ]) {
+      await File(p.join(root.path, 'selected', 'pubspec.yaml'))
+          .writeAsString('dependencies: {core: $source}\n');
+      await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: physical/}, {project: peer, root: alias/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: physical/, owner: core}
+    - {project: peer, root: alias/, owner: $aliasRole}
+""");
+      final policy = File(p.join(root.path, 'architecture.yaml'));
+      await policy.writeAsString(
+        (await policy.readAsString())
+            .replaceFirst(
+              'scope:',
+              '  - {id: peer, adapter: dart, package_roots: [./]}\nscope:',
+            )
+            .replaceFirst('scope: [lib/]', 'scope: [lib/, physical/lib/]')
+            .replaceFirst('allows: []', 'allows: [core]')
+            .replaceFirst(
+              'owns: [lib/core/]',
+              'owns: [lib/core/, physical/lib/]',
+            )
+            .replaceFirst(
+              'public: []\n\nexternal_dependencies:',
+              'public: [physical/lib/core.api]\n\nexternal_dependencies:',
+            ),
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(
+        report.status,
+        expected,
+        reason:
+            '$source $aliasRole ${report.payload['unknowns']} ${report.payload['violations']}',
+      );
+      final unknowns = jsonObjects(report.payload['unknowns']);
+      if (expected == 'incomplete') {
+        expect(
+          unknowns.single['rule_pointer'],
+          '/external_dependencies/packages/0/dependencies/constraints/core/entrypoint',
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+              .singleWhere((row) => row['project_id'] == 'app')['status'],
+          'partial',
+        );
+        expect(report.payload['violations'], isEmpty);
+      } else {
+        expect(unknowns, isEmpty);
+      }
+    }
+  });
+  test('raw demanded routes replay actual manifest and entry baselines including safe absence', () async {
+    for (final mutation in ['content', 'appearance', 'alias']) {
+      final root = await _prepared(sources: false);
+      await _manifest(
+        root,
+        'selected',
+        'dependencies: {core: {path: alias/../target}}\n',
+      );
+      await Directory(p.join(root.path, 'actual', 'hop'))
+          .create(recursive: true);
+      await Directory(p.join(root.path, 'actual', 'target', 'lib'))
+          .create(recursive: true);
+      await File(p.join(root.path, 'actual', 'target', 'pubspec.yaml'))
+          .writeAsString('name: core\n');
+      await Directory(p.join(root.path, 'other', 'hop'))
+          .create(recursive: true);
+      await Directory(p.join(root.path, 'other', 'target', 'lib'))
+          .create(recursive: true);
+      await File(p.join(root.path, 'other', 'target', 'pubspec.yaml'))
+          .writeAsString('name: core\n');
+      await File(p.join(root.path, 'other', 'target', 'lib', 'a%#b.api'))
+          .writeAsString('new');
+      final link = Link(p.join(root.path, 'selected', 'alias'));
+      await link.create(p.join(root.path, 'actual', 'hop'));
+      final entry = File(
+        p.join(root.path, 'actual', 'target', 'lib', 'a%#b.api'),
+      );
+      if (mutation != 'appearance') await entry.writeAsString('old');
+      await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: actual/target/}], entrypoint: lib/a%#b.api}}}}
+    - {project: app, root: actual/target/, owner: core}
+""");
+      var changed = false;
+      final report = await Inspection(
+        startProcess:
+            (
+              executable,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async {
+              if (!changed) {
+                changed = true;
+                if (mutation == 'alias') {
+                  await link.delete();
+                  await link.create(p.join(root.path, 'other', 'hop'));
+                } else {
+                  await entry.writeAsString('new');
+                }
+              }
+              return Process.start(
+                executable,
+                arguments,
+                workingDirectory: workingDirectory,
+                environment: environment,
+              );
+            },
+      ).check(RepositorySelection(root.path));
+      expect(changed, true);
+      expect(report.status, 'incomplete', reason: mutation);
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(
+        jsonObjects(identity['changed_inputs']).map((row) => row['path']),
+        contains('actual/target/lib/a%#b.api'),
+        reason: mutation,
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['code'] == 'INPUT_CHANGED')
+            .map((row) => row['path']),
+        contains('actual/target/lib/a%#b.api'),
+      );
+      final retained = jsonObjects(report.payload['violations']);
+      expect(
+        retained,
+        hasLength(mutation == 'alias' ? 0 : 1),
+        reason: '$mutation ${report.payload['unknowns']}',
+      );
+      if (retained.isNotEmpty) {
+        expect(
+          retained.single['code'],
+          mutation == 'appearance'
+              ? 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION'
+              : 'LOCAL_TARGET_OUTSIDE_SCOPE',
+        );
+      }
+      expect(
+        jsonObjects(identity['aliases']).any(
+          (row) =>
+              (row['observed_file_uri'] as String).contains(
+                '/selected/alias/../target/pubspec.yaml',
+              ) &&
+              (row['canonical_file_uri'] as String).endsWith(
+                '/actual/target/pubspec.yaml',
+              ),
+        ),
+        true,
+      );
+    }
+    // Invalid continuations outside corpus retain their actual failed prefix.
+    for (final mutation in [
+      'none',
+      'directory',
+      'appearance',
+      'old-hop',
+      'new-hop',
+    ]) {
+      final root = await _prepared(sources: false);
+      final hidden = p.join(root.path, 'hidden');
+      await Directory(p.join(hidden, 'way')).create(recursive: true);
+      await Directory(p.join(hidden, 'blocked', 'inner'))
+          .create(recursive: true);
+      await Directory(p.join(hidden, 'clear', 'inner')).create(recursive: true);
+      await Directory(p.join(hidden, 'clear', 'guard')).create();
+      await _manifest(root, 'hidden/target', 'name: core\n');
+      final prefix = mutation == 'old-hop'
+          ? p.join(hidden, 'blocked', 'guard')
+          : p.join(hidden, 'guard');
+      if (mutation != 'appearance') {
+        await File(prefix).writeAsString('not a directory');
+      }
+      final way = p.join(hidden, 'way');
+      if (mutation == 'old-hop') {
+        await Directory(way).delete();
+        await Link(way).create(p.join(hidden, 'blocked', 'inner'));
+      }
+      final raw = mutation == 'old-hop' || mutation == 'new-hop'
+          ? '../hidden/way/../guard/../target'
+          : '../hidden/guard/../target';
+      await _manifest(
+        root,
+        'selected',
+        'dependencies: {blocked: any, core: {path: $raw}}\n',
+      );
+      await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {deny: [blocked], constraints: {core: {source: path, roots: [{project: app, root: hidden/target/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: hidden/target/, owner: core}
+""");
+      final report = await runZoned(
+        () => Inspection().check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () {
+            if (mutation == 'none') return;
+            if (mutation == 'old-hop' || mutation == 'new-hop') {
+              if (mutation == 'old-hop') {
+                Link(way).deleteSync();
+              } else {
+                Directory(way).deleteSync();
+              }
+              Link(way).createSync(p.join(hidden, 'clear', 'inner'));
+            } else {
+              if (mutation == 'directory') File(prefix).deleteSync();
+              Directory(prefix).createSync();
+            }
+          },
+        },
+      );
+      expect(
+        report.status,
+        mutation == 'none' ? 'negative' : 'incomplete',
+        reason: mutation,
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true, reason: mutation);
+      final prefixPath = mutation == 'old-hop'
+          ? 'hidden/blocked/guard'
+          : 'hidden/guard';
+      final inputs = jsonObjects(identity['inputs']);
+      expect(
+        inputs,
+        contains(
+          allOf(
+            containsPair('location', {
+              'kind': 'repository',
+              'path': prefixPath,
+            }),
+            containsPair(
+              'presence',
+              mutation == 'appearance' ? 'absent' : 'present',
+            ),
+          ),
+        ),
+        reason: mutation,
+      );
+      expect(
+        inputs.any((row) => jsonObject(row['location'])['path'] == raw),
+        false,
+      );
+      expect(
+        jsonObjects(identity['aliases']).any(
+          (row) =>
+              (row['observed_file_uri'] as String).contains('/selected/$raw'),
+        ),
+        false,
+      );
+      if (mutation == 'none') {
+        expect(identity['changed_inputs'], isEmpty);
+        expect(report.payload['unknowns'], isEmpty);
+      } else {
+        expect(
+          jsonObjects(identity['changed_inputs']),
+          contains(equals({'kind': 'repository', 'path': prefixPath})),
+          reason: mutation,
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where((row) => row['code'] == 'INPUT_CHANGED')
+              .map((row) => row['path']),
+          contains(prefixPath),
+          reason: mutation,
+        );
+      }
+      // The independently completed section denial survives input mutation.
+      expect(
+        jsonObjects(report.payload['violations']).map((row) => row['code']),
+        contains('PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+        reason: mutation,
+      );
+      if (mutation == 'new-hop' || mutation == 'old-hop') {
+        expect(await File(prefix).readAsString(), 'not a directory');
+      }
+    }
+    // A file-only manifest alias must not replace the native declaration base.
+    final root = await _prepared(sources: false);
+    await Directory(p.join(root.path, 'shared')).create();
+    await _manifest(
+      root,
+      'shared/metadata',
+      'name: consumer\ndependencies: {core: {path: ../target}}\n',
+    );
+    await Directory(p.join(root.path, 'logical', 'src'))
+        .create(recursive: true);
+    await Link(p.join(root.path, 'logical', 'src', 'pubspec.yaml'))
+        .create(p.join(root.path, 'shared', 'metadata', 'pubspec.yaml'));
+    await _manifest(root, 'logical/target', 'name: core\n');
+    await _manifest(root, 'shared/target', 'name: decoy\n');
+    await Directory(p.join(root.path, 'logical', 'target', 'lib')).create();
+    await File(p.join(root.path, 'logical', 'target', 'lib', 'core.api'))
+        .writeAsString('entry');
+    await _policy(root, """  packages:
+    - {project: app, root: logical/src/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: logical/target/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: logical/target/, owner: core}
+""");
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'negative');
+    expect(report.payload['unknowns'], isEmpty);
+    expect(
+      jsonObjects(report.payload['violations']).single['code'],
+      'LOCAL_TARGET_OUTSIDE_SCOPE',
+    );
+    expect(
+      jsonObjects(report.payload['violations']).single['path'],
+      'logical/src/pubspec.yaml',
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    final paths = jsonObjects(identity['inputs'])
+        .map((row) => jsonObject(row['location'])['path']);
+    expect(paths, contains('logical/target/pubspec.yaml'));
+    expect(paths, isNot(contains('shared/target/pubspec.yaml')));
+    expect(
+      jsonObjects(identity['aliases']).any(
+        (row) =>
+            (row['observed_file_uri'] as String).endsWith(
+              '/logical/src/pubspec.yaml',
+            ) &&
+            (row['canonical_file_uri'] as String).endsWith(
+              '/shared/metadata/pubspec.yaml',
+            ),
+      ),
+      true,
+    );
+  });
+  test(
+    'special demanded targets refuse content and replay original native kind',
+    () async {
+      for (final (kind, stage, mutation) in [
+        ('pipe', 'root', 'none'),
+        ('pipe', 'intermediate', 'none'),
+        ('pipe', 'name', 'none'),
+        ('socket', 'name', 'none'),
+        ('pipe', 'entrypoint', 'none'),
+        ('pipe', 'entrypoint', 'inaccessible'),
+        ('pipe', 'entrypoint', 'regular'),
+        ('pipe', 'entrypoint', 'absent'),
+        ('pipe', 'entrypoint', 'alias'),
+      ]) {
+        final root = await _prepared(sources: false);
+        await _manifest(
+          root,
+          'selected',
+          'dependencies: {core: {path: ${stage == 'intermediate' ? '../pipe/../target' : '../target'}}}\n',
+        );
+        final target = p.join(root.path, 'target');
+        if (stage != 'root') {
+          await Directory(p.join(target, 'lib')).create(recursive: true);
+          if (stage != 'name') {
+            await File(p.join(target, 'pubspec.yaml'))
+                .writeAsString('name: core\n');
+          }
+          if (stage != 'entrypoint') {
+            await File(p.join(target, 'lib', 'core.api'))
+                .writeAsString('entry');
+          }
+        }
+        final special = stage == 'intermediate'
+            ? p.join(root.path, 'pipe')
+            : stage == 'root'
+            ? target
+            : stage == 'name'
+            ? p.join(target, 'pubspec.yaml')
+            : p.join(target, 'lib', 'core.api');
+        final short = await Directory('/tmp').createTemp('archway-u8-special-');
+        addTearDown(() => short.delete(recursive: true));
+        ServerSocket? socket;
+        if (kind == 'socket') {
+          final socketPath = p.join(short.path, 'socket');
+          socket = await ServerSocket.bind(
+            InternetAddress(socketPath, type: InternetAddressType.unix),
+            0,
+          );
+          await Link(special).create(socketPath);
+        } else if (mutation == 'alias') {
+          for (final name in ['old', 'new']) {
+            final made = await Process.run('mkfifo', [
+              p.join(short.path, name),
+            ]);
+            expect(made.exitCode, 0);
+          }
+          await Link(special).create(p.join(short.path, 'old'));
+        } else {
+          final made = await Process.run('mkfifo', [special]);
+          expect(made.exitCode, 0);
+        }
+        await _policy(root, """  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.api}}}}
+    - {project: app, root: target/, owner: core}
+""");
+        final events = <String>[];
+        var changed = false;
+        final report =
+            await _FileTrace(
+              {special},
+              events,
+              refusedType: mutation == 'inaccessible' ? special : null,
+            ).run(
+              () => Inspection(
+                startProcess:
+                    (
+                      executable,
+                      arguments, {
+                      required workingDirectory,
+                      required environment,
+                    }) async {
+                      if (!changed &&
+                          ['regular', 'absent', 'alias'].contains(mutation)) {
+                        changed = true;
+                        if (mutation == 'alias') {
+                          await Link(special).delete();
+                          await Link(special).create(p.join(short.path, 'new'));
+                        } else {
+                          await Zone.root.run(() => File(special).delete());
+                          if (mutation == 'regular') {
+                            await Zone.root.run(
+                              () => File(special).writeAsString('replacement'),
+                            );
+                          }
+                        }
+                      }
+                      return Process.start(
+                        executable,
+                        arguments,
+                        workingDirectory: workingDirectory,
+                        environment: environment,
+                      );
+                    },
+              ).check(RepositorySelection(root.path)),
+            );
+        await socket?.close();
+        expect(
+          events.where(
+            (event) => event.startsWith('sync:') || event.startsWith('async:'),
+          ),
+          isEmpty,
+          reason: '$kind $stage $mutation',
+        );
+        expect(
+          report.status,
+          mutation == 'none' ? 'negative' : 'incomplete',
+          reason: '$kind $stage $mutation ${report.payload['unknowns']}',
+        );
+        final identity = jsonObject(report.payload['input_identity']);
+        expect(identity['rechecked'], true);
+        if (mutation == 'none') {
+          expect(report.payload['unknowns'], isEmpty);
+          final row = jsonObjects(report.payload['violations']).single;
+          expect(row['code'], 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION');
+          expect(
+            row['rule_pointer'],
+            '/external_dependencies/packages/0/dependencies/constraints/core${stage == 'name'
+                ? ''
+                : stage == 'root' || stage == 'intermediate'
+                ? '/roots'
+                : '/entrypoint'}',
+          );
+        } else if (mutation == 'inaccessible') {
+          expect(
+            jsonObjects(report.payload['unknowns']).single['code'],
+            'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+          );
+          expect(report.payload['violations'], isEmpty);
+          expect(identity['changed_inputs'], isEmpty);
+        } else {
+          expect(
+            jsonObjects(report.payload['unknowns'])
+                .where((row) => row['code'] == 'INPUT_CHANGED'),
+            isNotEmpty,
+            reason:
+                '$kind $stage $mutation ${report.payload['unknowns']} ${report.payload['tool_errors']}',
+          );
+          expect(
+            jsonObjects(identity['changed_inputs']),
+            contains(
+              equals(
+                mutation == 'alias'
+                    ? {
+                        'kind': 'external',
+                        'canonical_file_uri': File(
+                          p.join(short.resolveSymbolicLinksSync(), 'old'),
+                        ).uri.toString(),
+                      }
+                    : {'kind': 'repository', 'path': 'target/lib/core.api'},
+              ),
+            ),
+            reason: mutation,
+          );
+        }
+        if (mutation == 'alias') {
+          expect(
+            jsonObjects(identity['aliases']).any(
+              (row) =>
+                  (row['observed_file_uri'] as String).contains(
+                    '/selected/../target/lib/core.api',
+                  ) &&
+                  row['canonical_file_uri'] ==
+                      File(p.join(short.resolveSymbolicLinksSync(), 'old')).uri
+                          .toString(),
+            ),
+            true,
+          );
+        }
+        expect(
+          jsonObjects(identity['inputs']).where(
+            (row) =>
+                jsonObject(row['location'])['path'] ==
+                p
+                    .relative(special, from: root.path)
+                    .split(p.separator)
+                    .join('/'),
+          ),
+          isEmpty,
+        );
+      }
+    },
+    skip: Platform.isWindows
+        ? 'POSIX FIFO and Unix-domain socket fixture.'
+        : false,
+  );
   test('central placement inspects every registered raw root independently of required presence and use owners', () async {
     final root = await _prepared(sources: false);
     for (final name in ['infra', 'app_manifest', 'utility', 'unregistered']) {
@@ -1299,15 +2305,25 @@ class _FileTrace {
   final Set<String> paths;
   final List<String> events;
   final String? refused;
+  final String? refusedType;
   final void Function(String, String)? onRead;
-  _FileTrace(Set<String> paths, this.events, {String? refused, this.onRead})
-    : paths = paths.map(p.normalize).toSet(),
-      refused = refused == null ? null : p.normalize(refused);
+  _FileTrace(
+    Set<String> paths,
+    this.events, {
+    String? refused,
+    String? refusedType,
+    this.onRead,
+  }) : paths = paths.map(p.normalize).toSet(),
+       refused = refused == null ? null : p.normalize(refused),
+       refusedType = refusedType == null ? null : p.normalize(refusedType);
 
   Future<T> run<T>(Future<T> Function() action) => IOOverrides.runZoned(
     action,
     fseGetTypeSync: (path, followLinks) {
       if (paths.contains(p.normalize(path))) events.add('type:$path');
+      if (p.normalize(path) == refusedType) {
+        throw FileSystemException('Native kind probe refused.', path);
+      }
       return Zone.root.run(
         () => FileSystemEntity.typeSync(path, followLinks: followLinks),
       );

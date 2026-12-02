@@ -128,14 +128,18 @@ Map<String, String> _namePointers(List<String> names, String pointer) {
 class DependencyDeclarationRules {
   final DependencyNameRules names;
   final Map<String, String> required;
-  bool get isActive => names.isActive || required.isNotEmpty;
+  final Map<String, DependencyPathConstraint> constraints;
+  bool get isActive =>
+      names.isActive || required.isNotEmpty || constraints.isNotEmpty;
 
   DependencyDeclarationRules({
     required String pointer,
     List<String>? allow,
     List<String> deny = const [],
     List<String> required = const [],
-  }) : names = DependencyNameRules(pointer: pointer, allow: allow, deny: deny),
+    Map<String, DependencyPathConstraint> constraints = const {},
+  }) : constraints = Map.unmodifiable(constraints),
+       names = DependencyNameRules(pointer: pointer, allow: allow, deny: deny),
        required = _namePointers(required, '$pointer/required');
 }
 
@@ -191,4 +195,17 @@ class PackageDependencyBinding {
 typedef PackageDependencySelection = ({
   String root,
   Map<String, String> sections,
+  Map<String, Map<String, DependencyPathConstraint>> constraints,
 });
+
+/// Immutable native path requirement; root references retain their first pointer.
+class DependencyPathConstraint {
+  final String pointer;
+  final Map<(String, String), String> roots;
+  final String entrypoint;
+  DependencyPathConstraint(
+    this.pointer,
+    Map<(String, String), String> roots,
+    this.entrypoint,
+  ) : roots = Map.unmodifiable(roots);
+}

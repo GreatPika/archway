@@ -9,6 +9,12 @@ class ProvenanceInputFailure implements Exception {
   const ProvenanceInputFailure(this.cause);
 }
 
+/// Strict YAML rejected data. Unexpected decoder failures keep their uncertainty.
+class ProvenanceDataFailure extends ProvenanceInputFailure {
+  final Object error;
+  const ProvenanceDataFailure(super.cause, this.error);
+}
+
 String readProvenanceText(
   String path,
   ProvenanceOwner owner,
@@ -55,6 +61,14 @@ Object? readProvenanceYaml(
 Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
   try {
     return yaml.loadYaml(text);
+  } on yaml.YamlException catch (error, stackTrace) {
+    Error.throwWithStackTrace(
+      ProvenanceDataFailure(
+        ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+        error,
+      ),
+      stackTrace,
+    );
   } on Object catch (_, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceInputFailure(

@@ -36,6 +36,51 @@ String observationKind(FileSystemEntityType type) => switch (type) {
   _ => 'unsupported',
 };
 
+/// Only explicitly supported native special kinds receive refusal evidence.
+String? refusedNativeKind(FileSystemEntityType type) => switch (type) {
+  FileSystemEntityType.pipe => 'pipe',
+  FileSystemEntityType.unixDomainSock => 'unix_socket',
+  _ => null,
+};
+
+/// Replay a refused route without opening its current endpoint, even if replaced.
+/// Stable route/kind samples admit comparison; inaccessible/unstable proof throws.
+bool nativeRefusalUnchanged(NativeKindRefusal old) {
+  final route = PhysicalPaths.trace(old.native);
+  final type = FileSystemEntity.typeSync(old.native);
+  if (route.type != type) {
+    throw FileSystemException('Native kind changed during replay', old.native);
+  }
+  final canonical = type == FileSystemEntityType.notFound
+      ? fileUri(route.path)
+      : fileUri(File(old.native).resolveSymbolicLinksSync());
+  final endpoint = PhysicalPaths.trace(route.path);
+  final fresh = PhysicalPaths.trace(old.native);
+  requireUnchangedRoute(old.native, route, endpoint, fresh);
+  if (endpoint.type != type || fresh.type != type) {
+    throw FileSystemException('Native kind changed during replay', old.native);
+  }
+  return refusedNativeKind(type) == old.kind &&
+      canonical == old.canonical &&
+      fileUri(route.path) == canonical &&
+      jsonEncode(route.hops) == jsonEncode(old.symlinkHops);
+}
+
+// The independently acquired prefix owns content/kind replay. This negative
+// route must also replay: a new hop can bypass an unchanged failed prefix.
+bool nativeRouteRefusalUnchanged(NativeRouteRefusal old) {
+  try {
+    PhysicalPaths.trace(old.native);
+    return false;
+  } on InvalidIntermediate catch (error) {
+    return error.path == old.prefix.native &&
+        (refusedNativeKind(error.kind) ?? observationKind(error.kind)) ==
+            old.prefix.kind &&
+        error.targetFailure == old.targetFailure &&
+        jsonEncode(error.hops) == jsonEncode(old.symlinkHops);
+  }
+}
+
 void requireSupportedObservation(
   String kind,
   String native, {
@@ -362,6 +407,9 @@ _directoryInventory(String native, {required bool retainEntries}) async {
   );
 }
 
+// One authoritative ledger owns conflict quarantine, every-row replay and public
+// projection for content and private kind refusals; no second evidence index.
+// ignore: response-for-class
 class ObservedInputs {
   final String root;
   // add is the sole writer: retain every original row in insertion order for
@@ -407,15 +455,23 @@ class ObservedInputs {
     _observations.add(item);
   }
 
+  void _markChanged(InputObservation item) {
+    final baseline = _observed[item.observed]?.first;
+    changed.add(
+      baseline is NativeRouteRefusal ? baseline.prefix.observed : item.observed,
+    );
+  }
+
   void _markConflicted(InputObservation item) {
-    changed.add(item.observed);
+    _markChanged(item);
     final project = item.project;
     if (project != null) conflictedProjects.add(project);
   }
 
   // Recheck every original row and every hop even after a failure, retaining
   // changed identities before reporting the first observation failure.
-  // ignore: cyclomatic-complexity
+  // Both factual modes retain the same every-old-hop and every-original replay.
+  // ignore: cyclomatic-complexity, halstead-volume
   Future<void> recheck() async {
     Object? failure;
     for (final old in _observations) {
@@ -429,15 +485,21 @@ class ObservedInputs {
           if (FileSystemEntity.typeSync(path, followLinks: false) !=
                   FileSystemEntityType.link ||
               PhysicalPaths.readLinkTarget(path) != hop['target']) {
-            changed.add(old.observed);
+            _markChanged(old);
           }
         } on Object catch (error) {
           failure ??= error;
         }
       }
       try {
-        final fresh = await observeInput(old.native, old.role);
-        if (fresh.identity != old.identity) changed.add(old.observed);
+        if (old is NativeRouteRefusal) {
+          if (!nativeRouteRefusalUnchanged(old)) _markChanged(old);
+        } else if (old is NativeKindRefusal) {
+          if (!nativeRefusalUnchanged(old)) _markChanged(old);
+        } else {
+          final fresh = await observeInput(old.native, old.role);
+          if (fresh.identity != old.identity) _markChanged(old);
+        }
       } on Object catch (error) {
         failure ??= error;
       }
@@ -449,7 +511,11 @@ class ObservedInputs {
   // The first original row supplies raw-dot baseline attribution. Normalized
   // changed aliases retain their observed-location convention. No fresh I/O.
   Map<String, Object?> location(String observed) {
-    final baseline = _observed[observed]?.first;
+    final original = _observed[observed]?.first;
+    final baseline = original is NativeRouteRefusal
+        ? original.prefix
+        : original;
+    observed = baseline?.observed ?? observed;
     final uri = baseline != null && hasNativeDotSegments(baseline.native)
         ? baseline.canonical ?? observed
         : observed;
@@ -468,17 +534,22 @@ class ObservedInputs {
     final baselines = <String, Map<String, Object?>>{};
     final aliases = <String, Map<String, Object?>>{};
     for (final item in _observations) {
+      // An unresolved full route has neither a public endpoint nor an alias.
+      if (item is NativeRouteRefusal) continue;
       final loc = location(item.canonical ?? item.observed);
       final kind = item.kind == 'directory' ? 'inventory' : item.role;
-      baselines.putIfAbsent(
-        '$kind|${jsonEncode(loc)}',
-        () => {
-          'kind': kind,
-          'location': loc,
-          'presence': item.kind == 'absent' ? 'absent' : 'present',
-          'hash': item.hash == null ? null : 'sha256:${item.hash}',
-        },
-      );
+      // Refusal has no content input row; its truthful native alias remains public.
+      if (item is! NativeKindRefusal) {
+        baselines.putIfAbsent(
+          '$kind|${jsonEncode(loc)}',
+          () => {
+            'kind': kind,
+            'location': loc,
+            'presence': item.kind == 'absent' ? 'absent' : 'present',
+            'hash': item.hash == null ? null : 'sha256:${item.hash}',
+          },
+        );
+      }
       if (item.canonical != null && item.observed != item.canonical) {
         aliases.putIfAbsent(
           item.observed,

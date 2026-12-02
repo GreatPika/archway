@@ -92,7 +92,7 @@ support optional module owners admitted statically with scope-aware Plan ownersh
 Only completed main name enumeration proves missing required names; invalid numeric
 keys retain their unknowns alongside known presence/absence. Failed, missing or
 cancelled main scans stay unknown; another section/root/override never satisfies
-required. Empty required lists add no acquisition. Constraints and entry configuration remain unsupported. Central declarations
+required. Empty required lists add no acquisition. Native source:path/roots/entrypoint constraints are supported; module entry configuration remains unsupported. Central declarations
 select all three sections plus optional overrides companions at every registered
 root, including registration-only bindings; an empty allowed list closes the slot
 throughout that explicit registry. Allowed references need a resolved static role.
@@ -119,6 +119,30 @@ raw parse state before yielding. The companion is read once without an
 exists-then-read probe, and faults preserve completed other-file findings. A malformed section or invalid entry
 retains valid peers and other-section names; absent/null manifest sections are
 empty, and unconfigured/inactive sections produce no section diagnostics.
+
+Constrained occurrences add a second pre-SDK demand phase after all selected source
+documents. The shared native reader opens original raw routes directly while
+retaining type-before-open, analyzer exception/device handling and same-read bytes/
+canonical observation; no normalized analyzer File wrapper changes native dot
+semantics. Observe actual/permitted roots and each demanded MAIN before compact
+name reuse keyed by this project/canonical MAIN/content. Source name facts survive
+unrelated section faults, not failed whole documents; stable invalid/unavailable
+memo entries retain no YAML/errors/source text. Raw demands end after consumption,
+memo ends with acquisition, and every route remains in final independent replay.
+Only actual demand facts supply target-only registered MAIN role evidence. A definite
+root match continues independent name/entry/scope proof through unavailable other
+candidates, retaining that uncertainty only for needed role/access. References
+never create another project's independent source obligations or promote its
+failed/raw-conflicted coverage. All
+matched aliases and eligible suppliers join the existing physical-role table after
+raw conflicts. Target regularity/containment/portable identity precedes scope and
+binding role, then Assessment asks the one owner-ID/file predicate for direct/
+layer/exact-public access without fabricating a pubspec source. Typed stable target
+data invalidity or confirmed absence/nonregularity violates; unexpected I/O/parser,
+unconfirmed absence, cancellation and instability remain unknown. Earlier name/
+placement/source denial does not retain unused dependent uncertainty. Actual raw-dot
+baseline mutation tests, independent finite facts and AOT/probe framing retain their
+separate acquisition, semantic and delivery evidence claims.
 
 SDK/Flutter proof keys are transported without imposing a new name whitelist.
 Ordinary `dart:<library>` selectors match the exact raw library prefix selected

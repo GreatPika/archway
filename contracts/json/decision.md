@@ -267,7 +267,7 @@ or establish SDK-free complete analysis.
 Both dialects also admit optional `external_dependencies.packages`, an array of
 closed bindings with required `project` and `root` and optional
 `dependencies`, `dev_dependencies` or `dependency_overrides`. Registration-only bindings are valid. Each section is a
-closed rule with optional `allow` and `deny` arrays of bare case-sensitive ASCII names
+closed rule with optional `allow` and `deny` arrays, and optional bare-slot `constraints`. Name arrays contain bare case-sensitive ASCII names
 `[A-Za-z_][A-Za-z0-9_]*`. The same omitted/open, empty/closed and deny-first
 algebra applies, independently of module-use rules and package owners. Values,
 versions, SDK/path/workspace sources and overrides grant no declaration permission.
@@ -342,7 +342,7 @@ conflicting required element. Module rules and dependency_overrides reject requi
 Required is exact to the logical binding and section, independent of imports;
 another root, section, main override or companion cannot satisfy it.
 
-An active rule has a present allow, nonempty deny or nonempty required list. Inactive-only bindings read
+An active rule has a present allow, nonempty deny, nonempty required list or nonempty constraints map. Inactive-only bindings read
 nothing extra. Before SDK preparation, each project reads root/pubspec.yaml once
 per active normalized binding through its existing traced provider and shared
 strict YAML reader. An active dependency_overrides rule additionally selects
@@ -362,7 +362,7 @@ All active main-manifest sections share its one read/decode; the companion
 selects only dependency_overrides. Raw override names in both files are independent
 occurrences for any value, including null, scalar, sequence or source mapping.
 Repeating, replacing or nulling a name in the companion never erases a base
-occurrence. Constraints and entry rules remain unsupported. Upgrade
+occurrence. Module entry rules remain unsupported. Upgrade
 the CLI before opting in: older binaries reject the new optional section.
 Only a compact root-to-native-collection-to-name-to-ordered-occurrences index,
 one immutable main-manifest identity fact per root, and
@@ -374,7 +374,7 @@ Fully enumerated numeric or invalid keys cannot equal accepted required ASCII
 names: retain their existing unknowns alongside known missing or present required
 names. Missing, failed, unfinished or cancelled main scans never imply absence;
 a companion never supplies main completeness. Occurrences carry their
-actual logical file path; membership is represented solely by the enclosing keys; no manifest bytes, YAML trees, cache or invented source/context cells
+actual logical file path; membership is represented solely by the enclosing keys; no manifest bytes, YAML trees, persistent cache or invented source/context cells
 are retained. Source scope, ownership and compiler membership do not select this work.
 
 Assessment evaluates completed occurrences under the same project raw-conflict gate as
@@ -403,9 +403,110 @@ are withheld before evaluation; late changes make the report incomplete without
 erasing independent findings. SDK preparation caches only its own emitted suffix,
 so a warm project never inherits another project's pre-SDK manifest prefix.
 
+### Local path constraints
+
+Each native section additionally accepts `constraints: {core: {source: path,
+roots: [{project: main, root: packages/core/}], entrypoint: lib/core.dart}}`.
+Keys are exact bare Pub slots. The closed requirement has exactly source:path,
+a nonempty root-reference list and one exact portable package-relative file.
+Normalize root refs as directories, retain first duplicate pointers, and require
+exact registered bindings with resolved module roles. The source binding also
+needs an explicit/inferred role. Reject malformed forms, unknown sources/fields,
+unknown refs, escaping roots and nonexact/escaping/directory entrypoints before
+publishing the single immutable Plan; loading never probes those targets.
+Static declaration/required impossibility still rejects before acquisition.
+
+Only actual constrained occurrences acquire details. The concrete Pub form is
+exactly `{path: nonblank String, version?: String or null}`; any other/unknown key,
+even null, scalar/null value, control/NUL or unsupported constrained platform
+spelling violates source. Preserve native path text. Resolve relative text from
+the original declaring main/companion directory, including file-only manifest
+aliases; canonical MAIN is an identity, not a replacement relative base. Full
+local absolute paths are allowed only when physically equal to a permitted bound
+root inside the repository. Windows constrained paths reject drive-relative,
+root-relative, UNC and device forms; POSIX backslash remains a literal native
+character. These spelling restrictions do not alter unconstrained origin proof.
+
+Finish all selected source documents in configured main/companion order before
+resolving O(D) temporary demands. Each demand observes its original actual route
+and permitted root routes; static target registration alone reads no target MAIN.
+Prove an actual directory and strict regular mapping pubspec whose valid native
+package name equals the current Pub slot. A known matching permitted root proves
+root admissibility even if another candidate route is unavailable. Continue
+independent target-name, entry and scope proof, retaining candidate incompleteness
+only for surviving role/access admission. With no known match and unavailable
+candidates, roots remain unknown and no target MAIN is read. The shared native reader opens the raw
+route directly, retaining type-before-open, analyzer exception/device safeguards,
+same-read bytes/canonical identity and independent final replay. Read every actual
+demand before consulting a project-local canonical-MAIN/content-identity memo.
+A successfully decoded source mapping can supply its compact name despite an
+unrelated section fault; a failed document supplies no known name. Stable invalid
+or unavailable decode results retain only compact validity, never YAML/error-source
+objects. Memo reuse saves semantic decode only, not native I/O, route/root/owner
+proof or final rechecks. Source text/YAML/bytes end before every yield; consumed
+raw demands are dropped, and memo/demands end with project acquisition.
+
+Target entry must be regular, canonical inside the proved package, and exactly
+representable as a portable repository file without backslash/Unicode renaming.
+Retain demanded canonical MAIN and admitted path identity even through later
+name/entry failure. After the raw gate, associate all actual source and demanded
+MAIN suppliers, including every physically matched allowed binding alias across
+projects. The physical role table above applies with no first-role winner.
+Required/central binding uncertainty remains independent; path-only role/access
+uncertainty is conditional on the occurrence's surviving stage. Demanded target
+roles belong to the actual eligible requester. A static reference to another
+project never creates that project's independent source obligation or promotes
+its absent/failed/raw-conflicted coverage. Actual eligible source obligations
+survive association reuse when a demand supplied the same endpoint first. Known target
+excluded/outside_scope/unowned state denies first; actual entry ownership must
+agree with its admitted target binding role. A source-role uncertainty cannot
+mask this known target mismatch; source role is required only for access, while
+independent required/central source-role findings remain. Then one shared Plan file predicate
+uses the declaration-owner ID through same-owner, direct grant, layer and exact
+public membership. The manifest is never fabricated into a source file, and its
+explicit role grants no target privilege. Assessment uses the same local-target
+status/reason mapper as import attribution.
+
+Occurrence principal order is placement, section name, source form, permitted
+physical root, target name, entry containment/role, then file access. Source/root/
+entry constraint failures emit PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION at source,
+roots or entrypoint; target-name failure points at that slot's constraints entry.
+Messages name dependency, native collection and stage. Admitted scope/direct/layer/
+public denial reuses existing local-target codes and original Plan pointers,
+without a second generic constraint finding. Confirmed terminal absence,
+nonregular targets, stable InvalidIntermediate and stable UTF-8/YAML syntax,
+duplicate/nonmapping/invalid/mismatched name are known violations. Unconfirmed
+absence, inaccessibility, unexpected decoder/I/O failure, cancellation or unstable
+proof is unknown: PACKAGE_DEPENDENCY_ANALYSIS_FAILED at the needed stage. Prepare
+these genuine partial flags before project coverage. Earlier decisive placement,
+name or source findings do not acquire a synthetic dependent unknown; independent
+source-document/section/compiler/input failures and required findings survive.
+Invalid-intermediate certainty first admits actual failed-prefix evidence plus a
+compact private negative-route fact referencing that observation in the same
+ledger. The prefix is a regular file, confirmed absence or supported native-kind
+refusal; the requested unresolved full route has no fabricated endpoint or alias.
+Prefix content is acquired/rechecked once through its own row. Independent original
+negative-route and every-old-hop replay detect changed first prefixes and new hops
+bypassing unchanged prefixes, with changed attribution at the actual original
+failed-prefix baseline. Raw route/hop conflict admission and warm supplier copying
+preserve this mode. Unstable/unavailable prefix or route proof stays operational
+unknown; optional existence probes reuse this admission without duplicate work.
+FIFO and Unix-domain socket refusal retains a compact private route/kind/endpoint/
+old-hop fact in the same authoritative observation ledger. It opens no special
+leaf and invents no file/absent content input or hash. One actual endpoint-parent
+inventory supplies the public input evidence; truthful original-to-canonical
+aliases remain public in the existing shape. The private fact participates in raw
+conflict quarantine and independently replays the full original native route and
+every old hop, even after another failure. Stable refusal rechecks cleanly; kind
+replacement, appearance/disappearance or alias retarget marks the original/baseline
+leaf changed, without opening its replacement. Warm copies preserve this factual
+mode and supplier attribution. Unavailable/unstable kind or parent evidence stays
+unknown. No solver, discovery, effective override merge, project execution or declaration-
+based compiler-origin inference is added. Upgrade before opting into these fields.
+
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required pointers, code, path, project, null range and dependency/section message tokens. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required and path-stage/access pointers, code, path, project, null range and dependency/section message tokens. Constrained rows supply independent source-form, physical root/name/entry validity, matched binding, portable entry and role-admission facts; they do not derive native proof from URI spelling. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 

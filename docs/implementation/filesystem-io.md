@@ -69,11 +69,37 @@ path remains, including failure before creation; it does not promise deletion.
   observation. A refused analyzer read supplies its existing no-follow terminal
   sample to the trace without reacquiring that leaf; recursive targets retain
   their own native queries. Analyzer negative existence queries can return the
-  native `false` after an invalid continuation while retaining a complete
-  observation of the actual first missing/file prefix and independent completed
-  aliases. They never record the requested deep leaf. This does not admit a
-  failed route to direct acquisition or reads; unresolved link targets and
-  unconfirmed absence still fail the query.
+  native `false` after an invalid continuation. The shared resource owner first
+  acquires the actual first failed prefix (regular file, confirmed absence, or
+  supported native-kind refusal) and a compact private negative-route fact
+  referencing that observation. The latter retains the original refused route,
+  failure mode and completed hops, without copying prefix content/hash or
+  inventing a full endpoint/alias. Only stable acquired proof exposes typed
+  `InvalidIntermediate`; unavailable or unstable proof is operational unknown.
+  Prefix content replays through its own row; the negative route and every old
+  hop replay independently, detecting a new hop bypassing an unchanged prefix.
+  Changes are attributed to the actual original failed-prefix baseline. Warm
+  supplier copies preserve this mode. Optional probes use the same admission
+  without repeating prefix acquisition; unresolved link targets and unconfirmed
+  absence still fail the query, and direct acquisition/reads remain refused.
+- Demanded local declarations use this same resource owner for original actual
+  and permitted root routes, regular MAIN bytes/canonical identity, and entry
+  files. A raw native File read avoids the analyzer provider's normalized-path
+  precondition while retaining type-before-open and its operational exception/
+  Windows device safeguards. Strict data-invalid target facts are distinct from
+  inaccessible, unconfirmed, unexpected or unstable acquisition. Portable entry
+  admission compares the actual canonical file without backslash or Unicode
+  renaming, before Plan ownership. Project-local semantic name memo reuse never
+  omits an actual route read, root/role proof or final independent replay.
+- Confirmed FIFO/Unix-domain socket refusal keeps a private native-kind witness
+  inside the same observation ledger: original route, actual kind/canonical
+  endpoint and completed hops, without a content read or fabricated input hash.
+  One actual endpoint-parent inventory is public; lossless aliases remain public
+  separately. The witness joins raw observed/canonical/hop conflict admission,
+  warm supplier copies and final independent full-route/kind replay plus every
+  old-hop check. Replacement by regular/directory/absence or alias retarget marks
+  the original/baseline leaf changed without opening its new endpoint. Unstable,
+  inaccessible or unconfirmed evidence cannot create a known refusal.
 - Conflicting route observations invalidate affected discovery/facts; stable
   distinct routes to the same target are allowed. Independently known violations
   survive changed-input reporting.

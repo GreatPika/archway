@@ -23,6 +23,84 @@ class InputObservation {
   ]) : symlinkHops = List.unmodifiable(
          symlinkHops.map((hop) => Map<String, String>.unmodifiable(hop)),
        );
+  InputObservation forProject(String project) => InputObservation(
+    native,
+    kind,
+    observed,
+    canonical,
+    hash,
+    role,
+    project,
+    symlinkHops,
+  );
   String get contentIdentity => jsonEncode([kind, canonical, hash]);
   String get identity => jsonEncode([kind, canonical, hash, symlinkHops]);
+}
+
+/// Private refusal evidence; no bytes or public file/absence row are claimed.
+/// The same authoritative ledger owns its original route, endpoint and old hops.
+class NativeKindRefusal extends InputObservation {
+  NativeKindRefusal(
+    String native,
+    String kind,
+    String observed,
+    String canonical,
+    String role,
+    String? project,
+    List<Map<String, String>> hops,
+  ) : super(native, kind, observed, canonical, null, role, project, hops);
+
+  @override
+  InputObservation forProject(String project) => NativeKindRefusal(
+    native,
+    kind,
+    observed,
+    canonical ?? (throw StateError('Refusal has no endpoint.')),
+    role,
+    project,
+    symlinkHops,
+  );
+}
+
+/// A refused continuation has no full endpoint. Its actual prefix is acquired
+/// separately; this compact fact owns only the original route and failure mode.
+class NativeRouteRefusal extends InputObservation {
+  final InputObservation prefix;
+  final bool targetFailure;
+  NativeRouteRefusal(
+    String native,
+    String observed,
+    this.prefix,
+    this.targetFailure,
+    String? project,
+    List<Map<String, String>> hops,
+  ) : super(
+        native,
+        'invalid_route',
+        observed,
+        null,
+        null,
+        prefix.role,
+        project,
+        hops,
+      );
+
+  @override
+  String get identity => jsonEncode([
+    kind,
+    prefix.native,
+    prefix.identity,
+    targetFailure,
+    symlinkHops,
+  ]);
+
+  @override
+  InputObservation forProject(String project) => NativeRouteRefusal(
+    native,
+    observed,
+    prefix,
+    targetFailure,
+    project,
+    symlinkHops,
+  );
 }

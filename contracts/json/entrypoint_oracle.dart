@@ -46,7 +46,8 @@ class EntrypointRuleFailure extends FormatException {
 }
 
 // Path and ID queries share one ordered finite permission decision and its ownership prerequisites.
-// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+// The owner-ID/file mode shares the same independent direct/layer/public order.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 (String, String, String?) decide(
   Map<String, Object?> policy,
   String source,
@@ -59,7 +60,12 @@ class EntrypointRuleFailure extends FormatException {
       node['id'] as String: node,
   };
   String? a, b;
-  if (mode == 'ids') {
+  if (mode == 'owner-path') {
+    _require(nodes.containsKey(source), 'UNKNOWN_NODE_ID');
+    a = source;
+    b = ownership(policy, target).$1;
+    if (b == null) return ('undetermined', 'ownership_unknown', null);
+  } else if (mode == 'ids') {
     _require(
       nodes.containsKey(source) && nodes.containsKey(target),
       'UNKNOWN_NODE_ID',
@@ -95,7 +101,7 @@ class EntrypointRuleFailure extends FormatException {
   }
   final layer = _layerPointer(policy, a, b);
   if (layer != null) return ('denied', 'layer_not_allowed', layer);
-  if (mode == 'paths' &&
+  if (mode != 'ids' &&
       !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
           .map(normalize)
           .contains(target)) {
@@ -203,6 +209,7 @@ void validatePolicy(Map<String, Object?> policy) {
     _validateBindingRole(policy, binding, root);
   }
   _validatePlacements(policy, bindings);
+  _validatePathConstraints(policy, bindings);
   final owners = external?['owners'] as Map<String, Object?>?;
   for (final entry in owners?.entries ?? <MapEntry<String, Object?>>[]) {
     _require(
@@ -215,6 +222,68 @@ void validatePolicy(Map<String, Object?> policy) {
     _validateLayers(policy);
   }
   validatePublic(policy);
+}
+
+// The finite specification scans explicit refs independently of Plan indexes.
+// Keep source role, exact file and every target reference in one finite admission.
+// ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
+void _validatePathConstraints(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> bindings,
+) {
+  for (final binding in bindings) {
+    for (final section in [
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+    ]) {
+      final rules = binding[section] as Map<String, Object?>? ?? const {};
+      final constraints =
+          rules['constraints'] as Map<String, Object?>? ?? const {};
+      for (final value in constraints.values) {
+        final constraint = value as Map<String, Object?>;
+        _require(
+          _manifestRole(policy, binding) != null,
+          'Unresolved path source role',
+        );
+        _require(
+          (constraint['roots'] as List<Object?>).isNotEmpty,
+          'Empty path roots',
+        );
+        final entry = normalize(constraint['entrypoint']);
+        _require(
+          entry == constraint['entrypoint'] &&
+              entry != './' &&
+              !entry.endsWith('/'),
+          'Path constraint entrypoint must be an exact portable file.',
+        );
+        for (final raw in constraint['roots'] as List<Object?>) {
+          final ref = raw as Map<String, Object?>;
+          final target = bindings
+              .where(
+                (candidate) =>
+                    candidate['project'] == ref['project'] &&
+                    normalize('${candidate['root']}/') ==
+                        normalize('${ref['root']}/'),
+              )
+              .firstOrNull;
+          _require(
+            target != null && _manifestRole(policy, target) != null,
+            'Unresolved path target binding/role',
+          );
+        }
+      }
+    }
+  }
+}
+
+String? _manifestRole(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+) {
+  final root = normalize('${binding['root']}/');
+  return binding['owner'] as String? ??
+      ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1;
 }
 
 // Independent finite placement admission deliberately scans the small registry.
@@ -555,7 +624,7 @@ void verifyLinked(
   Map<String, Object?> result,
   Map<String, Object?> policy, {
   Map<String, String> namedKeys = const {},
-  List<Map<String, String>> declarations = const [],
+  List<Map<String, Object?>> declarations = const [],
   List<Map<String, Object?>> declarationScans = const [],
 }) {
   validatePolicy(policy);
@@ -717,7 +786,7 @@ void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
   Map<String, String> namedKeys,
-  ({List<Map<String, String>> declarations, List<Map<String, Object?>> scans})
+  ({List<Map<String, Object?>> declarations, List<Map<String, Object?>> scans})
   declarationEvidence,
 ) {
   final facts = payload['facts'] as Map<String, Object?>;
@@ -761,7 +830,7 @@ void _verifyCheckDiagnostics(
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 List<List<Object?>> _requiredDiagnostics(
   Map<String, Object?> policy,
-  List<Map<String, String>> declarations,
+  List<Map<String, Object?>> declarations,
   List<Map<String, Object?>> scans,
 ) {
   final external = policy['external_dependencies'] as Map<String, Object?>?;
@@ -817,7 +886,7 @@ List<List<Object?>> _requiredDiagnostics(
 // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
 List<List<Object?>> _declarationDiagnostics(
   Map<String, Object?> policy,
-  List<Map<String, String>> declarations,
+  List<Map<String, Object?>> declarations,
 ) {
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final bindings = (external?['packages'] as List<Object?>? ?? const [])
@@ -868,11 +937,27 @@ List<List<Object?>> _declarationDiagnostics(
     final deny = rule['deny'] as List<Object?>? ?? const [];
     final allow = rule['allow'] as List<Object?>?;
     final denied = deny.indexOf(row['name']);
-    if (denied < 0 && (allow == null || allow.contains(row['name']))) continue;
-    final pointer =
+    String? code = 'PACKAGE_DEPENDENCY_NOT_ALLOWED';
+    String? pointer =
         '/external_dependencies/packages/$index/${row['section']}/${denied >= 0 ? 'deny/$denied' : 'allow'}';
+    if (denied < 0 && (allow == null || allow.contains(row['name']))) {
+      final constraints = rule['constraints'] as Map<String, Object?>?;
+      final constraint = constraints?[row['name']] as Map<String, Object?>?;
+      if (constraint == null) continue;
+      final result = _pathDeclarationDecision(
+        policy,
+        bindings[index],
+        bindings,
+        row,
+        constraint,
+        '/external_dependencies/packages/$index/${row['section']}/constraints/${row['name']}',
+      );
+      code = result.$1;
+      pointer = result.$2;
+      if (code == null) continue;
+    }
     expected.add([
-      'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+      code,
       pointer,
       row['file'],
       null,
@@ -882,6 +967,106 @@ List<List<Object?>> _declarationDiagnostics(
     ]);
   }
   return expected;
+}
+
+// Physical statuses are independent finite inputs, not inferred from URI spelling.
+// One principal-stage chain keeps the independent finite oracle and original
+// occurrence attribution together; no production predicate supplies expectations.
+// ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+(String?, String?) _pathDeclarationDecision(
+  Map<String, Object?> policy,
+  Map<String, Object?> source,
+  List<Map<String, Object?>> bindings,
+  Map<String, Object?> row,
+  Map<String, Object?> constraint,
+  String pointer,
+) {
+  final detail = row['detail'] as Map<String, Object?>?;
+  _require(
+    detail != null,
+    'finite constrained declaration needs independent details',
+  );
+  final fact =
+      detail ?? (throw const FormatException('Missing independent details.'));
+  const violation = 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION';
+  if (fact['source_form'] == 'unknown') return (null, null);
+  if (fact['source_form'] != 'path') return (violation, '$pointer/source');
+  for (final stage in ['root', 'target_name', 'entry']) {
+    final status = fact['${stage}_status'];
+    _require(
+      ['valid', 'invalid', 'unknown'].contains(status),
+      'finite detail status',
+    );
+    if (status == 'unknown') return (null, null);
+    final stagePointer = stage == 'root'
+        ? '$pointer/roots'
+        : stage == 'entry'
+        ? '$pointer/entrypoint'
+        : pointer;
+    if (status == 'invalid' ||
+        (stage == 'target_name' && fact['target_name'] != row['name'])) {
+      return (violation, stagePointer);
+    }
+  }
+  final matched = (fact['matched_bindings'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  _require(
+    matched.isNotEmpty,
+    'finite admitted root needs actual matched bindings',
+  );
+  final permitted = (constraint['roots'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  if (matched.any(
+    (actual) => !permitted.any(
+      (ref) =>
+          ref['project'] == actual['project'] &&
+          normalize('${ref['root']}/') == normalize('${actual['root']}/'),
+    ),
+  )) {
+    return (violation, '$pointer/roots');
+  }
+  final entry = fact['entry_path'] as String;
+  final target = ownership(policy, entry);
+  if (target.$2 != 'owned') {
+    return (
+      switch (target.$2) {
+        'excluded' => 'LOCAL_TARGET_EXCLUDED',
+        'outside_scope' => 'LOCAL_TARGET_OUTSIDE_SCOPE',
+        _ => 'LOCAL_TARGET_UNOWNED',
+      },
+      null,
+    );
+  }
+  if (fact['target_roles_admitted'] != true) {
+    return (null, null);
+  }
+  for (final ref in matched) {
+    final binding = bindings.singleWhere(
+      (binding) =>
+          binding['project'] == ref['project'] &&
+          normalize('${binding['root']}/') == normalize('${ref['root']}/'),
+    );
+    if (_manifestRole(policy, binding) != target.$1) {
+      return (violation, '$pointer/entrypoint');
+    }
+  }
+  if (fact['source_role_admitted'] != true) return (null, null);
+  final permission = decide(
+    policy,
+    _manifestRole(policy, source) ??
+        (throw const FormatException('Unresolved source role.')),
+    entry,
+    mode: 'owner-path',
+  );
+  if (permission.$1 != 'denied') return (null, null);
+  return (
+    switch (permission.$2) {
+      'target_not_public' => 'TARGET_NOT_PUBLIC',
+      'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
+      _ => 'DEPENDENCY_NOT_ALLOWED',
+    },
+    permission.$3,
+  );
 }
 
 List<List<Object?>> _edgeDiagnostics(
