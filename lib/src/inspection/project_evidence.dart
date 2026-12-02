@@ -150,6 +150,23 @@ class MembershipFileFact {
       unfinishedRoots = List.unmodifiable(unfinishedRoots);
 }
 
+/// Qualified native identity, independent of manifest syntax or compiler contexts.
+/// This compact immutable projection is built once per package for rendering;
+/// native syntax facets remain separate on the original root facts.
+class PackageIdentityFact {
+  final String canonicalDirectory;
+  final String? name;
+  final String? canonicalManifest;
+  final String nameStatus;
+  const PackageIdentityFact(
+    this.canonicalDirectory,
+    this.name,
+    this.nameStatus, {
+    this.canonicalManifest,
+  });
+  String? get qualifiedName => nameStatus == 'valid' ? name : null;
+}
+
 class PackageMembershipFact {
   final PackageDiscoveryProfile profile;
   final PackageDependencyBinding binding;
@@ -157,6 +174,7 @@ class PackageMembershipFact {
   final List<MembershipFileFact> files;
   final bool complete;
   final Set<String> owners;
+  final PackageIdentityFact? identity;
 
   /// A unique actual member proves presence even when another domain is unfinished.
   bool? hasCurrentOwner(String owner) => owners.contains(owner)
@@ -170,34 +188,86 @@ class PackageMembershipFact {
     this.binding,
     List<MembershipRootFact> roots,
     List<MembershipFileFact> files,
-    bool complete,
-  ) : roots = List.unmodifiable(roots),
-      files = List.unmodifiable(files),
-      complete = complete && files.every((file) => file.unique),
-      owners = Set.unmodifiable({
-        for (final file in files)
-          if (file.ownership.ownerId case final owner? when file.unique) owner,
-      });
+    bool complete, {
+    this.identity,
+  }) : roots = List.unmodifiable(roots),
+       files = List.unmodifiable(files),
+       complete = complete && files.every((file) => file.unique),
+       owners = Set.unmodifiable({
+         for (final file in files)
+           if (file.ownership.ownerId case final owner? when file.unique) owner,
+       });
 }
 
-/// Immutable literal placement result. All references belong to this invocation
-/// and its original Plan; special witnesses remain distinct for later occupancy.
+/// Sole rendered declaration authority, retaining original immutable policy rows.
+class RenderedFilePlacement {
+  final PackageMembershipFact? package;
+  final PackageDiscoveryProfile profile;
+  final FilePlacementGroup group;
+  final FilePlacementRule original;
+  final PlacementAddressResult address;
+  String? get effectiveAddress => address.value;
+  const RenderedFilePlacement(
+    this.profile,
+    this.package,
+    this.group,
+    this.original,
+    this.address,
+  );
+}
+
+class FilePlacementEvidence {
+  final List<RenderedFilePlacement> declarations;
+  final List<FilePlacementFact> files;
+  FilePlacementEvidence(
+    List<RenderedFilePlacement> declarations,
+    List<FilePlacementFact> files,
+  ) : declarations = List.unmodifiable(declarations),
+      files = List.unmodifiable(files);
+}
+
+/// Current files reference the rendered authority and the sole membership row.
 class FilePlacementFact {
   final FilePlacementGroup group;
   final MembershipFileFact file;
   final MembershipRootFact root;
-  final List<FilePlacementRule> matches;
+  final List<RenderedFilePlacement> renderedMatches;
+  final List<RenderedFilePlacement> unavailable;
+  List<FilePlacementRule> get matches =>
+      List.unmodifiable(renderedMatches.map((row) => row.original));
   bool get unique =>
+      unavailable.isEmpty &&
       file.ownership.ownerId != null &&
-      matches.length == 1 &&
-      matches.single.owner.id == file.ownership.ownerId;
-  bool get special => unique && matches.single.specialPath != null;
+      renderedMatches.length == 1 &&
+      renderedMatches.single.original.owner.id == file.ownership.ownerId;
+
+  /// Unknown competitors matter only when a valid owner-correct selection remains
+  /// possible. Foreign special claims still count before ownership validation.
+  bool get dependsOnName {
+    final owner = file.ownership.ownerId;
+    if (unavailable.isEmpty || owner == null) return false;
+    if (renderedMatches.any((row) => row.original.special)) {
+      return renderedMatches.length == 1 &&
+          renderedMatches.single.original.owner.id == owner &&
+          unavailable.any((row) => row.original.special);
+    }
+    if (renderedMatches.length == 1) return true;
+    return unavailable.any(
+      (row) =>
+          row.original.owner.id == owner &&
+          (renderedMatches.isEmpty || row.original.special),
+    );
+  }
+
+  bool get special => unique && renderedMatches.single.original.special;
   FilePlacementFact(
     this.group,
     this.file,
     this.root,
-    List<FilePlacementRule> matches,
-  ) : matches = List.unmodifiable(matches);
+    List<RenderedFilePlacement> matches,
+    List<RenderedFilePlacement> unavailable,
+  ) : renderedMatches = List.unmodifiable(matches),
+      unavailable = List.unmodifiable(unavailable);
 }
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.

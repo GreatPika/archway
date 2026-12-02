@@ -319,54 +319,117 @@ access decisions keep their precedence and independent findings.
 ## Literal current-file placement
 
 Both dialects admit `structure.routes`, a closed catalogue keyed by route ID.
-Each route is exactly `{path, match}`: `path` is a literal relative directory,
+A literal route is exactly `{path, match}`: `path` is a relative directory,
 including explicit `./` for an entry/root route; `match` is `parent` or `subtree`.
-Modules optionally declare `routes: [routeId]`. These references grant neither
-ownership nor access and add no fields to node or owner query results.
-Unknown catalogue references fail `UNKNOWN_ROUTE_ID` at their original reference.
+The exclusive template alternative is `{template, match, coordinates, shapes,
+allowed_tuples?}`. `coordinates` maps project-defined IDs to
+`{format, forbidden, values?}`. `format` uses the same finite character/segment
+vocabulary as discovery `name_format`, but is an independent grammar; `forbidden`
+is a finite string list and optional `values` is a finite allowed string list.
+Coordinate values must also be canonical portable single components. No project
+role, route word, leaf or source directory is built in.
+
+`shapes` is a nonempty map of IDs to `{required, optional, absent}` lists that
+partition all declared coordinate IDs exactly once. Template placement rows
+supply `shape` and `coordinates` (a map of actual string values). Every required
+coordinate is present, absent coordinates are forbidden and optional coordinates
+may be omitted. Optional `allowed_tuples` is a finite list of complete permitted
+value maps, omitting absent components; each tuple must itself fit an admitted
+shape. Supplying fields of the other route form, unknown references, malformed
+templates, invalid values/shapes or disallowed tuples fails before acquisition
+at the original field/reference pointer.
+
+Templates contain finite portable components normalized once at admission.
+Literal `..` components are forbidden in templates, including cancellation of
+a substituted component. Empty text and empty interior components/repeated
+slashes are rejected; one trailing slash is permitted. Explicit `.` and `./`
+remain entry/root forms. Legacy literal paths retain their existing normalization. Template tokens are whole components `{coordinateId}` or `{package.name}`.
+Only the native-name atom additionally permits a literal prefix/suffix within
+its component, such as `{package.name}.dart`. An omitted admitted coordinate
+removes its whole component. Literal `path`/`special_path` fields retain their
+existing portable path normalization and never interpolate braces. No escaping,
+regular expressions, arbitrary interpolation, callbacks or acquisition templates
+are supported. Modules optionally declare `routes: [routeId]`; these references
+grant neither ownership nor access and add no query fields. Unknown catalogue
+references fail `UNKNOWN_ROUTE_ID` at their original reference.
 
 A profile's membership optionally selects `placements: [{root, rows}]`.
-Each root must resolve to that profile's original selected binding, with at most
-one group per binding. Each row is closed `{owner, route, source_root?, special_path?}`.
-Owner must be a module that explicitly declares the referenced route. An omitted
-source root uses the package base; a supplied root must be among the actual
-membership selection's configured source-root keys. No default directory or
-project vocabulary is inferred. Unknown owner/binding references retain
-`UNKNOWN_NODE_ID`/`UNKNOWN_PACKAGE_BINDING`; duplicate groups fail
-`POLICY_SCHEMA_INVALID` at the later root. Invalid paths or source-root bounds
-fail `POLICY_PATH_INVALID` before contract/source/SDK acquisition. Paths use the
-existing portable normalizer, including escape and exact-file intent checks;
-brace text is not interpreted as a template.
+Each root resolves to that profile's original selected binding, with at most
+one group per binding. Each row is closed `{owner, route, source_root?,
+special_path?, special_template?, shape?, coordinates?}`. Owner must be a module
+that explicitly declares the route. Literal-route rows cannot supply shape or
+coordinates. `special_template` is exclusive with `special_path` and uses the
+same bounded template representation and declared coordinate vocabulary.
+An omitted source root uses the package base; a supplied root must belong to the
+membership selection's configured source-root keys. Unknown owner/binding
+references retain `UNKNOWN_NODE_ID`/`UNKNOWN_PACKAGE_BINDING`; duplicate groups
+fail `POLICY_SCHEMA_INVALID` at the later root. Invalid paths or source-root
+bounds fail `POLICY_PATH_INVALID` before contract/source/SDK acquisition.
+
+Complete repeated assignments and equal same-owner/package effective addresses
+fail `STRUCTURE_PLACEMENT_COLLISION` with one finding at each conflicting original
+row pointer. Address comparison normalizes the package/source base first;
+normal directory and exact special-file addresses have distinct kinds. Static
+comparison spans profiles sharing the original binding. Post-native comparison
+also uses qualified canonical package directory together with canonical MAIN
+identity and package-relative address, preserving logical paths, projects,
+permissions and original rows independently. Unavailable native identity/name
+withholds only its dependent comparisons. A parent/subtree intersection at
+distinct addresses is permitted and actual files remain the cardinality arbiter.
 
 For each current C file in a configured group's selected membership domain,
-first require one qualified actual package/source root and a unique owns owner.
-Known failed membership remains its existing negative; unavailable membership
-withholds dependent matching. Neither is transformed into a successful empty
-placement. Render each original row once relative to its package or selected
-source base without rewriting native identity. A normal parent route compares
-the file's immediate parent; subtree routes also admit descendants.
+require one qualified actual package/source root and a unique owns owner.
+Known failed membership retains its negative; unavailable membership withholds
+dependent matching. Render each original row once from its package or selected
+source base. Only the qualified observed native name can fill `package.name`;
+an unavailable/invalid name never becomes a binding-selector or dirname guess.
+A normal parent route compares the immediate file parent; subtree routes admit
+descendants. Exact special addresses are subtracted before normal owner matching.
+Special cardinality counts every applicable claim at that exact address before
+checking its expected owner; a wrong-owner special cannot fall back to normal.
+Normal rows select the actual owner before cardinality.
 
-A row with `special_path` selects that exact file relative to its rendered route
-directory. Subtract every applicable configured special address from normal
-selection before owner matching. A wrong-owner special cannot fall back to a
-normal row. Normal rows select the actual owner before cardinality. Special
-cardinality counts every applicable row at that exact address, including different
-expected owners; the sole row must then agree with the actual unique owner.
-Retain duplicate rows as separate matches. Emit `STRUCTURE_PLACEMENT_UNOWNED` for
-an unowned current file, `STRUCTURE_PLACEMENT_UNMAPPED` for zero matching rows and
+Emit `STRUCTURE_PLACEMENT_UNOWNED` for an unowned current file,
+`STRUCTURE_PLACEMENT_UNMAPPED` for zero matching rows and
 `STRUCTURE_PLACEMENT_AMBIGUOUS` for multiple rows. Findings identify the original
-placement group, actual logical file and profile project, with null source range.
-An explicit group with empty rows still checks its selected current files;
-omitted/empty placement selection adds no matching work. Unused future rows do
-not assert file presence, required files or occupancy.
+group, actual logical file/profile project and null range. A possible unresolved
+name-dependent match emits `STRUCTURE_PLACEMENT_UNAVAILABLE` at its original row
+and actual file; unrelated known negatives survive. A known exact special claim
+of a foreign owner remains `STRUCTURE_PLACEMENT_UNMAPPED` even with an unresolved
+competitor: absence or collision of that competitor cannot make the selection
+valid. Multiple known exact claims remain ambiguous; a possible special can still
+replace a normal ambiguity. Collision findings use each
+original row and its logical effective address/project, with null ranges. Empty
+row groups still check current files; omitted/empty placement selection adds no
+matching work. Unused future rows assert no presence, required file or occupancy.
 
-Immutable invocation facts reference the original group/row, MembershipFileFact
-and qualified root, preserving the normal/special distinction for later
-occupancy and compiler-neutral consumers. Placement adds no native probes,
-walks, source reads, ownership classifications or query acquisition. Current
-file changes affect check while owner/node retain their lexical policy answers.
-Templates, coordinates, assignment collisions, owner leaves and occupancy remain
-owned by later units.
+Immutable invocation declarations retain original rows, qualified package facts
+and one total address result: resolved portable address, pending unavailable name,
+or known invalid portable address with reason. A native name remains a native
+fact even when its rendered address is nonportable. Static invalid addresses
+reject at their original owning policy field before publication. After acquisition,
+known invalid rows emit `STRUCTURE_PLACEMENT_INVALID` at the original row pointer,
+actual selected logical binding root/profile project and null range. No fabricated
+nonportable target is reported. Invalid addresses never enter the pending-name
+index; they neither abort reporting/replay nor add native probes. File facts refer
+to these declarations and the sole MembershipFileFact/root; empty packages still
+publish their declarations. Native identity/root/name and per-domain completion
+facts are compiler-neutral values: no YAML, Pub-section or analyzer object is
+required by placement. Existing compiler membership, grants and counts remain
+separate. Always and the existing three-valued has-current-owner predicate are
+the only current activation semantics; exact presence is an assertion, not a
+condition. Acquisition/native/membership/placement remain closed owning forms:
+no name/owner gating of acquisition or native demand, no placement/occupancy/
+required-file gating of membership, and no resolved-placement self-selection.
+
+Placement adds no probes, walks, reads, ownership classifications or query I/O.
+One invocation binding/identity view and shared path/exact indexes join C once;
+unavailable name components share bounded trie branches. Index/build state ends
+with construction; compact immutable facts live only through assessment/report.
+Future A/C consumers must reconcile their accepted selectors, completion and
+diagnostic semantics under H-001 before depending on this handoff. No A approval
+or TypeScript platform acceptance is asserted. Owner leaves, occupancy and
+required-file predicates remain later-unit work.
 
 ## Policy shape and parser rules
 

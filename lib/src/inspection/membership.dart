@@ -170,11 +170,26 @@ class PackageMembershipJoin {
             package.value,
             _members[(entry.key, package.key)] ?? const [],
             _complete(entry.key.membership, package.value),
+            identity: _identity(package.value),
           ),
         );
       }
     }
     return PackageMembershipEvidence(joined, packages);
+  }
+
+  PackageIdentityFact? _identity(List<MembershipRootFact> roots) {
+    final root = roots.where((root) => root.available).firstOrNull;
+    final native = root?.nativePackage;
+    final directory = native?.canonicalDirectory;
+    if (directory == null) return null;
+    final main = native?.mainFact;
+    return PackageIdentityFact(
+      directory,
+      main?.name,
+      main?.nameStatus ?? 'unavailable',
+      canonicalManifest: native?.mainManifest?.canonical,
+    );
   }
 
   // All applicable refs for one C row share one dispatch and ownership result.
