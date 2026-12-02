@@ -145,8 +145,10 @@ provenance overrides do not grant declaration permission. Whole-document failure
 produce section-attributed unknowns without compiler listing history; completed
 names survive runtime failure. The bounded synchronous reader releases YAML/text
 before yielding for cancellation, and skipped active work stays unknown. The SDK
-preparation cache replays only its own emitted observation suffix, leaving all
-manifest observations with their original project suppliers. Existing ordered
+preparation cache retains only facts actually used during preparation, capturing
+them before project-journal deduplication and replaying through that same owner
+without reacquiring routes or aliases. Unrelated manifest observations keep their
+original project suppliers. Existing ordered
 conflict admission and final independent rechecks apply to every acquired route.
 All active main-manifest sections share one strict decode; each selected file
 completes a separate read/decode/admit transaction in binding order and drops

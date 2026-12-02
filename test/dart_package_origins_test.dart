@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -558,12 +559,17 @@ void main() {
         config.uri.resolve(entry['rootUri'] as String),
       );
       final alias = Link('${root.path}/native-alias');
-      await alias.create('${dependency.path}/lib');
+      await alias.create(
+        Platform.isWindows ? dependency.path : p.join(dependency.path, 'lib'),
+      );
+      final native = Platform.isWindows
+          ? 'native-alias/lib/..'
+          : 'native-alias/..';
       final spec = File('${root.path}/$filename');
       await spec.writeAsString(
         (await spec.readAsString()).replaceFirst(
           RegExp(r'path: [^\n]+'),
-          'path: native-alias/..',
+          'path: $native',
         ),
       );
       final report = await Inspection().check(RepositorySelection(root.path));
@@ -582,7 +588,7 @@ void main() {
         jsonObjects(identity['aliases']),
         contains(
           equals({
-            'observed_file_uri': '${alias.uri}/..',
+            'observed_file_uri': '${root.uri}$native',
             'canonical_file_uri': File(await dependency.resolveSymbolicLinks())
                 .uri
                 .toString(),

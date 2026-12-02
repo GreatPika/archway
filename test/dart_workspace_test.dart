@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
@@ -91,13 +92,18 @@ void main() {
   test('workspace members preserve native alias parent routes', () async {
     final root = await workspaceFixture();
     final alias = Link('${root.path}/workspace-alias');
-    await alias.create('packages/app');
+    await alias.create(
+      Platform.isWindows ? 'packages' : p.join('packages', 'app'),
+    );
+    final member = Platform.isWindows
+        ? 'workspace-alias/app/../core'
+        : 'workspace-alias/../core';
     await Directory('${root.path}/core').create();
     final spec = File('${root.path}/pubspec.yaml');
     await spec.writeAsString(
       (await spec.readAsString()).replaceFirst(
         'workspace: [packages/app, packages/core]',
-        'workspace: [packages/app, workspace-alias/../core]',
+        'workspace: [packages/app, $member]',
       ),
     );
     final report = await Inspection().check(RepositorySelection(root.path));
@@ -116,7 +122,7 @@ void main() {
       jsonObjects(identity['aliases']),
       contains(
         equals({
-          'observed_file_uri': '${alias.uri}/../core',
+          'observed_file_uri': '${root.uri}$member',
           'canonical_file_uri': File('${root.path}/packages/core').uri
               .toString(),
         }),

@@ -17,6 +17,7 @@ import 'package:crypto/crypto.dart';
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
 import 'dart_package_origins_test.dart' show hostedFixture, copyTree;
 import 'support/json_values.dart';
+import 'support/process_support.dart';
 
 // Real selected files are independent of the genuinely prepared outer package.
 // Fault injection changes native acquisition, never supplies declaration evidence.
@@ -563,10 +564,13 @@ void main() {
   test('raw demanded routes replay actual manifest and entry baselines including safe absence', () async {
     for (final mutation in ['content', 'appearance', 'alias']) {
       final root = await _prepared(sources: false);
+      final rawRoot = Platform.isWindows
+          ? 'alias/hop/../target'
+          : 'alias/../target';
       await _manifest(
         root,
         'selected',
-        'dependencies: {core: {path: alias/../target}}\n',
+        'dependencies: {core: {path: $rawRoot}}\n',
       );
       await Directory(p.join(root.path, 'actual', 'hop'))
           .create(recursive: true);
@@ -583,7 +587,9 @@ void main() {
       await File(p.join(root.path, 'other', 'target', 'lib', 'a%#b.api'))
           .writeAsString('new');
       final link = Link(p.join(root.path, 'selected', 'alias'));
-      await link.create(p.join(root.path, 'actual', 'hop'));
+      await link.create(
+        p.join(root.path, 'actual', Platform.isWindows ? '' : 'hop'),
+      );
       final entry = File(
         p.join(root.path, 'actual', 'target', 'lib', 'a%#b.api'),
       );
@@ -605,7 +611,9 @@ void main() {
                 changed = true;
                 if (mutation == 'alias') {
                   await link.delete();
-                  await link.create(p.join(root.path, 'other', 'hop'));
+                  await link.create(
+                    p.join(root.path, 'other', Platform.isWindows ? '' : 'hop'),
+                  );
                 } else {
                   await entry.writeAsString('new');
                 }
@@ -651,7 +659,7 @@ void main() {
         jsonObjects(identity['aliases']).any(
           (row) =>
               (row['observed_file_uri'] as String).contains(
-                '/selected/alias/../target/pubspec.yaml',
+                '/selected/$rawRoot/pubspec.yaml',
               ) &&
               (row['canonical_file_uri'] as String).endsWith(
                 '/actual/target/pubspec.yaml',
@@ -665,8 +673,9 @@ void main() {
       'none',
       'directory',
       'appearance',
-      'old-hop',
-      'new-hop',
+      // Only POSIX way/.. can change parents while the failed prefix stays put.
+      if (!Platform.isWindows) 'old-hop',
+      if (!Platform.isWindows) 'new-hop',
     ]) {
       final root = await _prepared(sources: false);
       final hidden = p.join(root.path, 'hidden');
@@ -687,7 +696,9 @@ void main() {
         await Directory(way).delete();
         await Link(way).create(p.join(hidden, 'blocked', 'inner'));
       }
-      final raw = mutation == 'old-hop' || mutation == 'new-hop'
+      final raw = Platform.isWindows
+          ? '../hidden/guard/target'
+          : mutation == 'old-hop' || mutation == 'new-hop'
           ? '../hidden/way/../guard/../target'
           : '../hidden/guard/../target';
       await _manifest(
@@ -872,7 +883,7 @@ void main() {
             : stage == 'name'
             ? p.join(target, 'pubspec.yaml')
             : p.join(target, 'lib', 'core.api');
-        final short = await Directory('/tmp').createTemp('archway-u8-special-');
+        final short = await Directory.systemTemp.createTemp('aw-');
         addTearDown(() => short.delete(recursive: true));
         ServerSocket? socket;
         if (kind == 'socket') {
@@ -1108,7 +1119,7 @@ void main() {
     for (final path in watched) {
       expect(
         events.where((event) => event == 'sync:$path'),
-        hasLength(path.contains('/unregistered/') ? 0 : 1),
+        hasLength(p.basename(p.dirname(path)) == 'unregistered' ? 0 : 1),
         reason: path,
       );
     }
@@ -2135,6 +2146,191 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     }
   });
 
+  test('SDK replay retains a prefix already acquired by declarations for every consumer', () async {
+    const childKey = 'ARCHWAY_SDK_REPLAY_TEST_ROOT';
+    final selectedSdk = Platform.environment[childKey];
+    if (selectedSdk == null) {
+      // Preparation owns this genuine SDK copy. Only the child inspection may
+      // change its optional cache; installed and shared fixture SDKs stay intact.
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-sdk-replay-',
+      );
+      final sdk = Directory(
+        p.join(await temporary.resolveSymbolicLinks(), 'sdk'),
+      );
+      addTearDown(() => temporary.delete(recursive: true));
+      await copyTree(
+        Directory(p.dirname(p.dirname(Platform.resolvedExecutable))),
+        sdk,
+      );
+      final child = await runProcess(
+        [
+          Platform.resolvedExecutable,
+          '--suppress-analytics',
+          'test',
+          'test/dart_declarations_test.dart',
+          '--plain-name',
+          'SDK replay retains a prefix already acquired by declarations for every consumer',
+        ],
+        timeout: const Duration(minutes: 2),
+        workingDirectory: Directory.current.path,
+        environment: {
+          ...Platform.environment,
+          childKey: sdk.path,
+          'PATH':
+              '${p.join(sdk.path, 'bin')}${Platform.isWindows ? ';' : ':'}${Platform.environment['PATH'] ?? ''}',
+        },
+      );
+      expect(
+        child.exitCode,
+        0,
+        reason: '${utf8.decode(child.stdout)}\n${utf8.decode(child.stderr)}',
+      );
+      return;
+    }
+    final prepared = await _prepared();
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-sdk-consumers-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    final cache = Directory(p.join(selectedSdk, 'bin', 'cache'));
+    expect(cache.existsSync(), false);
+    for (final id in ['a', 'b', 'c']) {
+      final project = Directory(p.join(root.path, id));
+      await copyTree(prepared, project);
+      await _manifest(
+        project,
+        'selected',
+        jsonEncode({
+          'dependencies': {
+            'blocked': 'any',
+            if (id != 'b') 'core': {'path': cache.path},
+          },
+        }),
+      );
+      await File(p.join(project.path, 'analysis_options.yaml'))
+          .writeAsString('analyzer:\n  exclude: [selected/**]\n');
+    }
+    await File(p.join(root.path, 'architecture.yaml')).writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': [
+          for (final id in ['a', 'b', 'c'])
+            {
+              'id': id,
+              'adapter': 'dart',
+              'package_roots': ['$id/'],
+            },
+        ],
+        'scope': [
+          for (final id in ['a', 'b', 'c']) '$id/lib/',
+        ],
+        'exclude': <String>[],
+        'nodes': [
+          for (final name in ['app', 'core'])
+            {
+              'id': name,
+              'responsibility': name,
+              'owns': [
+                for (final id in ['a', 'b', 'c']) '$id/lib/$name/',
+              ],
+              'allows': <String>[],
+              'public': <String>[],
+            },
+        ],
+        'external_dependencies': {
+          'packages': [
+            for (final id in ['a', 'b', 'c'])
+              {
+                'project': id,
+                'root': '$id/selected/',
+                'owner': 'app',
+                'dependencies': {
+                  'deny': ['blocked'],
+                  if (id != 'b')
+                    'constraints': {
+                      'core': {
+                        'source': 'path',
+                        'roots': [
+                          {'project': 'a', 'root': 'a/lib/core/'},
+                        ],
+                        'entrypoint': 'private.dart',
+                      },
+                    },
+                },
+              },
+            {'project': 'a', 'root': 'a/lib/core/', 'owner': 'core'},
+          ],
+        },
+      }),
+    );
+    final events = <String>[];
+    final report = await runZoned(
+      () => Inspection(
+        startProcess:
+            (
+              executable,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) {
+              events.add('sdk');
+              expect(
+                executable,
+                p.join(
+                  selectedSdk,
+                  'bin',
+                  Platform.isWindows ? 'dart.exe' : 'dart',
+                ),
+              );
+              expect(cache.existsSync(), false);
+              return Process.start(
+                executable,
+                arguments,
+                workingDirectory: workingDirectory,
+                environment: environment,
+                includeParentEnvironment: false,
+              );
+            },
+      ).check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeProjectInspection: (String id) {
+          events.add('project:$id');
+          if (id == 'c') cache.createSync();
+        },
+      },
+    );
+    expect(events, [
+      'project:a',
+      'sdk',
+      'project:b',
+      'project:c',
+    ], reason: jsonEncode(report.diagnostics));
+    expect(report.status, 'incomplete');
+    expect(report.payload['analysis_complete'], false);
+    expect(report.payload['tool_errors'], isEmpty);
+    final coverage = jsonObjects(
+      jsonObject(report.payload['coverage'])['projects'],
+    );
+    expect(coverage.map((row) => row['project_id']), ['a', 'b', 'c']);
+    expect(
+      coverage.map((row) => row['status']),
+      everyElement('partial'),
+      reason: jsonEncode(report.diagnostics),
+    );
+    expect(jsonObjects(jsonObject(report.payload['facts'])['edges']), isEmpty);
+    final violations = jsonObjects(report.payload['violations']);
+    expect(
+      violations.where((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+      isEmpty,
+    );
+    // The existing raw gate withholds source and declaration evidence from
+    // every conflicting supplier, including consumers of the warm SDK.
+    expect(violations, isEmpty);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('manifest prefix survives failed SDK preparation with exact unknown attribution', () async {
     final root = await _prepared(sources: false);
     await _manifest(
@@ -3012,7 +3208,7 @@ Future<Directory> _terminalFixture() async {
     );
     await Link(p.join(root.path, id, 'selected_alias')).create('selected');
     for (final alias in ['stable', 'alternate']) {
-      await Link(p.join(root.path, id, alias)).create('../shared');
+      await Link(p.join(root.path, id, alias)).create(p.join('..', 'shared'));
     }
     for (final source in ['selected', 'selected_alias']) {
       bindings.add({
@@ -3050,7 +3246,7 @@ Future<Directory> _terminalFixture() async {
     });
     if (id != 'c') {
       await Link(p.join(root.path, id, 'auxiliary_alias'))
-          .create('../auxiliary');
+          .create(p.join('..', 'auxiliary'));
       bindings.add({
         'project': id,
         'root': '$id/auxiliary_alias/',

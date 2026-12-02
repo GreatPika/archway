@@ -51,7 +51,8 @@ void main() {
       await Directory('${namespace.path}/src').create(recursive: true);
       await File('${namespace.path}/src/private.dart')
           .writeAsString('class Private {}');
-      await Link('${namespace.path}/public.dart').create('src/private.dart');
+      await Link('${namespace.path}/public.dart')
+          .create(p.join('src', 'private.dart'));
       final configFile = File('${root.path}/.dart_tool/package_config.json');
       final config = jsonObject(jsonDecode(await configFile.readAsString()));
       final entry = jsonObjects(config['packages'])

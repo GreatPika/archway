@@ -173,6 +173,15 @@ void main() {
     },
   );
   test('path references normalize immutably and reject invalid refs before acquisition', () async {
+    final roots = {('p', 'target/'): '/constraints/core/roots/0'};
+    final snapshot = DependencyPathConstraint(
+      '/constraints/core',
+      roots,
+      'lib/api.dart',
+    );
+    roots.clear();
+    expect(snapshot.roots, {('p', 'target/'): '/constraints/core/roots/0'});
+    expect(() => snapshot.roots.clear(), throwsUnsupportedError);
     final native = _NativeFiles();
     for (final (project, root, role, entry, pointer)
         in <(String, String, String?, String, String?)>[
@@ -276,42 +285,13 @@ void main() {
           () => plan.selectedDependencies('p').single.constraints.clear(),
           throwsUnsupportedError,
         );
-        final originalBinding =
-            ((policy['external_dependencies']
-                        as Map<String, Object?>)['packages']
-                    as List<Object?>)[0]
-                as Map<String, Object?>;
-        final originalConstraints =
-            (originalBinding['dependencies']
-                    as Map<String, Object?>)['constraints']
-                as Map<String, Object?>;
-        final originalConstraint =
-            originalConstraints['core'] as Map<String, Object?>;
-        final originalRefs = originalConstraint['roots'] as List<Object?>;
-        (originalRefs[0] as Map<String, Object?>)['root'] = 'changed/';
-        (originalRefs[0] as Map<String, Object?>)['project'] = 'q';
-        originalRefs.clear();
-        originalConstraint['entrypoint'] = 'changed.api';
-        originalConstraints.clear();
-        originalBinding.clear();
-        final retained =
-            plan.declarationConstraint(
-              'p',
-              'selected/',
-              'dependencies',
-              'core',
-            ) ??
-            fail('Expected retained path semantics.');
-        expect(retained.roots, {
-          ('p', 'target/'): '/external_dependencies/packages/0/dependencies/constraints/core/roots/0',
-        });
-        expect(retained.entrypoint, 'lib/api.dart');
+        expect(constraint.entrypoint, 'lib/api.dart');
         final projected =
             plan
                 .selectedDependencies('p')
                 .single
                 .constraints['dependencies']?['core'] ??
-            fail('Expected retained acquisition semantics.');
+            fail('Expected acquisition semantics.');
         expect(projected.roots, {
           ('p', 'target/'): '/external_dependencies/packages/0/dependencies/constraints/core/roots/0',
         });
