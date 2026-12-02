@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'dart_package_origins_test.dart' show hostedFixture, copyTree;
 import 'support/json_values.dart';
 
 // Real selected files are independent of the genuinely prepared outer package.
@@ -1228,6 +1229,283 @@ void main() {
       }
     }
   });
+  test('terminal admission isolates actual raw suppliers before owner and file coverage', () async {
+    final root = await _terminalFixture();
+    final auxiliary = File(p.join(root.path, 'auxiliary', 'pubspec.yaml'));
+    final policy = File(p.join(root.path, 'architecture.yaml'));
+    final original = jsonObject(jsonDecode(await policy.readAsString()));
+    final modules = jsonObject(
+      jsonObject(original['external_dependencies'])['modules'],
+    );
+    final client = jsonObject(modules['client']);
+    final entry = jsonObject(
+      jsonObject(client['entrypoints'])['package:collection'],
+    );
+    for (final (first, second, needsFile) in [
+      ('old', 'new', true),
+      ('new', 'old', true),
+      ('old', 'new', false),
+    ]) {
+      entry['targets'] = {
+        'allow': <String>[if (needsFile) 'collection.dart'],
+      };
+      await policy.writeAsString(jsonEncode(original));
+      String auxiliaryText(String name) =>
+          'name: auxiliary\ndependencies: {$name: any}\n';
+      await auxiliary.writeAsString(auxiliaryText(first));
+      final events = <String>[];
+      final nativePaths = <String>{
+        auxiliary.path,
+        for (final project in ['a', 'b', 'c'])
+          for (final binding in [
+            'selected',
+            'selected_alias',
+            'stable',
+            'alternate',
+            if (project != 'c') 'auxiliary_alias',
+          ])
+            p.join(root.path, project, binding, 'pubspec.yaml'),
+      };
+      final report = await _FileTrace(nativePaths, events).run(
+        () => runZoned(
+          () => Inspection(
+            startProcess:
+                (
+                  executable,
+                  arguments, {
+                  required workingDirectory,
+                  required environment,
+                }) {
+                  events.add('sdk');
+                  return Process.start(
+                    executable,
+                    arguments,
+                    workingDirectory: workingDirectory,
+                    environment: environment,
+                    includeParentEnvironment: false,
+                  );
+                },
+          ).check(RepositorySelection(root.path)),
+          zoneValues: {
+            #archwayBeforeProjectInspection: (String id) {
+              events.add('project:$id');
+              if (id == 'b') auxiliary.writeAsStringSync(auxiliaryText(second));
+            },
+            #archwayBeforeInputRecheck: () => events.add('recheck'),
+          },
+        ),
+      );
+      final reason = '$first->$second needed=$needsFile';
+      expect(
+        report.status,
+        'incomplete',
+        reason: '$reason ${jsonEncode(report.diagnostics)}',
+      );
+      expect(report.payload['policy_valid'], true);
+      expect(report.payload['analysis_complete'], false);
+      expect(report.payload['tool_errors'], isEmpty);
+      expect(events.where((event) => event == 'sdk'), hasLength(1));
+      expect(events.where((event) => event.startsWith('project:')), [
+        'project:a',
+        'project:b',
+        'project:c',
+      ]);
+      final recheck = events.indexOf('recheck');
+      for (final project in ['a', 'b', 'c']) {
+        final start = events.indexOf('project:$project');
+        final end = project == 'c'
+            ? recheck
+            : events.indexOf(project == 'a' ? 'project:b' : 'project:c');
+        final reads = events
+            .sublist(start, end)
+            .where((event) => event.startsWith('sync:'));
+        // Every selected alias and each actual demanded route remains fresh,
+        // even when the source MAIN already supplied this target's name.
+        for (final binding in ['selected', 'selected_alias', 'stable']) {
+          expect(
+            reads,
+            contains(
+              'sync:${p.join(root.path, project, binding, 'pubspec.yaml')}',
+            ),
+            reason: '$reason $project/$binding',
+          );
+        }
+        expect(
+          reads.where(
+            (event) =>
+                event ==
+                'sync:${p.join(root.path, project, 'selected', '..', 'stable', 'pubspec.yaml')}',
+          ),
+          hasLength(1),
+        );
+        expect(
+          reads.where(
+            (event) =>
+                event ==
+                'sync:${p.join(root.path, project, 'selected_alias', '..', 'stable', 'pubspec.yaml')}',
+          ),
+          hasLength(1),
+        );
+        if (project == 'c') {
+          expect(
+            reads.any((event) => event.contains('/auxiliary_alias/')),
+            false,
+          );
+          expect(
+            reads.any((event) => event == 'sync:${auxiliary.path}'),
+            false,
+          );
+        }
+      }
+      final violations = jsonObjects(report.payload['violations']);
+      expect(violations.map((row) => row['project_id']), everyElement('c'));
+      expect(
+        violations.where((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+        hasLength(1),
+      );
+      final declarations = violations
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+          .toList();
+      expect(declarations.map((row) => row['path']), [
+        'c/selected/pubspec.yaml',
+        'c/selected_alias/pubspec.yaml',
+      ]);
+      expect(declarations.map((row) => row['rule_pointer']), [
+        '/external_dependencies/packages/10/dependencies/deny/0',
+        '/external_dependencies/packages/11/dependencies/deny/0',
+      ]);
+      expect(
+        declarations.map((row) => row['source_range']),
+        everyElement(isNull),
+      );
+      expect(violations, hasLength(needsFile ? 3 : 4));
+      if (!needsFile) {
+        final denied = violations.singleWhere(
+          (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+        );
+        expect(denied['path'], 'c/lib/app/main.dart');
+        expect(
+          denied['rule_pointer'],
+          '/external_dependencies/modules/client/entrypoints/package:collection/targets/allow',
+        );
+      }
+      final unknowns = jsonObjects(report.payload['unknowns']);
+      expect(
+        unknowns.where(
+          (row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+        ),
+        isEmpty,
+        reason: reason,
+      );
+      final fileUnknowns = unknowns.where(
+        (row) => row['code'] == 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+      );
+      expect(fileUnknowns, hasLength(needsFile ? 1 : 0), reason: reason);
+      if (needsFile) {
+        expect(fileUnknowns.single['project_id'], 'c');
+        expect(fileUnknowns.single['path'], 'c/lib/app/main.dart');
+        expect(fileUnknowns.single['rule_pointer'], isNull);
+      }
+      final coverage = jsonObject(report.payload['coverage']);
+      final projects = jsonObjects(coverage['projects']);
+      expect(projects.map((row) => row['project_id']), ['a', 'b', 'c']);
+      // Raw discovery conflicts conservatively affect all Dart file assignments.
+      // c's PROJECT status distinguishes genuine needed-file uncertainty.
+      expect(projects.map((row) => row['status']), [
+        'partial',
+        'partial',
+        needsFile ? 'partial' : 'complete',
+      ]);
+      for (final project in projects) {
+        expect(project['files'], 2);
+        expect(project['analyzed_files'], 2);
+        final context = jsonObjects(project['contexts']).single;
+        expect(
+          jsonObject(context['descriptor'])['root'],
+          project['project_id'],
+        );
+      }
+      final files = jsonObjects(coverage['files']);
+      expect(files, hasLength(6));
+      for (final file in files) {
+        expect(file['assignment'], 'failed');
+        expect(file['analysis'], 'partial');
+        expect(file['unresolved_project_ids'], ['a', 'b']);
+        expect(
+          jsonObjects(file['candidates']).single['project_id'],
+          (file['path'] as String).split('/').first,
+        );
+      }
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges, hasLength(2));
+      expect(edges.map((edge) => edge['project_id']), everyElement('c'));
+      final external = edges.singleWhere(
+        (edge) => jsonObject(edge['resolution'])['kind'] == 'external',
+      );
+      const externalRange = {
+        'path': 'c/lib/app/main.dart',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 37},
+      };
+      expect(external['source'], 'c/lib/app/main.dart');
+      expect(external['source_range'], externalRange);
+      if (needsFile) {
+        expect(fileUnknowns.single['source_range'], externalRange);
+      } else {
+        expect(
+          violations.singleWhere(
+            (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          )['source_range'],
+          externalRange,
+        );
+      }
+      expect(external['specifier'], 'package:collection/e\u0301.dart');
+      expect(external['resolution'], {
+        'kind': 'external',
+        'identity': 'package:collection/e%CC%81.dart',
+      });
+      expect(report.payload['observed'], {
+        'files': 6,
+        'analyzed_files': 6,
+        'edges': 2,
+      });
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(identity['atomic_snapshot'], false);
+      final inputs = jsonObjects(identity['inputs']);
+      final aux = inputs.singleWhere(
+        (input) =>
+            jsonObject(input['location'])['path'] == 'auxiliary/pubspec.yaml',
+      );
+      expect(
+        aux['hash'],
+        'sha256:${sha256.convert(utf8.encode(auxiliaryText(first)))}',
+      );
+      expect(
+        jsonObjects(identity['changed_inputs']).map((input) => input['path']),
+        ['a/auxiliary_alias/pubspec.yaml', 'b/auxiliary_alias/pubspec.yaml'],
+      );
+      final aliases = jsonObjects(identity['aliases']);
+      for (final project in ['a', 'b']) {
+        expect(
+          aliases.any(
+            (alias) =>
+                alias['observed_file_uri'] ==
+                    File(
+                      p.join(
+                        root.path,
+                        project,
+                        'auxiliary_alias',
+                        'pubspec.yaml',
+                      ),
+                    ).uri.toString() &&
+                alias['canonical_file_uri'] == auxiliary.uri.toString(),
+          ),
+          true,
+        );
+      }
+    }
+  });
   test('eligible manifest aliases reconcile roles across projects even after YAML failure', () async {
     final root = await _prepared(sources: false);
     await _manifest(root, 'selected', 'dependencies: {blocked: any}\n');
@@ -2387,4 +2665,183 @@ class _TracedFile implements File {
 
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+// Three genuinely prepared compiler roots share native inputs only where the
+// policy registers aliases. The hosted copy never mutates the prepared cache.
+// Keep compiler preparation, native aliases and their policy in one fixture so
+// raw-conflicting bytes and the independently stable role input stay explicit.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Future<Directory> _terminalFixture() async {
+  final temporary = await Directory.systemTemp.createTemp('archway-terminal-');
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  final hosted = await hostedFixture();
+  for (final id in ['a', 'b', 'c']) {
+    await copyTree(hosted, Directory(p.join(root.path, id)));
+    await File(p.join(root.path, id, 'analysis_options.yaml')).writeAsString(
+      'analyzer:\n  exclude: [selected/**, selected_alias/**, stable/**, alternate/**, auxiliary_alias/**]\n',
+    );
+    await File(p.join(root.path, id, 'lib', 'app', 'main.dart')).writeAsString(
+      id == 'c'
+          ? "import 'package:collection/e\u0301.dart';\nimport '../core/private.dart';\n"
+          : "import 'dart:io';\n",
+    );
+  }
+  final configFile = File(
+    p.join(root.path, 'c', '.dart_tool', 'package_config.json'),
+  );
+  final config = jsonObject(jsonDecode(await configFile.readAsString()));
+  final collection = jsonObjects(config['packages'])
+      .singleWhere((row) => row['name'] == 'collection');
+  final installed = Directory.fromUri(
+    configFile.uri.resolve(collection['rootUri'] as String),
+  );
+  final copied = await Directory.systemTemp.createTemp(
+    'archway-terminal-hosted-',
+  );
+  addTearDown(() => copied.delete(recursive: true));
+  await copyTree(installed, copied);
+  await File(p.join(copied.path, 'lib', 'e\u0301.dart'))
+      .writeAsString('class Entry {}\n');
+  collection['rootUri'] = copied.uri.toString();
+  await configFile.writeAsString(jsonEncode(config));
+  await _manifest(root, 'shared', 'name: core\ndependencies: {present: any}\n');
+  await Directory(p.join(root.path, 'shared', 'lib')).create();
+  await File(p.join(root.path, 'shared', 'lib', 'core.api')).writeAsString('');
+  await _manifest(
+    root,
+    'auxiliary',
+    'name: auxiliary\ndependencies: {old: any}\n',
+  );
+  final bindings = <Map<String, Object?>>[];
+  for (final id in ['a', 'b', 'c']) {
+    await _manifest(
+      root,
+      '$id/selected',
+      'name: selected\ndependencies: {core: {path: ../stable}, blocked: any}\n',
+    );
+    await Link(p.join(root.path, id, 'selected_alias')).create('selected');
+    for (final alias in ['stable', 'alternate']) {
+      await Link(p.join(root.path, id, alias)).create('../shared');
+    }
+    for (final source in ['selected', 'selected_alias']) {
+      bindings.add({
+        'project': id,
+        'root': '$id/$source/',
+        'owner': id == 'c' ? 'client' : id,
+        'dependencies': {
+          'deny': ['blocked'],
+          'required': ['core'],
+          'constraints': {
+            'core': {
+              'source': 'path',
+              'roots': [
+                for (final alias in ['stable', 'alternate'])
+                  {'project': id, 'root': '$id/$alias/'},
+              ],
+              'entrypoint': 'lib/core.api',
+            },
+          },
+        },
+      });
+    }
+    bindings.add({
+      'project': id,
+      'root': '$id/stable/',
+      'owner': id == 'c' ? 'target' : 'b',
+      'dependencies': {
+        'required': ['present'],
+      },
+    });
+    bindings.add({
+      'project': id,
+      'root': '$id/alternate/',
+      'owner': id == 'c' ? 'target' : 'b',
+    });
+    if (id != 'c') {
+      await Link(p.join(root.path, id, 'auxiliary_alias'))
+          .create('../auxiliary');
+      bindings.add({
+        'project': id,
+        'root': '$id/auxiliary_alias/',
+        'owner': id,
+        'dependencies': {'allow': <String>[]},
+      });
+    }
+  }
+  await File(p.join(root.path, 'architecture.yaml')).writeAsString(
+    jsonEncode({
+      'version': 1,
+      'projects': [
+        for (final id in ['a', 'b', 'c'])
+          {
+            'id': id,
+            'adapter': 'dart',
+            'package_roots': ['$id/'],
+          },
+      ],
+      'scope': ['a/lib/', 'b/lib/', 'c/lib/', 'shared/lib/'],
+      'exclude': <String>[],
+      'nodes': [
+        for (final id in ['a', 'b'])
+          {
+            'id': id,
+            'responsibility': id,
+            'owns': ['$id/lib/'],
+            'allows': <String>[],
+            'public': <String>[],
+          },
+        {
+          'id': 'client',
+          'responsibility': 'Client',
+          'owns': ['c/lib/app/'],
+          'allows': ['target'],
+          'public': <String>[],
+        },
+        {
+          'id': 'private',
+          'responsibility': 'Private',
+          'owns': ['c/lib/core/'],
+          'allows': <String>[],
+          'public': <String>[],
+        },
+        {
+          'id': 'target',
+          'responsibility': 'Target',
+          'owns': ['shared/lib/'],
+          'allows': <String>[],
+          'public': ['shared/lib/core.api'],
+        },
+      ],
+      'external_dependencies': {
+        'modules': {
+          'a': {
+            'deny': ['dart:io'],
+            'entrypoints': {
+              'package:collection': {
+                'targets': {
+                  'allow': ['collection.dart'],
+                },
+              },
+            },
+          },
+          'b': {
+            'deny': ['dart:io'],
+          },
+          'client': {
+            'entrypoints': {
+              'package:collection': {
+                'targets': {
+                  'allow': ['collection.dart'],
+                },
+              },
+            },
+          },
+        },
+        'packages': bindings,
+      },
+    }),
+  );
+  return root;
 }
