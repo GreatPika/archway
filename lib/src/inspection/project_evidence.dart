@@ -83,11 +83,13 @@ class DiscoveredPackage {
 class SourceRootFact {
   final String path;
   final String kind;
+  final String? canonical;
   final bool endpoint;
   final bool inSearch;
   const SourceRootFact(
     this.path,
     this.kind, {
+    this.canonical,
     this.endpoint = true,
     this.inSearch = false,
   });
@@ -99,15 +101,18 @@ class ProjectRequest {
   final PlanProject project;
   final List<String> expectedFiles;
   final List<PackageDependencySelection> selectedDependencies;
+  final Set<String> structuralPackageRoots;
   final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
     this.project,
     CanonicalCorpus corpus, {
     List<PackageDependencySelection> selectedDependencies = const [],
+    Set<String> structuralPackageRoots = const {},
     this.entryFileKeys = const {},
   }) : expectedFiles = corpus._forAdapter(project.adapter),
-       selectedDependencies = List.unmodifiable(selectedDependencies);
+       selectedDependencies = List.unmodifiable(selectedDependencies),
+       structuralPackageRoots = Set.unmodifiable(structuralPackageRoots);
 }
 
 /// The primary declaration membership tree: binding root, native collection,
@@ -158,10 +163,26 @@ class PackageDeclarationCollection {
 class PackageDeclarationRoot {
   final Map<String, PackageDeclarationCollection> collections;
   final ({String canonical, String? path})? mainManifest;
+  final PackageMainFact? mainFact;
+  final String? canonicalDirectory;
+  // Original acquisition reason survives document faults; structural facts
+  // alone cannot establish a declaration source/physical-role obligation.
+  final bool selectedForDeclarations;
   PackageDeclarationRoot(
     Map<String, PackageDeclarationCollection> collections, {
     this.mainManifest,
+    this.mainFact,
+    this.canonicalDirectory,
+    this.selectedForDeclarations = true,
   }) : collections = Map.unmodifiable(collections);
+}
+
+/// Compact strict MAIN facts; unavailable acquisition never proves invalidity.
+class PackageMainFact {
+  final String documentStatus;
+  final String? name;
+  final String nameStatus;
+  const PackageMainFact(this.documentStatus, this.name, this.nameStatus);
 }
 
 /// One actual append. Equality of directive evidence belongs to Assessment,

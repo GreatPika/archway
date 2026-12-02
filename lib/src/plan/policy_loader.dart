@@ -1247,6 +1247,15 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
         () => location,
       );
     }
+    final forbidden = <String, String>{};
+    for (final (index, name)
+        in (definition['forbidden_names'] as List<Object?>? ?? const [])
+            .indexed) {
+      forbidden.putIfAbsent(
+        name as String,
+        () => '$pointer/forbidden_names/$index',
+      );
+    }
     profiles[id] = PackageDiscoveryProfile(
       pointer,
       project,
@@ -1254,7 +1263,29 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
       scope,
       _policyPaths(definition['exclude'] as List<Object?>, '$pointer/exclude'),
       roots,
+      nameFormat: _nameFormat(
+        definition['name_format'] as Map<Object?, Object?>?,
+      ),
+      forbiddenNames: forbidden,
     );
   }
   return profiles;
+}
+
+FiniteNameFormat? _nameFormat(Map<Object?, Object?>? definition) {
+  if (definition == null) return null;
+  NameCharacterSet characters(Map<Object?, Object?> value, String key) =>
+      NameCharacterSet((value[key] as List<Object?>).cast<String>());
+  final segments = definition['segments'] as Map<Object?, Object?>?;
+  return FiniteNameFormat(
+    characters(definition, 'first'),
+    characters(definition, 'rest'),
+    segments: segments == null
+        ? null
+        : (
+            separator: segments['separator'] as String,
+            first: characters(segments, 'first'),
+            rest: characters(segments, 'rest'),
+          ),
+  );
 }

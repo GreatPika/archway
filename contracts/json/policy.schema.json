@@ -425,6 +425,70 @@
                   "$ref": "#/$defs/path"
                 },
                 "minItems": 1
+              },
+              "name_format": {
+                "type": "object",
+                "required": [
+                  "first",
+                  "rest"
+                ],
+                "properties": {
+                  "first": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[^\\uD800-\\uDFFF]|[^\\uD800-\\uDFFF]-[^\\uD800-\\uDFFF])$"
+                    },
+                    "minItems": 1
+                  },
+                  "rest": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[^\\uD800-\\uDFFF]|[^\\uD800-\\uDFFF]-[^\\uD800-\\uDFFF])$"
+                    },
+                    "minItems": 1
+                  },
+                  "segments": {
+                    "type": "object",
+                    "required": [
+                      "separator",
+                      "first",
+                      "rest"
+                    ],
+                    "properties": {
+                      "separator": {
+                        "type": "string",
+                        "pattern": "^[^\\uD800-\\uDFFF]$"
+                      },
+                      "first": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[^\\uD800-\\uDFFF]|[^\\uD800-\\uDFFF]-[^\\uD800-\\uDFFF])$"
+                        },
+                        "minItems": 1
+                      },
+                      "rest": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[^\\uD800-\\uDFFF]|[^\\uD800-\\uDFFF]-[^\\uD800-\\uDFFF])$"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "forbidden_names": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "additionalProperties": false

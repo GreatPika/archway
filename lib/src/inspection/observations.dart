@@ -580,7 +580,7 @@ class ObservedInputs {
   // marking them all. Their two distinct signatures make every later supplier
   // conflict, without propagating conflict through independent keys.
   final _observations = <InputObservation>[];
-  final _observed = <String, _ObservationBucket>{};
+  final _observed = <String, _ObservedRouteBucket>{};
   final _canonical = <String, _ObservationBucket>{};
   final _hops = <String?, _ObservationBucket>{};
   final changed = <String>{};
@@ -605,11 +605,8 @@ class ObservedInputs {
 
   void add(InputObservation item) {
     _observed
-        .putIfAbsent(
-          item.observed,
-          () => _ObservationBucket(item.routeIdentity, item),
-        )
-        .add(item.routeIdentity, item, _markConflicted, hash: item.hash);
+        .putIfAbsent(item.observed, () => _ObservedRouteBucket(item))
+        .add(item, _markConflicted);
     final canonical = item.canonical;
     if (canonical != null) {
       final contentIdentity = jsonEncode([item.kind, canonical]);
@@ -771,6 +768,74 @@ class ObservedInputs {
       'aliases': aliasKeys.map((k) => aliases[k]).toList(),
     };
   }
+}
+
+/// One original route can prove a no-follow leaf link and a followed endpoint.
+/// These partial/full facets retain original baselines and one supplier list;
+/// ordinary full route/content agreement and sticky quarantine are unchanged.
+class _ObservedRouteBucket {
+  final InputObservation first;
+  InputObservation? _structuralLink;
+  InputObservation? _followed;
+  List<InputObservation>? _suppliers = [];
+  _ObservedRouteBucket(this.first);
+
+  // Facet agreement and sticky marking must publish atomically into this sole
+  // route bucket; the two baselines reference originals, never shadow facts.
+  // ignore: halstead-volume, cyclomatic-complexity
+  void add(
+    InputObservation item,
+    void Function(InputObservation) markConflicted,
+  ) {
+    final suppliers = _suppliers;
+    if (suppliers == null) {
+      markConflicted(item);
+      return;
+    }
+    final link = _structuralLinkUri(item);
+    final partial = link != null;
+    final baseline = partial ? _structuralLink : _followed;
+    final peer = partial ? _followed : _structuralLink;
+    final followed = partial ? peer : item;
+    final requiredHop =
+        link ?? (peer == null ? null : _structuralLinkUri(peer));
+    final compatible =
+        (baseline == null ||
+            (baseline.routeIdentity == item.routeIdentity &&
+                (baseline.hash == null ||
+                    item.hash == null ||
+                    baseline.hash == item.hash))) &&
+        (peer == null ||
+            followed != null &&
+                followed.symlinkHops.any(
+                  (hop) => hop['observed_uri'] == requiredHop,
+                ));
+    if (!compatible) {
+      for (final supplier in suppliers) {
+        markConflicted(supplier);
+      }
+      _suppliers = null;
+      markConflicted(item);
+      return;
+    }
+    if (partial) {
+      _structuralLink ??= item;
+    } else if (baseline == null || baseline.hash == null) {
+      _followed = item;
+    }
+    suppliers.add(item);
+  }
+}
+
+String? _structuralLinkUri(InputObservation item) {
+  if (item is NativeKindWitness && item.kind == 'symlink') return item.observed;
+  if (item is NativeRouteRefusal &&
+      item.noFollowRoot != null &&
+      item.prefix is NativeKindWitness &&
+      item.prefix.kind == 'symlink') {
+    return item.prefix.observed;
+  }
+  return null;
 }
 
 class _ObservationBucket {

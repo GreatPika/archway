@@ -139,9 +139,33 @@ lexical/canonical owner contradiction or same-MAIN differing roles yield depende
 unknowns while required/name/placement findings survive; legacy role-inactive rules
 need no physical role proof. Manifest roles grant no target access and do not
 change external source use owners.
-Only active bindings add work before SDK preparation through the existing
-project provider; nested roots need no source or compiler context. Values and
-provenance overrides do not grant declaration permission. Whole-document failures
+Active declaration bindings and opt-in discovery profiles add work before SDK
+preparation through the existing project provider; nested roots need no source or
+compiler context. A profile demands strict MAIN/name facts for its actual
+candidates and selected expected binding roots. Inspection groups these factual
+roots per project; the existing reader joins them with selected declaration roles
+once per logical root. Structural-only roots have no selected sections, read no
+companion and grant no registration, declaration permissions or compiler
+admission. The same strict MAIN decode publishes compact document/native-name
+validity alongside existing collection facts. Compact original selection provenance
+keeps structural-only roots out of declaration source-role obligations, even when
+they reference an already registered binding; selected declaration roots retain
+that provenance through document failure. Malformed YAML/nonmaps are known
+structural document faults, while unreadable or conflicting MAINs cannot supply
+name proof; legacy section unknowns remain independent. Optional pure Plan name
+formats and forbidden names apply only within each selected profile namespace.
+
+Native package identity pairs the actual canonical package directory with the
+canonical MAIN from that read, independently of YAML validity. Acquire the native
+directory once per requesting logical root; never infer it from canonical MAIN's
+parent or compare file bytes/inodes. Equal bytes and hardlinked MAINs in distinct
+canonical directories remain distinct. Compatible references share factual
+identity without merging original binding permissions. Ordinary supported aliases
+keep their actual root/MAIN/hop proof and every original replay, while no-follow
+discovery link refusal retains its negative/unknown result. Source-root facts
+preserve already-acquired canonical endpoint proof without a second tree walk.
+
+Values and provenance overrides do not grant declaration permission. Whole-document failures
 produce section-attributed unknowns without compiler listing history; completed
 names survive runtime failure. The bounded synchronous reader releases YAML/text
 before yielding for cancellation, and skipped active work stays unknown. The SDK

@@ -95,6 +95,19 @@ class Inspection {
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
       final handles = <DartProjectHandle>[];
+      final structuralRoots = <String, Set<String>>{};
+      for (final entry in plan.structure.discovery.entries) {
+        final roots = structuralRoots.putIfAbsent(
+          entry.value.project.id,
+          () => {},
+        );
+        roots.addAll(entry.value.bindings.map((binding) => binding.root));
+        roots.addAll(
+          corpus.packageSearches[entry.key]!.packages.entries
+              .where((package) => package.value.isCandidate)
+              .map((package) => package.key),
+        );
+      }
       final InspectionAssessment assessment;
       try {
         for (final project in orderedProjects) {
@@ -104,6 +117,8 @@ class Inspection {
               project,
               corpus,
               selectedDependencies: plan.selectedDependencies(project.id),
+              structuralPackageRoots:
+                  structuralRoots.remove(project.id) ?? const {},
               entryFileKeys: plan.entryFileKeys,
             );
             // Private deterministic fault seam for cross-project input changes.
@@ -153,6 +168,12 @@ class Inspection {
       assessment.assessPackageDiscovery(
         plan,
         corpus,
+        inputs.affectedOriginalPaths,
+      );
+      assessment.assessPackageMains(
+        plan,
+        corpus,
+        evidence,
         inputs.affectedOriginalPaths,
       );
       assessment.appendFilesTo(files);

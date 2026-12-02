@@ -50,7 +50,9 @@ class DartAdapter {
     final originals = <DriverBasedAnalysisContext>[];
     final failures = _AdmissionFailures(resources, _dartRuntime);
     AnalysisContextCollection? collection;
-    final declarations = request.selectedDependencies.isEmpty
+    final declarations =
+        request.selectedDependencies.isEmpty &&
+            request.structuralPackageRoots.isEmpty
         ? (
             index: const <String, PackageDeclarationRoot>{},
             issues: const <Map<String, Object?>>[],
