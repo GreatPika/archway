@@ -570,6 +570,53 @@ void main() {
       'analyzed_files': 2,
       'edges': 3,
     });
+    for (final (targets, lines, pointer) in <(String, List<int>, String?)>[
+      ('{deny: [lib/io/../io/io.dart, lib/io/io.dart]}', [1, 2], 'deny/0'),
+      ('{allow: [lib/io/io.dart]}', [], null),
+      ('{allow: [io.dart]}', [1, 2], 'allow'),
+      ('{allow: []}', [1, 2], 'allow'),
+    ]) {
+      await File('${root.path}/architecture.yaml').writeAsString(
+        '$dartPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {targets: $targets}}}}}\n',
+      );
+      final selected = await Inspection().check(RepositorySelection(root.path));
+      expect(selected.status, lines.isEmpty ? 'ok' : 'negative');
+      expect(selected.payload['analysis_complete'], true);
+      expect(jsonObject(selected.payload['facts'])['edges'], edges);
+      expect(selected.payload['observed'], report.payload['observed']);
+      expect(
+        jsonObjects(jsonObject(selected.payload['input_identity'])['inputs'])
+            .where((input) => input['kind'] != 'policy'),
+        jsonObjects(jsonObject(report.payload['input_identity'])['inputs'])
+            .where((input) => input['kind'] != 'policy'),
+      );
+      expect(jsonObject(selected.payload['input_identity'])['rechecked'], true);
+      expect(
+        jsonObject(selected.payload['input_identity'])['changed_inputs'],
+        isEmpty,
+      );
+      expect(selected.payload['unknowns'], isEmpty);
+      expect(selected.payload['tool_errors'], isEmpty);
+      final findings = jsonObjects(selected.payload['violations']);
+      expect(findings.map((v) => v['rule_pointer']), [
+        for (final _ in lines)
+          '/external_dependencies/modules/app/entrypoints/dart:io/targets/$pointer',
+      ]);
+      expect(findings.map((v) => v['source_range']), [
+        for (final line in lines)
+          {
+            'path': 'lib/app/main.dart',
+            'start': {'line': line, 'column': 1},
+            'end': {'line': line, 'column': line == 1 ? 18 : 26},
+          },
+      ]);
+      expect(findings.map((v) => v['project_id']), everyElement('app'));
+      expect(findings.map((v) => v['path']), everyElement('lib/app/main.dart'));
+      expect(
+        findings.map((v) => v['code']),
+        everyElement('EXTERNAL_DEPENDENCY_NOT_ALLOWED'),
+      );
+    }
     await File('${root.path}/architecture.yaml').writeAsString(
       '$dartPolicy\nexternal_dependencies:\n  modules:\n    app:\n'
       '      deny: [dart:io, dart:io]\n',
@@ -601,6 +648,9 @@ void main() {
     );
     expect(denied.payload['unknowns'], isEmpty);
     expect(denied.payload['tool_errors'], isEmpty);
+    await File('${root.path}/architecture.yaml').writeAsString(
+      '$dartPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {targets: {deny: [lib/io/io.dart]}}}}}}\n',
+    );
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "import 'dart:io';\nimport 'dart:io/io.dart';\nimport 'dart:async';\n"
       "import 'dart:ordinary_missing';\nimport 'dart:io/ordinary_missing.dart';\n",

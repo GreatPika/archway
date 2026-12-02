@@ -50,9 +50,31 @@ void main() {
         {'kind': 'builtin', 'identity': 'dart:ui'},
         {'kind': 'builtin', 'identity': 'dart:nativewrappers'},
       ];
+      List<Map<String, Object?>>? baselineInputs;
       for (final (rule, owners, deniedLines, pointers)
           in <(String?, String, List<int>, List<String>)>[
             (null, '{}', [], []),
+            (
+              '{entrypoints: {dart:ui: {targets: {deny: [ui/../ui/ui.dart, ui/ui.dart]}}, dart:nativewrappers: {targets: {allow: []}}}}',
+              '{}',
+              [3, 4],
+              [
+                'entrypoints/dart:ui/targets/deny/0',
+                'entrypoints/dart:nativewrappers/targets/allow',
+              ],
+            ),
+            (
+              '{entrypoints: {dart:ui: {targets: {allow: [ui/ui.dart]}}, dart:nativewrappers: {targets: {allow: [_empty.dart]}}}}',
+              '{}',
+              [],
+              [],
+            ),
+            (
+              '{entrypoints: {dart:ui: {targets: {allow: [lib/ui/ui.dart]}}}}',
+              '{}',
+              [3],
+              ['entrypoints/dart:ui/targets/allow'],
+            ),
             (
               '{entrypoints: {package:flutter: {targets: {deny: [foundation.dart, foundation.dart]}}, package:flutter_test: {targets: {allow: []}}}}',
               '{}',
@@ -153,6 +175,15 @@ void main() {
           Platform.version.split(' ').first,
         );
         expect(jsonObject(payload['input_identity'])['rechecked'], true);
+        final inputs = jsonObjects(
+          jsonObject(payload['input_identity'])['inputs'],
+        ).where((input) => input['kind'] != 'policy').toList();
+        baselineInputs ??= inputs;
+        expect(inputs, baselineInputs);
+        expect(
+          jsonObject(payload['input_identity'])['changed_inputs'],
+          isEmpty,
+        );
         expect(err.toString(), '');
         expect(out.toString().split('\n'), hasLength(2));
       }

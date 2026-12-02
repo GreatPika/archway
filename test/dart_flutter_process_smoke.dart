@@ -282,6 +282,15 @@ nodes:
     final originalMain = at('lib/app/main.dart').readAsStringSync();
     for (final (rule, pointers) in <(String, List<String>)>[
       (
+        '{entrypoints: {package:flutter: {targets: {deny: [foundation.dart]}}, package:flutter_test: {targets: {allow: []}}, dart:ui: {targets: {deny: [ui/../ui/ui.dart, ui/ui.dart]}}, dart:nativewrappers: {targets: {allow: []}}}}',
+        [
+          'entrypoints/package:flutter/targets/deny/0',
+          'entrypoints/package:flutter_test/targets/allow',
+          'entrypoints/dart:ui/targets/deny/0',
+          'entrypoints/dart:nativewrappers/targets/allow',
+        ],
+      ),
+      (
         '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
         [],
       ),

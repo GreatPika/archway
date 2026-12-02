@@ -119,7 +119,15 @@ before wire dedup; unavailable/different positive files make needed targets unkn
 while absent/unresolved peers do not dissent. One policy pass precedes coverage.
 Known target deny is principal; target unknown retains independent literal deny;
 empty target allow uses agreed exact deny or its field without synthetic unknown.
-Dart-library targets still reject until SDK/embedder file producers are delivered. Central declarations
+Ordinary SDK file facets use the verified selected SDK root (`lib/io/io.dart`),
+not the library dirname. They preserve the exact raw prefix before the first slash
+and the full public URI. Flutter embedder facets use the selected canonical
+embedder library (`ui/ui.dart`) after the existing full-key lookup, canonical
+target equality and containment. Neither proof filters or truncates successful
+keys. The warm Flutter SDK receives the shared generation capture view per call
+without storing it; projection adds no read, mapping or cache. Ordinary SDK
+mapping admission uses one shared regular-file canonical observation; other
+origin and final independent recheck reads remain mandatory. Central declarations
 select all three sections plus optional overrides companions at every registered
 root, including registration-only bindings; an empty allowed list closes the slot
 throughout that explicit registry. Allowed references need a resolved static role.

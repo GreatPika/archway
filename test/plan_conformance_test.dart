@@ -117,6 +117,15 @@ void main() {
               },
             },
           },
+          for (final key in ['dart:io', 'dart:ui'])
+            {
+              key: {
+                'targets': {
+                  'allow': ['lib/../lib/io/io.dart', 'ui/ui.dart'],
+                  'deny': <String>[],
+                },
+              },
+            },
           {
             'dart:io': {'specifiers': <String, Object?>{}},
           },
@@ -174,7 +183,7 @@ void main() {
 
           (
             {
-              'dart:io': {'targets': <String, Object?>{}},
+              'dart:io': {'targets': null},
             },
             '/dart:io/targets',
           ),

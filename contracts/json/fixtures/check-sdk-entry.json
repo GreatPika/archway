@@ -1,0 +1,186 @@
+{
+  "command": "check",
+  "schema_version": 2,
+  "tool_versions": {
+    "archway": "1.0.0-design",
+    "dart_adapter": null,
+    "dart_sdk": null
+  },
+  "resolved_root": "/repo",
+  "policy_path": "architecture.yaml",
+  "policy_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "negative",
+  "exit_code": 1,
+  "diagnostics": [],
+  "payload": {
+    "policy_valid": true,
+    "analysis_complete": true,
+    "violations": [
+      {
+        "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "External dependency dart:io is not allowed by /external_dependencies/modules/app/entrypoints/dart:io/targets/deny/0.",
+        "rule_pointer": "/external_dependencies/modules/app/entrypoints/dart:io/targets/deny/0",
+        "source_range": {
+          "path": "lib/app/main.dart",
+          "start": {
+            "line": 1,
+            "column": 1
+          },
+          "end": {
+            "line": 1,
+            "column": 26
+          }
+        },
+        "project_id": "app",
+        "path": "lib/app/main.dart",
+        "recovery_hints": []
+      },
+      {
+        "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "External dependency dart:ui is not allowed by /external_dependencies/modules/app/entrypoints/dart:ui/targets/deny/0.",
+        "rule_pointer": "/external_dependencies/modules/app/entrypoints/dart:ui/targets/deny/0",
+        "source_range": {
+          "path": "lib/app/main.dart",
+          "start": {
+            "line": 2,
+            "column": 1
+          },
+          "end": {
+            "line": 2,
+            "column": 18
+          }
+        },
+        "project_id": "app",
+        "path": "lib/app/main.dart",
+        "recovery_hints": []
+      }
+    ],
+    "unknowns": [],
+    "warnings": [],
+    "tool_errors": [],
+    "observed": {
+      "files": 1,
+      "analyzed_files": 1,
+      "edges": 2
+    },
+    "coverage": {
+      "projects": [
+        {
+          "project_id": "app",
+          "adapter": "dart",
+          "status": "complete",
+          "contexts": [
+            {
+              "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e",
+              "descriptor": {
+                "root": "./",
+                "included_paths": [
+                  "./"
+                ],
+                "excluded_paths": [],
+                "package_config_path": ".dart_tool/package_config.json",
+                "options_paths": [],
+                "sdk_version": "3.13.3"
+              }
+            }
+          ],
+          "files": 1,
+          "analyzed_files": 1
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/app/main.dart",
+          "project_id": "app",
+          "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e",
+          "candidates": [
+            {
+              "project_id": "app",
+              "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e"
+            }
+          ],
+          "assignment": "assigned",
+          "analysis": "complete",
+          "discovery_complete": true,
+          "unresolved_project_ids": []
+        }
+      ]
+    },
+    "facts": {
+      "edges": [
+        {
+          "project_id": "app",
+          "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e",
+          "source": "lib/app/main.dart",
+          "source_range": {
+            "path": "lib/app/main.dart",
+            "start": {
+              "line": 1,
+              "column": 1
+            },
+            "end": {
+              "line": 1,
+              "column": 26
+            }
+          },
+          "kind": "import",
+          "specifier": "dart:io/io.dart",
+          "type_only": false,
+          "resolution": {
+            "kind": "builtin",
+            "identity": "dart:io/io.dart"
+          }
+        },
+        {
+          "project_id": "app",
+          "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e",
+          "source": "lib/app/main.dart",
+          "source_range": {
+            "path": "lib/app/main.dart",
+            "start": {
+              "line": 2,
+              "column": 1
+            },
+            "end": {
+              "line": 2,
+              "column": 18
+            }
+          },
+          "kind": "import",
+          "specifier": "dart:ui",
+          "type_only": false,
+          "resolution": {
+            "kind": "builtin",
+            "identity": "dart:ui"
+          }
+        }
+      ]
+    },
+    "input_identity": {
+      "algorithm": "sha256",
+      "atomic_snapshot": false,
+      "inputs": [
+        {
+          "kind": "policy",
+          "location": {
+            "kind": "repository",
+            "path": "architecture.yaml"
+          },
+          "presence": "present",
+          "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "rechecked": true,
+      "changed_inputs": [],
+      "aliases": []
+    },
+    "scope": [
+      "lib/"
+    ],
+    "exclude": [],
+    "projects": 1,
+    "nodes": 1
+  }
+}

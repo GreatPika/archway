@@ -172,17 +172,19 @@ class DartTargetResolver {
       try {
         final selected = _verifiedSdk.mapDartUri(identity.toString());
         if (selected != null &&
-            _resources.getFile(selected.fullName).exists &&
-            _resources
-                    .getFile(selected.fullName)
-                    .resolveSymbolicLinksSync()
-                    .path ==
+            _resources.canonicalPath(selected.fullName, expectedKind: 'file') ==
                 canonical) {
+          final key = identity.toString().split('/').first;
           return DartProvenance.proven(
             DartOrigin.builtin,
-            identity.toString().split('/').first,
+            key,
+            _entryFileKeys.contains(key)
+                ? entryPhysicalFile(_sdkPath, canonical)
+                : null,
           );
         }
+      } on NativeInputKindMismatch catch (_) {
+        return const DartProvenance.notApplicable();
       } on Object catch (_) {
         return DartProvenance.unresolved([
           ProvenanceCause(

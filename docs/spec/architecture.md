@@ -37,8 +37,12 @@ projects containing Dart parts remains supported.
   name rules with one exact qualified-key entry map composing targets and specifiers; it reuses the same list
   algebra without declaration required/constraint capabilities or shadow state.
   Owner/name denial precedes targets then exact decoded literal denial/closed allow.
-  Package targets share portable exact-file normalization and first original
-  pointers. Dart-library targets still reject before acquisition.
+  Package and Dart-library targets share portable exact-file normalization and first
+  original pointers. Successful ordinary SDK mappings project relative to the
+  verified SDK root; Flutter embedder mappings use the selected embedder library.
+  Raw ordinary prefix keys, full successful embedder keys and public URIs remain
+  separate; full keys are never filtered through configuration grammar. The warm
+  Flutter SDK receives the shared capture view per call without retaining it.
   One immutable generation-level entryFileKeys view derives in O(R) from nonempty
   target allow/deny and is shared by reference into every request. Pure complete
   verdicts retain independent file uncertainty and literal denial; the compatible

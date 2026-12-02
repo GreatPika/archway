@@ -713,6 +713,132 @@ void main() {
       );
     }
   });
+  test('finite SDK targets preserve SDK-root and embedder-lib operands and attribution', () {
+    final policy = _readFixture(directory, 'fixtures/policy-sdk-entry.json');
+    final correct = _readFixture(directory, 'fixtures/check-sdk-entry.json');
+    const keys = {'dart:io/io.dart': 'dart:io', 'dart:ui': 'dart:ui'};
+    final edges = jsonObjects(
+      jsonObject(jsonObject(correct['payload'])['facts'])['edges'],
+    );
+    final files = [
+      {'edge': edges[0], 'file': 'lib/io/io.dart'},
+      {'edge': edges[1], 'file': 'ui/ui.dart'},
+    ];
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(validators['public-result']!.errors(correct), isEmpty);
+    expect(() => invariants(correct), returnsNormally);
+    expect(
+      () => verifyLinked(correct, policy, namedKeys: keys, namedFiles: files),
+      returnsNormally,
+    );
+    for (final index in [0, 1]) {
+      for (final (field, wrong) in <(String, Object?)>[
+        (
+          'rule_pointer',
+          '/external_dependencies/modules/app/entrypoints/${index == 0 ? 'dart:io' : 'dart:ui'}/targets/allow',
+        ),
+        ('project_id', 'other'),
+        ('path', 'lib/app/other.dart'),
+        ('source_range', edges[1 - index]['source_range']),
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(value['payload'])['violations'])[index][field] =
+            wrong;
+        expect(validators['public-result']!.errors(value), isEmpty);
+        expect(() => invariants(value), returnsNormally);
+        expect(
+          () => verifyLinked(value, policy, namedKeys: keys, namedFiles: files),
+          throwsFormatException,
+        );
+      }
+      final omitted = jsonObject(jsonDecode(jsonEncode(correct)));
+      (jsonObject(omitted['payload'])['violations'] as List<Object?>).removeAt(
+        index,
+      );
+      expect(() => invariants(omitted), returnsNormally);
+      expect(
+        () => verifyLinked(omitted, policy, namedKeys: keys, namedFiles: files),
+        throwsFormatException,
+      );
+      final wrongNamespace = [
+        for (var n = 0; n < edges.length; n++)
+          {
+            'edge': edges[n],
+            'file': n == index
+                ? (n == 0 ? 'io/io.dart' : 'lib/ui/ui.dart')
+                : files[n]['file'],
+          },
+      ];
+      expect(
+        () => verifyLinked(
+          correct,
+          policy,
+          namedKeys: keys,
+          namedFiles: wrongNamespace,
+        ),
+        throwsFormatException,
+      );
+    }
+    for (final index in [0, 1]) {
+      final unknown = jsonObject(jsonDecode(jsonEncode(correct)));
+      unknown['status'] = 'incomplete';
+      unknown['exit_code'] = 2;
+      final payload = jsonObject(unknown['payload']);
+      payload['analysis_complete'] = false;
+      jsonObjects(jsonObject(payload['coverage'])['projects'])
+              .single['status'] =
+          'partial';
+      jsonObjects(jsonObject(payload['coverage'])['files']).single['analysis'] =
+          'partial';
+      final issue = jsonObjects(payload['violations'])[index];
+      payload['unknowns'] = [
+        {
+          ...issue,
+          'code': 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+          'rule_pointer': null,
+          'message':
+              'Selected ${index == 0 ? 'dart:io' : 'dart:ui'} file is unavailable.',
+        },
+      ];
+      if (index == 0) {
+        (payload['violations'] as List<Object?>).removeAt(0);
+      } else {
+        issue['rule_pointer'] = '/external_dependencies/modules/app/entrypoints/dart:ui/specifiers/deny/0';
+      }
+      final unavailable = [
+        for (var n = 0; n < edges.length; n++)
+          {'edge': edges[n], 'file': n == index ? null : files[n]['file']},
+      ];
+      expect(validators['public-result']!.errors(unknown), isEmpty);
+      expect(() => invariants(unknown), returnsNormally);
+      expect(
+        () => verifyLinked(
+          unknown,
+          policy,
+          namedKeys: keys,
+          namedFiles: unavailable,
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => verifyLinked(
+          correct,
+          policy,
+          namedKeys: keys,
+          namedFiles: unavailable,
+        ),
+        throwsFormatException,
+      );
+    }
+    final literal = jsonObject(jsonDecode(jsonEncode(correct)));
+    jsonObjects(
+      jsonObject(literal['payload'])['violations'],
+    )[1]['rule_pointer'] = '/external_dependencies/modules/app/entrypoints/dart:ui/specifiers/deny/0';
+    expect(
+      () => verifyLinked(literal, policy, namedKeys: keys, namedFiles: files),
+      throwsFormatException,
+    );
+  });
   test('finite package targets reject wrong verdict attribution and unknown versus empty allow', () {
     final policy = _readFixture(
       directory,

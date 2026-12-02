@@ -77,8 +77,7 @@ String? _validateEntrypoints(Object? value, String pointer) {
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
-      if (key != 'specifiers' &&
-          (key != 'targets' || !(entry.key as String).startsWith('package:'))) {
+      if (key != 'specifiers' && key != 'targets') {
         return '$location/${_pointerKey('$key')}';
       }
     }
