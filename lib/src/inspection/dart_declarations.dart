@@ -9,6 +9,9 @@ import 'project_evidence.dart';
 
 /// Each bounded synchronous transaction releases text and YAML before yielding.
 /// Only eager compact facts and attributed issues cross the SDK await boundary.
+// Binding order, cancellation and compact occurrence publication share this
+// coordinator so each file completes before its event-loop handoff.
+// ignore: source-lines-of-code, halstead-volume
 Future<({PackageDeclarationIndex index, List<Map<String, Object?>> issues})>
 acquireDeclarations(
   ProjectRequest request,
@@ -19,24 +22,46 @@ acquireDeclarations(
       <String, Map<String, Map<String, List<PackageDependencyOccurrence>>>>{};
   final issues = <Map<String, Object?>>[];
   for (final selection in request.selectedDependencies) {
-    final path = selection.root == './'
-        ? 'pubspec.yaml'
-        : '${selection.root}pubspec.yaml';
-    if (cancelled()) {
-      issues.addAll(_bindingUnknowns(selection, path, 'Inspection cancelled.'));
-      continue;
+    final prefix = selection.root == './' ? '' : selection.root;
+    final overrides = selection.sections['dependency_overrides'];
+    final files = [
+      (path: '${prefix}pubspec.yaml', selection: selection, optional: false),
+      if (overrides != null)
+        (
+          path: '${prefix}pubspec_overrides.yaml',
+          selection: (
+            root: selection.root,
+            sections: {'dependency_overrides': overrides},
+          ),
+          optional: true,
+        ),
+    ];
+    for (final file in files) {
+      if (cancelled()) {
+        issues.addAll(
+          _bindingUnknowns(file.selection, file.path, 'Inspection cancelled.'),
+        );
+        continue;
+      }
+      final acquired = _readBinding(
+        request,
+        file.selection,
+        file.path,
+        resources,
+        cancelled,
+        optional: file.optional,
+      );
+      final collections = index.putIfAbsent(selection.root, () => {});
+      for (final collection in acquired.collections.entries) {
+        final names = collections.putIfAbsent(collection.key, () => {});
+        for (final name in collection.value.entries) {
+          names.putIfAbsent(name.key, () => []).addAll(name.value);
+        }
+      }
+      issues.addAll(acquired.issues);
+      // The complete transaction has dropped native text/YAML before yielding.
+      await Future<void>.delayed(Duration.zero);
     }
-    final acquired = _readBinding(
-      request,
-      selection,
-      path,
-      resources,
-      cancelled,
-    );
-    index[selection.root] = acquired.collections;
-    issues.addAll(acquired.issues);
-    // Deliver cancellation between bindings and before even warm SDK preparation.
-    await Future<void>.delayed(Duration.zero);
   }
   return (index: index, issues: issues);
 }
@@ -55,8 +80,9 @@ _readBinding(
   PackageDependencySelection selection,
   String path,
   DartResources resources,
-  bool Function() cancelled,
-) {
+  bool Function() cancelled, {
+  required bool optional,
+}) {
   final collections =
       <String, Map<String, List<PackageDependencyOccurrence>>>{};
   final issues = <Map<String, Object?>>[];
@@ -64,12 +90,15 @@ _readBinding(
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final native = p.normalize(p.join(request.selection.root, path));
-    final text = readProvenanceText(
-      native,
-      ProvenanceOwner.sourceManifest,
-      resources,
-    );
+    final text = optional
+        ? readOptionalProvenanceText(
+            native,
+            ProvenanceOwner.sourceManifest,
+            resources,
+          )
+        : readProvenanceText(native, ProvenanceOwner.sourceManifest, resources);
     if (cancelled()) throw const FormatException('Inspection cancelled.');
+    if (text == null) return (collections: const {}, issues: const []);
     final parsed = parseProvenanceYaml(
       text,
       native,

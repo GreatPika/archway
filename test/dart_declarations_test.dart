@@ -74,11 +74,28 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       final rows = jsonObjects(report.payload['violations']);
-      expect(rows, hasLength(expected.length));
-      for (final (name, pointer) in expected) {
+      final occurrences = [
+        for (final (name, pointer) in expected)
+          (name, pointer, 'selected/pubspec.yaml'),
+        if (rules.startsWith('dependency_overrides:')) ...[
+          (
+            'shared',
+            'dependency_overrides/deny/0',
+            'selected/pubspec_overrides.yaml',
+          ),
+          (
+            'override_only',
+            'dependency_overrides/allow',
+            'selected/pubspec_overrides.yaml',
+          ),
+        ],
+      ];
+      expect(rows, hasLength(occurrences.length));
+      for (final (name, pointer, path) in occurrences) {
         final row = rows.singleWhere(
           (row) =>
-              (row['message'] as String).startsWith('Dependency $name in '),
+              (row['message'] as String).startsWith('Dependency $name in ') &&
+              row['path'] == path,
         );
         expect(row['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
         expect(
@@ -86,7 +103,7 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
           '/external_dependencies/packages/0/$pointer',
         );
         expect(row['message'], contains(pointer.split('/').first));
-        expect(row['path'], 'selected/pubspec.yaml');
+        expect(row['path'], path);
         expect(row['project_id'], 'app');
       }
       expect(report.payload['unknowns'], isEmpty);
@@ -305,100 +322,139 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
   );
 
   test('whole document faults retain independent declarations and compiler findings', () async {
-    for (final fault in [
-      'missing',
-      'unreadable',
-      'directory',
-      'nonmapping',
-      'syntax',
-      'duplicate',
-    ]) {
-      final root = await _prepared();
-      await _manifest(root, 'good', 'dependencies: {kept: any}\n');
-      await Directory(p.join(root.path, 'broken')).create();
-      final broken = p.join(root.path, 'broken', 'pubspec.yaml');
-      if (fault == 'directory') {
-        await Directory(broken).create();
-      } else if (fault != 'missing') {
-        await File(broken).writeAsString(switch (fault) {
-          'nonmapping' => '[forbidden]\n',
-          'syntax' => 'dependencies: {forbidden: any}\nbroken: [\n',
-          'duplicate' =>
-            'dependencies: {forbidden: any}\ndependencies: {other: any}\n',
-          _ => 'dependencies: {forbidden: any}\n',
-        });
-      }
-      await _policy(root, '''  packages:
-    - {project: app, root: broken/, dependencies: {allow: []}}
+    for (final fileName in ['pubspec.yaml', 'pubspec_overrides.yaml']) {
+      for (final fault in [
+        'missing',
+        'unreadable',
+        'directory',
+        'dangling',
+        'nonmapping',
+        'syntax',
+        'duplicate',
+        'section',
+      ]) {
+        final root = await _prepared();
+        await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+        await _manifest(
+          root,
+          'broken',
+          'dependencies: {base: any}\ndependency_overrides: {repeated: null}\n',
+        );
+        final companion = p.join(root.path, 'broken', 'pubspec_overrides.yaml');
+        await File(companion).writeAsString(
+          'dependencies: [ignored]\ndev_dependencies: [ignored]\ndependency_overrides: {repeated: {path: ../unused}}\n',
+        );
+        final broken = p.join(root.path, 'broken', fileName);
+        await File(broken).delete();
+        if (fault == 'directory') {
+          await Directory(broken).create();
+        } else if (fault == 'dangling') {
+          await Link(broken).create('missing-target');
+        } else if (fault != 'missing') {
+          await File(broken).writeAsString(switch (fault) {
+            'nonmapping' => '[forbidden]\n',
+            'syntax' => 'dependency_overrides: {forbidden: any}\nbroken: [\n',
+            'duplicate' => 'dependency_overrides: {forbidden: any}\ndependency_overrides: {}\n',
+            'section' =>
+              'dependencies: {base: any}\ndependency_overrides: [bad]\n',
+            _ => 'dependency_overrides: {forbidden: any}\n',
+          });
+        }
+        await _policy(root, '''  packages:
+    - {project: app, root: broken/, dependencies: {allow: []}, dependency_overrides: {allow: []}}
     - {project: app, root: good/, dependencies: {deny: [kept]}}
 ''');
-      final events = <String>[];
-      final trace = _FileTrace(
-        {broken, p.join(root.path, 'good', 'pubspec.yaml')},
-        events,
-        refused: fault == 'unreadable' ? broken : null,
-      );
-      final report = await trace.run(
-        () => Inspection().check(RepositorySelection(root.path)),
-      );
-      expect(report.status, 'incomplete', reason: fault);
-      expect(report.payload['analysis_complete'], false);
-      final issues = jsonObjects(report.payload['unknowns'])
-          .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED')
-          .toList();
-      expect(issues, hasLength(1), reason: fault);
-      expect(issues.single['path'], 'broken/pubspec.yaml');
-      expect(
-        issues.single['rule_pointer'],
-        '/external_dependencies/packages/0/dependencies',
-      );
-      expect(issues.single['project_id'], 'app');
-      expect(issues.single['source_range'], isNull);
-      final violations = jsonObjects(report.payload['violations']);
-      expect(
-        violations.map((item) => item['code']),
-        unorderedEquals([
-          'PACKAGE_DEPENDENCY_NOT_ALLOWED',
-          'DEPENDENCY_NOT_ALLOWED',
-        ]),
-        reason: fault,
-      );
-      expect(
-        violations
+        final events = <String>[];
+        final report = await _FileTrace(
+          {broken, companion, p.join(root.path, 'broken', 'pubspec.yaml')},
+          events,
+          refused: fault == 'unreadable' ? broken : null,
+        ).run(() => Inspection().check(RepositorySelection(root.path)));
+        final absentOptional =
+            fileName == 'pubspec_overrides.yaml' && fault == 'missing';
+        expect(
+          report.status,
+          absentOptional ? 'negative' : 'incomplete',
+          reason: '$fileName $fault',
+        );
+        final issues = jsonObjects(report.payload['unknowns'])
+            .where(
+              (item) => item['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+            )
+            .toList();
+        expect(
+          issues,
+          hasLength(
+            absentOptional
+                ? 0
+                : fileName == 'pubspec.yaml' && fault != 'section'
+                ? 2
+                : 1,
+          ),
+        );
+        for (final issue in issues) {
+          expect(issue['path'], 'broken/$fileName');
+          expect(issue['project_id'], 'app');
+          expect(issue['source_range'], isNull);
+          expect(
+            issue['rule_pointer'],
+            startsWith('/external_dependencies/packages/0/'),
+          );
+        }
+        final declarations = jsonObjects(report.payload['violations'])
             .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
-            .single['message'],
-        contains('kept'),
-      );
-      expect(events, contains('type:$broken'));
-      if (!['missing', 'directory'].contains(fault)) {
-        expect(events, contains('sync:$broken'));
-      }
-      expect(
-        events,
-        contains('async:${p.join(root.path, 'good', 'pubspec.yaml')}'),
-      );
-      if (!['missing', 'directory', 'unreadable'].contains(fault)) {
-        expect(events, contains('async:$broken'));
-      }
-      if (!['directory', 'unreadable'].contains(fault)) {
-        final inputs = jsonObjects(
-          jsonObject(report.payload['input_identity'])['inputs'],
+            .toList();
+        final paths = <String>[
+          'good/pubspec.yaml',
+          if (fileName == 'pubspec.yaml') 'broken/pubspec_overrides.yaml',
+          if (fileName == 'pubspec_overrides.yaml') ...[
+            'broken/pubspec.yaml',
+            'broken/pubspec.yaml',
+          ],
+          if (fileName == 'pubspec.yaml' && fault == 'section')
+            'broken/pubspec.yaml',
+        ];
+        expect(
+          declarations.map((item) => item['path']),
+          unorderedEquals(paths),
+          reason: '$fileName $fault',
+        );
+        for (final row in declarations.where(
+          (item) => item['path'] == 'broken/pubspec_overrides.yaml',
+        )) {
+          expect(row['message'], contains('repeated in dependency_overrides'));
+          expect(
+            row['rule_pointer'],
+            '/external_dependencies/packages/0/dependency_overrides/allow',
+          );
+        }
+        expect(
+          jsonObjects(report.payload['violations'])
+              .where((item) => item['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+          hasLength(1),
         );
         expect(
-          inputs.any(
-            (item) =>
-                jsonObject(item['location'])['path'] == 'broken/pubspec.yaml',
-          ),
-          true,
-          reason: fault,
+          jsonObjects(report.payload['tool_errors']),
+          isEmpty,
+          reason: '$fileName $fault',
         );
+        expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+        if (absentOptional) {
+          expect(
+            jsonObjects(jsonObject(report.payload['input_identity'])['inputs']),
+            contains(
+              allOf(
+                containsPair('location', {
+                  'kind': 'repository',
+                  'path': 'broken/pubspec_overrides.yaml',
+                }),
+                containsPair('presence', 'absent'),
+                containsPair('hash', null),
+              ),
+            ),
+          );
+        }
       }
-      expect(
-        jsonObjects(report.payload['tool_errors']),
-        isEmpty,
-        reason: fault,
-      );
-      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
     }
   });
 
@@ -472,6 +528,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     ('before native read', 1, ['first', 'middle']),
     ('after native read', 1, ['first', 'middle']),
     ('between bindings', 1, ['first']),
+    ('between files', 1, ['first']),
     ('before SDK', 3, ['first', 'middle', 'last']),
   ]) {
     test(
@@ -483,16 +540,18 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
           await _manifest(
             root,
             name,
-            'dependencies: {runtime: any}\ndev_dependencies: {lint: any}\n',
+            'dependencies: {runtime: any}\ndev_dependencies: {lint: any}\n${boundary == 'between files' ? 'dependency_overrides: {replacement: null}\n' : ''}',
           );
         }
         await _policy(root, '''  packages:
-    - {project: app, root: first/, dependencies: {allow: []}, dev_dependencies: {allow: []}}
+    - {project: app, root: first/, dependencies: {allow: []}, dev_dependencies: {allow: []}${boundary == 'between files' ? ', dependency_overrides: {allow: []}' : ''}}
     - {project: app, root: middle/, dependencies: {allow: []}, dev_dependencies: {allow: []}}
     - {project: app, root: last/, dependencies: {allow: []}, dev_dependencies: {allow: []}}
 ''');
         final signal =
-            boundary == 'between bindings' || boundary == 'before SDK'
+            boundary == 'between bindings' ||
+                boundary == 'between files' ||
+                boundary == 'before SDK'
             ? Completer<void>()
             : Completer<void>.sync();
         final events = <String>[];
@@ -511,7 +570,9 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
             if (phase == 'before') {
               if (boundary == 'before native read' && path == middle) deliver();
             } else if ((boundary == 'after native read' && path == middle) ||
-                (boundary == 'between bindings' && path == first) ||
+                ((boundary == 'between bindings' ||
+                        boundary == 'between files') &&
+                    path == first) ||
                 (boundary == 'before SDK' && path == last)) {
               deliver();
             }
@@ -574,8 +635,32 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
         expect(report.payload['analysis_complete'], false);
         final violations = jsonObjects(report.payload['violations']);
         final unknowns = jsonObjects(report.payload['unknowns']);
-        expect(violations, hasLength(completed * 2));
-        expect(unknowns, hasLength((3 - completed) * 2));
+        expect(
+          violations,
+          hasLength(completed * 2 + (boundary == 'between files' ? 1 : 0)),
+        );
+        expect(
+          unknowns,
+          hasLength(
+            (3 - completed) * 2 + (boundary == 'between files' ? 1 : 0),
+          ),
+        );
+        if (boundary == 'between files') {
+          expect(
+            violations.singleWhere(
+              (row) => row['rule_pointer'] == '/external_dependencies/packages/0/dependency_overrides/allow',
+            )['path'],
+            'first/pubspec.yaml',
+          );
+          expect(
+            unknowns.singleWhere(
+              (row) =>
+                  row['rule_pointer'] ==
+                  '/external_dependencies/packages/0/dependency_overrides',
+            )['path'],
+            'first/pubspec_overrides.yaml',
+          );
+        }
         for (var index = 0; index < roots.length; index++) {
           for (final section in ['dependencies', 'dev_dependencies']) {
             final row = (index < completed ? violations : unknowns).singleWhere(

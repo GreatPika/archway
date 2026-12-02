@@ -176,6 +176,18 @@ void main() {
     final independent = File(
       p.join(root.path, 'packages', 'b', 'pubspec.yaml'),
     );
+    final companion = File(
+      p.join(root.path, 'packages', 'a', 'pubspec_overrides.yaml'),
+    );
+    final independentCompanion = File(
+      p.join(root.path, 'packages', 'b', 'pubspec_overrides.yaml'),
+    );
+    await companion.writeAsString(
+      'dependency_overrides: {blocked_override_a: null}\n',
+    );
+    await independentCompanion.writeAsString(
+      'dependency_overrides: {blocked_override_b: null}\n',
+    );
     final firstBytes = await first.readAsString();
     final selectedBytes =
         '${firstBytes}dependencies: {blocked_a: any}\n'
@@ -188,9 +200,9 @@ void main() {
     final policy = File('${root.path}/architecture.yaml');
     await policy.writeAsString(
       '${(await policy.readAsString()).replaceFirst('package_roots: [packages/c/]', 'package_roots: [packages/a/, packages/c/]')}\nexternal_dependencies:\n  packages:\n'
-      '    - {project: a, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n'
-      '    - {project: b, root: packages/b/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n'
-      '    - {project: c, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}}\n',
+      '    - {project: a, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}, dependency_overrides: {allow: []}}\n'
+      '    - {project: b, root: packages/b/, dependencies: {allow: []}, dev_dependencies: {allow: []}, dependency_overrides: {allow: []}}\n'
+      '    - {project: c, root: packages/a/, dependencies: {allow: []}, dev_dependencies: {allow: []}, dependency_overrides: {allow: []}}\n',
     );
     var current = '';
     var launches = 0;
@@ -234,7 +246,10 @@ void main() {
       ),
       createFile: (path) {
         final file = native.createFile(path);
-        return p.basename(path) == 'pubspec.yaml'
+        return [
+              'pubspec.yaml',
+              'pubspec_overrides.yaml',
+            ].contains(p.basename(path))
             ? _SourceReadFile(
                 file,
                 null,
@@ -267,6 +282,20 @@ void main() {
           .length,
       greaterThanOrEqualTo(2),
     );
+    expect(
+      attempts.where((item) => item.$1 == 'a').map((item) => item.$2),
+      contains(companion.path),
+    );
+    expect(
+      attempts.where((item) => item.$1 == 'b').map((item) => item.$2),
+      contains(independentCompanion.path),
+    );
+    expect(
+      attempts
+          .where((item) => item.$1 == 'b')
+          .any((item) => item.$2 == companion.path),
+      false,
+    );
     expect(first.readAsStringSync(), selectedBytes);
     expect(launches, 1);
     expect(report.status, 'incomplete');
@@ -285,6 +314,7 @@ void main() {
         'PACKAGE_DEPENDENCY_NOT_ALLOWED',
         'PACKAGE_DEPENDENCY_NOT_ALLOWED',
         'DEPENDENCY_NOT_ALLOWED',
+        'PACKAGE_DEPENDENCY_NOT_ALLOWED',
       ]),
     );
     expect(
@@ -293,17 +323,21 @@ void main() {
       ),
       false,
     );
-    expect(violations, hasLength(3));
+    expect(violations, hasLength(4));
     for (final (section, name) in [
       ('dependencies', 'blocked_b'),
       ('dev_dependencies', 'blocked_dev_b'),
+      ('dependency_overrides', 'blocked_override_b'),
     ]) {
       final row = violations.singleWhere(
         (row) =>
             row['message'] ==
             'Dependency $name in $section at packages/b/ is denied.',
       );
-      expect(row['path'], 'packages/b/pubspec.yaml');
+      expect(
+        row['path'],
+        'packages/b/${section == 'dependency_overrides' ? 'pubspec_overrides.yaml' : 'pubspec.yaml'}',
+      );
       expect(
         row['rule_pointer'],
         '/external_dependencies/packages/1/$section/allow',
@@ -604,89 +638,122 @@ void main() {
       expectConservation(report.payload, expectedPaths: projectPaths);
     });
   }
-  test('selected manifest rechecks after SDK failure retain completed declarations', () async {
-    final root = await dartFixture();
-    final manifest = File(p.join(root.path, 'pubspec.yaml'));
-    final original =
-        '${await manifest.readAsString()}dependencies: {kept: any}\n';
-    await manifest.writeAsString(original);
-    final policy = File('${root.path}/architecture.yaml');
-    await policy.writeAsString(
-      '${await policy.readAsString()}\nexternal_dependencies:\n  packages:\n'
-      '    - {project: app, root: ./, dependencies: {allow: []}}\n',
-    );
-    var rechecking = false;
-    var launches = 0;
-    final attempts = <bool>[];
-    final native = _NativeFiles();
-    final report = await IOOverrides.runZoned(
-      () => runZoned(
-        () => Inspection(
-          startProcess:
-              (
-                executable,
-                arguments, {
-                required workingDirectory,
-                required environment,
-              }) async {
-                launches++;
-                expect(attempts, [false]);
-                throw StateError('Selected SDK preflight failed.');
+  for (final (fileName, present) in [
+    ('pubspec.yaml', true),
+    ('pubspec_overrides.yaml', true),
+    ('pubspec_overrides.yaml', false),
+  ]) {
+    test(
+      'selected $fileName ${present ? 'present' : 'absent'} rechecks after SDK failure retain completed declarations',
+      () async {
+        final section = fileName == 'pubspec.yaml'
+            ? 'dependencies'
+            : 'dependency_overrides';
+        final root = await dartFixture();
+        final manifest = File(p.join(root.path, fileName));
+        final original =
+            '${await manifest.exists() ? await manifest.readAsString() : ''}$section: {kept: null}\n';
+        if (present) await manifest.writeAsString(original);
+        final policy = File('${root.path}/architecture.yaml');
+        await policy.writeAsString(
+          '${await policy.readAsString()}\nexternal_dependencies:\n  packages:\n'
+          '    - {project: app, root: ./, $section: {allow: []}}\n',
+        );
+        var rechecking = false;
+        var launches = 0;
+        final attempts = <bool>[];
+        final native = _NativeFiles();
+        final report = await IOOverrides.runZoned(
+          () => runZoned(
+            () => Inspection(
+              startProcess:
+                  (
+                    executable,
+                    arguments, {
+                    required workingDirectory,
+                    required environment,
+                  }) async {
+                    launches++;
+                    expect(attempts, present ? [false] : isEmpty);
+                    throw StateError('Selected SDK preflight failed.');
+                  },
+            ).check(RepositorySelection(root.path)),
+            zoneValues: {
+              #archwayBeforeInputRecheck: () {
+                rechecking = true;
+                manifest.writeAsStringSync('$original\n');
               },
-        ).check(RepositorySelection(root.path)),
-        zoneValues: {
-          #archwayBeforeInputRecheck: () {
-            rechecking = true;
-            manifest.writeAsStringSync('$original\n');
+            },
+          ),
+          createFile: (path) {
+            final file = native.createFile(path);
+            return p.equals(path, manifest.path)
+                ? _SourceReadFile(
+                    file,
+                    null,
+                    attempt: () => attempts.add(rechecking),
+                  )
+                : file;
           },
-        },
-      ),
-      createFile: (path) {
-        final file = native.createFile(path);
-        return p.equals(path, manifest.path)
-            ? _SourceReadFile(
-                file,
-                null,
-                attempt: () => attempts.add(rechecking),
-              )
-            : file;
+        );
+        expect(launches, 1);
+        if (present) expect(attempts, containsAllInOrder([false, true]));
+        expect(report.status, 'incomplete');
+        expect(report.payload['analysis_complete'], false);
+        final violations = jsonObjects(report.payload['violations']);
+        expect(violations, hasLength(present ? 1 : 0));
+        for (final violation in violations) {
+          expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+          expect(violation['path'], fileName);
+          expect(violation['project_id'], 'app');
+          expect(
+            violation['rule_pointer'],
+            '/external_dependencies/packages/0/$section/allow',
+          );
+          expect(
+            violation['message'],
+            'Dependency kept in $section at ./ is denied.',
+          );
+          expect(violation['source_range'], isNull);
+        }
+        expect(
+          jsonObjects(report.payload['tool_errors']).map((row) => row['code']),
+          ['DART_SDK_UNAVAILABLE'],
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .map((row) => [row['code'], row['path']]),
+          contains(equals(['INPUT_CHANGED', fileName])),
+        );
+        final identity = jsonObject(report.payload['input_identity']);
+        expect(identity['rechecked'], true);
+        if (!present) {
+          expect(
+            jsonObjects(identity['inputs']),
+            contains(
+              allOf(
+                containsPair('location', {
+                  'kind': 'repository',
+                  'path': fileName,
+                }),
+                containsPair('presence', 'absent'),
+                containsPair('hash', null),
+              ),
+            ),
+          );
+        }
+        expect(
+          identity['changed_inputs'],
+          contains(equals({'kind': 'repository', 'path': fileName})),
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['facts'])['edges']),
+          isEmpty,
+        );
+        expectConservation(report.payload);
       },
     );
-    expect(launches, 1);
-    expect(attempts, containsAllInOrder([false, true]));
-    expect(report.status, 'incomplete');
-    expect(report.payload['analysis_complete'], false);
-    final violation = jsonObjects(report.payload['violations']).single;
-    expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
-    expect(violation['path'], 'pubspec.yaml');
-    expect(violation['project_id'], 'app');
-    expect(
-      violation['rule_pointer'],
-      '/external_dependencies/packages/0/dependencies/allow',
-    );
-    expect(
-      violation['message'],
-      'Dependency kept in dependencies at ./ is denied.',
-    );
-    expect(violation['source_range'], isNull);
-    expect(
-      jsonObjects(report.payload['tool_errors']).map((row) => row['code']),
-      ['DART_SDK_UNAVAILABLE'],
-    );
-    expect(
-      jsonObjects(report.payload['unknowns'])
-          .map((row) => [row['code'], row['path']]),
-      contains(equals(['INPUT_CHANGED', 'pubspec.yaml'])),
-    );
-    final identity = jsonObject(report.payload['input_identity']);
-    expect(identity['rechecked'], true);
-    expect(
-      identity['changed_inputs'],
-      contains(equals({'kind': 'repository', 'path': 'pubspec.yaml'})),
-    );
-    expect(jsonObjects(jsonObject(report.payload['facts'])['edges']), isEmpty);
-    expectConservation(report.payload);
-  });
+  }
   test(
     'inactive package rules preserve checks and manifest read attempts',
     () async {

@@ -474,6 +474,9 @@ nodes:
         'No declaration source-count fabrication',
       );
     }
+    Directory(p.join(root.path, 'missing')).createSync(recursive: true);
+    at('selected/pubspec_overrides.yaml')
+        .writeAsStringSync('dependency_overrides: {fixture_lint: null}\n');
     for (final section in ['dev_dependencies', 'dependency_overrides']) {
       at('selected/pubspec.yaml').writeAsStringSync(
         'dependencies: [inactive]\n$section: {fixture_lint: {sdk: flutter}}\n',
@@ -485,28 +488,45 @@ nodes:
       );
       value = await invoke(2, realPath, expectedSdk: selectedSdkVersion);
       final devPayload = jsonObject(value['payload']);
-      final devRow = jsonObjects(
-        devPayload['violations'],
-      ).singleWhere((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
-      final devIssue = jsonObjects(devPayload['unknowns']).single;
+      final devRows = jsonObjects(devPayload['violations'])
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+          .toList();
       check(
-        value['status'] == 'incomplete' &&
-            devPayload['analysis_complete'] == false &&
-            devRow['rule_pointer'] ==
-                '/external_dependencies/packages/0/$section/deny/0' &&
-            devRow['path'] == 'selected/pubspec.yaml' &&
-            devRow['project_id'] == 'dart' &&
-            devRow['source_range'] == null &&
-            (devRow['message'] as String).contains(
-              'fixture_lint in $section',
-            ) &&
-            devIssue['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
-            devIssue['rule_pointer'] ==
-                '/external_dependencies/packages/1/$section' &&
-            devIssue['path'] == 'missing/pubspec.yaml' &&
-            devIssue['project_id'] == 'dart',
-        'Dev declaration transport and incomplete precedence',
+        devRows.length == (section == 'dependency_overrides' ? 2 : 1) &&
+            devRows
+                    .where((row) => row['path'] == 'selected/pubspec.yaml')
+                    .length ==
+                1 &&
+            (section != 'dependency_overrides' ||
+                devRows
+                        .where(
+                          (row) =>
+                              row['path'] == 'selected/pubspec_overrides.yaml',
+                        )
+                        .length ==
+                    1),
+        'Two-file raw declaration attribution',
       );
+      for (final devRow in devRows) {
+        final devIssue = jsonObjects(devPayload['unknowns']).single;
+        check(
+          value['status'] == 'incomplete' &&
+              devPayload['analysis_complete'] == false &&
+              devRow['rule_pointer'] ==
+                  '/external_dependencies/packages/0/$section/deny/0' &&
+              devRow['project_id'] == 'dart' &&
+              devRow['source_range'] == null &&
+              (devRow['message'] as String).contains(
+                'fixture_lint in $section',
+              ) &&
+              devIssue['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
+              devIssue['rule_pointer'] ==
+                  '/external_dependencies/packages/1/$section' &&
+              devIssue['path'] == 'missing/pubspec.yaml' &&
+              devIssue['project_id'] == 'dart',
+          'Dev declaration transport and incomplete precedence',
+        );
+      }
     }
     policy.writeAsStringSync(originalPolicy);
     at('lib/app/main.dart').writeAsStringSync(originalMain);

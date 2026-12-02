@@ -68,10 +68,15 @@ provider and strict YAML decoder before SDK preparation, without repeating origi
 joins or changing classifier reads. Whole-document failures supply no trusted
 occurrences; after successful decode, independently selected dependencies,
 dev_dependencies and dependency_overrides sections share that decode, and
-section/entry faults preserve valid peers. Main-manifest raw override names use
-their own name rules for every value, including null; effective replacement does
-not erase occurrences or prove an import origin. The companion overrides file
-is not acquired yet. Upgrade before opting into the new section; required,
+section/entry faults preserve valid peers. Raw override names from the main manifest and optional pubspec_overrides.yaml
+use their own name rules for every value, including null; effective replacement
+never erases a base occurrence or proves an import origin. An active override
+rule selects only the companion override section. Both files complete independent
+synchronous transactions in binding order and release raw parse state before
+yielding; failure in one file/section retains completed peers. The companion is
+empty only after the single native read confirms and records terminal absence;
+missing base, dangling aliases and unconfirmed or invalid routes stay unknown.
+Each occurrence keeps its actual file and original rule pointer. Upgrade before opting into the new section; required,
 placement, role and source constraints remain unsupported. Completed names, failed-parse
 observations and original aliases remain in
 the existing conflict/recheck lifetime, independently of compiler-context success.

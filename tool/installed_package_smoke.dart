@@ -729,6 +729,10 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     Directory(p.join(project.path, 'selected')).createSync();
     File(p.join(project.path, 'selected', 'pubspec.yaml'))
         .writeAsStringSync('dependency_overrides: {raw_replacement: null}\n');
+    File(p.join(project.path, 'selected', 'pubspec_overrides.yaml'))
+        .writeAsStringSync(
+          'dependency_overrides: {raw_replacement: {path: ../unused}}\n',
+        );
     actualPolicy.writeAsStringSync(
       '${actualPolicy.readAsStringSync()}\nexternal_dependencies:\n'
       '  packages: [{project: app, root: selected/, dependency_overrides: {allow: []}}]\n',
@@ -739,14 +743,19 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         .cast<Map<String, Object?>>()
         .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
         .toList();
-    if (overrideRows.length != 1 ||
-        overrideRows.single['path'] != 'selected/pubspec.yaml' ||
-        overrideRows.single['project_id'] != 'app' ||
-        overrideRows.single['source_range'] != null ||
-        overrideRows.single['rule_pointer'] !=
-            '/external_dependencies/packages/0/dependency_overrides/allow' ||
-        overrideRows.single['message'] !=
-            'Dependency raw_replacement in dependency_overrides at selected/ is denied.' ||
+    if (overrideRows.length != 2 ||
+        !sameJson(overrideRows.map((row) => row['path']).toList()..sort(), [
+          'selected/pubspec.yaml',
+          'selected/pubspec_overrides.yaml',
+        ]) ||
+        overrideRows.any(
+          (row) =>
+              row['project_id'] != 'app' ||
+              row['source_range'] != null ||
+              row['rule_pointer'] !=
+                  '/external_dependencies/packages/0/dependency_overrides/allow' ||
+              row['message'] != 'Dependency raw_replacement in dependency_overrides at selected/ is denied.',
+        ) ||
         !sameJson(overridePayload['observed'], {
           'files': 2,
           'analyzed_files': 2,

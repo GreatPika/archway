@@ -13,10 +13,27 @@ String readProvenanceText(
   String path,
   ProvenanceOwner owner,
   DartResources resources,
-) {
+) =>
+    _readProvenanceText(path, owner, resources, optional: false) ??
+    (throw StateError('A required provenance read cannot return absence.'));
+
+/// Optionality consumes only absence established by the native read itself.
+String? readOptionalProvenanceText(
+  String path,
+  ProvenanceOwner owner,
+  DartResources resources,
+) => _readProvenanceText(path, owner, resources, optional: true);
+
+String? _readProvenanceText(
+  String path,
+  ProvenanceOwner owner,
+  DartResources resources, {
+  required bool optional,
+}) {
   try {
     return resources.getFile(path).readAsStringSync();
-  } on Object catch (_, stackTrace) {
+  } on Object catch (error, stackTrace) {
+    if (optional && error is ConfirmedAbsentInput) return null;
     Error.throwWithStackTrace(
       ProvenanceInputFailure(
         ProvenanceCause(owner, ProvenanceFailure.readFailure, path),

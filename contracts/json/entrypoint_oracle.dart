@@ -649,8 +649,9 @@ void _verifyCheckDiagnostics(
 
 // Bounded independently supplied raw names are separate from source proof keys.
 // The finite binding/section/name decision retains one principal allow/deny
-// pointer and literal diagnostic attribution, without a production predicate.
-// ignore: halstead-volume, cyclomatic-complexity
+// pointer and actual-file diagnostic attribution, without a production predicate.
+// Keep this independent finite decision and its complete expected evidence together.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
 List<List<Object?>> _declarationDiagnostics(
   Map<String, Object?> policy,
   List<Map<String, String>> declarations,
@@ -669,6 +670,7 @@ List<List<Object?>> _declarationDiagnostics(
     );
     _require(
       index >= 0 &&
+          row['file'] != null &&
           [
             'dependencies',
             'dev_dependencies',
@@ -687,7 +689,7 @@ List<List<Object?>> _declarationDiagnostics(
     expected.add([
       'PACKAGE_DEPENDENCY_NOT_ALLOWED',
       pointer,
-      root == './' ? 'pubspec.yaml' : '${root}pubspec.yaml',
+      row['file'],
       null,
       row['project'],
       row['name'],
