@@ -94,9 +94,12 @@ path remains, including failure before creation; it does not promise deletion.
   not necessarily a realpath. See the
   [identity contract](../../contracts/json/decision.md#input-identity-and-determinism).
   Revalidation covers an observation window, with `atomic_snapshot` false.
-  Existing provenance callers that normalize native text before acquisition
-  remain the separate caller correction in the
-  [implementation plan](../planning/plans/2026-12-02-dependency-entries-and-declarations.md).
+  Native declared/lock/workspace folder routes and raw embedder file mappings
+  preserve joined native text through the resource observe/append/alias
+  transaction. Their owners admit the required kind and consume the acquired
+  canonical fact without a second full observation. Genuine URI metadata retains
+  URI resolution semantics; canonical and normalized hop URIs are decoded only
+  as admitted facts, never as original native replay routes.
 
 For CLI root selection, native resolution runs first on the original path so the
 CLI can distinguish missing targets from operational failures. After native

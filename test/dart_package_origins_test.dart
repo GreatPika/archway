@@ -424,6 +424,53 @@ void main() {
       );
     },
   );
+  for (final (name, filename) in [
+    ('declared', 'pubspec.yaml'),
+    ('lock', 'pubspec.lock'),
+  ]) {
+    test('$name native path uses the actual alias parent target', () async {
+      final root = await pathFixture();
+      final config = File('${root.path}/.dart_tool/package_config.json');
+      final entry = jsonObjects(
+        jsonObject(jsonDecode(await config.readAsString()))['packages'],
+      ).singleWhere((item) => item['name'] == 'outside_pkg');
+      final dependency = Directory.fromUri(
+        config.uri.resolve(entry['rootUri'] as String),
+      );
+      final alias = Link('${root.path}/native-alias');
+      await alias.create('${dependency.path}/lib');
+      final spec = File('${root.path}/$filename');
+      await spec.writeAsString(
+        (await spec.readAsString()).replaceFirst(
+          RegExp(r'path: [^\n]+'),
+          'path: native-alias/..',
+        ),
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative', reason: jsonEncode(report.payload));
+      expect(report.payload['analysis_complete'], true);
+      expect(
+        jsonObject(
+          jsonObjects(jsonObject(report.payload['facts'])['edges'])
+              .single['resolution'],
+        )['kind'],
+        'local',
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(
+        jsonObjects(identity['aliases']),
+        contains(
+          equals({
+            'observed_file_uri': '${alias.uri}/..',
+            'canonical_file_uri': File(await dependency.resolveSymbolicLinks())
+                .uri
+                .toString(),
+          }),
+        ),
+      );
+    });
+  }
   test(
     'real remote Git checkout joins pinned commit and package subpath',
     () async {

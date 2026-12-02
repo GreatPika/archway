@@ -51,6 +51,14 @@ identity. Self identity needs no ordinary dependency lock. Proven path/workspace
 targets stay local outside root; proven hosted/Git targets remain external inside
 broad ownership, including physical URI imports and aliases.
 
+Declared paths, lock paths and workspace members retain their joined native
+spelling until the shared trace, including alias/parent routes whose actual and
+lexical endpoints differ. Folder proof uses the canonical path and directory kind
+already acquired by the complete resource observation and alias transaction.
+The original route remains available for independent final replay. Package-config
+URI metadata keeps URI resolution semantics; spelling never overrides a
+compiler-target or installed-instance disagreement.
+
 Explicit direct workspace members are supported. Nested or wildcard membership,
 nonstandard Git HEAD/ref/config-include layouts, and file/local Git remain
 incomplete. Selected overrides replace ordinary constraints; otherwise relevant
@@ -133,7 +141,11 @@ identities/hashes. This proves installation consistency, not byte authenticity.
 
 Builtin packages must join the selected map to SDK/packages/<name>/lib or
 SDK/bin/cache/pkg/<name>/lib, matching pubspec and no contradictory lock row.
-Independent SDK evidence can suffice without a lock. Selected SDK packages, including flutter and flutter_test, pass their proved package names to the same owner-before-deny-before-allow predicate. Embedder libraries, including dart:ui and other successfully admitted keys, require the selected sky_engine `embedded_libs` entry with canonical-target equality and containment. They retain its full exact lookup key; the ordinary SDK prefix algorithm does not replace it. Closed allow rejects every proved key absent from its literal index, even a key outside selector grammar. Ordinary dart: targets use the selected FolderBasedDartSdk mapping. Other packages inherit no builtin origin.
+Independent SDK evidence can suffice without a lock. Selected SDK packages, including flutter and flutter_test, pass their proved package names to the same owner-before-deny-before-allow predicate. Embedder libraries, including dart:ui and other successfully admitted keys, require the selected sky_engine `embedded_libs` entry with canonical-target equality and containment. They retain its full exact lookup key; the ordinary SDK prefix algorithm does not replace it. Closed allow rejects every proved key absent from its literal index, even a key outside selector grammar. Ordinary dart: targets use the selected FolderBasedDartSdk mapping. Raw embedder file mappings retain native dot components through the same
+resource transaction and require a regular file matching the actual compiler
+target. The pinned analyzer may select a lexical mapping target; if native
+traversal reaches another file, builtin proof remains unknown. Other packages
+inherit no builtin origin.
 
 The [reviewed fixture pins](../../tool/ci/fixture_pins.dart) own the stable
 Flutter and embedded Dart versions and each target's archive locator and
@@ -175,7 +187,12 @@ dart --suppress-analytics run test/dart_flutter_process_smoke.dart "$EXE" "$FLUT
 ```
 
 The Flutter process fixture creates an independent Dart filesystem copy,
-leaving the installed SDK unchanged. It exercises genuine selected SDK packages and a non-ui embedder key under module rules. A bounded full-key mapping and distinct target copied from the prepared SDK test exact-key transport and closed-allow rejection only; they do not establish another fetched origin, archive authenticity or an unexecuted host. The compiler's suffix-to-file mapping and Flutter's full-key proof lookup are distinct checks. Process fixtures
+leaving the installed SDK unchanged. It exercises genuine selected SDK packages and a non-ui embedder key under module rules. A bounded full-key mapping and distinct target copied from the prepared SDK test exact-key transport and closed-allow rejection only; they do not establish another fetched origin, archive authenticity or an unexecuted host. The compiler's suffix-to-file mapping and Flutter's full-key proof lookup are distinct checks. A raw native mapping substitution separately verifies refusal when its physical
+endpoint differs from the compiler-selected lexical target. The existing Pub
+outside-path AOT case exercises actual native acquisition, original-route aliases,
+actual baselines and stable final replay; source mutation suites own mutation
+proof. These process cases add no deterministic inner-phase mutation or signal
+claim. Process fixtures
 check public JSON/schema, exit/streams, foreign working directories, runtime
 failures and retained independent violations. Source tests also cover per-file language versions,
 workspace overrides, origin metadata mutations and part ambiguity.

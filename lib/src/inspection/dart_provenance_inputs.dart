@@ -54,7 +54,7 @@ String canonicalProvenanceFolder(
   DartResources resources,
 ) {
   try {
-    return resources.getFolder(path).resolveSymbolicLinksSync().path;
+    return resources.canonicalPath(path, expectedKind: 'directory');
   } on Object catch (_, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceInputFailure(

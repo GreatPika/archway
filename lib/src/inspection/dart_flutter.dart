@@ -477,13 +477,10 @@ class FlutterSdk {
         embedderPath,
       );
     }
-    final expectedPath = p.normalize(p.join(lib, path));
+    final expectedPath = p.join(lib, path);
     final String expected;
     try {
-      expected = resources
-          .getFile(expectedPath)
-          .resolveSymbolicLinksSync()
-          .path;
+      expected = resources.canonicalPath(expectedPath, expectedKind: 'file');
     } on Object catch (_) {
       return _failure(
         ProvenanceOwner.flutterEmbedder,

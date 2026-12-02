@@ -48,11 +48,31 @@ class DartResources implements afs.ResourceProvider {
 
   void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
 
+  /// Acquire and record one native route before admitting the caller's kind.
+  String canonicalPath(String path, {required String expectedKind}) {
+    final item = _record(path);
+    if (item.kind != expectedKind) {
+      throw FileSystemException('Native input is not a $expectedKind', path);
+    }
+    final canonical = item.canonical;
+    if (canonical == null) {
+      throw StateError(
+        'Completed native observation has no canonical endpoint',
+      );
+    }
+    return PhysicalPaths.fromFileUri(Uri.parse(canonical));
+  }
+
   // Commit only complete observations, then record each independent alias while
   // one reentrancy guard prevents recursive alias expansion.
-  void _record(String path, {List<int>? bytes, bool absenceOnly = false}) {
+  InputObservation _record(
+    String path, {
+    List<int>? bytes,
+    bool absenceOnly = false,
+  }) {
     final item = _observe(path, bytes: bytes, absenceOnly: absenceOnly);
     _append(item, item.symlinkHops);
+    return item;
   }
 
   void _append(InputObservation item, List<Map<String, String>> hops) {
