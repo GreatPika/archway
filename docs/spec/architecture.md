@@ -33,7 +33,11 @@ projects containing Dart parts remains supported.
   values; the loader is its production caller. The model never imports its loader,
   filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
   nonlocal-use predicate and one immutable nullable allow index plus deny index
-  per exact-name rule role. Pure configuration values retain first original
+  per exact-name rule role. One primary immutable module-to-use-rules map composes
+  name rules with exact qualified-key specifier rules; it reuses the same list
+  algebra without declaration required/constraint capabilities or shadow state.
+  Owner/name denial precedes exact decoded literal denial/closed allow. All target
+  entry syntax still rejects before acquisition. Pure configuration values retain first original
   pointers, with the immutable module index referring to the same generation.
   One primary immutable exact package-owner index stores the assigned module ID
   and original entry pointer; owner mismatch precedes deny and closed allow.
@@ -88,7 +92,9 @@ projects containing Dart parts remains supported.
   dependency keys with their unchanged public URI identities for the invocation's
   existing evidence lifetime. Repeated semantic endpoint admission includes the
   key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
-  parses URIs nor repeats origin acquisition. Assessment is independent of I/O
+  parses URIs nor repeats origin acquisition. It passes the already decoded
+  factual directive specifier to Plan only for admitted named targets; literal
+  rules add no decoder, native read, file projection or provenance capture. Assessment is independent of I/O
   and analyzer implementation, including through repository-owned imports.
   The primary declaration evidence is one root-to-native-collection-to-name-to-
   ordered-occurrences index, frozen deeply at ProjectEvidence publication. Each root

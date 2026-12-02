@@ -94,6 +94,95 @@ void main() {
           },
           null,
         ),
+        for (final entries in <Map<String, Object?>>[
+          {},
+          {'package:river': <String, Object?>{}},
+          {
+            'dart:io': {'specifiers': <String, Object?>{}},
+          },
+          {
+            'package:river': {
+              'specifiers': {
+                'allow': <String>[],
+                'deny': [' ', r'..\a', 'e\u0301', 'a/../b', '%61', '~/#'],
+              },
+            },
+          },
+        ])
+          (
+            {
+              'modules': {
+                'client': {'entrypoints': entries},
+              },
+            },
+            null,
+          ),
+        for (final (entries, suffix) in <(Object?, String)>[
+          (null, ''),
+          (<Object?>[], ''),
+          ({'npm:@scope/river': <String, Object?>{}}, '/npm:@scope~1river'),
+          (
+            {'package:river/file.dart': <String, Object?>{}},
+            '/package:river~1file.dart',
+          ),
+          ({'dart:io': null}, '/dart:io'),
+          (
+            {
+              'dart:io': {'targets': <String, Object?>{}},
+            },
+            '/dart:io/targets',
+          ),
+          (
+            {
+              'dart:io': {'specifiers': null},
+            },
+            '/dart:io/specifiers',
+          ),
+          (
+            {
+              'dart:io': {
+                'specifiers': {'required': <String>[]},
+              },
+            },
+            '/dart:io/specifiers/required',
+          ),
+          (
+            {
+              'dart:io': {
+                'specifiers': {'deny': ''},
+              },
+            },
+            '/dart:io/specifiers/deny',
+          ),
+          (
+            {
+              'dart:io': {
+                'specifiers': {
+                  'allow': [''],
+                },
+              },
+            },
+            '/dart:io/specifiers/allow/0',
+          ),
+          (
+            {
+              'dart:io': {
+                'specifiers': {
+                  'deny': [7],
+                },
+              },
+            },
+            '/dart:io/specifiers/deny/0',
+          ),
+        ])
+          (
+            {
+              'modules': {
+                'client': {'entrypoints': entries},
+              },
+            },
+            '/external_dependencies/modules/client/entrypoints$suffix',
+          ),
         for (final invalid in <Object?>[null, 'package:river', 3])
           (
             {

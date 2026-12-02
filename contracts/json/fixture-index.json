@@ -1397,5 +1397,7 @@
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dev_dependencies", "name": "unused_path"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec_overrides.yaml", "section": "dependency_overrides", "name": "unused_sdk"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec_overrides.yaml", "section": "dependency_overrides", "name": "replacement"}
-  ]}
+  ]},
+  {"file": "fixtures/policy-literal-entry.json", "schema": "policy", "valid": true},
+  {"file": "fixtures/check-literal-entry.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-literal-entry.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}}
 ]

@@ -124,6 +124,24 @@ Map<String, String> _namePointers(List<String> names, String pointer) {
   return Map.unmodifiable(index);
 }
 
+/// One immutable module-use capability; exact entry rules share the list algebra.
+class DependencyUseRules {
+  final DependencyNameRules names;
+  final Map<String, DependencyNameRules> specifiers;
+  bool get isActive => names.isActive || specifiers.isNotEmpty;
+
+  DependencyUseRules({
+    required String pointer,
+    List<String>? allow,
+    List<String> deny = const [],
+    Map<String, DependencyNameRules> specifiers = const {},
+  }) : names = DependencyNameRules(pointer: pointer, allow: allow, deny: deny),
+       specifiers = Map.unmodifiable({
+         for (final entry in specifiers.entries)
+           if (entry.value.isActive) entry.key: entry.value,
+       });
+}
+
 /// Native declaration capabilities stay separate from module name-use rules.
 class DependencyDeclarationRules {
   final DependencyNameRules names;

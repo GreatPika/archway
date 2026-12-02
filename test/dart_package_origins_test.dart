@@ -221,6 +221,126 @@ void main() {
     );
     expect(conditional.status, 'negative');
   });
+  test('literal entry decisions follow genuine keys across imports exports and conditional spellings', () async {
+    final root = await hostedFixture();
+    final configFile = File('${root.path}/.dart_tool/package_config.json');
+    final config = jsonObject(jsonDecode(await configFile.readAsString()));
+    final entry = jsonObjects(config['packages'])
+        .singleWhere((e) => e['name'] == 'collection');
+    final physical = Directory.fromUri(
+      configFile.uri.resolve(entry['rootUri'] as String),
+    ).uri.resolve('lib/collection.dart').toString();
+    final policy = File('${root.path}/architecture.yaml');
+    final original = await policy.readAsString();
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import 'package:collection/collection.dart' if (dart.library.io) '$physical';\n"
+      "export '$physical' if (dart.library.html) 'package:collection/collection.dart';\n"
+      r"import 'pack\u0061ge:collection/collection.dart';"
+      '\n'
+      "import 'dart:io/io.dart';\n"
+      "import 'package:fixture/core/private.dart';\n"
+      "import 'package:missing/unknown.dart';\n",
+    );
+    List<Object?>? baselineInputs;
+    for (final module in ['client', 'courier']) {
+      for (final mode in ['name', 'literal']) {
+        await policy.writeAsString(
+          '${original.replaceFirst('id: app\n    responsibility:', 'id: $module\n    responsibility:')}\nexternal_dependencies: ${jsonEncode({
+            'modules': {
+              module: mode == 'name' ? {
+                      'deny': ['package:collection', 'dart:io'],
+                    } : {
+                      'entrypoints': {
+                        'package:collection': {
+                          'specifiers': {
+                            'allow': ['package:collection/collection.dart'],
+                            'deny': [physical, physical],
+                          },
+                        },
+                        'dart:io': {
+                          'specifiers': {
+                            'allow': ['dart:io'],
+                          },
+                        },
+                        'package:fixture': {
+                          'specifiers': {'allow': <String>[]},
+                        },
+                        'package:missing': {
+                          'specifiers': {'allow': <String>[]},
+                        },
+                      },
+                    },
+            },
+          })}\n',
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete', reason: jsonEncode(report.payload));
+        final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+        expect(edges.map((edge) => jsonObject(edge['resolution'])['kind']), [
+          'external',
+          'external',
+          'external',
+          'external',
+          'external',
+          'builtin',
+          'local',
+          'unresolved',
+        ], reason: jsonEncode(report.payload));
+        expect(
+          edges.take(5).map((edge) => edge['resolution']),
+          everyElement({
+            'kind': 'external',
+            'identity': 'package:collection/collection.dart',
+          }),
+        );
+        expect(edges[4]['specifier'], 'package:collection/collection.dart');
+        final violations = jsonObjects(report.payload['violations']);
+        final named = violations
+            .where((v) => v['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED')
+            .toList();
+        final prefix = '/external_dependencies/modules/$module';
+        expect(
+          named.map((v) => v['rule_pointer']),
+          mode == 'name'
+              ? [
+                  '$prefix/deny/0',
+                  '$prefix/deny/0',
+                  '$prefix/deny/0',
+                  '$prefix/deny/1',
+                ]
+              : [
+                  '$prefix/entrypoints/package:collection/specifiers/deny/0',
+                  '$prefix/entrypoints/package:collection/specifiers/deny/0',
+                  '$prefix/entrypoints/dart:io/specifiers/allow',
+                ],
+        );
+        expect(
+          named.map((v) => v['source_range']),
+          (mode == 'name'
+                  ? [edges[0], edges[2], edges[4], edges[5]]
+                  : [edges[1], edges[2], edges[5]])
+              .map((edge) => edge['source_range']),
+        );
+        expect(named.map((v) => v['project_id']), everyElement('app'));
+        expect(
+          violations.where((v) => v['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+          hasLength(1),
+        );
+        expect(jsonObjects(report.payload['unknowns']).map((v) => v['code']), [
+          'UNRESOLVED_IMPORT',
+        ]);
+        final inputs = jsonObjects(
+          jsonObject(report.payload['input_identity'])['inputs'],
+        ).where((input) => input['kind'] != 'policy').toList();
+        baselineInputs ??= inputs;
+        expect(
+          inputs,
+          baselineInputs,
+          reason: 'Literal-only rules add no native acquisition.',
+        );
+      }
+    }
+  });
   test('real hosted instance outside root is external', () async {
     final root = await hostedFixture();
     final report = await Inspection().check(RepositorySelection(root.path));

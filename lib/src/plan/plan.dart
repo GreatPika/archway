@@ -24,7 +24,7 @@ class Plan {
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
   final Map<String, int> _layerRanks;
-  final Map<String, DependencyNameRules> _externalRules;
+  final Map<String, DependencyUseRules> _externalRules;
   final Map<String, DependencyOwner> _externalOwners;
   final Map<String, DependencyPlacementRule> _declarationPlacements;
   final Map<String, Map<String, PackageDependencyBinding>> _packageBindings;
@@ -43,7 +43,7 @@ class Plan {
     List<PlanSubsystem> subsystems = const [],
     Map<String, Map<String, PackageDependencyBinding>> packageBindings =
         const {},
-    Map<String, DependencyNameRules> externalRules = const {},
+    Map<String, DependencyUseRules> externalRules = const {},
     Map<String, DependencyOwner> externalOwners = const {},
     Map<String, DependencyPlacementRule> declarationPlacements = const {},
   }) : projects = List.unmodifiable(projects),
@@ -79,12 +79,19 @@ class Plan {
       _externalRules.isNotEmpty || _externalOwners.isNotEmpty;
 
   /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
-  PolicyDecision nonlocalUse(String module, String dependencyKey) {
+  PolicyDecision nonlocalUse(
+    String module,
+    String dependencyKey, {
+    String? specifier,
+  }) {
     final owner = _externalOwners[dependencyKey];
     if (owner != null && owner.moduleId != module) {
       return PolicyDecision('denied', 'external_owned_by_other', owner.pointer);
     }
-    return _namePermission(_externalRules[module], dependencyKey);
+    final rules = _externalRules[module];
+    final principal = _namePermission(rules?.names, dependencyKey);
+    if (principal.decision == 'denied' || specifier == null) return principal;
+    return _namePermission(rules?.specifiers[dependencyKey], specifier);
   }
 
   // A single acquisition projection joins the native section capabilities of

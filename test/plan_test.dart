@@ -779,6 +779,121 @@ void main() {
       }
     }
   });
+  test(
+    'literal entry rules use exact spellings after owner and name permission',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-literal-rules-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      const prefix = '/external_dependencies/modules/a';
+      const literals = '$prefix/entrypoints/package:river/specifiers';
+      for (final version in [1, 2]) {
+        final policy = layerPolicy();
+        if (version == 1) {
+          policy['version'] = 1;
+          policy.remove('subsystems');
+          for (final node in policy['nodes'] as List<Map<String, Object?>>) {
+            node.remove('parent');
+          }
+        }
+        for (final (rule, owner, key, literal, pointer)
+            in <(Map<String, Object?>, String?, String, String, String?)>[
+              (
+                {
+                  'deny': ['package:river'],
+                },
+                null,
+                'package:river',
+                'api.dart',
+                '$prefix/deny/0',
+              ),
+              (
+                {'allow': <String>[]},
+                null,
+                'package:river',
+                'api.dart',
+                '$prefix/allow',
+              ),
+              (
+                {},
+                'b',
+                'package:river',
+                'api.dart',
+                '/external_dependencies/owners/package:river',
+              ),
+              ({}, null, 'package:river', 'api.dart', '$literals/deny/0'),
+              ({}, null, 'package:river', 'a/../api.dart', null),
+              ({}, null, 'package:river', r'a\api.dart', null),
+              ({}, null, 'package:river', '%61pi.dart', null),
+              ({}, null, 'package:river', 'e\u0301.dart', null),
+              ({}, null, 'dart:io', 'api.dart', null),
+            ]) {
+          policy['external_dependencies'] = {
+            if (owner != null) 'owners': {'package:river': owner},
+            'modules': {
+              'a': {
+                ...rule,
+                'entrypoints': {
+                  'package:river': {
+                    'specifiers': {
+                      'deny': ['api.dart', 'api.dart', 'é.dart'],
+                    },
+                  },
+                },
+              },
+            },
+          };
+          await File('${root.path}/architecture.yaml')
+              .writeAsString(jsonEncode(policy));
+          final plan =
+              (await loadPlan(RepositorySelection(root.path))).plan ??
+              fail('Expected literal Plan.');
+          final decision = plan.nonlocalUse('a', key, specifier: literal);
+          expect(
+            (decision.decision, decision.rulePointer),
+            (pointer == null ? 'allowed' : 'denied', pointer),
+            reason: '$version $rule $literal',
+          );
+          expect(
+            plan.nonlocalUse('grandchild', key, specifier: literal).decision,
+            owner == null ? 'allowed' : 'denied',
+          );
+        }
+      }
+      final allow = ['package:river/api.dart'];
+      final deny = ['package:river/blocked.dart', 'package:river/blocked.dart'];
+      final entries = {
+        'package:river': DependencyNameRules(
+          pointer: literals,
+          allow: allow,
+          deny: deny,
+        ),
+      };
+      final modules = {
+        'a': DependencyUseRules(pointer: prefix, specifiers: entries),
+      };
+      final plan = Plan.validated([], [], [], [], externalRules: modules);
+      allow.clear();
+      deny.clear();
+      entries.clear();
+      modules.clear();
+      expect(plan.hasNonlocalConstraints, true);
+      for (final (literal, pointer) in [
+        ('package:river/api.dart', null),
+        ('package:river/blocked.dart', '$literals/deny/0'),
+        ('package:river/other.dart', '$literals/allow'),
+      ]) {
+        expect(
+          plan
+              .nonlocalUse('a', 'package:river', specifier: literal)
+              .rulePointer,
+          pointer,
+        );
+      }
+      expect(plan.nonlocalUse('a', 'package:river').decision, 'allowed');
+    },
+  );
   test('nonlocal allow algebra keeps exact principal decisions', () async {
     for (final (rule, key, verdict, reason, pointer)
         in <(Map<String, Object?>, String, String, String, String?)>[
@@ -910,7 +1025,7 @@ void main() {
       );
       final allow = ['package:river', 'package:river'];
       final deny = ['dart:io', 'dart:io'];
-      final rules = DependencyNameRules(
+      final rules = DependencyUseRules(
         allow: allow,
         deny: deny,
         pointer: '/external_dependencies/modules/a~1b~0',

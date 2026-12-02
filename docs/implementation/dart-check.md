@@ -68,7 +68,7 @@ Missing or contradictory metadata cannot establish an external origin.
 
 For an owned source, a proved external package or ordinary SDK library key is
 checked by Plan against exact package ownership first, then its module's optional
-exact allow/deny rules. A foreign package owner is the principal denial at its
+exact allow/deny rules and qualified-key specifier restrictions. A foreign package owner is the principal denial at its
 original mapping entry; the matching owner still obeys its own rules, without
 subsystem inheritance. Local same-name packages remain local; unknown origins
 never gain a key from assignment. Omitted
@@ -79,6 +79,15 @@ URI aliases keep the joined package name; local workspace/path dependencies and
 unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
 source-level finding. No declaration-name scan, dependency preparation or new
 classifier read is performed by these rules. Rules add no acquisition; a present empty allow still restricts proved uses.
+After decisive owner/name permission, entrypoints.specifiers compares the adapter's
+already decoded exact string, without URI/dot/separator/NFC normalization. Exact
+deny precedes closed allow and keeps the first original pointer. Actual compiler
+package/physical aliases, conditional exports and decoded escape controls retain
+one proved key while local/unresolved references never gain one from text.
+Literal-only rules add no native reads, provenance capture, decoder or file work;
+compiler input-ledger comparisons and finite semantic challenges prove different
+boundaries from actual AOT and the standalone command probe. The standalone probe
+alone does not establish SDK-managed installation or unexecuted platforms.
 Explicit [selected declaration rules](../../contracts/json/decision.md#selected-package-declaration-rules)
 independently inspect raw names in configured root/pubspec.yaml dependencies,
 dev_dependencies and dependency_overrides with separate optional rules. Raw
@@ -92,7 +101,7 @@ support optional module owners admitted statically with scope-aware Plan ownersh
 Only completed main name enumeration proves missing required names; invalid numeric
 keys retain their unknowns alongside known presence/absence. Failed, missing or
 cancelled main scans stay unknown; another section/root/override never satisfies
-required. Empty required lists add no acquisition. Native source:path/roots/entrypoint constraints are supported; module entry configuration remains unsupported. Central declarations
+required. Empty required lists add no acquisition. Native source:path/roots/entrypoint constraints are supported; module entry configuration admits specifiers only and rejects every targets form. Central declarations
 select all three sections plus optional overrides companions at every registered
 root, including registration-only bindings; an empty allowed list closes the slot
 throughout that explicit registry. Allowed references need a resolved static role.
