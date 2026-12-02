@@ -30,7 +30,8 @@ void main() {
       final base = Directory(await temporary.resolveSymbolicLinks());
       addTearDown(() => base.delete(recursive: true));
       for (final outside in [false, true]) {
-        final root = await Directory('${base.path}/repo-$outside').create();
+        final root = await Directory(p.join(base.path, 'repo-$outside'))
+            .create();
         final actual = p.join(outside ? base.path : root.path, 'actual');
         await Directory('$actual/child').create(recursive: true);
         await Link('${root.path}/alias')
@@ -43,7 +44,7 @@ void main() {
         final route = Platform.isWindows
             ? 'alias/child/../architecture.yaml'
             : 'alias/../architecture.yaml';
-        final raw = '${root.path}/$route';
+        final raw = p.join(root.path, route);
         expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
         final report = await runZoned(
           () => Inspection().check(RepositorySelection(root.path, route)),
@@ -104,7 +105,7 @@ void main() {
         final route = Platform.isWindows
             ? 'alias/child/../architecture.yaml'
             : 'alias/../architecture.yaml';
-        final raw = '${root.path}/$route';
+        final raw = p.join(root.path, route);
         expect(File(raw).resolveSymbolicLinksSync(), actual.path);
         expect(original.existsSync(), false);
         final attempts = <String>[];

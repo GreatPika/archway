@@ -157,7 +157,7 @@ void main() {
       );
       final root = Directory(await temporary.resolveSymbolicLinks());
       addTearDown(() => root.delete(recursive: true));
-      final repo = await Directory('${root.path}/repo').create();
+      final repo = await Directory(p.join(root.path, 'repo')).create();
       for (final outside in [false, true]) {
         for (final synchronous in [false, true]) {
           final name = '${outside ? 'outside' : 'inside'}-$synchronous';

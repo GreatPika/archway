@@ -75,7 +75,13 @@ void main() {
     for (final (path, text, stage) in [
       ('../other', 'name: wrong\n', 'roots'),
       ('../missing', 'name: core\n', 'roots'),
-      ('../target/pubspec.yaml/..', 'name: core\n', 'roots'),
+      (
+        Platform.isWindows
+            ? '../target/pubspec.yaml/child'
+            : '../target/pubspec.yaml/..',
+        'name: core\n',
+        'roots',
+      ),
       (p.join(root.path, 'target'), 'name: wrong\n', ''),
       ('../target', '!absent', ''),
       ('../target', '!directory', ''),
