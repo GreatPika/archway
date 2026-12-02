@@ -1016,6 +1016,219 @@ void main() {
     },
   );
   test(
+    'selected canonical placements require their own unique current sources',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-placement-occupancy-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      const pointer =
+          '/structure/discovery/workspace/membership/placements/0/rows';
+      const addresses = [
+        'pkg/src/left/',
+        'pkg/src/right/',
+        'pkg/src/left/facade_actual.dart',
+        null,
+      ];
+      for (final (state, paths, empty, unknown)
+          in <(String, List<String>, List<int>, List<int>)>[
+            ('empty', [], [0, 1, 2], []),
+            ('left', ['left/a.dart'], [1, 2], []),
+            ('right', ['right/a.dart'], [0, 2], []),
+            ('deeper', ['right/deeper/a.dart'], [0, 1, 2], []),
+            ('facade', ['left/facade_actual.dart'], [0, 1], []),
+            (
+              'full',
+              ['left/a.dart', 'right/a.dart', 'left/facade_actual.dart'],
+              [],
+              [],
+            ),
+            ('gap', ['left/facade_actual.dart'], [0], [1]),
+            ('root', [], [], [0, 1, 2]),
+            ('membership', ['left/a.dart'], [1, 2], [0]),
+            (
+              'competing',
+              ['left/a.dart', 'right/a.dart', 'left/facade_actual.dart'],
+              [],
+              [0, 1],
+            ),
+            (
+              'pending',
+              ['left/a.dart', 'right/a.dart', 'left/facade_actual.dart'],
+              [],
+              [2, 3],
+            ),
+          ]) {
+        final source = Directory('${root.path}/pkg/src');
+        if (await FileSystemEntity.type(source.path, followLinks: false) ==
+            FileSystemEntityType.link) {
+          await Link(source.path).delete();
+        } else if (await source.exists()) {
+          await source.delete(recursive: true);
+        }
+        await Directory('${source.path}/left').create(recursive: true);
+        await Directory('${source.path}/right').create();
+        for (final path in paths) {
+          final file = File('${source.path}/$path');
+          await file.parent.create(recursive: true);
+          await file.writeAsString('class Source {}');
+        }
+        if (state == 'gap') {
+          await Directory('${source.path}/right').delete();
+          await Link('${source.path}/right').create('../missing');
+        }
+        if (state == 'root') {
+          await source.delete(recursive: true);
+          await Link(source.path).create('missing');
+        }
+        await File('${root.path}/pkg/pubspec.yaml').writeAsString(
+          state == 'pending' ? 'description: no native name' : 'name: actual',
+        );
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'p',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': ['./'],
+            'exclude': <Object?>[],
+            'nodes': [
+              {
+                'id': 'app',
+                'responsibility': 'App',
+                'owns': ['pkg/src/'],
+                'allows': <Object?>[],
+                'public': <Object?>[],
+                'routes': ['left', 'right', 'entry', 'cover'],
+              },
+            ],
+            'external_dependencies': {
+              'packages': [
+                {'project': 'p', 'root': 'pkg/'},
+              ],
+            },
+            'structure': {
+              'occupancy': {
+                'nodes': ['app'],
+                'owns': ['app'],
+              },
+              'routes': {
+                'left': {'path': 'left/', 'match': 'parent'},
+                'right': {'path': 'right/', 'match': 'parent'},
+                'entry': {'path': './', 'match': 'parent'},
+                'cover': {'path': 'src/', 'match': 'subtree'},
+              },
+              'discovery': {
+                'workspace': {
+                  'project': 'p',
+                  'bindings': ['pkg/'],
+                  'scope': ['./'],
+                  'exclude': <Object?>[],
+                  'source_roots': [
+                    'src/',
+                    if (state == 'membership') 'src/left/',
+                  ],
+                  'membership': {
+                    'placements': [
+                      {
+                        'root': 'pkg/',
+                        'rows': [
+                          {
+                            'owner': 'app',
+                            'route': 'left',
+                            'source_root': 'src/',
+                            'occupied': true,
+                          },
+                          {
+                            'owner': 'app',
+                            'route': 'right',
+                            'source_root': 'src/',
+                            'occupied': true,
+                          },
+                          {
+                            'owner': 'app',
+                            'route': 'left',
+                            'source_root': 'src/',
+                            'special_path': 'facade_actual.dart',
+                            'occupied': true,
+                          },
+                          if (state == 'competing')
+                            {'owner': 'app', 'route': 'cover'},
+                          if (state == 'pending')
+                            {
+                              'owner': 'app',
+                              'route': 'left',
+                              'source_root': 'src/',
+                              'special_template': 'facade_{package.name}.dart',
+                              'occupied': true,
+                            },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(report.payload['policy_valid'], true, reason: state);
+        final empties = jsonObjects(report.payload['violations'])
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_EMPTY');
+        final unavailable = jsonObjects(report.payload['unknowns']).where(
+          (row) =>
+              row['code'] == 'STRUCTURE_UNAVAILABLE' &&
+              (row['rule_pointer'] as String? ?? '').startsWith(pointer),
+        );
+        expect(
+          empties.map((row) => (row['path'], row['rule_pointer'])),
+          unorderedEquals([
+            for (final index in empty) (addresses[index], '$pointer/$index'),
+          ]),
+          reason: state,
+        );
+        expect(
+          unavailable.map((row) => (row['path'], row['rule_pointer'])),
+          unorderedEquals([
+            for (final index in unknown) (addresses[index], '$pointer/$index'),
+          ]),
+          reason: state,
+        );
+        for (final row in [...empties, ...unavailable]) {
+          expect(row['project_id'], 'p');
+          expect(row['source_range'], null);
+        }
+        expect(jsonObject(report.payload['observed']), {
+          'files': paths.length,
+          'analyzed_files': 0,
+          'edges': 0,
+        }, reason: state);
+        if (state == 'deeper') {
+          expect(
+            jsonObjects(report.payload['violations'])
+                .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_UNMAPPED')
+                .map((row) => row['path']),
+            ['pkg/src/right/deeper/a.dart'],
+          );
+        }
+      }
+    },
+  );
+  test(
     'normal and exact special placements retain literal cardinality',
     () async {
       final temporary = await Directory.systemTemp.createTemp(
@@ -4016,6 +4229,80 @@ void main() {
     }
   });
 
+  test('original owns occupancy retains duplicates and only dependent absence is unknown', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-original-owns-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/a/b').create(recursive: true);
+    await File('${root.path}/a/x.dart').writeAsString('class X {}');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': <Object?>[],
+        'scope': ['a/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': ['a/', 'a/b/', 'a/b/', 'a/exact.dart'],
+            'public': <Object?>[],
+            'allows': <Object?>[],
+          },
+        ],
+        'structure': {
+          'occupancy': {
+            'nodes': ['app'],
+            'owns': ['app', 'app'],
+          },
+        },
+      }),
+    );
+    for (final state in ['empty', 'nested', 'full', 'unavailable']) {
+      if (state == 'nested') {
+        await File('${root.path}/a/b/y.dart').writeAsString('class Y {}');
+      }
+      if (state == 'full') {
+        await File('${root.path}/a/exact.dart').writeAsString('class Exact {}');
+      }
+      if (state == 'unavailable') {
+        await Directory('${root.path}/a/b').delete(recursive: true);
+        await Link('${root.path}/a/b').create('../missing');
+      }
+      final report = await Inspection().check(RepositorySelection(root.path));
+      final empty = jsonObjects(report.payload['violations'])
+          .where((row) => (row['code'] as String).startsWith('STRUCTURE_'));
+      expect(
+        empty.map((row) => (row['code'], row['path'], row['rule_pointer'])),
+        [
+          if (state == 'empty') ...[
+            ('STRUCTURE_OWNS_EMPTY', 'a/b/', '/nodes/0/owns/1'),
+            ('STRUCTURE_OWNS_EMPTY', 'a/b/', '/nodes/0/owns/2'),
+          ],
+          if (state == 'empty' || state == 'nested')
+            ('STRUCTURE_OWNS_EMPTY', 'a/exact.dart', '/nodes/0/owns/3'),
+        ],
+        reason: state,
+      );
+      final unavailable = jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE');
+      expect(unavailable.map((row) => (row['path'], row['rule_pointer'])), [
+        if (state == 'unavailable') ...[
+          ('a/b/', '/nodes/0/owns/1'),
+          ('a/b/', '/nodes/0/owns/2'),
+        ],
+      ], reason: state);
+      for (final row in [...empty, ...unavailable]) {
+        expect(row['project_id'], null);
+        expect(row['source_range'], null);
+      }
+      expect(
+        (report.payload['observed'] as Map)['files'],
+        {'empty': 1, 'nested': 2, 'full': 3, 'unavailable': 2}[state],
+      );
+    }
+  });
   test('selected node occupancy distinguishes complete empty data and other owners', () async {
     final root = await Directory.systemTemp.createTemp('archway-occupancy-');
     addTearDown(() => root.delete(recursive: true));

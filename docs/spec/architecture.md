@@ -1,11 +1,17 @@
 # Archway v1 architecture
 
-## Selected node occupancy
+## Selected node, original owns and placement occupancy
 
 Plan admits the closed optional `structure.occupancy.nodes` selection before
 contract/source/SDK acquisition and publishes immutable owner-ID selections
 with their first original `/structure/occupancy/nodes/N` pointers. This is an
 obligation index; the existing Plan nodes and owner predicate remain authoritative.
+The independent `structure.occupancy.owns` ID set selects every original owns
+occurrence. During the sole raw normalization pass Plan captures immutable
+normalized path/pointer values before sorting/deduplication/minimization. A sorted
+active-directory sweep minimizes ownership; `./` separately subsumes even paths
+that sort before it. The existing minimized predicate alone classifies owners.
+Original declarations never enter a second ownership classifier or query fields.
 
 The existing `enumerateCorpus` walk attaches compact source completion prefixes
 and localized gaps to `CanonicalCorpus`. A prefix becomes complete only after
@@ -18,10 +24,19 @@ After native observations join the sole `ObservedInputs` ledger, pure
 `InspectionAssessment` reuses its existing per-file ownership rows in one pass
 to collect occupancy witnesses. It qualifies dependent witnesses and absence
 against that ledger's affected original routes before structural assessment.
+After all original native observations join, the terminal boundary materializes
+one immutable affected-path projection only when structural consumers are active
+and raw conflicts exist; an unchanged ledger uses the shared empty list.
+Discovery, MAIN, membership and occupancy share it before the later independent
+replay; no ledger cache, changed-state counter or default/query work is added.
 Compiler assignment remains separate. Assessment consumes completion facts and
 selected obligations without per-node source scans or I/O, before releasing
 file rows to Report. Independent admitted witnesses survive unrelated gaps;
 late replay changes retain the established report incompleteness semantics.
+An ephemeral owner-qualified obligation trie routes already assigned files to all
+qualifying ancestor/exact original declarations during that same per-file pass.
+Equal normalized paths share one witness/completeness bucket and retain each
+original pointer for diagnostics. No duplicate-pointer loop runs per current file.
 Completion facts and obligation projections live only for this invocation.
 Native package, membership and literal placement facts follow the pipeline below.
 
@@ -160,7 +175,7 @@ catalogue and must participate in the template. Structural exceptions retain
 immutable `FilePlacementRule` core-assignment references in a separate
 `FilePlacementGroup.leafExceptions` list; only `rows` supplies actual placements,
 collisions, rendering and occupancy. The closed exception form reuses core row
-admission and forbids placement-only special-file fields.
+admission and forbids placement-only special-file and occupied fields.
 
 One construction-only keyed pass groups original participating rows by original
 binding/project reference, selected source root (including null), route and all
@@ -177,17 +192,35 @@ static result. Runtime exact path exemptions do not share this usage mechanism.
 After membership, pure placement builds one profile/binding view from the
 existing package summaries, including qualified native directory, canonical MAIN,
 observed name/status and completion. Native-specific facets stay separate from
-these compiler-neutral values. Each declaration is rendered/indexed once,
-including declarations of packages without current files. It references the
+these compiler-neutral values. FilePlacementGroup owns one immutable prepared
+row-to-typed-address projection. Static collision admission and runtime reuse the
+same known resolved/invalid result; only pending-name rows render when a qualified
+actual name arrives. Template name-dependence reuses its compiled syntax trait.
+Prepared addresses are logical policy values, never native identity/presence or
+permission. Each invocation declaration is indexed once, including declarations
+of packages without current files. It references the
 original row and PackageMembershipFact and stores one immutable total rendering
 result: resolved address, pending unavailable name or known invalid portable
-address/reason. Static collision admission and invocation rendering consume the
-same result contract; no address mirror or second renderer exists. This is the
+address/reason. No address mirror or second renderer exists. This is the
 sole rendered authority for later units. Known invalid declarations are projected
 at their original row and selected logical binding root in the existing
 assessment progression; only pending-name outcomes enter wildcard dispatch.
 File facts reference these declarations and the existing MembershipFileFact/root.
 No row repeats a file, ownership or native-root scan.
+
+Optional row `occupied` selects that canonical declaration. Assessment collects
+unique witnesses from these same FilePlacementFact/RenderedFilePlacement references
+in its existing placement pass, with exact special precedence preserved. During
+the membership-file join, nonunique candidates route only their already retained
+candidate/unfinished roots and owner through the same placement dispatch. An
+immutable invocation-only blocker set references affected selected declarations;
+it proves no presence and adds no dispatch for groups without selected rows.
+Per-row absence uses actual relevant finished source domains, masks, root facts
+and applicable competitors, never global PackageMembershipFact.complete or empty
+diagnostic arrays. Known unmatching deeper files and definite specials cannot
+block ordinary emptiness. Positive, empty and unknown sibling rows remain
+independent. Witness/blocker projections are released after occupancy assessment;
+compiler assignment and observation replay keep their existing lifetimes.
 
 The transient trie shares literal prefixes and bounded unresolved name-component
 branches, keyed by owner and source-root admission. Parsed templates compile

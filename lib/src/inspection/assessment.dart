@@ -163,6 +163,8 @@ class InspectionAssessment {
   late final PackageMembershipEvidence? membership;
   late final List<FilePlacementFact> placements;
   late final List<RenderedFilePlacement> placementDeclarations;
+  final _occupiedPlacements = <RenderedFilePlacement>{};
+  final _uncertainPlacements = <RenderedFilePlacement>{};
 
   /// Build once after the sole raw ledger gate, sharing existing ownership rows.
   // Ledger project and original-route gates qualify different native dependencies.
@@ -201,8 +203,20 @@ class InspectionAssessment {
         : joinFilePlacements(plan.structure.discovery.values, relation);
     placements = evidence.files;
     placementDeclarations = evidence.declarations;
+    _uncertainPlacements.addAll(evidence.occupancyBlockers);
     _assessPlacementDeclarations();
     for (final fact in placements) {
+      if (fact.unique) {
+        final row = fact.renderedMatches.single;
+        if (row.original.occupied) _occupiedPlacements.add(row);
+      } else {
+        _uncertainPlacements.addAll([
+          for (final row in [...fact.renderedMatches, ...fact.unavailable])
+            if (row.original.occupied &&
+                row.original.owner.id == fact.file.ownership.ownerId)
+              row,
+        ]);
+      }
       _assessFilePlacement(fact);
     }
   }
@@ -659,23 +673,37 @@ class InspectionAssessment {
   }
 
   /// Reuse D's sole ownership assignment; compiler membership is irrelevant.
-  void assessNodeOccupancy(
+  void assessOccupancy(
     Plan plan,
     CanonicalCorpus corpus,
-    Iterable<String> conflictedPaths,
+    List<String> conflictedPaths,
   ) {
-    if (plan.occupiedNodes.isEmpty) return;
-    final conflicts = conflictedPaths.toList();
+    _assessPlacementOccupancy(plan, corpus, conflictedPaths);
+    if (plan.occupiedNodes.isEmpty && plan.structure.occupiedOwns.isEmpty) {
+      return;
+    }
+    final conflicts = conflictedPaths;
     final gaps = [...corpus.sourceGaps, ...plan.exclude, ...conflicts];
-    final witnessed = _occupiedOwners(conflicts);
+    final originals = {
+      for (final node in plan.nodes)
+        if (plan.structure.occupiedOwns.contains(node.id))
+          node.id: _OwnsOccupancyIndex(node.originalOwns),
+    };
+    final witnessed = _occupiedOwners(conflicts, originals);
+    _assessOccupiedNodes(plan, witnessed, corpus.completedScopes, gaps);
+    _assessOriginalOwns(originals.values, corpus.completedScopes, gaps);
+  }
+
+  void _assessOccupiedNodes(
+    Plan plan,
+    Set<String> witnessed,
+    List<String> completed,
+    List<String> gaps,
+  ) {
     for (final node in plan.nodes) {
       final pointer = plan.occupiedNodes[node.id];
       if (pointer == null || witnessed.contains(node.id)) continue;
-      final complete = _sourceDomainComplete(
-        node.owns,
-        corpus.completedScopes,
-        gaps,
-      );
+      final complete = _sourceDomainComplete(node.owns, completed, gaps);
       (complete ? violations : unknowns).add(
         inspectionDiagnostic(
           complete ? 'STRUCTURE_NODE_EMPTY' : 'STRUCTURE_UNAVAILABLE',
@@ -688,13 +716,78 @@ class InspectionAssessment {
     }
   }
 
-  Set<String> _occupiedOwners(List<String> conflicts) {
+  void _assessOriginalOwns(
+    Iterable<_OwnsOccupancyIndex> originals,
+    List<String> completed,
+    List<String> gaps,
+  ) {
+    for (final selected in originals) {
+      for (final obligation in selected.obligations.values) {
+        if (obligation.witnessed) continue;
+        final complete = _sourceDomainComplete(
+          [obligation.path],
+          completed,
+          gaps,
+        );
+        for (final original in obligation.originals) {
+          (complete ? violations : unknowns).add(
+            inspectionDiagnostic(
+              complete ? 'STRUCTURE_OWNS_EMPTY' : 'STRUCTURE_UNAVAILABLE',
+              complete
+                  ? 'Selected owns declaration has no current owned source.'
+                  : 'Cannot establish current source occupancy for this owns declaration.',
+              path: original.path,
+              pointer: original.pointer,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  void _assessPlacementOccupancy(
+    Plan plan,
+    CanonicalCorpus corpus,
+    List<String> conflicts,
+  ) {
+    final gaps = [...corpus.sourceGaps, ...plan.exclude, ...conflicts];
+    for (final declaration in placementDeclarations) {
+      final row = declaration.original;
+      if (!row.occupied ||
+          _occupiedPlacements.contains(declaration) ||
+          declaration.address.status == PlacementAddressStatus.invalid) {
+        continue;
+      }
+      final complete =
+          !_uncertainPlacements.contains(declaration) &&
+          _placementDomainComplete(declaration, corpus.completedScopes, gaps);
+      (complete ? violations : unknowns).add(
+        inspectionDiagnostic(
+          complete ? 'STRUCTURE_PLACEMENT_EMPTY' : 'STRUCTURE_UNAVAILABLE',
+          complete
+              ? 'Selected placement has no uniquely matched current owned source.'
+              : 'Cannot establish current source occupancy for this placement.',
+          path: declaration.effectiveAddress,
+          pointer: row.pointer,
+          project: declaration.profile.project.id,
+        ),
+      );
+    }
+    _occupiedPlacements.clear();
+    _uncertainPlacements.clear();
+  }
+
+  Set<String> _occupiedOwners(
+    List<String> conflicts,
+    Map<String, _OwnsOccupancyIndex> originals,
+  ) {
     final witnessed = <String>{};
     for (final row in _files.values) {
       final owner = row.ownership.ownerId;
       if (owner != null &&
           !conflicts.any((path) => sourceDomainsOverlap(path, row.path))) {
         witnessed.add(owner);
+        originals[owner]?.witness(row.path);
       }
     }
     return witnessed;
@@ -1591,16 +1684,114 @@ Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
   DirectUnresolvedTarget() => {'kind': 'unresolved'},
 };
 
+// Already assigned owners select this temporary path trie. Duplicate paths share
+// witnesses and coverage, while each declaration retains its diagnostic pointer.
+class _OwnsOccupancyIndex {
+  final children = <String, _OwnsOccupancyIndex>{};
+  final obligations = <String, _OwnsOccupancyObligation>{};
+  _OwnsOccupancyObligation? directory;
+  _OwnsOccupancyObligation? exact;
+  _OwnsOccupancyIndex([Iterable<OriginalOwnsOccurrence> originals = const []]) {
+    for (final original in originals) {
+      final obligation = obligations.putIfAbsent(
+        original.path,
+        () => _OwnsOccupancyObligation(original.path),
+      );
+      obligation.originals.add(original);
+      var current = this;
+      for (final segment in _ownSegments(original.path)) {
+        current = current.children.putIfAbsent(
+          segment,
+          _OwnsOccupancyIndex.new,
+        );
+      }
+      if (repositoryPathKind(original.path) == RepositoryPathKind.exact) {
+        current.exact = obligation;
+      } else {
+        current.directory = obligation;
+      }
+    }
+  }
+
+  void witness(String path) {
+    var current = this;
+    current.directory?.witnessed = true;
+    final segments = _ownSegments(path).toList();
+    for (final (index, segment) in segments.indexed) {
+      final child = current.children[segment];
+      if (child == null) return;
+      current = child;
+      if (index < segments.length - 1) current.directory?.witnessed = true;
+    }
+    current.exact?.witnessed = true;
+  }
+}
+
+Iterable<String> _ownSegments(String path) =>
+    path == './' ? const [] : path.split('/').where((part) => part.isNotEmpty);
+
+class _OwnsOccupancyObligation {
+  final String path;
+  final originals = <OriginalOwnsOccurrence>[];
+  bool witnessed = false;
+  _OwnsOccupancyObligation(this.path);
+}
+
+// Intersect the row with its actual selected roots and membership masks. Whole
+// package completeness would let an unrelated unfinished root hide this empty row.
+// Keep each declaration's native roots and mask intersections in one absence proof.
+// ignore: halstead-volume, cyclomatic-complexity
+bool _placementDomainComplete(
+  RenderedFilePlacement declaration,
+  List<String> completed,
+  List<String> gaps,
+) {
+  final address = declaration.effectiveAddress;
+  final package = declaration.package;
+  final selection = declaration.profile.membership;
+  if (address == null || package == null || selection == null) return false;
+  for (final root in package.roots) {
+    if (declaration.original.sourceRoot != null &&
+        declaration.original.sourceRoot != root.sourceRoot) {
+      continue;
+    }
+    if (!sourceDomainsOverlap(address, root.path)) continue;
+    final domain = repositoryPathMatches(root.path, address)
+        ? address
+        : root.path;
+    final domains = [
+      if (selection.scope == null)
+        domain
+      else
+        for (final scope in selection.scope ?? <String>[])
+          if (sourceDomainsOverlap(domain, scope))
+            repositoryPathMatches(scope, domain) ? domain : scope,
+    ];
+    if (domains.isEmpty) continue;
+    if (!root.available ||
+        !_sourceDomainComplete(domains, completed, gaps, selection.exclude)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Complete relevant absence requires each original domain to be covered and no
 // intersecting unknown/excluded route; this never scans the source corpus.
 bool _sourceDomainComplete(
   List<String> owns,
   List<String> completedScopes,
-  List<String> gaps,
-) => owns.every(
+  List<String> gaps, [
+  List<String> excluded = const [],
+]) => owns.every(
   (own) =>
+      excluded.any((path) => repositoryPathMatches(path, own)) ||
       completedScopes.any((scope) => repositoryPathMatches(scope, own)) &&
-      !gaps.any((gap) => sourceDomainsOverlap(own, gap)),
+          !gaps.any(
+            (gap) =>
+                sourceDomainsOverlap(own, gap) &&
+                !excluded.any((path) => repositoryPathMatches(path, gap)),
+          ),
 );
 
 bool _packageCandidate(

@@ -264,7 +264,34 @@ List<PlanProject> _policyProjects(List<Object?> definitions) {
 
 // Reject nonfile public entries and normalize ownership before reference probes.
 // Exact public paths are normalized when constructing the node after the probes.
-List<String> _nodeOwnership(Map<Object?, Object?> definition, int index) {
+({List<String> minimal, List<OriginalOwnsOccurrence> original}) _nodeOwnership(
+  Map<Object?, Object?> definition,
+  int index,
+) {
+  _validatePublicFileIntent(definition, index);
+  final original = <OriginalOwnsOccurrence>[];
+  final values = definition['owns'] as List<Object?>;
+  for (final (position, value) in values.indexed) {
+    final pointer = '/nodes/$index/owns/$position';
+    original.add(
+      OriginalOwnsOccurrence(_policyPath(value as String, pointer), pointer),
+    );
+  }
+  final sorted = _strings(original.map((own) => own.path).toList());
+  // Root covers even valid '..foo/' paths which sort before './'. Otherwise a
+  // kept directory subsumes one contiguous sorted run; exact files never do.
+  if (sorted.contains('./')) return (minimal: ['./'], original: original);
+  final minimal = <String>[];
+  String? directory;
+  for (final path in sorted) {
+    if (directory != null && path.startsWith(directory)) continue;
+    minimal.add(path);
+    directory = path.endsWith('/') ? path : null;
+  }
+  return (minimal: minimal, original: original);
+}
+
+void _validatePublicFileIntent(Map<Object?, Object?> definition, int index) {
   final publicEntries = definition['public'] as List<Object?>;
   for (var j = 0; j < publicEntries.length; j++) {
     final raw = (publicEntries[j] as String).replaceAll('\\', '/');
@@ -279,16 +306,6 @@ List<String> _nodeOwnership(Map<Object?, Object?> definition, int index) {
       );
     }
   }
-  final owns = _policyPaths(
-    definition['owns'] as List<Object?>,
-    '/nodes/$index/owns',
-  );
-  owns.removeWhere(
-    (path) => owns.any(
-      (other) => other != path && repositoryPathMatches(other, path),
-    ),
-  );
-  return owns;
 }
 
 ({String value, bool remote}) _contractReference(String raw, String pointer) {
@@ -305,13 +322,13 @@ List<String> _nodeOwnership(Map<Object?, Object?> definition, int index) {
 PlanNode _policyNode(
   Map<Object?, Object?> definition,
   int index,
-  List<String> owns,
+  ({List<String> minimal, List<OriginalOwnsOccurrence> original}) owns,
   Set<String> contracts,
   Map<String, StructuralRoute> routes,
 ) => PlanNode(
   definition['id'] as String,
   definition['responsibility'] as String,
-  owns,
+  owns.minimal,
   _policyPaths(
     definition['public'] as List<Object?>,
     '/nodes/$index/public',
@@ -326,6 +343,7 @@ PlanNode _policyNode(
   index,
   definition['parent'] as String?,
   _nodeRoutes(definition, index, routes),
+  owns.original,
 );
 
 // Construct the private ownership view only after reference validation, then
@@ -364,6 +382,7 @@ Plan _validatedPlan(
     policyVersion: policy['version'] as int,
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
+      occupiedOwns: _occupiedNodes(policy, 'owns').keys,
       routes: routes,
       discovery: _discoveryProfiles(policy, projects, bindings, nodes, routes),
     ),
@@ -1158,10 +1177,13 @@ List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
     ),
 ];
 
-Map<String, String> _occupiedNodes(Map<Object?, Object?> policy) {
+Map<String, String> _occupiedNodes(
+  Map<Object?, Object?> policy, [
+  String field = 'nodes',
+]) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final occupancy = structure?['occupancy'] as Map<Object?, Object?>?;
-  final selection = occupancy?['nodes'] as List<Object?>? ?? const [];
+  final selection = occupancy?[field] as List<Object?>? ?? const [];
   if (selection.isEmpty) return const {};
   final ids = (policy['nodes'] as List<Object?>)
       .cast<Map<Object?, Object?>>()
@@ -1170,7 +1192,7 @@ Map<String, String> _occupiedNodes(Map<Object?, Object?> policy) {
   final result = <String, String>{};
   for (final (index, value) in selection.indexed) {
     final id = value as String;
-    final pointer = '/structure/occupancy/nodes/$index';
+    final pointer = '/structure/occupancy/$field/$index';
     if (!ids.contains(id)) {
       throw _PolicyValidationError(
         PolicyDiagnostic(
@@ -1889,6 +1911,7 @@ FilePlacementRule _filePlacementRow(
     shape: row['shape'] as String?,
     coordinates: values,
     specialTemplate: specialTemplate,
+    occupied: row['occupied'] as bool? ?? false,
   );
 }
 
@@ -1904,7 +1927,10 @@ void _validatePlacementCollisions(Iterable<PackageDiscoveryProfile> profiles) {
         final duplicate = assignments[(group.binding, key)];
         if (duplicate != null) _placementCollision(duplicate, row);
         assignments[(group.binding, key)] = row;
-        final address = _staticPlacementAddress(row, group.binding.root);
+        final address = _staticPlacementAddress(
+          row,
+          group.preparedAddresses[row]!,
+        );
         if (address == null) continue;
         final addressKey = (group.binding, row.owner.id, row.special, address);
         final other = addresses[addressKey];
@@ -1915,8 +1941,10 @@ void _validatePlacementCollisions(Iterable<PackageDiscoveryProfile> profiles) {
   }
 }
 
-String? _staticPlacementAddress(FilePlacementRule row, String root) {
-  final rendering = row.renderAddress(root, null);
+String? _staticPlacementAddress(
+  FilePlacementRule row,
+  PlacementAddressResult rendering,
+) {
   if (rendering.status == PlacementAddressStatus.invalid) {
     _invalidRoute(
       row.specialTemplate == null

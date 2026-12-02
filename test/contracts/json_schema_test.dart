@@ -116,6 +116,38 @@ void main() {
               },
               valid,
             ),
+          for (final occupied in <Object?>[true, false, null, 'true'])
+            (
+              {
+                'routes': {
+                  'entry': {'path': './', 'match': 'parent'},
+                },
+                'discovery': {
+                  'workspace': {
+                    'project': 'app',
+                    'bindings': ['./'],
+                    'scope': ['./'],
+                    'exclude': <String>[],
+                    'source_roots': ['src/'],
+                    'membership': {
+                      'placements': [
+                        {
+                          'root': './',
+                          'rows': [
+                            {
+                              'owner': 'app',
+                              'route': 'entry',
+                              'occupied': occupied,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+              occupied is bool,
+            ),
           for (final leaf in <Object?>[null, 1, 'bad/id'])
             (
               {
@@ -465,10 +497,23 @@ void main() {
             {
               'occupancy': {
                 'nodes': ['app', 'app'],
+                'owns': ['app', 'app'],
               },
             },
             true,
           ),
+          for (final value in <Object?>[
+            'app',
+            [7],
+            ['bad/id'],
+            null,
+          ])
+            (
+              {
+                'occupancy': {'owns': value},
+              },
+              false,
+            ),
           (null, false),
           ({'extra': true}, false),
           (

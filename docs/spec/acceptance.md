@@ -2,7 +2,7 @@
 
 Acceptance fixtures define expected behavior; they are not evidence of recorded Archway execution.
 
-## Selected node occupancy evidence
+## Selected node, original owns and placement occupancy evidence
 
 The delivered optional node mode is exercised at the existing Plan, schema and
 Inspection boundaries. Both dialects admit the closed optional selection and
@@ -19,9 +19,30 @@ path/project/range for node findings, unchanged JSON2/counts, incomplete-before-
 negative status, pure queries and absent/empty acquisition equivalence. SDK
 failure must retain independent structural findings and witnesses. These source
 and captured-stream checks do not establish standalone, installed or unexecuted
-platform acceptance. Every-original-owns and placement occupancy and the final
-complete configured structure remain later-unit work;
-future consumer A reconciliation remains explicit in the accepted design.
+platform acceptance. The existing Plan provenance and Inspection occupancy
+families additionally observe `owns: [a/, a/b/, a/b/]` before minimization,
+independent literal original pointers and frozen caller containers. Actual
+`a/x.dart`, nested/full and refused-b controls distinguish every occurrence,
+including exact-file intent, while node positives and lexical future owners stay
+unchanged. Duplicate declarations share computation without losing diagnostics.
+
+One finite Inspection placement family independently plants two normal rows and
+one selected exact special, moves sources between rows/deeper directories and
+checks all original empty pointers, actual logical addresses/project and null
+ranges. Full, facade-only, failed-root, ambiguous-membership, competing-placement
+and pending-name controls preserve independent positive/empty/unknown results.
+Ambiguous membership at one row cannot hide a complete empty sibling. Existing
+query CLI tracing compares the full literal node catalogue and unknown ID before
+and after source removal under both dialects/new selections; no source/SDK I/O
+or new public catalogue fields are permitted.
+
+Measure the owning minimizer on duplicate/nested paths against its former attempt
+count, and selected row growth at fixed C/bounds: known addresses render once
+rather than at admission and again during runtime, owner/native work stays fixed,
+and duplicate original pointers do not multiply per-file witness routing. Temporary
+work instrumentation does not establish latency, heap or universal I/O claims.
+The final complete configured structure remains later-unit work; future consumer
+A reconciliation remains explicit in the accepted design.
 
 ## Literal current-file placement evidence
 
@@ -36,7 +57,7 @@ dependent matching, while independently supported negatives survive.
 
 Pair current source changes/removal/nonregular/unowned controls with existing
 lexical future-path owner queries and unchanged acquisition traces. A future row
-alone asserts neither required-file presence nor occupancy. Compare one/many rows
+without occupied selection asserts neither required-file presence nor occupancy. Compare one/many rows
 and groups at fixed C/bounds: no extra Plan.owner or native work, one rendering
 per row and bounded path dispatch. Inspect invocation fact/index lifetimes and
 reference identity manually. Source/captured-query evidence does not establish
@@ -65,7 +86,7 @@ rendering scales only with declarations and unrelated pending rows do not multip
 file/candidate dispatch. No durable instrumentation or retained caches are added.
 Future A/C integration still requires H-001 reconciliation with its then-accepted
 contract; no A artifact or approval is currently supplied. Placement occupancy
-retains its later-unit gate.
+uses the independent per-row evidence above.
 
 ## Static owner-leaf evidence
 

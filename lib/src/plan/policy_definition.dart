@@ -56,6 +56,13 @@ class PlanLayer {
     : members = List.unmodifiable(members);
 }
 
+/// A normalized source declaration, preserved before ownership minimization.
+class OriginalOwnsOccurrence {
+  final String path;
+  final String pointer;
+  const OriginalOwnsOccurrence(this.path, this.pointer);
+}
+
 class PlanNode {
   final String id;
   final String responsibility;
@@ -66,6 +73,7 @@ class PlanNode {
   final List<String> contracts;
   final int policyIndex;
   final List<String> routes;
+  final List<OriginalOwnsOccurrence> originalOwns;
   PlanNode(
     this.id,
     this.responsibility,
@@ -76,7 +84,9 @@ class PlanNode {
     this.policyIndex, [
     this.parentId,
     List<String> routes = const [],
+    List<OriginalOwnsOccurrence> originalOwns = const [],
   ]) : routes = List.unmodifiable(routes),
+       originalOwns = List.unmodifiable(originalOwns),
        owns = List.unmodifiable(owns),
        public = List.unmodifiable(public),
        allows = List.unmodifiable(allows),
@@ -229,13 +239,16 @@ class PackageDependencyBinding {
 /// Opt-in structural policy; references the same admitted binding objects.
 class StructuralConfiguration {
   final Map<String, String> occupiedNodes;
+  final Set<String> occupiedOwns;
   final Map<String, PackageDiscoveryProfile> discovery;
   final Map<String, StructuralRoute> routes;
   StructuralConfiguration({
     Map<String, String> occupiedNodes = const {},
+    Iterable<String> occupiedOwns = const [],
     Map<String, PackageDiscoveryProfile> discovery = const {},
     Map<String, StructuralRoute> routes = const {},
   }) : occupiedNodes = Map.unmodifiable(occupiedNodes),
+       occupiedOwns = Set.unmodifiable(occupiedOwns),
        discovery = Map.unmodifiable(discovery),
        routes = Map.unmodifiable(routes);
 }
@@ -478,7 +491,7 @@ class StructuralPathTemplate {
 
   Iterable<String> get tokens =>
       components.map((part) => part.token).whereType<String>();
-  bool get needsName => tokens.contains('package.name');
+  bool get needsName => nameComparisons.isNotEmpty;
   String? render(Map<String, String> coordinates, String? name) {
     if (needsName && name == null) return null;
     return components
@@ -567,13 +580,19 @@ class FilePlacementGroup {
   final PackageDependencyBinding binding;
   final List<FilePlacementRule> rows;
   final List<FilePlacementRule> leafExceptions;
+
+  /// Logical policy addresses only; contains no native identity or source facts.
+  final Map<FilePlacementRule, PlacementAddressResult> preparedAddresses;
   FilePlacementGroup(
     this.pointer,
     this.binding,
     List<FilePlacementRule> rows, {
     List<FilePlacementRule> leafExceptions = const [],
   }) : rows = List.unmodifiable(rows),
-       leafExceptions = List.unmodifiable(leafExceptions);
+       leafExceptions = List.unmodifiable(leafExceptions),
+       preparedAddresses = Map.unmodifiable({
+         for (final row in rows) row: row.renderAddress(binding.root, null),
+       });
 }
 
 enum PlacementAddressStatus { resolved, pendingName, invalid }
@@ -608,6 +627,7 @@ class FilePlacementRule {
   final String? shape;
   final Map<String, String> coordinates;
   final StructuralPathTemplate? specialTemplate;
+  final bool occupied;
   bool get special => specialPath != null || specialTemplate != null;
   FilePlacementRule(
     this.pointer,
@@ -618,6 +638,7 @@ class FilePlacementRule {
     this.shape,
     Map<String, String> coordinates = const {},
     this.specialTemplate,
+    this.occupied = false,
   }) : coordinates = Map.unmodifiable(coordinates);
 
   PlacementAddressResult renderAddress(String bindingRoot, String? name) {

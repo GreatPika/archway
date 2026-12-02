@@ -364,20 +364,29 @@ String? _validateStructure(Map<Object?, Object?> policy) {
   if (routeError != null) return routeError;
   final discoveryError = _validateDiscovery(block);
   if (discoveryError != null) return discoveryError;
+  return _validateOccupancy(block);
+}
+
+String? _validateOccupancy(Map<Object?, Object?> block) {
+  const pointer = '/structure';
   if (!block.containsKey('occupancy')) return null;
   final occupancy = block['occupancy'];
   final nested = _validateFields(occupancy, [], [
     'nodes',
+    'owns',
   ], '$pointer/occupancy');
   if (nested != null) return nested;
   final selection = occupancy as Map<Object?, Object?>;
-  return selection.containsKey('nodes')
-      ? _validateArray(
-          selection['nodes'],
-          _identifier,
-          '$pointer/occupancy/nodes',
-        )
-      : null;
+  for (final field in ['nodes', 'owns']) {
+    if (!selection.containsKey(field)) continue;
+    final error = _validateArray(
+      selection[field],
+      _identifier,
+      '$pointer/occupancy/$field',
+    );
+    if (error != null) return error;
+  }
+  return null;
 }
 
 // Each profile is a finite closed selection with no inferred native roots.
@@ -621,7 +630,7 @@ String? _validateFilePlacementRow(
       'source_root',
       'shape',
       'coordinates',
-      if (!leafException) ...['special_path', 'special_template'],
+      if (!leafException) ...['special_path', 'special_template', 'occupied'],
     ],
     at,
   );
@@ -632,6 +641,9 @@ String? _validateFilePlacementRow(
   }
   for (final key in ['source_root', 'special_path']) {
     if (row.containsKey(key) && !_schemaPath(row[key])) return '$at/$key';
+  }
+  if (row.containsKey('occupied') && row['occupied'] is! bool) {
+    return '$at/occupied';
   }
   return _validatePlacementTemplateFields(row, at);
 }
