@@ -63,7 +63,9 @@ Future<void> main(List<String> args) async {
   final pub = Directory(args[2]).resolveSymbolicLinksSync();
   final git = Directory(args[3]).resolveSymbolicLinksSync();
   final output = Directory(p.absolute(args[4]))..createSync(recursive: true);
-  final fixtures = Directory(p.join(output.path, 'fixtures'));
+  final fixtures = Directory(
+    p.join(output.resolveSymbolicLinksSync(), 'fixtures'),
+  );
   check(!fixtures.existsSync(), 'Fixture output must be fresh');
   fixtures.createSync();
   final schema = ContractSchema(
@@ -257,12 +259,53 @@ Future<void> main(List<String> args) async {
     code: 2,
   );
   root = dart('path', 'package:outside_pkg/value.dart');
-  await invoke(
+  // This stock command must acquire and replay the raw native route, whose
+  // actual outside package differs from the lexical in-project decoy.
+  Directory(p.join(fixtures.path, 'pub', 'route-child')).createSync();
+  Directory(p.join(root, 'outside')).createSync();
+  final nativeAlias = Link(p.join(root, 'native-alias'))
+    ..createSync('../route-child');
+  for (final name in ['pubspec.yaml', 'pubspec.lock']) {
+    final file = File(p.join(root, name));
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceFirst(
+        '../outside',
+        'native-alias/../outside',
+      ),
+    );
+  }
+  final nativeResult = await invoke(
     'pub-outside-path',
     root,
     'local',
     'package:outside_pkg/value.dart',
     violation: 'LOCAL_TARGET_OUTSIDE_SCOPE',
+  );
+  final nativeIdentity = jsonObject(
+    jsonObject(nativeResult['payload'])['input_identity'],
+  );
+  final nativeTarget = File(p.join(fixtures.path, 'pub', 'outside'));
+  check(
+    jsonObjects(nativeIdentity['aliases']).any(
+      (alias) =>
+          alias['observed_file_uri'] == '${nativeAlias.uri}/../outside' &&
+          alias['canonical_file_uri'] == nativeTarget.uri.toString(),
+    ),
+    'pub-outside-path: original native route or actual baseline lost',
+  );
+  check(
+    jsonObjects(nativeIdentity['inputs']).any(
+      (input) =>
+          input['kind'] == 'inventory' &&
+          input['presence'] == 'present' &&
+          jsonObject(input['location'])['canonical_file_uri'] ==
+              nativeTarget.uri.toString(),
+    ),
+    'pub-outside-path: actual target was not acquired',
+  );
+  check(
+    sameJson(nativeIdentity['changed_inputs'], []),
+    'pub-outside-path: stable native replay changed',
   );
   root = p.join(fixtures.path, 'pub/workspace');
   write(

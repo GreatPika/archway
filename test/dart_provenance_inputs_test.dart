@@ -352,6 +352,32 @@ void main() {
     ]);
   });
 
+  test('canonical folders preserve native parent traversal after an alias', () {
+    Directory('${root.path}/actual/child').createSync(recursive: true);
+    final actual = Directory('${root.path}/actual/core')..createSync();
+    Directory('${root.path}/core').createSync();
+    final alias = Link('${root.path}/alias')..createSync('actual/child');
+    final raw = '${alias.path}/../core';
+    expect(
+      canonicalProvenanceFolder(raw, ProvenanceOwner.sourceManifest, resources),
+      actual.path,
+    );
+    final observed = resources.observations.singleWhere(
+      (item) => item.native == raw,
+    );
+    expect(observed.observed, '${alias.uri}/../core');
+    expect(observed.canonical, File(actual.path).uri.toString());
+    expect(observed.symlinkHops, [
+      {'observed_uri': alias.uri.toString(), 'target': 'actual/child'},
+    ]);
+    expect(
+      resources.observations.any(
+        (item) => item.observed == alias.uri.toString(),
+      ),
+      true,
+    );
+  });
+
   test('missing native folder retains resolution origin and absence', () {
     final path = p.join(root.path, 'missing-folder');
     final failure = _failure(
@@ -367,11 +393,6 @@ void main() {
       ProvenanceFailure.pathFailure,
       path,
     );
-    expect(
-      failure.stack.toString().split('\n').first,
-      contains('package:analyzer/file_system/physical_file_system.dart'),
-    );
-    expect(failure.stack.toString(), contains('resolveSymbolicLinksSync'));
     final observed = resources.observations.single;
     expect(observed.observed, File(path).uri.toString());
     expect(observed.kind, 'absent');

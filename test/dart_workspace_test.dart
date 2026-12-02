@@ -88,6 +88,42 @@ void main() {
       'dart:workspace:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}',
     );
   });
+  test('workspace members preserve native alias parent routes', () async {
+    final root = await workspaceFixture();
+    final alias = Link('${root.path}/workspace-alias');
+    await alias.create('packages/app');
+    await Directory('${root.path}/core').create();
+    final spec = File('${root.path}/pubspec.yaml');
+    await spec.writeAsString(
+      (await spec.readAsString()).replaceFirst(
+        'workspace: [packages/app, packages/core]',
+        'workspace: [packages/app, workspace-alias/../core]',
+      ),
+    );
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.status, 'negative', reason: jsonEncode(report.payload));
+    expect(report.payload['analysis_complete'], true);
+    expect(
+      jsonObject(
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .single['resolution'],
+      )['kind'],
+      'local',
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    expect(identity['rechecked'], true);
+    expect(
+      jsonObjects(identity['aliases']),
+      contains(
+        equals({
+          'observed_file_uri': '${alias.uri}/../core',
+          'canonical_file_uri': File('${root.path}/packages/core').uri
+              .toString(),
+        }),
+      ),
+    );
+  });
+
   test(
     'a stale common workspace map cannot borrow the container package identity',
     () async {

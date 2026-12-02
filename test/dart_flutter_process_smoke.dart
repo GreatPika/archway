@@ -496,6 +496,46 @@ nodes:
     );
 
     passed('normalized embedder', 1);
+    // Analyzer selects the lexical ui/ui.dart target. The native mapping below
+    // reaches a distinct real file, so it cannot prove that compiler target.
+    final nativeRoot = Directory(p.join(embedder.parent.path, 'native-target'));
+    Directory(p.join(nativeRoot.path, 'child')).createSync(recursive: true);
+    final nativeTarget = File(p.join(nativeRoot.path, 'ui/ui.dart'));
+    nativeTarget.parent.createSync();
+    File(p.join(embedder.parent.path, '_empty.dart'))
+        .copySync(nativeTarget.path);
+    final nativeAlias = Link(p.join(embedder.parent.path, 'native-alias'))
+      ..createSync('native-target/child');
+    embedder.writeAsStringSync(
+      embedderText.replaceAll('"ui/ui.dart"', '"native-alias/../ui/ui.dart"'),
+    );
+    value = await invoke(2);
+    final nativePayload = jsonObject(value['payload']);
+    check(
+      nativePayload['analysis_complete'] == false,
+      'Native mapping admitted',
+    );
+    check(
+      sameJson(uiEdge(value)['resolution'], {'kind': 'unresolved'}),
+      'A lexical substitute proved the native embedder mapping',
+    );
+    final nativeIdentity = jsonObject(nativePayload['input_identity']);
+    check(
+      jsonObjects(nativeIdentity['aliases']).any(
+        (alias) =>
+            alias['observed_file_uri'] == '${nativeAlias.uri}/../ui/ui.dart' &&
+            alias['canonical_file_uri'] == nativeTarget.uri.toString(),
+      ),
+      'Original native embedder route or actual baseline lost',
+    );
+    check(
+      sameJson(nativeIdentity['changed_inputs'], []),
+      'Stable route changed',
+    );
+    checkViolation(value);
+    passed('native embedder differs from compiler target', 2);
+    nativeAlias.deleteSync();
+    nativeRoot.deleteSync(recursive: true);
     embedder.deleteSync();
     value = await invoke(2);
     check(

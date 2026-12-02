@@ -214,7 +214,7 @@ class DartPackages {
         );
       }
       final root = _canonicalRoot(
-        p.normalize(p.join(configRoot, member)),
+        p.join(configRoot, member),
         ProvenanceOwner.workspaceManifest,
       );
       final manifest = _effective(
@@ -829,9 +829,7 @@ class DartPackages {
           declared['path'] != null &&
           (declared['path'] is! String ||
               _canonicalRoot(
-                    p.normalize(
-                      p.join(declaredRoot, declared['path'] as String),
-                    ),
+                    p.join(declaredRoot, declared['path'] as String),
                     declaredOwner,
                   ) !=
                   root)) {
@@ -952,7 +950,7 @@ class DartPackages {
       );
     }
     final expected = _canonicalRoot(
-      p.normalize(p.join(configRoot, path)),
+      p.join(configRoot, path),
       ProvenanceOwner.lock,
     );
     if (expected != root) {
@@ -965,7 +963,7 @@ class DartPackages {
     if (declared is Map<Object?, Object?> &&
         declared['path'] is String &&
         _canonicalRoot(
-              p.normalize(p.join(declaredRoot, declared['path'] as String)),
+              p.join(declaredRoot, declared['path'] as String),
               declaredOwner,
             ) !=
             root) {

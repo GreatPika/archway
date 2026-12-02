@@ -38,15 +38,19 @@ for typed evidence and original-route replay. Both observation transports retain
 original native absolute routes and safe absent endpoints; warm SDK copies keep
 these facts while changing only supplier attribution. Final replay checks every
 original route and old hop independently, and changed raw-dot locations retain
-the baseline endpoint. Existing origin callers that normalize native path text
-before acquisition still require the separate caller cutover in the
-[implementation plan](../../docs/planning/plans/2026-12-02-dependency-entries-and-declarations.md).
-These facts establish working-copy consistency, not an atomic snapshot or raw
-OS-byte identity.
+the baseline endpoint. Native declared paths, lock paths and workspace members
+reach that trace with their original joined native text, including meaningful
+alias/parent components. Folder admission consumes the canonical path and kind
+from the same complete resource observe/append/alias transaction. Raw embedder
+file mappings use that transaction with regular-file admission. They must agree
+with the actual compiler target: if the compiler selects a lexical target while
+the native route reaches another file, the origin remains unknown. Genuine
+package-config URI metadata retains URI resolution semantics. These facts
+establish working-copy consistency, not an atomic snapshot or raw OS-byte identity.
 
 ## Acceptance cases
 
-For pub, run real prepared-package fixtures for registry inside root, workspace inside root, local path outside root, supported remote Git, missing required lock and conflicting alias/version. Include missing config and workspace membership despite hosted-looking constraints. Flutter cases cover selected SDK package imports (flutter and another genuine SDK package), dart:ui and another successful embedder key under the same module rules, plus misleading SDK metadata pointing outside the selected SDK. A bounded private embedder mapping with a distinct physical target tests full-key preservation and rejection by an allow containing only its ordinary prefix; it establishes that mapping seam, not another fetched origin, archive authenticity or unexecuted host support. Change each classifier input during observation and verify incomplete while retaining independent facts. These requirements need measured results from real compiler runs; the scenarios alone are not evidence of execution.
+For pub, run real prepared-package fixtures for registry inside root, workspace inside root, local path outside root, supported remote Git, missing required lock and conflicting alias/version. Include missing config and workspace membership despite hosted-looking constraints. Flutter cases cover selected SDK package imports (flutter and another genuine SDK package), dart:ui and another successful embedder key under the same module rules, plus misleading SDK metadata pointing outside the selected SDK. A bounded private embedder mapping with a distinct physical target tests full-key preservation and rejection by an allow containing only its ordinary prefix; it establishes that mapping seam, not another fetched origin, archive authenticity or unexecuted host support. Prepared path/workspace origin cases preserve native alias/parent routes whose actual and lexical endpoints differ. The existing AOT outside-path case checks stock-command acquisition, original-route aliases, actual input baselines and stable final recheck; module mutation cases separately prove changed-route detection. The isolated Flutter SDK copy also exercises a raw native mapping that disagrees with the compiler-selected lexical target and must remain unresolved. Change each classifier input during observation and verify incomplete while retaining independent facts. These requirements need measured results from real compiler runs; the scenarios alone are not evidence of execution.
 
 ## Primary sources
 
