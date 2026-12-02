@@ -8,7 +8,7 @@ Archway checks exact external-library targets and literal import spellings, requ
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `dependency-architecture` | docs/planning/designs/2026-12-02-dependency-entries-and-declarations.md |
+| Design | `dependency-architecture` | docs/history/designs/2026-12-02-dependency-entries-and-declarations.md |
 | Design | `historical-name-design` | docs/history/designs/2026-12-01-external-dependency-control.md |
 | Research | none | none |
 | PLAN | `historical-name-contract` | docs/history/plans/2026-12-01-external-dependency-control.md |
@@ -162,7 +162,7 @@ Work Budget And Cost Displacement: Construction/import prepares primary immutabl
 
 ## Execution Units
 
-### [ ] Unit 1: Reject invalid native intermediate walks
+### [x] Unit 1: Reject invalid native intermediate walks
 
 Owner: Shared physical-path and observation owners.
 Boundary: One native-walk admission invariant across synchronous and asynchronous transports.
@@ -179,7 +179,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Replay original routes and report baseline locations
+### [x] Unit 2: Replay original routes and report baseline locations
 
 Owner: Immutable observation and input-identity owners, including direct replay/projection consumers.
 Boundary: One observation's acquired baseline through warm copying, independent replay and public attribution.
@@ -197,7 +197,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: validated native continuation/absence facts; consumed as: truthful original replay and baseline endpoints.
 
-### [ ] Unit 3: Preserve native routes in existing origin proof
+### [x] Unit 3: Preserve native routes in existing origin proof
 
 Owner: Existing project-resource route transaction and native provenance callers.
 Boundary: Original native path text through observation to canonical folder/file proof.
@@ -214,7 +214,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 2 — produces: original-route observation/replay facts; consumed as: current provenance's canonical route transaction.
 
-### [ ] Unit 4: Enforce raw main-manifest override names
+### [x] Unit 4: Enforce raw main-manifest override names
 
 Owner: Atomic Plan-to-declaration-evidence seam.
 Boundary: Closed native collection configuration through pre-SDK facts to a name verdict.
@@ -233,7 +233,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 5: Inspect companion overrides without effective merging
+### [x] Unit 5: Inspect companion overrides without effective merging
 
 Owner: Native source-manifest transaction and occurrence lifetime.
 Boundary: Independent raw files sharing one configured override rule.
@@ -252,7 +252,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 4 — produces: native collection rules and primary occurrence evidence; consumed as: two-file raw override admission.
 
-### [ ] Unit 6: Require declarations from complete native name evidence
+### [x] Unit 6: Require declarations from complete native name evidence
 
 Owner: Plan required rules and native complete-name proof.
 Boundary: Exact binding/collection presence independent of source use.
@@ -269,7 +269,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 5 — produces: independent source-file/collection statuses and occurrences; consumed as: exact complete-name presence proof.
 
-### [ ] Unit 7: Enforce central declaration placement and manifest roles
+### [x] Unit 7: Enforce central declaration placement and manifest roles
 
 Owner: Plan binding registry and Assessment physical role admission.
 Boundary: Logical declaration placement plus unambiguous architectural role evidence.
@@ -288,7 +288,7 @@ Depends On:
 - Unit 2 — produces: canonical baseline/original-route facts; consumed as: physical manifest identity before role lookup.
 - Unit 6 — produces: resolved static roles and required constraints; consumed as: allowed-binding reference and contradiction validation.
 
-### [ ] Unit 8: Validate complete local path declarations and access
+### [x] Unit 8: Validate complete local path declarations and access
 
 Owner: Native local-demand proof and shared Plan file permission.
 Boundary: One configured path requirement from raw declaration to admitted entry access.
@@ -308,7 +308,7 @@ Depends On:
 - Unit 3 — produces: resource-owned canonical native folder/file observation; consumed as: constrained actual/allowed root and entry proof.
 - Unit 7 — produces: binding registry and static/physical manifest-role admission; consumed as: path root references and owner-level entry access.
 
-### [ ] Unit 9: Restrict literal nonlocal import spellings
+### [x] Unit 9: Restrict literal nonlocal import spellings
 
 Owner: Plan entry rules and named-boundary evaluation.
 Boundary: Exact decoded source spelling under an independently proved nonlocal key.
@@ -326,7 +326,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 4 — produces: concrete pure codec and immutable exact-rule ownership; consumed as: module entrypoint role admission without a new runtime registry.
 
-### [ ] Unit 10: Enforce actual package entry files before coverage
+### [x] Unit 10: Enforce actual package entry files before coverage
 
 Owner: Successful package proof through pure fact and terminal repeated-facet admission.
 Boundary: Requested compiler file in the actual packageUri namespace.
@@ -346,7 +346,7 @@ Depends On:
 - Unit 3 — produces: native provenance route correctness; consumed as: trusted successful package namespace proof.
 - Unit 9 — produces: qualified entrypoint rule ownership and literal verdicts; consumed as: separate target role with fixed principal ordering.
 
-### [ ] Unit 11: Apply entry rules to selected SDK and embedder files
+### [x] Unit 11: Apply entry rules to selected SDK and embedder files
 
 Owner: Existing verified SDK and Flutter embedder proof producers.
 Boundary: Successful native mapping to the shared named-file rule.
@@ -363,7 +363,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 10 — produces: complete shared file-facet rule, request projection and pre-coverage reconciliation; consumed as: both SDK mapping producers and dart target syntax.
 
-### [ ] Unit 12: Establish cross-project terminal admission evidence
+### [x] Unit 12: Establish cross-project terminal admission evidence
 
 Owner: Invocation raw gate, terminal Assessment and their actual integration route.
 Boundary: One cross-owner invariant from terminal retirement through eligible facts and coverage.
@@ -380,7 +380,7 @@ Depends On:
 - Unit 8 — produces: demanded declaration proof and owner admission facts; consumed as: real multi-supplier conflict populations.
 - Unit 11 — produces: all supported named-file producers with common uncertainty; consumed as: actual terminal coverage/conservation scenarios.
 
-### [ ] Unit 13: Establish delivered cancellation across declaration acquisition
+### [x] Unit 13: Establish delivered cancellation across declaration acquisition
 
 Owner: Existing invocation cancellation, pre-SDK transactions and terminal process delivery.
 Boundary: Delivered cancellation across source-first and target-demand work.
