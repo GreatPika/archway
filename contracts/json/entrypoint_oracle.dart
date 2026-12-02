@@ -912,7 +912,8 @@ void _verifyEndpointOwnership(
 }
 
 // Compare principal violations and independent target unknowns in one finite contract.
-// ignore: source-lines-of-code, halstead-volume
+// Same-pass declaration outcomes and owned pointer scopes avoid reevaluation.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
@@ -931,9 +932,13 @@ void _verifyCheckDiagnostics(
     'linked fixture requires owned sources',
   );
   final edgeDiagnostics = _edgeDiagnostics(policy, edges, named);
+  final declarations = _declarationDiagnostics(
+    policy,
+    declarationEvidence.declarations,
+  );
   final expected = [
     ...edgeDiagnostics.violations,
-    ..._declarationDiagnostics(policy, declarationEvidence.declarations),
+    ...declarations.violations,
     ..._requiredDiagnostics(
       policy,
       declarationEvidence.declarations,
@@ -954,6 +959,35 @@ void _verifyCheckDiagnostics(
       ],
   ];
   _compareDiagnosticMultisets(expected, actual);
+  // The builder renders every owned constraint scope at the same structural
+  // depth. Inspect one prefix per actual pointer; acquisition failures outside
+  // those supplied scopes remain the native adapter's concern.
+  final scopeDepth = declarations.pathScopes.isEmpty
+      ? 0
+      : declarations.pathScopes.first.split('/').length;
+  bool pathUnknown(Map<String, Object?> diagnostic) {
+    final pointer = diagnostic['rule_pointer'];
+    return scopeDepth > 0 &&
+        diagnostic['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
+        pointer is String &&
+        declarations.pathScopes.contains(
+          pointer.split('/').take(scopeDepth).join('/'),
+        );
+  }
+
+  _compareDiagnosticMultisets(declarations.unknowns, [
+    for (final diagnostic
+        in (payload['unknowns'] as List<Object?>).cast<Map<String, Object?>>())
+      if (pathUnknown(diagnostic))
+        [
+          diagnostic['code'],
+          diagnostic['rule_pointer'],
+          diagnostic['path'],
+          diagnostic['source_range'],
+          diagnostic['project_id'],
+          diagnostic['message'],
+        ],
+  ]);
   _compareDiagnosticMultisets(edgeDiagnostics.unknowns, [
     for (final diagnostic
         in (payload['unknowns'] as List<Object?>).cast<Map<String, Object?>>())
@@ -1028,7 +1062,12 @@ List<List<Object?>> _requiredDiagnostics(
 // pointer and actual-file diagnostic attribution, without a production predicate.
 // Keep this independent finite decision and its complete expected evidence together.
 // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
-List<List<Object?>> _declarationDiagnostics(
+({
+  List<List<Object?>> violations,
+  List<List<Object?>> unknowns,
+  Set<String> pathScopes,
+})
+_declarationDiagnostics(
   Map<String, Object?> policy,
   List<Map<String, Object?>> declarations,
 ) {
@@ -1038,7 +1077,9 @@ List<List<Object?>> _declarationDiagnostics(
       .toList();
   final placements =
       external?['declarations'] as Map<String, Object?>? ?? const {};
-  final expected = <List<Object?>>[];
+  final violations = <List<Object?>>[];
+  final unknowns = <List<Object?>>[];
+  final pathScopes = <String>{};
   for (final row in declarations) {
     final root = normalize('${row['root']}/');
     final index = bindings.indexWhere(
@@ -1058,6 +1099,13 @@ List<List<Object?>> _declarationDiagnostics(
               bindings[index].containsKey(row['section'])),
       'finite declaration requires an explicit selected binding/section',
     );
+    final rule =
+        bindings[index][row['section']] as Map<String, Object?>? ?? const {};
+    final constraints = rule['constraints'] as Map<String, Object?>?;
+    final constraint = constraints?[row['name']] as Map<String, Object?>?;
+    final pathPointer =
+        '/external_dependencies/packages/$index/${row['section']}/constraints/${row['name']}';
+    if (constraint != null) pathScopes.add(pathPointer);
     final allowed = placements['package:${row['name']}'] as List<Object?>?;
     if (allowed != null &&
         !allowed.cast<Map<String, Object?>>().any(
@@ -1065,7 +1113,7 @@ List<List<Object?>> _declarationDiagnostics(
               reference['project'] == row['project'] &&
               normalize('${reference['root']}/') == root,
         )) {
-      expected.add([
+      violations.add([
         'PACKAGE_DEPENDENCY_WRONG_ROOT',
         '/external_dependencies/declarations/package:${row['name']}',
         row['file'],
@@ -1076,8 +1124,6 @@ List<List<Object?>> _declarationDiagnostics(
       ]);
       continue;
     }
-    final rule =
-        bindings[index][row['section']] as Map<String, Object?>? ?? const {};
     final deny = rule['deny'] as List<Object?>? ?? const [];
     final allow = rule['allow'] as List<Object?>?;
     final denied = deny.indexOf(row['name']);
@@ -1085,8 +1131,6 @@ List<List<Object?>> _declarationDiagnostics(
     String? pointer =
         '/external_dependencies/packages/$index/${row['section']}/${denied >= 0 ? 'deny/$denied' : 'allow'}';
     if (denied < 0 && (allow == null || allow.contains(row['name']))) {
-      final constraints = rule['constraints'] as Map<String, Object?>?;
-      final constraint = constraints?[row['name']] as Map<String, Object?>?;
       if (constraint == null) continue;
       final result = _pathDeclarationDecision(
         policy,
@@ -1094,12 +1138,15 @@ List<List<Object?>> _declarationDiagnostics(
         bindings,
         row,
         constraint,
-        '/external_dependencies/packages/$index/${row['section']}/constraints/${row['name']}',
+        pathPointer,
       );
       code = result.$1;
       pointer = result.$2;
       if (code == null) continue;
     }
+    final expected = code == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED'
+        ? unknowns
+        : violations;
     expected.add([
       code,
       pointer,
@@ -1108,9 +1155,11 @@ List<List<Object?>> _declarationDiagnostics(
       row['project'],
       row['name'],
       row['section'],
+      if (code == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED')
+        pointer == pathPointer ? 'name' : (pointer ?? '').split('/').last,
     ]);
   }
-  return expected;
+  return (violations: violations, unknowns: unknowns, pathScopes: pathScopes);
 }
 
 // Physical statuses are independent finite inputs, not inferred from URI spelling.
@@ -1133,7 +1182,8 @@ List<List<Object?>> _declarationDiagnostics(
   final fact =
       detail ?? (throw const FormatException('Missing independent details.'));
   const violation = 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION';
-  if (fact['source_form'] == 'unknown') return (null, null);
+  const unknown = 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED';
+  if (fact['source_form'] == 'unknown') return (unknown, '$pointer/source');
   if (fact['source_form'] != 'path') return (violation, '$pointer/source');
   for (final stage in ['root', 'target_name', 'entry']) {
     final status = fact['${stage}_status'];
@@ -1141,12 +1191,12 @@ List<List<Object?>> _declarationDiagnostics(
       ['valid', 'invalid', 'unknown'].contains(status),
       'finite detail status',
     );
-    if (status == 'unknown') return (null, null);
     final stagePointer = stage == 'root'
         ? '$pointer/roots'
         : stage == 'entry'
         ? '$pointer/entrypoint'
         : pointer;
+    if (status == 'unknown') return (unknown, stagePointer);
     if (status == 'invalid' ||
         (stage == 'target_name' && fact['target_name'] != row['name'])) {
       return (violation, stagePointer);
@@ -1182,7 +1232,7 @@ List<List<Object?>> _declarationDiagnostics(
     );
   }
   if (fact['target_roles_admitted'] != true) {
-    return (null, null);
+    return (unknown, '$pointer/entrypoint');
   }
   for (final ref in matched) {
     final binding = bindings.singleWhere(
@@ -1194,7 +1244,9 @@ List<List<Object?>> _declarationDiagnostics(
       return (violation, '$pointer/entrypoint');
     }
   }
-  if (fact['source_role_admitted'] != true) return (null, null);
+  if (fact['source_role_admitted'] != true) {
+    return (unknown, '$pointer/entrypoint');
+  }
   final permission = decide(
     policy,
     _manifestRole(policy, source) ??
@@ -1261,11 +1313,13 @@ void _compareDiagnosticMultisets(
       (value) =>
           sameJson(value.take(5).toList(), diagnostic.take(5).toList()) &&
           (value.length == 5 ||
-              [value[5], value[6]].every(
-                (token) => RegExp(
-                  '(^|[^A-Za-z0-9_])${RegExp.escape(token as String)}([^A-Za-z0-9_]|\$)',
-                ).hasMatch(diagnostic[5] as String),
-              )),
+              value
+                  .skip(5)
+                  .every(
+                    (token) => RegExp(
+                      '(^|[^A-Za-z0-9_])${RegExp.escape(token as String)}([^A-Za-z0-9_]|\$)',
+                    ).hasMatch(diagnostic[5] as String),
+                  )),
     );
     _require(
       index >= 0,
