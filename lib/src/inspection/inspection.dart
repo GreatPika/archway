@@ -96,12 +96,21 @@ class Inspection {
         ..sort((a, b) => comparePlanText(a.id, b.id));
       final handles = <DartProjectHandle>[];
       final structuralRoots = <String, Set<String>>{};
+      final mainPresenceRoots = <String, Set<String>>{};
       for (final entry in plan.structure.discovery.entries) {
         final roots = structuralRoots.putIfAbsent(
           entry.value.project.id,
           () => {},
         );
         roots.addAll(entry.value.bindings.map((binding) => binding.root));
+        for (final rule
+            in entry.value.membership?.declarationPresence ??
+                <DeclarationPresenceObligation>[]) {
+          if (rule.mainRequired.isEmpty) continue;
+          mainPresenceRoots
+              .putIfAbsent(entry.value.project.id, () => {})
+              .add(rule.binding.root);
+        }
         roots.addAll(
           corpus.packageSearches[entry.key]!.packages.entries
               .where((package) => package.value.isCandidate)
@@ -119,6 +128,8 @@ class Inspection {
               selectedDependencies: plan.selectedDependencies(project.id),
               structuralPackageRoots:
                   structuralRoots.remove(project.id) ?? const {},
+              mainPresenceRoots:
+                  mainPresenceRoots.remove(project.id) ?? const {},
               entryFileKeys: plan.entryFileKeys,
             );
             // Private deterministic fault seam for cross-project input changes.
@@ -155,23 +166,6 @@ class Inspection {
         versions['dart_adapter'] = '0.1.0';
         versions['dart_sdk'] = dartAdapter.sdkVersion;
       }
-      analyzedFiles = assessment.projectEvidence(
-        plan,
-        evidence,
-        inputs.conflictedProjects,
-      );
-      assessment.assessPackageMembership(
-        plan,
-        corpus,
-        evidence,
-        inputs.conflictedProjects,
-        inputs.affectedOriginalPaths,
-      );
-      assessment.assessNodeOccupancy(
-        plan,
-        corpus,
-        inputs.affectedOriginalPaths,
-      );
       assessment.assessPackageDiscovery(
         plan,
         corpus,
@@ -181,6 +175,23 @@ class Inspection {
         plan,
         corpus,
         evidence,
+        inputs.affectedOriginalPaths,
+      );
+      assessment.assessPackageMembership(
+        plan,
+        corpus,
+        evidence,
+        inputs.conflictedProjects,
+        inputs.affectedOriginalPaths,
+      );
+      analyzedFiles = assessment.projectEvidence(
+        plan,
+        evidence,
+        inputs.conflictedProjects,
+      );
+      assessment.assessNodeOccupancy(
+        plan,
+        corpus,
         inputs.affectedOriginalPaths,
       );
       assessment.appendFilesTo(files);

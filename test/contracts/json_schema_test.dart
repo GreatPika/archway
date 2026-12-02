@@ -53,6 +53,69 @@ void main() {
             },
             false,
           ),
+          for (final (presence, admitted) in <(Object?, bool)>[
+            (
+              [
+                {
+                  'root': './',
+                  'owner': 'app',
+                  'main_required': ['http'],
+                },
+              ],
+              true,
+            ),
+            (<Object?>[], true),
+            (
+              [
+                {
+                  'root': './',
+                  'owner': 'app',
+                  'main_required': ['bad-name'],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'root': './',
+                  'owner': 'app',
+                  'main_required': ['http'],
+                  'required': <Object?>[],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {'root': './', 'owner': 'app'},
+              ],
+              false,
+            ),
+            (
+              {
+                'root': './',
+                'owner': 'app',
+                'main_required': ['http'],
+              },
+              false,
+            ),
+          ])
+            (
+              {
+                'discovery': {
+                  'workspace': {
+                    'project': 'app',
+                    'bindings': ['./'],
+                    'scope': ['./'],
+                    'exclude': <Object?>[],
+                    'source_roots': ['lib/'],
+                    'membership': {'declaration_presence': presence},
+                  },
+                },
+              },
+              admitted,
+            ),
           ({'occupancy': <String, Object?>{}}, true),
           (
             {

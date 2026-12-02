@@ -484,6 +484,7 @@ String? _validateMembership(Object? value, String pointer) {
     'exclude',
     'source_roots',
     'contains_owners',
+    'declaration_presence',
     'singular',
     'non_role',
   ], pointer);
@@ -496,6 +497,13 @@ String? _validateMembership(Object? value, String pointer) {
   }
   if (membership.containsKey('singular') && membership['singular'] is! bool) {
     return '$pointer/singular';
+  }
+  if (membership.containsKey('declaration_presence')) {
+    final error = _validateDeclarationPresence(
+      membership['declaration_presence'],
+      '$pointer/declaration_presence',
+    );
+    if (error != null) return error;
   }
   if (!membership.containsKey('contains_owners')) return null;
   return _validateContainsOwners(
@@ -513,6 +521,30 @@ String? _validateContainsOwners(Object? owners, String pointer) {
     final fields = owner as Map<Object?, Object?>;
     if (!_schemaPath(fields['root'])) return '$location/root';
     if (!_identifier(fields['owner'])) return '$location/owner';
+  }
+  return null;
+}
+
+String? _validateDeclarationPresence(Object? value, String pointer) {
+  if (value is! List<Object?>) return pointer;
+  for (final (index, raw) in value.indexed) {
+    final location = '$pointer/$index';
+    final error = _validateFields(
+      raw,
+      ['root', 'owner', 'main_required'],
+      const [],
+      location,
+    );
+    if (error != null) return error;
+    final fields = raw as Map<Object?, Object?>;
+    if (!_schemaPath(fields['root'])) return '$location/root';
+    if (!_identifier(fields['owner'])) return '$location/owner';
+    final namesError = _validateArray(
+      fields['main_required'],
+      isPubDependencyName,
+      '$location/main_required',
+    );
+    if (namesError != null) return namesError;
   }
   return null;
 }

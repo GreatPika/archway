@@ -25,6 +25,227 @@ import 'support/json_values.dart';
 // Keep the actual operand/role cross-product in its one compiler-neutral owner.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test('conditional MAIN declarations require actual current owner sources', () async {
+    for (final scenario in [
+      'conflict',
+      'missing',
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+      'other-root',
+      'wrong-owner',
+      'empty',
+      'unfinished',
+      'positive-gap',
+      'nonmap',
+      'invalid-document',
+      'companion',
+      'companion-wrong-owner',
+    ]) {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-presence-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      for (final package in ['current', 'other']) {
+        await Directory('${root.path}/$package/lib').create(recursive: true);
+        await File('${root.path}/$package/pubspec.yaml')
+            .writeAsString('name: $package');
+      }
+      final owner =
+          [
+            'wrong-owner',
+            'companion-wrong-owner',
+            'unfinished',
+          ].contains(scenario)
+          ? 'b'
+          : 'a';
+      if (scenario != 'empty') {
+        await File('${root.path}/current/lib/$owner.dart')
+            .writeAsString('class Source {}');
+      }
+      if (scenario == 'other-root') {
+        await File('${root.path}/other/pubspec.yaml')
+            .writeAsString('name: other\ndependencies: {needed: any}');
+      }
+      final main = File('${root.path}/current/pubspec.yaml');
+      if ([
+        'dependencies',
+        'dev_dependencies',
+        'dependency_overrides',
+      ].contains(scenario)) {
+        await main.writeAsString('name: current\n$scenario: {needed: any}');
+      }
+      if (scenario == 'wrong-owner') {
+        await main.writeAsString('name: current\ndependencies: {needed: any}');
+      }
+      if (scenario == 'positive-gap') {
+        await main.writeAsString(
+          'name: current\ndev_dependencies: {needed: any}',
+        );
+      }
+      if (scenario == 'nonmap') {
+        await main.writeAsString('name: current\ndependencies: [needed]');
+      }
+      if (scenario == 'invalid-document') await main.writeAsString('broken: [');
+      if (scenario.startsWith('companion')) {
+        await File('${root.path}/current/pubspec_overrides.yaml')
+            .writeAsString('dependency_overrides: {needed: any}');
+      }
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': [
+            if (scenario == 'conflict')
+              {
+                'id': 'next',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': ['unfinished', 'positive-gap'].contains(scenario)
+              ? ['current/lib/$owner.dart', 'other/']
+              : ['./'],
+          'exclude': <Object?>[],
+          'nodes': [
+            for (final id in ['a', 'b'])
+              {
+                'id': id,
+                'responsibility': id,
+                'owns': ['current/lib/$id.dart', 'other/lib/$id.dart'],
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+          ],
+          'external_dependencies': {
+            'packages': [
+              if (scenario == 'conflict')
+                {
+                  'project': 'next',
+                  'root': 'current/',
+                  'dependencies': {
+                    'deny': ['unrelated'],
+                  },
+                },
+              {
+                'project': 'app',
+                'root': 'current/',
+                'owner': 'b',
+                if (scenario.startsWith('companion'))
+                  'dependency_overrides': {
+                    'deny': ['blocked'],
+                  },
+              },
+              {'project': 'app', 'root': 'other/'},
+            ],
+          },
+          'structure': {
+            'discovery': {
+              'workspace': {
+                'project': 'app',
+                'bindings': ['current/', 'other/'],
+                'scope': ['./'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+                'membership': {
+                  'declaration_presence': [
+                    {
+                      'root': 'current/',
+                      'owner': 'a',
+                      'main_required': ['needed', 'needed'],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        }),
+      );
+      final report = await runZoned(
+        () => Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeProjectInspection: (String id) {
+            if (scenario == 'conflict' && id == 'next') {
+              main.writeAsStringSync('name: changed');
+            }
+          },
+        },
+      );
+      expect(report.diagnostics, isEmpty, reason: scenario);
+      const pointer =
+          '/structure/discovery/workspace/membership/declaration_presence/0/main_required/0';
+      final wrong = ['wrong-owner', 'companion-wrong-owner'].contains(scenario);
+      final missing = [
+        'missing',
+        'other-root',
+        'nonmap',
+        'companion',
+      ].contains(scenario);
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          if (missing)
+            (
+              'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+              'current/pubspec.yaml',
+              'app',
+              null,
+            ),
+          if (wrong)
+            (
+              'STRUCTURE_DECLARATION_WRONG_OWNER',
+              scenario == 'companion-wrong-owner'
+                  ? 'current/pubspec_overrides.yaml'
+                  : 'current/pubspec.yaml',
+              'app',
+              null,
+            ),
+        ],
+        reason: scenario,
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          if (['unfinished', 'invalid-document', 'conflict'].contains(scenario))
+            ('STRUCTURE_UNAVAILABLE', 'current/pubspec.yaml', 'app', null),
+        ],
+        reason: scenario,
+      );
+      expect(report.status, 'incomplete');
+    }
+  });
   test('optional singular attribution applies non-role only after member and empty checks', () async {
     for (final scenario in [
       'default',

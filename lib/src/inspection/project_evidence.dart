@@ -157,6 +157,14 @@ class PackageMembershipFact {
   final List<MembershipFileFact> files;
   final bool complete;
   final Set<String> owners;
+
+  /// A unique actual member proves presence even when another domain is unfinished.
+  bool? hasCurrentOwner(String owner) => owners.contains(owner)
+      ? true
+      : complete
+      ? false
+      : null;
+
   PackageMembershipFact(
     this.profile,
     this.binding,
@@ -179,6 +187,7 @@ class ProjectRequest {
   final List<String> expectedFiles;
   final List<PackageDependencySelection> selectedDependencies;
   final Set<String> structuralPackageRoots;
+  final Set<String> mainPresenceRoots;
   final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
@@ -186,10 +195,12 @@ class ProjectRequest {
     CanonicalCorpus corpus, {
     List<PackageDependencySelection> selectedDependencies = const [],
     Set<String> structuralPackageRoots = const {},
+    Set<String> mainPresenceRoots = const {},
     this.entryFileKeys = const {},
   }) : expectedFiles = corpus._forAdapter(project.adapter),
        selectedDependencies = List.unmodifiable(selectedDependencies),
-       structuralPackageRoots = Set.unmodifiable(structuralPackageRoots);
+       structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
+       mainPresenceRoots = Set.unmodifiable(mainPresenceRoots);
 }
 
 /// The primary declaration membership tree: binding root, native collection,
@@ -199,7 +210,8 @@ typedef PackageDeclarationIndex = Map<String, PackageDeclarationRoot>;
 class PackageDependencyOccurrence {
   final String path;
   final DeclarationPathDetail? detail;
-  const PackageDependencyOccurrence(this.path, {this.detail});
+  final bool main;
+  const PackageDependencyOccurrence(this.path, {this.detail, this.main = true});
 }
 
 /// Compact factual path proof. Native acquisition never decides permission.
@@ -225,10 +237,15 @@ class DeclarationPathDetail {
 class PackageDeclarationCollection {
   final Map<String, List<PackageDependencyOccurrence>> names;
   final bool mainNamesComplete;
+  final bool mainSourceNamesComplete;
+  final bool selectedForDeclarations;
   PackageDeclarationCollection(
     Map<String, List<PackageDependencyOccurrence>> names, {
     required this.mainNamesComplete,
-  }) : names = Map.unmodifiable({
+    bool? mainSourceNamesComplete,
+    this.selectedForDeclarations = true,
+  }) : mainSourceNamesComplete = mainSourceNamesComplete ?? mainNamesComplete,
+       names = Map.unmodifiable({
          for (final entry in names.entries)
            entry.key: List<PackageDependencyOccurrence>.unmodifiable(
              entry.value,
@@ -241,6 +258,8 @@ class PackageDeclarationRoot {
   final Map<String, PackageDeclarationCollection> collections;
   final ({String canonical, String? path})? mainManifest;
   final PackageMainFact? mainFact;
+  final String? mainPath;
+  final List<PackageDeclarationCollection>? mainPresence;
   final String? canonicalDirectory;
   // Original acquisition reason survives document faults; structural facts
   // alone cannot establish a declaration source/physical-role obligation.
@@ -249,9 +268,37 @@ class PackageDeclarationRoot {
     Map<String, PackageDeclarationCollection> collections, {
     this.mainManifest,
     this.mainFact,
+    this.mainPath,
+    List<PackageDeclarationCollection>? mainPresence,
     this.canonicalDirectory,
     this.selectedForDeclarations = true,
-  }) : collections = Map.unmodifiable(collections);
+  }) : collections = Map.unmodifiable(collections),
+       mainPresence = mainPresence == null
+           ? null
+           : List.unmodifiable(mainPresence);
+
+  /// Look up selected names in the primary collection index without a flat copy.
+  Iterable<PackageDependencyOccurrence> occurrencesOf(String name) =>
+      collections.values.expand(
+        (collection) =>
+            collection.names[name] ?? const <PackageDependencyOccurrence>[],
+      );
+
+  /// Native acquisition selects the MAIN collection view; no filename inference.
+  ({bool present, bool complete}) mainNamePresence(String name) => (
+    present:
+        mainPresence?.any(
+          (collection) =>
+              collection.names[name]?.any((occurrence) => occurrence.main) ??
+              false,
+        ) ??
+        false,
+    complete:
+        mainPresence?.every(
+          (collection) => collection.mainSourceNamesComplete,
+        ) ??
+        false,
+  );
 }
 
 /// Compact strict MAIN facts; unavailable acquisition never proves invalidity.

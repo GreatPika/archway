@@ -1340,6 +1340,12 @@ PackageMembershipSelection? _membershipSelection(
     ),
     sourceRoots: _membershipRoots(definition, pointer, roots),
     containsOwners: _containsOwners(definition, pointer, bindings, hasOwner),
+    declarationPresence: _declarationPresence(
+      definition,
+      pointer,
+      bindings,
+      hasOwner,
+    ),
     singular: singular,
     nonRole: nonRole,
   );
@@ -1422,4 +1428,41 @@ List<ContainsOwnerObligation> _containsOwners(
     contains.add(ContainsOwnerObligation(selected, owner, location));
   }
   return contains;
+}
+
+List<DeclarationPresenceObligation> _declarationPresence(
+  Map<Object?, Object?> definition,
+  String pointer,
+  Map<String, PackageDependencyBinding> bindings,
+  bool Function(String) hasOwner,
+) {
+  final selected = <DeclarationPresenceObligation>[];
+  for (final (index, raw)
+      in (definition['declaration_presence'] as List<Object?>? ?? const [])
+          .indexed) {
+    final location = '$pointer/declaration_presence/$index';
+    final value = raw as Map<Object?, Object?>;
+    final binding = _membershipBinding(
+      value['root'],
+      '$location/root',
+      bindings,
+    );
+    final owner = value['owner'] as String;
+    if (!hasOwner(owner)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_NODE_ID',
+          'error',
+          'Unknown membership owner.',
+          '$location/owner',
+        ),
+      );
+    }
+    final names = <String, String>{};
+    for (final (i, name) in (value['main_required'] as List<Object?>).indexed) {
+      names.putIfAbsent(name as String, () => '$location/main_required/$i');
+    }
+    selected.add(DeclarationPresenceObligation(binding, owner, names));
+  }
+  return selected;
 }

@@ -266,6 +266,7 @@ class PackageMembershipSelection {
   final List<String> exclude;
   final Set<String> sourceRoots;
   final List<ContainsOwnerObligation> containsOwners;
+  final List<DeclarationPresenceObligation> declarationPresence;
   final bool singular;
   final Set<PackageDependencyBinding> nonRole;
   PackageMembershipSelection(
@@ -274,13 +275,27 @@ class PackageMembershipSelection {
     List<String>? scope,
     List<String> exclude = const [],
     List<ContainsOwnerObligation> containsOwners = const [],
+    List<DeclarationPresenceObligation> declarationPresence = const [],
     this.singular = false,
     Set<PackageDependencyBinding> nonRole = const {},
   }) : scope = scope == null ? null : List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
        sourceRoots = Set.unmodifiable(sourceRoots),
        containsOwners = List.unmodifiable(containsOwners),
+       declarationPresence = List.unmodifiable(declarationPresence),
        nonRole = Set.unmodifiable(nonRole);
+}
+
+/// Conditional MAIN presence and occurrence attribution retain original names.
+class DeclarationPresenceObligation {
+  final PackageDependencyBinding binding;
+  final String owner;
+  final Map<String, String> mainRequired;
+  DeclarationPresenceObligation(
+    this.binding,
+    this.owner,
+    Map<String, String> mainRequired,
+  ) : mainRequired = Map.unmodifiable(mainRequired);
 }
 
 class ContainsOwnerObligation {

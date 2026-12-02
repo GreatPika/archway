@@ -124,6 +124,28 @@ of compiler candidates and default many-owner policy. Later placement and A/C
 consumers can reference the same compiler-neutral facts; no future selector or
 language framework is introduced.
 
+Conditional declaration rules are grouped once by their original profile/binding
+references and consume the same package owner/completeness summaries. Package
+MAIN/discovery and membership assessment follow raw-ledger admission, before
+connected declaration evaluation using the existing role-admission table.
+Plan's one required-presence primitive takes an original pointer, present and
+names-complete values for both native exact sections and conditional MAIN union.
+The concrete reader unions factual section demand with original permission
+selection before SDK work, with one selected read/decode and one enumeration per
+section. Original selection alone controls native rules, source-role suppliers
+and companions, including failure/cancellation issue publication.
+
+The primary native index retains explicit occurrence origin and separate native
+validation/raw MAIN completeness. A small MAIN-presence view references its
+collection objects; it retains neither another name set nor parse state. Known
+nonmaps are raw-empty but native-incomplete. The native owner supplies actual
+logical MAIN provenance even when cancellation prevents its read. Pure assessment
+uses these facets without Pub filename guesses, new source scans or per-rule
+ownership calls. Raw bytes/YAML end inside each synchronous transaction before
+its yield; acquisition masks and project-local target-name memo end with
+acquisition, compact facts with assessment/report, and original observations
+with report/replay. Existing terminal compiler handle retirement is unchanged.
+
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.

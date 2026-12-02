@@ -144,9 +144,15 @@ preparation through the existing project provider; nested roots need no source o
 compiler context. A profile demands strict MAIN/name facts for its actual
 candidates and selected expected binding roots. Inspection groups these factual
 roots per project; the existing reader joins them with selected declaration roles
-once per logical root. Structural-only roots have no selected sections, read no
-companion and grant no registration, declaration permissions or compiler
-admission. The same strict MAIN decode publishes compact document/native-name
+once per logical root. Identity-only structural roots have no selected sections. Separately selected
+`membership.declaration_presence` records demand all three raw MAIN sections for
+their exact selected binding, before SDK work and before evaluating actual owner
+presence, even when that later condition is false. One strict MAIN read/decode
+and one enumeration per demanded section feed both original declaration roles
+and selected factual roles. Original permission selection alone controls native
+section rules, source-role obligations and optional overrides companions; raw
+union work never activates them. Structural-only work grants no registration,
+declaration permissions or compiler admission. The same strict MAIN decode publishes compact document/native-name
 validity alongside existing collection facts. Compact original selection provenance
 keeps structural-only roots out of declaration source-role obligations, even when
 they reference an already registered binding; selected declaration roots retain
@@ -154,6 +160,18 @@ that provenance through document failure. Malformed YAML/nonmaps are known
 structural document faults, while unreadable or conflicting MAINs cannot supply
 name proof; legacy section unknowns remain independent. Optional pure Plan name
 formats and forbidden names apply only within each selected profile namespace.
+
+The conditional MAIN union accepts an actual occurrence in dependencies,
+dev_dependencies or dependency_overrides. Only finished raw proof for all three
+can establish absence. Native-invalid nonmap sections are known empty for raw
+presence; failed/unfinished mapping acquisition remains unknown. The same primary
+collection/name index supplies both predicates with separate completeness facets
+and explicit MAIN/companion origin. A companion occurrence remains subject to
+actual-owner attribution when independently acquired, but cannot satisfy MAIN
+presence. Another root cannot satisfy it either. Completed facts survive SDK
+failure; raw-only failed/cancelled work publishes structural unavailability,
+without inventing original native section issues. The requested logical MAIN
+path remains available even when cancellation stops its read.
 
 Native package identity pairs the actual canonical package directory with the
 canonical MAIN from that read, independently of YAML validity. Acquire the native
