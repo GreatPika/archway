@@ -862,6 +862,28 @@ void main() {
     const prefix =
         '/external_dependencies/modules/app/entrypoints/package:river';
     expect(validators['policy']!.errors(policy), isEmpty);
+    for (final role in ['allow', 'deny']) {
+      for (final operand in ['src/', '../private.dart', 'src/private.dart/.']) {
+        final invalid = jsonObject(jsonDecode(jsonEncode(policy)));
+        final entry = jsonObject(
+          jsonObject(
+            jsonObject(
+              jsonObject(invalid['external_dependencies'])['modules'],
+            )['app'],
+          )['entrypoints'],
+        );
+        jsonObject(entry['package:river'])['targets'] = {
+          role: [operand],
+        };
+        expect(validators['policy']!.errors(invalid), isEmpty);
+        expect(
+          () => validatePolicy(invalid),
+          throwsFormatException,
+          reason: '$role: $operand must be an exact file operand',
+        );
+      }
+    }
+
     expect(validators['public-result']!.errors(correct), isEmpty);
     expect(() => invariants(correct), returnsNormally);
     expect(
