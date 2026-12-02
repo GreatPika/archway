@@ -85,6 +85,24 @@ void main() {
       ),
       ('public', 'TARGET_NOT_PUBLIC', 'public'),
       ('valid', null, ''),
+      ('source-unknown', 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED', '/source'),
+      ('roots-unknown', 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED', '/roots'),
+      ('name-unknown', 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED', ''),
+      (
+        'entrypoint-unknown',
+        'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+        '/entrypoint',
+      ),
+      (
+        'source-role-unknown',
+        'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+        '/entrypoint',
+      ),
+      (
+        'target-role-unknown',
+        'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+        '/entrypoint',
+      ),
     ]) {
       final facts = [
         {
@@ -94,18 +112,33 @@ void main() {
           'file': 'selected/pubspec.yaml',
           'name': 'core',
           'detail': {
-            'source_form': stage == 'source' ? 'other' : 'path',
-            'root_status': stage == 'roots' ? 'invalid' : 'valid',
-            'target_name_status': 'valid',
+            'source_form': stage == 'source-unknown'
+                ? 'unknown'
+                : stage == 'source'
+                ? 'other'
+                : 'path',
+            'root_status': stage == 'roots-unknown'
+                ? 'unknown'
+                : stage == 'roots'
+                ? 'invalid'
+                : 'valid',
+            'target_name_status': stage == 'name-unknown' ? 'unknown' : 'valid',
             'target_name': stage == 'name' ? 'wrong' : 'core',
-            'entry_status': stage == 'entrypoint' ? 'invalid' : 'valid',
+            'entry_status': stage == 'entrypoint-unknown'
+                ? 'unknown'
+                : stage == 'entrypoint'
+                ? 'invalid'
+                : 'valid',
             'entry_path': stage == 'source-role-mismatch'
                 ? 'target/app/api.api'
                 : stage == 'public'
                 ? 'target/lib/private.api'
                 : 'target/lib/core.api',
-            'source_role_admitted': stage != 'source-role-mismatch',
-            'target_roles_admitted': true,
+            'source_role_admitted': ![
+              'source-role-mismatch',
+              'source-role-unknown',
+            ].contains(stage),
+            'target_roles_admitted': stage != 'target-role-unknown',
             'matched_bindings': [
               {'project': 'app', 'root': 'target/'},
             ],
@@ -118,12 +151,31 @@ void main() {
       );
       jsonObject(correct['payload'])['nodes'] = 2;
       jsonObject(correct['payload'])['scope'] = ['target/'];
-      correct['status'] = code == null ? 'ok' : 'negative';
-      correct['exit_code'] = code == null ? 0 : 1;
+      final unknown = code == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED';
+      final principal = stage.endsWith('role-unknown')
+          ? 'entrypoint'
+          : stage.split('-').first;
+      final payload = jsonObject(correct['payload']);
+      payload['analysis_complete'] = !unknown;
+      jsonObjects(jsonObject(payload['coverage'])['projects'])
+          .single['status'] = unknown
+          ? 'partial'
+          : 'complete';
+      correct['status'] = unknown
+          ? 'incomplete'
+          : code == null
+          ? 'ok'
+          : 'negative';
+      correct['exit_code'] = unknown
+          ? 2
+          : code == null
+          ? 0
+          : 1;
       final diagnostic = {
         'code': code ?? 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
         'severity': 'error',
-        'message': 'Dependency core in dependencies violates $stage.',
+        'message':
+            'Dependency core in dependencies cannot satisfy ${unknown ? principal : stage}.',
         'rule_pointer': suffix == 'public'
             ? '/nodes/1/public'
             : '/external_dependencies/packages/0/dependencies/constraints/core$suffix',
@@ -132,9 +184,8 @@ void main() {
         'path': 'selected/pubspec.yaml',
         'recovery_hints': <Object?>[],
       };
-      jsonObject(correct['payload'])['violations'] = [
-        if (code != null) diagnostic,
-      ];
+      payload['violations'] = [if (code != null && !unknown) diagnostic];
+      payload['unknowns'] = [if (unknown) diagnostic];
       expect(validators['public-result']!.errors(correct), isEmpty);
       expect(() => invariants(correct), returnsNormally);
       expect(
@@ -144,6 +195,11 @@ void main() {
       );
       final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
       wrong['status'] = code == null ? 'negative' : 'ok';
+      jsonObject(wrong['payload'])['analysis_complete'] = true;
+      jsonObjects(
+        jsonObject(jsonObject(wrong['payload'])['coverage'])['projects'],
+      ).single['status'] = 'complete';
+      jsonObject(wrong['payload'])['unknowns'] = <Object?>[];
       wrong['exit_code'] = code == null ? 1 : 0;
       jsonObject(wrong['payload'])['violations'] = [
         if (code == null) diagnostic,
@@ -155,7 +211,33 @@ void main() {
         throwsFormatException,
         reason: stage,
       );
-      if (code == null) continue;
+      if (unknown) {
+        // Native document/section acquisition is outside these supplied path facts.
+        final nativeUnknown = {
+          ...diagnostic,
+          'rule_pointer': null,
+          'message': 'The native manifest could not be decoded.',
+        };
+        final withNative = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(withNative['payload'])['unknowns'])
+            .add(nativeUnknown);
+        expect(validators['public-result']!.errors(withNative), isEmpty);
+        expect(() => invariants(withNative), returnsNormally);
+        expect(
+          () => verifyLinked(withNative, policy, declarations: facts),
+          returnsNormally,
+        );
+        final omitted = jsonObject(jsonDecode(jsonEncode(withNative)));
+        jsonObject(omitted['payload'])['unknowns'] = [nativeUnknown];
+        expect(validators['public-result']!.errors(omitted), isEmpty);
+        expect(() => invariants(omitted), returnsNormally);
+        expect(
+          () => verifyLinked(omitted, policy, declarations: facts),
+          throwsFormatException,
+          reason: '$stage omitted needed unknown',
+        );
+      }
+      if (code == null || (unknown && stage != 'source-unknown')) continue;
       for (final (field, value) in [
         (
           'rule_pointer',
@@ -164,12 +246,24 @@ void main() {
         ('path', 'other/pubspec.yaml'),
         ('project_id', 'other'),
         ('code', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+        if (unknown)
+          (
+            'source_range',
+            {
+              'path': 'selected/pubspec.yaml',
+              'start': {'line': 1, 'column': 1},
+              'end': {'line': 1, 'column': 2},
+            },
+          ),
+        if (unknown)
+          ('message', 'Dependency core in dependencies cannot satisfy roots.'),
         ('message', 'Dependency wrong in dependencies violates source.'),
         ('message', 'Dependency core in dev_dependencies violates source.'),
       ]) {
         final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
-        jsonObjects(jsonObject(wrong['payload'])['violations']).single[field] =
-            value;
+        jsonObjects(
+          jsonObject(wrong['payload'])[unknown ? 'unknowns' : 'violations'],
+        ).single[field] = value;
         expect(validators['public-result']!.errors(wrong), isEmpty);
         expect(() => invariants(wrong), returnsNormally);
         expect(
