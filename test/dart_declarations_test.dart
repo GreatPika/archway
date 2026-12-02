@@ -2205,6 +2205,246 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
+  // Native findings in a and b precede cancellation in c. Their cold/warm SDK
+  // preparation completes before c starts; compiler extraction follows admission.
+  for (final boundary in [
+    'before source',
+    'between source files',
+    'source to targets',
+    'during target read',
+    'between targets',
+  ]) {
+    test(
+      'delivered path cancellation $boundary retains warm-project findings and unknown work',
+      () async {
+        final root = await _cancellationFixture();
+        final events = <String>[];
+        final signal =
+            boundary == 'before source' || boundary == 'during target read'
+            ? Completer<void>.sync()
+            : Completer<void>();
+        String native(String relative) =>
+            p.joinAll([root.path, ...relative.split('/')]);
+        final main = native('c/selected/pubspec.yaml');
+        final companion = native('c/selected/pubspec_overrides.yaml');
+        final first = native('c/first/pubspec.yaml');
+        final later = native('c/later/pubspec.yaml');
+        void deliver() {
+          events.add('requested');
+          signal.complete();
+        }
+
+        final report =
+            await _FileTrace(
+              {
+                for (final id in ['a', 'b', 'c'])
+                  for (final file in [
+                    'selected/pubspec.yaml',
+                    'selected/pubspec_overrides.yaml',
+                    'first/pubspec.yaml',
+                    'later/pubspec.yaml',
+                  ])
+                    native('$id/$file'),
+              },
+              events,
+              onRead: (path, phase) {
+                if (phase == 'after' &&
+                    ((boundary == 'between source files' &&
+                            p.normalize(path) == p.normalize(main)) ||
+                        (boundary == 'source to targets' &&
+                            p.normalize(path) == p.normalize(companion)) ||
+                        ((boundary == 'during target read' ||
+                                boundary == 'between targets') &&
+                            p.normalize(path) == p.normalize(first)))) {
+                  deliver();
+                }
+              },
+            ).run(
+              () => runZoned(
+                () => Inspection(
+                  cancelled: signal.future,
+                  startProcess:
+                      (
+                        executable,
+                        arguments, {
+                        required workingDirectory,
+                        required environment,
+                      }) {
+                        events.add('sdk');
+                        return Process.start(
+                          executable,
+                          arguments,
+                          workingDirectory: workingDirectory,
+                          environment: environment,
+                          includeParentEnvironment: false,
+                        );
+                      },
+                ).check(RepositorySelection(root.path)),
+                zoneValues: {
+                  #archwayBeforeProjectInspection: (String id) {
+                    events.add('project:$id');
+                    if (id == 'c') {
+                      expect(signal.isCompleted, false);
+                      unawaited(
+                        signal.future.then((_) => events.add('delivered')),
+                      );
+                      if (boundary == 'before source') deliver();
+                    }
+                  },
+                },
+              ),
+            );
+        expect(events.where((event) => event == 'sdk'), hasLength(1));
+        expect(events.where((event) => event == 'delivered'), hasLength(1));
+        final previousTargetRead = events.indexWhere(
+          (event) =>
+              event.startsWith('read:') &&
+              p.normalize(event.replaceFirst('read:', '')) ==
+                  p.normalize(native('b/later/pubspec.yaml')),
+        );
+        expect(previousTargetRead, greaterThanOrEqualTo(0));
+        expect(previousTargetRead, lessThan(events.indexOf('project:c')));
+        final attempted = [
+          if (boundary != 'before source') main,
+          if (boundary != 'before source' && boundary != 'between source files')
+            companion,
+          if (boundary == 'during target read' || boundary == 'between targets')
+            first,
+        ];
+        for (final operation in ['sync', 'read']) {
+          expect(
+            events
+                .where((event) => event.startsWith('$operation:'))
+                .skip(8)
+                .map(
+                  (event) => p.normalize(event.replaceFirst('$operation:', '')),
+                ),
+            [for (final path in attempted) p.normalize(path)],
+          );
+        }
+        expect(
+          events
+              .where((event) => event.startsWith('sync:'))
+              .map((event) => p.normalize(event.replaceFirst('sync:', ''))),
+          isNot(contains(p.normalize(later))),
+        );
+        expect(
+          events
+              .skip(events.indexOf('delivered') + 1)
+              .where((event) => event.startsWith('sync:')),
+          isEmpty,
+        );
+        expect(
+          events.indexOf('requested'),
+          lessThan(events.indexOf('delivered')),
+        );
+        expect(report.status, 'incomplete');
+        expect(report.payload['policy_valid'], true);
+        expect(report.payload['analysis_complete'], false);
+        expect(report.policyHash, isNotNull);
+        final violations = jsonObjects(report.payload['violations']);
+        for (
+          var index = 0;
+          index < (boundary == 'before source' ? 2 : 3);
+          index++
+        ) {
+          for (final (suffix, code) in [
+            ('deny/0', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+            ('required/0', 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'),
+            (
+              'constraints/bad/source',
+              'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+            ),
+            if (index < 2 || boundary == 'between targets')
+              ('constraints/first', 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION'),
+          ]) {
+            final row = violations.singleWhere(
+              (row) =>
+                  row['rule_pointer'] ==
+                  '/external_dependencies/packages/${index * 3}/dependencies/$suffix',
+            );
+            expect(row['code'], code);
+            expect(row['project_id'], ['a', 'b', 'c'][index]);
+            expect(
+              row['path'],
+              '${['a', 'b', 'c'][index]}/selected/pubspec.yaml',
+            );
+            expect(row['source_range'], isNull);
+          }
+        }
+        final canceledViolations = violations
+            .where((row) => row['project_id'] == 'c')
+            .toList();
+        expect(
+          canceledViolations,
+          hasLength(
+            boundary == 'before source'
+                ? 0
+                : boundary == 'between source files'
+                ? 4
+                : boundary == 'between targets'
+                ? 6
+                : 5,
+          ),
+        );
+        final unknowns = jsonObjects(report.payload['unknowns']);
+        expect(
+          unknowns.map((row) => (row['rule_pointer'], row['path'])),
+          unorderedEquals([
+            if (boundary == 'before source') ...[
+              (
+                '/external_dependencies/packages/6/dependencies',
+                'c/selected/pubspec.yaml',
+              ),
+              (
+                '/external_dependencies/packages/6/dependency_overrides',
+                'c/selected/pubspec.yaml',
+              ),
+            ] else ...[
+              if (boundary != 'between targets')
+                (
+                  '/external_dependencies/packages/6/dependencies/constraints/first${boundary == 'during target read' ? '' : '/roots'}',
+                  'c/selected/pubspec.yaml',
+                ),
+              (
+                '/external_dependencies/packages/6/dependencies/constraints/later/roots',
+                'c/selected/pubspec.yaml',
+              ),
+            ],
+            if (boundary == 'before source' ||
+                boundary == 'between source files')
+              (
+                '/external_dependencies/packages/6/dependency_overrides',
+                'c/selected/pubspec_overrides.yaml',
+              ),
+          ]),
+        );
+        for (final row in unknowns) {
+          expect(row['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+          expect(row['project_id'], 'c');
+          expect(row['source_range'], isNull);
+        }
+        expect(
+          canceledViolations.where(
+            (row) =>
+                (row['rule_pointer'] as String?)?.contains('/later') ?? false,
+          ),
+          isEmpty,
+        );
+        expect(
+          jsonObjects(report.payload['tool_errors']).map((row) => row['code']),
+          contains('INSPECTION_CANCELLED'),
+        );
+        expect(report.payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+      },
+    );
+  }
+
   // These are delivered signals on real acquisition, after Plan loading. A sync
   // signal can be observed inside issued synchronous work; it cannot preempt it.
   // Ordinary signals require the collector's yield before another binding/SDK.
@@ -2552,6 +2792,61 @@ Future<Directory> _prepared({bool sources = true}) async {
   if (!sources) {
     await Directory(p.join(root.path, 'lib')).delete(recursive: true);
   }
+  return root;
+}
+
+// One offline Pub preparation supplies three independent source-empty packages.
+// Targets are real native packages; the last c target must remain unknown.
+// Keep their cold/warm preparation, native transactions and literal policy in
+// one fixture so cancellation cannot inherit another project's declaration proof.
+// ignore: source-lines-of-code, halstead-volume
+Future<Directory> _cancellationFixture() async {
+  final prepared = await _prepared(sources: false);
+  final temporary = await Directory.systemTemp.createTemp('archway-cancel-');
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  for (final id in ['a', 'b', 'c']) {
+    final project = Directory(p.join(root.path, id));
+    await copyTree(prepared, project);
+    await _manifest(
+      project,
+      'selected',
+      'dependencies: {runtime: any, bad: any, first: {path: ../first}, later: {path: ../later}}\ndependency_overrides: {replacement: null}\n',
+    );
+    await File(p.join(project.path, 'selected', 'pubspec_overrides.yaml'))
+        .writeAsString('dependency_overrides: {companion: null}\n');
+    for (final name in ['first', 'later']) {
+      await _manifest(
+        project,
+        name,
+        'name: ${name == 'first' || id == 'c' ? 'wrong' : name}\n',
+      );
+      await Directory(p.join(project.path, name, 'lib')).create();
+      await File(p.join(project.path, name, 'lib', 'entry.dart'))
+          .writeAsString('library;\n');
+    }
+    await File(p.join(project.path, 'analysis_options.yaml')).writeAsString(
+      'analyzer:\n  exclude: [selected/**, first/**, later/**]\n',
+    );
+  }
+  final packages = StringBuffer();
+  for (final id in ['a', 'b', 'c']) {
+    packages.writeln(
+      '    - {project: $id, root: $id/selected/, owner: app, dependencies: {deny: [runtime], required: [needed], constraints: {bad: {source: path, roots: [{project: $id, root: $id/first/}], entrypoint: lib/entry.dart}, first: {source: path, roots: [{project: $id, root: $id/first/}], entrypoint: lib/entry.dart}, later: {source: path, roots: [{project: $id, root: $id/later/}], entrypoint: lib/entry.dart}}}, dependency_overrides: {allow: []}}',
+    );
+    for (final name in ['first', 'later']) {
+      packages.writeln('    - {project: $id, root: $id/$name/, owner: core}');
+    }
+  }
+  final policy = dartPolicy.replaceFirst(
+    '  - id: app\n    adapter: dart\n    package_roots: [./]',
+    [
+      for (final id in ['a', 'b', 'c'])
+        '  - {id: $id, adapter: dart, package_roots: [$id/]}',
+    ].join('\n'),
+  );
+  await File(p.join(root.path, 'architecture.yaml'))
+      .writeAsString('$policy\nexternal_dependencies:\n  packages:\n$packages');
   return root;
 }
 
