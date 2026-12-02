@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/io/physical_paths.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/json_values.dart';
@@ -87,7 +88,7 @@ void main() {
                 .having(
                   (error) => error.path,
                   'first invalid prefix',
-                  '${root.path}/$prefix',
+                  p.join(root.path, prefix),
                 )
                 .having(
                   (error) => error.kind,
