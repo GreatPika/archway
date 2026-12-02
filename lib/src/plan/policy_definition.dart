@@ -127,29 +127,16 @@ Map<String, String> _namePointers(List<String> names, String pointer) {
 /// One exact package assignment and its original policy mapping entry.
 typedef DependencyOwner = ({String moduleId, String pointer});
 
-/// Shared lexical token admission; proved origin keys are not filtered by it.
-final _dependencyName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-bool isDependencyName(Object? value) =>
-    value is String && _dependencyName.hasMatch(value);
-
 /// One normalized binding in the immutable Plan generation.
 class PackageDependencyBinding {
   final String root;
   final String pointer;
-  final DependencyNameRules? dependencies;
-  final DependencyNameRules? devDependencies;
+  final Map<String, DependencyNameRules> collections;
   PackageDependencyBinding(
     this.root,
     this.pointer,
-    this.dependencies, [
-    this.devDependencies,
-  ]);
-
-  DependencyNameRules? sectionRules(String section) => switch (section) {
-    'dependencies' => dependencies,
-    'dev_dependencies' => devDependencies,
-    _ => null,
-  };
+    Map<String, DependencyNameRules> collections,
+  ) : collections = Map.unmodifiable(collections);
 }
 
 /// Acquisition-only projection; contains no permission evaluator or rule index.

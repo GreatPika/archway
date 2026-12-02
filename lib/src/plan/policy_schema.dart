@@ -1,3 +1,4 @@
+import 'pub_policy_codec.dart';
 import 'policy_definition.dart';
 import 'policy_path_pattern.g.dart';
 
@@ -101,14 +102,6 @@ String? _validateShape(Map<Object?, Object?> policy) {
   return _validateExternal(policy);
 }
 
-bool _validDependencySelector(Object? value) {
-  if (value is! String) return false;
-  final parts = value.split(':');
-  return parts.length == 2 &&
-      const ['package', 'dart'].contains(parts.first) &&
-      isDependencyName(parts.last);
-}
-
 // Admit the closed external block atomically, retaining module-before-owner
 // shape precedence and the existing selector grammar at each original entry.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
@@ -128,7 +121,7 @@ String? _validateExternal(Map<Object?, Object?> policy) {
     if (modules is! Map<Object?, Object?>) return '$pointer/modules';
     for (final entry in modules.entries) {
       final location = '$pointer/modules/${_pointerKey(entry.key as String)}';
-      final ruleError = _validateModuleRule(entry.value, location);
+      final ruleError = validatePubDependencyRules(entry.value, location);
       if (ruleError != null) return ruleError;
     }
   }
@@ -138,7 +131,7 @@ String? _validateExternal(Map<Object?, Object?> policy) {
     for (final entry in owners.entries) {
       final key = entry.key as String;
       if (!key.startsWith('package:') ||
-          !_validDependencySelector(key) ||
+          !isPubDependencySelector(key) ||
           !_identifier(entry.value)) {
         return '$pointer/owners/${_pointerKey(key)}';
       }
@@ -162,7 +155,7 @@ String? _validatePackageBinding(Object? value, String pointer) {
   final error = _validateFields(
     value,
     ['project', 'root'],
-    ['dependencies', 'dev_dependencies'],
+    pubDependencyCollections,
     pointer,
   );
   if (error != null) return error;
@@ -170,35 +163,16 @@ String? _validatePackageBinding(Object? value, String pointer) {
   if (!_identifier(binding['project'])) return '$pointer/project';
   if (!_schemaPath(binding['root'])) return '$pointer/root';
   if (!binding.containsKey('dependencies') &&
-      !binding.containsKey('dev_dependencies')) {
+      !binding.containsKey('dev_dependencies') &&
+      !binding.containsKey('dependency_overrides')) {
     return '$pointer/dependencies';
   }
-  for (final section in ['dependencies', 'dev_dependencies']) {
+  for (final section in pubDependencyCollections) {
     if (!binding.containsKey(section)) continue;
-    final error = _validateModuleRule(
+    final error = validatePubDependencyRules(
       binding[section],
       '$pointer/$section',
       bare: true,
-    );
-    if (error != null) return error;
-  }
-  return null;
-}
-
-String? _validateModuleRule(
-  Object? value,
-  String pointer, {
-  bool bare = false,
-}) {
-  final error = _validateFields(value, [], ['allow', 'deny'], pointer);
-  if (error != null) return error;
-  final rule = value as Map<Object?, Object?>;
-  for (final field in ['allow', 'deny']) {
-    if (!rule.containsKey(field)) continue;
-    final error = _validateArray(
-      rule[field],
-      bare ? isDependencyName : _validDependencySelector,
-      '$pointer/$field',
     );
     if (error != null) return error;
   }

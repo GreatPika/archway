@@ -726,6 +726,36 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       await _verifyInstalledExport(binary, project, cwd, environment);
       count += 2;
     });
+    Directory(p.join(project.path, 'selected')).createSync();
+    File(p.join(project.path, 'selected', 'pubspec.yaml'))
+        .writeAsStringSync('dependency_overrides: {raw_replacement: null}\n');
+    actualPolicy.writeAsStringSync(
+      '${actualPolicy.readAsStringSync()}\nexternal_dependencies:\n'
+      '  packages: [{project: app, root: selected/, dependency_overrides: {allow: []}}]\n',
+    );
+    final overrides = await run(['check'], 1);
+    final overridePayload = overrides['payload'] as Map<String, Object?>;
+    final overrideRows = (overridePayload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+        .toList();
+    if (overrideRows.length != 1 ||
+        overrideRows.single['path'] != 'selected/pubspec.yaml' ||
+        overrideRows.single['project_id'] != 'app' ||
+        overrideRows.single['source_range'] != null ||
+        overrideRows.single['rule_pointer'] !=
+            '/external_dependencies/packages/0/dependency_overrides/allow' ||
+        overrideRows.single['message'] !=
+            'Dependency raw_replacement in dependency_overrides at selected/ is denied.' ||
+        !sameJson(overridePayload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 1,
+        })) {
+      throw StateError(
+        'Installed raw override attribution or source counts differ.',
+      );
+    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',

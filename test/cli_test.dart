@@ -28,9 +28,14 @@ void main() {
     await Directory('${root.path}/selected').create();
     await File('${root.path}/selected/pubspec.yaml')
         .writeAsString('dependencies: {unused: {path: ../elsewhere}}\n');
-    for (final section in ['dependencies', 'dev_dependencies']) {
-      await File('${root.path}/selected/pubspec.yaml')
-          .writeAsString('$section: {unused: {path: ../elsewhere}}\n');
+    for (final section in [
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+    ]) {
+      await File('${root.path}/selected/pubspec.yaml').writeAsString(
+        '$section: {unused: ${section == 'dependency_overrides' ? 'null' : '{path: ../elsewhere}'}}\n',
+      );
       for (final unknown in [false, true]) {
         await policy.writeAsString(
           '$original\nexternal_dependencies:\n  packages:\n'

@@ -80,8 +80,12 @@ unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
 source-level finding. No declaration-name scan, dependency preparation or new
 classifier read is performed by these rules. Rules add no acquisition; a present empty allow still restricts proved uses.
 Explicit [selected declaration rules](../../contracts/json/decision.md#selected-package-declaration-rules)
-independently inspect raw names in configured root/pubspec.yaml dependencies and
-dev_dependencies with separate optional rules.
+independently inspect raw names in configured root/pubspec.yaml dependencies,
+dev_dependencies and dependency_overrides with separate optional rules. Raw
+override values, including null/scalars, never decide name permission. No
+companion pubspec_overrides.yaml read or effective merge is performed yet;
+upgrade before opting into the new section. Required/role/constraint/entry
+configuration remains rejected.
 Only active bindings add work, once before SDK preparation through the existing
 project provider; nested roots need no source or compiler context. Values and
 provenance overrides do not grant declaration permission. Whole-document failures
@@ -91,7 +95,7 @@ before yielding for cancellation, and skipped active work stays unknown. The SDK
 preparation cache replays only its own emitted observation suffix, leaving all
 manifest observations with their original project suppliers. Existing ordered
 conflict admission and final independent rechecks apply to every acquired route.
-Both active sections share one strict decode. A malformed section or invalid entry
+All active sections share one strict decode. A malformed section or invalid entry
 retains valid peers and other-section names; absent/null manifest sections are
 empty, and unconfigured/inactive sections produce no section diagnostics.
 
@@ -193,7 +197,9 @@ outside-path AOT case exercises actual native acquisition, original-route aliase
 actual baselines and stable final replay; source mutation suites own mutation
 proof. These process cases add no deterministic inner-phase mutation or signal
 claim. Process fixtures
-check public JSON/schema, exit/streams, foreign working directories, runtime
+check raw main-manifest override attribution and incomplete precedence through
+the existing declaration representative, public JSON/schema, exit/streams,
+foreign working directories, runtime
 failures and retained independent violations. Source tests also cover per-file language versions,
 workspace overrides, origin metadata mutations and part ambiguity.
 

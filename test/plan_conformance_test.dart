@@ -191,6 +191,12 @@ void main() {
         for (final sections in [
           {'dev_dependencies': <String, Object?>{}},
           {
+            'dependency_overrides': {
+              'allow': <String>[],
+              'deny': ['_Z9', '_Z9'],
+            },
+          },
+          {
             'dependencies': <String, Object?>{},
             'dev_dependencies': {'allow': <String>[]},
           },
@@ -205,6 +211,54 @@ void main() {
           ),
         for (final (fields, pointer) in <(Map<String, Object?>, String)>[
           ({}, 'dependencies'),
+          ({'dependency_overrides': null}, 'dependency_overrides'),
+          (
+            {
+              'dependency_overrides': {
+                'required': ['needed'],
+              },
+            },
+            'dependency_overrides/required',
+          ),
+          (
+            {
+              'dependency_overrides': {'constraints': <String, Object?>{}},
+            },
+            'dependency_overrides/constraints',
+          ),
+          (
+            {
+              'dependency_overrides': {
+                'deny': ['npm:river'],
+              },
+            },
+            'dependency_overrides/deny/0',
+          ),
+          (
+            {
+              'dependency_overrides': {
+                'deny': ['@scope/river'],
+              },
+            },
+            'dependency_overrides/deny/0',
+          ),
+          (
+            {
+              'dependency_overrides': {
+                'allow': ['bad-name'],
+              },
+            },
+            'dependency_overrides/allow/0',
+          ),
+          ({'dependency_overrides': {}, 'owner': 'client'}, 'owner'),
+          (
+            {
+              'dependency_overrides': <String, Object?>{},
+              'roles': <String, Object?>{},
+            },
+            'roles',
+          ),
+
           ({'dev_dependencies': null}, 'dev_dependencies'),
           ({'dependencies': null}, 'dependencies'),
           ({'dev_dependencies': []}, 'dev_dependencies'),

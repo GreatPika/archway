@@ -35,6 +35,13 @@
             "lint",
             "lint"
           ]
+        },
+        "dependency_overrides": {
+          "allow": [],
+          "deny": [
+            "unused_sdk",
+            "unused_sdk"
+          ]
         }
       }
     ]

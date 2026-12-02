@@ -1,3 +1,7 @@
+// The admission transaction composes native policy I/O, closed schema, forest,
+// lexical paths and the concrete pure Pub codec before publishing one Plan.
+// ignore_for_file: number-of-imports
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -5,6 +9,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'plan.dart';
+import 'pub_policy_codec.dart';
 import 'policy_definition.dart';
 import 'policy_forest.dart';
 import 'policy_schema.dart';
@@ -409,26 +414,10 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
     bindings[root] = PackageDependencyBinding(
       root,
       pointer,
-      _declarationRules(definition, pointer, 'dependencies'),
-      _declarationRules(definition, pointer, 'dev_dependencies'),
+      pubDeclarationRules(definition, pointer),
     );
   }
   return result;
-}
-
-DependencyNameRules? _declarationRules(
-  Map<Object?, Object?> binding,
-  String pointer,
-  String section,
-) {
-  final rule = binding[section] as Map<Object?, Object?>?;
-  return rule == null
-      ? null
-      : DependencyNameRules(
-          pointer: '$pointer/$section',
-          allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
-          deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
-        );
 }
 
 Map<String, DependencyOwner> _externalOwners(Map<Object?, Object?> policy) {

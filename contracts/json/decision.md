@@ -266,12 +266,12 @@ or establish SDK-free complete analysis.
 
 Both dialects also admit optional `external_dependencies.packages`, an array of
 closed bindings with required `project` and `root` and at least one of
-`dependencies` or `dev_dependencies`. Each independently optional section is a
+`dependencies`, `dev_dependencies` or `dependency_overrides`. Each independently optional section is a
 closed rule with optional `allow` and `deny` arrays of bare case-sensitive ASCII names
 `[A-Za-z_][A-Za-z0-9_]*`. The same omitted/open, empty/closed and deny-first
 algebra applies, independently of module-use rules and package owners. Values,
 versions, SDK/path/workspace sources and overrides grant no declaration permission.
-Missing both sections, null rules, unknown fields, malformed names and wrong types fail closed
+Missing all three sections, null rules, unknown fields, malformed names and wrong types fail closed
 with POLICY_SCHEMA_INVALID at their original positions.
 
 Plan normalizes each root as a repository-relative directory and requires equality
@@ -290,18 +290,23 @@ An active rule has a present allow or a nonempty deny. Inactive-only bindings re
 nothing extra. Before SDK preparation, each project reads exactly root/pubspec.yaml
 once per active normalized binding through its existing traced provider and shared
 strict YAML reader. A whole-document missing/unreadable/nonregular/nonmapping,
-syntax or duplicate-key failure admits no declaration rows. After successful decode,
-each active dependencies/dev_dependencies section is inspected independently. An
+syntax or duplicate-key failure admits no declaration occurrences. After successful decode,
+each active dependencies/dev_dependencies/dependency_overrides section is inspected independently. An
 absent/null manifest section is empty; a nonmapping section is unknown without
 suppressing the other section. Invalid or non-string entry names are unknown while
 valid peers remain eligible. An unconfigured or inactive section is not inspected.
-Both active sections share the one binding read/decode; overrides neither add nor
-remove declared names. Only eager
-binding/section/name/path facts and attributed unknowns escape the synchronous
-transaction; no manifest bytes, YAML trees, cache or invented source/context cells
+All active sections share the one binding read/decode. Raw main-manifest override
+names are independent occurrences for any value, including null, scalar, sequence
+or source mapping. No effective merge erases a base occurrence. This increment
+does not read `pubspec_overrides.yaml`; registration-only bindings, owner/roles,
+required, constraints, central placement and entry rules remain rejected. Upgrade
+the CLI before opting in: older binaries reject the new optional section.
+Only a compact root-to-native-collection-to-name-to-ordered-occurrences index and
+attributed unknowns escape the synchronous transaction. Occurrences carry their
+actual logical file path; membership is represented solely by the enclosing keys; no manifest bytes, YAML trees, cache or invented source/context cells
 are retained. Source scope, ownership and compiler membership do not select this work.
 
-Assessment evaluates completed rows under the same project raw-conflict gate as
+Assessment evaluates completed occurrences under the same project raw-conflict gate as
 source facts, including after SDK/context preparation failure. Emit
 PACKAGE_DEPENDENCY_NOT_ALLOWED with the exact dependency and section in message,
 logical manifest path, explicit project_id, and first deny-element or allow-field

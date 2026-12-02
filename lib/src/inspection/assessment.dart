@@ -333,29 +333,35 @@ class InspectionAssessment {
   void _admitDeclarations(
     Plan plan,
     String project,
-    List<PackageDependencyFact> rows,
+    PackageDeclarationIndex index,
   ) {
-    for (final row in rows) {
-      final decision = plan.declarationPermission(
-        project,
-        row.root,
-        row.section,
-        row.name,
-      );
-      if (decision.decision == 'allowed') continue;
-      final diagnostic = inspectionDiagnostic(
-        decision.decision == 'denied'
-            ? 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
-            : 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
-        'Dependency ${row.name} in ${row.section} at ${row.root} is ${decision.decision}.',
-        project: project,
-        path: row.path,
-        pointer: decision.rulePointer,
-      );
-      if (decision.decision == 'denied') {
-        violations.add(diagnostic);
-      } else {
-        unknowns.add(diagnostic);
+    for (final root in index.entries) {
+      for (final collection in root.value.entries) {
+        for (final name in collection.value.entries) {
+          final decision = plan.declarationPermission(
+            project,
+            root.key,
+            collection.key,
+            name.key,
+          );
+          if (decision.decision == 'allowed') continue;
+          final destination = decision.decision == 'denied'
+              ? violations
+              : unknowns;
+          for (final occurrence in name.value) {
+            destination.add(
+              inspectionDiagnostic(
+                decision.decision == 'denied'
+                    ? 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
+                    : 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+                'Dependency ${name.key} in ${collection.key} at ${root.key} is ${decision.decision}.',
+                project: project,
+                path: occurrence.path,
+                pointer: decision.rulePointer,
+              ),
+            );
+          }
+        }
       }
     }
   }

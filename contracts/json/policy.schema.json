@@ -243,6 +243,26 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "dependency_overrides": {
+                "type": "object",
+                "properties": {
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  },
+                  "deny": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
@@ -259,6 +279,11 @@
               {
                 "required": [
                   "dev_dependencies"
+                ]
+              },
+              {
+                "required": [
+                  "dependency_overrides"
                 ]
               }
             ]
