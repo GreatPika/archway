@@ -31,7 +31,10 @@ acquireDeclarations(
     for (final selection in request.selectedDependencies)
       selection.root: selection,
   };
-  for (final root in request.structuralPackageRoots) {
+  for (final root in {
+    ...request.structuralPackageRoots,
+    ...request.mainPresenceRoots,
+  }) {
     work.putIfAbsent(
       root,
       () => (root: root, sections: const {}, constraints: const {}),
@@ -43,6 +46,18 @@ acquireDeclarations(
       _DeclarationRootBuilder.new,
     );
     builder.selectedForDeclarations = selection.sections.isNotEmpty;
+    builder.nativeSections = selection.sections.keys.toSet();
+    builder.presence = request.mainPresenceRoots.contains(selection.root);
+    final mainSelection = (
+      root: selection.root,
+      sections: {
+        if (builder.presence)
+          for (final section in pubDependencyCollections)
+            section: selection.sections[section] ?? selection.root,
+        ...selection.sections,
+      },
+      constraints: selection.constraints,
+    );
     if (request.structuralPackageRoots.contains(selection.root) &&
         !cancelled()) {
       try {
@@ -59,7 +74,7 @@ acquireDeclarations(
     final files = [
       (
         path: '$prefix$pubMainManifestName',
-        selection: selection,
+        selection: mainSelection,
         optional: false,
       ),
       if (overrides != null)
@@ -77,9 +92,15 @@ acquireDeclarations(
         ),
     ];
     for (final file in files) {
+      if (!file.optional) builder.path = file.path;
       if (cancelled()) {
         issues.addAll(
-          _bindingUnknowns(file.selection, file.path, 'Inspection cancelled.'),
+          _bindingUnknowns(
+            file.selection,
+            file.path,
+            'Inspection cancelled.',
+            nativeSections: builder.nativeSections,
+          ),
         );
         continue;
       }
@@ -92,11 +113,13 @@ acquireDeclarations(
         names,
         demands,
         optional: file.optional,
+        nativeSections: builder.nativeSections,
       );
       builder.files.add(acquired.collections);
       if (!file.optional) {
         builder.mainFact = acquired.mainFact;
-        builder.main = acquired.collections.keys.toSet();
+        builder.main = acquired.nativeComplete;
+        builder.rawMain = acquired.rawComplete;
         final canonical = acquired.canonical;
         builder.manifest = canonical == null
             ? null
@@ -127,6 +150,7 @@ acquireDeclarations(
       demand.occurrences[demand.position] = PackageDependencyOccurrence(
         demand.path,
         detail: detail,
+        main: demand.main,
       );
       demands[i] = null;
     }
@@ -141,11 +165,17 @@ acquireDeclarations(
 class _DeclarationRootBuilder {
   final files = <Map<String, Map<String, List<PackageDependencyOccurrence>>>>[];
   Set<String> main = const {};
+  Set<String> rawMain = const {};
+  Set<String> nativeSections = const {};
+  bool presence = false;
+  String? path;
   ({String canonical, String? path})? manifest;
   PackageMainFact? mainFact;
   String? directory;
   bool selectedForDeclarations = false;
 
+  // Freeze one primary index and reference its objects from the MAIN view.
+  // ignore: halstead-volume
   PackageDeclarationRoot freeze() {
     final collections =
         <String, Map<String, List<PackageDependencyOccurrence>>>{};
@@ -157,16 +187,30 @@ class _DeclarationRootBuilder {
         }
       }
     }
+    final frozen = {
+      for (final entry in collections.entries)
+        entry.key: PackageDeclarationCollection(
+          entry.value,
+          mainNamesComplete: main.contains(entry.key),
+          mainSourceNamesComplete: rawMain.contains(entry.key),
+          selectedForDeclarations: nativeSections.contains(entry.key),
+        ),
+    };
     return PackageDeclarationRoot(
-      {
-        for (final entry in collections.entries)
-          entry.key: PackageDeclarationCollection(
-            entry.value,
-            mainNamesComplete: main.contains(entry.key),
-          ),
-      },
+      frozen,
       mainManifest: manifest,
       mainFact: mainFact,
+      mainPath: path,
+      mainPresence: presence
+          ? [
+              for (final section in pubDependencyCollections)
+                frozen[section] ??
+                    PackageDeclarationCollection(
+                      const {},
+                      mainNamesComplete: false,
+                    ),
+            ]
+          : null,
       canonicalDirectory: directory,
       selectedForDeclarations: selectedForDeclarations,
     );
@@ -180,6 +224,7 @@ class _PathDemand {
   final DependencyPathConstraint constraint;
   final List<PackageDependencyOccurrence> occurrences;
   final int position;
+  final bool main;
   _PathDemand(
     this.path,
     this.native,
@@ -187,6 +232,7 @@ class _PathDemand {
     this.constraint,
     this.occurrences,
     this.position,
+    this.main,
   );
 }
 
@@ -327,6 +373,8 @@ bool _knownTargetInvalid(Object error) =>
   List<Map<String, Object?>> issues,
   String? canonical,
   PackageMainFact mainFact,
+  Set<String> nativeComplete,
+  Set<String> rawComplete,
 })
 _readBinding(
   ProjectRequest request,
@@ -337,10 +385,13 @@ _readBinding(
   Map<(String, String), _TargetName> targetNames,
   List<_PathDemand?> demands, {
   required bool optional,
+  required Set<String> nativeSections,
 }) {
   final collections =
       <String, Map<String, List<PackageDependencyOccurrence>>>{};
   final issues = <Map<String, Object?>>[];
+  final nativeComplete = <String>{};
+  final rawComplete = <String>{};
   final Map<Object?, Object?> document;
   String? canonical;
   (String, String)? sourceKey;
@@ -401,13 +452,22 @@ _readBinding(
         issues: const [],
         canonical: null,
         mainFact: mainFact,
+        nativeComplete: nativeComplete,
+        rawComplete: rawComplete,
       );
     }
     return (
       canonical: canonical,
       collections: const {},
-      issues: _bindingUnknowns(selection, path, error.toString()),
+      issues: _bindingUnknowns(
+        selection,
+        path,
+        error.toString(),
+        nativeSections: nativeSections,
+      ),
       mainFact: mainFact,
+      nativeComplete: nativeComplete,
+      rawComplete: rawComplete,
     );
   }
   for (final entry in selection.sections.entries) {
@@ -418,6 +478,8 @@ _readBinding(
       if (cancelled()) throw const FormatException('Inspection cancelled.');
       final section = document[sectionName];
       if (section != null && section is! Map<Object?, Object?>) {
+        rawComplete.add(sectionName);
+        collections[sectionName] = names;
         throw FormatException('$sectionName must be a mapping.');
       }
       for (final name
@@ -444,6 +506,7 @@ _readBinding(
         occurrences.add(
           PackageDependencyOccurrence(
             path,
+            main: !optional,
             detail: constraint == null
                 ? null
                 : DeclarationPathDetail(
@@ -464,15 +527,20 @@ _readBinding(
               constraint,
               occurrences,
               position,
+              !optional,
             ),
           );
         }
       }
       if (cancelled()) throw const FormatException('Inspection cancelled.');
       collections[sectionName] = names;
-      issues.addAll(sectionIssues);
+      nativeComplete.add(sectionName);
+      rawComplete.add(sectionName);
+      if (nativeSections.contains(sectionName)) issues.addAll(sectionIssues);
     } on Object catch (error) {
-      issues.add(_unknown(entry.value, sectionName, path, error.toString()));
+      if (nativeSections.contains(sectionName)) {
+        issues.add(_unknown(entry.value, sectionName, path, error.toString()));
+      }
     }
   }
   return (
@@ -480,16 +548,20 @@ _readBinding(
     issues: issues,
     canonical: canonical,
     mainFact: mainFact,
+    nativeComplete: nativeComplete,
+    rawComplete: rawComplete,
   );
 }
 
 List<Map<String, Object?>> _bindingUnknowns(
   PackageDependencySelection selection,
   String path,
-  String detail,
-) => [
+  String detail, {
+  Set<String>? nativeSections,
+}) => [
   for (final entry in selection.sections.entries)
-    _unknown(entry.value, entry.key, path, detail),
+    if (nativeSections == null || nativeSections.contains(entry.key))
+      _unknown(entry.value, entry.key, path, detail),
 ];
 
 Map<String, Object?> _unknown(

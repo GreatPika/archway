@@ -23,6 +23,28 @@ platform acceptance. Every-original-owns and placement occupancy and the final
 complete configured structure remain later-unit work;
 future consumer A reconciliation remains explicit in the accepted design.
 
+## Conditional declaration presence evidence
+
+Exercise actual MAIN acquisition and membership through the existing Inspection
+and native declaration families. Distinguish actual current owner sources from
+static roles; dependencies-only, dev-only and MAIN-overrides-only each satisfy
+the union. Complete missing, companion-only and another-root declarations do not.
+Complete no-owner makes absence inapplicable, but an observed configured name at
+a wrong-owner root is negative. Unfinished/unavailable membership or MAIN mapping
+remains unknown; known nonmap raw-empty proof coexists with original native
+invalid-section unknowns. Completed positives and independent native denials
+survive section and SDK failures. Assert first original name pointers, actual
+logical MAIN/occurrence path/project and null range. Reuse existing exact-section,
+override, role/path/access and name/identity controls for unchanged guarantees.
+
+Raw-only cancellation must publish factual unavailability without synthetic
+native rule issues or later optional reads. Separately measure selected decode
+and collection enumeration for one/many roles/rules and separate projects,
+against actual target/root/entry/alias/provenance and independent replay reads.
+Inspect parse-state release before yields, acquisition-mask/memo lifetimes and
+one terminal handle close. These source/native checks establish only executed
+routes; standalone, installed and other-host acceptance remain separate.
+
 ## Bounded discovery evidence
 
 Exercise the existing Plan/schema and Inspection/native observation families.

@@ -230,7 +230,7 @@ predicates remain a later structural unit.
 ## Factual package membership
 
 A discovery profile may additionally select closed `membership: {scope?, exclude?,
-source_roots?, contains_owners?, singular?, non_role?}`. Omission adds no membership
+source_roots?, contains_owners?, declaration_presence?, singular?, non_role?}`. Omission adds no membership
 sweep, index or findings. An empty object enables only unique file membership.
 `scope` and `exclude` are literal repository exact/prefix paths; absent scope
 selects the union of the selected configured package source roots. Explicit scope
@@ -278,6 +278,43 @@ neither contains-owner nor original declaration roles. Singular findings point t
 actual logical file/root, profile project and null source range. Existing JSON2
 counts, deterministic sorting/deduplication, independent findings, final replay
 and incomplete-before-negative status apply.
+
+The optional `declaration_presence` array contains closed records
+`{root, owner, main_required}`. Root resolves to this profile's selected original
+normalized binding; owner is an existing module; main_required is a list of native
+Pub dependency names, using the existing concrete codec syntax. Names retain
+their first original element pointer within each record. Empty lists add no MAIN
+section demand. All fields/references are admitted before native work, in both
+dialects, and frozen deeply with the Plan.
+
+Each selected record demands raw MAIN facts upfront, independently of its later
+condition, registration role or source/SDK success. A qualifying unique current
+source of its owner in this exact package proves the condition true; complete
+relevant membership without that owner proves false; otherwise it is unknown.
+For each configured name actually observed in MAIN or an independently selected
+companion, complete absence of that owner yields
+`STRUCTURE_DECLARATION_WRONG_OWNER` at the original main_required element and
+actual occurrence path/project/null range. Unavailable membership or an existing
+unavailable native role supplier yields `STRUCTURE_UNAVAILABLE`; membership does
+not confer native permission. Complete no-owner membership makes only required
+absence inapplicable. Non-role exemptions waive neither obligation.
+
+When the condition is true, an actual MAIN occurrence in any of dependencies,
+dev_dependencies or dependency_overrides satisfies the conditional required
+presence. A companion occurrence or another binding/root never fills it. Absence
+requires finished raw membership for all three MAIN sections; known absent/null
+or nonmapping sections are empty for this selected raw predicate, while failed,
+unreadable or unfinished mappings provide no absence proof. A missing required
+name yields `PACKAGE_DEPENDENCY_REQUIRED_MISSING` through the same Plan primitive
+as exact-section requirements; unavailable condition or MAIN proof yields
+`STRUCTURE_UNAVAILABLE`, at that first original element and requested MAIN path.
+The native-validation completeness facet stays independent: a selected original
+native rule still reports an invalid-section unknown for a nonmap. Both facets
+reference one primary section/name/occurrence index with explicit MAIN/companion
+origin. No second union name set is retained. The structural selection adds no
+contains-owner assertion, static role, permission, registration or companion read.
+Existing section-specific required, override, allowed-binding, role, path and
+access decisions keep their precedence and independent findings.
 
 ## Policy shape and parser rules
 

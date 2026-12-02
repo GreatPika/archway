@@ -629,6 +629,12 @@ class InspectionAssessment {
       evidence,
       conflictedProjects,
     );
+    _admitConditionalDeclarations(
+      plan,
+      evidence,
+      conflictedProjects,
+      roleAdmission.unavailable,
+    );
     final declarationPartial = <String>{};
     for (final project in evidence.entries) {
       if (conflictedProjects.contains(project.key)) continue;
@@ -914,6 +920,7 @@ class InspectionAssessment {
     var partial = false;
     for (final root in index.entries) {
       for (final collection in root.value.collections.entries) {
+        if (!collection.value.selectedForDeclarations) continue;
         for (final name in collection.value.names.entries) {
           final decision = plan.declarationPermission(
             project,
@@ -974,6 +981,107 @@ class InspectionAssessment {
       }
     }
     return partial;
+  }
+
+  // Group original selections once, then reuse membership and primary-index lookups.
+  // Keep this local projection with its sole consuming pass, without a second registry.
+  // ignore: cyclomatic-complexity, halstead-volume
+  void _admitConditionalDeclarations(
+    Plan plan,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+    Set<(String, String, String?)> unavailableRoles,
+  ) {
+    final rules =
+        <
+          PackageDiscoveryProfile,
+          Map<PackageDependencyBinding, List<DeclarationPresenceObligation>>
+        >{};
+    for (final profile in plan.structure.discovery.values) {
+      for (final rule
+          in profile.membership?.declarationPresence ??
+              <DeclarationPresenceObligation>[]) {
+        if (rule.mainRequired.isEmpty) continue;
+        rules
+            .putIfAbsent(profile, () => {})
+            .putIfAbsent(rule.binding, () => [])
+            .add(rule);
+      }
+    }
+    if (rules.isEmpty) return;
+    for (final package in membership?.packages ?? <PackageMembershipFact>[]) {
+      final project = package.profile.project.id;
+      final original = evidence[project]?.declarations[package.binding.root];
+      final native = conflictedProjects.contains(project) ? null : original;
+      for (final rule
+          in rules[package.profile]?[package.binding] ??
+              <DeclarationPresenceObligation>[]) {
+        _admitConditionalDeclaration(
+          plan,
+          package,
+          rule,
+          native,
+          mainPath: original?.mainPath,
+          roleUnknown: unavailableRoles.contains((
+            project,
+            package.binding.root,
+            native?.mainManifest?.canonical,
+          )),
+        );
+      }
+    }
+  }
+
+  // Attribution and conditional absence consume the same original rule and native
+  // facets, preserving their independent negative/unknown decisions together.
+  // ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity
+  void _admitConditionalDeclaration(
+    Plan plan,
+    PackageMembershipFact package,
+    DeclarationPresenceObligation rule,
+    PackageDeclarationRoot? native, {
+    required String? mainPath,
+    required bool roleUnknown,
+  }) {
+    final active = package.hasCurrentOwner(rule.owner);
+    final project = package.profile.project.id;
+    for (final entry in rule.mainRequired.entries) {
+      for (final occurrence
+          in native?.occurrencesOf(entry.key) ??
+              <PackageDependencyOccurrence>[]) {
+        if (active == true && !roleUnknown) continue;
+        (active == false ? violations : unknowns).add(
+          inspectionDiagnostic(
+            active == false
+                ? 'STRUCTURE_DECLARATION_WRONG_OWNER'
+                : 'STRUCTURE_UNAVAILABLE',
+            'Dependency ${entry.key} at ${package.binding.root} requires actual owner ${rule.owner}.',
+            project: project,
+            path: occurrence.path,
+            pointer: entry.value,
+          ),
+        );
+      }
+      if (active == false) continue;
+      final presence = native?.mainNamePresence(entry.key);
+      final decision = plan.requiredPresence(
+        entry.value,
+        present: presence?.present ?? false,
+        namesComplete: active == true && (presence?.complete ?? false),
+      );
+      if (decision.decision == 'allowed') continue;
+      (decision.decision == 'denied' ? violations : unknowns).add(
+        inspectionDiagnostic(
+          decision.decision == 'denied'
+              ? 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'
+              : 'STRUCTURE_UNAVAILABLE',
+          'Conditional MAIN dependency ${entry.key} at ${package.binding.root} is ${decision.decision}.',
+          project: project,
+          path: mainPath ?? package.binding.root,
+          pointer: entry.value,
+        ),
+      );
+    }
   }
 
   void _admitRequiredDeclarations(

@@ -539,6 +539,34 @@
                   },
                   "singular": {
                     "type": "boolean"
+                  },
+                  "declaration_presence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "root",
+                        "owner",
+                        "main_required"
+                      ],
+                      "properties": {
+                        "root": {
+                          "$ref": "#/$defs/path"
+                        },
+                        "owner": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                        },
+                        "main_required": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "additionalProperties": false

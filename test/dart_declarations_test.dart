@@ -25,6 +25,142 @@ import 'support/process_support.dart';
 // in their existing owning family instead of mirroring private helper structure.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test('conditional MAIN facts retain native failures without creating declaration rules', () async {
+    final root = await _prepared();
+    for (final mode in ['cancelled', 'nonmap', 'positive', 'unreadable']) {
+      final policy = File(p.join(root.path, 'architecture.yaml'));
+      await policy.writeAsString('''$dartPolicy
+external_dependencies:
+  packages:
+    - {project: app, root: ./, owner: app${mode == 'cancelled' ? '' : ', dependencies: {deny: [forbidden]}, dev_dependencies: {deny: [lint]}'}}
+structure:
+  discovery:
+    selected:
+      project: app
+      bindings: [./]
+      scope: [./]
+      exclude: []
+      source_roots: [lib/]
+      membership:
+        declaration_presence:
+          - {root: ./, owner: app, main_required: [needed]}
+''');
+      final manifest = p.join(root.path, 'pubspec.yaml');
+      await File(manifest).writeAsString(
+        'name: fixture\ndependencies: {forbidden: any}\ndev_dependencies: [lint]\n${mode == 'positive' ? 'dependency_overrides: {needed: any}\n' : ''}',
+      );
+      final signal = Completer<void>.sync();
+      final report =
+          await _FileTrace(
+            {manifest},
+            [],
+            refused: mode == 'unreadable' ? manifest : null,
+          ).run(
+            () => runZoned(
+              () => Inspection(
+                cancelled: signal.future,
+                startProcess:
+                    (
+                      command,
+                      arguments, {
+                      required workingDirectory,
+                      required environment,
+                    }) async => throw ProcessException(
+                      command,
+                      arguments,
+                      'Unavailable SDK',
+                    ),
+              ).check(RepositorySelection(root.path)),
+              zoneValues: {
+                #archwayBeforeProjectInspection: (String id) {
+                  if (mode == 'cancelled') signal.complete();
+                },
+              },
+            ),
+          );
+      expect(report.diagnostics, isEmpty, reason: mode);
+      const pointer =
+          '/structure/discovery/selected/membership/declaration_presence/0/main_required/0';
+      final native = jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+      expect(
+        native.map(
+          (row) => (
+            row['rule_pointer'],
+            row['path'],
+            row['project_id'],
+            row['source_range'],
+          ),
+        ),
+        unorderedEquals([
+          if (mode == 'nonmap' || mode == 'positive' || mode == 'unreadable')
+            (
+              '/external_dependencies/packages/0/dev_dependencies',
+              'pubspec.yaml',
+              'app',
+              null,
+            ),
+          if (mode == 'unreadable')
+            (
+              '/external_dependencies/packages/0/dependencies',
+              'pubspec.yaml',
+              'app',
+              null,
+            ),
+        ]),
+        reason: mode,
+      );
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          if (mode == 'nonmap')
+            (
+              'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+              'pubspec.yaml',
+              'app',
+              null,
+            ),
+        ],
+        reason: mode,
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          if (mode == 'cancelled' || mode == 'unreadable')
+            ('STRUCTURE_UNAVAILABLE', 'pubspec.yaml', 'app', null),
+        ],
+        reason: mode,
+      );
+      expect(
+        jsonObjects(report.payload['violations']).any(
+          (row) =>
+              row['rule_pointer'] ==
+              '/external_dependencies/packages/0/dependencies/deny/0',
+        ),
+        mode == 'nonmap' || mode == 'positive',
+        reason: mode,
+      );
+      expect(report.status, 'incomplete');
+    }
+  });
   test('discovery validates actual native package documents and name namespaces', () async {
     final root = await _prepared(sources: false);
     await Directory(p.join(root.path, 'packages')).create();

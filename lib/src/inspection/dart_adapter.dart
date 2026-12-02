@@ -43,7 +43,8 @@ class DartAdapter {
   // Preflight, one collection creation, sibling admission recovery and handle
   // handoff share one failure bracket and must retain the returned collection.
   // Context staging and listing-failure accumulation have independent owners below.
-  // ignore: source-lines-of-code, halstead-volume
+  // The independent native demand reasons belong in this same preflight bracket.
+  // ignore: source-lines-of-code, halstead-volume, maintainability-index
   Future<DartProjectHandle> admit(ProjectRequest request) async {
     final resources = DartResources(request.project.id);
     final admitted = <ContextAdmission>[];
@@ -52,7 +53,8 @@ class DartAdapter {
     AnalysisContextCollection? collection;
     final declarations =
         request.selectedDependencies.isEmpty &&
-            request.structuralPackageRoots.isEmpty
+            request.structuralPackageRoots.isEmpty &&
+            request.mainPresenceRoots.isEmpty
         ? (
             index: const <String, PackageDeclarationRoot>{},
             issues: const <Map<String, Object?>>[],

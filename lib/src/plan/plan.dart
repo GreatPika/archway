@@ -1,4 +1,5 @@
 import 'policy_definition.dart';
+import 'pub_policy_codec.dart';
 import 'repository_path.dart';
 
 typedef PathPermission = ({
@@ -166,11 +167,7 @@ class Plan {
         in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
       final sections = <String, String>{
         if (_declarationPlacements.isNotEmpty)
-          for (final section in [
-            'dependencies',
-            'dev_dependencies',
-            'dependency_overrides',
-          ])
+          for (final section in pubDependencyCollections)
             section: '${binding.pointer}/$section',
       };
       for (final entry in binding.collections.entries) {
@@ -236,6 +233,19 @@ class Plan {
   }) {
     final pointer =
         _packageBindings[project]?[root]?.collections[section]?.required[name];
+    return requiredPresence(
+      pointer,
+      present: present,
+      namesComplete: namesComplete,
+    );
+  }
+
+  /// Shared required decision over one original obligation and acquired facets.
+  PolicyDecision requiredPresence(
+    String? pointer, {
+    required bool present,
+    required bool namesComplete,
+  }) {
     if (pointer == null || present) {
       return const PolicyDecision('allowed', 'required_satisfied');
     }
