@@ -450,8 +450,10 @@ selected file/section unknown. Issued synchronous work is not preempted. Existin
 terminal retirement, ordered raw merge and independent recheck retain all original
 observations and aliases, including parse/preparation failures. Conflicted suppliers
 are withheld before evaluation; late changes make the report incomplete without
-erasing independent findings. SDK preparation caches only its own emitted suffix,
-so a warm project never inherits another project's pre-SDK manifest prefix.
+erasing independent findings. SDK preparation caches only observations actually
+used during preparation, captured before project-journal deduplication. Warm
+projects inherit all those inputs, including inputs already observed by the first
+project, without inheriting its unrelated pre-SDK manifest observations.
 
 ### Local path constraints
 
