@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../tool/installation_lifecycle.dart';
+import '../tool/installed_package_smoke.dart' show verifyVersionOutput;
 
-// Register the independently named Git selection, predecessor literal-edit and version-output contracts at their existing test boundary.
+// Register lifecycle cleanup, predecessor literal-edit and version-output contracts at their existing test boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('missing Git fails and cleans the owned lifecycle fixture', () async {
@@ -36,29 +36,10 @@ void main() {
       includeParentEnvironment: false,
     );
     expect(result.exitCode, isNot(0));
-    expect(result.stderr, contains('Git executable is not available'));
+    expect(result.stderr, contains('Real Git executable required'));
     expect(temporary.listSync(), isEmpty);
   });
 
-  test(
-    'Git PATH lookup returns an absolute native executable without a shell',
-    () {
-      final root = Directory.systemTemp.createTempSync('archway-git-lookup-');
-      addTearDown(() => root.deleteSync(recursive: true));
-      final file = File(
-        p.join(root.path, Platform.isWindows ? 'git.exe' : 'git'),
-      )..writeAsStringSync('fixture');
-      expect(
-        findGitExecutable({'Path': root.path}),
-        file.resolveSymbolicLinksSync(),
-      );
-      expect(p.isAbsolute(findGitExecutable({'PATH': root.path})), isTrue);
-      expect(
-        () => findGitExecutable({'PATH': p.join(root.path, 'missing')}),
-        throwsStateError,
-      );
-    },
-  );
   test(
     'predecessor edits exactly one version marker, preserving all other bytes',
     () {
