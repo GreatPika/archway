@@ -35,7 +35,11 @@ acquireDeclarations(
     final prefix = selection.root == './' ? '' : selection.root;
     final overrides = selection.sections['dependency_overrides'];
     final files = [
-      (path: '${prefix}pubspec.yaml', selection: selection, optional: false),
+      (
+        path: '$prefix$pubMainManifestName',
+        selection: selection,
+        optional: false,
+      ),
       if (overrides != null)
         (
           path: '${prefix}pubspec_overrides.yaml',
@@ -223,7 +227,7 @@ DeclarationPathDetail _resolveDemand(
     stage = 'name';
     guard();
     final input = resources.readInput(
-      '${demand.native}${p.separator}pubspec.yaml',
+      '${demand.native}${p.separator}$pubMainManifestName',
     );
     manifest = (
       canonical: input.canonicalPath,

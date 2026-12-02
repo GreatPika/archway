@@ -1,4 +1,6 @@
-// Prepared-pub provenance joins semver, analyzer context and filesystem metadata.
+// Prepared-pub provenance joins semver, analyzer context, filesystem metadata
+// and the shared concrete Pub MAIN capability.
+// ignore_for_file: number-of-imports
 
 import 'dart:convert';
 import 'dart:io';
@@ -9,6 +11,7 @@ import 'package:pub_semver/pub_semver.dart' as semver;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
+import '../plan/pub_policy_codec.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
@@ -110,7 +113,7 @@ class DartPackages {
     ProvenanceOwner owner,
   ) {
     if (seen.containsKey(root)) return seen[root];
-    final path = p.join(root, 'pubspec.yaml');
+    final path = p.join(root, pubMainManifestName);
     final file = _resources.getFile(path);
     try {
       if (!file.exists) return seen[root] = null;
@@ -142,7 +145,7 @@ class DartPackages {
     if (spec == null) return null;
     Map<Object?, Object?>? result;
     final overriddenKeys = <String>{};
-    final manifestPath = p.join(root, 'pubspec.yaml');
+    final manifestPath = p.join(root, pubMainManifestName);
     final path = p.join(root, 'pubspec_overrides.yaml');
     final file = _resources.getFile(path);
     bool exists;
@@ -236,7 +239,8 @@ class DartPackages {
           ProvenanceCause(
             ProvenanceOwner.workspaceManifest,
             ProvenanceFailure.mappingConflict,
-            manifest?.inputFor('resolution') ?? p.join(root, 'pubspec.yaml'),
+            manifest?.inputFor('resolution') ??
+                p.join(root, pubMainManifestName),
           ),
         );
       }
@@ -473,7 +477,7 @@ class DartPackages {
         return _refusal(
           ProvenanceOwner.targetManifest,
           ProvenanceFailure.mappingConflict,
-          p.join(solePhysicalCandidate.root, 'pubspec.yaml'),
+          p.join(solePhysicalCandidate.root, pubMainManifestName),
         );
       }
       return _refusal(
@@ -498,7 +502,7 @@ class DartPackages {
       return _refusal(
         ProvenanceOwner.targetManifest,
         ProvenanceFailure.mappingConflict,
-        p.join(root, 'pubspec.yaml'),
+        p.join(root, pubMainManifestName),
       );
     }
     return _Evidence((
@@ -677,7 +681,7 @@ class DartPackages {
           root: effectiveRoot,
           inputPath:
               sourceSpec?.inputFor('dependencies') ??
-              p.join(effectiveRoot, 'pubspec.yaml'),
+              p.join(effectiveRoot, pubMainManifestName),
           owner: ProvenanceOwner.sourceManifest,
         );
     final declarations = <_Declaration>[
@@ -759,7 +763,7 @@ class DartPackages {
     _InstalledPackage instance,
     List<_Declaration> declarations,
   ) {
-    final versionPath = p.join(instance.root, 'pubspec.yaml');
+    final versionPath = p.join(instance.root, pubMainManifestName);
     final semver.Version installedVersion;
     try {
       installedVersion = semver.Version.parse(
@@ -873,7 +877,7 @@ class DartPackages {
     final declaredSource = dependency.sources;
     final declaredOwner = dependency.declaration.owner;
     final declaredInput = dependency.declaration.inputPath;
-    final versionPath = p.join(root, 'pubspec.yaml');
+    final versionPath = p.join(root, pubMainManifestName);
     final lockPath = p.join(configRoot, 'pubspec.lock');
     final lock = _resources.getFile(lockPath);
     bool lockExists;

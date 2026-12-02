@@ -148,9 +148,12 @@ class Inspection {
       assessment.assessNodeOccupancy(
         plan,
         corpus,
-        inputs.changed
-            .map((key) => inputs.location(key)['path'])
-            .whereType<String>(),
+        inputs.affectedOriginalPaths,
+      );
+      assessment.assessPackageDiscovery(
+        plan,
+        corpus,
+        inputs.affectedOriginalPaths,
       );
       assessment.appendFilesTo(files);
       projects.addAll(assessment.projects);

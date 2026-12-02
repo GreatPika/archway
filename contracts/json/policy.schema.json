@@ -380,6 +380,55 @@
             }
           },
           "additionalProperties": false
+        },
+        "discovery": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "project",
+              "bindings",
+              "scope",
+              "exclude",
+              "source_roots"
+            ],
+            "properties": {
+              "project": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              },
+              "bindings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/path"
+                }
+              },
+              "scope": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/path"
+                }
+              },
+              "exclude": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/path"
+                }
+              },
+              "source_roots": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/path"
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

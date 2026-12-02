@@ -23,9 +23,44 @@ or conflicting observations produce `STRUCTURE_UNAVAILABLE` when no independent
 admitted witness exists. Sources outside scope are never acquired to satisfy the
 selection. Structural proof does not require a compiler context: independent
 witnesses and empty-node findings survive SDK failure, while overall compiler
-incompleteness still determines check status. Package discovery, per-original
-owns occupancy, placement occupancy and other structural forms remain future
+incompleteness still determines check status. Per-original owns occupancy,
+placement occupancy and other structural forms remain future
 work in the accepted structural pipeline.
+
+The independent optional `structure.discovery` mapping selects bounded package
+search profiles by project-chosen identifier. Each closed profile requires
+`project`, `bindings`, `scope`, `exclude` and nonempty `source_roots`. Bindings
+are a finite, possibly empty selection of registered roots in that project;
+registration alone remains valid. Scope explicitly selects directory prefixes.
+Selected bindings independently authorize their exact expected MAIN/root proofs,
+including outside or excluded from the broad search. These endpoint-only proofs
+do not grant discovery descent or enter its observed candidate set.
+Source roots are literal package-relative directory paths, with no implicit
+`lib` or `src`. Static references and paths validate before contract or source
+acquisition, retaining original diagnostic pointers.
+
+Within each profile's included search domain, a real no-follow regular native
+MAIN (`pubspec.yaml` for Dart/Pub) and any existing configured source-root
+endpoint establish a candidate. A file, link or supported special root still makes a candidate,
+but only a real directory is valid. Nested roots require their exact endpoint;
+a top-level prefix alone is insufficient. Expected roots are checked even if
+candidate detection fails. A confirmed missing/wrong-kind root is negative;
+a forbidden link is negative and leaves its hidden domain unknown. A stable
+noncontainer prefix proves an impossible configured continuation without
+inventing terminal absence. Linked MAINs are not regular-file candidates.
+
+Compare exact observed candidate roots with the selected bindings, emitting
+`STRUCTURE_PACKAGE_MISSING` and `STRUCTURE_PACKAGE_UNEXPECTED` independently.
+Root-kind findings use `STRUCTURE_SOURCE_ROOT_INVALID`. Unfinished relevant
+search or conflicting original observations withhold unsupported absence as
+`STRUCTURE_UNAVAILABLE`, retaining independent observed negatives. Intentional
+exclusions define an empty search region. Profile findings identify their
+original rule, logical path and project, with null source range. These searches
+share source traversal but cannot enlarge C or compiler candidates. Source and
+discovery exclusions remain independent. Cancellation stops later issuance,
+retains issued observations and completed independent findings, and always
+performs final original-input replay. Native names, membership and placement
+remain later structural units.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

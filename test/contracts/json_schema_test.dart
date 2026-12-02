@@ -24,6 +24,35 @@ void main() {
       for (final version in [1, 2]) {
         for (final (structure, valid) in <(Object?, bool)>[
           (<String, Object?>{}, true),
+          ({'discovery': <String, Object?>{}}, true),
+          (
+            {
+              'discovery': {
+                'workspace': {
+                  'project': 'app',
+                  'bindings': ['./'],
+                  'scope': ['./'],
+                  'exclude': <Object?>[],
+                  'source_roots': ['lib/'],
+                },
+              },
+            },
+            true,
+          ),
+          (
+            {
+              'discovery': {
+                'workspace': {
+                  'project': 'app',
+                  'bindings': ['./'],
+                  'scope': ['./'],
+                  'exclude': <Object?>[],
+                  'source_roots': <Object?>[],
+                },
+              },
+            },
+            false,
+          ),
           ({'occupancy': <String, Object?>{}}, true),
           (
             {

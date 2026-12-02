@@ -43,6 +43,11 @@ String? refusedNativeKind(FileSystemEntityType type) => switch (type) {
   _ => null,
 };
 
+String _structuralKind(FileSystemEntityType type) =>
+    type == FileSystemEntityType.link
+    ? 'symlink'
+    : refusedNativeKind(type) ?? observationKind(type);
+
 /// Replay a refused route without opening its current endpoint, even if replaced.
 /// Stable route/kind samples admit comparison; inaccessible/unstable proof throws.
 bool nativeRefusalUnchanged(NativeKindRefusal old) {
@@ -69,12 +74,21 @@ bool nativeRefusalUnchanged(NativeKindRefusal old) {
 // The independently acquired prefix owns content/kind replay. This negative
 // route must also replay: a new hop can bypass an unchanged failed prefix.
 bool nativeRouteRefusalUnchanged(NativeRouteRefusal old) {
+  final prefix = old.prefix;
+  final root =
+      old.noFollowRoot ?? (prefix is NativeKindWitness ? prefix.root : null);
   try {
-    PhysicalPaths.trace(old.native);
+    if (root == null) {
+      PhysicalPaths.trace(old.native);
+    } else {
+      _sampleCorpusKind(old.native, root);
+    }
     return false;
   } on InvalidIntermediate catch (error) {
     return error.path == old.prefix.native &&
-        (refusedNativeKind(error.kind) ?? observationKind(error.kind)) ==
+        (root == null
+                ? refusedNativeKind(error.kind) ?? observationKind(error.kind)
+                : _structuralKind(error.kind)) ==
             old.prefix.kind &&
         error.targetFailure == old.targetFailure &&
         jsonEncode(error.hops) == jsonEncode(old.symlinkHops);
@@ -280,13 +294,160 @@ Future<ObservedInputAcquisition> observeCorpusInput(
   String role,
   String root,
   FileSystemEntityType admittedType,
-) => _acquireInput(
-  native,
-  role,
-  null,
-  corpusRoot: root,
-  admittedType: admittedType,
-);
+) => role == 'structure-kind'
+    ? _acquireCorpusKind(native, root, admittedType)
+    : _acquireInput(
+        native,
+        role,
+        null,
+        corpusRoot: root,
+        admittedType: admittedType,
+      );
+
+// The current inventory does not replace the child's original route proof.
+// Sample each component without following it, before any link-target lookup.
+// Only permitted outer root aliases use ordinary native tracing.
+// ignore: halstead-volume, cyclomatic-complexity
+({FileSystemEntityType type, String? canonical, List<Map<String, String>> hops})
+_sampleCorpusKind(String native, String root) {
+  final route = PhysicalPaths.trace(root);
+  if (route.type != FileSystemEntityType.directory ||
+      (native != root && !p.isWithin(root, native))) {
+    throw FileSystemException(
+      'Structural endpoint is outside its admitted root',
+      native,
+    );
+  }
+  var current = root;
+  var canonical = route.path;
+  var type = FileSystemEntityType.directory;
+  final components = native == root
+      ? <String>[]
+      : p.split(p.relative(native, from: root));
+  for (final component in components) {
+    if (type != FileSystemEntityType.directory) {
+      throw InvalidIntermediate(current, type, route.hops, null);
+    }
+    if (component == '..' || component == '.') {
+      throw FileSystemException('Unsafe structural route', native);
+    }
+    current = p.join(current, component);
+    canonical = p.join(canonical, component);
+    type = FileSystemEntity.typeSync(current, followLinks: false);
+  }
+  return (
+    type: type,
+    canonical: type == FileSystemEntityType.link ? null : fileUri(canonical),
+    hops: route.hops,
+  );
+}
+
+// Before/after route brackets and typed absence publication share one atomic
+// acquisition lifetime; no bytes are acquired for a present kind witness.
+// ignore: source-lines-of-code, halstead-volume
+Future<ObservedInputAcquisition> _acquireCorpusKind(
+  String native,
+  String root,
+  FileSystemEntityType admittedType,
+) async {
+  final before = _sampleCorpusKind(native, root);
+  requireCorpusKind(native, admittedType, before.type);
+  if (admittedType == FileSystemEntityType.notFound) {
+    final acquired = await _acquireInput(
+      native,
+      'resolution',
+      null,
+      corpusRoot: root,
+      admittedType: admittedType,
+    );
+    final after = _sampleCorpusKind(native, root);
+    requireCorpusKind(native, admittedType, after.type);
+    if (before.canonical != after.canonical ||
+        jsonEncode(before.hops) != jsonEncode(after.hops)) {
+      throw FileSystemException('Structural absence route changed', native);
+    }
+    final observation = acquired.observation;
+    return (
+      observation: NativeKindWitness(
+        native,
+        observation.kind,
+        observation.observed,
+        observation.canonical,
+        root,
+        observation.symlinkHops,
+        role: 'resolution',
+      ),
+      entries: acquired.entries,
+    );
+  }
+  if (admittedType != FileSystemEntityType.link) {
+    final canonical = fileUri(await File(native).resolveSymbolicLinks());
+    requireCanonicalAgreement(
+      native,
+      before.canonical ??
+          (throw StateError(
+            'Real structural endpoint has no canonical identity.',
+          )),
+      canonical,
+    );
+  }
+  final after = _sampleCorpusKind(native, root);
+  requireCorpusKind(native, before.type, after.type);
+  if (before.canonical != after.canonical ||
+      jsonEncode(before.hops) != jsonEncode(after.hops)) {
+    throw FileSystemException(
+      'Structural route changed during acquisition',
+      native,
+    );
+  }
+  return (
+    observation: NativeKindWitness(
+      native,
+      _structuralKind(admittedType),
+      observedFileUri(native),
+      before.canonical,
+      root,
+      before.hops,
+    ),
+    entries: const <ObservedInventoryEntry>[],
+  );
+}
+
+/// Acquire an actual impossible continuation without inventing terminal absence.
+/// The independently acquired prefix remains the only prefix kind/content row.
+InputObservation observeCorpusRefusal(
+  String native,
+  InputObservation prefix,
+  String root,
+) {
+  InvalidIntermediate sample() {
+    try {
+      _sampleCorpusKind(native, root);
+    } on InvalidIntermediate catch (error) {
+      if (error.path == prefix.native &&
+          _structuralKind(error.kind) == prefix.kind) {
+        return error;
+      }
+      rethrow;
+    }
+    throw FileSystemException('Structural refused route became usable', native);
+  }
+
+  final before = sample();
+  final after = sample();
+  if (jsonEncode(before.hops) != jsonEncode(after.hops)) {
+    throw FileSystemException('Structural refused route changed', native);
+  }
+  return NativeRouteRefusal(
+    native,
+    observedFileUri(native),
+    prefix,
+    false,
+    null,
+    before.hops,
+    noFollowRoot: root,
+  );
+}
 
 // One observation couples route/canonical identity with kind-specific content
 // evidence; publishing any partial observation would weaken later revalidation.
@@ -427,20 +588,37 @@ class ObservedInputs {
   bool rechecked = false;
   ObservedInputs(this.root);
 
+  /// Project affected original routes directly from this sole ledger, including
+  /// structural observations without a compiler project. Output aliases are not
+  /// a replacement for the route on which a dependent claim was acquired.
+  Iterable<String> get affectedOriginalPaths sync* {
+    for (final item in _observations) {
+      if (!changed.contains(item.observed) &&
+          !(item is NativeRouteRefusal &&
+              changed.contains(item.prefix.observed))) {
+        continue;
+      }
+      final relative = repositoryRelativePath(root, item.native);
+      if (relative != null) yield relative;
+    }
+  }
+
   void add(InputObservation item) {
-    final identity = item.identity;
     _observed
-        .putIfAbsent(item.observed, () => _ObservationBucket(identity, item))
-        .add(identity, item, _markConflicted);
+        .putIfAbsent(
+          item.observed,
+          () => _ObservationBucket(item.routeIdentity, item),
+        )
+        .add(item.routeIdentity, item, _markConflicted, hash: item.hash);
     final canonical = item.canonical;
     if (canonical != null) {
-      final contentIdentity = item.contentIdentity;
+      final contentIdentity = jsonEncode([item.kind, canonical]);
       _canonical
           .putIfAbsent(
             canonical,
             () => _ObservationBucket(contentIdentity, item),
           )
-          .add(contentIdentity, item, _markConflicted);
+          .add(contentIdentity, item, _markConflicted, hash: item.hash);
     }
     // Process hops sequentially so a repeated key within this item can conflict.
     for (final hop in item.symlinkHops) {
@@ -471,7 +649,7 @@ class ObservedInputs {
   // Recheck every original row and every hop even after a failure, retaining
   // changed identities before reporting the first observation failure.
   // Both factual modes retain the same every-old-hop and every-original replay.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   Future<void> recheck() async {
     Object? failure;
     for (final old in _observations) {
@@ -494,6 +672,21 @@ class ObservedInputs {
       try {
         if (old is NativeRouteRefusal) {
           if (!nativeRouteRefusalUnchanged(old)) _markChanged(old);
+        } else if (old is NativeKindWitness) {
+          final fresh = _sampleCorpusKind(old.native, old.root);
+          final kind = _structuralKind(fresh.type);
+          if (kind != old.kind ||
+              fresh.canonical != old.canonical ||
+              jsonEncode(fresh.hops) != jsonEncode(old.symlinkHops)) {
+            _markChanged(old);
+          } else if (old.kind == 'absent') {
+            final checked = await _acquireCorpusKind(
+              old.native,
+              old.root,
+              FileSystemEntityType.notFound,
+            );
+            if (checked.observation.identity != old.identity) _markChanged(old);
+          }
         } else if (old is NativeKindRefusal) {
           if (!nativeRefusalUnchanged(old)) _markChanged(old);
         } else {
@@ -501,6 +694,9 @@ class ObservedInputs {
           if (fresh.identity != old.identity) _markChanged(old);
         }
       } on Object catch (error) {
+        if (old is NativeKindWitness && error is InvalidIntermediate) {
+          _markChanged(old);
+        }
         failure ??= error;
       }
     }
@@ -529,7 +725,9 @@ class ObservedInputs {
 
   // Project the same observations into deterministic input and alias tables
   // while retaining their separate identities and first-observation precedence.
-  // ignore: halstead-volume
+  // Kind-only rows and absence share this sole public projection without
+  // adding wire kinds or a parallel input table.
+  // ignore: halstead-volume, cyclomatic-complexity
   Map<String, Object?> toJson() {
     final baselines = <String, Map<String, Object?>>{};
     final aliases = <String, Map<String, Object?>>{};
@@ -539,7 +737,8 @@ class ObservedInputs {
       final loc = location(item.canonical ?? item.observed);
       final kind = item.kind == 'directory' ? 'inventory' : item.role;
       // Refusal has no content input row; its truthful native alias remains public.
-      if (item is! NativeKindRefusal) {
+      if (item is! NativeKindRefusal &&
+          (item is! NativeKindWitness || item.kind == 'absent')) {
         baselines.putIfAbsent(
           '$kind|${jsonEncode(loc)}',
           () => {
@@ -576,6 +775,7 @@ class ObservedInputs {
 
 class _ObservationBucket {
   final String? _signature;
+  String? _hash;
   // Index the original baseline row, never a second stored location.
   final InputObservation first;
   List<InputObservation>? _suppliers = [];
@@ -585,12 +785,15 @@ class _ObservationBucket {
   void add(
     String? signature,
     InputObservation item,
-    void Function(InputObservation) markConflicted,
-  ) {
+    void Function(InputObservation) markConflicted, {
+    String? hash,
+  }) {
     final suppliers = _suppliers;
     if (suppliers == null) {
       markConflicted(item);
-    } else if (signature == _signature) {
+    } else if (signature == _signature &&
+        (_hash == null || hash == null || hash == _hash)) {
+      _hash ??= hash;
       suppliers.add(item);
     } else {
       for (final supplier in suppliers) {

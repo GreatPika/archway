@@ -46,6 +46,48 @@ path remains, including failure before creation; it does not promise deletion.
 
 - Excluded subtrees are skipped before following scope prefixes. Included source
   links are refused; undiscovered linked corpus cannot report clean.
+- Source and opt-in package-discovery requests share one root-to-child async
+  progression with independent masks and exclusions. A current directory
+  inventory locally admits the exact next segment of every pending boundary;
+  shared prefixes are not pre-admitted in separate walks. Actual child kind,
+  original route, endpoint and typed absence proofs remain separate native work.
+  An exact-file source scope grants no descendant rights. Discovery cannot add
+  source files or repair a failed narrow boundary through a broad success.
+  A source failure at or before admission retains each original scope path,
+  including directory intent, in its diagnostic. Descendant failures inside an
+  admitted scope use the actual child path. Completion gaps still qualify the
+  actual failed logical prefix independently of diagnostic attribution.
+- Inspect MAIN and configured source-root obligations before child ordering.
+  Freeze selected bindings' exact expected MAIN/root endpoint purposes before
+  traversal, independently of broad search bounds/exclusions. These purposes
+  authorize only prefix/endpoint proof. They cannot descend for search or sources,
+  and their compact provenance cannot repair the bounded observed candidate set.
+  Candidate detection requires regular no-follow MAIN plus any existing exact
+  configured endpoint, including file/link/supported-special roots. Nested roots require their
+  actual endpoint. Expected roots are checked even when detection fails.
+  A stable regular-file or confirmed-missing prefix can prove an impossible
+  continuation through an actual private negative-route observation; do not
+  substitute an ENOTDIR result or parent inventory for typed proof. A forbidden
+  link retains a known invalid-kind negative and hidden-domain uncertainty.
+- Structural present kind-only witnesses claim no bytes or public content row.
+  Reuse the current full source/inventory proof when it already supplies the
+  necessary child kind and route. Otherwise bracket every actual component
+  no-follow and independently resolve real endpoints. Stop at a forbidden link
+  before `readLink` or target work, without fabricating its canonical endpoint.
+  Allowed root/outer aliases keep their actual independent hop witnesses.
+  Structural typed absence retains its public absent resolution baseline and
+  fresh readable-parent proof. Its explicit no-follow mode survives project
+  copies and replay, including when a former missing/prefix endpoint becomes a
+  link. Existing ordinary native alias-enabled observations retain their rights.
+- The sole observation ledger compares known route/kind facets and optional
+  content proof. Hash-less kind evidence can agree with richer content; later
+  contradictory content still conflicts with every supplier. Affected original
+  routes include rows without project IDs and gate structural claims before
+  coverage. Keep every acquired original and old hop for fresh independent
+  replay after handle retirement, continuing after earlier replay failures.
+  Directory entries expire at their visit; compact immutable completion facts
+  preserve finished children through cancelled parents, never infer completion
+  from an empty unknown array, and retain each request's exclusions/gaps.
 - POSIX backslashes remain literal until portability validation. NFC/case
   ambiguity cannot choose an owner. Hardlinks remain distinct paths.
 - Missing or duplicate decoded inventory names fail before traversal. Exact
