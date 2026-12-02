@@ -146,8 +146,9 @@ projects containing Dart parts remains supported.
   a typed confirmation after the native read records terminal absence; required
   reads retain attributed failure and original stack. No exists/read double
   acquisition or persistent absence lookup is introduced. The SDK cache owns
-  only the observation suffix emitted by preparation, while the full original
-  provider list remains live for extraction, consolidation and independent recheck;
+  only observations actually used during preparation, captured before
+  project-journal deduplication, while the full original provider list remains
+  live for extraction, consolidation and independent recheck;
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete
