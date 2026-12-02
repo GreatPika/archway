@@ -6,9 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
+import 'ci/git_executable.dart';
 import 'installed_package_smoke.dart' as installed;
-export 'installed_package_smoke.dart'
-    show findGitExecutable, verifyVersionOutput;
 
 const predecessorVersion = '0.0.0-test';
 
@@ -108,7 +107,7 @@ Future<void> main(List<String> args) async {
   _preparePackageVersion(Directory(source), check: true);
   final sandbox = installed.InstallationSandbox('archway-lifecycle-');
   try {
-    final git = installed.findGitExecutable(Platform.environment);
+    final git = preparationGit(environment: Platform.environment);
     final original = await sandbox.run([
       git,
       '-C',

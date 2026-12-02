@@ -9,6 +9,7 @@ import 'package:yaml/yaml.dart';
 import '../test/support/process_support.dart';
 import 'validation/json_values.dart';
 import 'ci/fixture_pins.dart';
+import 'ci/git_executable.dart';
 
 String sdkWindowsBundleTarget(String script) {
   final match = RegExp(
@@ -189,21 +190,6 @@ void verifyVersionOutput(CapturedProcess result, String expected) {
   }
 }
 
-String findGitExecutable(Map<String, String> environment) {
-  final path = environment.entries
-      .where((entry) => entry.key.toUpperCase() == 'PATH')
-      .map((entry) => entry.value)
-      .firstOrNull;
-  for (final directory in (path ?? '').split(Platform.isWindows ? ';' : ':')) {
-    if (directory.isEmpty) continue;
-    final file = File(
-      p.join(directory, Platform.isWindows ? 'git.exe' : 'git'),
-    );
-    if (file.existsSync()) return file.resolveSymbolicLinksSync();
-  }
-  throw StateError('Git executable is not available on the preparation PATH');
-}
-
 void copyDirectory(Directory source, Directory destination) {
   destination.createSync(recursive: true);
   for (final entry in source.listSync(followLinks: false)) {
@@ -311,7 +297,7 @@ final class InstallationSandbox {
   ], cwd: cwd ?? fixture.path);
 
   Future<void> prepare(String repository, String commit) async {
-    gitExecutable = findGitExecutable(environment);
+    gitExecutable = preparationGit(environment: environment);
     await _stageCandidate(repository, commit);
     _stageHarness(repository);
   }
@@ -378,6 +364,7 @@ final class InstallationSandbox {
       'tool/installation_lifecycle.dart',
       'tool/installed_package_smoke.dart',
       'tool/ci/fixture_pins.dart',
+      'tool/ci/git_executable.dart',
       'tool/validation/json_values.dart',
       'test/support/process_support.dart',
     ]) {
@@ -549,7 +536,7 @@ Future<void> main(List<String> args) async {
         .resolveSymbolicLinksSync();
     final sandbox = InstallationSandbox('archway-installed-');
     try {
-      final git = findGitExecutable(Platform.environment);
+      final git = preparationGit(environment: Platform.environment);
       final current = await sandbox.run([
         git,
         '-C',
