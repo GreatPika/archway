@@ -537,6 +537,7 @@ class StructuralRoute {
   final String path;
   final String match;
   final StructuralPathTemplate? template;
+  final String? leaf;
   final Map<String, RouteCoordinate> coordinates;
   final Map<String, RouteShape> shapes;
   final List<Map<String, String>>? allowedTuples;
@@ -545,6 +546,7 @@ class StructuralRoute {
     this.path,
     this.match, {
     this.template,
+    this.leaf,
     Map<String, RouteCoordinate> coordinates = const {},
     Map<String, RouteShape> shapes = const {},
     List<Map<String, String>>? allowedTuples,
@@ -564,8 +566,14 @@ class FilePlacementGroup {
   final String pointer;
   final PackageDependencyBinding binding;
   final List<FilePlacementRule> rows;
-  FilePlacementGroup(this.pointer, this.binding, List<FilePlacementRule> rows)
-    : rows = List.unmodifiable(rows);
+  final List<FilePlacementRule> leafExceptions;
+  FilePlacementGroup(
+    this.pointer,
+    this.binding,
+    List<FilePlacementRule> rows, {
+    List<FilePlacementRule> leafExceptions = const [],
+  }) : rows = List.unmodifiable(rows),
+       leafExceptions = List.unmodifiable(leafExceptions);
 }
 
 enum PlacementAddressStatus { resolved, pendingName, invalid }
@@ -589,6 +597,8 @@ class PlacementAddressResult {
       reason = message;
 }
 
+/// Immutable assignment reference; only group.rows declares actual placements.
+/// group.leafExceptions uses the same admitted core without special-file fields.
 class FilePlacementRule {
   final String pointer;
   final PlanNode owner;

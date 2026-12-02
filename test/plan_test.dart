@@ -1,7 +1,8 @@
 // Native policy bytes, typed streams and cancellation require the Dart I/O,
 // async, conversion and byte APIs. Crypto supplies independent policy hashes
 // alongside the test API at the Plan loading boundary.
-// ignore_for_file: number-of-external-imports
+// Inspection supplies the direct consumer cancellation control of static usage.
+// ignore_for_file: number-of-external-imports, number-of-imports
 
 import 'dart:async';
 import 'dart:io';
@@ -12,6 +13,7 @@ import 'package:crypto/crypto.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_loader.dart';
+import 'package:archway/src/inspection/inspection.dart';
 import 'package:test/test.dart';
 
 import '../contracts/json/entrypoint_oracle.dart' as reference;
@@ -21,316 +23,679 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
-  test(
-    'finite route shapes and coordinate formats reject at original pointers',
-    () async {
-      for (final version in [1, 2]) {
-        final coordinate = <String, Object?>{
-          'format': {
+  test('finite route shapes and coordinate formats reject at original pointers', () async {
+    for (final version in [1, 2]) {
+      final coordinate = <String, Object?>{
+        'format': {
+          'first': ['a-z'],
+          'rest': ['a-z', '0-9'],
+          'segments': {
+            'separator': '_',
             'first': ['a-z'],
             'rest': ['a-z', '0-9'],
-            'segments': {
-              'separator': '_',
-              'first': ['a-z'],
-              'rest': ['a-z', '0-9'],
-            },
           },
-          'forbidden': ['reserved'],
-        };
-        final route = <String, Object?>{
-          'template': 'src/{area}/{slot}/',
-          'match': 'parent',
-          'coordinates': {'area': coordinate, 'slot': coordinate},
-          'shapes': {
-            'full': {
-              'required': ['area'],
-              'optional': ['slot'],
-              'absent': <String>[],
-            },
-            'entry': {
-              'required': <String>[],
-              'optional': <String>[],
-              'absent': ['area', 'slot'],
-            },
+        },
+        'forbidden': ['reserved'],
+      };
+      final route = <String, Object?>{
+        'template': 'src/{area}/{slot}/',
+        'match': 'parent',
+        'coordinates': {'area': coordinate, 'slot': coordinate},
+        'shapes': {
+          'full': {
+            'required': ['area'],
+            'optional': ['slot'],
+            'absent': <String>[],
           },
-          'allowed_tuples': [
-            {'area': 'a_b'},
-            {'area': 'a_b', 'slot': 'core'},
-            <String, String>{},
+          'entry': {
+            'required': <String>[],
+            'optional': <String>[],
+            'absent': ['area', 'slot'],
+          },
+        },
+        'allowed_tuples': [
+          {'area': 'a_b'},
+          {'area': 'a_b', 'slot': 'core'},
+          <String, String>{},
+        ],
+      };
+      final row = <String, Object?>{
+        'owner': 'app',
+        'route': 'area',
+        'shape': 'full',
+        'coordinates': {'area': 'a_b'},
+      };
+      final profile = <String, Object?>{
+        'project': 'app',
+        'bindings': ['pkg/'],
+        'scope': ['./'],
+        'exclude': <String>[],
+        'source_roots': ['src/'],
+        'name_format': {
+          'first': ['a-z'],
+          'rest': ['a-z', '_'],
+        },
+        'membership': {
+          'placements': [
+            {
+              'root': 'pkg/',
+              'rows': [row],
+            },
           ],
-        };
-        final row = <String, Object?>{
+        },
+      };
+      final policy = <String, Object?>{
+        'version': version,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': ['./'],
+        'exclude': <String>[],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': ['pkg/'],
+            'allows': <String>[],
+            'public': <String>[],
+            'routes': ['area'],
+            'contracts': ['missing-proof.md'],
+          },
+        ],
+        if (version == 2) 'subsystems': <Object?>[],
+        'external_dependencies': {
+          'packages': [
+            {'project': 'app', 'root': 'pkg/'},
+          ],
+        },
+        'structure': {
+          'routes': {'area': route},
+          'discovery': {'workspace': profile},
+        },
+      };
+      final placementGroup =
+          ((profile['membership'] as Map)['placements'] as List).single as Map;
+      final root = await Directory.systemTemp.createTemp('archway-leaf-plan-');
+      addTearDown(() => root.delete(recursive: true));
+      final attempts = <String>[];
+      final native = _NativeFiles();
+      Future<PlanLoad> admission() async {
+        attempts.clear();
+        await File('${root.path}/architecture.yaml')
+            .writeAsString(jsonEncode(policy));
+        final loaded = await IOOverrides.runZoned(
+          () => loadPlan(RepositorySelection(root.path)),
+          createFile: (path) => path.endsWith('/missing-proof.md')
+              ? _ContractProbeFile(() => attempts.add(path))
+              : native.createFile(path),
+        );
+        if (loaded.status == 'invalid_policy') expect(attempts, isEmpty);
+        return loaded;
+      }
+
+      final published = await admission();
+      final frozen = published.plan?.structure.discovery['workspace'];
+      expect(frozen?.nameFormat?.accepts('a_'), isTrue);
+      expect(frozen?.nameFormat?.accepts('a__b'), isTrue);
+      route['leaf'] = 'slot';
+      expect((await admission()).status, 'ok');
+      for (final leaf in ['unknown', 'package.name', '', 1, null]) {
+        route['leaf'] = leaf;
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '/structure/routes/area/leaf',
+        );
+      }
+      route['leaf'] = 'slot';
+      route['template'] = 'src/{area}/';
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        '/structure/routes/area/leaf',
+      );
+      route['template'] = '{slot}/src/{area}/{slot}/';
+      expect((await admission()).status, 'ok');
+      route['template'] = 'src/{area}/{slot}/';
+      route.remove('leaf');
+      expect((await admission()).status, 'ok');
+      row['coordinates'] = {'area': 'a_b', 'slot': 'core'};
+      expect((await admission()).status, 'ok');
+      row['shape'] = 'entry';
+      row['coordinates'] = <String, String>{};
+      expect((await admission()).status, 'ok');
+      row['shape'] = 'full';
+      const pointer =
+          '/structure/discovery/workspace/membership/placements/0/rows/0';
+      route['leaf'] = 'area';
+      placementGroup['leaf_exceptions'] = [
+        {
           'owner': 'app',
           'route': 'area',
           'shape': 'full',
           'coordinates': {'area': 'a_b'},
-        };
-        final profile = <String, Object?>{
-          'project': 'app',
-          'bindings': ['pkg/'],
-          'scope': ['./'],
-          'exclude': <String>[],
-          'source_roots': ['src/'],
-          'name_format': {
-            'first': ['a-z'],
-            'rest': ['a-z', '_'],
-          },
-          'membership': {
-            'placements': [
-              {
-                'root': 'pkg/',
-                'rows': [row],
-              },
-            ],
-          },
-        };
-        final policy = <String, Object?>{
-          'version': version,
-          'projects': [
-            {
-              'id': 'app',
-              'adapter': 'dart',
-              'package_roots': ['./'],
-            },
-          ],
-          'scope': ['./'],
-          'exclude': <String>[],
-          'nodes': [
-            {
-              'id': 'app',
-              'responsibility': 'App',
-              'owns': ['pkg/'],
-              'allows': <String>[],
-              'public': <String>[],
-              'routes': ['area'],
-              'contracts': ['missing-proof.md'],
-            },
-          ],
-          if (version == 2) 'subsystems': <Object?>[],
-          'external_dependencies': {
-            'packages': [
-              {'project': 'app', 'root': 'pkg/'},
-            ],
-          },
-          'structure': {
-            'routes': {'area': route},
-            'discovery': {'workspace': profile},
-          },
-        };
-        final attempts = <String>[];
-        final native = _NativeFiles();
-        Future<PlanLoad> admission() async {
-          attempts.clear();
-          final loaded = await IOOverrides.runZoned(
-            () => loadPolicy(policy),
-            createFile: (path) => path.endsWith('/missing-proof.md')
-                ? _ContractProbeFile(() => attempts.add(path))
-                : native.createFile(path),
-          );
-          if (loaded.status == 'invalid_policy') expect(attempts, isEmpty);
-          return loaded;
-        }
-
-        final published = await admission();
-        final frozen = published.plan?.structure.discovery['workspace'];
-        expect(frozen?.nameFormat?.accepts('a_'), isTrue);
-        expect(frozen?.nameFormat?.accepts('a__b'), isTrue);
-        expect((await admission()).status, 'ok');
-        row['coordinates'] = {'area': 'a_b', 'slot': 'core'};
-        expect((await admission()).status, 'ok');
-        row['shape'] = 'entry';
-        row['coordinates'] = <String, String>{};
-        expect((await admission()).status, 'ok');
-        row['shape'] = 'full';
-        const pointer =
-            '/structure/discovery/workspace/membership/placements/0/rows/0';
-        for (final (values, suffix) in <(Map<String, String>, String)>[
-          ({}, '/coordinates/area'),
-          ({'area': 'a_'}, '/coordinates/area'),
-          ({'area': 'a__b'}, '/coordinates/area'),
-          ({'area': 'A'}, '/coordinates/area'),
-          ({'area': '../escape'}, '/coordinates/area'),
-          ({'area': 'reserved'}, '/coordinates/area'),
-          ({'area': 'other'}, '/coordinates'),
-          ({'area': 'a_b', 'unknown': 'x'}, '/coordinates/unknown'),
-        ]) {
-          row['coordinates'] = values;
-          final invalid = await admission();
-          expect(invalid.status, 'invalid_policy', reason: '$values');
-          expect(invalid.diagnostics.single.rulePointer, '$pointer$suffix');
-        }
-        row['shape'] = 'entry';
-        row['coordinates'] = {'area': 'a_b'};
-        expect(
-          (await admission()).diagnostics.single.rulePointer,
-          '$pointer/coordinates/area',
-        );
-        row['shape'] = 'missing';
-        row['coordinates'] = <String, String>{};
-        expect(
-          (await admission()).diagnostics.single.rulePointer,
-          '$pointer/shape',
-        );
-        row['shape'] = 'entry';
-        row['resolved_placement'] = 'area';
-        expect(
-          (await admission()).diagnostics.single.rulePointer,
-          '$pointer/resolved_placement',
-        );
-        row.remove('resolved_placement');
-        profile['when'] = {'package.name': 'guessed'};
-        expect(
-          (await admission()).diagnostics.single.rulePointer,
-          '/structure/discovery/workspace/when',
-        );
-        profile.remove('when');
-        ((policy['structure'] as Map)['routes'] as Map)['undeclared'] = {
-          'path': 'other/',
-          'match': 'parent',
-        };
-        for (final id in ['missing_catalogue', 'undeclared']) {
-          row['route'] = id;
-          expect(
-            (await admission()).diagnostics.single.rulePointer,
-            '$pointer/route',
-          );
-        }
-        row['route'] = 'area';
-        row['special_template'] = './';
-        final invalidSpecial = await admission();
-        expect(invalidSpecial.status, 'invalid_policy');
-        expect(
-          invalidSpecial.diagnostics.single.rulePointer,
-          '$pointer/special_template',
-        );
-        row.remove('special_template');
-        for (final text in ['.', './', 'src/', 'src/x/']) {
-          route['template'] = text;
-          expect((await admission()).status, 'ok');
-        }
-        for (final text in [
-          '',
-          'src//x/',
-          'src//',
-          'src/{unknown}/',
-          'src/pre{area}/',
-          'src/{area}/../',
-          'src/{area',
-          '../{area}/',
-        ]) {
-          route['template'] = text;
-          expect(
-            (await admission()).diagnostics.single.rulePointer,
-            '/structure/routes/area/template',
-          );
-        }
-        route['template'] = 'src/{area}/{slot}/';
-
-        final rows =
-            (((profile['membership'] as Map)['placements'] as List).single
-                    as Map)['rows']
-                as List;
-        row['shape'] = 'full';
-        row['coordinates'] = {'area': 'a_b'};
-        rows.add(Map<String, Object?>.from(row)..['special_path'] = 'null');
-        expect((await admission()).status, 'ok');
-        rows.removeLast();
-        rows.add(Map<String, Object?>.from(row));
-        final duplicate = await admission();
-        expect(duplicate.status, 'invalid_policy');
-        expect(duplicate.diagnostics.map((finding) => finding.rulePointer), [
-          pointer,
-          pointer.replaceFirst('/rows/0', '/rows/1'),
-        ]);
-        rows.removeLast();
-        final routeMap = ((policy['structure'] as Map)['routes'] as Map);
-        routeMap['fixed'] = {'path': 'src/a_b/', 'match': 'subtree'};
-        (((policy['nodes'] as List).single as Map)['routes'] as List).add(
-          'fixed',
-        );
-        rows.add({'owner': 'app', 'route': 'fixed'});
-        expect(
-          (await admission()).diagnostics.map((finding) => finding.rulePointer),
-          [pointer, pointer.replaceFirst('/rows/0', '/rows/1')],
-        );
-        rows.removeLast();
-        // Different coordinate assignments can claim the same rendered address.
-        routeMap['unused'] = {
-          'template': 'src/',
-          'match': 'parent',
-          'coordinates': {'choice': coordinate},
-          'shapes': {
-            'one': {
-              'required': ['choice'],
-              'optional': <String>[],
-              'absent': <String>[],
-            },
-          },
-        };
-        (((policy['nodes'] as List).single as Map)['routes'] as List).add(
-          'unused',
-        );
-        rows.clear();
-        rows.addAll(<Map<String, Object?>>[
-          {
-            'owner': 'app',
-            'route': 'unused',
-            'shape': 'one',
-            'coordinates': {'choice': 'a'},
-          },
-          {
-            'owner': 'app',
-            'route': 'unused',
-            'shape': 'one',
-            'coordinates': {'choice': 'b'},
-          },
-        ]);
-        expect((await admission()).status, 'invalid_policy');
-        expect(
-          frozen?.membership?.placements.single.rows.single
-              .renderAddress('pkg/', null)
-              .value,
-          'pkg/src/a_b/',
-        );
-        final alternate = <String, Object?>{
-          'format': {
-            'first': ['A-Z'],
-            'rest': ['A-Z', '0-9'],
-            'segments': {
-              'separator': '-',
-              'first': ['0-9'],
-              'rest': ['0-9'],
-            },
-          },
-          'forbidden': ['NO'],
-          'values': ['YES-7'],
-        };
-        routeMap['unused'] = {
-          'template': '{choice}/',
-          'match': 'parent',
-          'coordinates': {'choice': alternate},
-          'shapes': {
-            'one': {
-              'required': ['choice'],
-              'optional': <String>[],
-              'absent': <String>[],
-            },
-          },
-        };
-        rows.removeLast();
-        final alternateRow = rows.single as Map;
-        alternateRow['coordinates'] = {'choice': 'YES-7'};
-        expect((await admission()).status, 'ok');
-        for (final value in ['YES-', 'YES--7', 'yes-7', 'NO', 'OTHER-7']) {
-          alternateRow['coordinates'] = {'choice': value};
-          expect(
-            (await admission()).diagnostics.single.rulePointer,
-            '$pointer/coordinates/choice',
-          );
-        }
+        },
+      ];
+      row['coordinates'] = {'area': 'a_b'};
+      expect((await admission()).status, 'ok');
+      for (final (values, suffix) in <(Map<String, String>, String)>[
+        ({}, '/coordinates/area'),
+        ({'area': 'a_'}, '/coordinates/area'),
+        ({'area': 'a__b'}, '/coordinates/area'),
+        ({'area': 'A'}, '/coordinates/area'),
+        ({'area': '../escape'}, '/coordinates/area'),
+        ({'area': 'reserved'}, '/coordinates/area'),
+        ({'area': 'other'}, '/coordinates'),
+        ({'area': 'a_b', 'unknown': 'x'}, '/coordinates/unknown'),
+      ]) {
+        row['coordinates'] = values;
+        final invalid = await admission();
+        expect(invalid.status, 'invalid_policy', reason: '$values');
+        expect(invalid.diagnostics.single.rulePointer, '$pointer$suffix');
       }
-    },
-  );
+      route.remove('leaf');
+      placementGroup.remove('leaf_exceptions');
+      row['shape'] = 'entry';
+      row['coordinates'] = {'area': 'a_b'};
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        '$pointer/coordinates/area',
+      );
+      row['shape'] = 'missing';
+      row['coordinates'] = <String, String>{};
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        '$pointer/shape',
+      );
+      row['shape'] = 'entry';
+      row['resolved_placement'] = 'area';
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        '$pointer/resolved_placement',
+      );
+      row.remove('resolved_placement');
+      profile['when'] = {'package.name': 'guessed'};
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        '/structure/discovery/workspace/when',
+      );
+      profile.remove('when');
+      ((policy['structure'] as Map)['routes'] as Map)['undeclared'] = {
+        'path': 'other/',
+        'match': 'parent',
+      };
+      for (final id in ['missing_catalogue', 'undeclared']) {
+        row['route'] = id;
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '$pointer/route',
+        );
+      }
+      row['route'] = 'area';
+      row['special_template'] = './';
+      final invalidSpecial = await admission();
+      expect(invalidSpecial.status, 'invalid_policy');
+      expect(
+        invalidSpecial.diagnostics.single.rulePointer,
+        '$pointer/special_template',
+      );
+      row.remove('special_template');
+      for (final text in ['.', './', 'src/', 'src/x/']) {
+        route['template'] = text;
+        expect((await admission()).status, 'ok');
+      }
+      for (final text in [
+        '',
+        'src//x/',
+        'src//',
+        'src/{unknown}/',
+        'src/pre{area}/',
+        'src/{area}/../',
+        'src/{area',
+        '../{area}/',
+      ]) {
+        route['template'] = text;
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '/structure/routes/area/template',
+        );
+      }
+      route['template'] = 'src/{area}/{slot}/';
+
+      final rows = placementGroup['rows'] as List;
+      row['shape'] = 'full';
+      row['coordinates'] = {'area': 'a_b'};
+      rows.add(Map<String, Object?>.from(row)..['special_path'] = 'null');
+      expect((await admission()).status, 'ok');
+      rows.removeLast();
+      rows.add(Map<String, Object?>.from(row));
+      final duplicate = await admission();
+      expect(duplicate.status, 'invalid_policy');
+      expect(duplicate.diagnostics.map((finding) => finding.rulePointer), [
+        pointer,
+        pointer.replaceFirst('/rows/0', '/rows/1'),
+      ]);
+      rows.removeLast();
+      final routeMap = ((policy['structure'] as Map)['routes'] as Map);
+      routeMap['fixed'] = {'path': 'src/a_b/', 'match': 'subtree'};
+      (((policy['nodes'] as List).single as Map)['routes'] as List).add(
+        'fixed',
+      );
+      rows.add({'owner': 'app', 'route': 'fixed'});
+      expect(
+        (await admission()).diagnostics.map((finding) => finding.rulePointer),
+        [pointer, pointer.replaceFirst('/rows/0', '/rows/1')],
+      );
+      rows.removeLast();
+      // Different coordinate assignments can claim the same rendered address.
+      routeMap['unused'] = {
+        'template': 'src/',
+        'match': 'parent',
+        'coordinates': {'choice': coordinate},
+        'shapes': {
+          'one': {
+            'required': ['choice'],
+            'optional': <String>[],
+            'absent': <String>[],
+          },
+        },
+      };
+      (((policy['nodes'] as List).single as Map)['routes'] as List).add(
+        'unused',
+      );
+      rows.clear();
+      rows.addAll(<Map<String, Object?>>[
+        {
+          'owner': 'app',
+          'route': 'unused',
+          'shape': 'one',
+          'coordinates': {'choice': 'a'},
+        },
+        {
+          'owner': 'app',
+          'route': 'unused',
+          'shape': 'one',
+          'coordinates': {'choice': 'b'},
+        },
+      ]);
+      expect((await admission()).status, 'invalid_policy');
+      expect(
+        frozen?.membership?.placements.single.rows.single
+            .renderAddress('pkg/', null)
+            .value,
+        'pkg/src/a_b/',
+      );
+      final alternate = <String, Object?>{
+        'format': {
+          'first': ['A-Z'],
+          'rest': ['A-Z', '0-9'],
+          'segments': {
+            'separator': '-',
+            'first': ['0-9'],
+            'rest': ['0-9'],
+          },
+        },
+        'forbidden': ['NO'],
+        'values': ['YES-7'],
+      };
+      routeMap['unused'] = {
+        'template': '{choice}/',
+        'match': 'parent',
+        'leaf': 'choice',
+        'coordinates': {'choice': alternate},
+        'shapes': {
+          'one': {
+            'required': ['choice'],
+            'optional': <String>[],
+            'absent': <String>[],
+          },
+        },
+      };
+      rows.removeLast();
+      final alternateRow = rows.single as Map;
+      alternateRow['coordinates'] = {'choice': 'YES-7'};
+      placementGroup['leaf_exceptions'] = [
+        {
+          'owner': 'app',
+          'route': 'unused',
+          'shape': 'one',
+          'coordinates': {'choice': 'YES-7'},
+        },
+      ];
+      expect((await admission()).status, 'ok');
+      for (final value in ['YES-', 'YES--7', 'yes-7', 'NO', 'OTHER-7']) {
+        alternateRow['coordinates'] = {'choice': value};
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '$pointer/coordinates/choice',
+        );
+      }
+      placementGroup.remove('leaf_exceptions');
+      // Static leaf declarations use the existing placement admission seam.
+      route.remove('allowed_tuples');
+      route['leaf'] = 'slot';
+      routeMap['area'] = route;
+      rows.clear();
+      rows.addAll(<Map<String, Object?>>[
+        {
+          'owner': 'app',
+          'route': 'area',
+          'shape': 'full',
+          'coordinates': {'area': 'a_b'},
+        },
+        {
+          'owner': 'app',
+          'route': 'area',
+          'shape': 'full',
+          'coordinates': {'area': 'a_b', 'slot': 'core'},
+        },
+      ]);
+      for (final directory in ['pkg/src/a_b/', 'pkg/src/a_b/core/']) {
+        await Directory('${root.path}/$directory').create(recursive: true);
+        await File('${root.path}/${directory}present.dart')
+            .writeAsString('void f() {}');
+      }
+      final inconsistent = await admission();
+      expect(inconsistent.status, 'invalid_policy');
+      expect(inconsistent.diagnostics.map((finding) => finding.code), [
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+      ]);
+      expect(inconsistent.diagnostics.map((finding) => finding.rulePointer), [
+        pointer,
+        pointer.replaceFirst('/rows/0', '/rows/1'),
+      ]);
+      rows.removeAt(0);
+      final singular = await admission();
+      expect(singular.status, 'invalid_policy');
+      expect(singular.diagnostics.single.code, 'STRUCTURE_OWNER_LEAF_INVALID');
+      expect(singular.diagnostics.single.rulePointer, pointer);
+      final exceptions = <Map<String, Object?>>[
+        Map<String, Object?>.from(rows.single as Map<String, Object?>),
+      ];
+      placementGroup['leaf_exceptions'] = exceptions;
+      expect((await admission()).status, 'ok');
+      final nodes = policy['nodes'] as List;
+      (nodes.single as Map)['owns'] = ['pkg/one/'];
+      nodes.add({
+        'id': 'peer',
+        'responsibility': 'Peer',
+        'owns': ['pkg/two/'],
+        'allows': <String>[],
+        'public': <String>[],
+        'routes': ['area'],
+      });
+      exceptions.clear();
+      rows.add({
+        'owner': 'peer',
+        'route': 'area',
+        'shape': 'full',
+        'coordinates': {'area': 'a_b', 'slot': 'peer'},
+      });
+      expect((await admission()).status, 'ok');
+      for (final coordinates in [
+        {'area': 'a_b'},
+        {'area': 'a_b', 'slot': 'core'},
+      ]) {
+        (rows.last as Map)['coordinates'] = coordinates;
+        final shared = await admission();
+        expect(shared.status, 'invalid_policy');
+        expect(
+          shared.diagnostics.every(
+            (finding) => finding.code == 'STRUCTURE_OWNER_LEAF_INVALID',
+          ),
+          isTrue,
+        );
+        expect(
+          shared.diagnostics.map((finding) => finding.rulePointer),
+          contains(pointer.replaceFirst('/rows/0', '/rows/1')),
+        );
+      }
+      (rows.last as Map)['coordinates'] = {'area': 'a_b', 'slot': 'peer'};
+      exceptions.add(
+        Map<String, Object?>.from(rows.first as Map<String, Object?>),
+      );
+      final unused = await admission();
+      expect(unused.status, 'invalid_policy');
+      expect(unused.diagnostics.single.code, 'STRUCTURE_LEAF_EXCEPTION_UNUSED');
+      expect(
+        unused.diagnostics.single.rulePointer,
+        pointer.replaceFirst('/rows/0', '/leaf_exceptions/0'),
+      );
+      const exceptionPointer =
+          '/structure/discovery/workspace/membership/placements/0/leaf_exceptions/0';
+      rows.clear();
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        exceptionPointer,
+      );
+      rows.addAll(<Map<String, Object?>>[
+        Map<String, Object?>.from(exceptions.single),
+        {
+          ...exceptions.single,
+          'coordinates': {'area': 'a_b', 'slot': 'peer'},
+        },
+      ]);
+      final conflictingException = await admission();
+      expect(conflictingException.diagnostics.map((finding) => finding.code), [
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+        'STRUCTURE_LEAF_EXCEPTION_UNUSED',
+      ]);
+      expect(
+        conflictingException.diagnostics.map((finding) => finding.rulePointer),
+        [pointer, pointer.replaceFirst('/rows/0', '/rows/1'), exceptionPointer],
+      );
+      // A special row and another shape label still belong to the same group.
+      (route['shapes'] as Map)['alias'] = (route['shapes'] as Map)['full'];
+      (rows.last as Map)['shape'] = 'alias';
+      (rows.last as Map)['special_path'] = 'entry.dart';
+      expect((await admission()).diagnostics.map((finding) => finding.code), [
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+        'STRUCTURE_OWNER_LEAF_CONFLICT',
+        'STRUCTURE_LEAF_EXCEPTION_UNUSED',
+      ]);
+      final discovery = (policy['structure'] as Map)['discovery'] as Map;
+      final secondProfile = <String, Object?>{
+        ...profile,
+        'membership': {
+          'placements': [
+            {
+              'root': 'pkg/',
+              'rows': [rows.removeLast()],
+            },
+          ],
+        },
+      };
+      discovery['second'] = secondProfile;
+      final crossProfile = await admission();
+      expect(crossProfile.diagnostics.map((finding) => finding.rulePointer), [
+        pointer,
+        '/structure/discovery/second/membership/placements/0/rows/0',
+        exceptionPointer,
+      ]);
+      discovery.remove('second');
+      // Exact exceptions do not allow another leaf, owner or coordinate group.
+      (rows.single as Map)['coordinates'] = {'area': 'a_b', 'slot': 'peer'};
+      expect((await admission()).diagnostics.map((finding) => finding.code), [
+        'STRUCTURE_OWNER_LEAF_INVALID',
+        'STRUCTURE_LEAF_EXCEPTION_UNUSED',
+      ]);
+      (rows.single as Map)['coordinates'] = {'area': 'a_b', 'slot': 'core'};
+      final used = await admission();
+      expect(used.status, 'ok');
+      final immutableExceptions = used
+          .plan
+          ?.structure
+          .discovery['workspace']
+          ?.membership
+          ?.placements
+          .single
+          .leafExceptions;
+      expect(() => immutableExceptions?.clear(), throwsUnsupportedError);
+      expect(
+        () => immutableExceptions?.single.coordinates.clear(),
+        throwsUnsupportedError,
+      );
+      // Removing actual sources cannot unconsume this static declaration.
+      await Directory('${root.path}/pkg').delete(recursive: true);
+      expect((await admission()).status, 'ok');
+      await Directory('${root.path}/pkg/src').create(recursive: true);
+      await File('${root.path}/pkg/pubspec.yaml')
+          .writeAsString('name: actual_pkg');
+      await File('${root.path}/pubspec.yaml').writeAsString('name: root_pkg');
+      final cancellation = Completer<void>();
+      var sdkStarts = 0;
+      final cancelledReport = await Inspection(
+        cancelled: cancellation.future,
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async {
+              sdkStarts++;
+              cancellation.complete();
+              throw ProcessException(
+                command,
+                arguments,
+                'Delivered SDK cancellation',
+              );
+            },
+      ).check(RepositorySelection(root.path));
+      expect(sdkStarts, 1);
+      expect(cancelledReport.status, 'incomplete');
+      expect(cancelledReport.payload['policy_valid'], isTrue);
+      // Canonical source selection, route, binding and all non-leaf values
+      // distinguish groups; shape/profile labels above do not.
+      final base = Map<String, Object?>.from(
+        rows.single as Map<String, Object?>,
+      );
+      exceptions.clear();
+      (rows.single as Map)['coordinates'] = {'area': 'a_b'};
+      final independent = Map<String, Object?>.from(base);
+      rows.add(independent);
+      exceptions.add(Map<String, Object?>.from(independent));
+      for (final dimension in ['coordinate', 'source', 'route', 'binding']) {
+        independent.remove('source_root');
+        independent['route'] = 'area';
+        independent['coordinates'] = {'area': 'a_b', 'slot': 'core'};
+        if (dimension == 'coordinate') {
+          independent['coordinates'] = {'area': 'other', 'slot': 'core'};
+        } else if (dimension == 'source') {
+          independent['source_root'] = 'src/';
+        } else if (dimension == 'route') {
+          routeMap['other'] = {...route, 'template': 'other/{area}/{slot}/'};
+          ((nodes.first as Map)['routes'] as List).add('other');
+          independent['route'] = 'other';
+        }
+        exceptions[0] = Map<String, Object?>.from(independent);
+        if (dimension == 'binding') {
+          (profile['bindings'] as List).add('second/');
+          (((policy['external_dependencies'] as Map)['packages']) as List).add({
+            'project': 'app',
+            'root': 'second/',
+          });
+          rows.removeLast();
+          ((profile['membership'] as Map)['placements'] as List).add({
+            'root': 'second/',
+            'rows': [independent],
+            'leaf_exceptions': [exceptions.removeLast()],
+          });
+        }
+        expect((await admission()).status, 'ok', reason: dimension);
+      }
+      // Exception fields remain closed; the core row admission owns references.
+      final selectedGroups =
+          (profile['membership'] as Map)['placements'] as List;
+      selectedGroups.removeLast();
+      rows.clear();
+      rows.add(base);
+      exceptions.add(Map<String, Object?>.from(base));
+      for (final (field, value, suffix) in <(String, Object?, String)>[
+        ('owner', 'missing', '/owner'),
+        ('route', 'missing', '/route'),
+        ('source_root', 'unknown/', '/source_root'),
+        ('shape', 'missing', '/shape'),
+        ('coordinates', {'area': 'a_b'}, ''),
+        ('special_path', 'entry.dart', '/special_path'),
+        ('special_template', 'entry.dart', '/special_template'),
+        ('occupied', true, '/occupied'),
+      ]) {
+        exceptions[0] = {...base, field: value};
+        final malformed = await admission();
+        expect(malformed.status, 'invalid_policy');
+        expect(
+          malformed.diagnostics.single.rulePointer,
+          '$exceptionPointer$suffix',
+        );
+      }
+      exceptions[0] = Map<String, Object?>.from(base);
+      rows.add(Map<String, Object?>.from(base));
+      final repeatedLeaf = await admission();
+      expect(repeatedLeaf.diagnostics.map((finding) => finding.code), [
+        'STRUCTURE_PLACEMENT_COLLISION',
+        'STRUCTURE_PLACEMENT_COLLISION',
+      ]);
+      rows.removeLast();
+      route.remove('leaf');
+      expect(
+        (await admission()).diagnostics.single.rulePointer,
+        exceptionPointer,
+      );
+      route['leaf'] = 'slot';
+      (route['shapes'] as Map)['optional'] = {
+        'required': <String>[],
+        'optional': ['area', 'slot'],
+        'absent': <String>[],
+      };
+      rows[0] = {
+        ...base,
+        'shape': 'optional',
+        'coordinates': {'slot': 'core'},
+      };
+      rows.add({
+        ...base,
+        'coordinates': {'area': 'a_b'},
+      });
+      exceptions[0] = Map<String, Object?>.from(
+        rows.first as Map<String, Object?>,
+      );
+      expect((await admission()).status, 'ok');
+      // An invalid unused-exception Plan never reaches native or SDK work.
+      rows.clear();
+      final noRows = await admission();
+      expect(noRows.diagnostics.single.rulePointer, exceptionPointer);
+      var invalidSdkStarts = 0;
+      final nativeAttempts = <String>[];
+      final invalidReport = await IOOverrides.runZoned(
+        () => Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async {
+                invalidSdkStarts++;
+                throw ProcessException(command, arguments, 'Must not start');
+              },
+        ).check(RepositorySelection(root.path)),
+        createFile: (path) {
+          if (path.endsWith('/pubspec.yaml') || path.endsWith('.dart')) {
+            nativeAttempts.add(path);
+          }
+          return native.createFile(path);
+        },
+      );
+      expect(invalidReport.status, 'invalid_policy');
+      expect(invalidSdkStarts, 0);
+      expect(nativeAttempts, isEmpty);
+    }
+  });
   test(
     'both dialects resolve bounded discovery references before acquisition',
     () async {

@@ -566,7 +566,7 @@ String? _validateRoutes(Map<Object?, Object?> structure) {
     final error = _validateFields(
       entry.value,
       ['match'],
-      ['path', 'template', 'coordinates', 'shapes', 'allowed_tuples'],
+      ['path', 'template', 'coordinates', 'shapes', 'allowed_tuples', 'leaf'],
       pointer,
     );
     if (error != null) return error;
@@ -582,26 +582,47 @@ String? _validateFilePlacements(Object? value, String pointer) {
   if (value is! List<Object?>) return pointer;
   for (final (index, raw) in value.indexed) {
     final location = '$pointer/$index';
-    final error = _validateFields(raw, ['root', 'rows'], [], location);
+    final error = _validateFields(
+      raw,
+      ['root', 'rows'],
+      ['leaf_exceptions'],
+      location,
+    );
     if (error != null) return error;
     final group = raw as Map<Object?, Object?>;
     if (!_schemaPath(group['root'])) return '$location/root';
-    final rows = group['rows'];
-    if (rows is! List<Object?>) return '$location/rows';
-    for (final (position, rawRow) in rows.indexed) {
-      final at = '$location/rows/$position';
-      final error = _validateFilePlacementRow(rawRow, at);
-      if (error != null) return error;
+    for (final field in ['rows', 'leaf_exceptions']) {
+      if (!group.containsKey(field)) continue;
+      final rows = group[field];
+      if (rows is! List<Object?>) return '$location/$field';
+      for (final (position, rawRow) in rows.indexed) {
+        final at = '$location/$field/$position';
+        final error = _validateFilePlacementRow(
+          rawRow,
+          at,
+          leafException: field == 'leaf_exceptions',
+        );
+        if (error != null) return error;
+      }
     }
   }
   return null;
 }
 
-String? _validateFilePlacementRow(Object? value, String at) {
+String? _validateFilePlacementRow(
+  Object? value,
+  String at, {
+  bool leafException = false,
+}) {
   final error = _validateFields(
     value,
     ['owner', 'route'],
-    ['source_root', 'special_path', 'special_template', 'shape', 'coordinates'],
+    [
+      'source_root',
+      'shape',
+      'coordinates',
+      if (!leafException) ...['special_path', 'special_template'],
+    ],
     at,
   );
   if (error != null) return error;
@@ -646,7 +667,7 @@ String? _validatePlacementTemplateFields(Map<Object?, Object?> row, String at) {
 String? _validateRouteForm(Map<Object?, Object?> row, String pointer) {
   if (!row.containsKey('template')) {
     if (!_schemaPath(row['path'])) return '$pointer/path';
-    for (final key in ['coordinates', 'shapes', 'allowed_tuples']) {
+    for (final key in ['coordinates', 'shapes', 'allowed_tuples', 'leaf']) {
       if (row.containsKey(key)) return '$pointer/$key';
     }
     return null;
@@ -658,6 +679,9 @@ String? _validateRouteForm(Map<Object?, Object?> row, String pointer) {
   }
   for (final key in ['coordinates', 'shapes']) {
     if (row[key] is! Map<Object?, Object?>) return '$pointer/$key';
+  }
+  if (row.containsKey('leaf') && !_identifier(row['leaf'])) {
+    return '$pointer/leaf';
   }
   final coordinateError = _validateRouteCoordinates(
     row['coordinates'] as Map<Object?, Object?>,

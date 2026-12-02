@@ -535,25 +535,22 @@
                             "type": "object",
                             "properties": {
                               "owner": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                                "$ref": "#/$defs/placementAssignment/properties/owner"
                               },
                               "route": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                                "$ref": "#/$defs/placementAssignment/properties/route"
                               },
                               "source_root": {
-                                "$ref": "#/$defs/path"
+                                "$ref": "#/$defs/placementAssignment/properties/source_root"
                               },
                               "special_path": {
                                 "$ref": "#/$defs/path"
                               },
                               "shape": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                                "$ref": "#/$defs/placementAssignment/properties/shape"
                               },
                               "coordinates": {
-                                "$ref": "#/$defs/coordinateValues"
+                                "$ref": "#/$defs/placementAssignment/properties/coordinates"
                               },
                               "special_template": {
                                 "$ref": "#/$defs/structuralTemplate"
@@ -570,6 +567,12 @@
                                 "special_template"
                               ]
                             }
+                          }
+                        },
+                        "leaf_exceptions": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/placementAssignment"
                           }
                         }
                       },
@@ -685,6 +688,10 @@
                 "items": {
                   "$ref": "#/$defs/coordinateValues"
                 }
+              },
+              "leaf": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
               }
             },
             "required": [
@@ -716,6 +723,11 @@
                     {
                       "required": [
                         "allowed_tuples"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "leaf"
                       ]
                     }
                   ]
@@ -899,6 +911,34 @@
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "placementAssignment": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "route": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "source_root": {
+          "$ref": "#/$defs/path"
+        },
+        "shape": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/coordinateValues"
+        }
+      },
+      "required": [
+        "owner",
+        "route"
+      ],
+      "additionalProperties": false
     }
   },
   "oneOf": [

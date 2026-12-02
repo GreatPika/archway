@@ -21,9 +21,119 @@ void main() {
           ),
         ),
       );
+      final leafRoute = <String, Object?>{
+        'template': '{division}/{piece}/',
+        'match': 'parent',
+        'leaf': 'piece',
+        'coordinates': {
+          for (final id in ['division', 'piece'])
+            id: {
+              'format': {
+                'first': ['a-z'],
+                'rest': ['a-z'],
+              },
+              'forbidden': <String>[],
+            },
+        },
+        'shapes': {
+          'one': {
+            'required': ['division'],
+            'optional': ['piece'],
+            'absent': <String>[],
+          },
+        },
+      };
       for (final version in [1, 2]) {
         for (final (structure, valid) in <(Object?, bool)>[
           (<String, Object?>{}, true),
+          (
+            {
+              'routes': {'leaf': leafRoute},
+            },
+            true,
+          ),
+          for (final (exception, valid) in <(Object?, bool)>[
+            (
+              {
+                'owner': 'app',
+                'route': 'leaf',
+                'shape': 'one',
+                'coordinates': {'division': 'a', 'piece': 'b'},
+              },
+              true,
+            ),
+            (
+              {
+                'owner': 'app',
+                'route': 'leaf',
+                'source_root': 'src/',
+                'shape': 'one',
+                'coordinates': {'division': 'a', 'piece': 'b'},
+              },
+              true,
+            ),
+            (
+              {'owner': 'app', 'route': 'leaf', 'special_path': 'x.dart'},
+              false,
+            ),
+            (
+              {'owner': 'app', 'route': 'leaf', 'special_template': 'x.dart'},
+              false,
+            ),
+            ({'owner': 'app', 'route': 'leaf', 'template': '{piece}/'}, false),
+            ({'owner': 'app', 'route': 'leaf', 'occupied': true}, false),
+            (
+              {
+                'owner': 'app',
+                'route': 'leaf',
+                'coordinates': {'piece': null},
+              },
+              false,
+            ),
+            ({'owner': 'app'}, false),
+          ])
+            (
+              {
+                'routes': {'leaf': leafRoute},
+                'discovery': {
+                  'workspace': {
+                    'project': 'app',
+                    'bindings': ['./'],
+                    'scope': ['./'],
+                    'exclude': <String>[],
+                    'source_roots': ['src/'],
+                    'membership': {
+                      'placements': [
+                        {
+                          'root': './',
+                          'rows': <Object?>[],
+                          'leaf_exceptions': [exception],
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+              valid,
+            ),
+          for (final leaf in <Object?>[null, 1, 'bad/id'])
+            (
+              {
+                'routes': {
+                  'leaf': {...leafRoute, 'leaf': leaf},
+                },
+              },
+              false,
+            ),
+          (
+            {
+              'routes': {
+                'literal': {'path': './', 'match': 'parent', 'leaf': 'piece'},
+              },
+            },
+            false,
+          ),
+
           ({'discovery': <String, Object?>{}}, true),
           (
             {

@@ -322,7 +322,7 @@ Both dialects admit `structure.routes`, a closed catalogue keyed by route ID.
 A literal route is exactly `{path, match}`: `path` is a relative directory,
 including explicit `./` for an entry/root route; `match` is `parent` or `subtree`.
 The exclusive template alternative is `{template, match, coordinates, shapes,
-allowed_tuples?}`. `coordinates` maps project-defined IDs to
+allowed_tuples?, leaf?}`. `coordinates` maps project-defined IDs to
 `{format, forbidden, values?}`. `format` uses the same finite character/segment
 vocabulary as discovery `name_format`, but is an independent grammar; `forbidden`
 is a finite string list and optional `values` is a finite allowed string list.
@@ -353,7 +353,7 @@ are supported. Modules optionally declare `routes: [routeId]`; these references
 grant neither ownership nor access and add no query fields. Unknown catalogue
 references fail `UNKNOWN_ROUTE_ID` at their original reference.
 
-A profile's membership optionally selects `placements: [{root, rows}]`.
+A profile's membership optionally selects `placements: [{root, rows, leaf_exceptions?}]`.
 Each root resolves to that profile's original selected binding, with at most
 one group per binding. Each row is closed `{owner, route, source_root?,
 special_path?, special_template?, shape?, coordinates?}`. Owner must be a module
@@ -376,6 +376,52 @@ identity and package-relative address, preserving logical paths, projects,
 permissions and original rows independently. Unavailable native identity/name
 withholds only its dependent comparisons. A parent/subtree intersection at
 distinct addresses is permitted and actual files remain the cardinality arbiter.
+
+An optional template-route `leaf` names a declared coordinate that appears as a
+whole template component at least once. Its placement value comes only from
+`coordinates`; omission is semantic null when the selected shape allows it.
+The same coordinate format, forbidden and allowed values apply. No leaf name,
+role, terminal position or single-occurrence layout is built in. Routes without
+`leaf` retain their existing behavior, including literal routes.
+
+Before Plan publication, group all participating original rows by the original
+selected binding (and its project), source-root selection including package-base
+null, route catalogue entry and every canonical non-leaf value or absence.
+Profile and shape labels are not group dimensions. Special rows participate
+when their route declares a leaf. A single owner must have one consistent
+nullable leaf in a group; conflicting assignments yield
+`STRUCTURE_OWNER_LEAF_CONFLICT` at every original conflicting owner-row pointer.
+This check precedes dependent group cardinality; repeated complete placements
+retain their separate collision error.
+
+A consistent singular-owner group requires null or an exact declared structural
+exception. Several owners require distinct nonempty leaves; an invalid singular
+or shared partition yields `STRUCTURE_OWNER_LEAF_INVALID` at the offending rows.
+These declarations grant no ownership: actual files still require the unique
+existing `Plan.owner` result. Different bindings, source selections, routes or
+non-leaf values remain independent; native aliases do not merge static groups.
+
+A placement group optionally declares `leaf_exceptions`, an array of closed
+`{owner, route, source_root?, shape?, coordinates?}` assignments. They inherit
+the group's selected binding/project and reuse the same owner-route permission,
+source-root, shape and coordinate admission as rows. The route must participate
+and the assignment must supply its concrete nonempty leaf. Special-file fields,
+templates and occupancy conditions are forbidden. Exceptions are policy
+references, never placement rows or source-presence/permission grants. Only a
+consistent singular declaration group with that exact owner, source selection,
+route and complete coordinate assignment consumes an exception. Shared,
+conflicting and absent groups cannot consume one; every remaining exception
+produces `STRUCTURE_LEAF_EXCEPTION_UNUSED` at its original exception pointer.
+Usage depends only on the complete Plan declarations, so current source absence,
+source failures or later delivered cancellation cannot change it. Runtime exact
+prohibited-path exemptions remain stateless subtraction with no usage duty.
+
+Static grouping and exact exception indexing take O(rows + exceptions + total
+coordinate width), with one grouping of each original declaration and no native
+work, rendering or owner classification. Mutable validation indexes end before
+publication; immutable original exception references remain separate from rows.
+Leaf diagnostics use the existing policy/check boundary with no invented native
+path, project or source range.
 
 For each current C file in a configured group's selected membership domain,
 require one qualified actual package/source root and a unique owns owner.
