@@ -485,9 +485,7 @@ class _CorpusTraversal {
         );
       }
       if (!isCancelled()) {
-        if (source.isNotEmpty &&
-            (plan.occupiedNodes.isNotEmpty ||
-                plan.structure.discovery.isNotEmpty)) {
+        if (source.isNotEmpty && plan.structure.needsSourceEvidence) {
           final certificates = {
             for (final purpose in source)
               purpose.descend && type != FileSystemEntityType.file
