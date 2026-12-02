@@ -58,8 +58,32 @@ class DartResources implements afs.ResourceProvider {
   List<String>? _readAttempts;
   final failures = <String>[];
   final _seen = <String>{};
+  Map<String, InputObservation>? _inputCapture;
   bool _recordingAliases = false;
   DartResources(this.project);
+
+  /// Capture phase-used facts before journal deduplication. The transient index
+  /// owns no bytes and is discarded when the phase closes, including on failure.
+  void beginInputCapture() {
+    if (_inputCapture != null) {
+      throw StateError('An input capture is already active.');
+    }
+    _inputCapture = {};
+  }
+
+  List<InputObservation> endInputCapture() {
+    final captured = _inputCapture;
+    if (captured == null) throw StateError('No input capture is active.');
+    _inputCapture = null;
+    return List.unmodifiable(captured.values);
+  }
+
+  /// Reuse admitted facts for this supplier without acquiring routes or aliases.
+  void replayInputs(Iterable<InputObservation> inputs) {
+    for (final item in inputs) {
+      _retain(item.forProject(project));
+    }
+  }
 
   /// Own actual read attempts only for this synchronous operation. Ordinary
   /// reads outside it retain no attempt state; identity recording is separate.
@@ -244,8 +268,7 @@ class DartResources implements afs.ResourceProvider {
   }
 
   void _append(InputObservation item, List<Map<String, String>> hops) {
-    final observed = item.observed;
-    if (_seen.add('$observed|${item.identity}')) observations.add(item);
+    _retain(item);
     if (!_recordingAliases && hops.isNotEmpty) {
       _recordingAliases = true;
       try {
@@ -259,6 +282,12 @@ class DartResources implements afs.ResourceProvider {
         _recordingAliases = false;
       }
     }
+  }
+
+  void _retain(InputObservation item) {
+    final key = '${item.observed}|${item.identity}';
+    _inputCapture?[key] = item;
+    if (_seen.add(key)) observations.add(item);
   }
 
   // Analyzer workspace discovery probes deep optional markers. A native false

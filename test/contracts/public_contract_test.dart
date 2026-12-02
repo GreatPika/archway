@@ -56,7 +56,7 @@ void main() {
       'packages': [
         {
           'project': 'app',
-          'root': 'selected/',
+          'root': 'core/dependencies/source/selected/',
           'owner': 'app',
           'dependencies': {
             'constraints': {
@@ -107,9 +107,9 @@ void main() {
       final facts = [
         {
           'project': 'app',
-          'root': 'selected/',
+          'root': 'core/dependencies/source/selected/',
           'section': 'dependencies',
-          'file': 'selected/pubspec.yaml',
+          'file': 'core/dependencies/source/selected/pubspec.yaml',
           'name': 'core',
           'detail': {
             'source_form': stage == 'source-unknown'
@@ -181,7 +181,7 @@ void main() {
             : '/external_dependencies/packages/0/dependencies/constraints/core$suffix',
         'source_range': null,
         'project_id': 'app',
-        'path': 'selected/pubspec.yaml',
+        'path': 'core/dependencies/source/selected/pubspec.yaml',
         'recovery_hints': <Object?>[],
       };
       payload['violations'] = [if (code != null && !unknown) diagnostic];
@@ -250,15 +250,24 @@ void main() {
           (
             'source_range',
             {
-              'path': 'selected/pubspec.yaml',
+              'path': 'core/dependencies/source/selected/pubspec.yaml',
               'start': {'line': 1, 'column': 1},
               'end': {'line': 1, 'column': 2},
             },
           ),
         if (unknown)
-          ('message', 'Dependency core in dependencies cannot satisfy roots.'),
-        ('message', 'Dependency wrong in dependencies violates source.'),
-        ('message', 'Dependency core in dev_dependencies violates source.'),
+          (
+            'message',
+            'Dependency core in dependencies at core/dependencies/source/selected/ cannot satisfy roots.',
+          ),
+        (
+          'message',
+          'Dependency wrong in dependencies at core/dependencies/source/selected/ violates source.',
+        ),
+        (
+          'message',
+          'Dependency core in dev_dependencies at core/dependencies/source/selected/ violates source.',
+        ),
       ]) {
         final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
         jsonObjects(
@@ -300,7 +309,7 @@ void main() {
         {'project': 'app', 'root': './', 'owner': 'app'},
         {
           'project': 'app',
-          'root': 'packages/nested/',
+          'root': 'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/',
           'dependencies': {
             'deny': ['http'],
           },
@@ -309,30 +318,30 @@ void main() {
     };
     for (final (root, section, file, name, denied) in [
       (
-        'packages/nested/./',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/./',
         'dependencies',
-        'packages/nested/pubspec.yaml',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/pubspec.yaml',
         'http',
         true,
       ),
       (
-        'packages/nested/',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/',
         'dev_dependencies',
-        'packages/nested/pubspec.yaml',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/pubspec.yaml',
         'http',
         true,
       ),
       (
-        'packages/nested/',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/',
         'dependency_overrides',
-        'packages/nested/pubspec.yaml',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/pubspec.yaml',
         'http',
         true,
       ),
       (
-        'packages/nested/',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/',
         'dependency_overrides',
-        'packages/nested/pubspec_overrides.yaml',
+        'packages/http/dependencies/dev_dependencies/dependency_overrides/nested/pubspec_overrides.yaml',
         'http',
         true,
       ),
@@ -392,8 +401,8 @@ void main() {
         ('project_id', 'other'),
         ('path', 'other/pubspec.yaml'),
         ('code', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
-        ('message', 'Dependency wrong in $section is forbidden.'),
-        ('message', 'Dependency $name in other_section is forbidden.'),
+        ('message', 'Dependency wrong in $section at $root is forbidden.'),
+        ('message', 'Dependency $name in other_section at $root is forbidden.'),
       ]) {
         final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
         jsonObjects(jsonObject(wrong['payload'])['violations'])[0][field] =
@@ -423,7 +432,7 @@ void main() {
     ];
     jsonObjects(jsonObject(policy['external_dependencies'])['packages'])[0] = {
       'project': 'app',
-      'root': 'packages/nested/',
+      'root': 'packages/http/dependencies/nested/',
       'owner': 'app',
       'dependencies': {
         'required': ['http', 'http'],
@@ -439,10 +448,10 @@ void main() {
           '/external_dependencies/packages/0/dependencies/required/0',
       'source_range': null,
       'project_id': 'app',
-      'path': 'packages/nested/pubspec.yaml',
+      'path': 'packages/http/dependencies/nested/pubspec.yaml',
       'recovery_hints': <Object?>[],
     };
-    const nested = 'packages/nested/';
+    const nested = 'packages/http/dependencies/nested/';
     for (final (
           complete,
           occurrenceFile,
@@ -454,7 +463,7 @@ void main() {
         in [
           (
             true,
-            'packages/nested/pubspec.yaml',
+            'packages/http/dependencies/nested/pubspec.yaml',
             'dev_dependencies',
             true,
             nested,
@@ -462,7 +471,7 @@ void main() {
           ),
           (
             true,
-            'packages/nested/pubspec_overrides.yaml',
+            'packages/http/dependencies/nested/pubspec_overrides.yaml',
             'dependency_overrides',
             true,
             nested,
@@ -470,7 +479,7 @@ void main() {
           ),
           (
             true,
-            'packages/nested/pubspec.yaml',
+            'packages/http/dependencies/nested/pubspec.yaml',
             'dependencies',
             false,
             nested,
@@ -478,7 +487,7 @@ void main() {
           ),
           (
             false,
-            'packages/nested/pubspec.yaml',
+            'packages/http/dependencies/nested/pubspec.yaml',
             'dev_dependencies',
             false,
             nested,
@@ -486,18 +495,18 @@ void main() {
           ),
           (
             true,
-            'packages/nested/pubspec.yaml',
+            'packages/http/dependencies/nested/pubspec.yaml',
             'dependencies',
             false,
             nested,
-            'packages/./nested/',
+            'packages/http/dependencies/./nested/',
           ),
           (
             true,
-            'packages/nested/pubspec.yaml',
+            'packages/http/dependencies/nested/pubspec.yaml',
             'dev_dependencies',
             true,
-            'packages/nested/./',
+            'packages/http/dependencies/nested/./',
             nested,
           ),
         ]) {
@@ -505,7 +514,7 @@ void main() {
         {
           'project': 'app',
           'root': scanRoot,
-          'file': 'packages/nested/pubspec.yaml',
+          'file': 'packages/http/dependencies/nested/pubspec.yaml',
           'section': 'dependencies',
           'names_complete': complete,
         },
@@ -571,11 +580,11 @@ void main() {
         ('code', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
         (
           'message',
-          'Dependency other in dependencies is required but missing.',
+          'Dependency other in dependencies at packages/http/dependencies/nested/ is required but missing.',
         ),
         (
           'message',
-          'Dependency http in dev_dependencies is required but missing.',
+          'Dependency http in dev_dependencies at packages/http/dependencies/nested/ is required but missing.',
         ),
       ]) {
         final changed = jsonObject(jsonDecode(jsonEncode(correct)));

@@ -1313,13 +1313,13 @@ void _compareDiagnosticMultisets(
       (value) =>
           sameJson(value.take(5).toList(), diagnostic.take(5).toList()) &&
           (value.length == 5 ||
-              value
-                  .skip(5)
-                  .every(
-                    (token) => RegExp(
-                      '(^|[^A-Za-z0-9_])${RegExp.escape(token as String)}([^A-Za-z0-9_]|\$)',
-                    ).hasMatch(diagnostic[5] as String),
-                  )),
+              ((diagnostic[5] as String).startsWith(
+                    'Dependency ${value[5]} in ${value[6]} ',
+                  ) &&
+                  (value.length == 7 ||
+                      (diagnostic[5] as String).endsWith(
+                        'cannot satisfy ${value[7]}.',
+                      )))),
     );
     _require(
       index >= 0,

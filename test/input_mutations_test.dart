@@ -31,20 +31,22 @@ void main() {
       addTearDown(() => base.delete(recursive: true));
       for (final outside in [false, true]) {
         final root = await Directory('${base.path}/repo-$outside').create();
-        final actual = outside ? '${base.path}/actual' : '${root.path}/actual';
+        final actual = p.join(outside ? base.path : root.path, 'actual');
         await Directory('$actual/child').create(recursive: true);
-        await Link('${root.path}/alias').create('$actual/child');
+        await Link('${root.path}/alias')
+            .create(Platform.isWindows ? actual : p.join(actual, 'child'));
         const policy =
             'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
-        final baseline = File('$actual/architecture.yaml')
+        final baseline = File(p.join(actual, 'architecture.yaml'))
           ..writeAsStringSync(policy);
         File('${root.path}/architecture.yaml').writeAsStringSync(policy);
-        final raw = '${root.path}/alias/../architecture.yaml';
+        final route = Platform.isWindows
+            ? 'alias/child/../architecture.yaml'
+            : 'alias/../architecture.yaml';
+        final raw = '${root.path}/$route';
         expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
         final report = await runZoned(
-          () => Inspection().check(
-            RepositorySelection(root.path, 'alias/../architecture.yaml'),
-          ),
+          () => Inspection().check(RepositorySelection(root.path, route)),
           zoneValues: {
             #archwayBeforeInputRecheck: () {
               baseline.writeAsStringSync('$policy# changed\n');
@@ -74,7 +76,7 @@ void main() {
           identity['aliases'],
           contains(
             equals({
-              'observed_file_uri': '${root.uri}alias/../architecture.yaml',
+              'observed_file_uri': '${root.uri}$route',
               'canonical_file_uri': baseline.uri.toString(),
             }),
           ),
@@ -95,17 +97,19 @@ void main() {
         );
         await original.delete();
         await Directory('${root.path}/actual/child').create(recursive: true);
-        final actual = File('${root.path}/actual/architecture.yaml');
+        final actual = File(p.join(root.path, 'actual', 'architecture.yaml'));
         await actual.writeAsString(accepted);
-        await Link('${root.path}/alias').create('actual/child');
-        final raw = '${root.path}/alias/../architecture.yaml';
+        await Link('${root.path}/alias')
+            .create(Platform.isWindows ? 'actual' : p.join('actual', 'child'));
+        final route = Platform.isWindows
+            ? 'alias/child/../architecture.yaml'
+            : 'alias/../architecture.yaml';
+        final raw = '${root.path}/$route';
         expect(File(raw).resolveSymbolicLinksSync(), actual.path);
         expect(original.existsSync(), false);
         final attempts = <String>[];
         final report = await runZoned(
-          () => Inspection().check(
-            RepositorySelection(root.path, 'alias/../architecture.yaml'),
-          ),
+          () => Inspection().check(RepositorySelection(root.path, route)),
           zoneValues: {
             #archwayBeforeObservationCanonical: (String path) {
               attempts.add(path);
@@ -130,11 +134,8 @@ void main() {
         );
         expect(identity['changed_inputs'], isEmpty);
         expect(
-          jsonObjects(identity['aliases']).where(
-            (row) =>
-                row['observed_file_uri'] ==
-                '${root.uri}alias/../architecture.yaml',
-          ),
+          jsonObjects(identity['aliases'])
+              .where((row) => row['observed_file_uri'] == '${root.uri}$route'),
           isEmpty,
         );
         if (rejected) {

@@ -53,81 +53,124 @@ Future<Map<String, Object?>> checkPhysical(
 // and inventory controls retain genuine platform access checks and skips.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
-  test(
-    'native trace rejects missing and file prefixes before continuation',
-    () async {
-      final root = await physicalFixture('[]', '[]');
-      await File('${root.path}/ordinary').writeAsString('file');
-      await File('${root.path}/exists').writeAsString('exists');
-      await Link('${root.path}/file-alias').create('ordinary');
-      await Link('${root.path}/nested').create('file-alias');
-      await Link('${root.path}/missing-alias').create('missing');
-      for (final (suffix, prefix) in [
-        ('missing/../missing', 'missing'),
-        ('ordinary/../exists', 'ordinary'),
-        ('ordinary/.', 'ordinary'),
-        ('ordinary/child', 'ordinary'),
-        ('nested/../exists', 'ordinary'),
-        ('nested/.', 'ordinary'),
-        ('missing-alias/../missing', 'missing'),
-        ('missing-alias/child', 'missing'),
-      ]) {
-        final native = '${root.path}/$suffix';
+  test('native trace follows platform dot ordering and rejects surviving invalid prefixes', () async {
+    final root = await physicalFixture('[]', '[]');
+    await File('${root.path}/ordinary').writeAsString('file');
+    await File('${root.path}/exists').writeAsString('exists');
+    await Link('${root.path}/file-alias').create('ordinary');
+    await Link('${root.path}/nested').create('file-alias');
+    await Link('${root.path}/missing-alias').create('missing');
+    for (final (suffix, prefix) in [
+      ('missing/../missing', 'missing'),
+      ('ordinary/../exists', 'ordinary'),
+      ('ordinary/.', 'ordinary'),
+      ('ordinary/child', 'ordinary'),
+      ('nested/../exists', 'ordinary'),
+      ('nested/.', 'ordinary'),
+      ('missing-alias/../missing', 'missing'),
+      ('missing-alias/child', 'missing'),
+    ]) {
+      final native = '${root.path}/$suffix';
+      // Windows removes dot components before opening links or prefixes.
+      // Child continuations below remain genuine invalid native walks.
+      if (Platform.isWindows && !suffix.endsWith('/child')) {
+        final absent = suffix.endsWith('/missing');
         expect(
           FileSystemEntity.typeSync(native),
-          FileSystemEntityType.notFound,
+          absent ? FileSystemEntityType.notFound : FileSystemEntityType.file,
+        );
+        final trace = PhysicalPaths.trace(native);
+        expect(
+          trace.type,
+          absent ? FileSystemEntityType.notFound : FileSystemEntityType.file,
         );
         expect(
-          () => File(native).readAsBytesSync(),
-          throwsA(isA<FileSystemException>()),
-        );
-        expect(
-          () => PhysicalPaths.trace(native),
-          throwsA(
-            isA<InvalidIntermediate>()
-                .having(
-                  (error) => error.path,
-                  'first invalid prefix',
-                  p.join(root.path, prefix),
-                )
-                .having(
-                  (error) => error.kind,
-                  'first prefix kind',
-                  prefix == 'missing'
-                      ? FileSystemEntityType.notFound
-                      : FileSystemEntityType.file,
-                )
-                .having((error) => error.hops, 'completed hops', [
-                  if (suffix.startsWith('nested/')) ...[
-                    {
-                      'observed_uri': File('${root.path}/nested').uri
-                          .toString(),
-                      'target': 'file-alias',
-                    },
-                    {
-                      'observed_uri': File('${root.path}/file-alias').uri
-                          .toString(),
-                      'target': 'ordinary',
-                    },
-                  ],
-                  if (suffix.startsWith('missing-alias/'))
-                    {
-                      'observed_uri': File('${root.path}/missing-alias').uri
-                          .toString(),
-                      'target': 'missing',
-                    },
-                ])
-                .having(
-                  (error) => error.parentInventory?.path,
-                  'confirmed missing parent',
-                  prefix == 'missing' ? root.path : null,
-                ),
+          trace.path,
+          p.join(
+            root.path,
+            absent
+                ? 'missing'
+                : suffix.endsWith('/exists')
+                ? 'exists'
+                : 'ordinary',
           ),
-          reason: suffix,
         );
+        if (absent) {
+          expect(trace, isA<TerminalAbsent>());
+        } else {
+          expect(
+            File(native).readAsStringSync(),
+            suffix.endsWith('/exists') ? 'exists' : 'file',
+          );
+        }
+        expect(
+          trace.hops,
+          suffix == 'nested/.'
+              ? [
+                  {
+                    'observed_uri': File('${root.path}/nested').uri.toString(),
+                    'target': 'file-alias',
+                  },
+                  {
+                    'observed_uri': File('${root.path}/file-alias').uri
+                        .toString(),
+                    'target': 'ordinary',
+                  },
+                ]
+              : isEmpty,
+        );
+        continue;
       }
-    },
-  );
+      expect(FileSystemEntity.typeSync(native), FileSystemEntityType.notFound);
+      expect(
+        () => File(native).readAsBytesSync(),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(
+        () => PhysicalPaths.trace(native),
+        throwsA(
+          isA<InvalidIntermediate>()
+              .having(
+                (error) => error.path,
+                'first invalid prefix',
+                p.join(root.path, prefix),
+              )
+              .having(
+                (error) => error.kind,
+                'first prefix kind',
+                prefix == 'missing'
+                    ? FileSystemEntityType.notFound
+                    : FileSystemEntityType.file,
+              )
+              .having((error) => error.hops, 'completed hops', [
+                if (suffix.startsWith('nested/')) ...[
+                  {
+                    'observed_uri': File('${root.path}/nested').uri.toString(),
+                    'target': 'file-alias',
+                  },
+                  {
+                    'observed_uri': File('${root.path}/file-alias').uri
+                        .toString(),
+                    'target': 'ordinary',
+                  },
+                ],
+                if (suffix.startsWith('missing-alias/'))
+                  {
+                    'observed_uri': File('${root.path}/missing-alias').uri
+                        .toString(),
+                    'target': 'missing',
+                  },
+              ])
+              .having(
+                (error) => error.parentInventory?.path,
+                'confirmed missing parent',
+                prefix == 'missing' ? root.path : null,
+              ),
+        ),
+        reason: suffix,
+      );
+    }
+  });
 
   test(
     'root canonicalization follows a relative Unicode link target',

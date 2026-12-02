@@ -29,12 +29,17 @@ void main() {
 
   test('warm SDK replay preserves acquired absent and refused native routes', () async {
     Directory('${root.path}/actual/child').createSync(recursive: true);
-    Link('${root.path}/alias').createSync('actual/child');
-    final raw = '${root.path}/alias/../missing';
-    final missing = File('${root.path}/actual/missing');
-    final special = File('${root.path}/actual/refused');
-    final guard = File('${root.path}/actual/guard')..writeAsStringSync('file');
-    final invalid = '${root.path}/alias/../guard/../missing';
+    Link('${root.path}/alias')
+        .createSync(Platform.isWindows ? 'actual' : p.join('actual', 'child'));
+    final route = Platform.isWindows ? 'alias/child/..' : 'alias/..';
+    final raw = '${root.path}/$route/missing';
+    final missing = File(p.join(root.path, 'actual', 'missing'));
+    final special = File(p.join(root.path, 'actual', 'refused'));
+    final guard = File(p.join(root.path, 'actual', 'guard'))
+      ..writeAsStringSync('file');
+    final invalid = Platform.isWindows
+        ? '${root.path}/alias/guard/missing'
+        : '${root.path}/alias/../guard/../missing';
     if (!Platform.isWindows) {
       final made = await Process.run('mkfifo', [special.path]);
       expect(made.exitCode, 0);
@@ -121,7 +126,7 @@ void main() {
       inputs.toJson()['aliases'],
       contains(
         equals({
-          'observed_file_uri': '${root.uri}alias/../missing',
+          'observed_file_uri': '${root.uri}$route/missing',
           'canonical_file_uri': missing.uri.toString(),
         }),
       ),
@@ -442,10 +447,12 @@ void main() {
 
   test('canonical folders preserve native parent traversal after an alias', () {
     Directory('${root.path}/actual/child').createSync(recursive: true);
-    final actual = Directory('${root.path}/actual/core')..createSync();
+    final actual = Directory(p.join(root.path, 'actual', 'core'))..createSync();
     Directory('${root.path}/core').createSync();
-    final alias = Link('${root.path}/alias')..createSync('actual/child');
-    final raw = '${alias.path}/../core';
+    final target = Platform.isWindows ? 'actual' : p.join('actual', 'child');
+    final alias = Link('${root.path}/alias')..createSync(target);
+    final route = Platform.isWindows ? 'alias/child/../core' : 'alias/../core';
+    final raw = '${root.path}/$route';
     expect(
       canonicalProvenanceFolder(raw, ProvenanceOwner.sourceManifest, resources),
       actual.path,
@@ -453,10 +460,10 @@ void main() {
     final observed = resources.observations.singleWhere(
       (item) => item.native == raw,
     );
-    expect(observed.observed, '${alias.uri}/../core');
+    expect(observed.observed, '${root.uri}$route');
     expect(observed.canonical, File(actual.path).uri.toString());
     expect(observed.symlinkHops, [
-      {'observed_uri': alias.uri.toString(), 'target': 'actual/child'},
+      {'observed_uri': alias.uri.toString(), 'target': target},
     ]);
     expect(
       resources.observations.any(

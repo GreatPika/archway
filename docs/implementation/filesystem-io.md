@@ -51,13 +51,16 @@ path remains, including failure before creation; it does not promise deletion.
 - Missing or duplicate decoded inventory names fail before traversal. Exact
   distinctions between malformed raw names are outside the SDK text boundary.
 - For Inspection inputs, ordered link-hop witnesses precede canonicalization,
-  including intermediate routes and absent child probes. Dot segments follow
-  filesystem-order expansion. The shared trace retains the current component
-  kind through recursive link expansion and outer continuation. Every following
-  component, including `.` and `..`, requires a real directory. A missing or
-  non-directory intermediate raises `InvalidIntermediate` with completed hops,
-  the first failing prefix/kind and any confirmed missing-parent inventory;
-  it never supplies a collapsed full endpoint.
+  including intermediate routes and absent child probes. On Windows, `dart:io`
+  normalizes dot segments before following links; the shared trace applies that
+  order to the original route and each expanded link target. On POSIX, links
+  expand before following dot segments. The trace retains the current component
+  kind through recursive link expansion and outer continuation: every remaining
+  component requires a real directory, including `.` and `..` on POSIX. A
+  missing or non-directory intermediate raises `InvalidIntermediate` with
+  completed hops, the first failing prefix/kind and any confirmed missing-parent
+  inventory. Original native routes and their ledger keys retain their spelling
+  on both platforms; normalization affects traversal, not replay inputs.
 - A `TerminalAbsent` trace requires a missing actual terminal and a readable
   inventory of its traced parent that does not contain the terminal name. A
   native parent-dot lookup must also confirm directory traversal: a readable

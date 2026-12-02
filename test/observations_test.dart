@@ -4,6 +4,7 @@ import 'package:archway/src/inspection/input_observation.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 // Keep conflict-index supplier sequences together so compatible keys and the
@@ -104,12 +105,14 @@ void main() {
       final root = Directory(await temporary.resolveSymbolicLinks());
       addTearDown(() => root.delete(recursive: true));
       await Directory('${root.path}/actual/child').create(recursive: true);
-      await Link('${root.path}/alias').create('actual/child');
-      final actual = File('${root.path}/actual/core #% café')
+      await Link('${root.path}/alias')
+          .create(Platform.isWindows ? 'actual' : p.join('actual', 'child'));
+      final actual = File(p.join(root.path, 'actual', 'core #% café'))
         ..writeAsStringSync('same');
       File('${root.path}/core #% café').writeAsStringSync('same');
-      final raw = '${root.path}/alias/../core #% café';
-      final observedUri = '${root.uri}alias/../core%20%23%25%20caf%C3%A9';
+      final route = Platform.isWindows ? 'alias/child/..' : 'alias/..';
+      final raw = '${root.path}/$route/core #% café';
+      final observedUri = '${root.uri}$route/core%20%23%25%20caf%C3%A9';
       expect(File(raw).resolveSymbolicLinksSync(), actual.path);
       final inputs = ObservedInputs(root.path)
         ..add(await observeInput(raw, 'source'));
@@ -119,12 +122,10 @@ void main() {
         isEmpty,
         reason: 'Replay must use the native route.',
       );
-      await actual.rename('${root.path}/actual/original');
+      final original = p.join(root.path, 'actual', 'original');
+      await actual.rename(original);
       await Link(actual.path).create('original');
-      expect(
-        File(raw).resolveSymbolicLinksSync(),
-        '${root.path}/actual/original',
-      );
+      expect(File(raw).resolveSymbolicLinksSync(), original);
       await inputs.recheck();
       expect(inputs.changed, {observedUri});
       expect(inputs.toJson()['changed_inputs'], [
@@ -160,13 +161,17 @@ void main() {
       for (final outside in [false, true]) {
         for (final synchronous in [false, true]) {
           final name = '${outside ? 'outside' : 'inside'}-$synchronous';
-          final actual = outside ? '${root.path}/$name' : '${repo.path}/$name';
+          final actual = p.join(outside ? root.path : repo.path, name);
           await Directory('$actual/child').create(recursive: true);
           final alias = '${repo.path}/alias-$name';
-          await Link(alias).create('$actual/child');
-          final raw = '$alias/../missing';
-          final observed = '${repo.uri}alias-$name/../missing';
-          final missing = File('$actual/missing');
+          await Link(alias)
+              .create(Platform.isWindows ? actual : p.join(actual, 'child'));
+          final route = Platform.isWindows
+              ? 'alias-$name/child/../missing'
+              : 'alias-$name/../missing';
+          final raw = '${repo.path}/$route';
+          final observed = '${repo.uri}$route';
+          final missing = File(p.join(actual, 'missing'));
           expect(FileSystemEntity.typeSync(raw), FileSystemEntityType.notFound);
           final location = outside
               ? {

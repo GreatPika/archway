@@ -75,6 +75,9 @@ class PhysicalPaths {
       FileSystemEntityType? terminalType,
       bool original = false,
     }) {
+      // The Dart filesystem API canonicalizes Windows dots before opening,
+      // including expanded link targets. POSIX resolves each link first.
+      if (Platform.isWindows) path = p.normalize(path);
       var current = p.rootPrefix(path);
       var type = FileSystemEntity.typeSync(current, followLinks: false);
       PhysicalParentInventory? parent;
@@ -134,8 +137,8 @@ class PhysicalPaths {
         current = targetRoute.path;
         type = targetRoute.type;
         parent = targetRoute.parent;
-        // Check the original route: missing/../exists and file/../exists are
-        // invalid kernel walks even if lexical collapse ends at a real entry.
+        // A missing link target cannot certify absence of the original route.
+        // POSIX dot continuations also retain every traversed prefix above.
         if (type == FileSystemEntityType.notFound) {
           throw InvalidIntermediate(
             current,
