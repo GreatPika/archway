@@ -264,11 +264,13 @@ String? _validateProject(Object? value, String pointer) {
   );
 }
 
+// One closed node row keeps its existing field-error precedence.
+// ignore: cyclomatic-complexity
 String? _validateNode(Object? value, String pointer, {required bool v2}) {
   final error = _validateFields(
     value,
     ['id', 'responsibility', 'owns', 'allows', 'public'],
-    ['contracts', if (v2) 'parent'],
+    ['contracts', 'routes', if (v2) 'parent'],
     pointer,
   );
   if (error != null) return error;
@@ -280,10 +282,11 @@ String? _validateNode(Object? value, String pointer, {required bool v2}) {
     'public',
     'allows',
     if (node.containsKey('contracts')) 'contracts',
+    if (node.containsKey('routes')) 'routes',
   ]) {
     final error = _validateArray(
       node[key],
-      key == 'allows'
+      (key == 'allows' || key == 'routes')
           ? _identifier
           : key == 'contracts'
           ? _nonemptyString
@@ -353,9 +356,12 @@ String? _validateStructure(Map<Object?, Object?> policy) {
   final error = _validateFields(structure, [], [
     'occupancy',
     'discovery',
+    'routes',
   ], pointer);
   if (error != null) return error;
   final block = structure as Map<Object?, Object?>;
+  final routeError = _validateRoutes(block);
+  if (routeError != null) return routeError;
   final discoveryError = _validateDiscovery(block);
   if (discoveryError != null) return discoveryError;
   if (!block.containsKey('occupancy')) return null;
@@ -478,6 +484,8 @@ String? _validateNameFormat(
   return null;
 }
 
+// One closed membership form preserves path and nested-field error precedence.
+// ignore: halstead-volume
 String? _validateMembership(Object? value, String pointer) {
   final error = _validateFields(value, const [], [
     'scope',
@@ -485,6 +493,7 @@ String? _validateMembership(Object? value, String pointer) {
     'source_roots',
     'contains_owners',
     'declaration_presence',
+    'placements',
     'singular',
     'non_role',
   ], pointer);
@@ -498,18 +507,16 @@ String? _validateMembership(Object? value, String pointer) {
   if (membership.containsKey('singular') && membership['singular'] is! bool) {
     return '$pointer/singular';
   }
-  if (membership.containsKey('declaration_presence')) {
-    final error = _validateDeclarationPresence(
-      membership['declaration_presence'],
-      '$pointer/declaration_presence',
-    );
+  for (final (key, validate) in [
+    ('declaration_presence', _validateDeclarationPresence),
+    ('placements', _validateFilePlacements),
+    ('contains_owners', _validateContainsOwners),
+  ]) {
+    if (!membership.containsKey(key)) continue;
+    final error = validate(membership[key], '$pointer/$key');
     if (error != null) return error;
   }
-  if (!membership.containsKey('contains_owners')) return null;
-  return _validateContainsOwners(
-    membership['contains_owners'],
-    '$pointer/contains_owners',
-  );
+  return null;
 }
 
 String? _validateContainsOwners(Object? owners, String pointer) {
@@ -545,6 +552,59 @@ String? _validateDeclarationPresence(Object? value, String pointer) {
       '$location/main_required',
     );
     if (namesError != null) return namesError;
+  }
+  return null;
+}
+
+String? _validateRoutes(Map<Object?, Object?> structure) {
+  if (!structure.containsKey('routes')) return null;
+  final routes = structure['routes'];
+  if (routes is! Map<Object?, Object?>) return '/structure/routes';
+  for (final entry in routes.entries) {
+    final pointer = '/structure/routes/${_pointerKey(entry.key as String)}';
+    if (!_identifier(entry.key)) return pointer;
+    final error = _validateFields(entry.value, ['path', 'match'], [], pointer);
+    if (error != null) return error;
+    final row = entry.value as Map<Object?, Object?>;
+    if (!_schemaPath(row['path'])) return '$pointer/path';
+    if (!['parent', 'subtree'].contains(row['match'])) return '$pointer/match';
+  }
+  return null;
+}
+
+String? _validateFilePlacements(Object? value, String pointer) {
+  if (value is! List<Object?>) return pointer;
+  for (final (index, raw) in value.indexed) {
+    final location = '$pointer/$index';
+    final error = _validateFields(raw, ['root', 'rows'], [], location);
+    if (error != null) return error;
+    final group = raw as Map<Object?, Object?>;
+    if (!_schemaPath(group['root'])) return '$location/root';
+    final rows = group['rows'];
+    if (rows is! List<Object?>) return '$location/rows';
+    for (final (position, rawRow) in rows.indexed) {
+      final at = '$location/rows/$position';
+      final error = _validateFilePlacementRow(rawRow, at);
+      if (error != null) return error;
+    }
+  }
+  return null;
+}
+
+String? _validateFilePlacementRow(Object? value, String at) {
+  final error = _validateFields(
+    value,
+    ['owner', 'route'],
+    ['source_root', 'special_path'],
+    at,
+  );
+  if (error != null) return error;
+  final row = value as Map<Object?, Object?>;
+  for (final key in ['owner', 'route']) {
+    if (!_identifier(row[key])) return '$at/$key';
+  }
+  for (final key in ['source_root', 'special_path']) {
+    if (row.containsKey(key) && !_schemaPath(row[key])) return '$at/$key';
   }
   return null;
 }

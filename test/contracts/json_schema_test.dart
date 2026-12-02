@@ -116,6 +116,98 @@ void main() {
               },
               admitted,
             ),
+          for (final (rows, admitted) in <(Object?, bool)>[
+            (
+              [
+                {'owner': 'app', 'route': 'entry'},
+              ],
+              true,
+            ),
+            (
+              [
+                {'owner': 'app', 'route': 'entry', 'source_root': 'source/'},
+              ],
+              true,
+            ),
+            (
+              [
+                {
+                  'owner': 'app',
+                  'route': 'entry',
+                  'special_path': 'facade.dart',
+                },
+              ],
+              true,
+            ),
+            (
+              [
+                {
+                  'owner': 'app',
+                  'route': 'entry',
+                  'source_root': 'source/',
+                  'special_path': 'facade.dart',
+                },
+              ],
+              true,
+            ),
+            (<Object?>[], true),
+            (
+              [
+                {'owner': 'app', 'route': 'entry', 'unexpected': true},
+              ],
+              false,
+            ),
+            (
+              [
+                {'owner': 'app'},
+              ],
+              false,
+            ),
+            (
+              [
+                {'owner': 'app', 'route': 'entry', 'special_path': 1},
+              ],
+              false,
+            ),
+          ])
+            (
+              {
+                'routes': {
+                  'entry': {'path': './', 'match': 'parent'},
+                },
+                'discovery': {
+                  'workspace': {
+                    'project': 'app',
+                    'bindings': ['./'],
+                    'scope': ['./'],
+                    'exclude': <Object?>[],
+                    'source_roots': ['source/'],
+                    'membership': {
+                      'placements': [
+                        {'root': './', 'rows': rows},
+                      ],
+                    },
+                  },
+                },
+              },
+              admitted,
+            ),
+          (
+            {
+              'routes': {
+                'entry': {'path': './', 'match': 'prefix'},
+              },
+            },
+            false,
+          ),
+          (
+            {
+              'routes': {
+                'entry': {'path': './', 'match': 'parent', 'unknown': true},
+              },
+            },
+            false,
+          ),
           ({'occupancy': <String, Object?>{}}, true),
           (
             {
@@ -167,7 +259,16 @@ void main() {
             'projects': <Object?>[],
             'scope': <Object?>[],
             'exclude': <Object?>[],
-            'nodes': <Object?>[],
+            'nodes': [
+              {
+                'id': 'app',
+                'responsibility': 'App',
+                'owns': <Object?>[],
+                'allows': <Object?>[],
+                'public': <Object?>[],
+                'routes': ['entry'],
+              },
+            ],
             if (version == 2) 'subsystems': <Object?>[],
             'structure': structure,
           };

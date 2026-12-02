@@ -65,6 +65,7 @@ Future<PlanLoad> _loadPlan(
   try {
     final policy = _checkedPolicy(bytes);
     final occupiedNodes = _occupiedNodes(policy);
+    final routes = _structuralRoutes(policy);
     final projects = {
       for (final project in _policyProjects(
         policy['projects'] as List<Object?>,
@@ -88,7 +89,7 @@ Future<PlanLoad> _loadPlan(
         if (!contracts.add(reference.value) || reference.remote) continue;
         localContracts.add((value: reference.value, pointer: pointer));
       }
-      nodes.add(_policyNode(definition, i, owns, contracts));
+      nodes.add(_policyNode(definition, i, owns, contracts, routes));
     }
     final plan = _validatedPlan(
       policy,
@@ -96,6 +97,7 @@ Future<PlanLoad> _loadPlan(
       nodes,
       bindings,
       occupiedNodes,
+      routes,
     );
     for (final reference in localContracts) {
       if (cancellation.cancelled) return _cancelledLoad(hash);
@@ -295,11 +297,14 @@ List<String> _nodeOwnership(Map<Object?, Object?> definition, int index) {
   return (value: remote ? raw : _policyPath(raw, pointer), remote: remote);
 }
 
+// Resolve optional routes during the existing node admission, avoiding a second scan.
+// ignore: number-of-parameters
 PlanNode _policyNode(
   Map<Object?, Object?> definition,
   int index,
   List<String> owns,
   Set<String> contracts,
+  Map<String, StructuralRoute> routes,
 ) => PlanNode(
   definition['id'] as String,
   definition['responsibility'] as String,
@@ -317,6 +322,7 @@ PlanNode _policyNode(
   _strings(contracts.toList()),
   index,
   definition['parent'] as String?,
+  _nodeRoutes(definition, index, routes),
 );
 
 // Construct the private ownership view only after reference validation, then
@@ -332,6 +338,7 @@ Plan _validatedPlan(
   List<PlanNode> nodes,
   Map<String, Map<String, PackageDependencyBinding>> bindings,
   Map<String, String> occupiedNodes,
+  Map<String, StructuralRoute> routes,
 ) {
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
@@ -354,7 +361,8 @@ Plan _validatedPlan(
     policyVersion: policy['version'] as int,
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
-      discovery: _discoveryProfiles(policy, projects, bindings, nodes),
+      routes: routes,
+      discovery: _discoveryProfiles(policy, projects, bindings, nodes, routes),
     ),
     packageBindings: bindings,
     externalRules: _externalRules(policy),
@@ -1177,20 +1185,21 @@ Map<String, String> _occupiedNodes(Map<Object?, Object?> policy) {
 // Resolve finite references after native binding roles have their final values.
 // The resulting profiles retain those primary objects, never a second registry.
 // Original pointer precedence and final binding references form one admission.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, number-of-parameters
 Map<String, PackageDiscoveryProfile> _discoveryProfiles(
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
   Map<String, Map<String, PackageDependencyBinding>> bindings,
   List<PlanNode> nodes,
+  Map<String, StructuralRoute> routes,
 ) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final definitions = structure?['discovery'] as Map<Object?, Object?>?;
   final profiles = <String, PackageDiscoveryProfile>{};
   // Derive owner admission once, only when a selected obligation needs it.
-  Set<String>? ownerIds;
-  bool hasOwner(String id) =>
-      (ownerIds ??= {for (final node in nodes) node.id}).contains(id);
+  Map<String, PlanNode>? owners;
+  PlanNode? owner(String id) =>
+      (owners ??= {for (final node in nodes) node.id: node})[id];
   for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[]) {
     final id = entry.key as String;
     final pointer = '/structure/discovery/$id';
@@ -1273,7 +1282,8 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
         '$pointer/membership',
         selected,
         roots,
-        hasOwner,
+        owner,
+        routes,
       ),
       nameFormat: _nameFormat(
         definition['name_format'] as Map<Object?, Object?>?,
@@ -1304,13 +1314,14 @@ FiniteNameFormat? _nameFormat(Map<Object?, Object?>? definition) {
 
 // Admission resolves every reference before any acquisition or Plan publication.
 // These inputs are distinct existing authorities, not a second profile registry.
-// ignore: number-of-parameters, halstead-volume
+// ignore: number-of-parameters, halstead-volume, source-lines-of-code
 PackageMembershipSelection? _membershipSelection(
   Map<Object?, Object?>? definition,
   String pointer,
   Map<String, PackageDependencyBinding> bindings,
   Map<String, String> roots,
-  bool Function(String) hasOwner,
+  PlanNode? Function(String) owner,
+  Map<String, StructuralRoute> routes,
 ) {
   if (definition == null) return null;
   final nonRole = <PackageDependencyBinding>{};
@@ -1329,6 +1340,7 @@ PackageMembershipSelection? _membershipSelection(
       ),
     );
   }
+  final selectedRoots = _membershipRoots(definition, pointer, roots);
   return PackageMembershipSelection(
     pointer,
     scope: definition.containsKey('scope')
@@ -1338,13 +1350,26 @@ PackageMembershipSelection? _membershipSelection(
       definition['exclude'] as List<Object?>? ?? const [],
       '$pointer/exclude',
     ),
-    sourceRoots: _membershipRoots(definition, pointer, roots),
-    containsOwners: _containsOwners(definition, pointer, bindings, hasOwner),
+    sourceRoots: selectedRoots,
+    containsOwners: _containsOwners(
+      definition,
+      pointer,
+      bindings,
+      (id) => owner(id) != null,
+    ),
     declarationPresence: _declarationPresence(
       definition,
       pointer,
       bindings,
-      hasOwner,
+      (id) => owner(id) != null,
+    ),
+    placements: _filePlacementGroups(
+      definition,
+      pointer,
+      bindings,
+      selectedRoots,
+      owner,
+      routes,
     ),
     singular: singular,
     nonRole: nonRole,
@@ -1465,4 +1490,149 @@ List<DeclarationPresenceObligation> _declarationPresence(
     selected.add(DeclarationPresenceObligation(binding, owner, names));
   }
   return selected;
+}
+
+Map<String, StructuralRoute> _structuralRoutes(Map<Object?, Object?> policy) {
+  final structure = policy['structure'] as Map<Object?, Object?>?;
+  final definitions = structure?['routes'] as Map<Object?, Object?>?;
+  return {
+    for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[])
+      entry.key as String: StructuralRoute(
+        '/structure/routes/${entry.key}',
+        _policyPath(
+          (entry.value as Map<Object?, Object?>)['path'] as String,
+          '/structure/routes/${entry.key}/path',
+          directory: true,
+        ),
+        (entry.value as Map<Object?, Object?>)['match'] as String,
+      ),
+  };
+}
+
+List<String> _nodeRoutes(
+  Map<Object?, Object?> definition,
+  int index,
+  Map<String, StructuralRoute> routes,
+) {
+  final selected = (definition['routes'] as List<Object?>? ?? const [])
+      .cast<String>();
+  for (final (position, id) in selected.indexed) {
+    if (!routes.containsKey(id)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_ROUTE_ID',
+          'error',
+          'Unknown declared route.',
+          '/nodes/$index/routes/$position',
+        ),
+      );
+    }
+  }
+  return selected;
+}
+
+// Distinct selected authorities remain explicit; one group resolves one original
+// binding before its rows and never constructs a parallel binding registry.
+// ignore: number-of-parameters
+List<FilePlacementGroup> _filePlacementGroups(
+  Map<Object?, Object?> definition,
+  String pointer,
+  Map<String, PackageDependencyBinding> bindings,
+  Set<String> roots,
+  PlanNode? Function(String) owner,
+  Map<String, StructuralRoute> routes,
+) {
+  final groups = <FilePlacementGroup>[];
+  final selected = <PackageDependencyBinding>{};
+  for (final (index, raw)
+      in (definition['placements'] as List<Object?>? ?? const []).indexed) {
+    final at = '$pointer/placements/$index';
+    final group = raw as Map<Object?, Object?>;
+    final binding = _membershipBinding(group['root'], '$at/root', bindings);
+    if (!selected.add(binding)) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'POLICY_SCHEMA_INVALID',
+          'error',
+          'One placement group is allowed per selected binding.',
+          '$at/root',
+        ),
+      );
+    }
+    final rows = <FilePlacementRule>[];
+    for (final (position, rawRow) in (group['rows'] as List<Object?>).indexed) {
+      final location = '$at/rows/$position';
+      rows.add(
+        _filePlacementRow(
+          rawRow as Map<Object?, Object?>,
+          location,
+          roots,
+          owner,
+          routes,
+        ),
+      );
+    }
+    groups.add(FilePlacementGroup(at, binding, rows));
+  }
+  return groups;
+}
+
+// Row admission joins node metadata, route catalogue and selected source bounds.
+// These independent references must not be copied into a parameter-only mirror.
+// ignore: number-of-parameters, halstead-volume, source-lines-of-code
+FilePlacementRule _filePlacementRow(
+  Map<Object?, Object?> row,
+  String location,
+  Set<String> roots,
+  PlanNode? Function(String) owner,
+  Map<String, StructuralRoute> routes,
+) {
+  final node = owner(row['owner'] as String);
+  if (node == null) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'UNKNOWN_NODE_ID',
+        'error',
+        'Unknown placement owner.',
+        '$location/owner',
+      ),
+    );
+  }
+  final id = row['route'] as String;
+  final route = routes[id];
+  if (route == null || !node.routes.contains(id)) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'UNKNOWN_ROUTE_ID',
+        'error',
+        'Placement requires an owner-declared route.',
+        '$location/route',
+      ),
+    );
+  }
+  final source = row['source_root'] == null
+      ? null
+      : _policyPath(
+          row['source_root'] as String,
+          '$location/source_root',
+          directory: true,
+        );
+  if (source != null && !roots.contains(source)) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'POLICY_PATH_INVALID',
+        'error',
+        'Placement source root must belong to the selected membership domain.',
+        '$location/source_root',
+      ),
+    );
+  }
+  final special = row['special_path'] == null
+      ? null
+      : _policyPath(
+          row['special_path'] as String,
+          '$location/special_path',
+          file: true,
+        );
+  return FilePlacementRule(location, node, route, source, special);
 }

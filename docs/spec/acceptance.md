@@ -23,6 +23,26 @@ platform acceptance. Every-original-owns and placement occupancy and the final
 complete configured structure remain later-unit work;
 future consumer A reconciliation remains explicit in the accepted design.
 
+## Literal current-file placement evidence
+
+Use the existing Inspection family with independently planted package roots and
+literal expected paths. Distinguish package-relative and selected-source-root
+bases, exact parent from deeper subtree matching, normal zero/two matches and
+exact special zero/two matches. A wrong special owner cannot use a normal row;
+an empty row group cannot opt out of checking its current files. Verify original
+group pointers, actual logical file/project and null ranges. Retain membership
+root-kind/refusal/conflict controls: unproved competing roots affect only their
+dependent matching, while independently supported negatives survive.
+
+Pair current source changes/removal/nonregular/unowned controls with existing
+lexical future-path owner queries and unchanged acquisition traces. A future row
+alone asserts neither required-file presence nor occupancy. Compare one/many rows
+and groups at fixed C/bounds: no extra Plan.owner or native work, one rendering
+per row and bounded path dispatch. Inspect invocation fact/index lifetimes and
+reference identity manually. Source/captured-query evidence does not establish
+standalone, installed or other-platform acceptance. Templates, coordinates,
+leaves and placement occupancy retain their later-unit gates.
+
 ## Conditional declaration presence evidence
 
 Exercise actual MAIN acquisition and membership through the existing Inspection

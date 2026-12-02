@@ -23,8 +23,7 @@ selected obligations without per-node source scans or I/O, before releasing
 file rows to Report. Independent admitted witnesses survive unrelated gaps;
 late replay changes retain the established report incompleteness semantics.
 Completion facts and obligation projections live only for this invocation.
-Native package and membership facts follow the pipeline below; placement belongs
-to a later unit.
+Native package, membership and literal placement facts follow the pipeline below.
 
 ## Bounded package discovery
 
@@ -120,8 +119,8 @@ proved contains-owner positives survive unrelated gaps; unavailable competing
 relations withhold uniqueness. Ordered singular assessment rejects known invalid
 owners, waits for complete membership, rejects empty membership, then permits an
 explicit non-role exemption or requires one owner. This relation is independent
-of compiler candidates and default many-owner policy. Later placement and A/C
-consumers can reference the same compiler-neutral facts; no future selector or
+of compiler candidates and default many-owner policy. Literal placement and future A/C
+consumers reference the same compiler-neutral facts; no future selector or
 language framework is introduced.
 
 Conditional declaration rules are grouped once by their original profile/binding
@@ -145,6 +144,28 @@ ownership calls. Raw bytes/YAML end inside each synchronous transaction before
 its yield; acquisition masks and project-local target-name memo end with
 acquisition, compact facts with assessment/report, and original observations
 with report/replay. Existing terminal compiler handle retirement is unchanged.
+
+## Literal placement join
+
+Plan publishes immutable route, group and row values retaining primary node,
+route and binding references plus original pointers. Node route admission joins
+the existing node construction. Membership's prior owner-ID set becomes one
+lazy node-metadata index shared by its obligations and placement references;
+unselected metadata adds no node scan. No second Plan or binding registry exists.
+
+After membership and before connected declaration evaluation, pure placement
+joins the original MembershipFileFact and its qualified actual root. Its
+transient owner/source-root keyed path dispatch renders each literal row once
+and preserves duplicates; generic and selected-root buckets need at most two
+path dispatches and two exact-address lookups per file, without scanning unrelated
+rows. With no selected groups it skips the file join entirely;
+exact special addresses partition the selection before ownership and cardinality.
+Published immutable facts retain references to successful or failed literal
+matches and distinguish special witnesses. These indices end with pure assessment;
+no raw acquisition state or native/compiler object enters matching. Native facts,
+C, logical permission checks and final every-original observation replay are
+unchanged. Required-file probing, coordinates, owner leaves and occupancy remain
+separate later stages.
 
 ## Four modules
 

@@ -96,7 +96,7 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 ## Optional current node occupancy
 
 Both policy dialects admit optional `structure`, a closed object with optional
-`occupancy` and `discovery`. Occupancy is a closed object with optional `nodes` array. Entries use the
+`occupancy`, `discovery` and `routes`. Occupancy is a closed object with optional `nodes` array. Entries use the
 module identifier grammar and must reference existing module IDs, never subsystem
 IDs. Empty objects and empty arrays are valid and inactive. Unknown fields and
 malformed values fail `POLICY_SCHEMA_INVALID` at the original field/element
@@ -125,7 +125,7 @@ particular file or compiler project. Existing diagnostic ordering/deduplication,
 source/analyzed/edge counts, replay and incomplete-before-negative status apply.
 No JSON2 field is added. Omitted or empty structure adds no structural findings
 or native acquisition and leaves ownership, public permissions and pure queries
-unchanged. Original-owns, placement and later structural predicates remain
+unchanged. Original-owns occupancy and later structural predicates remain
 reserved for their accepted units.
 
 `structure.discovery` is a closed mapping keyed by project-chosen identifier.
@@ -224,13 +224,13 @@ Equal bytes or hardlinked MAINs in different canonical directories remain distin
 a shared canonical MAIN alone also does not collapse distinct directories.
 Unavailable/conflicting identity withholds dependent proof. Actual no-follow
 refusals and ordinary supported aliases retain their own facts and original replay;
-native alias admission cannot repair the realized discovery set. Placement
-predicates remain a later structural unit.
+native alias admission cannot repair the realized discovery set. Literal placement
+consumes the qualified membership relation described below.
 
 ## Factual package membership
 
 A discovery profile may additionally select closed `membership: {scope?, exclude?,
-source_roots?, contains_owners?, declaration_presence?, singular?, non_role?}`. Omission adds no membership
+source_roots?, contains_owners?, declaration_presence?, placements?, singular?, non_role?}`. Omission adds no membership
 sweep, index or findings. An empty object enables only unique file membership.
 `scope` and `exclude` are literal repository exact/prefix paths; absent scope
 selects the union of the selected configured package source roots. Explicit scope
@@ -315,6 +315,58 @@ origin. No second union name set is retained. The structural selection adds no
 contains-owner assertion, static role, permission, registration or companion read.
 Existing section-specific required, override, allowed-binding, role, path and
 access decisions keep their precedence and independent findings.
+
+## Literal current-file placement
+
+Both dialects admit `structure.routes`, a closed catalogue keyed by route ID.
+Each route is exactly `{path, match}`: `path` is a literal relative directory,
+including explicit `./` for an entry/root route; `match` is `parent` or `subtree`.
+Modules optionally declare `routes: [routeId]`. These references grant neither
+ownership nor access and add no fields to node or owner query results.
+Unknown catalogue references fail `UNKNOWN_ROUTE_ID` at their original reference.
+
+A profile's membership optionally selects `placements: [{root, rows}]`.
+Each root must resolve to that profile's original selected binding, with at most
+one group per binding. Each row is closed `{owner, route, source_root?, special_path?}`.
+Owner must be a module that explicitly declares the referenced route. An omitted
+source root uses the package base; a supplied root must be among the actual
+membership selection's configured source-root keys. No default directory or
+project vocabulary is inferred. Unknown owner/binding references retain
+`UNKNOWN_NODE_ID`/`UNKNOWN_PACKAGE_BINDING`; duplicate groups fail
+`POLICY_SCHEMA_INVALID` at the later root. Invalid paths or source-root bounds
+fail `POLICY_PATH_INVALID` before contract/source/SDK acquisition. Paths use the
+existing portable normalizer, including escape and exact-file intent checks;
+brace text is not interpreted as a template.
+
+For each current C file in a configured group's selected membership domain,
+first require one qualified actual package/source root and a unique owns owner.
+Known failed membership remains its existing negative; unavailable membership
+withholds dependent matching. Neither is transformed into a successful empty
+placement. Render each original row once relative to its package or selected
+source base without rewriting native identity. A normal parent route compares
+the file's immediate parent; subtree routes also admit descendants.
+
+A row with `special_path` selects that exact file relative to its rendered route
+directory. Subtract every applicable configured special address from normal
+selection before owner matching. A wrong-owner special cannot fall back to a
+normal row. Normal rows select the actual owner before cardinality. Special
+cardinality counts every applicable row at that exact address, including different
+expected owners; the sole row must then agree with the actual unique owner.
+Retain duplicate rows as separate matches. Emit `STRUCTURE_PLACEMENT_UNOWNED` for
+an unowned current file, `STRUCTURE_PLACEMENT_UNMAPPED` for zero matching rows and
+`STRUCTURE_PLACEMENT_AMBIGUOUS` for multiple rows. Findings identify the original
+placement group, actual logical file and profile project, with null source range.
+An explicit group with empty rows still checks its selected current files;
+omitted/empty placement selection adds no matching work. Unused future rows do
+not assert file presence, required files or occupancy.
+
+Immutable invocation facts reference the original group/row, MembershipFileFact
+and qualified root, preserving the normal/special distinction for later
+occupancy and compiler-neutral consumers. Placement adds no native probes,
+walks, source reads, ownership classifications or query acquisition. Current
+file changes affect check while owner/node retain their lexical policy answers.
+Templates, coordinates, assignment collisions, owner leaves and occupancy remain
+owned by later units.
 
 ## Policy shape and parser rules
 

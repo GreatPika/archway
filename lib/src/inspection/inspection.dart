@@ -184,6 +184,7 @@ class Inspection {
         inputs.conflictedProjects,
         inputs.affectedOriginalPaths,
       );
+      assessment.assessFilePlacements(plan);
       analyzedFiles = assessment.projectEvidence(
         plan,
         evidence,

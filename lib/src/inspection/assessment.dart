@@ -4,6 +4,7 @@ import '../plan/pub_policy_codec.dart';
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'membership.dart';
+import 'placement.dart';
 import 'report.dart';
 
 typedef _FileCandidate = ({String projectId, String contextId});
@@ -160,6 +161,7 @@ class _FileAssessment {
 class InspectionAssessment {
   final _files = <String, _FileAssessment>{};
   late final PackageMembershipEvidence? membership;
+  late final List<FilePlacementFact> placements;
 
   /// Build once after the sole raw ledger gate, sharing existing ownership rows.
   // Ledger project and original-route gates qualify different native dependencies.
@@ -188,6 +190,30 @@ class InspectionAssessment {
     _assessContainsMembership(plan, relation);
     for (final file in relation.files) {
       _assessFileMembership(file);
+    }
+  }
+
+  void assessFilePlacements(Plan plan) {
+    final relation = membership;
+    placements = relation == null
+        ? const []
+        : joinFilePlacements(plan.structure.discovery.values, relation);
+    for (final fact in placements) {
+      if (fact.unique) continue;
+      final owner = fact.file.ownership.ownerId;
+      violations.add(
+        inspectionDiagnostic(
+          owner == null
+              ? 'STRUCTURE_PLACEMENT_UNOWNED'
+              : fact.matches.length > 1
+              ? 'STRUCTURE_PLACEMENT_AMBIGUOUS'
+              : 'STRUCTURE_PLACEMENT_UNMAPPED',
+          'Current source requires exactly one placement of its unique owner.',
+          path: fact.file.ownership.path,
+          pointer: fact.group.pointer,
+          project: fact.file.profile.project.id,
+        ),
+      );
     }
   }
 
