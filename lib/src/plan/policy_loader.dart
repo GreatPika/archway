@@ -75,6 +75,7 @@ Future<PlanLoad> _loadPlan(
     final nodeDefinitions = policy['nodes'] as List<Object?>;
     final warnings = <PolicyDiagnostic>[];
     final nodes = <PlanNode>[];
+    final localContracts = <({String value, String pointer})>[];
     for (var i = 0; i < nodeDefinitions.length; i++) {
       final definition = nodeDefinitions[i] as Map<Object?, Object?>;
       final owns = _nodeOwnership(definition, i);
@@ -85,31 +86,36 @@ Future<PlanLoad> _loadPlan(
         final pointer = '/nodes/$i/contracts/$j';
         final reference = _contractReference(references[j] as String, pointer);
         if (!contracts.add(reference.value) || reference.remote) continue;
-        if (cancellation.cancelled) return _cancelledLoad(hash);
-        final exists = await cancellation.wait(
-          () => File('${selection.root}/${reference.value}').exists(),
-        );
-        if (cancellation.cancelled) return _cancelledLoad(hash);
-        if (!(exists as bool)) {
-          warnings.add(
-            PolicyDiagnostic(
-              'CONTRACT_NOT_FOUND',
-              'warning',
-              'Contract reference does not exist.',
-              pointer,
-              reference.value,
-            ),
-          );
-        }
+        localContracts.add((value: reference.value, pointer: pointer));
       }
       nodes.add(_policyNode(definition, i, owns, contracts));
     }
-    return _completedLoad(
-      _validatedPlan(policy, projects, nodes, bindings, occupiedNodes),
-      hash,
-      warnings,
-      cancellation,
+    final plan = _validatedPlan(
+      policy,
+      projects,
+      nodes,
+      bindings,
+      occupiedNodes,
     );
+    for (final reference in localContracts) {
+      if (cancellation.cancelled) return _cancelledLoad(hash);
+      final exists = await cancellation.wait(
+        () => File('${selection.root}/${reference.value}').exists(),
+      );
+      if (cancellation.cancelled) return _cancelledLoad(hash);
+      if (!(exists as bool)) {
+        warnings.add(
+          PolicyDiagnostic(
+            'CONTRACT_NOT_FOUND',
+            'warning',
+            'Contract reference does not exist.',
+            reference.pointer,
+            reference.value,
+          ),
+        );
+      }
+    }
+    return _completedLoad(plan, hash, warnings, cancellation);
   } on _PolicyValidationError catch (error) {
     return PlanLoad('invalid_policy', hash, null, [error.diagnostic]);
   }
@@ -339,17 +345,21 @@ Plan _validatedPlan(
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
   _resolveBindingRoles(bindings, nodes, scope, exclude);
   _validatePathReferences(bindings, projects);
+  final placements = _declarationPlacements(policy, bindings, projects);
   final plan = Plan.validated(
     projects.values.toList(),
     scope,
     exclude,
     nodes,
     policyVersion: policy['version'] as int,
-    occupiedNodes: occupiedNodes,
+    structure: StructuralConfiguration(
+      occupiedNodes: occupiedNodes,
+      discovery: _discoveryProfiles(policy, projects, bindings),
+    ),
     packageBindings: bindings,
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
-    declarationPlacements: _declarationPlacements(policy, bindings, projects),
+    declarationPlacements: placements,
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
@@ -383,7 +393,7 @@ void _resolveBindingRoles(
       }
       final prefix = binding.root == './' ? '' : binding.root;
       final lexical = classifyPlanPath(
-        '${prefix}pubspec.yaml',
+        '$prefix$pubMainManifestName',
         scope,
         exclude,
         nodes,
@@ -1162,4 +1172,89 @@ Map<String, String> _occupiedNodes(Map<Object?, Object?> policy) {
     result.putIfAbsent(id, () => pointer);
   }
   return result;
+}
+
+// Resolve finite references after native binding roles have their final values.
+// The resulting profiles retain those primary objects, never a second registry.
+// Original pointer precedence and final binding references form one admission.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Map<String, PackageDiscoveryProfile> _discoveryProfiles(
+  Map<Object?, Object?> policy,
+  Map<String, PlanProject> projects,
+  Map<String, Map<String, PackageDependencyBinding>> bindings,
+) {
+  final structure = policy['structure'] as Map<Object?, Object?>?;
+  final definitions = structure?['discovery'] as Map<Object?, Object?>?;
+  final profiles = <String, PackageDiscoveryProfile>{};
+  for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[]) {
+    final id = entry.key as String;
+    final pointer = '/structure/discovery/$id';
+    final definition = entry.value as Map<Object?, Object?>;
+    final project = projects[definition['project']];
+    if (project == null) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_PROJECT_ID',
+          'error',
+          'Unknown discovery project.',
+          '$pointer/project',
+        ),
+      );
+    }
+    final selected = <PackageDependencyBinding>[];
+    for (final (index, raw)
+        in (definition['bindings'] as List<Object?>).indexed) {
+      final location = '$pointer/bindings/$index';
+      final root = _policyPath(raw as String, location, directory: true);
+      final binding = bindings[project.id]?[root];
+      if (binding == null) {
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
+            'UNKNOWN_PACKAGE_BINDING',
+            'error',
+            'Unknown discovery binding.',
+            location,
+          ),
+        );
+      }
+      if (!selected.contains(binding)) selected.add(binding);
+    }
+    final scope = _policyPaths(
+      definition['scope'] as List<Object?>,
+      '$pointer/scope',
+    );
+    for (final (index, raw) in (definition['scope'] as List<Object?>).indexed) {
+      if (repositoryPathKind(
+            _policyPath(raw as String, '$pointer/scope/$index'),
+          ) ==
+          RepositoryPathKind.exact) {
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
+            'POLICY_PATH_INVALID',
+            'error',
+            'Discovery scope must select directory prefixes.',
+            '$pointer/scope/$index',
+          ),
+        );
+      }
+    }
+    final roots = <String, String>{};
+    for (final (index, raw)
+        in (definition['source_roots'] as List<Object?>).indexed) {
+      final location = '$pointer/source_roots/$index';
+      roots.putIfAbsent(
+        _policyPath(raw as String, location, directory: true),
+        () => location,
+      );
+    }
+    profiles[id] = PackageDiscoveryProfile(
+      pointer,
+      project,
+      selected,
+      scope,
+      _policyPaths(definition['exclude'] as List<Object?>, '$pointer/exclude'),
+      roots,
+    );
+  }
+  return profiles;
 }

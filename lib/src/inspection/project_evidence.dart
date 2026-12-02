@@ -12,19 +12,27 @@ final class CanonicalCorpus {
   Map<String, List<String>>? _selections;
   final List<String> completedScopes;
   final List<String> sourceGaps;
-  CanonicalCorpus._(this.files, this.completedScopes, this.sourceGaps);
+  final Map<String, PackageSearchEvidence> packageSearches;
+  CanonicalCorpus._(
+    this.files,
+    this.completedScopes,
+    this.sourceGaps,
+    this.packageSearches,
+  );
 
   /// Trusts Stage A admission; classification remains request-specific.
   factory CanonicalCorpus.fromAdmitted(
     Set<String> admitted, {
     Iterable<String> completedScopes = const [],
     Iterable<String> sourceGaps = const [],
+    Map<String, PackageSearchEvidence> packageSearches = const {},
   }) {
     final files = admitted.toList()..sort(comparePlanText);
     return CanonicalCorpus._(
       UnmodifiableListView(files),
       List.unmodifiable(completedScopes),
       List.unmodifiable(sourceGaps),
+      Map.unmodifiable(packageSearches),
     );
   }
 
@@ -39,6 +47,50 @@ final class CanonicalCorpus {
       );
     });
   }
+}
+
+/// Compact immutable projection of actual bounded native work, never a registry.
+class PackageSearchEvidence {
+  final Map<String, DiscoveredPackage> packages;
+  final List<String> completedScopes;
+  final List<String> gaps;
+  PackageSearchEvidence(
+    Map<String, DiscoveredPackage> packages,
+    List<String> completedScopes,
+    Iterable<String> gaps,
+  ) : packages = Map.unmodifiable(packages),
+      completedScopes = List.unmodifiable(completedScopes),
+      gaps = List.unmodifiable(gaps);
+}
+
+class DiscoveredPackage {
+  final bool mainFile;
+  final bool mainInSearch;
+  final Map<String, SourceRootFact> sourceRoots;
+  bool get isCandidate =>
+      mainFile &&
+      mainInSearch &&
+      sourceRoots.values.any(
+        (fact) => fact.inSearch && fact.endpoint && fact.kind != 'absent',
+      );
+  DiscoveredPackage(
+    this.mainFile,
+    Map<String, SourceRootFact> sourceRoots, {
+    required this.mainInSearch,
+  }) : sourceRoots = Map.unmodifiable(sourceRoots);
+}
+
+class SourceRootFact {
+  final String path;
+  final String kind;
+  final bool endpoint;
+  final bool inSearch;
+  const SourceRootFact(
+    this.path,
+    this.kind, {
+    this.endpoint = true,
+    this.inSearch = false,
+  });
 }
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.

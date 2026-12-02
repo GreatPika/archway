@@ -96,7 +96,7 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 ## Optional current node occupancy
 
 Both policy dialects admit optional `structure`, a closed object with optional
-`occupancy`, itself a closed object with optional `nodes` array. Entries use the
+`occupancy` and `discovery`. Occupancy is a closed object with optional `nodes` array. Entries use the
 module identifier grammar and must reference existing module IDs, never subsystem
 IDs. Empty objects and empty arrays are valid and inactive. Unknown fields and
 malformed values fail `POLICY_SCHEMA_INVALID` at the original field/element
@@ -125,9 +125,58 @@ particular file or compiler project. Existing diagnostic ordering/deduplication,
 source/analyzed/edge counts, replay and incomplete-before-negative status apply.
 No JSON2 field is added. Omitted or empty structure adds no structural findings
 or native acquisition and leaves ownership, public permissions and pure queries
-unchanged. This implemented shape selects node occupancy only; package discovery,
-original-owns and placement obligations and other structural predicates are
-reserved for later accepted units, not accepted fields today.
+unchanged. Original-owns, placement and later structural predicates remain
+reserved for their accepted units.
+
+`structure.discovery` is a closed mapping keyed by project-chosen identifier.
+Each profile is a closed object requiring `project`, `bindings`, `scope`,
+`exclude`, and nonempty `source_roots`. `project` selects an existing Dart
+project; `bindings` selects finite normalized registered roots in that project,
+possibly none. Registration-only bindings are valid. `scope` contains explicit
+directory-prefix paths; `exclude` is independent of ordinary source exclusion.
+`source_roots` contains literal package-relative directory paths without defaults.
+Original first normalized source-root pointers are retained. Selected bindings
+authorize exact expected MAIN/root endpoint proofs independently of broad
+search bounds/exclusions, granting no search or source descent. Frozen endpoint
+purposes retain their actual search-admission provenance: expected probes cannot
+enter or repair the bounded observed set. Invalid references
+fail before local contract/native acquisition at the exact original field or
+array element. Profiles reference the actual immutable admitted bindings.
+
+For Dart/Pub, regular no-follow `pubspec.yaml` plus any existing configured
+source-root endpoint establishes a candidate. Directory, file, link and supported special entries
+all participate in detection; only a real directory is valid. Inspect the current
+inventory before child order and prove actual endpoint/route kinds separately.
+Nested roots require their exact endpoint. Expected source roots are checked
+even when detection fails. Stable typed impossible continuations are known
+invalid; no terminal absence is fabricated. Forbidden links are known invalid
+and retain unknown hidden targets, without link-target/content reads. Linked
+MAINs are not regular candidates; exclusion can therefore leave an exact-set
+mismatch even when another native role permits that alias.
+
+Compare selected roots and observed candidate roots as exact sets. Independent
+`STRUCTURE_PACKAGE_MISSING` and `STRUCTURE_PACKAGE_UNEXPECTED` violations retain
+the original profile pointer, logical package root, project and null range.
+`STRUCTURE_SOURCE_ROOT_INVALID` uses the original source-root selection pointer
+and actual endpoint or failed-prefix path. Unfinished relevant search or raw
+conflicts withhold unsupported absence as `STRUCTURE_UNAVAILABLE`; observed
+independent extras and invalid roots remain negatives. Intentional excluded
+regions are empty discovery domains, while full-source exclusion gaps cannot
+prove source absence. No metadata purpose enlarges C or compiler admission.
+
+Current inventories serve independent source, discovery and pending-prefix
+purposes in one progression. Completed-prefix facts come from finished actual
+work, preserving independent children through cancellation. Delivered
+cancellation stops later issuance, finishes/classifies issued observations and
+still performs final replay. A private structural kind witness claims no bytes;
+typed absence keeps the existing public absent baseline. The sole ledger admits
+consistent kind/content refinement, keeps sticky base/content conflicts and
+exposes affected original routes even without project IDs before structural
+coverage. Every original and old hop replays independently after handle
+retirement, including after an earlier failure. Structural no-follow replay
+stops before a new forbidden link target; ordinary native alias rights are
+unchanged. No public wire kind or JSON2 field is added. Native name, membership
+and placement predicates are not enabled by these discovery profiles.
 
 ## Policy shape and parser rules
 

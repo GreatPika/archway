@@ -19,9 +19,44 @@ path/project/range for node findings, unchanged JSON2/counts, incomplete-before-
 negative status, pure queries and absent/empty acquisition equivalence. SDK
 failure must retain independent structural findings and witnesses. These source
 and captured-stream checks do not establish standalone, installed or unexecuted
-platform acceptance. Package discovery, every-original-owns and placement
-occupancy and the final complete configured structure remain later-unit work;
+platform acceptance. Every-original-owns and placement occupancy and the final
+complete configured structure remain later-unit work;
 future consumer A reconciliation remains explicit in the accepted design.
+
+## Bounded discovery evidence
+
+Exercise the existing Plan/schema and Inspection/native observation families.
+Both dialects admit closed profiles and reject bad project/binding/path references
+at original pointers before local contract acquisition. Real native trees must
+separate included and excluded packages, equal sets and equal-count different
+paths, readable and genuinely unreadable search regions, and delivered
+cancellation. Missing and unexpected roots are independent; unfinished search
+withholds unsupported missing findings and retains known extras and invalid
+roots. File, directory, absent and linked roots require both MAIN/child sort
+orders. Nested noncontainer prefixes need actual typed route proof; links retain
+hidden-domain uncertainty. Expected roots are validated even without a candidate or outside broad search.
+Exact expected MAIN/root probes cannot contribute out-of-domain candidates or
+heal an excluded linked MAIN mismatch. Distinct requested impossible endpoints
+share their actual failed-prefix proof and retain separate refused-route replay,
+while repeated reasons for one route share that same actual observation.
+
+Verify profile/source-root pointers, actual logical path/project and null ranges.
+Retain exact C under opposing source/discovery exclusions, generated and
+compiler-excluded sources, data controls, exact-file scopes and full-root source
+gaps. No discovery metadata may add source or compiler candidates. Raw conflict
+controls must include discovery-only rows with no project, compatible kind and
+content observations, later contradictory content, kind/alias/inventory/absence
+changes, and later replay after an earlier failure. Independent negatives remain
+when cancellation or SDK preparation fails. Excluded linked MAINs remain exact
+set mismatches even when an ordinary native role permits their aliases.
+
+Temporary actual native-operation traces compare one/many overlapping and
+disjoint requests and shared prefixes. Count traversal inventories and positive
+source byte attempts separately from child/provenance/absence proof and final
+replay. Trace MAIN byte and forbidden endpoint `readLink` attempts directly;
+null hashes or elapsed time alone are insufficient. Keep allowed outer-hop work
+separate. These source-host checks do not establish installation or unexecuted
+platform/process routes; `atomic_snapshot` remains false.
 
 ## Ordered gates
 

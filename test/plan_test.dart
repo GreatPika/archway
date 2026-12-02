@@ -22,6 +22,78 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'both dialects resolve bounded discovery references before acquisition',
+    () async {
+      for (final version in [1, 2]) {
+        final profile = <String, Object?>{
+          'project': 'app',
+          'bindings': ['./', 'packages/a/'],
+          'scope': ['./'],
+          'exclude': ['vendor/'],
+          'source_roots': ['lib/'],
+        };
+        final policy = <String, Object?>{
+          'version': version,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': <Object?>[],
+              'allows': <Object?>[],
+              'public': <Object?>[],
+              'contracts': ['missing-proof.md'],
+            },
+          ],
+          if (version == 2) 'subsystems': <Object?>[],
+          'external_dependencies': {
+            'packages': [
+              {'project': 'app', 'root': './'},
+              {'project': 'app', 'root': 'packages/a/'},
+            ],
+          },
+          'structure': {
+            'discovery': {'workspace': profile},
+          },
+        };
+        expect((await loadPolicy(policy)).status, 'ok');
+        for (final (key, value, pointer) in <(String, Object?, String)>[
+          ('project', 'missing', '/project'),
+          ('bindings', ['missing/'], '/bindings/0'),
+          ('scope', ['exact.dart'], '/scope/0'),
+          ('source_roots', <Object?>[], '/source_roots'),
+          ('extra', true, '/extra'),
+        ]) {
+          final old = profile[key];
+          profile[key] = value;
+          final attempts = <String>[];
+          final native = _NativeFiles();
+          final invalid = await IOOverrides.runZoned(
+            () => loadPolicy(policy),
+            createFile: (path) => path.endsWith('/missing-proof.md')
+                ? _ContractProbeFile(() => attempts.add(path))
+                : native.createFile(path),
+          );
+          expect(invalid.status, 'invalid_policy');
+          expect(attempts, isEmpty);
+          expect(
+            invalid.diagnostics.single.rulePointer,
+            '/structure/discovery/workspace$pointer',
+          );
+          old == null ? profile.remove(key) : profile[key] = old;
+        }
+      }
+    },
+  );
+  test(
     'both dialects admit selected occupancy and reject exact bad references',
     () async {
       for (final version in [1, 2]) {

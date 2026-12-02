@@ -14,6 +14,87 @@ import 'package:test/test.dart';
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test(
+    'failed replay still checks later structural routes and original content',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-kind-replay-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final first = File('${root.path}/first')..writeAsStringSync('first');
+      await Directory('${root.path}/middle').create();
+      final middle = File('${root.path}/middle/pubspec.yaml')
+        ..writeAsStringSync('name: middle');
+      final last = File('${root.path}/last')..writeAsStringSync('last');
+      final inputs = ObservedInputs(root.path)
+        ..add(await observeInput(first.path, 'config'))
+        ..add(
+          (await observeCorpusInput(
+            middle.path,
+            'structure-kind',
+            root.path,
+            FileSystemEntityType.file,
+          )).observation,
+        )
+        ..add(await observeInput(last.path, 'config'));
+      await first.delete();
+      await Link(first.path).create('absent-target');
+      await Directory('${root.path}/middle').rename('${root.path}/saved');
+      await Link('${root.path}/middle').create('saved');
+      await last.writeAsString('changed');
+      await expectLater(inputs.recheck(), throwsA(isA<FileSystemException>()));
+      expect(
+        inputs.changed,
+        containsAll([middle.uri.toString(), last.uri.toString()]),
+      );
+      expect(inputs.rechecked, false);
+    },
+  );
+  test(
+    'structural kind witnesses refine content and replay every original',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp('archway-kind-');
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final main = File('${root.path}/pubspec.yaml')
+        ..writeAsStringSync('name: a');
+      final first = await observeCorpusInput(
+        main.path,
+        'structure-kind',
+        root.path,
+        FileSystemEntityType.file,
+      );
+      expect(
+        first.observation.hash,
+        isNull,
+        reason: 'Kind proof must not acquire MAIN content.',
+      );
+      final inputs = ObservedInputs(root.path)..add(first.observation);
+      inputs.add(await observeInput(main.path, 'config', 'a'));
+      expect(inputs.changed, isEmpty);
+      await main.writeAsString('name: b');
+      inputs.add(await observeInput(main.path, 'config', 'b'));
+      expect(inputs.conflictedProjects, {'a', 'b'});
+      expect(inputs.changed, {main.uri.toString()});
+      final link = Link('${root.path}/hidden')..createSync('never-read');
+      final refused = await observeCorpusInput(
+        link.path,
+        'structure-kind',
+        root.path,
+        FileSystemEntityType.link,
+      );
+      expect(refused.observation.canonical, isNull);
+      expect(refused.observation.symlinkHops, isEmpty);
+      final stable = ObservedInputs(root.path)..add(refused.observation);
+      await stable.recheck();
+      expect(stable.changed, isEmpty);
+      await link.delete();
+      await Directory(link.path).create();
+      await stable.recheck();
+      expect(stable.changed, {link.uri.toString()});
+    },
+  );
+  test(
     'native absence requires a readable traced parent inventory',
     () async {
       final temporary = await Directory.systemTemp.createTemp(

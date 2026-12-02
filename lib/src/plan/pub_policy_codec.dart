@@ -9,6 +9,7 @@ const pubDependencyCollections = [
   'dev_dependencies',
   'dependency_overrides',
 ];
+const pubMainManifestName = 'pubspec.yaml';
 final _name = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
 bool isPubDependencyName(Object? value) =>

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
+import '../plan/pub_policy_codec.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
@@ -301,7 +302,7 @@ class FlutterSdk {
           packageRoot = value;
       }
       final lib = p.join(packageRoot, 'lib');
-      final manifestPath = p.join(packageRoot, 'pubspec.yaml');
+      final manifestPath = p.join(packageRoot, pubMainManifestName);
       final pubspec = readProvenanceYaml(
         manifestPath,
         ProvenanceOwner.flutterManifest,

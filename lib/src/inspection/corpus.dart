@@ -1,122 +1,329 @@
+// Source admission composes portable policy, concrete Pub metadata and the sole
+// native observation/evidence owners in one streaming transaction.
+// ignore_for_file: number-of-imports
+
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../plan/plan.dart';
+import '../plan/policy_definition.dart';
+import '../plan/pub_policy_codec.dart';
 import '../plan/repository_path.dart';
 import 'observations.dart';
+import 'input_observation.dart';
 import 'physical_paths.dart';
 import 'project_evidence.dart';
 import 'report.dart';
 
-// Prefix admission and traversal record their observations in invocation order.
-// Failed observations remain available in the returned corpus result.
-// The local recursive visitor retains one files/visited lifetime and its failures.
-// Plan, recorder, unknowns, warnings and cancellation have independent roles.
-// A parameter holder would only obscure this invocation boundary.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, number-of-parameters
+// Invocation effects and cancellation are independent inputs, not retained policy.
+// ignore: number-of-parameters
 Future<CanonicalCorpus> enumerateCorpus(
   Plan plan,
   ObservedInputs inputs,
   List<Map<String, Object?>> unknowns,
   List<Map<String, Object?>> warnings, {
   required bool Function() isCancelled,
-}) async {
-  final files = <String>{};
-  final visited = <String>{};
-  final recordCoverage = plan.occupiedNodes.isNotEmpty;
-  final completedScopes = <String>[];
-  final sourceGaps = <String>{};
-  bool excluded(String path) =>
-      plan.exclude.any((pattern) => repositoryPathMatches(pattern, path));
-  // Keep physical-kind admission, its source/inventory observation and descent
-  // in one ordered walk, so linked or failed inputs cannot look clean and the
-  // observation cannot be separated from the branch that admits its kind.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-  Future<void> visit(
-    String relative, {
-    bool descend = true,
-    FileSystemEntityType? admittedType,
-    String? admissionScope,
-  }) async {
-    if (!visited.add('$relative|$descend')) return;
-    final coverageStart = completedScopes.length;
-    final native = p.join(
-      inputs.root,
-      repositoryPathKind(relative) == RepositoryPathKind.root ? '' : relative,
+}) => _CorpusTraversal(plan, inputs, unknowns, warnings, isCancelled).run();
+
+// The invocation owns boundary dispatch and native recursion.
+// Inventories stay local to their visit. Compact facts survive acquisition.
+// This owner couples native admission, child proofs and purpose completion.
+// splitting those phases would retain inventories or duplicate progression.
+// ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes
+class _CorpusTraversal {
+  final Plan plan;
+  final ObservedInputs inputs;
+  final List<Map<String, Object?>> unknowns;
+  final List<Map<String, Object?>> warnings;
+  final bool Function() isCancelled;
+  final _boundaries = _Boundary();
+  final _files = <String>{};
+  final _completed = <String>[];
+  final _gaps = <String>{};
+  final _searches = <String, _SearchProgress>{};
+  _CorpusTraversal(
+    this.plan,
+    this.inputs,
+    this.unknowns,
+    this.warnings,
+    this.isCancelled,
+  );
+
+  Future<CanonicalCorpus> run() async {
+    for (final scope in plan.scope) {
+      _boundaries.add(scope, _Purpose.source(scope, plan.exclude));
+    }
+    for (final entry in plan.structure.discovery.entries) {
+      final progress = _SearchProgress(entry.value);
+      _searches[entry.key] = progress;
+      for (final scope in entry.value.scope) {
+        _boundaries.add(scope, _Purpose.search(scope, progress));
+      }
+      _addExpectedEndpoints(progress);
+    }
+    if (_boundaries.all.isNotEmpty && !isCancelled()) {
+      await _visit('./', const [], _boundaries);
+    }
+    return CanonicalCorpus.fromAdmitted(
+      _files,
+      completedScopes: _completed,
+      sourceGaps: _gaps,
+      packageSearches: {
+        for (final entry in _searches.entries) entry.key: entry.value.freeze(),
+      },
     );
+  }
+
+  void _addExpectedEndpoints(_SearchProgress progress) {
+    for (final binding in progress.profile.bindings) {
+      final probe = progress.packages.putIfAbsent(
+        binding.root,
+        _PackageProgress.new,
+      );
+      final prefix = binding.root == './' ? '' : binding.root;
+      final main = '$prefix$pubMainManifestName';
+      _boundaries.add(
+        main,
+        _Purpose.probe(main, progress, probe, main: true, expected: true),
+      );
+      for (final sourceRoot in progress.profile.sourceRoots.keys) {
+        final path = sourceRoot == './' ? binding.root : '$prefix$sourceRoot';
+        _boundaries.add(
+          path,
+          _Purpose.probe(
+            path,
+            progress,
+            probe,
+            rootKey: sourceRoot,
+            expected: true,
+          ),
+        );
+      }
+    }
+  }
+
+  String _native(String relative) =>
+      p.join(inputs.root, relative == './' ? '' : relative);
+
+  // A failure qualifies only the purposes that actually attempted this route.
+  // Pending narrow requests keep their own gap even if a broad purpose succeeds.
+  void _fail(
+    String path,
+    Iterable<_Purpose> purposes,
+    String code,
+    Object message,
+  ) {
+    final selected = purposes.toSet();
+    final sourceLocations = <String>{};
+    for (final purpose in selected) {
+      if (purpose.source) {
+        _gaps.add(path);
+        sourceLocations.add(
+          path == purpose.scope ||
+                  repositoryPathMatches(_directoryPath(path), purpose.scope)
+              ? purpose.scope
+              : path,
+        );
+      }
+      if (purpose.descend) purpose.search?.gaps.add(path);
+    }
+    for (final location in sourceLocations) {
+      unknowns.add(
+        inspectionDiagnostic(
+          code,
+          message.toString(),
+          path: publicPhysicalPath(location),
+        ),
+      );
+    }
+  }
+
+  // Local prefix admission and domain dispatch share this inventory; endpoint
+  // kind, original route and absence acquisition remain independently native.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
+  Future<void> _visit(
+    String relative,
+    List<_Purpose> inherited,
+    _Boundary? boundary, {
+    FileSystemEntityType? admittedType,
+  }) async {
+    if (isCancelled()) return;
+    var active = [...inherited, ...?boundary?.starts];
+    var pending = boundary?.all.toList() ?? <_Purpose>[];
+    if (active.isEmpty && pending.isEmpty) return;
+    final native = _native(relative);
     try {
       if (normalizeRepositoryPath(relative) != relative ||
           unicode.nfc(relative) != relative) {
         throw const FormatException('Noncanonical source spelling.');
       }
       final type = await FileSystemEntity.type(native, followLinks: false);
-      if (type == FileSystemEntityType.link) {
-        // A link can hide either a source file or a container of descendants.
-        // Prune only when both lexical possibilities are outside the corpus.
-        if (_excludedDirectory(plan.exclude, relative) &&
-            (excluded(relative) ||
-                (sourceLanguage(relative) == null &&
-                    !plan.scope.contains(relative)))) {
-          return;
-        }
-        if (recordCoverage) sourceGaps.add(relative);
-        unknowns.add(
-          inspectionDiagnostic(
-            'SOURCE_SYMLINK',
-            'Selected source paths must not traverse a symlink.',
-            path: admissionScope ?? relative,
-          ),
+      if (admittedType == FileSystemEntityType.notFound &&
+          type != admittedType) {
+        _fail(
+          relative,
+          [...active, ...pending],
+          'PHYSICAL_PATH_AMBIGUOUS',
+          'Selected scope does not have its original physical spelling.',
         );
-        return;
-      }
-      // Known noncontainers share lexical selection before kind-specific reads
-      // or refusal; missing paths still retain their resolution observation.
-      if (type != FileSystemEntityType.directory &&
-          type != FileSystemEntityType.notFound &&
-          {
-            'excluded',
-            'outside_scope',
-          }.contains(plan.owner(relative).ownership)) {
-        return;
-      }
-      if (type == FileSystemEntityType.directory &&
-          _excludedDirectory(plan.exclude, relative)) {
         return;
       }
       if (admittedType != null) requireCorpusKind(native, admittedType, type);
-      if (type == FileSystemEntityType.directory) {
+      active = active
+          .where((purpose) => purpose.selects(relative, type))
+          .toList();
+      pending = pending
+          .where((purpose) => purpose.selects(relative, type))
+          .toList();
+      if (active.isEmpty && pending.isEmpty) return;
+      final source = active.where((purpose) => purpose.source).toList();
+      final search = active
+          .where((purpose) => purpose.descend)
+          .map((purpose) => purpose.search)
+          .whereType<_SearchProgress>()
+          .toSet();
+      final sourceStart = _completed.length;
+      final searchStarts = {
+        for (final progress in search) progress: progress.completed.length,
+      };
+      if (type == FileSystemEntityType.link) {
         if (isCancelled()) return;
-        final acquired = await observeCorpusInput(
-          native,
-          'inventory',
-          inputs.root,
-          type,
-        );
-        inputs.add(acquired.observation);
-        if (!descend || isCancelled()) return;
-        final entries = acquired.entries.toList()
-          ..sort((a, b) => comparePlanText(a.path, b.path));
-        for (final entry in entries) {
-          if (isCancelled()) break;
-          await visit(
-            repositoryRelativePath(inputs.root, entry.path) as String,
-            admittedType: entry.type,
-          );
-        }
-      } else if (type == FileSystemEntityType.file) {
-        if (sourceLanguage(relative) != null) {
-          if (isCancelled()) return;
+        if ([...active, ...pending].any((purpose) => purpose.search != null)) {
           final acquired = await observeCorpusInput(
             native,
-            'source',
+            'structure-kind',
             inputs.root,
             type,
           );
           inputs.add(acquired.observation);
-          files.add(relative);
-        } else if (plan.scope.contains(relative)) {
+          _recordKinds(active, type, relative, search);
+          if (boundary case final childBoundary?
+              when childBoundary.children.isNotEmpty) {
+            if (!isCancelled()) {
+              _refuseRoots(relative, childBoundary, acquired.observation, type);
+            }
+          }
+        }
+        _recordBlockedRoots(pending, type, relative);
+        _fail(
+          relative,
+          [...active, ...pending],
+          [...active, ...pending].any((purpose) => purpose.source)
+              ? 'SOURCE_SYMLINK'
+              : 'STRUCTURE_UNAVAILABLE',
+          'Selected paths must not traverse a symlink.',
+        );
+        return;
+      }
+      if (type == FileSystemEntityType.directory) {
+        final descend = active
+            .where(
+              (purpose) =>
+                  purpose.descend && !purpose.excludesDirectory(relative),
+            )
+            .toList();
+        final pendingChildren = boundary?.children.isNotEmpty == true;
+        if (descend.isEmpty && !pendingChildren && source.isEmpty) {
+          if (isCancelled()) return;
+          final acquired = await observeCorpusInput(
+            native,
+            'structure-kind',
+            inputs.root,
+            type,
+          );
+          inputs.add(acquired.observation);
+          _recordKinds(active, type, relative, search);
+        } else {
+          if (isCancelled()) return;
+          final acquired = await observeCorpusInput(
+            native,
+            'inventory',
+            inputs.root,
+            type,
+          );
+          inputs.add(acquired.observation);
+          _recordKinds(active, type, relative, search);
+          if (isCancelled()) return;
+          boundary ??= _Boundary();
+          final entries = acquired.entries.toList()
+            ..sort((a, b) => comparePlanText(a.path, b.path));
+          final byName = <String, List<ObservedInventoryEntry>>{};
+          for (final entry in entries) {
+            byName
+                .putIfAbsent(unicode.nfc(p.basename(entry.path)), () => [])
+                .add(entry);
+          }
+          if (search.isNotEmpty &&
+              (byName[pubMainManifestName] ?? const <ObservedInventoryEntry>[])
+                  .any(
+                    (entry) =>
+                        p.basename(entry.path) == pubMainManifestName &&
+                        entry.type == FileSystemEntityType.file,
+                  )) {
+            _preparePackages(relative, search, boundary);
+          }
+          final refused = <String>{};
+          for (final entry in boundary.children.entries) {
+            final matches =
+                byName[entry.key] ?? const <ObservedInventoryEntry>[];
+            if (matches.length > 1 ||
+                (matches.isNotEmpty &&
+                    p.basename(matches.single.path) != entry.key)) {
+              refused.add(entry.key);
+              final child = relative == './'
+                  ? entry.key
+                  : '$relative/${entry.key}';
+              _fail(
+                child,
+                [
+                  ...entry.value.all,
+                  ...active.where(
+                    (purpose) =>
+                        purpose.descend &&
+                        matches.any(
+                          (match) => purpose.selects(child, match.type),
+                        ),
+                  ),
+                ],
+                'PHYSICAL_PATH_AMBIGUOUS',
+                'Selected scope has an unsafe physical identity.',
+              );
+            }
+          }
+          for (final entry in entries) {
+            if (isCancelled()) break;
+            final name = p.basename(entry.path);
+            await _visit(
+              repositoryRelativePath(inputs.root, entry.path) ??
+                  (throw StateError('Inventory child is outside its root.')),
+              descend,
+              refused.contains(name) ? null : boundary.children[name],
+              admittedType: entry.type,
+            );
+          }
+          for (final entry in boundary.children.entries) {
+            if (isCancelled()) break;
+            if (byName.containsKey(entry.key) || refused.contains(entry.key)) {
+              continue;
+            }
+            final child = relative == './'
+                ? entry.key
+                : '$relative/${entry.key}';
+            await _visit(
+              child,
+              descend,
+              entry.value,
+              admittedType: FileSystemEntityType.notFound,
+            );
+          }
+        }
+      } else if (type == FileSystemEntityType.file) {
+        if (isCancelled()) return;
+        final recognized =
+            source.isNotEmpty && sourceLanguage(relative) != null;
+        if (!recognized && source.any((purpose) => !purpose.descend)) {
           warnings.add(
             inspectionDiagnostic(
               'UNSUPPORTED_SCOPE_FILE',
@@ -126,169 +333,339 @@ Future<CanonicalCorpus> enumerateCorpus(
             ),
           );
         }
+        InputObservation? proof;
+        if (recognized &&
+            !{
+              'excluded',
+              'outside_scope',
+            }.contains(plan.owner(relative).ownership)) {
+          final acquired = await observeCorpusInput(
+            native,
+            'source',
+            inputs.root,
+            type,
+          );
+          inputs.add(acquired.observation);
+          proof = acquired.observation;
+          _files.add(relative);
+          _recordKinds(active, type, relative, search);
+        } else if (active.any((purpose) => purpose.probe != null)) {
+          final acquired = await observeCorpusInput(
+            native,
+            'structure-kind',
+            inputs.root,
+            type,
+          );
+          inputs.add(acquired.observation);
+          proof = acquired.observation;
+          _recordKinds(active, type, relative, search);
+        }
+        if (boundary case final childBoundary?
+            when childBoundary.children.isNotEmpty) {
+          if (proof == null) {
+            final acquired = await observeCorpusInput(
+              native,
+              'structure-kind',
+              inputs.root,
+              type,
+            );
+            inputs.add(acquired.observation);
+            proof = acquired.observation;
+          }
+          if (!isCancelled()) {
+            _refuseRoots(relative, childBoundary, proof, type);
+          }
+          _fail(
+            relative,
+            pending.where((purpose) => purpose.probe == null),
+            'CORPUS_ENUMERATION_FAILED',
+            'Selected prefix is not a directory.',
+          );
+        }
       } else if (type == FileSystemEntityType.notFound) {
         if (isCancelled()) return;
         final acquired = await observeCorpusInput(
           native,
-          'resolution',
+          active.any((purpose) => purpose.search != null) ||
+                  pending.any((purpose) => purpose.search != null)
+              ? 'structure-kind'
+              : 'resolution',
           inputs.root,
           type,
         );
         inputs.add(acquired.observation);
+        _recordKinds(active, type, relative, search);
+        if (boundary case final childBoundary?
+            when childBoundary.children.isNotEmpty) {
+          if (!isCancelled()) {
+            _refuseRoots(relative, childBoundary, acquired.observation, type);
+          }
+          _fail(
+            relative,
+            pending.where((purpose) => purpose.probe == null),
+            'CORPUS_ENUMERATION_FAILED',
+            'Selected prefix is absent.',
+          );
+        }
+      } else if (refusedNativeKind(type) != null &&
+          [...active, ...pending].any((purpose) => purpose.rootKey != null)) {
+        if (isCancelled()) return;
+        final acquired = await observeCorpusInput(
+          native,
+          'structure-kind',
+          inputs.root,
+          type,
+        );
+        inputs.add(acquired.observation);
+        _recordKinds(active, type, relative, search);
+        if (boundary case final childBoundary?
+            when childBoundary.children.isNotEmpty) {
+          if (!isCancelled()) {
+            _refuseRoots(relative, childBoundary, acquired.observation, type);
+          }
+        }
+        _fail(
+          relative,
+          [...active, ...pending].where((purpose) => purpose.source),
+          'CORPUS_ENUMERATION_FAILED',
+          'Selected source is not a regular file.',
+        );
       } else {
         throw FileSystemException(
           'Selected path is not a regular file.',
           native,
         );
       }
-      if (recordCoverage && !isCancelled()) {
-        // Completed parents replace their transient child completion prefixes.
-        // Cancellation retains already-finished independent siblings.
-        completedScopes.removeRange(coverageStart, completedScopes.length);
-        completedScopes.add(
-          descend && type != FileSystemEntityType.file
-              ? (relative == './' ? relative : '$relative/')
-              : relative,
-        );
+      if (!isCancelled()) {
+        if (source.isNotEmpty &&
+            (plan.occupiedNodes.isNotEmpty ||
+                plan.structure.discovery.isNotEmpty)) {
+          final certificates = {
+            for (final purpose in source)
+              purpose.descend && type != FileSystemEntityType.file
+                  ? _directoryPath(relative)
+                  : relative,
+          };
+          // A broad current visit owns only its recursive suffix. An exact-only
+          // parent keeps independently completed descendant-scope certificates.
+          if (certificates.contains(_directoryPath(relative))) {
+            _completed.removeRange(sourceStart, _completed.length);
+          }
+          _completed.addAll(certificates);
+        }
+        for (final entry in searchStarts.entries) {
+          final completed = entry.key.completed;
+          completed.removeRange(entry.value, completed.length);
+          completed.add(_directoryPath(relative));
+        }
       }
     } on Object catch (error) {
-      if (recordCoverage) sourceGaps.add(relative);
-      unknowns.add(
-        inspectionDiagnostic(
-          'CORPUS_ENUMERATION_FAILED',
-          'Cannot enumerate selected input $relative: $error',
-          path: admissionScope ?? publicPhysicalPath(relative),
-        ),
+      _fail(
+        relative,
+        [...active, ...pending],
+        'CORPUS_ENUMERATION_FAILED',
+        'Cannot enumerate selected input $relative: $error',
       );
     }
   }
 
-  for (final scope in plan.scope) {
-    if (isCancelled()) break;
-    if (excluded(scope)) continue;
-    try {
-      final admission = await _admitScope(
-        scope,
-        plan.exclude,
-        inputs,
-        unknowns,
-        isCancelled,
-      );
-      if (admission.admitted && !isCancelled()) {
-        await visit(
-          repositoryPathKind(scope) == RepositoryPathKind.root
-              ? './'
-              : scope.replaceFirst(RegExp(r'/$'), ''),
-          descend: repositoryPathKind(scope) != RepositoryPathKind.exact,
-          admittedType: admission.type,
-          admissionScope: scope,
+  void _recordKinds(
+    List<_Purpose> active,
+    FileSystemEntityType type,
+    String relative,
+    Set<_SearchProgress> searching,
+  ) {
+    for (final purpose in active) {
+      final probe = purpose.probe;
+      if (probe == null) continue;
+      if (purpose.main) {
+        probe.mainFile = type == FileSystemEntityType.file;
+        probe.mainInSearch = searching.contains(purpose.search);
+      } else if (purpose.rootKey case final rootKey?) {
+        probe.roots[rootKey] = SourceRootFact(
+          _directoryPath(relative),
+          type == FileSystemEntityType.notFound
+              ? 'absent'
+              : inventoryEntryKind(type),
+          inSearch: searching.contains(purpose.search),
         );
-      } else {
-        if (recordCoverage) sourceGaps.add(scope);
       }
-    } on Object catch (error) {
-      if (recordCoverage) sourceGaps.add(scope);
-      unknowns.add(
-        inspectionDiagnostic(
-          'CORPUS_ENUMERATION_FAILED',
-          'Cannot inspect selected prefix: $error',
-          path: scope,
-        ),
-      );
     }
   }
-  return CanonicalCorpus.fromAdmitted(
-    files,
-    completedScopes: completedScopes,
-    sourceGaps: sourceGaps,
+
+  void _recordBlockedRoots(
+    List<_Purpose> pending,
+    FileSystemEntityType type,
+    String relative,
+  ) {
+    for (final purpose in pending) {
+      if (purpose case _Purpose(rootKey: final rootKey?, probe: final probe?)) {
+        probe.roots.putIfAbsent(
+          rootKey,
+          () => SourceRootFact(
+            relative,
+            type == FileSystemEntityType.notFound
+                ? 'absent'
+                : inventoryEntryKind(type),
+            endpoint: false,
+          ),
+        );
+      }
+    }
+  }
+
+  void _refuseRoots(
+    String relative,
+    _Boundary boundary,
+    InputObservation prefix,
+    FileSystemEntityType type,
+  ) {
+    void refuse(String path, _Boundary node) {
+      final roots = node.starts
+          .where((purpose) => purpose.probe != null)
+          .toList();
+      if (roots.isNotEmpty) {
+        inputs.add(observeCorpusRefusal(_native(path), prefix, inputs.root));
+        _recordBlockedRoots(roots, type, relative);
+      }
+      for (final child in node.children.entries) {
+        refuse('$path/${child.key}', child.value);
+      }
+    }
+
+    for (final child in boundary.children.entries) {
+      refuse('$relative/${child.key}', child.value);
+    }
+  }
+
+  // Inspect the current listing before child order, then add exact endpoint
+  // purposes into this same continuation. No raw inventory leaves the visit.
+  // MAIN detection and exact endpoint scheduling must precede child ordering.
+  // ignore: halstead-volume
+  void _preparePackages(
+    String relative,
+    Set<_SearchProgress> searching,
+    _Boundary boundary,
+  ) {
+    for (final progress in searching) {
+      final profile = progress.profile;
+      final root = _directoryPath(relative);
+      // Expected roots were seeded with their exact purposes before traversal.
+      // This primary map also owns roots already prepared at an actual visit.
+      if (progress.packages.containsKey(root)) continue;
+      final probe = progress.packages.putIfAbsent(root, _PackageProgress.new);
+      boundary.add(
+        pubMainManifestName,
+        _Purpose.probe(pubMainManifestName, progress, probe, main: true),
+      );
+      for (final sourceRoot in profile.sourceRoots.keys) {
+        if (sourceRoot == './') {
+          probe.roots[sourceRoot] = SourceRootFact(
+            _directoryPath(relative),
+            'directory',
+            inSearch: true,
+          );
+        } else {
+          boundary.add(
+            sourceRoot,
+            _Purpose.probe(sourceRoot, progress, probe, rootKey: sourceRoot),
+          );
+        }
+      }
+    }
+  }
+}
+
+class _Boundary {
+  final children = <String, _Boundary>{};
+  final starts = <_Purpose>[];
+  final all = <_Purpose>[];
+  void add(String path, _Purpose purpose) {
+    var current = this;
+    current.all.add(purpose);
+    for (final segment
+        in path.split('/').where((part) => part.isNotEmpty && part != '.')) {
+      current = current.children.putIfAbsent(segment, _Boundary.new);
+      current.all.add(purpose);
+    }
+    current.starts.add(purpose);
+  }
+}
+
+class _Purpose {
+  final String scope;
+  final List<String> exclude;
+  final bool source;
+  final bool descend;
+  final _SearchProgress? search;
+  final _PackageProgress? probe;
+  final bool main;
+  final String? rootKey;
+  _Purpose.source(this.scope, this.exclude)
+    : source = true,
+      descend = repositoryPathKind(scope) != RepositoryPathKind.exact,
+      search = null,
+      probe = null,
+      main = false,
+      rootKey = null;
+  _Purpose.search(this.scope, _SearchProgress progress)
+    : source = false,
+      descend = true,
+      search = progress,
+      exclude = progress.profile.exclude,
+      probe = null,
+      main = false,
+      rootKey = null;
+  _Purpose.probe(
+    this.scope,
+    _SearchProgress progress,
+    this.probe, {
+    this.main = false,
+    this.rootKey,
+    bool expected = false,
+  }) : source = false,
+       descend = false,
+       search = progress,
+       exclude = expected ? const [] : progress.profile.exclude;
+  bool excludes(String path) =>
+      exclude.any((pattern) => repositoryPathMatches(pattern, path));
+  bool excludesDirectory(String path) => exclude.any(
+    (pattern) =>
+        repositoryPathKind(pattern) != RepositoryPathKind.exact &&
+        repositoryPathMatches(pattern, path == './' ? path : '$path/'),
+  );
+  bool selects(String path, FileSystemEntityType type) {
+    if (type == FileSystemEntityType.directory) return !excludesDirectory(path);
+    if (type == FileSystemEntityType.link) {
+      return source
+          ? !(excludesDirectory(path) &&
+                (excludes(path) ||
+                    (sourceLanguage(path) == null && scope != path)))
+          : !excludesDirectory(path) && !excludes(path);
+    }
+    return !excludes(path);
+  }
+}
+
+class _PackageProgress {
+  bool mainFile = false;
+  bool mainInSearch = false;
+  final roots = <String, SourceRootFact>{};
+  DiscoveredPackage freeze() =>
+      DiscoveredPackage(mainFile, roots, mainInSearch: mainInSearch);
+}
+
+class _SearchProgress {
+  final PackageDiscoveryProfile profile;
+  final packages = <String, _PackageProgress>{};
+  final completed = <String>[];
+  final gaps = <String>{};
+  _SearchProgress(this.profile);
+  PackageSearchEvidence freeze() => PackageSearchEvidence(
+    {for (final entry in packages.entries) entry.key: entry.value.freeze()},
+    completed,
+    gaps,
   );
 }
 
-bool _excludedDirectory(List<String> exclude, String path) => exclude.any(
-  (pattern) =>
-      repositoryPathKind(pattern) != RepositoryPathKind.exact &&
-      repositoryPathMatches(
-        pattern,
-        repositoryPathKind(path) != RepositoryPathKind.exact ? path : '$path/',
-      ),
-);
-
-// Inventory each selected prefix before accepting its physical spelling.
-// Keep inventory, kind admission and refusal precedence in the same ordered walk
-// before advancing, preserving absent-prefix evidence and pruning known directories.
-// NFC equality cannot silently substitute a different directory entry. Scope,
-// exclusions, recorder, diagnostics and cancellation remain explicit inputs.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, number-of-parameters, maintainability-index
-Future<({bool admitted, FileSystemEntityType? type})> _admitScope(
-  String scope,
-  List<String> exclude,
-  ObservedInputs inputs,
-  List<Map<String, Object?>> unknowns,
-  bool Function() isCancelled,
-) async {
-  var prefix = inputs.root;
-  String? refusal;
-  FileSystemEntityType? admittedType;
-  for (final segment
-      in scope.split('/').where((s) => s.isNotEmpty && s != '.')) {
-    if (isCancelled()) return (admitted: false, type: null);
-    final headType = await FileSystemEntity.type(prefix, followLinks: false);
-    if (admittedType != null) requireCorpusKind(prefix, admittedType, headType);
-    if (headType != FileSystemEntityType.directory) {
-      // No child was sampled under a first-seen noncontainer. Its kind cannot
-      // become an expectation for the different, full requested pathname.
-      admittedType = null;
-      break;
-    }
-    if (isCancelled()) return (admitted: false, type: null);
-    final acquired = await observeCorpusInput(
-      prefix,
-      'inventory',
-      inputs.root,
-      headType,
-    );
-    inputs.add(acquired.observation);
-    final entries = acquired.entries;
-    final matches = entries.where(
-      (entry) => unicode.nfc(p.basename(entry.path)) == segment,
-    );
-    if (matches.length > 1 ||
-        (matches.isNotEmpty && p.basename(matches.single.path) != segment)) {
-      refusal = 'PHYSICAL_PATH_AMBIGUOUS';
-      break;
-    }
-    if (isCancelled()) return (admitted: false, type: null);
-    prefix = p.join(prefix, segment);
-    final type = await FileSystemEntity.type(prefix, followLinks: false);
-    if (type == FileSystemEntityType.directory &&
-        _excludedDirectory(
-          exclude,
-          repositoryRelativePath(inputs.root, prefix) as String,
-        )) {
-      return (admitted: false, type: null);
-    }
-    if (type == FileSystemEntityType.link) {
-      refusal = 'SOURCE_SYMLINK';
-      break;
-    }
-    if (matches.isNotEmpty) {
-      requireCorpusKind(prefix, matches.single.type, type);
-    }
-    admittedType = type;
-    if (type != FileSystemEntityType.notFound && matches.isEmpty) {
-      refusal = 'PHYSICAL_PATH_AMBIGUOUS';
-      break;
-    }
-  }
-  if (refusal != null) {
-    unknowns.add(
-      inspectionDiagnostic(
-        refusal,
-        'Selected scope has an unsafe physical identity.',
-        path: scope,
-      ),
-    );
-    return (admitted: false, type: null);
-  }
-  return (admitted: true, type: admittedType);
-}
+String _directoryPath(String path) => path == './' ? path : '$path/';

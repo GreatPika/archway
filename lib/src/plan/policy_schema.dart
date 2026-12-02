@@ -350,9 +350,14 @@ String? _validateStructure(Map<Object?, Object?> policy) {
   if (!policy.containsKey('structure')) return null;
   final structure = policy['structure'];
   const pointer = '/structure';
-  final error = _validateFields(structure, [], ['occupancy'], pointer);
+  final error = _validateFields(structure, [], [
+    'occupancy',
+    'discovery',
+  ], pointer);
   if (error != null) return error;
   final block = structure as Map<Object?, Object?>;
+  final discoveryError = _validateDiscovery(block);
+  if (discoveryError != null) return discoveryError;
   if (!block.containsKey('occupancy')) return null;
   final occupancy = block['occupancy'];
   final nested = _validateFields(occupancy, [], [
@@ -367,4 +372,36 @@ String? _validateStructure(Map<Object?, Object?> policy) {
           '$pointer/occupancy/nodes',
         )
       : null;
+}
+
+// Each profile is a finite closed selection with no inferred native roots.
+// ignore: cyclomatic-complexity, halstead-volume
+String? _validateDiscovery(Map<Object?, Object?> structure) {
+  if (!structure.containsKey('discovery')) return null;
+  final value = structure['discovery'];
+  const prefix = '/structure/discovery';
+  if (value is! Map<Object?, Object?>) return prefix;
+  for (final entry in value.entries) {
+    final pointer = '$prefix/${_pointerKey(entry.key as String)}';
+    if (!_identifier(entry.key)) return pointer;
+    final error = _validateFields(
+      entry.value,
+      ['project', 'bindings', 'scope', 'exclude', 'source_roots'],
+      [],
+      pointer,
+    );
+    if (error != null) return error;
+    final profile = entry.value as Map<Object?, Object?>;
+    if (!_identifier(profile['project'])) return '$pointer/project';
+    for (final key in ['bindings', 'scope', 'exclude', 'source_roots']) {
+      final error = _validateArray(
+        profile[key],
+        _schemaPath,
+        '$pointer/$key',
+        nonempty: key == 'source_roots',
+      );
+      if (error != null) return error;
+    }
+  }
+  return null;
 }

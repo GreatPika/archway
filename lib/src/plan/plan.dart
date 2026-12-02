@@ -23,7 +23,8 @@ class Plan {
   final int policyVersion;
 
   /// Selected owner IDs with their original first occupancy selection pointer.
-  final Map<String, String> occupiedNodes;
+  Map<String, String> get occupiedNodes => structure.occupiedNodes;
+  final StructuralConfiguration structure;
   final List<PlanSubsystem> subsystems;
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
@@ -50,13 +51,15 @@ class Plan {
     List<PlanNode> nodes, {
     this.policyVersion = 1,
     Map<String, String> occupiedNodes = const {},
+    StructuralConfiguration? structure,
     List<PlanSubsystem> subsystems = const [],
     Map<String, Map<String, PackageDependencyBinding>> packageBindings =
         const {},
     Map<String, DependencyUseRules> externalRules = const {},
     Map<String, DependencyOwner> externalOwners = const {},
     Map<String, DependencyPlacementRule> declarationPlacements = const {},
-  }) : occupiedNodes = Map.unmodifiable(occupiedNodes),
+  }) : structure =
+           structure ?? StructuralConfiguration(occupiedNodes: occupiedNodes),
        projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),

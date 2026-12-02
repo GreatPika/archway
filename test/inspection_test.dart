@@ -25,6 +25,849 @@ import 'support/json_values.dart';
 // Keep the actual operand/role cross-product in its one compiler-neutral owner.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test(
+    'expected MAIN proof preserves explicit unsupported source warning',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-source-warning-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/lib').create();
+      await File('${root.path}/pubspec.yaml').writeAsString('name: actual');
+      for (final structural in [false, true]) {
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': ['pubspec.yaml'],
+            'exclude': <Object?>[],
+            'nodes': <Object?>[],
+            if (structural)
+              'external_dependencies': {
+                'packages': [
+                  {'project': 'app', 'root': './'},
+                ],
+              },
+            if (structural)
+              'structure': {
+                'discovery': {
+                  'workspace': {
+                    'project': 'app',
+                    'bindings': ['./'],
+                    'scope': <Object?>[],
+                    'exclude': <Object?>[],
+                    'source_roots': ['lib/'],
+                  },
+                },
+              },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(
+          jsonObjects(report.payload['warnings']).map(
+            (row) => (
+              row['code'],
+              row['severity'],
+              row['path'],
+              row['project_id'],
+              row['source_range'],
+            ),
+          ),
+          [('UNSUPPORTED_SCOPE_FILE', 'warning', 'pubspec.yaml', null, null)],
+          reason: 'structural=$structural',
+        );
+        expect(report.payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+      }
+    },
+  );
+  test(
+    'structural special roots preserve pending source failure and independent root findings',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-pending-special-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/pubspec.yaml').writeAsString('name: actual');
+      expect((await Process.run('mkfifo', ['${root.path}/pipe'])).exitCode, 0);
+      for (final structural in [false, true]) {
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': ['pipe/child.dart'],
+            'exclude': <Object?>[],
+            'nodes': <Object?>[],
+            if (structural)
+              'external_dependencies': {
+                'packages': [
+                  {'project': 'app', 'root': './'},
+                ],
+              },
+            if (structural)
+              'structure': {
+                'discovery': {
+                  'workspace': {
+                    'project': 'app',
+                    'bindings': ['./'],
+                    'scope': <Object?>[],
+                    'exclude': <Object?>[],
+                    'source_roots': ['pipe/root/'],
+                  },
+                },
+              },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where((row) => row['code'] == 'CORPUS_ENUMERATION_FAILED')
+              .map(
+                (row) => (row['path'], row['project_id'], row['source_range']),
+              ),
+          [('pipe/child.dart', null, null)],
+          reason: 'structural=$structural',
+        );
+        expect(
+          jsonObjects(report.payload['violations'])
+              .where((row) => row['code'] == 'STRUCTURE_SOURCE_ROOT_INVALID')
+              .map(
+                (row) => (
+                  row['path'],
+                  row['project_id'],
+                  row['rule_pointer'],
+                  row['source_range'],
+                ),
+              ),
+          [
+            if (structural)
+              (
+                'pipe',
+                'app',
+                '/structure/discovery/workspace/source_roots/0',
+                null,
+              ),
+          ],
+        );
+        expect((report.payload['observed'] as Map)['files'], 0);
+        expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+      }
+    },
+    skip: !(Platform.isLinux || Platform.isMacOS)
+        ? 'Requires a supported native FIFO fixture.'
+        : false,
+  );
+  test('source failures retain original admission scopes and actual descendant paths', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-source-boundaries-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await Link('${root.path}/linked').create('missing');
+    await Directory('${root.path}/container').create();
+    await Link('${root.path}/container/linked').create('missing');
+    for (final (scope, paths) in [
+      (['linked/'], ['linked/']),
+      (['linked/nested.dart'], ['linked/nested.dart']),
+      (['linked/', 'linked/nested.dart'], ['linked/', 'linked/nested.dart']),
+      (['container/'], ['container/linked']),
+      (['./'], ['container/linked', 'linked']),
+    ]) {
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': <Object?>[],
+          'scope': scope,
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
+        }),
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(
+        jsonObjects(report.payload['unknowns']).map(
+          (row) => (
+            row['code'],
+            row['path'],
+            row['project_id'],
+            row['source_range'],
+          ),
+        ),
+        [for (final path in paths) ('SOURCE_SYMLINK', path, null, null)],
+        reason: '$scope',
+      );
+      expect((report.payload['observed'] as Map)['files'], 0);
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    }
+  });
+  test('declined native spelling cannot certify logical absence and preserves sibling negatives', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-discovery-spelling-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    const raw = 'cafe\u0301';
+    await Directory('${root.path}/$raw/lib').create(recursive: true);
+    await File('${root.path}/$raw/pubspec.yaml').writeAsString('name: actual');
+    await File('${root.path}/$raw/lib/a.dart').writeAsString('class Actual {}');
+    await Directory('${root.path}/empty').create();
+    if (!root.listSync().any((entry) => entry.path.endsWith('/$raw'))) {
+      markTestSkipped(
+        'Host does not expose the planted decomposed native spelling.',
+      );
+      return;
+    }
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': ['./'],
+        'exclude': <Object?>[],
+        'nodes': [
+          for (final id in ['app', 'empty'])
+            {
+              'id': id,
+              'responsibility': id,
+              'owns': [id == 'app' ? 'café/lib/' : 'empty/'],
+              'public': <Object?>[],
+              'allows': <Object?>[],
+            },
+        ],
+        'external_dependencies': {
+          'packages': [
+            {'project': 'app', 'root': 'café/'},
+          ],
+        },
+        'structure': {
+          'occupancy': {
+            'nodes': ['app', 'empty'],
+          },
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': ['café/'],
+              'scope': ['./'],
+              'exclude': <Object?>[],
+              'source_roots': ['lib/'],
+            },
+          },
+        },
+      }),
+    );
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((row) => (row['code'], row['rule_pointer'])),
+      [('STRUCTURE_NODE_EMPTY', '/structure/occupancy/nodes/1')],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+          .map((row) => row['rule_pointer']),
+      containsAll([
+        '/structure/occupancy/nodes/0',
+        '/structure/discovery/workspace',
+      ]),
+    );
+    expect((report.payload['observed'] as Map)['files'], 0);
+    expect(
+      jsonObjects(jsonObject(report.payload['input_identity'])['inputs'])
+          .where((row) => row['kind'] == 'source'),
+      isEmpty,
+    );
+  });
+  test('completed discovery child retains missing package before an unfinished sibling', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-discovery-completion-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/a/lib').create(recursive: true);
+    await Link('${root.path}/z').create('hidden');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
+        'external_dependencies': {
+          'packages': [
+            {'project': 'app', 'root': 'a/'},
+          ],
+        },
+        'structure': {
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': ['a/'],
+              'scope': ['./'],
+              'exclude': ['hidden/'],
+              'source_roots': ['lib/'],
+            },
+          },
+        },
+      }),
+    );
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((row) => (row['code'], row['path'])),
+      [('STRUCTURE_PACKAGE_MISSING', 'a/')],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+          .map(
+            (row) => (
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+              row['source_range'],
+            ),
+          ),
+      [('z', '/structure/discovery/workspace', 'app', null)],
+    );
+  });
+  test('unrelated source content conflicts retain independently observed unexpected packages', () async {
+    final root = await dartFixture(
+      policy:
+          '$dartPolicy\nstructure:\n  discovery:\n    workspace:\n      project: app\n      bindings: []\n      scope: [./]\n      exclude: []\n      source_roots: [lib/]\n',
+    );
+    final report = await runZoned(
+      () => Inspection().check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeProjectInspection: (String project) {
+          File('${root.path}/lib/app/main.dart')
+              .writeAsStringSync('void main() {}\n');
+        },
+      },
+    );
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'STRUCTURE_PACKAGE_UNEXPECTED')
+          .map(
+            (row) => (
+              row['path'],
+              row['project_id'],
+              row['rule_pointer'],
+              row['source_range'],
+            ),
+          ),
+      [('./', 'app', '/structure/discovery/workspace', null)],
+    );
+    expect(
+      jsonObjects(
+        jsonObject(report.payload['input_identity'])['changed_inputs'],
+      ),
+      contains(containsPair('path', 'lib/app/main.dart')),
+    );
+  });
+  test('expected endpoint proofs outside discovery never repair its set or hide links', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-expected-bounds-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/search').create();
+    await Directory('${root.path}/package').create();
+    await File('${root.path}/package/pubspec.yaml')
+        .writeAsString('name: package');
+    await Link('${root.path}/package/lib').create('../hidden');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
+        'external_dependencies': {
+          'packages': [
+            {'project': 'app', 'root': 'package/'},
+          ],
+        },
+        'structure': {
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': ['package/'],
+              'scope': ['search/'],
+              'exclude': <Object?>[],
+              'source_roots': ['lib/'],
+            },
+          },
+        },
+      }),
+    );
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((row) => (row['code'], row['path'])),
+      [
+        ('STRUCTURE_PACKAGE_MISSING', 'package/'),
+        ('STRUCTURE_SOURCE_ROOT_INVALID', 'package/lib/'),
+      ],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+          .map(
+            (row) => (
+              row['path'],
+              row['project_id'],
+              row['rule_pointer'],
+              row['source_range'],
+            ),
+          ),
+      [
+        (
+          'package/lib/',
+          'app',
+          '/structure/discovery/workspace/source_roots/0',
+          null,
+        ),
+      ],
+    );
+    expect((report.payload['observed'] as Map)['files'], 0);
+  });
+  test(
+    'discovery distinguishes excluded empty bounds from unfinished relevant search',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-discovery-bounds-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/b/lib').create(recursive: true);
+      await File('${root.path}/b/pubspec.yaml').writeAsString('name: b');
+      final denied = await Directory('${root.path}/denied').create();
+      addTearDown(() => Process.runSync('/bin/chmod', ['700', denied.path]));
+      expect(
+        (await Process.run('/bin/chmod', ['000', denied.path])).exitCode,
+        0,
+      );
+      try {
+        denied.listSync();
+        markTestSkipped('Host identity can enumerate a mode-000 directory.');
+        return;
+      } on FileSystemException {
+        /* Actual unreadable directory is required. */
+      }
+      for (final (scope, exclude, bindings, missing, extra, unknown) in [
+        (['./'], ['denied/'], ['a/'], true, true, false),
+        (['./'], <String>[], ['denied/a/'], false, true, true),
+        (['denied/'], ['denied/'], ['a/'], true, false, false),
+        (['./'], ['denied/'], ['b/'], false, false, false),
+      ]) {
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': <Object?>[],
+            'exclude': <Object?>[],
+            'nodes': <Object?>[],
+            'external_dependencies': {
+              'packages': [
+                {'project': 'app', 'root': 'a/'},
+                {'project': 'app', 'root': 'b/'},
+                {'project': 'app', 'root': 'denied/a/'},
+              ],
+            },
+            'structure': {
+              'discovery': {
+                'workspace': {
+                  'project': 'app',
+                  'bindings': bindings,
+                  'scope': scope,
+                  'exclude': exclude,
+                  'source_roots': ['lib/'],
+                },
+              },
+            },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        final violations = jsonObjects(report.payload['violations'])
+            .where((row) => row['code'] != 'STRUCTURE_SOURCE_ROOT_INVALID');
+        expect(violations.map((row) => (row['code'], row['path'])), [
+          if (missing) ('STRUCTURE_PACKAGE_MISSING', 'a/'),
+          if (extra) ('STRUCTURE_PACKAGE_UNEXPECTED', 'b/'),
+        ], reason: '$scope $exclude $bindings');
+        final unavailable = jsonObjects(report.payload['unknowns']).where(
+          (row) =>
+              row['code'] == 'STRUCTURE_UNAVAILABLE' &&
+              row['rule_pointer'] == '/structure/discovery/workspace',
+        );
+        expect(
+          unavailable.map(
+            (row) => (
+              row['path'],
+              row['project_id'],
+              row['rule_pointer'],
+              row['source_range'],
+            ),
+          ),
+          [
+            if (unknown)
+              ('denied/a/', 'app', '/structure/discovery/workspace', null),
+          ],
+        );
+      }
+    },
+    skip: Platform.isWindows
+        ? 'Requires POSIX unreadable native directories.'
+        : false,
+  );
+  test('cancelled discovery retains independent negatives and starts no later visit', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-discovery-cancel-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    for (final package in ['a', 'b', 'c']) {
+      await Directory('${root.path}/$package').create();
+      await File('${root.path}/$package/pubspec.yaml')
+          .writeAsString('name: $package');
+      await File('${root.path}/$package/lib').writeAsString('wrong root kind');
+    }
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
+        'structure': {
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': <Object?>[],
+              'scope': ['./'],
+              'exclude': <Object?>[],
+              'source_roots': ['lib/'],
+            },
+          },
+        },
+      }),
+    );
+    final cancellation = Completer<void>();
+    var replay = false;
+    final visits = <String>[];
+    final report = await runZoned(
+      () =>
+          Inspection(cancelled: cancellation.future)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeObservationCanonical: (String path) {
+          if (replay) return;
+          visits.add(path);
+          if (path == '${root.path}/b') cancellation.complete();
+        },
+        #archwayBeforeInputRecheck: () => replay = true,
+      },
+    );
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((row) => (row['code'], row['path'])),
+      [
+        ('STRUCTURE_PACKAGE_UNEXPECTED', 'a/'),
+        ('STRUCTURE_SOURCE_ROOT_INVALID', 'a/lib/'),
+      ],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+          .map(
+            (row) =>
+                (row['rule_pointer'], row['project_id'], row['source_range']),
+          ),
+      [('/structure/discovery/workspace', 'app', null)],
+    );
+    expect(visits, isNot(contains('${root.path}/c')));
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
+  test('discovery keeps candidate and required-root kinds independent of child order', () async {
+    for (final name in ['aaa', 'zzz']) {
+      for (final kind in [
+        'directory',
+        'file',
+        'absent',
+        'link',
+        'prefix-file',
+        if (Platform.isLinux || Platform.isMacOS) 'pipe',
+      ]) {
+        final temporary = await Directory.systemTemp.createTemp(
+          'archway-root-kind-',
+        );
+        final root = Directory(await temporary.resolveSymbolicLinks());
+        addTearDown(() => root.delete(recursive: true));
+        await Directory('${root.path}/package').create();
+        await File('${root.path}/package/pubspec.yaml')
+            .writeAsString('name: package');
+        final native = '${root.path}/package/$name';
+        if (kind == 'directory') await Directory(native).create();
+        if (kind == 'file' || kind == 'prefix-file') {
+          await File(native).writeAsString('data');
+        }
+        if (kind == 'link') await Link(native).create('../hidden-target');
+        if (kind == 'pipe') {
+          expect((await Process.run('mkfifo', [native])).exitCode, 0);
+        }
+        final sourceRoot = kind == 'prefix-file' ? '$name/code/' : '$name/';
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': <Object?>[],
+            'exclude': <Object?>[],
+            'nodes': <Object?>[],
+            'external_dependencies': {
+              'packages': [
+                {'project': 'app', 'root': 'package/'},
+              ],
+            },
+            'structure': {
+              'discovery': {
+                'workspace': {
+                  'project': 'app',
+                  'bindings': ['package/'],
+                  'scope': ['./'],
+                  'exclude': <Object?>[],
+                  'source_roots': [sourceRoot],
+                },
+              },
+            },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        final rows = jsonObjects(report.payload['violations']);
+        expect(
+          rows
+              .where((row) => row['code'] == 'STRUCTURE_SOURCE_ROOT_INVALID')
+              .map(
+                (row) => (
+                  row['path'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          kind == 'directory'
+              ? <Object?>[]
+              : [
+                  (
+                    'package/$name${kind == 'prefix-file' ? '' : '/'}',
+                    '/structure/discovery/workspace/source_roots/0',
+                    'app',
+                    null,
+                  ),
+                ],
+          reason: '$name $kind',
+        );
+        expect(
+          rows
+              .where((row) => row['code'] == 'STRUCTURE_PACKAGE_MISSING')
+              .map((row) => row['path']),
+          kind == 'absent' || kind == 'prefix-file'
+              ? ['package/']
+              : <Object?>[],
+          reason: '$name $kind',
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE'),
+          kind == 'link' ? isNotEmpty : isEmpty,
+          reason: '$name $kind',
+        );
+      }
+    }
+  });
+  test('bounded discovery compares exact native package sets independently of SDK failure', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-discovery-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    for (final path in ['packages', 'packages/b', 'vendor/hidden']) {
+      await Directory('${root.path}/$path/lib').create(recursive: true);
+      await File('${root.path}/$path/pubspec.yaml')
+          .writeAsString('name: actual');
+    }
+    final policy = <String, Object?>{
+      'version': 1,
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
+      'scope': <Object?>[],
+      'exclude': <Object?>[],
+      'nodes': <Object?>[],
+      'external_dependencies': {
+        'packages': [
+          {'project': 'app', 'root': 'packages/'},
+          {'project': 'app', 'root': 'packages/a/'},
+        ],
+      },
+      'structure': {
+        'discovery': {
+          'workspace': {
+            'project': 'app',
+            'bindings': ['packages/', 'packages/a/'],
+            'scope': ['./'],
+            'exclude': ['vendor/'],
+            'source_roots': ['lib/'],
+          },
+        },
+      },
+    };
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(jsonEncode(policy));
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    final rows = jsonObjects(report.payload['violations']);
+    expect(rows.map((row) => (row['code'], row['path'])), [
+      ('STRUCTURE_SOURCE_ROOT_INVALID', 'packages/a'),
+      ('STRUCTURE_PACKAGE_MISSING', 'packages/a/'),
+      ('STRUCTURE_PACKAGE_UNEXPECTED', 'packages/b/'),
+    ]);
+    for (final row in rows) {
+      expect(
+        row['rule_pointer'],
+        row['code'] == 'STRUCTURE_SOURCE_ROOT_INVALID'
+            ? '/structure/discovery/workspace/source_roots/0'
+            : '/structure/discovery/workspace',
+      );
+      expect(row['project_id'], 'app');
+      expect(row['source_range'], isNull);
+    }
+    expect(report.payload['observed'], {
+      'files': 0,
+      'analyzed_files': 0,
+      'edges': 0,
+    });
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
   test('raw-conflicted manifest suppliers cannot poison eligible roles before coverage', () {
     final projects = [
       PlanProject('a', 'dart', ['./'], 0),

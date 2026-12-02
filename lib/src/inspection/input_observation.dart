@@ -35,6 +35,34 @@ class InputObservation {
   );
   String get contentIdentity => jsonEncode([kind, canonical, hash]);
   String get identity => jsonEncode([kind, canonical, hash, symlinkHops]);
+  String get routeIdentity => jsonEncode([kind, canonical, symlinkHops]);
+}
+
+/// Structural endpoint proof, with no content claim or interior alias rights.
+class NativeKindWitness extends InputObservation {
+  final String root;
+  NativeKindWitness(
+    String native,
+    String kind,
+    String observed,
+    String? canonical,
+    this.root,
+    List<Map<String, String>> hops, {
+    String role = 'structure-kind',
+    String? project,
+  }) : super(native, kind, observed, canonical, null, role, project, hops);
+
+  @override
+  InputObservation forProject(String project) => NativeKindWitness(
+    native,
+    kind,
+    observed,
+    canonical,
+    root,
+    symlinkHops,
+    role: role,
+    project: project,
+  );
 }
 
 /// Private refusal evidence; no bytes or public file/absence row are claimed.
@@ -67,29 +95,40 @@ class NativeKindRefusal extends InputObservation {
 class NativeRouteRefusal extends InputObservation {
   final InputObservation prefix;
   final bool targetFailure;
+  final String? noFollowRoot;
   NativeRouteRefusal(
     String native,
     String observed,
     this.prefix,
     this.targetFailure,
     String? project,
-    List<Map<String, String>> hops,
-  ) : super(
-        native,
-        'invalid_route',
-        observed,
-        null,
-        null,
-        prefix.role,
-        project,
-        hops,
-      );
+    List<Map<String, String>> hops, {
+    this.noFollowRoot,
+  }) : super(
+         native,
+         'invalid_route',
+         observed,
+         null,
+         null,
+         prefix.role,
+         project,
+         hops,
+       );
 
   @override
   String get identity => jsonEncode([
     kind,
     prefix.native,
     prefix.identity,
+    targetFailure,
+    symlinkHops,
+  ]);
+
+  @override
+  String get routeIdentity => jsonEncode([
+    kind,
+    prefix.native,
+    prefix.routeIdentity,
     targetFailure,
     symlinkHops,
   ]);
@@ -102,5 +141,6 @@ class NativeRouteRefusal extends InputObservation {
     targetFailure,
     project,
     symlinkHops,
+    noFollowRoot: noFollowRoot,
   );
 }

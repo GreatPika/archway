@@ -23,7 +23,52 @@ selected obligations without per-node source scans or I/O, before releasing
 file rows to Report. Independent admitted witnesses survive unrelated gaps;
 late replay changes retain the established report incompleteness semantics.
 Completion facts and obligation projections live only for this invocation.
-Broader discovery/placement/structural facts belong to later pipeline units.
+Native package names, membership and placement belong to later pipeline units.
+
+## Bounded package discovery
+
+One immutable Plan-owned structural configuration groups current node occupancy
+and named discovery profiles. The compatibility occupancy getter references that
+same configuration. Profiles retain final admitted `PackageDependencyBinding`
+objects, not a copied registry. Closed shape, normalized literals and static
+references validate before local contract probes or native inspection. Local
+contract requests retain only transient original scheduling provenance.
+
+`enumerateCorpus` performs one root-to-child async progression. A transient
+boundary trie groups shared static prefixes; each current inventory admits the
+exact next segment for pending boundaries and serves independent source and
+discovery purposes. A failed narrow boundary retains its gap even when another
+purpose succeeds. Exact-file source selection grants no descendant rights.
+Neither discovery masks nor compiler filters alter C. Inventory entries expire
+with their visit. Completed parents compact child prefixes only after finishing;
+cancelled parents retain completed independent children.
+
+The concrete pure Pub capability supplies MAIN's filename. Exact expected MAIN
+and source-root endpoint purposes are frozen from the selected binding references
+before traversal, even outside or excluded from broad search. They grant only
+prefix/endpoint proof, with no source or discovery descent. Compact facts retain
+search admission for MAIN and each root so expected probes cannot repair the
+bounded observed set. The current listing
+recognizes MAIN and schedules configured exact source-root endpoint purposes
+before child ordering. Discovered endpoint purposes use their search exclusions and the same
+continuation. No endpoint purpose adds source rights. Existing source or inventory acquisition supplies
+structural kind proof when sufficient. Otherwise a private native kind witness
+brackets actual no-follow components and endpoint identity without reading MAIN
+content or forbidden link targets. Stable impossible continuations reference
+an independently acquired prefix through the existing negative-route owner.
+Typed absence retains its readable-parent proof and explicit structural replay
+mode. Ordinary native alias permissions remain independent.
+
+`CanonicalCorpus` publishes compact immutable candidate/root-kind and qualified
+completion facts. Pure terminal assessment compares exact roots and validates
+known root kinds after the sole `ObservedInputs` raw-conflict gate, including
+original rows without compiler project IDs. Known contradictions survive search
+or SDK failure. The ledger accepts a hash-less kind witness plus consistent
+richer content without false conflict, while retaining the first known content
+proof and sticky conflicting suppliers. Every actual original and old hop
+replays independently after handle retirement, even after an earlier failure.
+No second mutable conflict authority, corpus, YAML reader or retained inventory
+cache is introduced.
 
 ## Four modules
 
@@ -106,8 +151,8 @@ projects containing Dart parts remains supported.
   reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
-  `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
-  independent source scope. `observations.dart` owns the effect-free physical
+  `report.dart` owns results, diagnostics and ordering. `corpus.dart` jointly inventories independent source and bounded discovery
+  purposes with local prefix admission. `observations.dart` owns the effect-free physical
   admission decisions, decoded inventory validation and complete observation
   assembly shared by the native async acquisition and `dart_resources.dart`'s
   synchronous analyzer acquisition. Each concrete transport owns its native

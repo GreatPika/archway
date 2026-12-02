@@ -1,5 +1,6 @@
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
+import '../plan/pub_policy_codec.dart';
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'report.dart';
@@ -186,6 +187,132 @@ class InspectionAssessment {
             'SOURCE_UNOWNED',
             'Source has no declared owner.',
             path: file,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Compare actual bounded candidates, independently of compiler admission.
+  // Completion, both set differences and their original attribution must agree.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  void assessPackageDiscovery(
+    Plan plan,
+    CanonicalCorpus corpus,
+    Iterable<String> conflictedPaths,
+  ) {
+    final conflicts = conflictedPaths.toList();
+    for (final entry in plan.structure.discovery.entries) {
+      final profile = entry.value;
+      final search = corpus.packageSearches[entry.key]!;
+      final completed = [
+        ...search.completedScopes,
+        // Intentional discovery exclusion closes an empty search region. It
+        // cannot close ordinary full-source occupancy, which uses source facts.
+        ...profile.exclude.where(
+          (path) => repositoryPathKind(path) != RepositoryPathKind.exact,
+        ),
+      ];
+      final searchConflicts = conflicts.where(
+        (path) => _discoveryConflictRelevant(profile, path),
+      );
+      final gaps = [...search.gaps, ...searchConflicts];
+      final complete = _sourceDomainComplete(profile.scope, completed, gaps);
+      final observed = {
+        for (final package in search.packages.entries)
+          if (_packageCandidate(package.key, package.value, conflicts))
+            package.key,
+      };
+      final expected = {for (final binding in profile.bindings) binding.root};
+      final missing = {
+        for (final root in expected.difference(observed))
+          root:
+              !profile.scope.any(
+                (scope) => repositoryPathMatches(scope, root),
+              ) ||
+              _sourceDomainComplete([root], completed, gaps),
+      };
+      if (!complete && missing.values.every((known) => known)) {
+        unknowns.add(
+          inspectionDiagnostic(
+            'STRUCTURE_UNAVAILABLE',
+            'Package discovery is unfinished.',
+            path: search.gaps.firstOrNull ?? profile.scope.firstOrNull,
+            project: profile.project.id,
+            pointer: profile.pointer,
+          ),
+        );
+      }
+      _assessSourceRootKinds(profile, search, expected, conflicts);
+      for (final root in missing.entries) {
+        (root.value ? violations : unknowns).add(
+          inspectionDiagnostic(
+            root.value ? 'STRUCTURE_PACKAGE_MISSING' : 'STRUCTURE_UNAVAILABLE',
+            root.value
+                ? 'Expected package was not observed.'
+                : 'Package discovery is unfinished.',
+            path: root.key,
+            project: profile.project.id,
+            pointer: profile.pointer,
+          ),
+        );
+      }
+      for (final root in observed.difference(expected)) {
+        violations.add(
+          inspectionDiagnostic(
+            'STRUCTURE_PACKAGE_UNEXPECTED',
+            'Observed package is not in the selected bindings.',
+            path: root,
+            project: profile.project.id,
+            pointer: profile.pointer,
+          ),
+        );
+      }
+    }
+  }
+
+  // Unknown proof and independently known invalid kinds share one original
+  // root obligation; splitting the classification could discard either result.
+  // ignore: halstead-volume, cyclomatic-complexity
+  void _assessSourceRootKinds(
+    PackageDiscoveryProfile profile,
+    PackageSearchEvidence search,
+    Set<String> expected,
+    List<String> conflicts,
+  ) {
+    for (final package in search.packages.entries) {
+      if (!expected.contains(package.key) &&
+          !_packageCandidate(package.key, package.value, conflicts)) {
+        continue;
+      }
+      for (final root in profile.sourceRoots.entries) {
+        final fact = package.value.sourceRoots[root.key];
+        final disputed =
+            fact != null &&
+            _structuralDependencyConflicted(fact.path, conflicts);
+        if (fact == null || fact.kind == 'symlink' || disputed) {
+          unknowns.add(
+            inspectionDiagnostic(
+              'STRUCTURE_UNAVAILABLE',
+              'Configured source-root proof is unavailable or hides a linked domain.',
+              path:
+                  fact?.path ??
+                  '${package.key == './' ? '' : package.key}${root.key}',
+              project: profile.project.id,
+              pointer: root.value,
+            ),
+          );
+        }
+        if (fact == null || fact.kind == 'directory' || disputed) {
+          continue;
+        }
+        violations.add(
+          inspectionDiagnostic(
+            'STRUCTURE_SOURCE_ROOT_INVALID',
+            'Configured source root must be a real directory.',
+            path: fact.path,
+            project: profile.project.id,
+            pointer: root.value,
           ),
         );
       }
@@ -458,7 +585,7 @@ class InspectionAssessment {
       }
       final physical = manifest?.path;
       final prefix = binding.root == './' ? '' : binding.root;
-      final lexical = plan.owner('${prefix}pubspec.yaml').ownerId;
+      final lexical = plan.owner('$prefix$pubMainManifestName').ownerId;
       final owner = physical == null ? null : plan.owner(physical);
       final admitted =
           owner != null &&
@@ -517,7 +644,7 @@ class InspectionAssessment {
           'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
           'Manifest role at ${binding.root} has unavailable or ambiguous physical owner evidence.',
           project: project,
-          path: '${prefix}pubspec.yaml',
+          path: '$prefix$pubMainManifestName',
           pointer: binding.pointer,
         ),
       );
@@ -623,7 +750,7 @@ class InspectionAssessment {
             'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
             'Dependency $name in ${selection.collection} at ${selection.root} is required but missing.',
             project: project,
-            path: '${prefix}pubspec.yaml',
+            path: '$prefix$pubMainManifestName',
             pointer: decision.rulePointer,
           ),
         );
@@ -1039,3 +1166,44 @@ bool _sourceDomainComplete(
       completedScopes.any((scope) => repositoryPathMatches(scope, own)) &&
       !gaps.any((gap) => _sourceDomainsOverlap(own, gap)),
 );
+
+bool _packageCandidate(
+  String root,
+  DiscoveredPackage package,
+  List<String> conflicts,
+) =>
+    package.isCandidate &&
+    !_structuralDependencyConflicted(
+      '${root == './' ? '' : root}$pubMainManifestName',
+      conflicts,
+    ) &&
+    package.sourceRoots.values.any(
+      (fact) =>
+          fact.inSearch &&
+          fact.endpoint &&
+          fact.kind != 'absent' &&
+          !_structuralDependencyConflicted(fact.path, conflicts),
+    );
+
+// A route depends on its own endpoint and admitted prefixes, not on unrelated
+// descendant content. The sole ledger remains the authority for affected routes.
+bool _structuralDependencyConflicted(String path, List<String> conflicts) {
+  final endpoint = path == './' ? path : path.replaceFirst(RegExp(r'/$'), '');
+  return conflicts.any(
+    (conflict) =>
+        conflict == endpoint ||
+        repositoryPathMatches(
+          conflict == './' || conflict.endsWith('/') ? conflict : '$conflict/',
+          endpoint,
+        ),
+  );
+}
+
+bool _discoveryConflictRelevant(PackageDiscoveryProfile profile, String path) =>
+    profile.scope.any((scope) => _sourceDomainsOverlap(scope, path)) &&
+    !profile.exclude.any(
+      (exclude) =>
+          repositoryPathMatches(exclude, path) ||
+          (repositoryPathKind(exclude) != RepositoryPathKind.exact &&
+              repositoryPathMatches(exclude, path == './' ? path : '$path/')),
+    );

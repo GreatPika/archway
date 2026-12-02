@@ -221,6 +221,37 @@ class PackageDependencyBinding {
   }) => PackageDependencyBinding._withOwner(this, owner, requiresRole);
 }
 
+/// Opt-in structural policy; references the same admitted binding objects.
+class StructuralConfiguration {
+  final Map<String, String> occupiedNodes;
+  final Map<String, PackageDiscoveryProfile> discovery;
+  StructuralConfiguration({
+    Map<String, String> occupiedNodes = const {},
+    Map<String, PackageDiscoveryProfile> discovery = const {},
+  }) : occupiedNodes = Map.unmodifiable(occupiedNodes),
+       discovery = Map.unmodifiable(discovery);
+}
+
+class PackageDiscoveryProfile {
+  final String pointer;
+  final PlanProject project;
+  final List<PackageDependencyBinding> bindings;
+  final List<String> scope;
+  final List<String> exclude;
+  final Map<String, String> sourceRoots;
+  PackageDiscoveryProfile(
+    this.pointer,
+    this.project,
+    List<PackageDependencyBinding> bindings,
+    List<String> scope,
+    List<String> exclude,
+    Map<String, String> sourceRoots,
+  ) : bindings = List.unmodifiable(bindings),
+      scope = List.unmodifiable(scope),
+      exclude = List.unmodifiable(exclude),
+      sourceRoots = Map.unmodifiable(sourceRoots);
+}
+
 /// Acquisition-only projection; contains no permission evaluator or rule index.
 typedef PackageDependencySelection = ({
   String root,
