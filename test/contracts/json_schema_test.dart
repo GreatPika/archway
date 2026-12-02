@@ -9,7 +9,7 @@ import '../../tool/validation/generate_policy_path_pattern.dart';
 import '../../tool/validation/json_schema.dart';
 
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(
     'both policy dialects accept only the bounded optional occupancy shape',
@@ -150,6 +150,38 @@ void main() {
               ],
               true,
             ),
+            (
+              [
+                {
+                  'owner': 'app',
+                  'route': 'entry',
+                  'special_template': '{package.name}.dart',
+                },
+              ],
+              true,
+            ),
+            (
+              [
+                {
+                  'owner': 'app',
+                  'route': 'entry',
+                  'special_template': '{package.name}.dart',
+                  'special_path': 'fixed.dart',
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'owner': 'app',
+                  'route': 'entry',
+                  'shape': 'one',
+                  'coordinates': {'area': 'YES'},
+                },
+              ],
+              true,
+            ),
             (<Object?>[], true),
             (
               [
@@ -208,6 +240,110 @@ void main() {
             },
             false,
           ),
+          for (final (route, admitted) in <(Map<String, Object?>, bool)>[
+            (
+              {
+                'template': 'src/{area}/{package.name}/',
+                'match': 'parent',
+                'coordinates': {
+                  'area': {
+                    'format': {
+                      'first': ['A-Z'],
+                      'rest': ['A-Z'],
+                    },
+                    'forbidden': ['NO'],
+                    'values': ['YES'],
+                  },
+                },
+                'shapes': {
+                  'one': {
+                    'required': ['area'],
+                    'optional': <Object?>[],
+                    'absent': <Object?>[],
+                  },
+                },
+                'allowed_tuples': [
+                  {'area': 'YES'},
+                ],
+              },
+              true,
+            ),
+            (
+              {
+                'template': './',
+                'match': 'subtree',
+                'coordinates': <String, Object?>{},
+                'shapes': {
+                  'entry': {
+                    'required': <Object?>[],
+                    'optional': <Object?>[],
+                    'absent': <Object?>[],
+                  },
+                },
+              },
+              true,
+            ),
+            (
+              {
+                'path': './',
+                'template': './',
+                'match': 'parent',
+                'coordinates': <String, Object?>{},
+                'shapes': <String, Object?>{},
+              },
+              false,
+            ),
+            (
+              {
+                'template': '{area}',
+                'match': 'parent',
+                'coordinates': <String, Object?>{},
+              },
+              false,
+            ),
+            (
+              {
+                'template': '{area',
+                'match': 'parent',
+                'coordinates': <String, Object?>{},
+                'shapes': <String, Object?>{},
+              },
+              false,
+            ),
+          ])
+            (
+              {
+                'routes': {'entry': route},
+              },
+              admitted,
+            ),
+          for (final (text, admitted) in [
+            ('.', true),
+            ('./', true),
+            ('src/', true),
+            ('', false),
+            ('src//x/', false),
+            ('src//', false),
+          ])
+            (
+              {
+                'routes': {
+                  'entry': {
+                    'template': text,
+                    'match': 'parent',
+                    'coordinates': <String, Object?>{},
+                    'shapes': {
+                      'one': {
+                        'required': <String>[],
+                        'optional': <String>[],
+                        'absent': <String>[],
+                      },
+                    },
+                  },
+                },
+              },
+              admitted,
+            ),
           ({'occupancy': <String, Object?>{}}, true),
           (
             {

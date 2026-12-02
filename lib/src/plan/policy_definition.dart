@@ -1,3 +1,5 @@
+import 'repository_path.dart';
+
 /// The canonical selected root and its lexical root-relative policy path.
 class RepositorySelection {
   final String root;
@@ -390,12 +392,171 @@ class DependencyPathConstraint {
   ) : roots = Map.unmodifiable(roots);
 }
 
-/// Literal route catalogue; all paths use Plan's portable normalizer.
+/// Bounded portable components; only whole coordinates and native-name atoms.
+class StructuralPathTemplate {
+  final List<({String prefix, String? token, String suffix})> components;
+  // Compile immutable affixes once per template, avoiding normalization per row.
+  // Every entry is derived from the same native-name component and dies with Plan.
+  final Map<(String, String), (String, String)> nameComparisons;
+  StructuralPathTemplate._(
+    Iterable<({String prefix, String? token, String suffix})> components,
+  ) : components = List.unmodifiable(components),
+      nameComparisons = Map.unmodifiable({
+        for (final component in components)
+          if (component.token == 'package.name')
+            (component.prefix, component.suffix): (
+              repositoryComponentComparison(component.prefix),
+              repositoryComponentComparison(component.suffix),
+            ),
+      });
+
+  // Keep canonical-component admission and its single failure transaction together.
+  // ignore: cyclomatic-complexity, halstead-volume
+  static StructuralPathTemplate? parse(String text) {
+    final parts = <({String prefix, String? token, String suffix})>[];
+    try {
+      if (text.isEmpty || text.startsWith('/') || text.contains('\\')) {
+        return null;
+      }
+      final segments = text.split('/');
+      if (segments.last.isEmpty) segments.removeLast();
+      if (segments.any((part) => part.isEmpty)) return null;
+      for (final part in segments) {
+        if (part == '.') continue;
+        if (part == '..') return null;
+        final component = _component(part);
+        if (component == null) return null;
+        parts.add(component);
+      }
+      final probe = parts
+          .map(
+            (part) =>
+                '${part.prefix}${part.token == null ? '' : 'x'}${part.suffix}',
+          )
+          .join('/');
+      normalizeRepositoryPath(probe.isEmpty ? './' : probe);
+    } on FormatException {
+      return null;
+    }
+    return StructuralPathTemplate._(parts);
+  }
+
+  // The two component alternatives share the bounded native-name affix guard.
+  // ignore: cyclomatic-complexity
+  static ({String prefix, String? token, String suffix})? _component(
+    String part,
+  ) {
+    final atom = RegExp(r'^(.*?)\{([a-zA-Z_][a-zA-Z_0-9.-]*)\}(.*?)$')
+        .firstMatch(part);
+    if (atom == null) {
+      if (part.contains('{') || part.contains('}')) return null;
+      return (
+        prefix: normalizeRepositoryPath(part, file: true),
+        token: null,
+        suffix: '',
+      );
+    }
+    final token = atom[2] ?? '';
+    final prefix = atom[1] ?? '';
+    final suffix = atom[3] ?? '';
+    if ((token != 'package.name' && (prefix.isNotEmpty || suffix.isNotEmpty)) ||
+        '$prefix$suffix'.contains(RegExp(r'[{}]'))) {
+      return null;
+    }
+    return (
+      prefix: normalizeRepositoryPath(
+        '${prefix}x',
+        file: true,
+      ).replaceFirst(RegExp(r'x$'), ''),
+      token: token,
+      suffix: normalizeRepositoryPath(
+        'x$suffix',
+        file: true,
+      ).replaceFirst('x', ''),
+    );
+  }
+
+  Iterable<String> get tokens =>
+      components.map((part) => part.token).whereType<String>();
+  bool get needsName => tokens.contains('package.name');
+  String? render(Map<String, String> coordinates, String? name) {
+    if (needsName && name == null) return null;
+    return components
+        .map((part) {
+          final token = part.token;
+          if (token == null) return part.prefix;
+          final value = token == 'package.name' ? name : coordinates[token];
+          return value == null ? null : '${part.prefix}$value${part.suffix}';
+        })
+        .whereType<String>()
+        .join('/');
+  }
+}
+
+class RouteCoordinate {
+  final FiniteNameFormat format;
+  final Set<String> forbidden;
+  final Set<String>? values;
+  RouteCoordinate(
+    this.format,
+    Iterable<String> forbidden,
+    Iterable<String>? values,
+  ) : forbidden = Set.unmodifiable(forbidden),
+      values = values == null ? null : Set.unmodifiable(values);
+  bool accepts(String value) {
+    try {
+      if (normalizeRepositoryPath(value, file: true) != value ||
+          value.contains('/')) {
+        return false;
+      }
+    } on FormatException {
+      return false;
+    }
+    return format.accepts(value) &&
+        !forbidden.contains(value) &&
+        (values?.contains(value) ?? true);
+  }
+}
+
+class RouteShape {
+  final Set<String> required;
+  final Set<String> optional;
+  final Set<String> absent;
+  RouteShape(
+    Iterable<String> required,
+    Iterable<String> optional,
+    Iterable<String> absent,
+  ) : required = Set.unmodifiable(required),
+      optional = Set.unmodifiable(optional),
+      absent = Set.unmodifiable(absent);
+}
+
+/// One catalogue for literal and template routes; no acquisition templates.
 class StructuralRoute {
   final String pointer;
   final String path;
   final String match;
-  const StructuralRoute(this.pointer, this.path, this.match);
+  final StructuralPathTemplate? template;
+  final Map<String, RouteCoordinate> coordinates;
+  final Map<String, RouteShape> shapes;
+  final List<Map<String, String>>? allowedTuples;
+  StructuralRoute(
+    this.pointer,
+    this.path,
+    this.match, {
+    this.template,
+    Map<String, RouteCoordinate> coordinates = const {},
+    Map<String, RouteShape> shapes = const {},
+    List<Map<String, String>>? allowedTuples,
+  }) : coordinates = Map.unmodifiable(coordinates),
+       shapes = Map.unmodifiable(shapes),
+       allowedTuples = allowedTuples == null
+           ? null
+           : List.unmodifiable(
+               allowedTuples.map(
+                 (tuple) => Map<String, String>.unmodifiable(tuple),
+               ),
+             );
 }
 
 /// Original binding and row provenance; neither selection grants ownership.
@@ -407,17 +568,70 @@ class FilePlacementGroup {
     : rows = List.unmodifiable(rows);
 }
 
+enum PlacementAddressStatus { resolved, pendingName, invalid }
+
+/// One total finite rendering result, shared by static and acquired-name users.
+class PlacementAddressResult {
+  final PlacementAddressStatus status;
+  final String? value;
+  final String? reason;
+  const PlacementAddressResult.resolved(String address)
+    : status = PlacementAddressStatus.resolved,
+      value = address,
+      reason = null;
+  const PlacementAddressResult.pendingName()
+    : status = PlacementAddressStatus.pendingName,
+      value = null,
+      reason = 'package.name unavailable';
+  const PlacementAddressResult.invalid(String message)
+    : status = PlacementAddressStatus.invalid,
+      value = null,
+      reason = message;
+}
+
 class FilePlacementRule {
   final String pointer;
   final PlanNode owner;
   final StructuralRoute route;
   final String? sourceRoot;
   final String? specialPath;
-  const FilePlacementRule(
+  final String? shape;
+  final Map<String, String> coordinates;
+  final StructuralPathTemplate? specialTemplate;
+  bool get special => specialPath != null || specialTemplate != null;
+  FilePlacementRule(
     this.pointer,
     this.owner,
     this.route,
     this.sourceRoot,
-    this.specialPath,
-  );
+    this.specialPath, {
+    this.shape,
+    Map<String, String> coordinates = const {},
+    this.specialTemplate,
+  }) : coordinates = Map.unmodifiable(coordinates);
+
+  PlacementAddressResult renderAddress(String bindingRoot, String? name) {
+    final directoryTemplate = route.template;
+    final fileTemplate = specialTemplate;
+    final directory = directoryTemplate == null
+        ? route.path
+        : directoryTemplate.render(coordinates, name);
+    final exact = fileTemplate == null
+        ? specialPath
+        : fileTemplate.render(coordinates, name);
+    if (directory == null || (specialTemplate != null && exact == null)) {
+      return const PlacementAddressResult.pendingName();
+    }
+    try {
+      return PlacementAddressResult.resolved(
+        normalizeRepositoryPath(
+          '$bindingRoot${sourceRoot ?? ''}$directory/${exact ?? ''}',
+          directory: !special,
+          file: special,
+        ),
+      );
+    } on FormatException catch (error) {
+      return PlacementAddressResult.invalid(error.message);
+    }
+  }
 }

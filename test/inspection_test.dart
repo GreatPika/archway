@@ -9,6 +9,7 @@ import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/inspection/placement.dart';
 import 'package:archway/src/inspection/report.dart';
 import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_definition.dart';
@@ -25,6 +26,818 @@ import 'support/json_values.dart';
 // Keep the actual operand/role cross-product in its one compiler-neutral owner.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test('pure placement facts separate qualified names owners and compiler candidates', () {
+    final project = PlanProject('p', 'dart', ['./'], 0);
+    final binding = PackageDependencyBinding('pkg/', '/bindings/0', {});
+    final owners = [
+      PlanNode('a', 'A', ['pkg/src/a/'], [], [], [], 0),
+      PlanNode('b', 'B', ['pkg/src/b/'], [], [], [], 1),
+    ];
+    final route = StructuralRoute(
+      '/routes/named',
+      './',
+      'parent',
+      template: StructuralPathTemplate.parse('{package.name}'),
+    );
+    final group = FilePlacementGroup('/placements/0', binding, [
+      for (final owner in owners)
+        FilePlacementRule(
+          '/placements/0/${owner.id}',
+          owner,
+          route,
+          'src/',
+          null,
+        ),
+    ]);
+    final profile = PackageDiscoveryProfile(
+      '/profiles/p',
+      project,
+      [binding],
+      ['./'],
+      [],
+      {'src/': '/roots/0'},
+      membership: PackageMembershipSelection(
+        '/membership',
+        sourceRoots: ['src/'],
+        placements: [group],
+      ),
+    );
+    final root = MembershipRootFact(
+      profile,
+      binding,
+      'src/',
+      const SourceRootFact(
+        'pkg/src/',
+        'directory',
+        canonical: '/native/pkg/src',
+      ),
+      null,
+      'pkg/src/',
+      true,
+    );
+    final files = [
+      for (final owner in owners)
+        MembershipFileFact(
+          profile,
+          Ownership('pkg/src/${owner.id}/file.dart', 'owned', owner.id),
+          [root],
+          [],
+          true,
+        ),
+    ];
+    final compiler = ProjectEvidence(
+      ProjectRequest(
+        const RepositorySelection('/native'),
+        project,
+        CanonicalCorpus.fromAdmitted({
+          for (final file in files) file.ownership.path,
+        }),
+      ),
+      [
+        ContextAdmission('compiler-only', {}, [
+          SourceCell('pkg/src/a/file.dart', 'compiler-only'),
+        ], []),
+      ],
+      [],
+      [],
+      discoveryComplete: true,
+    );
+    for (final (status, expected) in [
+      ('valid', 'pkg/src/observed/'),
+      ('unavailable', null),
+      ('invalid', null),
+    ]) {
+      final package = PackageMembershipFact(
+        profile,
+        binding,
+        [root],
+        files,
+        true,
+        identity: PackageIdentityFact('/native/pkg', 'observed', status),
+      );
+      final result = joinFilePlacements([
+        profile,
+      ], PackageMembershipEvidence(files, [package]));
+      expect(result.declarations.map((row) => row.effectiveAddress), [
+        expected,
+        expected,
+      ]);
+      expect(package.owners, {'a', 'b'});
+      expect(package.hasCurrentOwner('a'), isTrue);
+      expect(package.hasCurrentOwner('absent'), isFalse);
+      expect(
+        result.files.map(
+          (fact) => identical(fact.file, files[result.files.indexOf(fact)]),
+        ),
+        everyElement(isTrue),
+      );
+      expect(compiler.candidates('pkg/src/a/file.dart'), ['compiler-only']);
+      expect(compiler.candidates('pkg/src/b/file.dart'), isEmpty);
+      final empty = joinFilePlacements(
+        [profile],
+        PackageMembershipEvidence([], [
+          PackageMembershipFact(
+            profile,
+            binding,
+            [root],
+            [],
+            true,
+            identity: package.identity,
+          ),
+        ]),
+      );
+      expect(empty.files, isEmpty);
+      expect(empty.declarations.map((row) => row.effectiveAddress), [
+        expected,
+        expected,
+      ]);
+    }
+    expect(
+      PackageMembershipFact(
+        profile,
+        binding,
+        [root],
+        [],
+        false,
+      ).hasCurrentOwner('a'),
+      isNull,
+    );
+    final aliasBinding = PackageDependencyBinding('alias/', '/bindings/1', {});
+    final aliasGroup = FilePlacementGroup('/placements/alias', aliasBinding, [
+      FilePlacementRule(
+        '/placements/alias/0',
+        owners.first,
+        route,
+        'src/',
+        null,
+      ),
+    ]);
+    final aliasProfile = PackageDiscoveryProfile(
+      '/profiles/alias',
+      project,
+      [aliasBinding],
+      ['./'],
+      [],
+      {'src/': '/aliasroots/0'},
+      membership: PackageMembershipSelection(
+        '/aliasmembership',
+        sourceRoots: ['src/'],
+        placements: [aliasGroup],
+      ),
+    );
+    final plan = Plan.validated(
+      [project],
+      ['./'],
+      [],
+      owners,
+      structure: StructuralConfiguration(
+        discovery: {'p': profile, 'alias': aliasProfile},
+      ),
+    );
+    for (final (directory, main, count) in [
+      ('/native/pkg', '/native/pkg/MAIN', 2),
+      ('/native/other', '/native/other/MAIN', 0),
+      ('/native/pkg', '/native/other/MAIN', 0),
+    ]) {
+      final relation = PackageMembershipEvidence([], [
+        PackageMembershipFact(
+          profile,
+          binding,
+          [root],
+          [],
+          true,
+          identity: const PackageIdentityFact(
+            '/native/pkg',
+            'observed',
+            'valid',
+            canonicalManifest: '/native/pkg/MAIN',
+          ),
+        ),
+        PackageMembershipFact(
+          aliasProfile,
+          aliasBinding,
+          [],
+          [],
+          true,
+          identity: PackageIdentityFact(
+            directory,
+            'observed',
+            'valid',
+            canonicalManifest: main,
+          ),
+        ),
+      ]);
+      final assessment = InspectionAssessment()..membership = relation;
+      assessment.assessFilePlacements(plan);
+      expect(
+        assessment.violations
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_COLLISION')
+            .map((row) => (row['rule_pointer'], row['path'])),
+        count == 2
+            ? [
+                ('/placements/0/a', 'pkg/src/observed/'),
+                ('/placements/alias/0', 'alias/src/observed/'),
+              ]
+            : <(String, String)>[],
+      );
+    }
+  });
+  test(
+    'finite placements render observed names and preserve independent findings',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-template-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      for (final path in [
+        'src/a_b/actual_name/a.dart',
+        'src/a_b/actual_name/deeper/b.dart',
+        'src/actual_name.dart',
+        'src/elsewhere/c.dart',
+      ]) {
+        final file = File('${root.path}/container/$path');
+        await file.parent.create(recursive: true);
+        await file.writeAsString('class Source {}');
+      }
+      final manifest = File('${root.path}/container/pubspec.yaml');
+      await manifest.writeAsString('name: actual_name');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': ['./'],
+          'exclude': <Object?>[],
+          'nodes': [
+            {
+              'id': 'a',
+              'responsibility': 'A',
+              'owns': ['./'],
+              'public': <Object?>[],
+              'allows': <Object?>[],
+              'routes': ['area', 'entry'],
+            },
+          ],
+          'external_dependencies': {
+            'packages': [
+              {'project': 'app', 'root': 'container/'},
+            ],
+          },
+          'structure': {
+            'routes': {
+              'area': {
+                'template': '{zone}/{slot}/{package.name}/',
+                'match': 'parent',
+                'coordinates': {
+                  'zone': {
+                    'format': {
+                      'first': ['a-z'],
+                      'rest': ['a-z'],
+                      'segments': {
+                        'separator': '_',
+                        'first': ['a-z'],
+                        'rest': ['a-z'],
+                      },
+                    },
+                    'forbidden': <Object?>[],
+                  },
+                  'slot': {
+                    'format': {
+                      'first': ['A-Z'],
+                      'rest': ['A-Z'],
+                    },
+                    'forbidden': <Object?>[],
+                  },
+                },
+                'shapes': {
+                  'without': {
+                    'required': ['zone'],
+                    'optional': <Object?>[],
+                    'absent': ['slot'],
+                  },
+                },
+              },
+              'entry': {'path': './', 'match': 'parent'},
+            },
+            'discovery': {
+              'workspace': {
+                'project': 'app',
+                'bindings': ['container/'],
+                'scope': ['./'],
+                'exclude': <Object?>[],
+                'source_roots': ['src/'],
+                'membership': {
+                  'placements': [
+                    {
+                      'root': 'container/',
+                      'rows': [
+                        {
+                          'owner': 'a',
+                          'route': 'area',
+                          'source_root': 'src/',
+                          'shape': 'without',
+                          'coordinates': {'zone': 'a_b'},
+                        },
+                        {
+                          'owner': 'a',
+                          'route': 'entry',
+                          'source_root': 'src/',
+                          'special_template': '{package.name}.dart',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        }),
+      );
+      for (final name in ['actual_name', 'missing']) {
+        if (name == 'missing') {
+          await manifest.writeAsString('description: no name');
+        }
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(report.payload['policy_valid'], isTrue);
+        expect(
+          jsonObjects(report.payload['violations'])
+              .where(
+                (row) =>
+                    (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+              )
+              .map((row) => (row['path'], row['code'])),
+          [
+            (
+              'container/src/a_b/actual_name/deeper/b.dart',
+              'STRUCTURE_PLACEMENT_UNMAPPED',
+            ),
+            ('container/src/elsewhere/c.dart', 'STRUCTURE_PLACEMENT_UNMAPPED'),
+          ],
+          reason: name,
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_UNAVAILABLE')
+              .map(
+                (row) => (
+                  row['path'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          name == 'missing'
+              ? [
+                  (
+                    'container/src/a_b/actual_name/a.dart',
+                    '/structure/discovery/workspace/membership/placements/0/rows/0',
+                    'app',
+                    null,
+                  ),
+                  (
+                    'container/src/actual_name.dart',
+                    '/structure/discovery/workspace/membership/placements/0/rows/1',
+                    'app',
+                    null,
+                  ),
+                ]
+              : const <(String, String, String, Null)>[],
+        );
+        expect(jsonObject(report.payload['observed'])['files'], 4);
+      }
+      await manifest.writeAsString('name: con');
+      final nonportable = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(nonportable.payload['policy_valid'], isTrue);
+      expect(
+        jsonObjects(nonportable.payload['violations'])
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_INVALID')
+            .map(
+              (row) => (
+                row['rule_pointer'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          (
+            '/structure/discovery/workspace/membership/placements/0/rows/0',
+            'container/',
+            'app',
+            null,
+          ),
+          (
+            '/structure/discovery/workspace/membership/placements/0/rows/1',
+            'container/',
+            'app',
+            null,
+          ),
+        ],
+      );
+      expect(
+        jsonObjects(nonportable.payload['violations'])
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_UNMAPPED')
+            .map(
+              (row) => (
+                row['path'],
+                row['rule_pointer'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        containsAll([
+          (
+            'container/src/a_b/actual_name/deeper/b.dart',
+            '/structure/discovery/workspace/membership/placements/0',
+            'app',
+            null,
+          ),
+          (
+            'container/src/elsewhere/c.dart',
+            '/structure/discovery/workspace/membership/placements/0',
+            'app',
+            null,
+          ),
+        ]),
+      );
+      expect(
+        jsonObjects(nonportable.payload['unknowns'])
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_UNAVAILABLE'),
+        isEmpty,
+      );
+      expect(jsonObject(nonportable.payload['observed'])['files'], 4);
+      expect(
+        jsonObject(nonportable.payload['input_identity'])['rechecked'],
+        isTrue,
+      );
+      await manifest.writeAsString('description: no name');
+      final precedenceFile = File('${root.path}/architecture.yaml');
+      final originalPolicy = await precedenceFile.readAsString();
+      final foreignPolicy = jsonDecode(originalPolicy) as Map;
+      (foreignPolicy['nodes'] as List).add({
+        'id': 'b',
+        'responsibility': 'B',
+        'owns': <String>[],
+        'allows': <String>[],
+        'public': <String>[],
+        'routes': ['entry'],
+      });
+      final foreignDiscovery =
+          (foreignPolicy['structure'] as Map)['discovery'] as Map;
+      final foreignMembership =
+          (foreignDiscovery['workspace'] as Map)['membership'] as Map;
+      final foreignRows =
+          ((foreignMembership['placements'] as List).single as Map)['rows']
+              as List;
+      foreignRows.add({
+        'owner': 'b',
+        'route': 'entry',
+        'source_root': 'src/',
+        'special_path': 'actual_name.dart',
+      });
+      await precedenceFile.writeAsString(jsonEncode(foreignPolicy));
+      final foreignSpecial = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(
+        jsonObjects(foreignSpecial.payload['violations'])
+            .where(
+              (row) =>
+                  row['path'] == 'container/src/actual_name.dart' &&
+                  (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+            )
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['rule_pointer'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          (
+            'STRUCTURE_PLACEMENT_UNMAPPED',
+            'container/src/actual_name.dart',
+            '/structure/discovery/workspace/membership/placements/0',
+            'app',
+            null,
+          ),
+        ],
+      );
+      ((foreignPolicy['structure'] as Map)['routes'] as Map)['wide'] = {
+        'path': './',
+        'match': 'subtree',
+      };
+      (((foreignPolicy['nodes'] as List).first as Map)['routes'] as List).add(
+        'wide',
+      );
+      for (final normalCount in [0, 2]) {
+        foreignRows.clear();
+        foreignRows.add({
+          'owner': 'b',
+          'route': 'entry',
+          'source_root': 'src/',
+          'special_template': '{package.name}.dart',
+        });
+        if (normalCount == 2) {
+          foreignRows.addAll([
+            {'owner': 'a', 'route': 'entry', 'source_root': 'src/'},
+            {'owner': 'a', 'route': 'wide'},
+          ]);
+        }
+        await precedenceFile.writeAsString(jsonEncode(foreignPolicy));
+        final pendingForeign = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(
+          jsonObjects(pendingForeign.payload['violations'])
+              .where(
+                (row) =>
+                    row['path'] == 'container/src/actual_name.dart' &&
+                    (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+              )
+              .map(
+                (row) => (
+                  row['code'],
+                  row['path'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          [
+            (
+              normalCount == 0
+                  ? 'STRUCTURE_PLACEMENT_UNMAPPED'
+                  : 'STRUCTURE_PLACEMENT_AMBIGUOUS',
+              'container/src/actual_name.dart',
+              '/structure/discovery/workspace/membership/placements/0',
+              'app',
+              null,
+            ),
+          ],
+          reason: 'foreign pending special beside $normalCount normal matches',
+        );
+        expect(
+          jsonObjects(pendingForeign.payload['unknowns']).where(
+            (row) =>
+                row['path'] == 'container/src/actual_name.dart' &&
+                row['code'] == 'STRUCTURE_PLACEMENT_UNAVAILABLE',
+          ),
+          isEmpty,
+        );
+      }
+      final precedencePolicy = jsonDecode(originalPolicy) as Map;
+      ((precedencePolicy['structure'] as Map)['routes'] as Map)['wide'] = {
+        'path': './',
+        'match': 'subtree',
+      };
+      ((((precedencePolicy['nodes'] as List).single as Map)['routes']) as List)
+          .add('wide');
+      final precedenceDiscovery =
+          (precedencePolicy['structure'] as Map)['discovery'] as Map;
+      final precedenceMembership =
+          (precedenceDiscovery['workspace'] as Map)['membership'] as Map;
+      final precedenceRows =
+          ((precedenceMembership['placements'] as List).single as Map)['rows']
+              as List;
+      precedenceRows.addAll([
+        {'owner': 'a', 'route': 'entry', 'source_root': 'src/'},
+        {'owner': 'a', 'route': 'wide'},
+        {
+          'owner': 'a',
+          'route': 'entry',
+          'source_root': 'src/',
+          'special_path': 'a_b/actual_name/a.dart',
+        },
+      ]);
+      await precedenceFile.writeAsString(jsonEncode(precedencePolicy));
+      final precedence = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(
+        jsonObjects(precedence.payload['violations']).where(
+          (row) => (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+        ),
+        isEmpty,
+      );
+      expect(
+        jsonObjects(precedence.payload['unknowns'])
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_UNAVAILABLE')
+            .map((row) => row['path']),
+        ['container/src/actual_name.dart'],
+      );
+      await precedenceFile.writeAsString(originalPolicy);
+      final unicodePolicy = jsonDecode(originalPolicy) as Map;
+      final unicodeRoutes =
+          (unicodePolicy['structure'] as Map)['routes'] as Map;
+      (unicodeRoutes['area'] as Map)['template'] =
+          '{zone}/{slot}/{package.name}\u0301/';
+      final unicodeDiscovery =
+          (unicodePolicy['structure'] as Map)['discovery'] as Map;
+      final unicodeMembership =
+          (unicodeDiscovery['workspace'] as Map)['membership'] as Map;
+      final unicodeRows =
+          ((unicodeMembership['placements'] as List).single as Map)['rows']
+              as List;
+      (unicodeRows[1] as Map)['special_template'] =
+          'préfix_{package.name}\u0301.dart';
+      final unicodePaths = [
+        'container/src/a_b/á/a.dart',
+        'container/src/préfix_á.dart',
+      ];
+      for (final path in unicodePaths) {
+        final file = File('${root.path}/$path');
+        await file.parent.create(recursive: true);
+        await file.writeAsString('class Composed {}');
+      }
+      await precedenceFile.writeAsString(jsonEncode(unicodePolicy));
+      for (final name in ['a', 'missing']) {
+        await manifest.writeAsString(
+          name == 'a' ? 'name: a' : 'description: no name',
+        );
+        final composed = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(
+          jsonObjects(composed.payload['violations']).where(
+            (row) =>
+                unicodePaths.contains(row['path']) &&
+                (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+          ),
+          isEmpty,
+        );
+        expect(
+          jsonObjects(composed.payload['unknowns'])
+              .where(
+                (row) =>
+                    row['code'] == 'STRUCTURE_PLACEMENT_UNAVAILABLE' &&
+                    unicodePaths.contains(row['path']),
+              )
+              .map((row) => row['path']),
+          name == 'missing' ? unicodePaths : <String>[],
+        );
+      }
+      for (final path in unicodePaths) {
+        await File('${root.path}/$path').delete();
+      }
+      final repeatedPolicy = jsonDecode(originalPolicy) as Map;
+      (((repeatedPolicy['structure'] as Map)['routes'] as Map)['area']
+              as Map)['template'] =
+          '{zone}/{slot}/{package.name}/{package.name}/';
+      final repeatedPaths = [
+        'container/src/a_b/foo/bar/unequal.dart',
+        'container/src/a_b/foo/foo/equal.dart',
+      ];
+      for (final path in repeatedPaths) {
+        final file = File('${root.path}/$path');
+        await file.parent.create(recursive: true);
+        await file.writeAsString('class Repeated {}');
+      }
+      await precedenceFile.writeAsString(jsonEncode(repeatedPolicy));
+      final repeated = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(
+        jsonObjects(repeated.payload['violations'])
+            .where(
+              (row) =>
+                  repeatedPaths.contains(row['path']) &&
+                  (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+            )
+            .map((row) => (row['path'], row['code'])),
+        [(repeatedPaths.first, 'STRUCTURE_PLACEMENT_UNMAPPED')],
+      );
+      expect(
+        jsonObjects(repeated.payload['unknowns'])
+            .where(
+              (row) =>
+                  repeatedPaths.contains(row['path']) &&
+                  row['code'] == 'STRUCTURE_PLACEMENT_UNAVAILABLE',
+            )
+            .map((row) => row['path']),
+        [repeatedPaths.last],
+      );
+      for (final path in repeatedPaths) {
+        await File('${root.path}/$path').delete();
+      }
+      await precedenceFile.writeAsString(originalPolicy);
+      await manifest.writeAsString('name: actual_name');
+      final policyFile = File('${root.path}/architecture.yaml');
+      final collisionPolicy =
+          jsonDecode(await policyFile.readAsString()) as Map<String, Object?>;
+      (((collisionPolicy['structure'] as Map)['routes']) as Map)['fixed'] = {
+        'path': 'a_b/actual_name/',
+        'match': 'parent',
+      };
+      ((((collisionPolicy['nodes'] as List).single as Map)['routes']) as List)
+          .add('fixed');
+      final discovery =
+          (collisionPolicy['structure'] as Map)['discovery'] as Map;
+      final membership = (discovery['workspace'] as Map)['membership'] as Map;
+      final rows =
+          ((membership['placements'] as List).single as Map)['rows'] as List;
+      rows.add({'owner': 'a', 'route': 'fixed', 'source_root': 'src/'});
+      await policyFile.writeAsString(jsonEncode(collisionPolicy));
+      final collided = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(collided.payload['policy_valid'], isTrue);
+      expect(
+        jsonObjects(collided.payload['violations'])
+            .where((row) => row['code'] == 'STRUCTURE_PLACEMENT_COLLISION')
+            .map(
+              (row) => (
+                row['rule_pointer'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          (
+            '/structure/discovery/workspace/membership/placements/0/rows/0',
+            'container/src/a_b/actual_name/',
+            'app',
+            null,
+          ),
+          (
+            '/structure/discovery/workspace/membership/placements/0/rows/2',
+            'container/src/a_b/actual_name/',
+            'app',
+            null,
+          ),
+        ],
+      );
+    },
+  );
   test(
     'literal placements join current files at package and source-root bases',
     () async {
@@ -225,7 +1038,6 @@ void main() {
         'valid',
         'zero',
         'two-normal',
-        'two-special',
         'two-special-owners',
         'wrong-special-owner',
         'subtree',
@@ -248,8 +1060,7 @@ void main() {
               'route': scenario == 'subtree' ? 'tree' : 'entry',
               'source_root': 'source/',
             },
-          if (scenario == 'two-normal')
-            {'owner': 'a', 'route': 'entry', 'source_root': 'source/'},
+          if (scenario == 'two-normal') {'owner': 'a', 'route': 'wide'},
           if (scenario == 'shared-normal-owner')
             {'owner': 'b', 'route': 'entry', 'source_root': 'source/'},
           if (scenario != 'empty')
@@ -259,7 +1070,7 @@ void main() {
               'source_root': 'source/',
               'special_path': 'facade.dart',
             },
-          if (scenario == 'two-special' || scenario == 'two-special-owners')
+          if (scenario == 'two-special-owners')
             {
               'owner': scenario == 'two-special-owners' ? 'b' : 'a',
               'route': 'entry',
@@ -300,7 +1111,7 @@ void main() {
                       : <Object?>[],
                   'public': <Object?>[],
                   'allows': <Object?>[],
-                  'routes': ['entry', 'tree'],
+                  'routes': ['entry', 'tree', 'wide'],
                 },
             ],
             'external_dependencies': {
@@ -312,6 +1123,7 @@ void main() {
               'routes': {
                 'entry': {'path': './', 'match': 'parent'},
                 'tree': {'path': './', 'match': 'subtree'},
+                'wide': {'path': './', 'match': 'subtree'},
               },
               'discovery': {
                 'workspace': {
@@ -342,7 +1154,7 @@ void main() {
         ).check(RepositorySelection(root.path));
         expect(report.payload['policy_valid'], isTrue, reason: scenario);
         final expected = <(String, String)>[
-          if (scenario != 'subtree')
+          if (scenario != 'subtree' && scenario != 'two-normal')
             ('pkg/source/deeper/child.dart', 'STRUCTURE_PLACEMENT_UNMAPPED'),
           if (scenario == 'zero' || scenario == 'empty')
             ('pkg/source/ordinary.dart', 'STRUCTURE_PLACEMENT_UNMAPPED'),
@@ -352,7 +1164,7 @@ void main() {
             ('pkg/source/ordinary.dart', 'STRUCTURE_PLACEMENT_UNOWNED'),
           if (scenario == 'wrong-normal-owner')
             ('pkg/source/ordinary.dart', 'STRUCTURE_PLACEMENT_UNMAPPED'),
-          if (scenario == 'two-special' || scenario == 'two-special-owners')
+          if (scenario == 'two-special-owners')
             ('pkg/source/facade.dart', 'STRUCTURE_PLACEMENT_AMBIGUOUS'),
           if (scenario == 'wrong-special-owner' || scenario == 'empty')
             ('pkg/source/facade.dart', 'STRUCTURE_PLACEMENT_UNMAPPED'),

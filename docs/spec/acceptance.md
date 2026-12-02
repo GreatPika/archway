@@ -26,7 +26,7 @@ future consumer A reconciliation remains explicit in the accepted design.
 ## Literal current-file placement evidence
 
 Use the existing Inspection family with independently planted package roots and
-literal expected paths. Distinguish package-relative and selected-source-root
+independently expected literal and rendered paths. Distinguish package-relative and selected-source-root
 bases, exact parent from deeper subtree matching, normal zero/two matches and
 exact special zero/two matches. A wrong special owner cannot use a normal row;
 an empty row group cannot opt out of checking its current files. Verify original
@@ -40,8 +40,32 @@ alone asserts neither required-file presence nor occupancy. Compare one/many row
 and groups at fixed C/bounds: no extra Plan.owner or native work, one rendering
 per row and bounded path dispatch. Inspect invocation fact/index lifetimes and
 reference identity manually. Source/captured-query evidence does not establish
-standalone, installed or other-platform acceptance. Templates, coordinates,
-leaves and placement occupancy retain their later-unit gates.
+standalone, installed or other-platform acceptance. Finite route tests additionally
+cover required/optional/absent and no-coordinate shapes, unknown/self-dependent
+fields and undeclared routes at original pointers before acquisition. Independent
+segmented coordinate tables and permissive manifest-name controls distinguish
+formats, forbidden values and tuples. Actual native-name and missing-name trees
+must establish exact rendering and localized unknowns alongside independent
+literal negatives. A real native-valid name such as `con` that yields a
+nonportable directory/exact file must return known invalid-row tuples at the
+actual binding root, retaining SDK-independent findings, source counts and final
+ledger replay. Known foreign exact specials remain negative beside unresolved
+competitors. Missing-name normal/special rows require durable full attribution
+oracles: distinct original row pointers, logical paths, project and null ranges.
+Static duplicate/equal-address and post-native collisions
+retain both original pointers; different overlapping regions stay legal.
+
+Pure independently authored facts cover one package with two owners, separate
+compiler candidates, qualified/unavailable/invalid names, empty-package rendering
+and equal versus distinct canonical directory/MAIN identities. These controls
+prove the common evaluator without native syntax objects; they do not establish
+new native alias admission. Measure one/many rendered and unresolved rows at fixed
+C/bounds in an isolated source copy: native/Plan.owner events must stay equal,
+rendering scales only with declarations and unrelated pending rows do not multiply
+file/candidate dispatch. No durable instrumentation or retained caches are added.
+Future A/C integration still requires H-001 reconciliation with its then-accepted
+contract; no A artifact or approval is currently supplied. Owner leaves and
+placement occupancy retain later-unit gates.
 
 ## Conditional declaration presence evidence
 

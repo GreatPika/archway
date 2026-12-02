@@ -22,6 +22,316 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'finite route shapes and coordinate formats reject at original pointers',
+    () async {
+      for (final version in [1, 2]) {
+        final coordinate = <String, Object?>{
+          'format': {
+            'first': ['a-z'],
+            'rest': ['a-z', '0-9'],
+            'segments': {
+              'separator': '_',
+              'first': ['a-z'],
+              'rest': ['a-z', '0-9'],
+            },
+          },
+          'forbidden': ['reserved'],
+        };
+        final route = <String, Object?>{
+          'template': 'src/{area}/{slot}/',
+          'match': 'parent',
+          'coordinates': {'area': coordinate, 'slot': coordinate},
+          'shapes': {
+            'full': {
+              'required': ['area'],
+              'optional': ['slot'],
+              'absent': <String>[],
+            },
+            'entry': {
+              'required': <String>[],
+              'optional': <String>[],
+              'absent': ['area', 'slot'],
+            },
+          },
+          'allowed_tuples': [
+            {'area': 'a_b'},
+            {'area': 'a_b', 'slot': 'core'},
+            <String, String>{},
+          ],
+        };
+        final row = <String, Object?>{
+          'owner': 'app',
+          'route': 'area',
+          'shape': 'full',
+          'coordinates': {'area': 'a_b'},
+        };
+        final profile = <String, Object?>{
+          'project': 'app',
+          'bindings': ['pkg/'],
+          'scope': ['./'],
+          'exclude': <String>[],
+          'source_roots': ['src/'],
+          'name_format': {
+            'first': ['a-z'],
+            'rest': ['a-z', '_'],
+          },
+          'membership': {
+            'placements': [
+              {
+                'root': 'pkg/',
+                'rows': [row],
+              },
+            ],
+          },
+        };
+        final policy = <String, Object?>{
+          'version': version,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': ['./'],
+          'exclude': <String>[],
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': ['pkg/'],
+              'allows': <String>[],
+              'public': <String>[],
+              'routes': ['area'],
+              'contracts': ['missing-proof.md'],
+            },
+          ],
+          if (version == 2) 'subsystems': <Object?>[],
+          'external_dependencies': {
+            'packages': [
+              {'project': 'app', 'root': 'pkg/'},
+            ],
+          },
+          'structure': {
+            'routes': {'area': route},
+            'discovery': {'workspace': profile},
+          },
+        };
+        final attempts = <String>[];
+        final native = _NativeFiles();
+        Future<PlanLoad> admission() async {
+          attempts.clear();
+          final loaded = await IOOverrides.runZoned(
+            () => loadPolicy(policy),
+            createFile: (path) => path.endsWith('/missing-proof.md')
+                ? _ContractProbeFile(() => attempts.add(path))
+                : native.createFile(path),
+          );
+          if (loaded.status == 'invalid_policy') expect(attempts, isEmpty);
+          return loaded;
+        }
+
+        final published = await admission();
+        final frozen = published.plan?.structure.discovery['workspace'];
+        expect(frozen?.nameFormat?.accepts('a_'), isTrue);
+        expect(frozen?.nameFormat?.accepts('a__b'), isTrue);
+        expect((await admission()).status, 'ok');
+        row['coordinates'] = {'area': 'a_b', 'slot': 'core'};
+        expect((await admission()).status, 'ok');
+        row['shape'] = 'entry';
+        row['coordinates'] = <String, String>{};
+        expect((await admission()).status, 'ok');
+        row['shape'] = 'full';
+        const pointer =
+            '/structure/discovery/workspace/membership/placements/0/rows/0';
+        for (final (values, suffix) in <(Map<String, String>, String)>[
+          ({}, '/coordinates/area'),
+          ({'area': 'a_'}, '/coordinates/area'),
+          ({'area': 'a__b'}, '/coordinates/area'),
+          ({'area': 'A'}, '/coordinates/area'),
+          ({'area': '../escape'}, '/coordinates/area'),
+          ({'area': 'reserved'}, '/coordinates/area'),
+          ({'area': 'other'}, '/coordinates'),
+          ({'area': 'a_b', 'unknown': 'x'}, '/coordinates/unknown'),
+        ]) {
+          row['coordinates'] = values;
+          final invalid = await admission();
+          expect(invalid.status, 'invalid_policy', reason: '$values');
+          expect(invalid.diagnostics.single.rulePointer, '$pointer$suffix');
+        }
+        row['shape'] = 'entry';
+        row['coordinates'] = {'area': 'a_b'};
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '$pointer/coordinates/area',
+        );
+        row['shape'] = 'missing';
+        row['coordinates'] = <String, String>{};
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '$pointer/shape',
+        );
+        row['shape'] = 'entry';
+        row['resolved_placement'] = 'area';
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '$pointer/resolved_placement',
+        );
+        row.remove('resolved_placement');
+        profile['when'] = {'package.name': 'guessed'};
+        expect(
+          (await admission()).diagnostics.single.rulePointer,
+          '/structure/discovery/workspace/when',
+        );
+        profile.remove('when');
+        ((policy['structure'] as Map)['routes'] as Map)['undeclared'] = {
+          'path': 'other/',
+          'match': 'parent',
+        };
+        for (final id in ['missing_catalogue', 'undeclared']) {
+          row['route'] = id;
+          expect(
+            (await admission()).diagnostics.single.rulePointer,
+            '$pointer/route',
+          );
+        }
+        row['route'] = 'area';
+        row['special_template'] = './';
+        final invalidSpecial = await admission();
+        expect(invalidSpecial.status, 'invalid_policy');
+        expect(
+          invalidSpecial.diagnostics.single.rulePointer,
+          '$pointer/special_template',
+        );
+        row.remove('special_template');
+        for (final text in ['.', './', 'src/', 'src/x/']) {
+          route['template'] = text;
+          expect((await admission()).status, 'ok');
+        }
+        for (final text in [
+          '',
+          'src//x/',
+          'src//',
+          'src/{unknown}/',
+          'src/pre{area}/',
+          'src/{area}/../',
+          'src/{area',
+          '../{area}/',
+        ]) {
+          route['template'] = text;
+          expect(
+            (await admission()).diagnostics.single.rulePointer,
+            '/structure/routes/area/template',
+          );
+        }
+        route['template'] = 'src/{area}/{slot}/';
+
+        final rows =
+            (((profile['membership'] as Map)['placements'] as List).single
+                    as Map)['rows']
+                as List;
+        row['shape'] = 'full';
+        row['coordinates'] = {'area': 'a_b'};
+        rows.add(Map<String, Object?>.from(row)..['special_path'] = 'null');
+        expect((await admission()).status, 'ok');
+        rows.removeLast();
+        rows.add(Map<String, Object?>.from(row));
+        final duplicate = await admission();
+        expect(duplicate.status, 'invalid_policy');
+        expect(duplicate.diagnostics.map((finding) => finding.rulePointer), [
+          pointer,
+          pointer.replaceFirst('/rows/0', '/rows/1'),
+        ]);
+        rows.removeLast();
+        final routeMap = ((policy['structure'] as Map)['routes'] as Map);
+        routeMap['fixed'] = {'path': 'src/a_b/', 'match': 'subtree'};
+        (((policy['nodes'] as List).single as Map)['routes'] as List).add(
+          'fixed',
+        );
+        rows.add({'owner': 'app', 'route': 'fixed'});
+        expect(
+          (await admission()).diagnostics.map((finding) => finding.rulePointer),
+          [pointer, pointer.replaceFirst('/rows/0', '/rows/1')],
+        );
+        rows.removeLast();
+        // Different coordinate assignments can claim the same rendered address.
+        routeMap['unused'] = {
+          'template': 'src/',
+          'match': 'parent',
+          'coordinates': {'choice': coordinate},
+          'shapes': {
+            'one': {
+              'required': ['choice'],
+              'optional': <String>[],
+              'absent': <String>[],
+            },
+          },
+        };
+        (((policy['nodes'] as List).single as Map)['routes'] as List).add(
+          'unused',
+        );
+        rows.clear();
+        rows.addAll(<Map<String, Object?>>[
+          {
+            'owner': 'app',
+            'route': 'unused',
+            'shape': 'one',
+            'coordinates': {'choice': 'a'},
+          },
+          {
+            'owner': 'app',
+            'route': 'unused',
+            'shape': 'one',
+            'coordinates': {'choice': 'b'},
+          },
+        ]);
+        expect((await admission()).status, 'invalid_policy');
+        expect(
+          frozen?.membership?.placements.single.rows.single
+              .renderAddress('pkg/', null)
+              .value,
+          'pkg/src/a_b/',
+        );
+        final alternate = <String, Object?>{
+          'format': {
+            'first': ['A-Z'],
+            'rest': ['A-Z', '0-9'],
+            'segments': {
+              'separator': '-',
+              'first': ['0-9'],
+              'rest': ['0-9'],
+            },
+          },
+          'forbidden': ['NO'],
+          'values': ['YES-7'],
+        };
+        routeMap['unused'] = {
+          'template': '{choice}/',
+          'match': 'parent',
+          'coordinates': {'choice': alternate},
+          'shapes': {
+            'one': {
+              'required': ['choice'],
+              'optional': <String>[],
+              'absent': <String>[],
+            },
+          },
+        };
+        rows.removeLast();
+        final alternateRow = rows.single as Map;
+        alternateRow['coordinates'] = {'choice': 'YES-7'};
+        expect((await admission()).status, 'ok');
+        for (final value in ['YES-', 'YES--7', 'yes-7', 'NO', 'OTHER-7']) {
+          alternateRow['coordinates'] = {'choice': value};
+          expect(
+            (await admission()).diagnostics.single.rulePointer,
+            '$pointer/coordinates/choice',
+          );
+        }
+      }
+    },
+  );
+  test(
     'both dialects resolve bounded discovery references before acquisition',
     () async {
       for (final version in [1, 2]) {

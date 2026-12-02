@@ -47,6 +47,11 @@ String normalizeRepositoryPath(
   return segments.join('/') + (directory || value.endsWith('/') ? '/' : '');
 }
 
+/// Canonical decomposition for bounded component comparisons only.
+/// This view never replaces an admitted path or native package identity.
+String repositoryComponentComparison(String component) =>
+    unicode.nfd(component);
+
 /// Shape only: callers retain ownership of normalization and physical admission.
 enum RepositoryPathKind { root, directory, exact }
 

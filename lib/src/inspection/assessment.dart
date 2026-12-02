@@ -162,6 +162,7 @@ class InspectionAssessment {
   final _files = <String, _FileAssessment>{};
   late final PackageMembershipEvidence? membership;
   late final List<FilePlacementFact> placements;
+  late final List<RenderedFilePlacement> placementDeclarations;
 
   /// Build once after the sole raw ledger gate, sharing existing ownership rows.
   // Ledger project and original-route gates qualify different native dependencies.
@@ -195,25 +196,87 @@ class InspectionAssessment {
 
   void assessFilePlacements(Plan plan) {
     final relation = membership;
-    placements = relation == null
-        ? const []
+    final evidence = relation == null
+        ? FilePlacementEvidence(const [], const [])
         : joinFilePlacements(plan.structure.discovery.values, relation);
+    placements = evidence.files;
+    placementDeclarations = evidence.declarations;
+    _assessPlacementDeclarations();
     for (final fact in placements) {
-      if (fact.unique) continue;
-      final owner = fact.file.ownership.ownerId;
-      violations.add(
+      _assessFilePlacement(fact);
+    }
+  }
+
+  // The principal unknown/negative projection keeps its exact file attribution.
+  // ignore: halstead-volume
+  void _assessFilePlacement(FilePlacementFact fact) {
+    if (fact.unique) return;
+    final owner = fact.file.ownership.ownerId;
+    if (fact.dependsOnName) {
+      unknowns.add(
         inspectionDiagnostic(
-          owner == null
-              ? 'STRUCTURE_PLACEMENT_UNOWNED'
-              : fact.matches.length > 1
-              ? 'STRUCTURE_PLACEMENT_AMBIGUOUS'
-              : 'STRUCTURE_PLACEMENT_UNMAPPED',
-          'Current source requires exactly one placement of its unique owner.',
+          'STRUCTURE_PLACEMENT_UNAVAILABLE',
+          'Current placement depends on unavailable package.name.',
           path: fact.file.ownership.path,
-          pointer: fact.group.pointer,
+          pointer: fact.unavailable.first.original.pointer,
           project: fact.file.profile.project.id,
         ),
       );
+      return;
+    }
+    violations.add(
+      inspectionDiagnostic(
+        owner == null
+            ? 'STRUCTURE_PLACEMENT_UNOWNED'
+            : fact.renderedMatches.length > 1
+            ? 'STRUCTURE_PLACEMENT_AMBIGUOUS'
+            : 'STRUCTURE_PLACEMENT_UNMAPPED',
+        'Current source requires exactly one placement of its unique owner.',
+        path: fact.file.ownership.path,
+        pointer: fact.group.pointer,
+        project: fact.file.profile.project.id,
+      ),
+    );
+  }
+
+  // One declaration progression projects invalid rows and maintains collision keys.
+  // ignore: halstead-volume
+  void _assessPlacementDeclarations() {
+    final addresses = <Object, RenderedFilePlacement>{};
+    final reported = <RenderedFilePlacement>{};
+    for (final declaration in placementDeclarations) {
+      if (declaration.address.status == PlacementAddressStatus.invalid) {
+        violations.add(
+          inspectionDiagnostic(
+            'STRUCTURE_PLACEMENT_INVALID',
+            'Placement address is not portable: ${declaration.address.reason}',
+            path: declaration.group.binding.root,
+            pointer: declaration.original.pointer,
+            project: declaration.profile.project.id,
+          ),
+        );
+        continue;
+      }
+      final address = declaration.effectiveAddress;
+      if (address == null) continue;
+      final keys = _placementCollisionKeys(declaration, address);
+      for (final key in keys) {
+        final other = addresses[key];
+        addresses[key] = declaration;
+        if (other == null) continue;
+        for (final conflict in [other, declaration]) {
+          if (!reported.add(conflict)) continue;
+          violations.add(
+            inspectionDiagnostic(
+              'STRUCTURE_PLACEMENT_COLLISION',
+              'Placements claim the same effective address.',
+              path: conflict.effectiveAddress,
+              pointer: conflict.original.pointer,
+              project: conflict.profile.project.id,
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -1580,3 +1643,22 @@ bool _discoveryConflictRelevant(PackageDiscoveryProfile profile, String path) =>
           (repositoryPathKind(exclude) != RepositoryPathKind.exact &&
               repositoryPathMatches(exclude, path == './' ? path : '$path/')),
     );
+
+Iterable<Object> _placementCollisionKeys(
+  RenderedFilePlacement declaration,
+  String address,
+) {
+  final row = declaration.original;
+  final identity = declaration.package?.identity;
+  final canonical = identity?.canonicalDirectory;
+  final main = identity?.canonicalManifest;
+  final binding = declaration.group.binding;
+  final relative = binding.root == './'
+      ? address
+      : address.replaceFirst(binding.root, '');
+  return <Object>[
+    (binding, row.owner.id, row.special, address),
+    if (canonical != null && main != null)
+      (canonical, main, row.owner.id, row.special, relative),
+  ];
+}

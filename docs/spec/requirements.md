@@ -119,20 +119,37 @@ select a companion nor grant a declaration permission or role, and non-role
 exemptions do not waive them. Original name pointers and actual logical paths,
 projects and null ranges survive independent SDK or section failure.
 
-Literal current-file placement is selected by profile membership `placements`
-groups over original binding roots. `structure.routes` defines literal relative
-directories with explicit parent/subtree matching; each row's owner declares its
-route. Rows use package bases or explicitly selected source roots, never an
-implicit directory. Exact special-file rows are subtracted from normal selection
-before ownership/cardinality checks. Each selected current qualified file needs
-one row of its unique owner; duplicate rows remain ambiguous, and unowned files
-cannot disappear through owner filtering. Empty row groups still check current
-files. Unused future rows assert no presence or occupancy. Existing membership
-qualification limits dependent matching without suppressing independent findings.
-Paths, closed forms and references validate before native effects. Queries stay
-lexical and JSON2 is unchanged. The [normative contract](../../contracts/json/decision.md#literal-current-file-placement)
-defines fields, provenance and diagnostics; templates, leaves and occupancy remain
-later work.
+Current-file placement is selected by profile membership `placements` groups
+over original binding roots. `structure.routes` defines literal relative
+directories or finite coordinate/name templates with explicit parent/subtree
+matching; each row's owner declares its route. Project-defined formats, forbidden
+values, finite tuples and required/optional/absent shapes validate before native
+effects. Templates use declared whole coordinate components or the qualified
+observed package name, including a bounded prefix/suffix name atom for exact
+files. Missing native name withholds only dependent rendering and comparisons;
+no selector or directory name substitutes for it. Rendering is total: a known
+native name that produces a nonportable address yields a known invalid-row
+finding at the selected binding root, preserving independent findings, counts
+and final replay. It is not reclassified as unavailable or an invalid native name.
+Rows use package bases or
+explicitly selected source roots. Duplicate complete assignments and equal
+same-owner/package addresses reject with both original pointers, statically or
+when native name/identity makes comparison decidable. Distinct overlapping
+regions remain valid declarations, subject to actual file cardinality.
+
+Exact special-file rows are subtracted from normal selection before owner and
+cardinality checks. Each selected current qualified file needs one row of its
+unique owner; unowned files cannot disappear through owner filtering. Empty row
+groups still check current files. Unused future rows assert no presence or
+occupancy. Immutable rendered declarations reference the original policy,
+qualified package identity and membership facts, independently of compiler
+candidates and whether a package has current files. Existing membership
+qualification limits dependent matching without suppressing independent
+findings. Stage-specific closed forms forbid backward/self-dependent selection;
+no generic condition evaluator is introduced. Queries stay lexical and JSON2 is
+unchanged. The [normative contract](../../contracts/json/decision.md#literal-current-file-placement)
+defines fields, provenance and diagnostics; owner leaves, required files and
+placement occupancy remain later work.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

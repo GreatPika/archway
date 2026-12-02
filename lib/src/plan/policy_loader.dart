@@ -119,7 +119,10 @@ Future<PlanLoad> _loadPlan(
     }
     return _completedLoad(plan, hash, warnings, cancellation);
   } on _PolicyValidationError catch (error) {
-    return PlanLoad('invalid_policy', hash, null, [error.diagnostic]);
+    return PlanLoad('invalid_policy', hash, null, [
+      error.diagnostic,
+      ...error.related,
+    ]);
   }
 }
 
@@ -949,7 +952,8 @@ void _validatePublic(Plan plan, List<Object?> definitions) {
 
 class _PolicyValidationError implements Exception {
   final PolicyDiagnostic diagnostic;
-  const _PolicyValidationError(this.diagnostic);
+  final List<PolicyDiagnostic> related;
+  const _PolicyValidationError(this.diagnostic, [this.related = const []]);
 }
 
 class PlanLoad {
@@ -1291,6 +1295,7 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
       forbiddenNames: forbidden,
     );
   }
+  _validatePlacementCollisions(profiles.values);
   return profiles;
 }
 
@@ -1497,16 +1502,218 @@ Map<String, StructuralRoute> _structuralRoutes(Map<Object?, Object?> policy) {
   final definitions = structure?['routes'] as Map<Object?, Object?>?;
   return {
     for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[])
-      entry.key as String: StructuralRoute(
+      entry.key as String: _structuralRoute(
+        entry.value as Map<Object?, Object?>,
         '/structure/routes/${entry.key}',
-        _policyPath(
-          (entry.value as Map<Object?, Object?>)['path'] as String,
-          '/structure/routes/${entry.key}/path',
-          directory: true,
-        ),
-        (entry.value as Map<Object?, Object?>)['match'] as String,
       ),
   };
+}
+
+Never _invalidRoute(String pointer, String message) =>
+    throw _PolicyValidationError(
+      PolicyDiagnostic('POLICY_SCHEMA_INVALID', 'error', message, pointer),
+    );
+
+StructuralRoute _structuralRoute(Map<Object?, Object?> row, String pointer) {
+  if (!row.containsKey('template')) {
+    return StructuralRoute(
+      pointer,
+      _policyPath(row['path'] as String, '$pointer/path', directory: true),
+      row['match'] as String,
+    );
+  }
+  final template =
+      StructuralPathTemplate.parse(row['template'] as String) ??
+      _invalidRoute('$pointer/template', 'Invalid template.');
+  final coordinates = _routeCoordinates(row, pointer);
+  for (final token in template.tokens) {
+    if (token != 'package.name' && !coordinates.containsKey(token)) {
+      _invalidRoute('$pointer/template', 'Unknown template coordinate.');
+    }
+  }
+  final shapes = _routeShapes(row, pointer, coordinates.keys.toSet());
+  final tuples = _routeTuples(row, pointer, coordinates, shapes);
+  return StructuralRoute(
+    pointer,
+    './',
+    row['match'] as String,
+    template: template,
+    coordinates: coordinates,
+    shapes: shapes,
+    allowedTuples: tuples,
+  );
+}
+
+Map<String, RouteCoordinate> _routeCoordinates(
+  Map<Object?, Object?> row,
+  String pointer,
+) {
+  final coordinates = <String, RouteCoordinate>{};
+  for (final entry in (row['coordinates'] as Map<Object?, Object?>).entries) {
+    final fields = entry.value as Map<Object?, Object?>;
+    coordinates[entry.key as String] = RouteCoordinate(
+      _nameFormat(fields['format'] as Map<Object?, Object?>) ??
+          _invalidRoute(
+            '$pointer/coordinates/${entry.key}/format',
+            'Missing coordinate format.',
+          ),
+      (fields['forbidden'] as List<Object?>).cast<String>(),
+      (fields['values'] as List<Object?>?)?.cast<String>(),
+    );
+  }
+  return coordinates;
+}
+
+// One transaction validates each complete partition before publishing the shape.
+// ignore: halstead-volume
+Map<String, RouteShape> _routeShapes(
+  Map<Object?, Object?> row,
+  String pointer,
+  Set<String> coordinates,
+) {
+  final shapes = <String, RouteShape>{};
+  for (final entry in (row['shapes'] as Map<Object?, Object?>).entries) {
+    final fields = entry.value as Map<Object?, Object?>;
+    final seen = <String>{};
+    for (final key in ['required', 'optional', 'absent']) {
+      for (final (index, raw) in (fields[key] as List<Object?>).indexed) {
+        if (!coordinates.contains(raw) || !seen.add(raw as String)) {
+          _invalidRoute(
+            '$pointer/shapes/${entry.key}/$key/$index',
+            'Shape must partition the declared coordinates.',
+          );
+        }
+      }
+    }
+    if (seen.length != coordinates.length) {
+      _invalidRoute(
+        '$pointer/shapes/${entry.key}',
+        'Shape must partition the declared coordinates.',
+      );
+    }
+    shapes[entry.key as String] = RouteShape(
+      (fields['required'] as List<Object?>).cast<String>(),
+      (fields['optional'] as List<Object?>).cast<String>(),
+      (fields['absent'] as List<Object?>).cast<String>(),
+    );
+  }
+  if (shapes.isEmpty) {
+    _invalidRoute('$pointer/shapes', 'A template needs a finite shape.');
+  }
+  return shapes;
+}
+
+List<Map<String, String>>? _routeTuples(
+  Map<Object?, Object?> row,
+  String pointer,
+  Map<String, RouteCoordinate> coordinates,
+  Map<String, RouteShape> shapes,
+) {
+  final tuples = (row['allowed_tuples'] as List<Object?>?)
+      ?.map((raw) => (raw as Map<Object?, Object?>).cast<String, String>())
+      .toList();
+  if (tuples != null) {
+    for (final (index, tuple) in tuples.indexed) {
+      _validateCoordinateValues(
+        coordinates,
+        tuple,
+        '$pointer/allowed_tuples/$index',
+      );
+      if (!shapes.values.any((shape) => _fitsShape(shape, tuple))) {
+        _invalidRoute(
+          '$pointer/allowed_tuples/$index',
+          'Tuple must fit an admitted shape.',
+        );
+      }
+    }
+  }
+  return tuples;
+}
+
+void _validateCoordinateValues(
+  Map<String, RouteCoordinate> coordinates,
+  Map<String, String> values,
+  String pointer,
+) {
+  for (final entry in values.entries) {
+    if (coordinates[entry.key]?.accepts(entry.value) != true) {
+      _invalidRoute(
+        '$pointer/${entry.key}',
+        'Unknown coordinate or invalid coordinate value.',
+      );
+    }
+  }
+}
+
+bool _fitsShape(RouteShape shape, Map<String, String> values) =>
+    shape.required.every(values.containsKey) &&
+    values.keys.every(
+      (key) => shape.required.contains(key) || shape.optional.contains(key),
+    );
+
+// Shape, format and tuple constraints qualify the same original assignment.
+// ignore: halstead-volume
+Map<String, String> _placementCoordinates(
+  Map<Object?, Object?> row,
+  StructuralRoute route,
+  String pointer,
+) {
+  if (route.template == null) {
+    for (final key in ['shape', 'coordinates']) {
+      if (row.containsKey(key)) {
+        _invalidRoute(
+          '$pointer/$key',
+          'Literal routes do not accept coordinates.',
+        );
+      }
+    }
+    return const {};
+  }
+  final shape = route.shapes[row['shape']];
+  if (shape == null) _invalidRoute('$pointer/shape', 'Unknown route shape.');
+  final raw = row['coordinates'];
+  if (raw is! Map<Object?, Object?>) {
+    _invalidRoute(
+      '$pointer/coordinates',
+      'Template placements require coordinate values.',
+    );
+  }
+  final values = raw.cast<String, String>();
+  _validateCoordinateValues(route.coordinates, values, '$pointer/coordinates');
+  _validatePlacementShape(shape, values, pointer);
+  final tuples = route.allowedTuples;
+  if (tuples != null &&
+      !tuples.any(
+        (tuple) =>
+            tuple.length == values.length &&
+            tuple.entries.every((entry) => values[entry.key] == entry.value),
+      )) {
+    _invalidRoute('$pointer/coordinates', 'Coordinate tuple is not admitted.');
+  }
+  return values;
+}
+
+void _validatePlacementShape(
+  RouteShape shape,
+  Map<String, String> values,
+  String pointer,
+) {
+  for (final key in shape.required) {
+    if (!values.containsKey(key)) {
+      _invalidRoute(
+        '$pointer/coordinates/$key',
+        'Missing required coordinate.',
+      );
+    }
+  }
+  for (final key in values.keys) {
+    if (shape.absent.contains(key)) {
+      _invalidRoute(
+        '$pointer/coordinates/$key',
+        'Forbidden coordinate in selected shape.',
+      );
+    }
+  }
 }
 
 List<String> _nodeRoutes(
@@ -1634,5 +1841,116 @@ FilePlacementRule _filePlacementRow(
           '$location/special_path',
           file: true,
         );
-  return FilePlacementRule(location, node, route, source, special);
+  final values = _placementCoordinates(row, route, location);
+  final specialTemplate = _specialFileTemplate(row, route, values, location);
+  return FilePlacementRule(
+    location,
+    node,
+    route,
+    source,
+    special,
+    shape: row['shape'] as String?,
+    coordinates: values,
+    specialTemplate: specialTemplate,
+  );
+}
+
+void _validatePlacementCollisions(Iterable<PackageDiscoveryProfile> profiles) {
+  final assignments = <(PackageDependencyBinding, String), FilePlacementRule>{};
+  final addresses =
+      <(PackageDependencyBinding, String, bool, String), FilePlacementRule>{};
+  for (final profile in profiles) {
+    for (final group
+        in profile.membership?.placements ?? <FilePlacementGroup>[]) {
+      for (final row in group.rows) {
+        final key = _placementAssignmentKey(row);
+        final duplicate = assignments[(group.binding, key)];
+        if (duplicate != null) _placementCollision(duplicate, row);
+        assignments[(group.binding, key)] = row;
+        final address = _staticPlacementAddress(row, group.binding.root);
+        if (address == null) continue;
+        final addressKey = (group.binding, row.owner.id, row.special, address);
+        final other = addresses[addressKey];
+        if (other != null) _placementCollision(other, row);
+        addresses[addressKey] = row;
+      }
+    }
+  }
+}
+
+String? _staticPlacementAddress(FilePlacementRule row, String root) {
+  final rendering = row.renderAddress(root, null);
+  if (rendering.status == PlacementAddressStatus.invalid) {
+    _invalidRoute(
+      row.specialTemplate == null
+          ? '${row.route.pointer}/${row.route.template == null ? 'path' : 'template'}'
+          : '${row.pointer}/special_template',
+      rendering.reason ?? 'Invalid portable placement address.',
+    );
+  }
+  return rendering.value;
+}
+
+Never _placementCollision(FilePlacementRule first, FilePlacementRule second) =>
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'STRUCTURE_PLACEMENT_COLLISION',
+        'error',
+        'Placements claim the same assignment or effective address.',
+        first.pointer,
+      ),
+      [
+        PolicyDiagnostic(
+          'STRUCTURE_PLACEMENT_COLLISION',
+          'error',
+          'Conflicting placement declaration.',
+          second.pointer,
+        ),
+      ],
+    );
+
+StructuralPathTemplate? _specialFileTemplate(
+  Map<Object?, Object?> row,
+  StructuralRoute route,
+  Map<String, String> values,
+  String location,
+) {
+  final specialTemplate = row['special_template'] == null
+      ? null
+      : StructuralPathTemplate.parse(row['special_template'] as String) ??
+            _invalidRoute(
+              '$location/special_template',
+              'Invalid special template.',
+            );
+  for (final token in specialTemplate?.tokens ?? <String>[]) {
+    if (token != 'package.name' && !route.coordinates.containsKey(token)) {
+      _invalidRoute(
+        '$location/special_template',
+        'Unknown special-file coordinate.',
+      );
+    }
+  }
+  if (specialTemplate != null) {
+    _policyPath(
+      specialTemplate.render(values, 'name') ?? '',
+      '$location/special_template',
+      file: true,
+    );
+  }
+  return specialTemplate;
+}
+
+String _placementAssignmentKey(FilePlacementRule row) {
+  return jsonEncode([
+    row.owner.id,
+    row.route.pointer,
+    row.sourceRoot,
+    row.shape,
+    for (final id in row.route.coordinates.keys)
+      if (row.coordinates.containsKey(id)) [id, row.coordinates[id]],
+    row.specialPath,
+    row.specialTemplate?.components
+        .map((part) => [part.prefix, part.token, part.suffix])
+        .toList(),
+  ]);
 }

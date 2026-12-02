@@ -563,10 +563,16 @@ String? _validateRoutes(Map<Object?, Object?> structure) {
   for (final entry in routes.entries) {
     final pointer = '/structure/routes/${_pointerKey(entry.key as String)}';
     if (!_identifier(entry.key)) return pointer;
-    final error = _validateFields(entry.value, ['path', 'match'], [], pointer);
+    final error = _validateFields(
+      entry.value,
+      ['match'],
+      ['path', 'template', 'coordinates', 'shapes', 'allowed_tuples'],
+      pointer,
+    );
     if (error != null) return error;
     final row = entry.value as Map<Object?, Object?>;
-    if (!_schemaPath(row['path'])) return '$pointer/path';
+    final routeError = _validateRouteForm(row, pointer);
+    if (routeError != null) return routeError;
     if (!['parent', 'subtree'].contains(row['match'])) return '$pointer/match';
   }
   return null;
@@ -595,7 +601,7 @@ String? _validateFilePlacementRow(Object? value, String at) {
   final error = _validateFields(
     value,
     ['owner', 'route'],
-    ['source_root', 'special_path'],
+    ['source_root', 'special_path', 'special_template', 'shape', 'coordinates'],
     at,
   );
   if (error != null) return error;
@@ -605,6 +611,133 @@ String? _validateFilePlacementRow(Object? value, String at) {
   }
   for (final key in ['source_root', 'special_path']) {
     if (row.containsKey(key) && !_schemaPath(row[key])) return '$at/$key';
+  }
+  return _validatePlacementTemplateFields(row, at);
+}
+
+// All optional row fields retain their original-pointer validation precedence.
+// ignore: cyclomatic-complexity
+String? _validatePlacementTemplateFields(Map<Object?, Object?> row, String at) {
+  if (row.containsKey('special_template')) {
+    if (row.containsKey('special_path') ||
+        row['special_template'] is! String ||
+        StructuralPathTemplate.parse(row['special_template'] as String) ==
+            null) {
+      return '$at/special_template';
+    }
+  }
+  if (row.containsKey('shape') && !_identifier(row['shape'])) {
+    return '$at/shape';
+  }
+  if (row.containsKey('coordinates')) {
+    final values = row['coordinates'];
+    if (values is! Map<Object?, Object?>) return '$at/coordinates';
+    for (final entry in values.entries) {
+      if (!_identifier(entry.key) || entry.value is! String) {
+        return '$at/coordinates/${_pointerKey(entry.key as String)}';
+      }
+    }
+  }
+  return null;
+}
+
+// Preserve exclusive literal/template admission and missing-field precedence.
+// ignore: halstead-volume, cyclomatic-complexity
+String? _validateRouteForm(Map<Object?, Object?> row, String pointer) {
+  if (!row.containsKey('template')) {
+    if (!_schemaPath(row['path'])) return '$pointer/path';
+    for (final key in ['coordinates', 'shapes', 'allowed_tuples']) {
+      if (row.containsKey(key)) return '$pointer/$key';
+    }
+    return null;
+  }
+  if (row.containsKey('path')) return '$pointer/path';
+  if (row['template'] is! String ||
+      StructuralPathTemplate.parse(row['template'] as String) == null) {
+    return '$pointer/template';
+  }
+  for (final key in ['coordinates', 'shapes']) {
+    if (row[key] is! Map<Object?, Object?>) return '$pointer/$key';
+  }
+  final coordinateError = _validateRouteCoordinates(
+    row['coordinates'] as Map<Object?, Object?>,
+    pointer,
+  );
+  if (coordinateError != null) return coordinateError;
+  final shapeError = _validateRouteShapes(
+    row['shapes'] as Map<Object?, Object?>,
+    pointer,
+  );
+  if (shapeError != null) return shapeError;
+  return row.containsKey('allowed_tuples')
+      ? _validateRouteTuples(row['allowed_tuples'], pointer)
+      : null;
+}
+
+String? _validateRouteCoordinates(
+  Map<Object?, Object?> coordinates,
+  String pointer,
+) {
+  for (final entry in coordinates.entries) {
+    final at = '$pointer/coordinates/${_pointerKey(entry.key as String)}';
+    if (!_identifier(entry.key) || entry.key == 'package.name') return at;
+    final error = _validateFields(
+      entry.value,
+      ['format', 'forbidden'],
+      ['values'],
+      at,
+    );
+    if (error != null) return error;
+    final fields = entry.value as Map<Object?, Object?>;
+    final formatError = _validateNameFormat(fields['format'], '$at/format');
+    if (formatError != null) return formatError;
+    for (final key in ['forbidden', 'values']) {
+      if (key == 'values' && !fields.containsKey(key)) continue;
+      final error = _validateArray(
+        fields[key],
+        (value) => value is String,
+        '$at/$key',
+      );
+      if (error != null) return error;
+    }
+  }
+  return null;
+}
+
+String? _validateRouteShapes(Map<Object?, Object?> shapes, String pointer) {
+  for (final entry in shapes.entries) {
+    final at = '$pointer/shapes/${_pointerKey(entry.key as String)}';
+    if (!_identifier(entry.key)) return at;
+    final error = _validateFields(
+      entry.value,
+      ['required', 'optional', 'absent'],
+      [],
+      at,
+    );
+    if (error != null) return error;
+    for (final key in ['required', 'optional', 'absent']) {
+      final error = _validateArray(
+        (entry.value as Map<Object?, Object?>)[key],
+        _identifier,
+        '$at/$key',
+      );
+      if (error != null) return error;
+    }
+  }
+  return null;
+}
+
+String? _validateRouteTuples(Object? tuples, String pointer) {
+  if (tuples is! List<Object?>) return '$pointer/allowed_tuples';
+  for (final (index, tuple) in tuples.indexed) {
+    if (tuple is! Map<Object?, Object?>) {
+      return '$pointer/allowed_tuples/$index';
+    }
+    for (final entry in tuple.entries) {
+      if (!_identifier(entry.key) || entry.value is! String) {
+        return '$pointer/allowed_tuples/$index/${_pointerKey(entry.key as String)}';
+      }
+    }
   }
   return null;
 }

@@ -147,25 +147,50 @@ with report/replay. Existing terminal compiler handle retirement is unchanged.
 
 ## Literal placement join
 
-Plan publishes immutable route, group and row values retaining primary node,
-route and binding references plus original pointers. Node route admission joins
-the existing node construction. Membership's prior owner-ID set becomes one
-lazy node-metadata index shared by its obligations and placement references;
-unselected metadata adds no node scan. No second Plan or binding registry exists.
+Plan publishes one immutable literal/template route catalogue, finite coordinate
+formats/shapes/tuples and original placement rows, retaining primary node/route/
+binding references and original pointers. Stage-specific closed forms reject
+backward and self-selection before publication; no generic evaluator exists.
+The node metadata index remains lazy and shared with membership obligations.
+Static assignment/address indexes span profiles sharing an original binding and
+end with validation. Distinct overlapping directories are not static conflicts.
 
-After membership and before connected declaration evaluation, pure placement
-joins the original MembershipFileFact and its qualified actual root. Its
-transient owner/source-root keyed path dispatch renders each literal row once
-and preserves duplicates; generic and selected-root buckets need at most two
-path dispatches and two exact-address lookups per file, without scanning unrelated
-rows. With no selected groups it skips the file join entirely;
-exact special addresses partition the selection before ownership and cardinality.
-Published immutable facts retain references to successful or failed literal
-matches and distinguish special witnesses. These indices end with pure assessment;
-no raw acquisition state or native/compiler object enters matching. Native facts,
-C, logical permission checks and final every-original observation replay are
-unchanged. Required-file probing, coordinates, owner leaves and occupancy remain
-separate later stages.
+After membership, pure placement builds one profile/binding view from the
+existing package summaries, including qualified native directory, canonical MAIN,
+observed name/status and completion. Native-specific facets stay separate from
+these compiler-neutral values. Each declaration is rendered/indexed once,
+including declarations of packages without current files. It references the
+original row and PackageMembershipFact and stores one immutable total rendering
+result: resolved address, pending unavailable name or known invalid portable
+address/reason. Static collision admission and invocation rendering consume the
+same result contract; no address mirror or second renderer exists. This is the
+sole rendered authority for later units. Known invalid declarations are projected
+at their original row and selected logical binding root in the existing
+assessment progression; only pending-name outcomes enter wildcard dispatch.
+File facts reference these declarations and the existing MembershipFileFact/root.
+No row repeats a file, ownership or native-root scan.
+
+The transient trie shares literal prefixes and bounded unresolved name-component
+branches, keyed by owner and source-root admission. Parsed templates compile
+immutable canonical comparison affixes once; each visited candidate component is
+decomposed once only when name branches exist. A transient matching candidate
+enforces repeated occurrences of the same name atom without publishing a guessed
+native name or replacing identity. Exact special claims use an
+address map before owner checking; normal dispatch uses the current owner.
+One progression over C joins the corresponding group index. Unknown name affects
+only matching branches and dependent collisions. Collision assessment uses the
+same original binding and, when qualified, canonical directory plus canonical
+MAIN identity/package-relative address; it never merges logical permissions or
+compiler candidates. All original conflict pointers/logical paths survive.
+
+The indexes and build lists end at the pure join; compact immutable declaration,
+identity/root/membership/owner/completion facts remain for this invocation.
+Default and policy-only queries add no work, and placement adds no native I/O,
+source classification, Plan.owner calls, corpus or compiler contexts. The existing
+three-valued hasCurrentOwner predicate is reused from package membership; exact
+presence is not an activation predicate. Future dependent A/C semantics require
+the accepted design's H-001 reconciliation gate; no current A agreement or
+unimplemented language host is presumed.
 
 ## Four modules
 
