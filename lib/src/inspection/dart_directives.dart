@@ -70,6 +70,7 @@ class DartDirectives {
          sdkPath,
          verifiedSdk,
          flutterSdk,
+         entryFileKeys: _request.entryFileKeys,
        );
 
   DartParts get _namedPartIndex => _partIndex ??= DartParts(
@@ -383,11 +384,13 @@ DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
     DirectNamedTargetKind.external,
     target.identity,
     target.dependencyKey,
+    entryFile: target.entryFile,
   ),
   DartBuiltinTarget() => DirectNamedTarget(
     DirectNamedTargetKind.builtin,
     target.identity,
     target.dependencyKey,
+    entryFile: target.entryFile,
   ),
   DartUnresolvedTarget() || null => const DirectUnresolvedTarget(),
 };

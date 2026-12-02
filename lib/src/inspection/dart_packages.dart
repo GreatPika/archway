@@ -13,6 +13,7 @@ import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
+import 'physical_paths.dart';
 
 typedef _InputFailure = ProvenanceInputFailure;
 
@@ -62,6 +63,7 @@ typedef _PackageMapping = ({Object? name, String root, String lib});
 
 typedef _InstalledPackage = ({
   String root,
+  String lib,
   Object? name,
   // Version interpretation belongs to ordinary dependency proof, after self admission.
   Object? version,
@@ -89,7 +91,12 @@ typedef _EffectiveDependency = ({
 class DartPackages {
   final DriverBasedAnalysisContext _context;
   final DartResources _resources;
-  DartPackages(this._context, this._resources);
+  final Set<String> _entryFileKeys;
+  DartPackages(
+    this._context,
+    this._resources, {
+    this._entryFileKeys = const {},
+  });
 
   String _read(String path, ProvenanceOwner owner) =>
       readProvenanceText(path, owner, _resources);
@@ -398,6 +405,9 @@ class DartPackages {
           ? DartProvenance.proven(
               DartOrigin.external,
               'package:${instance.name}',
+              _entryFileKeys.contains('package:${instance.name}')
+                  ? entryPhysicalFile(instance.lib, target)
+                  : null,
             )
           : result;
     } on _InputFailure catch (error) {
@@ -491,7 +501,12 @@ class DartPackages {
         p.join(root, 'pubspec.yaml'),
       );
     }
-    return _Evidence((root: root, name: name, version: targetSpec['version']));
+    return _Evidence((
+      root: root,
+      lib: selected.lib,
+      name: name,
+      version: targetSpec['version'],
+    ));
   }
 
   _PubStage<_PackageJoin> _sourceJoin(

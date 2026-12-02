@@ -68,7 +68,7 @@ Missing or contradictory metadata cannot establish an external origin.
 
 For an owned source, a proved external package or ordinary SDK library key is
 checked by Plan against exact package ownership first, then its module's optional
-exact allow/deny rules and qualified-key specifier restrictions. A foreign package owner is the principal denial at its
+exact allow/deny rules, qualified package-target restrictions and exact specifier restrictions. A foreign package owner is the principal denial at its
 original mapping entry; the matching owner still obeys its own rules, without
 subsystem inheritance. Local same-name packages remain local; unknown origins
 never gain a key from assignment. Omitted
@@ -78,7 +78,7 @@ conditional arm and applicable part relations use the same decision. Physical
 URI aliases keep the joined package name; local workspace/path dependencies and
 unresolved targets keep their existing behavior. SOURCE_UNOWNED remains a
 source-level finding. No declaration-name scan, dependency preparation or new
-classifier read is performed by these rules. Rules add no acquisition; a present empty allow still restricts proved uses.
+classifier read is performed by these rules. Name and literal rules add no acquisition; a present empty allow still restricts proved uses.
 After decisive owner/name permission, entrypoints.specifiers compares the adapter's
 already decoded exact string, without URI/dot/separator/NFC normalization. Exact
 deny precedes closed allow and keeps the first original pointer. Actual compiler
@@ -101,7 +101,25 @@ support optional module owners admitted statically with scope-aware Plan ownersh
 Only completed main name enumeration proves missing required names; invalid numeric
 keys retain their unknowns alongside known presence/absence. Failed, missing or
 cancelled main scans stay unknown; another section/root/override never satisfies
-required. Empty required lists add no acquisition. Native source:path/roots/entrypoint constraints are supported; module entry configuration admits specifiers only and rejects every targets form. Central declarations
+required. Empty required lists add no acquisition. Native source:path/roots/entrypoint constraints are supported. Module package targets
+use the already successful canonical packageUri library and selected file, including
+Flutter SDK packages. Pub retains selected.lib only until final external proof;
+Flutter reuses its proved package lib/target. Capture a short relative file only
+for keys in the once-prepared immutable Plan entryFileKeys view, shared into
+requests without copying. Nonempty target allow or deny requests capture; empty
+allow alone needs none. No root/lib guess, URI parse, additional native read,
+classifier rejoin or long namespace/target cache is added. Native spelling must
+already equal portable normalized/NFC text: POSIX backslash and NFD requiring
+rewrite make only the requested file unavailable, preserving base proof; literal
+percent/hash and case remain. Real hosted/Git custom namespaces and public-to-
+private symlinks exercise physical versus literal decisions and unchanged native
+ledgers/rechecks. Genuine Flutter SDK-package cases exercise its separate producer.
+After lexical/base conflict admission, all actual compatible proved peers agree
+before wire dedup; unavailable/different positive files make needed targets unknown,
+while absent/unresolved peers do not dissent. One policy pass precedes coverage.
+Known target deny is principal; target unknown retains independent literal deny;
+empty target allow uses agreed exact deny or its field without synthetic unknown.
+Dart-library targets still reject until SDK/embedder file producers are delivered. Central declarations
 select all three sections plus optional overrides companions at every registered
 root, including registration-only bindings; an empty allowed list closes the slot
 throughout that explicit registry. Allowed references need a resolved static role.

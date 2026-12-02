@@ -196,7 +196,8 @@ class InspectionAssessment {
   /// progress never discovers candidates or promotes an assignment.
   // Source and declaration evidence pass through the same raw eligibility check.
   // Dependent uncertainty is prepared before the single coverage projection.
-  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
+  // Once-only eligible policy evaluation prepares uncertainty before coverage.
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
   int projectEvidence(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
@@ -222,6 +223,23 @@ class InspectionAssessment {
       }
     }
     final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
+    for (final entry in evidence.entries) {
+      if (conflictedProjects.contains(entry.key)) continue;
+      final unknownFiles = _admitProjectFacts(
+        plan,
+        entry.key,
+        entry.value.facts.where((fact) => !repeated.withheld.contains(fact)),
+        repeated.disputedFileFacets,
+      );
+      if (unknownFiles.isNotEmpty) repeated.partialProjects.add(entry.key);
+      for (final cell in entry.value.cells) {
+        if (unknownFiles.contains((cell.file, cell.contextId)) &&
+            (repeated.groupCoverage[cell] ?? cell.coverage) ==
+                WorkCoverage.complete) {
+          repeated.groupCoverage[cell] = WorkCoverage.partial;
+        }
+      }
+    }
     final coverage = _projectFileCoverage(
       plan,
       evidence,
@@ -244,19 +262,17 @@ class InspectionAssessment {
       );
       if (acquired != null && !conflict) {
         _admitRequiredDeclarations(plan, project.id, acquired.declarations);
-        _admitProjectFacts(
-          plan,
-          project.id,
-          acquired.facts.where((fact) => !repeated.withheld.contains(fact)),
-        );
       }
     }
     return coverage.analyzedFiles;
   }
 
+  // One terminal group admission preserves base and optional facet dispositions.
+  // ignore: halstead-volume
   ({
     Map<SourceCell, WorkCoverage> groupCoverage,
     Set<DirectDependencyFact> withheld,
+    Set<DirectDependencyFact> disputedFileFacets,
     Set<String> partialProjects,
   })
   _reconcileRepeatedEvidence(
@@ -266,6 +282,7 @@ class InspectionAssessment {
     final groupCoverage = <SourceCell, WorkCoverage>{};
     final withheld = Set<DirectDependencyFact>.identity();
     final partialProjects = <String>{};
+    final disputedFileFacets = Set<DirectDependencyFact>.identity();
     for (final entry in evidence.entries) {
       for (final group in entry.value.takeRepeatedGroups()) {
         if (conflictedProjects.contains(entry.key)) {
@@ -274,7 +291,7 @@ class InspectionAssessment {
           }
           continue;
         }
-        final verdict = _reconcile(group);
+        final verdict = _reconcile(group, disputedFileFacets);
         withheld.addAll(verdict.withheld);
         for (final cell in group) {
           groupCoverage[cell] = verdict.coverage;
@@ -297,6 +314,7 @@ class InspectionAssessment {
     return (
       groupCoverage: groupCoverage,
       withheld: withheld,
+      disputedFileFacets: disputedFileFacets,
       partialProjects: partialProjects,
     );
   }
@@ -571,11 +589,13 @@ class InspectionAssessment {
     }
   }
 
-  void _admitProjectFacts(
+  Set<(String, String)> _admitProjectFacts(
     Plan plan,
     String projectId,
     Iterable<DirectDependencyFact> surviving,
+    Set<DirectDependencyFact> disputedFileFacets,
   ) {
+    final unknownFiles = <(String, String)>{};
     for (final fact in surviving) {
       final range = directRangeWire(fact.source, fact.span);
       facts.add({
@@ -588,46 +608,75 @@ class InspectionAssessment {
         'type_only': fact.typeOnly,
         'resolution': _targetWire(fact.target),
       });
-      final violation = fact.target is DirectNamedTarget
-          ? _namedBoundary(plan, projectId, fact, range)
-          : _boundary(plan, projectId, fact, range);
-      if (violation != null) violations.add(violation);
+      if (fact.target is DirectNamedTarget) {
+        if (_admitNamedBoundary(
+          plan,
+          projectId,
+          fact,
+          range,
+          disputedFileFacets.contains(fact),
+        )) {
+          unknownFiles.add((fact.source, fact.contextId));
+        }
+      } else {
+        final violation = _boundary(plan, projectId, fact, range);
+        if (violation != null) violations.add(violation);
+      }
     }
+    return unknownFiles;
   }
 
-  Map<String, Object?>? _namedBoundary(
+  // One Plan result supplies independent uncertainty and its principal diagnostic.
+  // Caller-computed range, project, fact and aggregate dispute retain their owners.
+  // ignore: source-lines-of-code, number-of-parameters, halstead-volume
+  bool _admitNamedBoundary(
     Plan plan,
     String projectId,
     DirectDependencyFact fact,
     Map<String, Object?> range,
+    bool disputedFile,
   ) {
-    if (!plan.hasNonlocalConstraints) return null;
+    if (!plan.hasNonlocalConstraints) return false;
     final target = fact.target as DirectNamedTarget;
-    // Acquired sources reuse their corpus row. Preserve ownership semantics for
-    // extra facts supplied directly through the compiler-neutral evidence seam.
     final ownership = _files[fact.source]?.ownership ?? plan.owner(fact.source);
     final module = ownership.ownerId;
-    if (module == null) return null;
-    final decision = plan.nonlocalUse(
+    if (module == null) return false;
+    final verdict = plan.nonlocalUseVerdicts(
       module,
       target.dependencyKey,
       specifier: fact.specifier,
+      targetFile: disputedFile ? null : target.entryFile,
     );
+    if (verdict.fileUnknown) {
+      unknowns.add(
+        inspectionDiagnostic(
+          'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+          'The selected entry file for external dependency ${target.dependencyKey} is unavailable or inconsistent.',
+          path: fact.source,
+          project: projectId,
+          range: range,
+        ),
+      );
+    }
+    final decision = verdict.decision;
     final foreignOwner = decision.reason == 'external_owned_by_other';
-    return decision.decision == 'denied'
-        ? inspectionDiagnostic(
-            foreignOwner
-                ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
-                : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-            foreignOwner
-                ? 'External dependency ${target.dependencyKey} is assigned to another module by ${decision.rulePointer}.'
-                : 'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
-            path: fact.source,
-            project: projectId,
-            range: range,
-            pointer: decision.rulePointer,
-          )
-        : null;
+    if (decision.decision == 'denied') {
+      violations.add(
+        inspectionDiagnostic(
+          foreignOwner
+              ? 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER'
+              : 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          foreignOwner
+              ? 'External dependency ${target.dependencyKey} is assigned to another module by ${decision.rulePointer}.'
+              : 'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
+          path: fact.source,
+          project: projectId,
+          range: range,
+          pointer: decision.rulePointer,
+        ),
+      );
+    }
+    return verdict.fileUnknown;
   }
 }
 
@@ -783,13 +832,18 @@ Map<String, Object?>? _declarationConstraint(
 // Terminal repeated-cell reconciliation stays at the existing fact/policy owner.
 // Facts are original append references, not another raw-evidence authority.
 ({WorkCoverage coverage, bool disagreement, Set<DirectDependencyFact> withheld})
-_reconcile(List<SourceCell> group) {
+_reconcile(
+  List<SourceCell> group,
+  Set<DirectDependencyFact> disputedFileFacets,
+) {
   final withheld = Set<DirectDependencyFact>.identity();
   final collected = _collectRepeatedOperands(group, withheld);
   var disagreement = collected.disagreement;
   for (final operands in collected.slots.values) {
     // Evaluate every slot even after an earlier contradiction.
-    if (_reconcileSlot(operands, withheld)) disagreement = true;
+    if (_reconcileSlot(operands, withheld, disputedFileFacets)) {
+      disagreement = true;
+    }
   }
   return (
     coverage: disagreement
@@ -832,9 +886,12 @@ _collectRepeatedOperands(
   return (slots: slots, disagreement: disagreement);
 }
 
+// Base compatibility, every positive facet and wire dedup form one transaction.
+// ignore: halstead-volume, cyclomatic-complexity
 bool _reconcileSlot(
   List<DartOperand> operands,
   Set<DirectDependencyFact> withheld,
+  Set<DirectDependencyFact> disputedFileFacets,
 ) {
   final endpoints = <Object>{};
   for (final operand in operands) {
@@ -844,6 +901,15 @@ bool _reconcileSlot(
   if (endpoints.length > 1 ||
       operands.map((o) => _shape(o.fact)).toSet().length > 1) {
     return true;
+  }
+  // Fold every actual compatible positive before wire dedup discards suppliers.
+  final fileFacets = <String?>{
+    for (final operand in operands)
+      if (operand.fact.target case final DirectNamedTarget target)
+        target.entryFile,
+  };
+  if (fileFacets.length > 1) {
+    disputedFileFacets.addAll(operands.map((operand) => operand.fact));
   }
   final unique = <Object>{};
   for (final operand in operands) {

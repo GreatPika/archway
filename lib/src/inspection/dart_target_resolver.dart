@@ -41,14 +41,16 @@ class DartTargetResolver {
   final String _sdkPath;
   final FolderBasedDartSdk _verifiedSdk;
   final FlutterSdk? _flutterSdk;
+  final Set<String> _entryFileKeys;
 
   DartTargetResolver(
     this._root,
     this._resources,
     this._sdkPath,
     this._verifiedSdk,
-    this._flutterSdk,
-  );
+    this._flutterSdk, {
+    this._entryFileKeys = const {},
+  });
 
   // Each call supplies distinct compiler target/URI/context evidence and its
   // library/part constraints; project dependencies are immutable resolver fields.
@@ -91,10 +93,12 @@ class DartTargetResolver {
       DartOrigin.builtin when key != null => DartBuiltinTarget(
         (actualUri.scheme == 'dart' ? actualUri : sourceUri).toString(),
         key,
+        entryFile: origin.entryFile,
       ),
       DartOrigin.external when key != null => DartExternalTarget(
         sourceUri.toString(),
         key,
+        entryFile: origin.entryFile,
       ),
       DartOrigin.local => _localResolution(physical),
       _ => DartUnresolvedTarget(origin.causes),
@@ -212,6 +216,7 @@ class DartTargetResolver {
           physical.canonical,
           context,
           _resources,
+          entryFileKeys: _entryFileKeys,
         ) ??
         const DartProvenance.notApplicable();
     if (flutter.origin == DartOrigin.builtin) return flutter;
@@ -240,6 +245,7 @@ class DartTargetResolver {
     final pub = DartPackages(
       context,
       _resources,
+      entryFileKeys: _entryFileKeys,
     ).classify(actualUri, physical.canonical, sourcePath);
     if (pub.origin == DartOrigin.external) return pub;
     if (pub.origin == null && !pub.notApplicable) {

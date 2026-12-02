@@ -10,6 +10,7 @@ import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
+import 'physical_paths.dart';
 
 sealed class _FlutterStage<T> {
   const _FlutterStage();
@@ -94,14 +95,16 @@ class FlutterSdk {
 
   // Keep applicability, selected-package proof, optional lock and required
   // embedder proof ordered; the compiler supplies both logical URIs and target.
-  // ignore: halstead-volume, number-of-parameters
+  // Requested short-file projection belongs to the same successful trust join.
+  // ignore: halstead-volume, number-of-parameters, source-lines-of-code, cyclomatic-complexity
   DartProvenance builtin(
     Uri actualUri,
     Uri sourceUri,
     String target,
     DriverBasedAnalysisContext context,
-    DartResources resources,
-  ) {
+    DartResources resources, {
+    Set<String> entryFileKeys = const {},
+  }) {
     // Only physical containment in this selected installation permits SDK proof.
     final name = _candidateName(target);
     if (name == null) return const DartProvenance.notApplicable();
@@ -130,7 +133,13 @@ class FlutterSdk {
       if (lockConflict != null) return lockConflict;
       return candidate.identity.scheme == 'dart'
           ? _embedder(candidate, package.lib, resources)
-          : DartProvenance.proven(DartOrigin.builtin, 'package:$name');
+          : DartProvenance.proven(
+              DartOrigin.builtin,
+              'package:$name',
+              entryFileKeys.contains('package:$name')
+                  ? entryPhysicalFile(package.lib, candidate.target)
+                  : null,
+            );
     } on ProvenanceInputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
     } on Object catch (_) {

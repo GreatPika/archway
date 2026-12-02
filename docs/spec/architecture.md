@@ -34,10 +34,15 @@ projects containing Dart parts remains supported.
   filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
   nonlocal-use predicate and one immutable nullable allow index plus deny index
   per exact-name rule role. One primary immutable module-to-use-rules map composes
-  name rules with exact qualified-key specifier rules; it reuses the same list
+  name rules with one exact qualified-key entry map composing targets and specifiers; it reuses the same list
   algebra without declaration required/constraint capabilities or shadow state.
-  Owner/name denial precedes exact decoded literal denial/closed allow. All target
-  entry syntax still rejects before acquisition. Pure configuration values retain first original
+  Owner/name denial precedes targets then exact decoded literal denial/closed allow.
+  Package targets share portable exact-file normalization and first original
+  pointers. Dart-library targets still reject before acquisition.
+  One immutable generation-level entryFileKeys view derives in O(R) from nonempty
+  target allow/deny and is shared by reference into every request. Pure complete
+  verdicts retain independent file uncertainty and literal denial; the compatible
+  single-decision query projects that same engine without a second evaluation. Pure configuration values retain first original
   pointers, with the immutable module index referring to the same generation.
   One primary immutable exact package-owner index stores the assigned module ID
   and original entry pointer; owner mismatch precedes deny and closed allow.
@@ -94,7 +99,17 @@ projects containing Dart parts remains supported.
   key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
   parses URIs nor repeats origin acquisition. It passes the already decoded
   factual directive specifier to Plan only for admitted named targets; literal
-  rules add no decoder, native read, file projection or provenance capture. Assessment is independent of I/O
+  rules add no decoder, native read, file projection or provenance capture.
+  Successful Pub and Flutter SDK-package proofs optionally carry a short canonical
+  namespace-relative file only for requested keys, with no root/lib guess, URI
+  parse, new I/O or long-pair cache. Native spelling requiring portable/NFC rewrite
+  makes only that facet unavailable. After the lexical/base conflict gate,
+  Assessment folds every actual compatible proved peer before wire dedup into
+  one transient identity-set of disputed facets; file never enters base identity.
+  It evaluates each admitted fact once before coverage, retaining independent
+  literal denial and preparing genuine file uncertainty through existing terminal
+  coverage overrides. Empty target allow needs no file, except agreed exact deny
+  attribution, and creates no synthetic unknown. Assessment is independent of I/O
   and analyzer implementation, including through repository-owned imports.
   The primary declaration evidence is one root-to-native-collection-to-name-to-
   ordered-occurrences index, frozen deeply at ProjectEvidence publication. Each root
@@ -167,7 +182,7 @@ library to reach a helper. Names visible between internal libraries are not a
 supported embedding interface. There is no generic services/models bucket,
 command class hierarchy, or hypothetical adapter framework.
 
-Inspection owns the invocation-wide [assignment sequence](../../contracts/assignment/design.md#algorithm-and-evidence): one independent corpus with Stage A's cancelled known-subset qualification, actual completed original project/context admissions under Stage B's cancellation gate, one frozen compiler-neutral candidate view and one pure semantic assignment before extraction. DartAdapter retains opaque original compiler handles for mechanical extraction and one terminal awaited close per returned collection, detaching even on failure before final consolidation. ProjectEvidence derives the immutable logical view from actual frozen admissions while retaining original eligible cells. Dart acquisition attributes only repeated actual appends at their owning emission. Assessment never receives compiler objects or performs I/O. After terminal retirement, the ordered raw observation merge determines affected projects before Assessment discards their repeat groups without adjudication or reconciles each eligible group once. Its later projection consumes the existing decisions and actual progress, applying the [report-owned contradiction downgrade](../../contracts/json/decision.md#cross-project-observation-conflicts) and coverage before fact/policy admission, not reassignment. Repeat attribution is consumed before final recheck; the [report contract](../../contracts/json/decision.md#repeated-logical-dart-evidence) owns those result semantics. Final recheck independently reobserves the acquired ledger and original inventories without rebuilding the corpus. Late changes retain independent findings. One runtime guard and SDK preparation cache live for the check; preparation observations are attributed to each project.
+Inspection owns the invocation-wide [assignment sequence](../../contracts/assignment/design.md#algorithm-and-evidence): one independent corpus with Stage A's cancelled known-subset qualification, actual completed original project/context admissions under Stage B's cancellation gate, one frozen compiler-neutral candidate view and one pure semantic assignment before extraction. DartAdapter retains opaque original compiler handles for mechanical extraction and one terminal awaited close per returned collection, detaching even on failure before final consolidation. ProjectEvidence derives the immutable logical view from actual frozen admissions while retaining original eligible cells. Dart acquisition attributes only repeated actual appends at their owning emission. Assessment never receives compiler objects or performs I/O. After terminal retirement, the ordered raw observation merge determines affected projects before Assessment discards their repeat groups without adjudication or reconciles each eligible group once. Its later projection consumes the existing decisions and actual progress, applying the [report-owned contradiction downgrade](../../contracts/json/decision.md#cross-project-observation-conflicts) and once-only eligible fact/policy admission with genuine facet uncertainty before coverage, not reassignment. Repeat attribution is consumed before final recheck; the [report contract](../../contracts/json/decision.md#repeated-logical-dart-evidence) owns those result semantics. Final recheck independently reobserves the acquired ledger and original inventories without rebuilding the corpus. Late changes retain independent findings. One runtime guard and SDK preparation cache live for the check; preparation observations are attributed to each project.
 
 Plan owns one immutable qualified central-placement map with exact normalized
 project/root membership and original pointers, alongside the primary binding

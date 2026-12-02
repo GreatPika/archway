@@ -104,6 +104,7 @@ class Inspection {
               project,
               corpus,
               selectedDependencies: plan.selectedDependencies(project.id),
+              entryFileKeys: plan.entryFileKeys,
             );
             // Private deterministic fault seam for cross-project input changes.
             // No CLI or environment control; absent in ordinary execution.

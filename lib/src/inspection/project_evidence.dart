@@ -37,11 +37,13 @@ class ProjectRequest {
   final PlanProject project;
   final List<String> expectedFiles;
   final List<PackageDependencySelection> selectedDependencies;
+  final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
     this.project,
     CanonicalCorpus corpus, {
     List<PackageDependencySelection> selectedDependencies = const [],
+    this.entryFileKeys = const {},
   }) : expectedFiles = corpus._forAdapter(project.adapter),
        selectedDependencies = List.unmodifiable(selectedDependencies);
 }
@@ -169,8 +171,14 @@ final class DirectNamedTarget extends DirectTarget {
   final String identity;
 
   final String dependencyKey;
+  final String? entryFile;
 
-  const DirectNamedTarget(this.kind, this.identity, this.dependencyKey);
+  const DirectNamedTarget(
+    this.kind,
+    this.identity,
+    this.dependencyKey, {
+    this.entryFile,
+  });
 }
 
 final class DirectUnresolvedTarget extends DirectTarget {

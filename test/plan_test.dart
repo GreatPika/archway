@@ -779,6 +779,220 @@ void main() {
       }
     }
   });
+  test('package target entries keep normalized first pointers and independent uncertainty', () async {
+    const prefix = '/external_dependencies/modules/a';
+    const target = '$prefix/entrypoints/package:river/targets';
+    const literal = '$prefix/entrypoints/package:river/specifiers';
+    for (final version in [1, 2]) {
+      final policy = layerPolicy();
+      if (version == 1) {
+        policy['version'] = 1;
+        policy.remove('subsystems');
+        for (final node in policy['nodes'] as List<Map<String, Object?>>) {
+          node.remove('parent');
+        }
+      }
+      for (final (files, file, spelling, expected, pointer, unknown)
+          in <(Map<String, Object?>, String?, String, String, String?, bool)>[
+            (
+              {
+                'deny': ['a/../private.dart', 'private.dart'],
+              },
+              'private.dart',
+              'public',
+              'denied',
+              '$target/deny/0',
+              false,
+            ),
+            (
+              {
+                'allow': ['api.dart'],
+              },
+              'api.dart',
+              'public',
+              'allowed',
+              null,
+              false,
+            ),
+            (
+              {
+                'allow': ['api.dart'],
+              },
+              'API.dart',
+              'public',
+              'denied',
+              '$target/allow',
+              false,
+            ),
+            (
+              {
+                'allow': ['api.dart'],
+              },
+              null,
+              'public',
+              'undetermined',
+              null,
+              true,
+            ),
+            (
+              {
+                'deny': ['private.dart'],
+              },
+              null,
+              'blocked',
+              'denied',
+              '$literal/deny/0',
+              true,
+            ),
+            (
+              {
+                'deny': ['private.dart'],
+              },
+              'private.dart',
+              'blocked',
+              'denied',
+              '$target/deny/0',
+              false,
+            ),
+            (
+              {'allow': <String>[]},
+              null,
+              'blocked',
+              'denied',
+              '$target/allow',
+              false,
+            ),
+            (
+              {
+                'allow': <String>[],
+                'deny': ['private.dart'],
+              },
+              null,
+              'blocked',
+              'denied',
+              '$target/allow',
+              false,
+            ),
+            (
+              {
+                'allow': <String>[],
+                'deny': ['private.dart'],
+              },
+              'private.dart',
+              'blocked',
+              'denied',
+              '$target/deny/0',
+              false,
+            ),
+            (
+              {
+                'deny': ['é.dart', 'e\u0301.dart'],
+              },
+              'é.dart',
+              'public',
+              'denied',
+              '$target/deny/0',
+              false,
+            ),
+            (
+              {
+                'deny': [r'src\private.dart', 'src/private.dart'],
+              },
+              'src/private.dart',
+              'public',
+              'denied',
+              '$target/deny/0',
+              false,
+            ),
+          ]) {
+        policy['external_dependencies'] = {
+          'modules': {
+            'a': {
+              'entrypoints': {
+                'package:river': {
+                  'targets': files,
+                  'specifiers': {
+                    'deny': ['blocked'],
+                  },
+                },
+              },
+            },
+          },
+        };
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok');
+        final plan = loaded.plan ?? fail('Expected package target Plan.');
+        final verdict = plan.nonlocalUseVerdicts(
+          'a',
+          'package:river',
+          specifier: spelling,
+          targetFile: file,
+        );
+        expect(
+          (
+            verdict.decision.decision,
+            verdict.decision.rulePointer,
+            verdict.fileUnknown,
+          ),
+          (expected, pointer, unknown),
+          reason: '$files $file $spelling',
+        );
+        expect(
+          plan
+              .nonlocalUse(
+                'a',
+                'package:river',
+                specifier: spelling,
+                targetFile: file,
+              )
+              .decision,
+          expected,
+        );
+        expect(
+          plan.nonlocalUse('b', 'package:river', specifier: spelling).decision,
+          'allowed',
+        );
+        final captured =
+            (files['allow'] as List<Object?>?)?.isNotEmpty == true ||
+            (files['deny'] as List<Object?>? ?? const []).isNotEmpty;
+        expect(plan.entryFileKeys, {if (captured) 'package:river'});
+        expect(
+          () => plan.entryFileKeys.add('package:other'),
+          throwsUnsupportedError,
+        );
+        files.clear();
+        expect(
+          plan
+              .nonlocalUse(
+                'a',
+                'package:river',
+                specifier: spelling,
+                targetFile: file,
+              )
+              .rulePointer,
+          pointer,
+        );
+      }
+      for (final path in ['../api.dart', 'lib/', '.', 'CON.dart']) {
+        policy['external_dependencies'] = {
+          'modules': {
+            'a': {
+              'entrypoints': {
+                'package:river': {
+                  'targets': {
+                    'deny': [path],
+                  },
+                },
+              },
+            },
+          },
+        };
+        final invalid = await loadPolicy(policy);
+        expect(invalid.status, 'invalid_policy');
+        expect(invalid.diagnostics.single.rulePointer, '$target/deny/0');
+      }
+    }
+  });
   test(
     'literal entry rules use exact spellings after owner and name permission',
     () async {
@@ -864,14 +1078,16 @@ void main() {
       final allow = ['package:river/api.dart'];
       final deny = ['package:river/blocked.dart', 'package:river/blocked.dart'];
       final entries = {
-        'package:river': DependencyNameRules(
-          pointer: literals,
-          allow: allow,
-          deny: deny,
+        'package:river': DependencyEntryRules(
+          specifiers: DependencyNameRules(
+            pointer: literals,
+            allow: allow,
+            deny: deny,
+          ),
         ),
       };
       final modules = {
-        'a': DependencyUseRules(pointer: prefix, specifiers: entries),
+        'a': DependencyUseRules(pointer: prefix, entrypoints: entries),
       };
       final plan = Plan.validated([], [], [], [], externalRules: modules);
       allow.clear();

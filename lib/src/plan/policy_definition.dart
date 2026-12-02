@@ -124,20 +124,32 @@ Map<String, String> _namePointers(List<String> names, String pointer) {
   return Map.unmodifiable(index);
 }
 
+/// Independent exact target and literal roles in one qualified entry.
+class DependencyEntryRules {
+  final DependencyNameRules? targets;
+  final DependencyNameRules? specifiers;
+  bool get isActive => targets != null || specifiers != null;
+  DependencyEntryRules({
+    DependencyNameRules? targets,
+    DependencyNameRules? specifiers,
+  }) : targets = targets?.isActive == true ? targets : null,
+       specifiers = specifiers?.isActive == true ? specifiers : null;
+}
+
 /// One immutable module-use capability; exact entry rules share the list algebra.
 class DependencyUseRules {
   final DependencyNameRules names;
-  final Map<String, DependencyNameRules> specifiers;
-  bool get isActive => names.isActive || specifiers.isNotEmpty;
+  final Map<String, DependencyEntryRules> entrypoints;
+  bool get isActive => names.isActive || entrypoints.isNotEmpty;
 
   DependencyUseRules({
     required String pointer,
     List<String>? allow,
     List<String> deny = const [],
-    Map<String, DependencyNameRules> specifiers = const {},
+    Map<String, DependencyEntryRules> entrypoints = const {},
   }) : names = DependencyNameRules(pointer: pointer, allow: allow, deny: deny),
-       specifiers = Map.unmodifiable({
-         for (final entry in specifiers.entries)
+       entrypoints = Map.unmodifiable({
+         for (final entry in entrypoints.entries)
            if (entry.value.isActive) entry.key: entry.value,
        });
 }
