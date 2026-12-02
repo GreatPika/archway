@@ -205,7 +205,7 @@ DeclarationPathDetail _resolveDemand(
       guard();
       try {
         final permitted = resources.canonicalPath(
-          '${request.selection.root}${p.separator}${ref.$2}',
+          p.joinAll([request.selection.root, ...p.posix.split(ref.$2)]),
           expectedKind: 'directory',
         );
         guard();
