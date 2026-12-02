@@ -1389,6 +1389,8 @@
   {"file": "fixtures/policy-package-declarations.json", "schema": "policy", "valid": true},
   {"file": "fixtures/check-package-declarations.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-declarations.json", "declarations": [
     {"project": "app", "root": "packages/nested/", "section": "dependencies", "name": "unused_sdk"},
+    {"project": "app", "root": "packages/nested/", "section": "dependency_overrides", "name": "unused_sdk"},
+    {"project": "app", "root": "packages/nested/", "section": "dependency_overrides", "name": "replacement"},
     {"project": "app", "root": "packages/nested/", "section": "dependencies", "name": "unused_path"},
     {"project": "app", "root": "packages/nested/", "section": "dependencies", "name": "allowed"},
     {"project": "app", "root": "packages/nested/", "section": "dev_dependencies", "name": "lint"},

@@ -66,8 +66,12 @@ origin. Module grants, owners, effective overrides and installed locks do not
 supply declaration permission. This opt-in acquisition uses the existing traced
 provider and strict YAML decoder before SDK preparation, without repeating origin
 joins or changing classifier reads. Whole-document failures supply no trusted
-rows; after successful decode, independently selected dependencies/dev_dependencies
-sections share that decode, and section/entry faults preserve valid peers.
-Overrides neither add nor remove these raw names. Completed names, failed-parse
+occurrences; after successful decode, independently selected dependencies,
+dev_dependencies and dependency_overrides sections share that decode, and
+section/entry faults preserve valid peers. Main-manifest raw override names use
+their own name rules for every value, including null; effective replacement does
+not erase occurrences or prove an import origin. The companion overrides file
+is not acquired yet. Upgrade before opting into the new section; required,
+placement, role and source constraints remain unsupported. Completed names, failed-parse
 observations and original aliases remain in
 the existing conflict/recheck lifetime, independently of compiler-context success.

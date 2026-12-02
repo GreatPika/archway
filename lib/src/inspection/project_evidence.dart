@@ -46,12 +46,34 @@ class ProjectRequest {
        selectedDependencies = List.unmodifiable(selectedDependencies);
 }
 
-/// Compact eager declarations, independent of compiler contexts and source facts.
-typedef PackageDependencyFact = ({
-  String root,
-  String section,
-  String name,
-  String path,
+/// The primary declaration membership tree: binding root, native collection,
+/// then exact name. Repeated occurrences retain their actual file and order.
+typedef PackageDeclarationIndex =
+    Map<String, Map<String, Map<String, List<PackageDependencyOccurrence>>>>;
+
+class PackageDependencyOccurrence {
+  final String path;
+  const PackageDependencyOccurrence(this.path);
+}
+
+PackageDeclarationIndex _freezeDeclarations(
+  PackageDeclarationIndex index,
+) => Map.unmodifiable({
+  for (final root in index.entries)
+    root.key:
+        Map<
+          String,
+          Map<String, List<PackageDependencyOccurrence>>
+        >.unmodifiable({
+          for (final collection in root.value.entries)
+            collection.key:
+                Map<String, List<PackageDependencyOccurrence>>.unmodifiable({
+                  for (final name in collection.value.entries)
+                    name.key: List<PackageDependencyOccurrence>.unmodifiable(
+                      name.value,
+                    ),
+                }),
+        }),
 });
 
 /// One actual append. Equality of directive evidence belongs to Assessment,
@@ -191,7 +213,7 @@ class ProjectEvidence {
   late final Set<String> _quarantined;
   late List<List<SourceCell>> _repeatedGroups;
   final List<DirectDependencyFact> facts = [];
-  final List<PackageDependencyFact> declarations;
+  final PackageDeclarationIndex declarations;
   final List<InputObservation> observations;
   final List<Map<String, Object?>> unknowns = [];
   final List<Map<String, Object?>> toolErrors;
@@ -201,8 +223,8 @@ class ProjectEvidence {
     this.observations,
     this.toolErrors, {
     required bool discoveryComplete,
-    List<PackageDependencyFact> declarations = const [],
-  }) : declarations = List.unmodifiable(declarations),
+    PackageDeclarationIndex declarations = const {},
+  }) : declarations = _freezeDeclarations(declarations),
        admission = List.unmodifiable(admission) {
     _admitContexts(discoveryComplete);
     _indexMemberships();

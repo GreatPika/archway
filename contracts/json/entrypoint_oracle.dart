@@ -669,7 +669,11 @@ List<List<Object?>> _declarationDiagnostics(
     );
     _require(
       index >= 0 &&
-          ['dependencies', 'dev_dependencies'].contains(row['section']) &&
+          [
+            'dependencies',
+            'dev_dependencies',
+            'dependency_overrides',
+          ].contains(row['section']) &&
           bindings[index].containsKey(row['section']),
       'finite declaration requires an explicit selected binding/section',
     );

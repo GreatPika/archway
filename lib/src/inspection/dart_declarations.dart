@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../plan/policy_definition.dart';
+import '../plan/pub_policy_codec.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
 import 'dart_resources.dart';
@@ -8,13 +9,14 @@ import 'project_evidence.dart';
 
 /// Each bounded synchronous transaction releases text and YAML before yielding.
 /// Only eager compact facts and attributed issues cross the SDK await boundary.
-Future<({List<PackageDependencyFact> rows, List<Map<String, Object?>> issues})>
+Future<({PackageDeclarationIndex index, List<Map<String, Object?>> issues})>
 acquireDeclarations(
   ProjectRequest request,
   DartResources resources,
   bool Function() cancelled,
 ) async {
-  final rows = <PackageDependencyFact>[];
+  final index =
+      <String, Map<String, Map<String, List<PackageDependencyOccurrence>>>>{};
   final issues = <Map<String, Object?>>[];
   for (final selection in request.selectedDependencies) {
     final path = selection.root == './'
@@ -31,12 +33,12 @@ acquireDeclarations(
       resources,
       cancelled,
     );
-    rows.addAll(acquired.rows);
+    index[selection.root] = acquired.collections;
     issues.addAll(acquired.issues);
     // Deliver cancellation between bindings and before even warm SDK preparation.
     await Future<void>.delayed(Duration.zero);
   }
-  return (rows: rows, issues: issues);
+  return (index: index, issues: issues);
 }
 
 // The read/decode/admit transaction must finish synchronously before its caller
@@ -44,7 +46,10 @@ acquireDeclarations(
 // Whole-document admission and independent eager section transactions stay together
 // so no text/YAML escapes into an async frame or section fault clears prior rows.
 // ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity, maintainability-index
-({List<PackageDependencyFact> rows, List<Map<String, Object?>> issues})
+({
+  Map<String, Map<String, List<PackageDependencyOccurrence>>> collections,
+  List<Map<String, Object?>> issues,
+})
 _readBinding(
   ProjectRequest request,
   PackageDependencySelection selection,
@@ -52,7 +57,8 @@ _readBinding(
   DartResources resources,
   bool Function() cancelled,
 ) {
-  final rows = <PackageDependencyFact>[];
+  final collections =
+      <String, Map<String, List<PackageDependencyOccurrence>>>{};
   final issues = <Map<String, Object?>>[];
   final Map<Object?, Object?> document;
   try {
@@ -76,13 +82,13 @@ _readBinding(
     document = parsed;
   } on Object catch (error) {
     return (
-      rows: const [],
+      collections: const {},
       issues: _bindingUnknowns(selection, path, error.toString()),
     );
   }
   for (final entry in selection.sections.entries) {
     final sectionName = entry.key;
-    final sectionRows = <PackageDependencyFact>[];
+    final names = <String, List<PackageDependencyOccurrence>>{};
     final sectionIssues = <Map<String, Object?>>[];
     try {
       if (cancelled()) throw const FormatException('Inspection cancelled.');
@@ -92,7 +98,7 @@ _readBinding(
       }
       for (final name
           in (section as Map<Object?, Object?>?)?.keys ?? <Object?>[]) {
-        if (!isDependencyName(name)) {
+        if (!isPubDependencyName(name)) {
           sectionIssues.add(
             _unknown(
               entry.value,
@@ -103,21 +109,18 @@ _readBinding(
           );
           continue;
         }
-        sectionRows.add((
-          root: selection.root,
-          section: sectionName,
-          name: name as String,
-          path: path,
-        ));
+        names
+            .putIfAbsent(name as String, () => [])
+            .add(PackageDependencyOccurrence(path));
       }
       if (cancelled()) throw const FormatException('Inspection cancelled.');
-      rows.addAll(sectionRows);
+      collections[sectionName] = names;
       issues.addAll(sectionIssues);
     } on Object catch (error) {
       issues.add(_unknown(entry.value, sectionName, path, error.toString()));
     }
   }
-  return (rows: rows, issues: issues);
+  return (collections: collections, issues: issues);
 }
 
 List<Map<String, Object?>> _bindingUnknowns(

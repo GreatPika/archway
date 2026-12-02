@@ -474,37 +474,40 @@ nodes:
         'No declaration source-count fabrication',
       );
     }
-    at('selected/pubspec.yaml').writeAsStringSync(
-      'dependencies: [inactive]\ndev_dependencies: {fixture_lint: {sdk: flutter}}\n',
-    );
-    policy.writeAsStringSync(
-      '$originalPolicy\nexternal_dependencies:\n  packages:\n'
-      '    - {project: dart, root: selected/, dev_dependencies: {deny: [fixture_lint, fixture_lint]}}\n'
-      '    - {project: dart, root: missing/, dev_dependencies: {allow: []}}\n',
-    );
-    value = await invoke(2, realPath, expectedSdk: selectedSdkVersion);
-    final devPayload = jsonObject(value['payload']);
-    final devRow = jsonObjects(devPayload['violations'])
-        .singleWhere((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
-    final devIssue = jsonObjects(devPayload['unknowns']).single;
-    check(
-      value['status'] == 'incomplete' &&
-          devPayload['analysis_complete'] == false &&
-          devRow['rule_pointer'] ==
-              '/external_dependencies/packages/0/dev_dependencies/deny/0' &&
-          devRow['path'] == 'selected/pubspec.yaml' &&
-          devRow['project_id'] == 'dart' &&
-          devRow['source_range'] == null &&
-          (devRow['message'] as String).contains(
-            'fixture_lint in dev_dependencies',
-          ) &&
-          devIssue['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
-          devIssue['rule_pointer'] ==
-              '/external_dependencies/packages/1/dev_dependencies' &&
-          devIssue['path'] == 'missing/pubspec.yaml' &&
-          devIssue['project_id'] == 'dart',
-      'Dev declaration transport and incomplete precedence',
-    );
+    for (final section in ['dev_dependencies', 'dependency_overrides']) {
+      at('selected/pubspec.yaml').writeAsStringSync(
+        'dependencies: [inactive]\n$section: {fixture_lint: {sdk: flutter}}\n',
+      );
+      policy.writeAsStringSync(
+        '$originalPolicy\nexternal_dependencies:\n  packages:\n'
+        '    - {project: dart, root: selected/, $section: {deny: [fixture_lint, fixture_lint]}}\n'
+        '    - {project: dart, root: missing/, $section: {allow: []}}\n',
+      );
+      value = await invoke(2, realPath, expectedSdk: selectedSdkVersion);
+      final devPayload = jsonObject(value['payload']);
+      final devRow = jsonObjects(
+        devPayload['violations'],
+      ).singleWhere((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+      final devIssue = jsonObjects(devPayload['unknowns']).single;
+      check(
+        value['status'] == 'incomplete' &&
+            devPayload['analysis_complete'] == false &&
+            devRow['rule_pointer'] ==
+                '/external_dependencies/packages/0/$section/deny/0' &&
+            devRow['path'] == 'selected/pubspec.yaml' &&
+            devRow['project_id'] == 'dart' &&
+            devRow['source_range'] == null &&
+            (devRow['message'] as String).contains(
+              'fixture_lint in $section',
+            ) &&
+            devIssue['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
+            devIssue['rule_pointer'] ==
+                '/external_dependencies/packages/1/$section' &&
+            devIssue['path'] == 'missing/pubspec.yaml' &&
+            devIssue['project_id'] == 'dart',
+        'Dev declaration transport and incomplete precedence',
+      );
+    }
     policy.writeAsStringSync(originalPolicy);
     at('lib/app/main.dart').writeAsStringSync(originalMain);
     at('pubspec.yaml').writeAsStringSync(originalSpec);

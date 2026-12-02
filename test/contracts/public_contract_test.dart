@@ -41,6 +41,19 @@ void main() {
       {
         'project': 'app',
         'root': 'packages/nested/',
+        'section': 'dependency_overrides',
+        'name': 'unused_sdk',
+      },
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'section': 'dependency_overrides',
+        'name': 'replacement',
+      },
+
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
         'section': 'dependencies',
         'name': 'unused_sdk',
       },
@@ -73,8 +86,42 @@ void main() {
       () => verifyLinked(correct, policy, declarations: declarations),
       returnsNormally,
     );
+    final wrongVerdict = jsonObject(jsonDecode(jsonEncode(correct)));
+    wrongVerdict['status'] = 'ok';
+    wrongVerdict['exit_code'] = 0;
+    jsonObject(wrongVerdict['payload'])['violations'] = <Object?>[];
+    expect(validators['public-result']!.errors(wrongVerdict), isEmpty);
+    expect(() => invariants(wrongVerdict), returnsNormally);
+    expect(
+      () => verifyLinked(wrongVerdict, policy, declarations: declarations),
+      throwsFormatException,
+    );
+    final omitted = jsonObject(jsonDecode(jsonEncode(correct)));
+    (jsonObject(omitted['payload'])['violations'] as List<Object?>).removeAt(4);
+    expect(
+      () => verifyLinked(omitted, policy, declarations: declarations),
+      throwsFormatException,
+    );
     for (final (index, field, wrong) in [
       (0, 'code', 'EXTERNAL_DEPENDENCY_NOT_ALLOWED'),
+      (
+        3,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependency_overrides/deny/1',
+      ),
+      (
+        3,
+        'rule_pointer',
+        '/external_dependencies/packages/0/dependencies/deny/0',
+      ),
+      (4, 'project_id', 'other'),
+      (4, 'path', 'packages/other/pubspec.yaml'),
+      (
+        4,
+        'message',
+        'Dependency replacement in dependencies at packages/nested/ is denied.',
+      ),
+
       (
         0,
         'rule_pointer',

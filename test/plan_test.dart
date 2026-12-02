@@ -21,6 +21,63 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'both dialects admit exact main override name rules before acquisition',
+    () async {
+      for (final version in [1, 2]) {
+        final policy = <String, Object?>{
+          'version': version,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': [],
+          'exclude': [],
+          'nodes': [],
+          if (version == 2) 'subsystems': [],
+          'external_dependencies': {
+            'packages': [
+              {
+                'project': 'app',
+                'root': './',
+                'dependency_overrides': {
+                  'deny': ['blocked', 'blocked'],
+                },
+              },
+            ],
+          },
+        };
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok');
+        final plan = loaded.plan ?? fail('Expected immutable Plan.');
+        expect(
+          plan
+              .declarationPermission(
+                'app',
+                './',
+                'dependency_overrides',
+                'blocked',
+              )
+              .rulePointer,
+          '/external_dependencies/packages/0/dependency_overrides/deny/0',
+        );
+        expect(
+          plan
+              .declarationPermission(
+                'app',
+                './',
+                'dependency_overrides',
+                'other',
+              )
+              .decision,
+          'allowed',
+        );
+      }
+    },
+  );
   test('explicit package bindings normalize within their named inclusion roots before acquisition', () async {
     for (final version in [1, 2]) {
       for (final (bindings, pointer, code)
@@ -448,16 +505,23 @@ void main() {
       );
       final bareAllow = ['safe'];
       final bareDeny = ['unused', 'unused'];
+      final collections = {
+        'dependencies': DependencyNameRules(
+          pointer: '/external_dependencies/packages/7/dependencies',
+          allow: bareAllow,
+          deny: bareDeny,
+        ),
+        'dependency_overrides': DependencyNameRules(
+          pointer: '/external_dependencies/packages/7/dependency_overrides',
+          deny: ['replacement', 'replacement'],
+        ),
+      };
       final bindings = {
         'project': {
           'nested/': PackageDependencyBinding(
             'nested/',
             '/external_dependencies/packages/7',
-            DependencyNameRules(
-              pointer: '/external_dependencies/packages/7/dependencies',
-              allow: bareAllow,
-              deny: bareDeny,
-            ),
+            collections,
           ),
         },
       };
@@ -478,6 +542,30 @@ void main() {
         externalOwners: owners,
       );
       final selected = plan.selectedDependencies('project');
+      expect(
+        plan
+            .declarationPermission(
+              'project',
+              'nested/',
+              'dependency_overrides',
+              'replacement',
+            )
+            .rulePointer,
+        '/external_dependencies/packages/7/dependency_overrides/deny/0',
+      );
+      collections.clear();
+      expect(
+        plan
+            .declarationPermission(
+              'project',
+              'nested/',
+              'dependency_overrides',
+              'replacement',
+            )
+            .rulePointer,
+        '/external_dependencies/packages/7/dependency_overrides/deny/0',
+      );
+
       bareAllow.clear();
       bareDeny.clear();
       bindings['project']!.clear();

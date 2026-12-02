@@ -45,6 +45,26 @@
         "project_id": "app",
         "path": "packages/nested/pubspec.yaml",
         "recovery_hints": []
+      },
+      {
+        "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "Dependency unused_sdk in dependency_overrides at packages/nested/ is denied.",
+        "rule_pointer": "/external_dependencies/packages/0/dependency_overrides/deny/0",
+        "source_range": null,
+        "project_id": "app",
+        "path": "packages/nested/pubspec.yaml",
+        "recovery_hints": []
+      },
+      {
+        "code": "PACKAGE_DEPENDENCY_NOT_ALLOWED",
+        "severity": "error",
+        "message": "Dependency replacement in dependency_overrides at packages/nested/ is denied.",
+        "rule_pointer": "/external_dependencies/packages/0/dependency_overrides/allow",
+        "source_range": null,
+        "project_id": "app",
+        "path": "packages/nested/pubspec.yaml",
+        "recovery_hints": []
       }
     ],
     "unknowns": [],

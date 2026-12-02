@@ -87,10 +87,9 @@ class Plan {
     for (final binding
         in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
       final sections = <String, String>{};
-      for (final section in ['dependencies', 'dev_dependencies']) {
-        final rules = binding.sectionRules(section);
-        if (rules != null && rules.isActive) {
-          sections[section] = '${binding.pointer}/$section';
+      for (final entry in binding.collections.entries) {
+        if (entry.value.isActive) {
+          sections[entry.key] = '${binding.pointer}/${entry.key}';
         }
       }
       if (sections.isNotEmpty) {
@@ -110,7 +109,7 @@ class Plan {
     String name,
   ) {
     final binding = _packageBindings[project]?[root];
-    final rules = binding?.sectionRules(section);
+    final rules = binding?.collections[section];
     if (rules == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }

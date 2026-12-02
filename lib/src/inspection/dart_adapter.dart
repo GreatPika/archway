@@ -52,7 +52,11 @@ class DartAdapter {
     AnalysisContextCollection? collection;
     final declarations = request.selectedDependencies.isEmpty
         ? (
-            rows: const <PackageDependencyFact>[],
+            index:
+                const <
+                  String,
+                  Map<String, Map<String, List<PackageDependencyOccurrence>>>
+                >{},
             issues: const <Map<String, Object?>>[],
           )
         : await acquireDeclarations(
@@ -109,7 +113,7 @@ class DartAdapter {
         resources.observations,
         failures.errors,
         discoveryComplete: failures.complete,
-        declarations: declarations.rows,
+        declarations: declarations.index,
       )..unknowns.addAll(declarations.issues),
       resources,
       collection,

@@ -20,7 +20,10 @@ projects containing Dart parts remains supported.
   owns policy values/configuration; `repository_path.dart` owns lexical paths and
   deterministic text ordering. `policy_loader.dart` owns exact-byte reading,
   hash, semantic validation and load diagnostics; `policy_yaml.dart` and
-  `policy_schema.dart` own syntax and closed shape validation. The
+  `policy_schema.dart` own syntax and closed shape validation.
+  `pub_policy_codec.dart` is the concrete pure Pub codec for native collection IDs,
+  declaration/selector token admission, closed allow/deny grammar and normalized
+  rule values. It performs no acquisition or permission evaluation. The
   [policy schema](../../contracts/json/policy.schema.json) owns coarse path
   string admission; Plan compiles and consumes its checked-in Dart derivative.
   The renderer under `tool/validation/` is a maintainer tool that writes Dart
@@ -39,8 +42,10 @@ projects containing Dart parts remains supported.
   validates module and owner references against the same module-ID set before
   contract probes; rule
   validation does not acquire manifests or an SDK. Selected package rules live in
-  one immutable project-to-normalized-root map, retaining original binding/section
-  pointers and the same exact-name indexes. Each project gets one ordered immutable
+  one immutable project-to-normalized-root map; each binding owns one immutable
+  native collection-ID-to-rules map for dependencies, dev_dependencies and
+  dependency_overrides, retaining original binding/section pointers and the same
+  exact-name indexes. Each project gets one ordered immutable
   acquisition-only projection; each declaration decision joins its exact binding in
   O(1), selecting that section's independent rule without module grants or
   package-owner permission. Each active root projects a small immutable ordered
@@ -66,10 +71,14 @@ projects containing Dart parts remains supported.
   key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
   parses URIs nor repeats origin acquisition. Assessment is independent of I/O
   and analyzer implementation, including through repository-owned imports.
-  Compact declaration rows are independent of source cells and compiler facts;
-  Assessment joins them to Plan inside the same eligible-project raw-conflict gate,
-  preserving completed rows after SDK/context failures and the shared diagnostic
-  pointer mapper.
+  The primary declaration evidence is one root-to-native-collection-to-name-to-
+  ordered-occurrences index, frozen deeply at ProjectEvidence publication.
+  Occurrences retain actual logical file paths; keys are the sole membership
+  truth, with no flat rows or synchronized membership index. Assessment iterates
+  it directly and joins Plan inside the same eligible-project raw-conflict gate,
+  preserving completed occurrences after SDK/context failures. All selected
+  main-manifest roles share one strict synchronous read/decode; no YAML crosses
+  its yield and no companion file is acquired in this increment.
 - **Dart implementation:** `dart_adapter.dart` owns project/context lifecycle;
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
   `dart_declarations.dart` acquires explicit active manifest sections through the

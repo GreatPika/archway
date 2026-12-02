@@ -12,6 +12,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as p;
+import 'package:crypto/crypto.dart';
 
 import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
 import 'support/json_values.dart';
@@ -27,7 +28,7 @@ void main() {
       'selected',
       """dependencies: {shared: {sdk: flutter}, runtime_only: {workspace: true}}
 dev_dependencies: {shared: {path: ../unused}, lint: any}
-dependency_overrides: {shared: null, override_only: any}
+dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unused}, numeric: 7, sequence: [any], boolean: true}
 """,
     );
     await File(
@@ -36,6 +37,17 @@ dependency_overrides: {shared: null, override_only: any}
       'dependency_overrides: {shared: {path: ../unused}, override_only: any}\n',
     );
     for (final (rules, expected) in <(String, List<(String, String)>)>[
+      (
+        'dependency_overrides: {allow: [], deny: [shared, shared]}',
+        [
+          ('shared', 'dependency_overrides/deny/0'),
+          ('override_only', 'dependency_overrides/allow'),
+          ('mapped', 'dependency_overrides/allow'),
+          ('numeric', 'dependency_overrides/allow'),
+          ('sequence', 'dependency_overrides/allow'),
+          ('boolean', 'dependency_overrides/allow'),
+        ],
+      ),
       (
         'dev_dependencies: {deny: [shared, shared]}',
         [('shared', 'dev_dependencies/deny/0')],
@@ -86,99 +98,113 @@ dependency_overrides: {shared: null, override_only: any}
     }
   });
 
-  test('section faults and invalid entries retain independently completed names', () async {
-    final root = await _prepared(sources: false);
-    await _manifest(root, 'selected', '{}\n');
-    await _policy(
-      root,
-      '  packages: [{project: app, root: selected/, dependencies: {allow: []}, dev_dependencies: {deny: [lint]}}]\n',
-    );
-    for (final (text, names, pointers)
-        in <(String, List<String>, List<String>)>[
-          (
-            'dependencies: [bad]\ndev_dependencies: {lint: any}\n',
-            ['lint'],
-            ['dependencies'],
-          ),
-          (
-            'dependencies: {runtime: any}\ndev_dependencies: [bad]\n',
-            ['runtime'],
-            ['dev_dependencies'],
-          ),
-          (
-            'dependencies: {runtime: any, bad-name: any, 7: any}\ndev_dependencies: {lint: any}\n',
-            ['runtime', 'lint'],
-            ['dependencies', 'dependencies'],
-          ),
-          (
-            'dependencies: {runtime: any}\ndev_dependencies: {lint: any, bad-name: any, 9: any}\n',
-            ['runtime', 'lint'],
-            ['dev_dependencies', 'dev_dependencies'],
-          ),
-        ]) {
-      await File(p.join(root.path, 'selected', 'pubspec.yaml'))
-          .writeAsString(text);
-      final report = await Inspection().check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
-      expect(report.payload['analysis_complete'], false);
-      final rows = jsonObjects(report.payload['violations']);
-      expect(rows, hasLength(names.length));
-      for (final name in names) {
-        final row = rows.singleWhere(
-          (row) =>
-              (row['message'] as String).startsWith('Dependency $name in '),
-        );
-        expect(row['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
-        expect(
-          row['rule_pointer'],
-          '/external_dependencies/packages/0/${name == 'lint' ? 'dev_dependencies/deny/0' : 'dependencies/allow'}',
-        );
-      }
-      final issues = jsonObjects(report.payload['unknowns']);
-      expect(
-        issues.map((row) => row['rule_pointer']),
-        unorderedEquals(
-          pointers.map(
-            (section) => '/external_dependencies/packages/0/$section',
-          ),
-        ),
+  test(
+    'section faults and invalid entries retain independently completed names',
+    () async {
+      final root = await _prepared(sources: false);
+      await _manifest(root, 'selected', '{}\n');
+      await _policy(
+        root,
+        '  packages: [{project: app, root: selected/, dependencies: {allow: []}, dev_dependencies: {deny: [lint]}, dependency_overrides: {deny: [replacement]}}]\n',
       );
-      for (final issue in issues) {
-        expect(issue['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
-        expect(issue['message'], contains(issue['rule_pointer']));
-        expect(issue['path'], 'selected/pubspec.yaml');
-        expect(issue['project_id'], 'app');
-        expect(issue['source_range'], isNull);
+      for (final (text, names, pointers)
+          in <(String, List<String>, List<String>)>[
+            (
+              'dependencies: [bad]\ndev_dependencies: {lint: any}\n',
+              ['lint'],
+              ['dependencies'],
+            ),
+            (
+              'dependencies: {runtime: any}\ndev_dependencies: [bad]\n',
+              ['runtime'],
+              ['dev_dependencies'],
+            ),
+            (
+              'dependencies: {runtime: any, bad-name: any, 7: any}\ndev_dependencies: {lint: any}\n',
+              ['runtime', 'lint'],
+              ['dependencies', 'dependencies'],
+            ),
+            (
+              'dependencies: {runtime: any}\ndev_dependencies: {lint: any, bad-name: any, 9: any}\n',
+              ['runtime', 'lint'],
+              ['dev_dependencies', 'dev_dependencies'],
+            ),
+          ]) {
+        await File(
+          p.join(root.path, 'selected', 'pubspec.yaml'),
+        ).writeAsString('${text}dependency_overrides: {replacement: null}\n');
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.status, 'incomplete');
+        expect(report.payload['analysis_complete'], false);
+        final rows = jsonObjects(report.payload['violations']);
+        expect(rows, hasLength(names.length + 1));
+        for (final name in [...names, 'replacement']) {
+          final row = rows.singleWhere(
+            (row) =>
+                (row['message'] as String).startsWith('Dependency $name in '),
+          );
+          expect(row['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+          expect(
+            row['rule_pointer'],
+            '/external_dependencies/packages/0/${name == 'replacement'
+                ? 'dependency_overrides/deny/0'
+                : name == 'lint'
+                ? 'dev_dependencies/deny/0'
+                : 'dependencies/allow'}',
+          );
+        }
+        final issues = jsonObjects(report.payload['unknowns']);
+        expect(
+          issues.map((row) => row['rule_pointer']),
+          unorderedEquals(
+            pointers.map(
+              (section) => '/external_dependencies/packages/0/$section',
+            ),
+          ),
+        );
+        for (final issue in issues) {
+          expect(issue['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+          expect(issue['message'], contains(issue['rule_pointer']));
+          expect(issue['path'], 'selected/pubspec.yaml');
+          expect(issue['project_id'], 'app');
+          expect(issue['source_range'], isNull);
+        }
+        expect(report.payload['tool_errors'], isEmpty);
+        expect(report.payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
       }
-      expect(report.payload['tool_errors'], isEmpty);
-      expect(report.payload['observed'], {
-        'files': 0,
-        'analyzed_files': 0,
-        'edges': 0,
-      });
-    }
-    // A selected dev section cannot activate or diagnose the other section.
-    await _policy(
-      root,
-      '  packages: [{project: app, root: selected/, dependencies: {}, dev_dependencies: {deny: [lint]}}]\n',
-    );
-    await File(p.join(root.path, 'selected', 'pubspec.yaml'))
-        .writeAsString('dependencies: [bad]\ndev_dependencies: {lint: any}\n');
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'negative');
-    expect(
-      jsonObjects(report.payload['violations']).single['rule_pointer'],
-      '/external_dependencies/packages/0/dev_dependencies/deny/0',
-    );
-    expect(report.payload['unknowns'], isEmpty);
-  });
+      // A selected dev section cannot activate or diagnose the other section.
+      await _policy(
+        root,
+        '  packages: [{project: app, root: selected/, dependencies: {}, dev_dependencies: {deny: [lint]}}]\n',
+      );
+      await File(
+        p.join(root.path, 'selected', 'pubspec.yaml'),
+      ).writeAsString('dependencies: [bad]\ndev_dependencies: {lint: any}\n');
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative');
+      expect(
+        jsonObjects(report.payload['violations']).single['rule_pointer'],
+        '/external_dependencies/packages/0/dev_dependencies/deny/0',
+      );
+      expect(report.payload['unknowns'], isEmpty);
+    },
+  );
 
   test(
     'raw names ignore values and module grants with empty or unrelated sources',
     () async {
-      for (final sources in [false, true]) {
+      for (final (sources, section) in [
+        (false, 'dependencies'),
+        (true, 'dependencies'),
+        (false, 'dependency_overrides'),
+        (true, 'dependency_overrides'),
+      ]) {
         final root = await _prepared(sources: sources);
-        await _manifest(root, 'nested', '''dependencies:
+        await _manifest(root, 'nested', '''$section:
   unused_sdk: {sdk: flutter}
   unused_path: {path: ../elsewhere}
   unused_workspace: {workspace: true}
@@ -188,8 +214,8 @@ dependency_overrides: {shared: null, override_only: any}
           '''  owners: {package:unused_sdk: app}
   modules: {app: {allow: [package:unused_sdk, package:unused_path, package:unused_workspace]}}
   packages:
-    - {project: app, root: nested/, dependencies: {allow: [], deny: [unused_sdk, unused_sdk]}}
-${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {allow: [unused_sdk]}}\n'}''',
+    - {project: app, root: nested/, $section: {allow: [], deny: [unused_sdk, unused_sdk]}}
+${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: [unused_sdk]}}\n'}''',
           overlapping: !sources,
         );
         final report = await Inspection().check(RepositorySelection(root.path));
@@ -202,9 +228,9 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
         expect(
           app.map((item) => item['rule_pointer']),
           unorderedEquals([
-            '/external_dependencies/packages/0/dependencies/deny/0',
-            '/external_dependencies/packages/0/dependencies/allow',
-            '/external_dependencies/packages/0/dependencies/allow',
+            '/external_dependencies/packages/0/$section/deny/0',
+            '/external_dependencies/packages/0/$section/allow',
+            '/external_dependencies/packages/0/$section/allow',
           ]),
         );
         expect(
@@ -225,11 +251,11 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
           final unusedSdk = app.singleWhere(
             (row) =>
                 row['rule_pointer'] ==
-                '/external_dependencies/packages/0/dependencies/deny/0',
+                '/external_dependencies/packages/0/$section/deny/0',
           );
           expect(
             unusedSdk['message'],
-            allOf(contains('unused_sdk'), contains('dependencies')),
+            allOf(contains('unused_sdk'), contains(section)),
           );
           expect(
             jsonObjects(jsonObject(report.payload['facts'])['edges']),
@@ -378,9 +404,13 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
 
   test('manifest prefix survives failed SDK preparation with exact unknown attribution', () async {
     final root = await _prepared(sources: false);
-    await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+    await _manifest(
+      root,
+      'good',
+      'dependencies: {kept: any}\ndependency_overrides: {kept_override: null}\n',
+    );
     await _policy(root, '''  packages:
-    - {project: app, root: good/, dependencies: {deny: [kept]}}
+    - {project: app, root: good/, dependencies: {deny: [kept]}, dependency_overrides: {deny: [kept_override]}}
     - {project: app, root: absent/, dependencies: {allow: []}}
 ''');
     final events = <String>[];
@@ -409,8 +439,12 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
     );
     expect(report.status, 'incomplete');
     expect(
-      jsonObjects(report.payload['violations']).single['code'],
-      'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+      jsonObjects(report.payload['violations'])
+          .map((row) => row['rule_pointer']),
+      unorderedEquals([
+        '/external_dependencies/packages/0/dependencies/deny/0',
+        '/external_dependencies/packages/0/dependency_overrides/deny/0',
+      ]),
     );
     expect(
       jsonObjects(report.payload['unknowns']).single['rule_pointer'],
@@ -587,7 +621,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
     await _manifest(
       root,
       'selected',
-      'dependencies: {unused: any}\ndev_dependencies: {lint: any}\n',
+      'dependencies: {unused: any}\ndev_dependencies: {lint: any}\ndependency_overrides: {replacement: null}\n',
     );
     await Link(p.join(root.path, 'alias')).create('selected');
     final original = await File(p.join(root.path, 'architecture.yaml'))
@@ -600,7 +634,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
     for (final block in [
       '',
       '  packages: []\n',
-      '  packages: [{project: app, root: inactive/, dependencies: {deny: []}, dev_dependencies: {}}]\n',
+      '  packages: [{project: app, root: inactive/, dependencies: {deny: []}, dev_dependencies: {}, dependency_overrides: {deny: []}}]\n',
     ]) {
       await File(p.join(root.path, 'architecture.yaml')).writeAsString(
         '$original\nexternal_dependencies:\n${block.isEmpty ? '  {}\n' : block}',
@@ -622,6 +656,10 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
       }
       expect(await _query(root), baselineQuery);
       expect(report.policyHash, isNot(baseline.policyHash));
+      expect(
+        report.policyHash,
+        'sha256:${sha256.convert(await File(p.join(root.path, 'architecture.yaml')).readAsBytes())}',
+      );
     }
     // The matched control measures genuine compiler/provenance reads with the
     // same files and source edges. Only selected declaration acquisition differs.
@@ -671,9 +709,9 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
         root,
         '''  modules: {app: {deny: [dart:unused_a, dart:unused_b]}}
   packages:
-    - {project: app, root: selected/, dependencies: {deny: [unused]}, dev_dependencies: {deny: [lint]}}
-    - {project: app, root: alias/, dependencies: {deny: [unused]}, dev_dependencies: {allow: []}}
-    - {project: app, root: inactive/, dependencies: {deny: []}, dev_dependencies: {}}
+    - {project: app, root: selected/, dependencies: {deny: [unused]}, dev_dependencies: {deny: [lint]}, dependency_overrides: {deny: [replacement]}}
+    - {project: app, root: alias/, dependencies: {deny: [unused]}, dev_dependencies: {allow: []}, dependency_overrides: {allow: []}}
+    - {project: app, root: inactive/, dependencies: {deny: []}, dev_dependencies: {}, dependency_overrides: {}}
 ''',
       );
       final active = await inspect();
@@ -694,10 +732,15 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, dependencies: {all
       );
       expect(events.any((event) => event.endsWith(inactive)), false);
       expect(report.status, 'negative');
+      expect(report.policyHash, isNot(control.report.policyHash));
+      expect(
+        report.policyHash,
+        'sha256:${sha256.convert(await File(p.join(root.path, 'architecture.yaml')).readAsBytes())}',
+      );
       expect(
         jsonObjects(report.payload['violations'])
             .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
-        hasLength(4),
+        hasLength(6),
       );
       expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
     }
