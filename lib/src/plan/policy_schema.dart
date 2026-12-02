@@ -151,17 +151,22 @@ String? _validateExternal(Map<Object?, Object?> policy) {
   return null;
 }
 
+// Native collection capabilities and original field precedence are one transaction.
+// ignore: cyclomatic-complexity
 String? _validatePackageBinding(Object? value, String pointer) {
   final error = _validateFields(
     value,
     ['project', 'root'],
-    pubDependencyCollections,
+    [...pubDependencyCollections, 'owner'],
     pointer,
   );
   if (error != null) return error;
   final binding = value as Map<Object?, Object?>;
   if (!_identifier(binding['project'])) return '$pointer/project';
   if (!_schemaPath(binding['root'])) return '$pointer/root';
+  if (binding.containsKey('owner') && !_identifier(binding['owner'])) {
+    return '$pointer/owner';
+  }
   if (!binding.containsKey('dependencies') &&
       !binding.containsKey('dev_dependencies') &&
       !binding.containsKey('dependency_overrides')) {
@@ -173,6 +178,7 @@ String? _validatePackageBinding(Object? value, String pointer) {
       binding[section],
       '$pointer/$section',
       bare: true,
+      requiredNames: section != 'dependency_overrides',
     );
     if (error != null) return error;
   }

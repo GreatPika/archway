@@ -49,32 +49,36 @@ class ProjectRequest {
 /// The primary declaration membership tree: binding root, native collection,
 /// then exact name. Repeated occurrences retain their actual file and order.
 typedef PackageDeclarationIndex =
-    Map<String, Map<String, Map<String, List<PackageDependencyOccurrence>>>>;
+    Map<String, Map<String, PackageDeclarationCollection>>;
 
 class PackageDependencyOccurrence {
   final String path;
   const PackageDependencyOccurrence(this.path);
 }
 
-PackageDeclarationIndex _freezeDeclarations(
-  PackageDeclarationIndex index,
-) => Map.unmodifiable({
-  for (final root in index.entries)
-    root.key:
-        Map<
-          String,
-          Map<String, List<PackageDependencyOccurrence>>
-        >.unmodifiable({
-          for (final collection in root.value.entries)
-            collection.key:
-                Map<String, List<PackageDependencyOccurrence>>.unmodifiable({
-                  for (final name in collection.value.entries)
-                    name.key: List<PackageDependencyOccurrence>.unmodifiable(
-                      name.value,
-                    ),
-                }),
-        }),
-});
+/// Completed main enumeration alone proves absence. Diagnostics are independent:
+/// invalid Pub keys cannot equal an accepted required ASCII name.
+class PackageDeclarationCollection {
+  final Map<String, List<PackageDependencyOccurrence>> names;
+  final bool mainNamesComplete;
+  PackageDeclarationCollection(
+    Map<String, List<PackageDependencyOccurrence>> names, {
+    required this.mainNamesComplete,
+  }) : names = Map.unmodifiable({
+         for (final entry in names.entries)
+           entry.key: List<PackageDependencyOccurrence>.unmodifiable(
+             entry.value,
+           ),
+       });
+}
+
+PackageDeclarationIndex _freezeDeclarations(PackageDeclarationIndex index) =>
+    Map.unmodifiable({
+      for (final root in index.entries)
+        root.key: Map<String, PackageDeclarationCollection>.unmodifiable(
+          root.value,
+        ),
+    });
 
 /// One actual append. Equality of directive evidence belongs to Assessment,
 /// not to the identity of an individual acquisition.

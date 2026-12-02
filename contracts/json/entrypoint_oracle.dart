@@ -200,6 +200,7 @@ void validatePolicy(Map<String, Object?> policy) {
       seen.add((id, root)),
       'DUPLICATE_PACKAGE_BINDING: /external_dependencies/packages/$index/root',
     );
+    _validateBindingRole(policy, binding, root);
   }
   final owners = external?['owners'] as Map<String, Object?>?;
   for (final entry in owners?.entries ?? <MapEntry<String, Object?>>[]) {
@@ -213,6 +214,48 @@ void validatePolicy(Map<String, Object?> policy) {
     _validateLayers(policy);
   }
   validatePublic(policy);
+}
+
+// Independent finite role validation deliberately shares no production classifier.
+// Scope-aware ownership, role and required compatibility form one admission.
+// ignore: halstead-volume, cyclomatic-complexity
+void _validateBindingRole(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+  String root,
+) {
+  final explicit = binding['owner'];
+  final lexical = ownership(
+    policy,
+    '${root == './' ? '' : root}pubspec.yaml',
+  ).$1;
+  _require(
+    explicit == null ||
+        (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>().any(
+          (node) => node['id'] == explicit,
+        ),
+    'Unknown manifest module owner',
+  );
+  _require(
+    explicit == null || lexical == null || explicit == lexical,
+    'Contradicting manifest module owner',
+  );
+  for (final section in ['dependencies', 'dev_dependencies']) {
+    final rules = binding[section] as Map<String, Object?>?;
+    final required = rules?['required'] as List<Object?>? ?? const [];
+    _require(
+      required.isEmpty || explicit != null || lexical != null,
+      'Unresolved required manifest role',
+    );
+    final denied = rules?['deny'] as List<Object?>? ?? const [];
+    final allowed = rules?['allow'] as List<Object?>?;
+    for (final name in required) {
+      _require(
+        !denied.contains(name) && (allowed == null || allowed.contains(name)),
+        'Impossible required declaration',
+      );
+    }
+  }
 }
 
 // This finite oracle deliberately walks each declaration independently; it does
@@ -453,11 +496,14 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
       : (null, null);
 }
 
+// Each independently supplied finite evidence role remains explicit.
+// ignore: number-of-parameters
 void verifyLinked(
   Map<String, Object?> result,
   Map<String, Object?> policy, {
   Map<String, String> namedKeys = const {},
   List<Map<String, String>> declarations = const [],
+  List<Map<String, Object?>> declarationScans = const [],
 }) {
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
@@ -482,7 +528,10 @@ void verifyLinked(
     }
   }
   if (result['command'] == 'check') {
-    _verifyCheckDiagnostics(payload, policy, namedKeys, declarations);
+    _verifyCheckDiagnostics(payload, policy, namedKeys, (
+      declarations: declarations,
+      scans: declarationScans,
+    ));
   }
 }
 
@@ -615,7 +664,8 @@ void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
   Map<String, String> namedKeys,
-  List<Map<String, String>> declarations,
+  ({List<Map<String, String>> declarations, List<Map<String, Object?>> scans})
+  declarationEvidence,
 ) {
   final facts = payload['facts'] as Map<String, Object?>;
   final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
@@ -629,7 +679,12 @@ void _verifyCheckDiagnostics(
   );
   final expected = [
     ..._edgeDiagnostics(policy, edges, namedKeys),
-    ..._declarationDiagnostics(policy, declarations),
+    ..._declarationDiagnostics(policy, declarationEvidence.declarations),
+    ..._requiredDiagnostics(
+      policy,
+      declarationEvidence.declarations,
+      declarationEvidence.scans,
+    ),
   ];
   final actual = [
     for (final diagnostic
@@ -645,6 +700,61 @@ void _verifyCheckDiagnostics(
       ],
   ];
   _compareDiagnosticMultisets(expected, actual);
+}
+
+// These are independently supplied finite complete-scan facts, not native proof.
+// Presence must be from the exact main file, binding and native collection.
+// Finite exact binding/file/section absence and first pointers form one oracle.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+List<List<Object?>> _requiredDiagnostics(
+  Map<String, Object?> policy,
+  List<Map<String, String>> declarations,
+  List<Map<String, Object?>> scans,
+) {
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final bindings = (external?['packages'] as List<Object?>? ?? const [])
+      .cast<Map<String, Object?>>();
+  final expected = <List<Object?>>[];
+  for (final (index, binding) in bindings.indexed) {
+    final root = normalize('${binding['root']}/');
+    final file = '${root == './' ? '' : root}pubspec.yaml';
+    for (final section in ['dependencies', 'dev_dependencies']) {
+      final rule = binding[section] as Map<String, Object?>?;
+      final required = rule?['required'] as List<Object?>? ?? const [];
+      final complete = scans.any(
+        (scan) =>
+            scan['project'] == binding['project'] &&
+            normalize('${scan['root']}/') == root &&
+            scan['file'] == file &&
+            scan['section'] == section &&
+            scan['names_complete'] == true,
+      );
+      if (!complete) continue;
+      for (var position = 0; position < required.length; position++) {
+        final name = required[position];
+        if (required.indexOf(name) != position) continue;
+        final present = declarations.any(
+          (row) =>
+              row['project'] == binding['project'] &&
+              normalize('${row['root']}/') == root &&
+              row['file'] == file &&
+              row['section'] == section &&
+              row['name'] == name,
+        );
+        if (present) continue;
+        expected.add([
+          'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+          '/external_dependencies/packages/$index/$section/required/$position',
+          file,
+          null,
+          binding['project'],
+          name,
+          section,
+        ]);
+      }
+    }
+  }
+  return expected;
 }
 
 // Bounded independently supplied raw names are separate from source proof keys.

@@ -411,7 +411,7 @@ nodes:
     for (final unknown in [false, true]) {
       policy.writeAsStringSync(
         '$originalPolicy\nexternal_dependencies:\n  packages:\n'
-        '    - {project: dart, root: selected/, dependencies: {allow: []}}\n'
+        '    - {project: dart, root: selected/, owner: app, dependencies: {allow: [needed], required: [needed, needed]}}\n'
         '    - {project: dart, root: missing/, dependencies: ${unknown ? '{allow: []}' : '{deny: []}'}}\n',
       );
       value = await invoke(
@@ -430,7 +430,7 @@ nodes:
       );
       final violations = jsonObjects(payload['violations']);
       check(
-        violations.length == 4 &&
+        violations.length == 5 &&
             violations.any((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED'),
         'Retain independent source finding',
       );
@@ -438,6 +438,20 @@ nodes:
           .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
           .toList();
       check(declarations.length == 3, 'Unused raw declaration count');
+      final requiredRow = violations.singleWhere(
+        (row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+      );
+      check(
+        requiredRow['path'] == 'selected/pubspec.yaml' &&
+            requiredRow['project_id'] == 'dart' &&
+            requiredRow['source_range'] == null &&
+            requiredRow['rule_pointer'] ==
+                '/external_dependencies/packages/0/dependencies/required/0' &&
+            (requiredRow['message'] as String).contains(
+              'needed in dependencies',
+            ),
+        'Required missing transport attribution',
+      );
       for (final row in declarations) {
         check(
           row['path'] == 'selected/pubspec.yaml' &&

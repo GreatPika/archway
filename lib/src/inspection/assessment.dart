@@ -153,7 +153,8 @@ class _FileAssessment {
 // Frozen assignment, coverage/conflict projection and final evidence admission
 // share these ordered rows. The named ownership join reuses that primary state
 // until appendFilesTo publishes and clears it as one terminal handoff.
-// ignore: weighted-methods-per-class, response-for-class
+// The required and occurrence consumers share the same admitted project state.
+// ignore: weighted-methods-per-class, response-for-class, number-of-methods, coupling-between-object-classes
 class InspectionAssessment {
   final _files = <String, _FileAssessment>{};
 
@@ -222,6 +223,7 @@ class InspectionAssessment {
       );
       if (acquired != null && !conflict) {
         _admitDeclarations(plan, project.id, acquired.declarations);
+        _admitRequiredDeclarations(plan, project.id, acquired.declarations);
         _admitProjectFacts(
           plan,
           project.id,
@@ -337,7 +339,7 @@ class InspectionAssessment {
   ) {
     for (final root in index.entries) {
       for (final collection in root.value.entries) {
-        for (final name in collection.value.entries) {
+        for (final name in collection.value.names.entries) {
           final decision = plan.declarationPermission(
             project,
             root.key,
@@ -362,6 +364,37 @@ class InspectionAssessment {
             );
           }
         }
+      }
+    }
+  }
+
+  void _admitRequiredDeclarations(
+    Plan plan,
+    String project,
+    PackageDeclarationIndex index,
+  ) {
+    for (final selection in plan.requiredDependencies(project)) {
+      final collection = index[selection.root]?[selection.collection];
+      for (final name in selection.names.keys) {
+        final decision = plan.requiredDeclarationPermission(
+          project,
+          selection.root,
+          selection.collection,
+          name,
+          present: collection?.names.containsKey(name) ?? false,
+          namesComplete: collection?.mainNamesComplete ?? false,
+        );
+        if (decision.decision != 'denied') continue;
+        final prefix = selection.root == './' ? '' : selection.root;
+        violations.add(
+          inspectionDiagnostic(
+            'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+            'Dependency $name in ${selection.collection} at ${selection.root} is required but missing.',
+            project: project,
+            path: '${prefix}pubspec.yaml',
+            pointer: decision.rulePointer,
+          ),
+        );
       }
     }
   }

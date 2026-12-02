@@ -22,7 +22,7 @@ projects containing Dart parts remains supported.
   hash, semantic validation and load diagnostics; `policy_yaml.dart` and
   `policy_schema.dart` own syntax and closed shape validation.
   `pub_policy_codec.dart` is the concrete pure Pub codec for native collection IDs,
-  declaration/selector token admission, closed allow/deny grammar and normalized
+  declaration/selector token admission, closed allow/deny/required grammar and normalized
   rule values. It performs no acquisition or permission evaluation. The
   [policy schema](../../contracts/json/policy.schema.json) owns coarse path
   string admission; Plan compiles and consumes its checked-in Dart derivative.
@@ -50,6 +50,17 @@ projects containing Dart parts remains supported.
   O(1), selecting that section's independent rule without module grants or
   package-owner permission. Each active root projects a small immutable ordered
   section-to-original-pointer map, containing acquisition configuration only.
+  Native declaration values compose name rules with a first-pointer required map;
+  module-use rules gain no required capability. The loader resolves the optional
+  explicit/inferred manifest module with the same pure Plan-owned classifier used
+  by path queries, over normalized nodes/scope/exclude before publishing one Plan.
+  Transient staging bindings are replaced with resolved bindings sharing their
+  frozen rule maps; no manifest or SDK is acquired. A once-per-generation O(R)
+  required evaluation view references those same primary required maps, without a
+  second normalized name list. Plan owns the sole required-presence predicate;
+  Assessment matches Q required names by exact O(1) native membership lookup,
+  alongside its existing D occurrence iteration. Queries/freeze/cleanup build no
+  rule index, and the acquisition projection contains no required-policy payload.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` inventories
@@ -72,7 +83,12 @@ projects containing Dart parts remains supported.
   parses URIs nor repeats origin acquisition. Assessment is independent of I/O
   and analyzer implementation, including through repository-owned imports.
   The primary declaration evidence is one root-to-native-collection-to-name-to-
-  ordered-occurrences index, frozen deeply at ProjectEvidence publication.
+  ordered-occurrences index, frozen deeply at ProjectEvidence publication. Each
+  collection retains independent mainNamesComplete proof only after successful
+  document mapping decode and finished native enumeration. Diagnostics do not
+  determine completeness: fully enumerated invalid Pub keys preserve valid-name
+  absence proof, while failed/skipped/cancelled main scans do not. A companion
+  cannot establish main completeness.
   Occurrences retain actual logical file paths; keys are the sole membership
   truth, with no flat rows or synchronized membership index. Assessment iterates
   it directly and joins Plan inside the same eligible-project raw-conflict gate,

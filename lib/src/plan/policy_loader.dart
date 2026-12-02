@@ -326,10 +326,13 @@ Plan _validatedPlan(
   final layerError = validateLayers(nodes, subsystems);
   if (layerError != null) throw _PolicyValidationError(layerError);
   nodes.sort((a, b) => a.id.compareTo(b.id));
+  final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
+  final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
+  _resolveBindingRoles(bindings, nodes, scope, exclude);
   final plan = Plan.validated(
     projects,
-    _policyPaths(policy['scope'] as List<Object?>, '/scope'),
-    _policyPaths(policy['exclude'] as List<Object?>, '/exclude'),
+    scope,
+    exclude,
     nodes,
     policyVersion: policy['version'] as int,
     packageBindings: bindings,
@@ -340,6 +343,86 @@ Plan _validatedPlan(
   _validateOwnership(nodes, definitions);
   _validatePublic(plan, definitions);
   return plan;
+}
+
+// Staging values are unpublished. Resolve each role once, preserving the same
+// frozen native rule maps, before constructing the single immutable Plan.
+void _resolveBindingRoles(
+  Map<String, Map<String, PackageDependencyBinding>> projects,
+  List<PlanNode> nodes,
+  List<String> scope,
+  List<String> exclude,
+) {
+  final ids = {for (final node in nodes) node.id};
+  for (final bindings in projects.values) {
+    for (final entry in bindings.entries) {
+      final binding = entry.value;
+      for (final rules in binding.collections.values) {
+        final conflict = conflictingRequiredDeclaration(rules);
+        if (conflict == null) continue;
+        throw _PolicyValidationError(
+          PolicyDiagnostic(
+            'REQUIRED_DEPENDENCY_CONFLICT',
+            'error',
+            'Required dependency is denied by its section rules.',
+            conflict,
+          ),
+        );
+      }
+      final prefix = binding.root == './' ? '' : binding.root;
+      final lexical = classifyPlanPath(
+        '${prefix}pubspec.yaml',
+        scope,
+        exclude,
+        nodes,
+      ).ownerId;
+      final role = _bindingRole(binding, ids, lexical);
+      bindings[entry.key] = binding.withOwner(role);
+    }
+  }
+}
+
+String? _bindingRole(
+  PackageDependencyBinding binding,
+  Set<String> ids,
+  String? lexical,
+) {
+  final explicit = binding.owner;
+  if (explicit != null && !ids.contains(explicit)) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'UNKNOWN_NODE_ID',
+        'error',
+        'Manifest owner must reference a configured module.',
+        '${binding.pointer}/owner',
+      ),
+    );
+  }
+  if (explicit != null && lexical != null && explicit != lexical) {
+    throw _PolicyValidationError(
+      PolicyDiagnostic(
+        'MANIFEST_OWNER_CONFLICT',
+        'error',
+        'Manifest owner contradicts lexical ownership.',
+        '${binding.pointer}/owner',
+      ),
+    );
+  }
+  final role = explicit ?? lexical;
+  if (role == null) {
+    for (final rules in binding.collections.values) {
+      if (rules.required.isEmpty) continue;
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'MANIFEST_OWNER_REQUIRED',
+          'error',
+          'Required declarations need a resolved manifest module.',
+          rules.required.values.first,
+        ),
+      );
+    }
+  }
+  return role;
 }
 
 // Explicit lexical bindings never probe a manifest or select a canonical alias.
@@ -415,6 +498,7 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
       root,
       pointer,
       pubDeclarationRules(definition, pointer),
+      owner: definition['owner'] as String?,
     );
   }
   return result;

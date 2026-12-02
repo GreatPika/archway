@@ -11,15 +11,14 @@ import 'project_evidence.dart';
 /// Only eager compact facts and attributed issues cross the SDK await boundary.
 // Binding order, cancellation and compact occurrence publication share this
 // coordinator so each file completes before its event-loop handoff.
-// ignore: source-lines-of-code, halstead-volume
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<({PackageDeclarationIndex index, List<Map<String, Object?>> issues})>
 acquireDeclarations(
   ProjectRequest request,
   DartResources resources,
   bool Function() cancelled,
 ) async {
-  final index =
-      <String, Map<String, Map<String, List<PackageDependencyOccurrence>>>>{};
+  final index = <String, Map<String, PackageDeclarationCollection>>{};
   final issues = <Map<String, Object?>>[];
   for (final selection in request.selectedDependencies) {
     final prefix = selection.root == './' ? '' : selection.root;
@@ -53,10 +52,21 @@ acquireDeclarations(
       );
       final collections = index.putIfAbsent(selection.root, () => {});
       for (final collection in acquired.collections.entries) {
-        final names = collections.putIfAbsent(collection.key, () => {});
+        final previous = collections[collection.key];
+        final names = <String, List<PackageDependencyOccurrence>>{
+          for (final entry
+              in previous?.names.entries ??
+                  <MapEntry<String, List<PackageDependencyOccurrence>>>[])
+            entry.key: [...entry.value],
+        };
         for (final name in collection.value.entries) {
           names.putIfAbsent(name.key, () => []).addAll(name.value);
         }
+        collections[collection.key] = PackageDeclarationCollection(
+          names,
+          mainNamesComplete:
+              !file.optional || (previous?.mainNamesComplete ?? false),
+        );
       }
       issues.addAll(acquired.issues);
       // The complete transaction has dropped native text/YAML before yielding.

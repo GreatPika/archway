@@ -28,6 +28,194 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('finite required presence rejects wrong verdicts and attribution from independent scan facts', () {
+    final policy = _readFixture(
+      directory,
+      'fixtures/policy-package-declarations.json',
+    );
+    policy['nodes'] = [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': <Object?>[],
+        'public': <Object?>[],
+        'allows': <Object?>[],
+      },
+    ];
+    jsonObjects(jsonObject(policy['external_dependencies'])['packages'])[0] = {
+      'project': 'app',
+      'root': 'packages/nested/',
+      'owner': 'app',
+      'dependencies': {
+        'required': ['http', 'http'],
+      },
+      'dev_dependencies': <String, Object?>{},
+      'dependency_overrides': <String, Object?>{},
+    };
+    const missing = {
+      'code': 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+      'severity': 'error',
+      'message': 'Dependency http in dependencies is required but missing.',
+      'rule_pointer':
+          '/external_dependencies/packages/0/dependencies/required/0',
+      'source_range': null,
+      'project_id': 'app',
+      'path': 'packages/nested/pubspec.yaml',
+      'recovery_hints': <Object?>[],
+    };
+    const nested = 'packages/nested/';
+    for (final (
+          complete,
+          occurrenceFile,
+          occurrenceSection,
+          absent,
+          scanRoot,
+          occurrenceRoot,
+        )
+        in [
+          (
+            true,
+            'packages/nested/pubspec.yaml',
+            'dev_dependencies',
+            true,
+            nested,
+            nested,
+          ),
+          (
+            true,
+            'packages/nested/pubspec_overrides.yaml',
+            'dependency_overrides',
+            true,
+            nested,
+            nested,
+          ),
+          (
+            true,
+            'packages/nested/pubspec.yaml',
+            'dependencies',
+            false,
+            nested,
+            nested,
+          ),
+          (
+            false,
+            'packages/nested/pubspec.yaml',
+            'dev_dependencies',
+            false,
+            nested,
+            nested,
+          ),
+          (
+            true,
+            'packages/nested/pubspec.yaml',
+            'dependencies',
+            false,
+            nested,
+            'packages/./nested/',
+          ),
+          (
+            true,
+            'packages/nested/pubspec.yaml',
+            'dev_dependencies',
+            true,
+            'packages/nested/./',
+            nested,
+          ),
+        ]) {
+      final scans = [
+        {
+          'project': 'app',
+          'root': scanRoot,
+          'file': 'packages/nested/pubspec.yaml',
+          'section': 'dependencies',
+          'names_complete': complete,
+        },
+      ];
+      final declarations = [
+        {
+          'project': 'app',
+          'root': occurrenceRoot,
+          'file': occurrenceFile,
+          'section': occurrenceSection,
+          'name': 'http',
+        },
+      ];
+      final correct = _readFixture(
+        directory,
+        'fixtures/check-package-declarations.json',
+      );
+      correct['status'] = absent ? 'negative' : 'ok';
+      correct['exit_code'] = absent ? 1 : 0;
+      jsonObject(correct['payload'])['violations'] = [
+        if (absent) {...missing},
+      ];
+      expect(validators['public-result']!.errors(correct), isEmpty);
+      expect(() => invariants(correct), returnsNormally);
+      expect(
+        () => verifyLinked(
+          correct,
+          policy,
+          declarations: declarations,
+          declarationScans: scans,
+        ),
+        returnsNormally,
+      );
+      final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
+      wrong['status'] = absent ? 'ok' : 'negative';
+      wrong['exit_code'] = absent ? 0 : 1;
+      jsonObject(wrong['payload'])['violations'] = [
+        if (!absent) {...missing},
+      ];
+      expect(validators['public-result']!.errors(wrong), isEmpty);
+      expect(() => invariants(wrong), returnsNormally);
+      expect(
+        () => verifyLinked(
+          wrong,
+          policy,
+          declarations: declarations,
+          declarationScans: scans,
+        ),
+        throwsFormatException,
+      );
+      if (!absent) continue;
+      for (final (field, value) in [
+        (
+          'rule_pointer',
+          '/external_dependencies/packages/0/dependencies/required/1',
+        ),
+        (
+          'rule_pointer',
+          '/external_dependencies/packages/0/dev_dependencies/required/0',
+        ),
+        ('project_id', 'other'),
+        ('path', 'packages/other/pubspec.yaml'),
+        ('code', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+        (
+          'message',
+          'Dependency other in dependencies is required but missing.',
+        ),
+        (
+          'message',
+          'Dependency http in dev_dependencies is required but missing.',
+        ),
+      ]) {
+        final changed = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(changed['payload'])['violations'])[0][field] =
+            value;
+        expect(validators['public-result']!.errors(changed), isEmpty);
+        expect(() => invariants(changed), returnsNormally);
+        expect(
+          () => verifyLinked(
+            changed,
+            policy,
+            declarations: declarations,
+            declarationScans: scans,
+          ),
+          throwsFormatException,
+        );
+      }
+    }
+  });
   test('finite declaration permission uses independent names and original section pointers', () {
     final policy = _readFixture(
       directory,
@@ -37,6 +225,15 @@ void main() {
       directory,
       'fixtures/check-package-declarations.json',
     );
+    const scans = [
+      {
+        'project': 'app',
+        'root': 'packages/nested/',
+        'file': 'packages/nested/pubspec.yaml',
+        'section': 'dependencies',
+        'names_complete': true,
+      },
+    ];
     const declarations = [
       {
         'project': 'app',
@@ -104,7 +301,12 @@ void main() {
       },
     ];
     expect(
-      () => verifyLinked(correct, policy, declarations: declarations),
+      () => verifyLinked(
+        correct,
+        policy,
+        declarations: declarations,
+        declarationScans: scans,
+      ),
       returnsNormally,
     );
     final wrongVerdict = jsonObject(jsonDecode(jsonEncode(correct)));
@@ -114,13 +316,23 @@ void main() {
     expect(validators['public-result']!.errors(wrongVerdict), isEmpty);
     expect(() => invariants(wrongVerdict), returnsNormally);
     expect(
-      () => verifyLinked(wrongVerdict, policy, declarations: declarations),
+      () => verifyLinked(
+        wrongVerdict,
+        policy,
+        declarations: declarations,
+        declarationScans: scans,
+      ),
       throwsFormatException,
     );
     final omitted = jsonObject(jsonDecode(jsonEncode(correct)));
     (jsonObject(omitted['payload'])['violations'] as List<Object?>).removeAt(4);
     expect(
-      () => verifyLinked(omitted, policy, declarations: declarations),
+      () => verifyLinked(
+        omitted,
+        policy,
+        declarations: declarations,
+        declarationScans: scans,
+      ),
       throwsFormatException,
     );
     final erased = jsonObject(jsonDecode(jsonEncode(correct)));
@@ -128,7 +340,12 @@ void main() {
     expect(validators['public-result']!.errors(erased), isEmpty);
     expect(() => invariants(erased), returnsNormally);
     expect(
-      () => verifyLinked(erased, policy, declarations: declarations),
+      () => verifyLinked(
+        erased,
+        policy,
+        declarations: declarations,
+        declarationScans: scans,
+      ),
       throwsFormatException,
     );
     for (final (index, field, wrong) in [
@@ -201,7 +418,12 @@ void main() {
       jsonObjects(jsonObject(value['payload'])['violations'])[index][field] =
           wrong;
       expect(
-        () => verifyLinked(value, policy, declarations: declarations),
+        () => verifyLinked(
+          value,
+          policy,
+          declarations: declarations,
+          declarationScans: scans,
+        ),
         throwsFormatException,
       );
     }
@@ -839,6 +1061,7 @@ _Rejection? _firstRejection(
     Map<String, Object?> policy,
     Map<String, String> namedKeys,
     List<Map<String, String>> declarations,
+    List<Map<String, Object?>> declarationScans,
   })?
   linked,
 ) {
@@ -870,6 +1093,7 @@ _Rejection? _firstRejection(
         linked.policy,
         namedKeys: linked.namedKeys,
         declarations: linked.declarations,
+        declarationScans: linked.declarationScans,
       );
     }
   } on FormatException catch (error) {
@@ -882,7 +1106,7 @@ typedef _RejectFixture = _Rejection? Function(Map<String, Object?>);
 
 // Qualify one fixture through stage, cause, original field, repair, and isolated
 // witness checks together so an unrelated rejection cannot count as proof.
-// ignore: halstead-volume
+// ignore: halstead-volume, source-lines-of-code
 void _expectFixture(
   Map<String, Object?> row,
   Map<String, Object?> value,
@@ -900,6 +1124,9 @@ void _expectFixture(
             policy: policy,
             namedKeys: (row['named_keys'] as Map<String, Object?>? ?? {})
                 .cast<String, String>(),
+            declarationScans: jsonObjects(
+              row['declaration_scans'] ?? <Object?>[],
+            ),
             declarations: [
               for (final declaration in jsonObjects(
                 row['declarations'] ?? <Object?>[],

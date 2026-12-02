@@ -42,7 +42,7 @@ void main() {
       for (final unknown in [false, true]) {
         await policy.writeAsString(
           '$original\nexternal_dependencies:\n  packages:\n'
-          '    - {project: app, root: selected/, $section: {deny: [unused, unused]}}\n'
+          '    - {project: app, root: selected/, owner: app, $section: {deny: [unused, unused]${section == 'dependency_overrides' ? '' : ', required: [needed, needed]'}}}\n'
           '    - {project: app, root: missing/, $section: ${unknown ? '{allow: []}' : '{deny: []}'}}\n',
         );
         final out = StringBuffer(), err = StringBuffer();
@@ -63,21 +63,38 @@ void main() {
           violations.map((row) => row['path']),
           unorderedEquals([
             'selected/pubspec.yaml',
+            if (section != 'dependency_overrides') 'selected/pubspec.yaml',
             if (section == 'dependency_overrides')
               'selected/pubspec_overrides.yaml',
           ]),
         );
+        expect(
+          violations.map((row) => row['code']),
+          unorderedEquals([
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+            section == 'dependency_overrides'
+                ? 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
+                : 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+          ]),
+        );
         for (final violation in violations) {
-          expect(violation['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+          final required =
+              violation['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING';
+          expect(
+            violation['code'],
+            required
+                ? 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'
+                : 'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+          );
           expect(
             violation['rule_pointer'],
-            '/external_dependencies/packages/0/$section/deny/0',
+            '/external_dependencies/packages/0/$section/${required ? 'required' : 'deny'}/0',
           );
           expect(violation['project_id'], 'app');
           expect(violation['source_range'], isNull);
           expect(
             violation['message'],
-            allOf(contains('unused'), contains(section)),
+            allOf(contains(required ? 'needed' : 'unused'), contains(section)),
           );
         }
         final issues = jsonObjects(payload['unknowns']);

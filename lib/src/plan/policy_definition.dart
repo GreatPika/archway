@@ -124,6 +124,29 @@ Map<String, String> _namePointers(List<String> names, String pointer) {
   return Map.unmodifiable(index);
 }
 
+/// Native declaration capabilities stay separate from module name-use rules.
+class DependencyDeclarationRules {
+  final DependencyNameRules names;
+  final Map<String, String> required;
+  bool get isActive => names.isActive || required.isNotEmpty;
+
+  DependencyDeclarationRules({
+    required String pointer,
+    List<String>? allow,
+    List<String> deny = const [],
+    List<String> required = const [],
+  }) : names = DependencyNameRules(pointer: pointer, allow: allow, deny: deny),
+       required = _namePointers(required, '$pointer/required');
+}
+
+/// References the primary immutable required maps of the same Plan generation.
+/// Prepared once at construction; it duplicates no normalized names or pointers.
+typedef RequiredDependencySelection = ({
+  String root,
+  String collection,
+  Map<String, String> names,
+});
+
 /// One exact package assignment and its original policy mapping entry.
 typedef DependencyOwner = ({String moduleId, String pointer});
 
@@ -131,12 +154,24 @@ typedef DependencyOwner = ({String moduleId, String pointer});
 class PackageDependencyBinding {
   final String root;
   final String pointer;
-  final Map<String, DependencyNameRules> collections;
+  final Map<String, DependencyDeclarationRules> collections;
+  final String? owner;
   PackageDependencyBinding(
     this.root,
     this.pointer,
-    Map<String, DependencyNameRules> collections,
-  ) : collections = Map.unmodifiable(collections);
+    Map<String, DependencyDeclarationRules> collections, {
+    this.owner,
+  }) : collections = Map.unmodifiable(collections);
+
+  PackageDependencyBinding._withOwner(
+    PackageDependencyBinding binding,
+    this.owner,
+  ) : root = binding.root,
+      pointer = binding.pointer,
+      collections = binding.collections;
+
+  PackageDependencyBinding withOwner(String? owner) =>
+      PackageDependencyBinding._withOwner(this, owner);
 }
 
 /// Acquisition-only projection; contains no permission evaluator or rule index.
