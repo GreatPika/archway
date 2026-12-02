@@ -1256,6 +1256,7 @@ void main() {
       final events = <String>[];
       final nativePaths = <String>{
         auxiliary.path,
+        p.join(root.path, 'shared', 'pubspec.yaml'),
         for (final project in ['a', 'b', 'c'])
           for (final binding in [
             'selected',
@@ -1319,32 +1320,24 @@ void main() {
         final reads = events
             .sublist(start, end)
             .where((event) => event.startsWith('sync:'));
-        // Every selected alias and each actual demanded route remains fresh,
-        // even when the source MAIN already supplied this target's name.
-        for (final binding in ['selected', 'selected_alias', 'stable']) {
-          expect(
-            reads,
-            contains(
-              'sync:${p.join(root.path, project, binding, 'pubspec.yaml')}',
-            ),
-            reason: '$reason $project/$binding',
-          );
-        }
+        // Each logical source reads once through its expanded parent; MAIN
+        // plus both actual demands independently read the shared target.
         expect(
           reads.where(
             (event) =>
                 event ==
-                'sync:${p.join(root.path, project, 'selected', '..', 'stable', 'pubspec.yaml')}',
+                'sync:${p.join(root.path, project, 'selected', 'pubspec.yaml')}',
           ),
-          hasLength(1),
+          hasLength(2),
+          reason: '$reason $project sources',
         );
         expect(
           reads.where(
             (event) =>
-                event ==
-                'sync:${p.join(root.path, project, 'selected_alias', '..', 'stable', 'pubspec.yaml')}',
+                event == 'sync:${p.join(root.path, 'shared', 'pubspec.yaml')}',
           ),
-          hasLength(1),
+          hasLength(3),
+          reason: '$reason $project target MAIN and demands',
         );
         if (project == 'c') {
           expect(
@@ -2754,7 +2747,8 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
       final recheck = events.indexOf('recheck');
       final controlRecheck = control.events.indexOf('recheck');
       final compiler = attempts(control.events.take(controlRecheck));
-      expect(attempts(events.take(sdk)), ['sync:$selected', 'sync:$alias']);
+      // Both logical source documents open the same expanded native parent.
+      expect(attempts(events.take(sdk)), ['sync:$selected', 'sync:$selected']);
       expect(
         attempts(events.skip(sdk).take(recheck - sdk)),
         unorderedEquals(compiler),

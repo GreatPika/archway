@@ -2,7 +2,7 @@
   "policy_version": 2,
   "public_schema_version": 2,
   "design_revision": 30,
-  "artifact_revision": 77,
+  "artifact_revision": 78,
   "files": {
     "README.md": "8862df35f3327f77c6be79fa8d46f33287c9dd89a1acc252a864d4d6cb252690",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -18,7 +18,7 @@
     "compatibility/package-provenance.md": "0effee577acd27c8fb82a228dfdf8283828b23913cbe0ecd11669d70d12aa434",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "entrypoints/language-notes.md": "e2f3ad2c3fef1006ac15ce8413dca3058185d5ff22c296e254f2ec798a479ce9",
-    "json/decision.md": "bbcb9433b7bc1cf70c4602873d924d849ac80de620e939675d248f7076ac914c",
+    "json/decision.md": "dafe00e64241d3311cadc2077bf8c9ffd96b3f788ebcc88f4afc3ff29440c319",
     "json/entrypoint_oracle.dart": "a7bfaa70301a800d8c2f75e00512b259dfd685dc7f9425d6808574692aef5723",
     "json/export-diagnostics.schema.json": "e6426984b5d78f099b858c98cc4c16f2669cb09488973fc1bef81a8e9ed76951",
     "json/fixture-index.json": "1b0aa7c6a841354240889012a68b0f644edcab8f7c29c8fa308a36338d9bceff",

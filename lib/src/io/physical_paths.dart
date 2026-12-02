@@ -58,16 +58,23 @@ class PhysicalPaths {
     // Only the synchronous refused-read transaction supplies this already
     // acquired sample; it is never applied to a recursive expansion.
     FileSystemEntityType? terminalNoFollowType,
+    bool forFileRead = false,
   }) {
     final aliases = <Map<String, String>>[];
     final active = <String>{};
     var hops = 0;
+    String? readPath;
     // Resolve path segments in kernel order while updating the enclosing
     // hop/cycle witnesses. The recursive continuation must preserve the same
     // transient type and first-prefix evidence before any subsequent segment.
-    // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
+    // File-read route capture shares that walk instead of retracing its parent.
+    // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
     ({String path, FileSystemEntityType type, PhysicalParentInventory? parent})
-    walk(String path, {FileSystemEntityType? terminalType}) {
+    walk(
+      String path, {
+      FileSystemEntityType? terminalType,
+      bool original = false,
+    }) {
       var current = p.rootPrefix(path);
       var type = FileSystemEntity.typeSync(current, followLinks: false);
       PhysicalParentInventory? parent;
@@ -89,6 +96,11 @@ class PhysicalPaths {
           continue;
         }
         current = p.join(current, segment);
+        // Capture the expanded parent plus original leaf before expanding a
+        // terminal alias. Only synchronous content acquisition requests this.
+        if (original && forFileRead && index == segments.length - 1) {
+          readPath = current;
+        }
         // A refused analyzer read can supply its already acquired no-follow
         // terminal sample. Expanded targets and every intermediate stay native.
         type = index == segments.length - 1 && terminalType != null
@@ -143,7 +155,12 @@ class PhysicalPaths {
           ? native
           : '${Directory.current.path}${p.separator}$native',
       terminalType: terminalNoFollowType,
+      original: true,
     );
+    final fileReadPath = readPath;
+    if (result.type == FileSystemEntityType.file && fileReadPath != null) {
+      return PhysicalFileTrace(result.path, aliases, fileReadPath);
+    }
     final parent = result.parent;
     return parent == null
         ? PhysicalPathTrace(result.path, result.type, aliases)
@@ -187,6 +204,14 @@ class PhysicalPathTrace {
 
   PhysicalPathTrace(this.path, this.type, List<Map<String, String>> hops)
     : hops = List.unmodifiable(hops.map(Map<String, String>.unmodifiable));
+}
+
+/// Transient synchronous read route from the same walk. Default observations
+/// never retain this subtype, and no input observation stores its derived path.
+class PhysicalFileTrace extends PhysicalPathTrace {
+  final String readPath;
+  PhysicalFileTrace(String path, List<Map<String, String>> hops, this.readPath)
+    : super(path, FileSystemEntityType.file, hops);
 }
 
 /// First non-directory prefix encountered before a native continuation.
