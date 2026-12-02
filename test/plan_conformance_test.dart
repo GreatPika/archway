@@ -190,6 +190,20 @@ void main() {
         ),
         for (final sections in [
           {'dev_dependencies': <String, Object?>{}},
+          {'dependency_overrides': <String, Object?>{}, 'owner': 'client'},
+          {
+            'dependencies': {'required': <String>[]},
+          },
+          {
+            'dev_dependencies': {'required': <String>[]},
+          },
+          for (final section in ['dependencies', 'dev_dependencies'])
+            {
+              'owner': 'client',
+              section: {
+                'required': ['_Z9', '_Z9'],
+              },
+            },
           {
             'dependency_overrides': {
               'allow': <String>[],
@@ -250,7 +264,16 @@ void main() {
             },
             'dependency_overrides/allow/0',
           ),
-          ({'dependency_overrides': {}, 'owner': 'client'}, 'owner'),
+          for (final owner in <Object?>[null, 7, [], {}, '', 'bad/name'])
+            ({'dependencies': <String, Object?>{}, 'owner': owner}, 'owner'),
+          for (final section in ['dependencies', 'dev_dependencies'])
+            for (final invalid in <Object?>[null, 'http', 7, {}])
+              (
+                {
+                  section: {'required': invalid},
+                },
+                '$section/required',
+              ),
           (
             {
               'dependency_overrides': <String, Object?>{},
@@ -290,13 +313,14 @@ void main() {
             },
             '/external_dependencies/packages/0/$pointer',
           ),
-        for (final field in ['allow', 'deny'])
+        for (final field in ['allow', 'deny', 'required'])
           for (final token in <Object?>[
             null,
             7,
             '',
             'package:river',
             'dart:io',
+            '@scope/pkg',
             '1bad',
             'bad-name',
             'river/x',
@@ -324,6 +348,16 @@ void main() {
             },
           },
           null,
+        ),
+        (
+          {
+            'modules': {
+              'client': {
+                'required': ['package:river'],
+              },
+            },
+          },
+          '/external_dependencies/modules/client/required',
         ),
         for (final field in ['allow', 'deny'])
           for (final token in <Object?>[

@@ -28,6 +28,7 @@ class Plan {
   final Map<String, DependencyOwner> _externalOwners;
   final Map<String, Map<String, PackageDependencyBinding>> _packageBindings;
   final Map<String?, List<String>> childrenByParent;
+  final Map<String, List<RequiredDependencySelection>> _requiredDeclarations;
 
   /// Internal construction seam for normalized, schema-checked policy values.
   /// The loader alone constructs production plans; it completes cross-node
@@ -54,6 +55,7 @@ class Plan {
              entry.value,
            ),
        }),
+       _requiredDeclarations = _requiredSelections(packageBindings),
        _externalRules = Map.unmodifiable({
          for (final entry in externalRules.entries)
            if (entry.value.isActive) entry.key: entry.value,
@@ -113,27 +115,42 @@ class Plan {
     if (rules == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }
-    return _namePermission(rules, name);
+    return _namePermission(rules.names, name);
+  }
+
+  List<RequiredDependencySelection> requiredDependencies(String project) =>
+      _requiredDeclarations[project] ?? const [];
+
+  // Exact binding identity and independent presence/completeness travel together.
+  // ignore: number-of-parameters
+  PolicyDecision requiredDeclarationPermission(
+    String project,
+    String root,
+    String section,
+    String name, {
+    required bool present,
+    required bool namesComplete,
+  }) {
+    final pointer =
+        _packageBindings[project]?[root]?.collections[section]?.required[name];
+    if (pointer == null || present) {
+      return const PolicyDecision('allowed', 'required_satisfied');
+    }
+    if (!namesComplete) {
+      return const PolicyDecision(
+        'undetermined',
+        'declaration_names_incomplete',
+      );
+    }
+    return PolicyDecision('denied', 'required_missing', pointer);
   }
 
   bool containsNode(String id) => _nodesById.containsKey(id);
 
   Ownership owner(String raw) => _classifyPath(normalizeRepositoryPath(raw));
 
-  Ownership _classifyPath(String path) {
-    if (exclude.any((p) => repositoryPathMatches(p, path))) {
-      return Ownership(path, 'excluded', null);
-    }
-    if (!scope.any((p) => repositoryPathMatches(p, path))) {
-      return Ownership(path, 'outside_scope', null);
-    }
-    for (final node in nodes) {
-      if (node.owns.any((p) => repositoryPathMatches(p, path))) {
-        return Ownership(path, 'owned', node.id);
-      }
-    }
-    return Ownership(path, 'unowned', null);
-  }
+  Ownership _classifyPath(String path) =>
+      classifyPlanPath(path, scope, exclude, nodes);
 
   Map<String, Object?>? node(String id) {
     final value = _nodesById[id];
@@ -384,4 +401,52 @@ PolicyDecision _namePermission(DependencyNameRules? rules, String key) {
     return PolicyDecision('denied', 'external_not_allowed', rules.allowPointer);
   }
   return const PolicyDecision('allowed', 'external_unrestricted');
+}
+
+// O(R) construction retains only references into the primary rule generation.
+Map<String, List<RequiredDependencySelection>> _requiredSelections(
+  Map<String, Map<String, PackageDependencyBinding>> bindings,
+) => Map.unmodifiable({
+  for (final project in bindings.entries)
+    project.key: List<RequiredDependencySelection>.unmodifiable([
+      for (final binding in project.value.values)
+        for (final collection in binding.collections.entries)
+          if (collection.value.required.isNotEmpty)
+            (
+              root: binding.root,
+              collection: collection.key,
+              names: collection.value.required,
+            ),
+    ]),
+});
+
+/// Shared pure lexical classification over normalized, admitted policy values.
+Ownership classifyPlanPath(
+  String path,
+  List<String> scope,
+  List<String> exclude,
+  List<PlanNode> nodes,
+) {
+  if (exclude.any((p) => repositoryPathMatches(p, path))) {
+    return Ownership(path, 'excluded', null);
+  }
+  if (!scope.any((p) => repositoryPathMatches(p, path))) {
+    return Ownership(path, 'outside_scope', null);
+  }
+  for (final node in nodes) {
+    if (node.owns.any((p) => repositoryPathMatches(p, path))) {
+      return Ownership(path, 'owned', node.id);
+    }
+  }
+  return Ownership(path, 'unowned', null);
+}
+
+/// Admission uses the same Plan-owned name permission as declaration queries.
+String? conflictingRequiredDeclaration(DependencyDeclarationRules rules) {
+  for (final entry in rules.required.entries) {
+    if (_namePermission(rules.names, entry.key).decision == 'denied') {
+      return entry.value;
+    }
+  }
+  return null;
 }

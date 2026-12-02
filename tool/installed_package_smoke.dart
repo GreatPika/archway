@@ -735,10 +735,24 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         );
     actualPolicy.writeAsStringSync(
       '${actualPolicy.readAsStringSync()}\nexternal_dependencies:\n'
-      '  packages: [{project: app, root: selected/, dependency_overrides: {allow: []}}]\n',
+      '  packages: [{project: app, root: selected/, owner: app, dependencies: {required: [needed, needed]}, dependency_overrides: {allow: []}}]\n',
     );
     final overrides = await run(['check'], 1);
     final overridePayload = overrides['payload'] as Map<String, Object?>;
+    final requiredRow = (overridePayload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .singleWhere(
+          (row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+        );
+    if (requiredRow['project_id'] != 'app' ||
+        requiredRow['path'] != 'selected/pubspec.yaml' ||
+        requiredRow['source_range'] != null ||
+        requiredRow['rule_pointer'] !=
+            '/external_dependencies/packages/0/dependencies/required/0' ||
+        requiredRow['message'] !=
+            'Dependency needed in dependencies at selected/ is required but missing.') {
+      throw StateError('Installed required missing attribution differs.');
+    }
     final overrideRows = (overridePayload['violations'] as List<Object?>)
         .cast<Map<String, Object?>>()
         .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')

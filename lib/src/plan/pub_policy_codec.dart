@@ -20,23 +20,24 @@ bool isPubDependencySelector(Object? value) {
       isPubDependencyName(parts.last);
 }
 
-/// Closed optional allow/deny algebra at original caller pointers.
+/// Closed allow/deny and main-only required syntax at original caller pointers.
 // Field, list and token failures retain one ordered admission transaction.
 // ignore: cyclomatic-complexity
 String? validatePubDependencyRules(
   Object? value,
   String pointer, {
   bool bare = false,
+  bool requiredNames = false,
 }) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final key in value.keys) {
     if (key is! String) return pointer;
-    if (!const ['allow', 'deny'].contains(key)) {
+    if (!['allow', 'deny', if (requiredNames) 'required'].contains(key)) {
       final escaped = key.replaceAll('~', '~0').replaceAll('/', '~1');
       return '$pointer/$escaped';
     }
   }
-  for (final field in ['allow', 'deny']) {
+  for (final field in ['allow', 'deny', if (requiredNames) 'required']) {
     if (!value.containsKey(field)) continue;
     final names = value[field];
     if (names is! List<Object?>) return '$pointer/$field';
@@ -51,15 +52,17 @@ String? validatePubDependencyRules(
   return null;
 }
 
-Map<String, DependencyNameRules> pubDeclarationRules(
+Map<String, DependencyDeclarationRules> pubDeclarationRules(
   Map<Object?, Object?> binding,
   String pointer,
 ) => {
   for (final collection in pubDependencyCollections)
     if (binding[collection] case final Map<Object?, Object?> rule)
-      collection: DependencyNameRules(
+      collection: DependencyDeclarationRules(
         pointer: '$pointer/$collection',
         allow: (rule['allow'] as List<Object?>?)?.cast<String>(),
         deny: (rule['deny'] as List<Object?>? ?? const []).cast<String>(),
+        required: (rule['required'] as List<Object?>? ?? const [])
+            .cast<String>(),
       ),
 };

@@ -1387,7 +1387,7 @@
   {"file": "fixtures/policy-package-owner.json", "schema": "policy", "valid": true},
   {"file": "fixtures/check-package-owner.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-owner.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river"}},
   {"file": "fixtures/policy-package-declarations.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-package-declarations.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-declarations.json", "declarations": [
+  {"file": "fixtures/check-package-declarations.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-declarations.json", "declaration_scans": [{"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependencies", "names_complete": true}], "declarations": [
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependencies", "name": "unused_sdk"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependency_overrides", "name": "unused_sdk"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependency_overrides", "name": "replacement"},

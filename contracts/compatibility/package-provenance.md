@@ -76,7 +76,13 @@ synchronous transactions in binding order and release raw parse state before
 yielding; failure in one file/section retains completed peers. The companion is
 empty only after the single native read confirms and records terminal absence;
 missing base, dangling aliases and unconfirmed or invalid routes stay unknown.
-Each occurrence keeps its actual file and original rule pointer. Upgrade before opting into the new section; required,
-placement, role and source constraints remain unsupported. Completed names, failed-parse
+Each occurrence keeps its actual file and original rule pointer. Upgrade before opting into new fields. Main dependencies/dev_dependencies required
+lists use completed native main-name scans, never imported names or effective
+overrides. Numeric/invalid keys preserve valid missing/present Pub-name proof
+alongside their unknowns; missing/failed/cancelled scans never imply absence.
+Bindings admit optional explicit module roles or infer only scope-aware Plan
+ownership, rejecting positive contradictions and unresolved active required roles
+before acquisition. Physical role reconciliation, placement and source constraints
+remain unsupported. Completed names, failed-parse
 observations and original aliases remain in
 the existing conflict/recheck lifetime, independently of compiler-context success.

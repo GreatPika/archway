@@ -85,6 +85,16 @@
         "project_id": "app",
         "path": "packages/nested/pubspec_overrides.yaml",
         "recovery_hints": []
+      },
+      {
+        "code": "PACKAGE_DEPENDENCY_REQUIRED_MISSING",
+        "severity": "error",
+        "message": "Dependency missing_required in dependencies at packages/nested/ is required but missing.",
+        "rule_pointer": "/external_dependencies/packages/0/dependencies/required/1",
+        "source_range": null,
+        "project_id": "app",
+        "path": "packages/nested/pubspec.yaml",
+        "recovery_hints": []
       }
     ],
     "unknowns": [],
@@ -141,6 +151,6 @@
     "scope": [],
     "exclude": [],
     "projects": 1,
-    "nodes": 0
+    "nodes": 1
   }
 }

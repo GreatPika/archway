@@ -34,10 +34,10 @@ void main() {
               'package_roots': ['./'],
             },
           ],
-          'scope': [],
-          'exclude': [],
-          'nodes': [],
-          if (version == 2) 'subsystems': [],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
+          if (version == 2) 'subsystems': <Object?>[],
           'external_dependencies': {
             'packages': [
               {
@@ -78,6 +78,156 @@ void main() {
       }
     },
   );
+  test(
+    'static manifest roles use only scope-aware modules before any acquisition',
+    () async {
+      final native = _NativeFiles();
+      for (final version in [1, 2]) {
+        for (final (owner, scope, exclude, requiredNames, pointer)
+            in <(String?, List<String>, List<String>, List<String>, String?)>[
+              (null, ['packages/'], [], ['http'], null),
+              ('app', [], [], ['http'], null),
+              ('app', ['packages/'], ['packages/'], ['http'], null),
+              (null, [], [], [], null),
+              (
+                null,
+                ['packages/'],
+                ['packages/'],
+                ['http'],
+                'dependencies/required/0',
+              ),
+              (null, [], [], ['http'], 'dependencies/required/0'),
+              ('other', ['packages/'], [], ['http'], 'owner'),
+              ('missing', [], [], [], 'owner'),
+              ('group', [], [], [], 'owner'),
+            ]) {
+          final attempts = <String>[];
+          final policy = <String, Object?>{
+            'version': version,
+            'projects': [
+              {
+                'id': 'p',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': scope,
+            'exclude': exclude,
+            'nodes': [
+              {
+                'id': 'app',
+                'responsibility': 'App',
+                'owns': ['packages/'],
+                'allows': <Object?>[],
+                'public': <Object?>[],
+              },
+              {
+                'id': 'other',
+                'responsibility': 'Other',
+                'owns': ['other/'],
+                'allows': <Object?>[],
+                'public': <Object?>[],
+              },
+            ],
+            if (version == 2)
+              'subsystems': [
+                {'id': 'group', 'responsibility': 'Group'},
+              ],
+            'external_dependencies': {
+              'packages': [
+                {
+                  'project': 'p',
+                  'root': 'packages/',
+                  'owner': ?owner,
+                  'dependencies': {'required': requiredNames},
+                },
+              ],
+            },
+          };
+          final loaded = await IOOverrides.runZoned(
+            () => loadPolicy(policy),
+            createFile: (path) {
+              if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+              return native.createFile(path);
+            },
+          );
+          expect(
+            loaded.status,
+            pointer == null ? 'ok' : 'invalid_policy',
+            reason: '$owner $scope $exclude $requiredNames',
+          );
+          expect(attempts, isEmpty);
+          expect(
+            () => reference.validatePolicy(policy),
+            pointer == null ? returnsNormally : throwsFormatException,
+          );
+          if (pointer != null) {
+            expect(loaded.plan, isNull);
+            expect(
+              loaded.diagnostics.single.rulePointer,
+              '/external_dependencies/packages/0/$pointer',
+            );
+          }
+        }
+      }
+    },
+  );
+  test('impossible required names reject their first original element before publication', () async {
+    for (final version in [1, 2]) {
+      for (final section in ['dependencies', 'dev_dependencies']) {
+        for (final rules in [
+          {
+            'required': ['http', 'http'],
+            'deny': ['http'],
+          },
+          {
+            'required': ['http'],
+            'allow': <String>[],
+          },
+          {
+            'required': ['safe', 'http', 'http'],
+            'allow': ['safe'],
+          },
+        ]) {
+          final policy = <String, Object?>{
+            'version': version,
+            'projects': [
+              {
+                'id': 'p',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': <Object?>[],
+            'exclude': <Object?>[],
+            'nodes': [
+              {
+                'id': 'app',
+                'responsibility': 'App',
+                'owns': <Object?>[],
+                'allows': <Object?>[],
+                'public': <Object?>[],
+              },
+            ],
+            if (version == 2) 'subsystems': <Object?>[],
+            'external_dependencies': {
+              'packages': [
+                {'project': 'p', 'root': './', 'owner': 'app', section: rules},
+              ],
+            },
+          };
+          final loaded = await loadPolicy(policy);
+          expect(() => reference.validatePolicy(policy), throwsFormatException);
+          expect(loaded.status, 'invalid_policy', reason: '$rules');
+          expect(loaded.plan, isNull);
+          expect(
+            loaded.diagnostics.single.rulePointer,
+            '/external_dependencies/packages/0/$section/required/${(rules['required'] as List).indexOf('http')}',
+          );
+        }
+      }
+    }
+  });
   test('explicit package bindings normalize within their named inclusion roots before acquisition', () async {
     for (final version in [1, 2]) {
       for (final (bindings, pointer, code)
@@ -505,13 +655,15 @@ void main() {
       );
       final bareAllow = ['safe'];
       final bareDeny = ['unused', 'unused'];
+      final bareRequired = ['safe', 'safe'];
       final collections = {
-        'dependencies': DependencyNameRules(
+        'dependencies': DependencyDeclarationRules(
           pointer: '/external_dependencies/packages/7/dependencies',
           allow: bareAllow,
           deny: bareDeny,
+          required: bareRequired,
         ),
-        'dependency_overrides': DependencyNameRules(
+        'dependency_overrides': DependencyDeclarationRules(
           pointer: '/external_dependencies/packages/7/dependency_overrides',
           deny: ['replacement', 'replacement'],
         ),
@@ -553,6 +705,29 @@ void main() {
             .rulePointer,
         '/external_dependencies/packages/7/dependency_overrides/deny/0',
       );
+      expect(
+        plan
+            .requiredDeclarationPermission(
+              'project',
+              'nested/',
+              'dependencies',
+              'safe',
+              present: false,
+              namesComplete: true,
+            )
+            .rulePointer,
+        '/external_dependencies/packages/7/dependencies/required/0',
+      );
+      final requiredView = plan.requiredDependencies('project');
+      expect(() => requiredView.clear(), throwsUnsupportedError);
+      try {
+        requiredView.single.names.clear();
+        // A caller may attempt mutation of the public shared view.
+        // ignore: avoid_catching_errors
+      } on UnsupportedError {
+        /* Immutable public view. */
+      }
+      bareRequired.clear();
       collections.clear();
       expect(
         plan
@@ -570,6 +745,19 @@ void main() {
       bareDeny.clear();
       bindings['project']!.clear();
       bindings.clear();
+      expect(
+        plan
+            .requiredDeclarationPermission(
+              'project',
+              'nested/',
+              'dependencies',
+              'safe',
+              present: false,
+              namesComplete: true,
+            )
+            .rulePointer,
+        '/external_dependencies/packages/7/dependencies/required/0',
+      );
       expect(selected.single.root, 'nested/');
       expect(() => selected.clear(), throwsUnsupportedError);
       expect(

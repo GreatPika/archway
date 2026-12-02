@@ -220,6 +220,13 @@
                       "type": "string",
                       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                     }
+                  },
+                  "required": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -235,6 +242,13 @@
                     }
                   },
                   "deny": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  },
+                  "required": {
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -263,6 +277,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "owner": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
               }
             },
             "required": [

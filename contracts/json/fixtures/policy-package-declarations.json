@@ -11,7 +11,15 @@
   ],
   "scope": [],
   "exclude": [],
-  "nodes": [],
+  "nodes": [
+    {
+      "id": "app",
+      "responsibility": "App",
+      "owns": [],
+      "allows": [],
+      "public": []
+    }
+  ],
   "external_dependencies": {
     "packages": [
       {
@@ -20,11 +28,17 @@
         "dependencies": {
           "allow": [
             "allowed",
-            "unused_sdk"
+            "unused_sdk",
+            "missing_required"
           ],
           "deny": [
             "unused_sdk",
             "unused_sdk"
+          ],
+          "required": [
+            "allowed",
+            "missing_required",
+            "missing_required"
           ]
         },
         "dev_dependencies": {
@@ -42,7 +56,8 @@
             "unused_sdk",
             "unused_sdk"
           ]
-        }
+        },
+        "owner": "app"
       }
     ]
   }

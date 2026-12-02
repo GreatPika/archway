@@ -87,8 +87,13 @@ effective merge is performed. Active override rules also select only the raw
 dependency_overrides section in optional pubspec_overrides.yaml; repeats,
 replacement and null remain distinct actual-file occurrences. Confirmed terminal
 absence makes the optional companion empty; missing base, dangling aliases and
-unconfirmed/invalid routes stay unknown. Upgrade before opting into the new section. Required/role/constraint/entry
-configuration remains rejected.
+unconfirmed/invalid routes stay unknown. Upgrade before opting into the new section. Dependencies/dev_dependencies also support exact required lists, and bindings
+support optional module owners admitted statically with scope-aware Plan ownership.
+Only completed main name enumeration proves missing required names; invalid numeric
+keys retain their unknowns alongside known presence/absence. Failed, missing or
+cancelled main scans stay unknown; another section/root/override never satisfies
+required. Empty required lists add no acquisition. Constraints, physical role
+reconciliation and entry configuration remain unsupported.
 Only active bindings add work before SDK preparation through the existing
 project provider; nested roots need no source or compiler context. Values and
 provenance overrides do not grant declaration permission. Whole-document failures
