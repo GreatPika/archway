@@ -93,6 +93,42 @@ export --format mermaid [--out PATH] [--overwrite] never writes JSON to stdout. 
 
 stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected policy and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has format mermaid (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
 
+## Optional current node occupancy
+
+Both policy dialects admit optional `structure`, a closed object with optional
+`occupancy`, itself a closed object with optional `nodes` array. Entries use the
+module identifier grammar and must reference existing module IDs, never subsystem
+IDs. Empty objects and empty arrays are valid and inactive. Unknown fields and
+malformed values fail `POLICY_SCHEMA_INVALID` at the original field/element
+pointer. Unknown module references fail `UNKNOWN_NODE_ID` at
+`/structure/occupancy/nodes/N` before contract/source/SDK acquisition. Repeated
+module selections retain their first original selection pointer. Published Plan
+selection containers are immutable. Older binaries require an upgrade before
+opting in; policy versions and JSON2 remain unchanged, with no migration writer.
+
+A selected module passes node occupancy when a recognized regular current source
+in the existing canonical corpus has that unique Plan owner and its actual
+observation dependencies are eligible. Compiler-context admission is independent.
+Directories, data files, and sources belonging to another owner do not count.
+Without a witness, complete coverage of every relevant owns domain produces a
+`STRUCTURE_NODE_EMPTY` violation. Unfinished traversal, read/identity failure,
+source-scope gaps, intersecting exclusions or conflicting original observations
+withhold absence and produce a `STRUCTURE_UNAVAILABLE` unknown instead. An empty
+owns domain has complete absence without a source scan. No source outside scope
+is read for this obligation. An independent admitted witness proves occupancy
+despite unrelated gaps; completed independent negatives survive sibling failures,
+cancellation and SDK preparation failure.
+
+Node diagnostics use the first original selection pointer and null path,
+project_id and source_range because the obligation names a module rather than a
+particular file or compiler project. Existing diagnostic ordering/deduplication,
+source/analyzed/edge counts, replay and incomplete-before-negative status apply.
+No JSON2 field is added. Omitted or empty structure adds no structural findings
+or native acquisition and leaves ownership, public permissions and pure queries
+unchanged. This implemented shape selects node occupancy only; package discovery,
+original-owns and placement obligations and other structural predicates are
+reserved for later accepted units, not accepted fields today.
+
 ## Policy shape and parser rules
 
 [policy.schema.json](policy.schema.json) validates parsed data, not the YAML text grammar. Required root keys: version, projects, scope, exclude, nodes; unknown keys fail. The schema accepts integral version values 1 or 2, including a JSON number written as `2.0`. The YAML loader instead requires the version to parse as an integer: YAML `2.0` fails at `/version` with `POLICY_SCHEMA_INVALID` before semantic validation. Neither route coerces scalar types. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and module IDs are each unique; project IDs remain separate from architecture IDs. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.

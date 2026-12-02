@@ -364,6 +364,25 @@
         }
       },
       "additionalProperties": false
+    },
+    "structure": {
+      "type": "object",
+      "properties": {
+        "occupancy": {
+          "type": "object",
+          "properties": {
+            "nodes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [

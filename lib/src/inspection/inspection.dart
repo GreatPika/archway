@@ -145,6 +145,13 @@ class Inspection {
         evidence,
         inputs.conflictedProjects,
       );
+      assessment.assessNodeOccupancy(
+        plan,
+        corpus,
+        inputs.changed
+            .map((key) => inputs.location(key)['path'])
+            .whereType<String>(),
+      );
       assessment.appendFilesTo(files);
       projects.addAll(assessment.projects);
       facts.addAll(assessment.facts);

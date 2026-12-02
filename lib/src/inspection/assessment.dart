@@ -192,6 +192,48 @@ class InspectionAssessment {
     }
   }
 
+  /// Reuse D's sole ownership assignment; compiler membership is irrelevant.
+  void assessNodeOccupancy(
+    Plan plan,
+    CanonicalCorpus corpus,
+    Iterable<String> conflictedPaths,
+  ) {
+    if (plan.occupiedNodes.isEmpty) return;
+    final conflicts = conflictedPaths.toList();
+    final gaps = [...corpus.sourceGaps, ...plan.exclude, ...conflicts];
+    final witnessed = _occupiedOwners(conflicts);
+    for (final node in plan.nodes) {
+      final pointer = plan.occupiedNodes[node.id];
+      if (pointer == null || witnessed.contains(node.id)) continue;
+      final complete = _sourceDomainComplete(
+        node.owns,
+        corpus.completedScopes,
+        gaps,
+      );
+      (complete ? violations : unknowns).add(
+        inspectionDiagnostic(
+          complete ? 'STRUCTURE_NODE_EMPTY' : 'STRUCTURE_UNAVAILABLE',
+          complete
+              ? 'Selected node ${node.id} has no current owned source.'
+              : 'Cannot establish current source occupancy for node ${node.id}.',
+          pointer: pointer,
+        ),
+      );
+    }
+  }
+
+  Set<String> _occupiedOwners(List<String> conflicts) {
+    final witnessed = <String>{};
+    for (final row in _files.values) {
+      final owner = row.ownership.ownerId;
+      if (owner != null &&
+          !conflicts.any((path) => _sourceDomainsOverlap(path, row.path))) {
+        witnessed.add(owner);
+      }
+    }
+    return witnessed;
+  }
+
   /// F consumes the once-decided D rows. Contradictions only downgrade them;
   /// progress never discovers candidates or promotes an assignment.
   // Source and declaration evidence pass through the same raw eligibility check.
@@ -974,3 +1016,26 @@ Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
   },
   DirectUnresolvedTarget() => {'kind': 'unresolved'},
 };
+
+// An observed inventory/route can qualify every descendant of its native path.
+// Scope and owns retain exact/prefix semantics in their own admission checks.
+bool _sourceDomainsOverlap(String left, String right) {
+  String prefix(String path) => path.endsWith('/') ? path : '$path/';
+  return left == './' ||
+      right == './' ||
+      left == right ||
+      prefix(left).startsWith(prefix(right)) ||
+      prefix(right).startsWith(prefix(left));
+}
+
+// Complete relevant absence requires each original domain to be covered and no
+// intersecting unknown/excluded route; this never scans the source corpus.
+bool _sourceDomainComplete(
+  List<String> owns,
+  List<String> completedScopes,
+  List<String> gaps,
+) => owns.every(
+  (own) =>
+      completedScopes.any((scope) => repositoryPathMatches(scope, own)) &&
+      !gaps.any((gap) => _sourceDomainsOverlap(own, gap)),
+);

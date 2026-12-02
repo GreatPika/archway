@@ -24,7 +24,7 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
     );
   }
   for (final key in policy.keys) {
-    if (![...required, 'external_dependencies'].contains(key)) {
+    if (![...required, 'external_dependencies', 'structure'].contains(key)) {
       return PolicyDiagnostic(
         'POLICY_SCHEMA_INVALID',
         'error',
@@ -72,9 +72,9 @@ final _pathPattern = RegExp(policyPathPattern, unicode: true);
 bool _schemaPath(Object? value) =>
     value is String && _pathPattern.hasMatch(value);
 
-// Scope, exclusions, projects, nodes and subsystems are checked in that order.
-// Each nested validator returns the first original-index diagnostic pointer.
-// ignore: halstead-volume
+// Scope, exclusions, projects, nodes, subsystems and optional blocks form one
+// ordered shape transaction preserving the first original diagnostic pointer.
+// ignore: halstead-volume, cyclomatic-complexity
 String? _validateShape(Map<Object?, Object?> policy) {
   for (final key in ['scope', 'exclude']) {
     final error = _validateArray(policy[key], _schemaPath, '/$key');
@@ -99,7 +99,7 @@ String? _validateShape(Map<Object?, Object?> policy) {
     final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
     if (error != null) return error;
   }
-  return _validateExternal(policy);
+  return _validateExternal(policy) ?? _validateStructure(policy);
 }
 
 // Admit the closed external block atomically, retaining module-before-owner
@@ -345,3 +345,26 @@ String? _validateParent(Map<Object?, Object?> entity, String pointer) =>
     entity.containsKey('parent') && !_identifier(entity['parent'])
     ? '$pointer/parent'
     : null;
+
+String? _validateStructure(Map<Object?, Object?> policy) {
+  if (!policy.containsKey('structure')) return null;
+  final structure = policy['structure'];
+  const pointer = '/structure';
+  final error = _validateFields(structure, [], ['occupancy'], pointer);
+  if (error != null) return error;
+  final block = structure as Map<Object?, Object?>;
+  if (!block.containsKey('occupancy')) return null;
+  final occupancy = block['occupancy'];
+  final nested = _validateFields(occupancy, [], [
+    'nodes',
+  ], '$pointer/occupancy');
+  if (nested != null) return nested;
+  final selection = occupancy as Map<Object?, Object?>;
+  return selection.containsKey('nodes')
+      ? _validateArray(
+          selection['nodes'],
+          _identifier,
+          '$pointer/occupancy/nodes',
+        )
+      : null;
+}

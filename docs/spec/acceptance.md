@@ -2,6 +2,27 @@
 
 Acceptance fixtures define expected behavior; they are not evidence of recorded Archway execution.
 
+## Selected node occupancy evidence
+
+The delivered optional node mode is exercised at the existing Plan, schema and
+Inspection boundaries. Both dialects admit the closed optional selection and
+retain original reference/error pointers. Real native trees distinguish complete
+empty/data-only/other-owner controls from an admitted current owned source;
+source counts exclude data and structural metadata. Delivered cancellation
+retains a completed independent empty-node violation and leaves unfinished
+absence unknown, with final original-ledger replay still executed.
+
+Scope-gap/read-failure controls, captured mixed violation/unknown CLI streams
+and caller mutation must also be executed at those existing boundaries alongside
+the generic compatibility suites. Verify exact selection pointers, nullable
+path/project/range for node findings, unchanged JSON2/counts, incomplete-before-
+negative status, pure queries and absent/empty acquisition equivalence. SDK
+failure must retain independent structural findings and witnesses. These source
+and captured-stream checks do not establish standalone, installed or unexecuted
+platform acceptance. Package discovery, every-original-owns and placement
+occupancy and the final complete configured structure remain later-unit work;
+future consumer A reconciliation remains explicit in the accepted design.
+
 ## Ordered gates
 
 1. Pin the declared dependencies and verify their availability. Before production expansion, complete the **compiler-host feasibility gate** on small real projects: positive reads, negative probes and directory inventories; every supported Dart conditional URI branch; analyzer contexts; propagation to input identity and independent final revalidation. If trustworthy tracing cannot be achieved, stop dependent implementation and request a supported-boundary decision. A finite model cannot pass this gate.

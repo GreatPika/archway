@@ -1,5 +1,30 @@
 # Archway v1 architecture
 
+## Selected node occupancy
+
+Plan admits the closed optional `structure.occupancy.nodes` selection before
+contract/source/SDK acquisition and publishes immutable owner-ID selections
+with their first original `/structure/occupancy/nodes/N` pointers. This is an
+obligation index; the existing Plan nodes and owner predicate remain authoritative.
+
+The existing `enumerateCorpus` walk attaches compact source completion prefixes
+and localized gaps to `CanonicalCorpus`. A prefix becomes complete only after
+its actual visit finishes; completed parents replace transient child prefixes.
+Cancellation retains completed independent children. No additional traversal,
+source reads, retained inventories or second corpus are introduced. Scope and
+exclusion gaps cannot establish full ownership-domain absence.
+
+After native observations join the sole `ObservedInputs` ledger, pure
+`InspectionAssessment` reuses its existing per-file ownership rows in one pass
+to collect occupancy witnesses. It qualifies dependent witnesses and absence
+against that ledger's affected original routes before structural assessment.
+Compiler assignment remains separate. Assessment consumes completion facts and
+selected obligations without per-node source scans or I/O, before releasing
+file rows to Report. Independent admitted witnesses survive unrelated gaps;
+late replay changes retain the established report incompleteness semantics.
+Completion facts and obligation projections live only for this invocation.
+Broader discovery/placement/structural facts belong to later pipeline units.
+
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.

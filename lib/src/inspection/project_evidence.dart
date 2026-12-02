@@ -10,12 +10,22 @@ import 'input_observation.dart';
 final class CanonicalCorpus {
   final List<String> files;
   Map<String, List<String>>? _selections;
-  CanonicalCorpus._(this.files);
+  final List<String> completedScopes;
+  final List<String> sourceGaps;
+  CanonicalCorpus._(this.files, this.completedScopes, this.sourceGaps);
 
   /// Trusts Stage A admission; classification remains request-specific.
-  factory CanonicalCorpus.fromAdmitted(Set<String> admitted) {
+  factory CanonicalCorpus.fromAdmitted(
+    Set<String> admitted, {
+    Iterable<String> completedScopes = const [],
+    Iterable<String> sourceGaps = const [],
+  }) {
     final files = admitted.toList()..sort(comparePlanText);
-    return CanonicalCorpus._(UnmodifiableListView(files));
+    return CanonicalCorpus._(
+      UnmodifiableListView(files),
+      List.unmodifiable(completedScopes),
+      List.unmodifiable(sourceGaps),
+    );
   }
 
   List<String> _forAdapter(String adapter) {

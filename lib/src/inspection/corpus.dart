@@ -25,6 +25,9 @@ Future<CanonicalCorpus> enumerateCorpus(
 }) async {
   final files = <String>{};
   final visited = <String>{};
+  final recordCoverage = plan.occupiedNodes.isNotEmpty;
+  final completedScopes = <String>[];
+  final sourceGaps = <String>{};
   bool excluded(String path) =>
       plan.exclude.any((pattern) => repositoryPathMatches(pattern, path));
   // Keep physical-kind admission, its source/inventory observation and descent
@@ -38,6 +41,7 @@ Future<CanonicalCorpus> enumerateCorpus(
     String? admissionScope,
   }) async {
     if (!visited.add('$relative|$descend')) return;
+    final coverageStart = completedScopes.length;
     final native = p.join(
       inputs.root,
       repositoryPathKind(relative) == RepositoryPathKind.root ? '' : relative,
@@ -57,6 +61,7 @@ Future<CanonicalCorpus> enumerateCorpus(
                     !plan.scope.contains(relative)))) {
           return;
         }
+        if (recordCoverage) sourceGaps.add(relative);
         unknowns.add(
           inspectionDiagnostic(
             'SOURCE_SYMLINK',
@@ -136,7 +141,18 @@ Future<CanonicalCorpus> enumerateCorpus(
           native,
         );
       }
+      if (recordCoverage && !isCancelled()) {
+        // Completed parents replace their transient child completion prefixes.
+        // Cancellation retains already-finished independent siblings.
+        completedScopes.removeRange(coverageStart, completedScopes.length);
+        completedScopes.add(
+          descend && type != FileSystemEntityType.file
+              ? (relative == './' ? relative : '$relative/')
+              : relative,
+        );
+      }
     } on Object catch (error) {
+      if (recordCoverage) sourceGaps.add(relative);
       unknowns.add(
         inspectionDiagnostic(
           'CORPUS_ENUMERATION_FAILED',
@@ -167,8 +183,11 @@ Future<CanonicalCorpus> enumerateCorpus(
           admittedType: admission.type,
           admissionScope: scope,
         );
+      } else {
+        if (recordCoverage) sourceGaps.add(scope);
       }
     } on Object catch (error) {
+      if (recordCoverage) sourceGaps.add(scope);
       unknowns.add(
         inspectionDiagnostic(
           'CORPUS_ENUMERATION_FAILED',
@@ -178,7 +197,11 @@ Future<CanonicalCorpus> enumerateCorpus(
       );
     }
   }
-  return CanonicalCorpus.fromAdmitted(files);
+  return CanonicalCorpus.fromAdmitted(
+    files,
+    completedScopes: completedScopes,
+    sourceGaps: sourceGaps,
+  );
 }
 
 bool _excludedDirectory(List<String> exclude, String path) => exclude.any(

@@ -1,6 +1,7 @@
 // Exercise Plan, frozen compiler-neutral evidence, assignment, and real
 // CLI/Inspection reports directly while reusing prepared Dart fixtures.
 // ignore_for_file: number-of-imports
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1165,6 +1166,140 @@ void main() {
       expect(evidence.unknowns, isEmpty);
       expect(evidence.toolErrors, isEmpty);
     }
+  });
+
+  test('selected node occupancy distinguishes complete empty data and other owners', () async {
+    final root = await Directory.systemTemp.createTemp('archway-occupancy-');
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/lib/a').create(recursive: true);
+    await File('${root.path}/lib/a/data.txt').writeAsString('data');
+    await File('${root.path}/lib/b.dart').writeAsString('void main() {}');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': <Object?>[],
+        'scope': ['lib/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'a',
+            'responsibility': 'A',
+            'owns': ['lib/a/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+          {
+            'id': 'b',
+            'responsibility': 'B',
+            'owns': ['lib/b.dart'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+          {
+            'id': 'empty',
+            'responsibility': 'Empty',
+            'owns': ['lib/empty/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+        ],
+        'structure': {
+          'occupancy': {
+            'nodes': ['a', 'b', 'empty'],
+          },
+        },
+      }),
+    );
+    final report = await Inspection().check(RepositorySelection(root.path));
+    final structural = jsonObjects(report.payload['violations'])
+        .where((d) => d['code'] == 'STRUCTURE_NODE_EMPTY')
+        .toList();
+    expect(structural.map((d) => d['rule_pointer']), [
+      '/structure/occupancy/nodes/0',
+      '/structure/occupancy/nodes/2',
+    ]);
+    for (final diagnostic in structural) {
+      expect(diagnostic['path'], null);
+      expect(diagnostic['project_id'], null);
+      expect(diagnostic['source_range'], null);
+    }
+    expect(jsonObjects(report.payload['unknowns']).map((d) => d['code']), [
+      'ANALYSIS_CONTEXT_MISSING',
+    ]);
+    expect(report.payload['observed'], {
+      'files': 1,
+      'analyzed_files': 0,
+      'edges': 0,
+    });
+  });
+
+  test('node occupancy retains completed negatives before a cancelled sibling domain', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-occupancy-cancel-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/lib/a').create(recursive: true);
+    await Directory('${root.path}/lib/b').create();
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': <Object?>[],
+        'scope': ['lib/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'a',
+            'responsibility': 'A',
+            'owns': ['lib/a/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+          {
+            'id': 'b',
+            'responsibility': 'B',
+            'owns': ['lib/b/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+        ],
+        'structure': {
+          'occupancy': {
+            'nodes': ['a', 'b'],
+          },
+        },
+      }),
+    );
+    final cancellation = Completer<void>();
+    var delivered = false;
+    final report = await runZoned(
+      () =>
+          Inspection(cancelled: cancellation.future)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeObservationCanonical: (String path) {
+          if (path == '${root.path}/lib/b' && !delivered) {
+            delivered = true;
+            cancellation.complete();
+          }
+        },
+      },
+    );
+    expect(delivered, true);
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((d) => (d['code'], d['rule_pointer'])),
+      [('STRUCTURE_NODE_EMPTY', '/structure/occupancy/nodes/0')],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .map((d) => (d['code'], d['rule_pointer'])),
+      [('STRUCTURE_UNAVAILABLE', '/structure/occupancy/nodes/1')],
+    );
+    expect(jsonObjects(report.payload['tool_errors']).map((d) => d['code']), [
+      'INSPECTION_CANCELLED',
+    ]);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
   test('invalid policy stops inspection before compiler discovery', () async {
