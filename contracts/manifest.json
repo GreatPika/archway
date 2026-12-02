@@ -1,8 +1,8 @@
 {
   "policy_version": 2,
   "public_schema_version": 2,
-  "design_revision": 38,
-  "artifact_revision": 89,
+  "design_revision": 39,
+  "artifact_revision": 90,
   "files": {
     "README.md": "8862df35f3327f77c6be79fa8d46f33287c9dd89a1acc252a864d4d6cb252690",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -18,7 +18,7 @@
     "compatibility/package-provenance.md": "57d6059e571f908b99a0319d3277a961af9c2555583d2f9f0f8c3e0a8eb2f273",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "entrypoints/language-notes.md": "e2f3ad2c3fef1006ac15ce8413dca3058185d5ff22c296e254f2ec798a479ce9",
-    "json/decision.md": "428577e236fb6ec2600c6fe3715604ab3a4225a78e8578624b8df3a65f0bccb2",
+    "json/decision.md": "4ea2b3953a769e676d8e92a6469a18011818d006fabf214fc130699c5638c136",
     "json/entrypoint_oracle.dart": "2dada3c423fadd2d365419bd596eb91a12d34631c1a0b36557f775ec54030758",
     "json/export-diagnostics.schema.json": "e6426984b5d78f099b858c98cc4c16f2669cb09488973fc1bef81a8e9ed76951",
     "json/fixture-index.json": "1b0aa7c6a841354240889012a68b0f644edcab8f7c29c8fa308a36338d9bceff",
@@ -189,7 +189,7 @@
     "json/fixtures/validate-invalid-policy.json": "321ae31a9ae7bec5e35ef811d7833e015fc93b174ada4263fc5877efa78d33fc",
     "json/fixtures/validate-ok.json": "1a4ab9677e3221b5c89e74f2d437b4462ffaee0b30d1511618a4dfda44244b0f",
     "json/fixtures/validate-usage.json": "cec818d5886d6aab469bec24029c14b8c2565358b34b0a0cc7c2c19990d1e91c",
-    "json/policy.schema.json": "e816451a9c8d298b2793767d64cc6586ab34133388f0fb5764be34f42affd1a8",
+    "json/policy.schema.json": "d796283cb82691d673dfdabceecedaff5ff92a3547a3eb2b9a9bca32b7d506dd",
     "json/public-result.schema.json": "7aebcdaa3011a7b3138be7a26f45e47c16408d55520e49a4b0b5fa00626d6bea",
     "json/validate_contract.dart": "c060c8df946c76a9a44a7f44d285eaf4d34a5718fa66f754482f44c93688f34e",
     "run_tests.dart": "ee9806c710a690939ed720627d4e2d30242a152958dfeb890df1b0f276bb4fcd"

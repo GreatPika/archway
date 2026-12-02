@@ -166,23 +166,28 @@ class Inspection {
         versions['dart_adapter'] = '0.1.0';
         versions['dart_sdk'] = dartAdapter.sdkVersion;
       }
-      assessment.assessPackageDiscovery(
-        plan,
-        corpus,
-        inputs.affectedOriginalPaths,
-      );
+      // All original native inputs are joined; pure consumers share this one
+      // immutable qualification view until the later independent replay.
+      final structuralConflicts =
+          inputs.changed.isNotEmpty &&
+              (plan.structure.discovery.isNotEmpty ||
+                  plan.occupiedNodes.isNotEmpty ||
+                  plan.structure.occupiedOwns.isNotEmpty)
+          ? List<String>.unmodifiable(inputs.affectedOriginalPaths)
+          : const <String>[];
+      assessment.assessPackageDiscovery(plan, corpus, structuralConflicts);
       assessment.assessPackageMains(
         plan,
         corpus,
         evidence,
-        inputs.affectedOriginalPaths,
+        structuralConflicts,
       );
       assessment.assessPackageMembership(
         plan,
         corpus,
         evidence,
         inputs.conflictedProjects,
-        inputs.affectedOriginalPaths,
+        structuralConflicts,
       );
       assessment.assessFilePlacements(plan);
       analyzedFiles = assessment.projectEvidence(
@@ -190,11 +195,7 @@ class Inspection {
         evidence,
         inputs.conflictedProjects,
       );
-      assessment.assessNodeOccupancy(
-        plan,
-        corpus,
-        inputs.affectedOriginalPaths,
-      );
+      assessment.assessOccupancy(plan, corpus, structuralConflicts);
       assessment.appendFilesTo(files);
       projects.addAll(assessment.projects);
       facts.addAll(assessment.facts);

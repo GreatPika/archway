@@ -384,6 +384,13 @@
                 "type": "string",
                 "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
               }
+            },
+            "owns": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              }
             }
           },
           "additionalProperties": false
@@ -542,6 +549,9 @@
                               },
                               "source_root": {
                                 "$ref": "#/$defs/placementAssignment/properties/source_root"
+                              },
+                              "occupied": {
+                                "type": "boolean"
                               },
                               "special_path": {
                                 "$ref": "#/$defs/path"

@@ -96,13 +96,15 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 ## Optional current node occupancy
 
 Both policy dialects admit optional `structure`, a closed object with optional
-`occupancy`, `discovery` and `routes`. Occupancy is a closed object with optional `nodes` array. Entries use the
+`occupancy`, `discovery` and `routes`. Occupancy is a closed object with optional `nodes` and `owns` arrays. Entries use the
 module identifier grammar and must reference existing module IDs, never subsystem
 IDs. Empty objects and empty arrays are valid and inactive. Unknown fields and
 malformed values fail `POLICY_SCHEMA_INVALID` at the original field/element
 pointer. Unknown module references fail `UNKNOWN_NODE_ID` at
-`/structure/occupancy/nodes/N` before contract/source/SDK acquisition. Repeated
-module selections retain their first original selection pointer. Published Plan
+`/structure/occupancy/nodes/N` or `/structure/occupancy/owns/N` before
+contract/source/SDK acquisition. Repeated node selections retain their first
+original selection pointer; owns selections deduplicate IDs while retaining all
+selected original declarations. Published Plan
 selection containers are immutable. Older binaries require an upgrade before
 opting in; policy versions and JSON2 remain unchanged, with no migration writer.
 
@@ -125,8 +127,24 @@ particular file or compiler project. Existing diagnostic ordering/deduplication,
 source/analyzed/edge counts, replay and incomplete-before-negative status apply.
 No JSON2 field is added. Omitted or empty structure adds no structural findings
 or native acquisition and leaves ownership, public permissions and pure queries
-unchanged. Original-owns occupancy and later structural predicates remain
-reserved for their accepted units.
+unchanged. Each ID in `occupancy.owns` selects every original owns occurrence
+of that module. The loader normalizes each occurrence once before path-set
+sorting, deduplication or same-owner prefix minimization; published provenance
+retains its normalized exact-file/directory intent and original `/nodes/N/owns/M`
+pointer. Repeated selections of an ID add no obligations, while repeated owns
+occurrences each remain independently attributed. This provenance never grants
+ownership: the existing minimized Plan owner predicate is the sole classifier.
+
+Each selected original occurrence needs a qualifying current source of its owner
+matching its own exact/prefix path. Only `a/x.dart` fills `a/`, leaving both
+occurrences of `a/b/` empty. A qualifying `a/b/y.dart` fills all three. Without a
+witness, complete relevant source coverage produces `STRUCTURE_OWNS_EMPTY`;
+dependent gaps or conflicting observations produce `STRUCTURE_UNAVAILABLE`.
+These findings use each original owns pointer, normalized logical path, null
+project_id and null source_range. Duplicate normalized paths share witness and
+coverage computation without collapsing original pointers. Node and original
+obligations remain independent, including positive witnesses under sibling gaps.
+Later structural predicates remain reserved for their accepted units.
 
 `structure.discovery` is a closed mapping keyed by project-chosen identifier.
 Each profile is a closed object requiring `project`, `bindings`, `scope`,
@@ -356,7 +374,7 @@ references fail `UNKNOWN_ROUTE_ID` at their original reference.
 A profile's membership optionally selects `placements: [{root, rows, leaf_exceptions?}]`.
 Each root resolves to that profile's original selected binding, with at most
 one group per binding. Each row is closed `{owner, route, source_root?,
-special_path?, special_template?, shape?, coordinates?}`. Owner must be a module
+special_path?, special_template?, shape?, coordinates?, occupied?}`. Owner must be a module
 that explicitly declares the route. Literal-route rows cannot supply shape or
 coordinates. `special_template` is exclusive with `special_path` and uses the
 same bounded template representation and declared coordinate vocabulary.
@@ -447,13 +465,39 @@ valid. Multiple known exact claims remain ambiguous; a possible special can stil
 replace a normal ambiguity. Collision findings use each
 original row and its logical effective address/project, with null ranges. Empty
 row groups still check current files; omitted/empty placement selection adds no
-matching work. Unused future rows assert no presence, required file or occupancy.
+matching work. `occupied` is an optional boolean, default false, selecting only
+that canonical row. Any subset of normal and exact special rows may be selected;
+there is no group override. Leaf exceptions forbid this placement-only field.
+Unselected future rows assert no presence, required file or occupancy.
+
+A selected canonical placement needs its own recognized current source uniquely
+matched to that exact rendered row, with the correct owner and actual selected
+package/source-root membership. A different row, wrong owner/package/root,
+non-source or deeper file under parent matching cannot fill it. An exact special
+source fills only its special row, never an ordinary row. Selected specials need
+their own C witness; extensionless required files are not implicitly C or selected.
+Qualified unique positives survive independent incomplete domains. Without a
+witness, complete relevant source-root traversal, membership and placement facts
+produce `STRUCTURE_PLACEMENT_EMPTY`. Unavailable or ambiguous membership and
+applicable competing placement candidates withhold only dependent absence and
+produce `STRUCTURE_UNAVAILABLE`; an independent complete empty row remains
+negative. Known special subtraction and known unmapped deeper files do not block
+ordinary emptiness. Selected pending-name rows remain unknown without a guessed
+address. Known invalid rendering retains its principal `STRUCTURE_PLACEMENT_INVALID`
+and adds neither an empty finding nor a fabricated pending result. Occupancy
+findings use the original row pointer (not `/occupied`), resolved logical address
+or null when pending, selected profile project and null source_range.
 
 Immutable invocation declarations retain original rows, qualified package facts
 and one total address result: resolved portable address, pending unavailable name,
 or known invalid portable address with reason. A native name remains a native
-fact even when its rendered address is nonportable. Static invalid addresses
-reject at their original owning policy field before publication. After acquisition,
+fact even when its rendered address is nonportable. Plan prepares each
+name-independent logical address once at its immutable FilePlacementGroup owner. Static collision validation and runtime declarations
+reuse that same typed result. Pending name templates render only after a
+qualified actual name is available; their sole actual result belongs to the
+invocation. Prepared policy addresses prove no physical identity, presence or
+permission. Static invalid addresses reject at their original owning policy
+field before publication. After acquisition,
 known invalid rows emit `STRUCTURE_PLACEMENT_INVALID` at the original row pointer,
 actual selected logical binding root/profile project and null range. No fabricated
 nonportable target is reported. Invalid addresses never enter the pending-name
@@ -474,8 +518,8 @@ unavailable name components share bounded trie branches. Index/build state ends
 with construction; compact immutable facts live only through assessment/report.
 Future A/C consumers must reconcile their accepted selectors, completion and
 diagnostic semantics under H-001 before depending on this handoff. No A approval
-or TypeScript platform acceptance is asserted. Owner leaves, occupancy and
-required-file predicates remain later-unit work.
+or TypeScript platform acceptance is asserted. Required-file predicates remain
+later-unit work.
 
 ## Policy shape and parser rules
 

@@ -8,10 +8,10 @@ A local, offline CLI lets people and coding agents declare modules, subsystem co
 
 ## Policy
 
-Both dialects support opt-in current node occupancy through
-`structure: {occupancy: {nodes: [moduleId]}}`. The closed optional mappings
-may be empty. Omission, `{}`, or an empty node selection preserves planned
-empty nodes and adds no native acquisition or structural findings. Queries
+Both dialects support opt-in current node and original-path occupancy through
+`structure: {occupancy: {nodes: [moduleId], owns: [moduleId]}}`. The closed optional
+occupancy mapping may be empty. Omission, `{}`, or empty selections preserve
+planned empty nodes and add no occupancy findings or native demand. Queries
 remain pure policy questions about future paths. Upgrade the CLI before opting
 in; older binaries reject `structure`.
 
@@ -23,9 +23,27 @@ or conflicting observations produce `STRUCTURE_UNAVAILABLE` when no independent
 admitted witness exists. Sources outside scope are never acquired to satisfy the
 selection. Structural proof does not require a compiler context: independent
 witnesses and empty-node findings survive SDK failure, while overall compiler
-incompleteness still determines check status. Per-original owns occupancy,
-placement occupancy and other structural forms remain future
-work in the accepted structural pipeline.
+incompleteness still determines check status.
+
+The independent `owns` selection requires a qualifying source under every
+original owns occurrence of each selected module, including redundant paths and
+repeated declarations. Preserve every normalized original path and pointer before
+ownership deduplication/minimization. Only `a/x.dart` leaves each original `a/b/`
+empty even when `a/` and the node are occupied. Complete absence produces
+`STRUCTURE_OWNS_EMPTY` at each original pointer/path; unavailable relevant work
+withholds only dependent absence. Provenance is immutable and grants no ownership.
+
+Each actual placement row optionally selects `occupied: true` (default false),
+independently of node/owns selections and every other normal or special row.
+It requires its own uniquely matched current C source of the correct owner and
+actual package/source root. Another row, a deeper parent-mode file, data or a
+special facade cannot fill an ordinary row. Complete relevant emptiness produces
+`STRUCTURE_PLACEMENT_EMPTY`; unresolved membership/placement/completion leaves
+only dependent obligations unknown. Findings retain the original row pointer,
+logical address/profile project and null range. Pending names never guess an
+address; invalid rendering retains its principal violation. Node queries remain
+the full planned catalogue, including future paths and unknown-ID behavior,
+without source/SDK I/O. Required-file and other structural forms remain later work.
 
 The independent optional `structure.discovery` mapping selects bounded package
 search profiles by project-chosen identifier. Each closed profile requires
@@ -153,7 +171,7 @@ cancellation. Runtime path exemptions acquire no usage requirement.
 Exact special-file rows are subtracted from normal selection before owner and
 cardinality checks. Each selected current qualified file needs one row of its
 unique owner; unowned files cannot disappear through owner filtering. Empty row
-groups still check current files. Unused future rows assert no presence or
+groups still check current files. Unselected future rows assert no presence or
 occupancy. Immutable rendered declarations reference the original policy,
 qualified package identity and membership facts, independently of compiler
 candidates and whether a package has current files. Existing membership
@@ -161,8 +179,7 @@ qualification limits dependent matching without suppressing independent
 findings. Stage-specific closed forms forbid backward/self-dependent selection;
 no generic condition evaluator is introduced. Queries stay lexical and JSON2 is
 unchanged. The [normative contract](../../contracts/json/decision.md#literal-current-file-placement)
-defines fields, provenance and diagnostics; required files and placement
-occupancy remain later work.
+defines fields, provenance and diagnostics; required files remain later work.
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

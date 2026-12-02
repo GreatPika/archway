@@ -219,11 +219,17 @@ class RenderedFilePlacement {
 class FilePlacementEvidence {
   final List<RenderedFilePlacement> declarations;
   final List<FilePlacementFact> files;
+
+  /// Selected rows whose current candidates lack unique native membership.
+  /// References reuse this invocation's declarations and never prove presence.
+  final Set<RenderedFilePlacement> occupancyBlockers;
   FilePlacementEvidence(
     List<RenderedFilePlacement> declarations,
-    List<FilePlacementFact> files,
-  ) : declarations = List.unmodifiable(declarations),
-      files = List.unmodifiable(files);
+    List<FilePlacementFact> files, {
+    Set<RenderedFilePlacement> occupancyBlockers = const {},
+  }) : declarations = List.unmodifiable(declarations),
+       files = List.unmodifiable(files),
+       occupancyBlockers = Set.unmodifiable(occupancyBlockers);
 }
 
 /// Current files reference the rendered authority and the sole membership row.

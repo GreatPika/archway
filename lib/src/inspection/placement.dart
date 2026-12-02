@@ -6,7 +6,8 @@ import 'project_evidence.dart';
 /// published facts retain the sole membership/ownership and root qualification.
 // Keep grouping and its sole membership qualification in one bounded join.
 // separating these branches would retain a second invocation dispatch lifetime.
-// ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume
+// Membership blockers route through that same dispatch before it is released.
+// ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume, maintainability-index
 FilePlacementEvidence joinFilePlacements(
   Iterable<PackageDiscoveryProfile> profiles,
   PackageMembershipEvidence membership,
@@ -34,14 +35,28 @@ FilePlacementEvidence joinFilePlacements(
   }
   if (groups.isEmpty) return FilePlacementEvidence(const [], const []);
   final facts = <FilePlacementFact>[];
+  final blockers = <RenderedFilePlacement>{};
   for (final file in membership.files) {
     // Known failed membership is already negative; unavailable membership cannot
     // establish placement. Neither is converted into an empty matching success.
-    if (!file.unique) continue;
+    if (!file.unique) {
+      for (final root in [...file.roots, ...file.unfinishedRoots]) {
+        final index = groups[file.profile]?[root.binding];
+        if (index == null || !index.hasOccupied) continue;
+        final selected = index.select(file.ownership, root.sourceRoot);
+        blockers.addAll([
+          for (final row in [...selected.matches, ...selected.unavailable])
+            if (row.original.occupied &&
+                row.original.owner.id == file.ownership.ownerId)
+              row,
+        ]);
+      }
+      continue;
+    }
     final root = file.roots.single;
     final index = groups[file.profile]?[root.binding];
     if (index == null) continue;
-    final selected = index.select(file);
+    final selected = index.select(file.ownership, root.sourceRoot);
     facts.add(
       FilePlacementFact(
         index.group,
@@ -52,10 +67,14 @@ FilePlacementEvidence joinFilePlacements(
       ),
     );
   }
-  return FilePlacementEvidence([
-    for (final selected in groups.values)
-      for (final index in selected.values) ...index.declarations,
-  ], facts);
+  return FilePlacementEvidence(
+    [
+      for (final selected in groups.values)
+        for (final index in selected.values) ...index.declarations,
+    ],
+    facts,
+    occupancyBlockers: blockers,
+  );
 }
 
 class _PlacementDispatch {
@@ -157,6 +176,7 @@ class _PlacementIndex {
   final _normal = <String?, _PlacementDispatch>{};
   final _special = <(String, String?), List<RenderedFilePlacement>>{};
   final declarations = <RenderedFilePlacement>[];
+  bool hasOccupied = false;
   final _pendingNormal = <String?, _PlacementDispatch>{};
   final _pendingSpecial = <String?, _PlacementDispatch>{};
   _PlacementIndex(
@@ -166,7 +186,12 @@ class _PlacementIndex {
   ) {
     final name = package?.identity?.qualifiedName;
     for (final row in group.rows) {
-      final address = row.renderAddress(group.binding.root, name);
+      hasOccupied = hasOccupied || row.occupied;
+      final prepared = group.preparedAddresses[row]!;
+      final address =
+          prepared.status == PlacementAddressStatus.pendingName && name != null
+          ? row.renderAddress(group.binding.root, name)
+          : prepared;
       final rendered = RenderedFilePlacement(
         profile,
         package,
@@ -219,12 +244,12 @@ class _PlacementIndex {
   // Source-root admission and exact-special precedence share these dispatch keys.
   // ignore: cyclomatic-complexity
   List<RenderedFilePlacement> unavailableFor(
-    MembershipFileFact file,
+    Ownership ownership,
+    String source,
     bool hasSpecial,
   ) {
-    final source = file.roots.single.sourceRoot;
-    final path = file.ownership.path;
-    final owner = file.ownership.ownerId;
+    final path = ownership.path;
+    final owner = ownership.ownerId;
     return [
       ...?_pendingSpecial[null]?.select(path, '*', exact: true),
       ...?_pendingSpecial[source]?.select(path, '*', exact: true),
@@ -239,13 +264,12 @@ class _PlacementIndex {
     List<RenderedFilePlacement> matches,
     List<RenderedFilePlacement> unavailable,
   })
-  select(MembershipFileFact file) {
-    final key = file.roots.single.sourceRoot;
-    final path = file.ownership.path;
+  select(Ownership ownership, String key) {
+    final path = ownership.path;
     final generic = _special[(path, null)];
     final specific = _special[(path, key)];
     final hasSpecial = generic != null || specific != null;
-    final owner = file.ownership.ownerId;
+    final owner = ownership.ownerId;
     return (
       matches: hasSpecial
           ? [...?generic, ...?specific]
@@ -255,7 +279,7 @@ class _PlacementIndex {
               ...?_normal[null]?.select(path, owner),
               ...?_normal[key]?.select(path, owner),
             ],
-      unavailable: unavailableFor(file, hasSpecial),
+      unavailable: unavailableFor(ownership, key, hasSpecial),
     );
   }
 }
