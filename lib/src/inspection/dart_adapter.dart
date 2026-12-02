@@ -52,7 +52,7 @@ class DartAdapter {
     AnalysisContextCollection? collection;
     final declarations = request.selectedDependencies.isEmpty
         ? (
-            index: const <String, Map<String, PackageDeclarationCollection>>{},
+            index: const <String, PackageDeclarationRoot>{},
             issues: const <Map<String, Object?>>[],
           )
         : await acquireDeclarations(

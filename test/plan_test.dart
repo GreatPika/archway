@@ -172,6 +172,120 @@ void main() {
       }
     },
   );
+  test('central references and required placement reject before publication without acquisition', () async {
+    final native = _NativeFiles();
+    for (final version in [1, 2]) {
+      for (final (references, role, required, pointer)
+          in <(List<Object?>, String?, bool, String?)>[
+            (
+              [
+                {'project': 'p', 'root': 'selected/./'},
+                {'project': 'p', 'root': 'selected/'},
+              ],
+              'app',
+              true,
+              null,
+            ),
+            (
+              [
+                {'project': 'missing', 'root': 'selected/'},
+              ],
+              'app',
+              false,
+              '/external_dependencies/declarations/package:http/0/project',
+            ),
+            (
+              [
+                {'project': 'p', 'root': 'missing/'},
+              ],
+              'app',
+              false,
+              '/external_dependencies/declarations/package:http/0/root',
+            ),
+            (
+              [
+                {'project': 'p', 'root': 'selected/'},
+              ],
+              null,
+              false,
+              '/external_dependencies/declarations/package:http/0',
+            ),
+            (
+              [],
+              'app',
+              true,
+              '/external_dependencies/packages/0/dependencies/required/0',
+            ),
+          ]) {
+        final policy = <String, Object?>{
+          'version': version,
+          'projects': [
+            {
+              'id': 'p',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': [],
+          'exclude': [],
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': <Object?>[],
+              'public': <Object?>[],
+              'allows': <Object?>[],
+            },
+          ],
+          if (version == 2) 'subsystems': [],
+          'external_dependencies': {
+            'declarations': {'package:http': references},
+            'packages': [
+              {
+                'project': 'p',
+                'root': 'selected/',
+                'owner': ?role,
+                if (required)
+                  'dependencies': {
+                    'required': ['http', 'http'],
+                  },
+              },
+            ],
+          },
+        };
+        final attempts = <String>[];
+        final loaded = await IOOverrides.runZoned(
+          () => loadPolicy(policy),
+          createFile: (path) {
+            if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+            return native.createFile(path);
+          },
+        );
+        expect(loaded.status, pointer == null ? 'ok' : 'invalid_policy');
+        expect(attempts, isEmpty);
+        expect(
+          () => reference.validatePolicy(policy),
+          pointer == null ? returnsNormally : throwsFormatException,
+        );
+        if (pointer != null) {
+          expect(loaded.plan, isNull);
+          expect(loaded.diagnostics.single.rulePointer, pointer);
+        } else {
+          expect(
+            (loaded.plan ?? fail('Expected validated Plan.'))
+                .declarationPermission(
+                  'p',
+                  'selected/',
+                  'dependency_overrides',
+                  'http',
+                )
+                .decision,
+            'allowed',
+          );
+        }
+      }
+    }
+  });
   test('impossible required names reject their first original element before publication', () async {
     for (final version in [1, 2]) {
       for (final section in ['dependencies', 'dev_dependencies']) {
@@ -670,6 +784,7 @@ void main() {
       };
       final bindings = {
         'project': {
+          'foreign/': PackageDependencyBinding('foreign/', '/foreign', {}),
           'nested/': PackageDependencyBinding(
             'nested/',
             '/external_dependencies/packages/7',
@@ -684,12 +799,22 @@ void main() {
           pointer: '/external_dependencies/owners/package:river',
         ),
       };
+      final placementReferences = <(String, String), String>{
+        ('project', 'nested/'): '/central/0',
+      };
+      final placements = {
+        'package:safe': DependencyPlacementRule(
+          '/central',
+          placementReferences,
+        ),
+      };
       final plan = Plan.validated(
         [],
         [],
         [],
         [],
         packageBindings: bindings,
+        declarationPlacements: placements,
         externalRules: modules,
         externalOwners: owners,
       );
@@ -758,7 +883,10 @@ void main() {
             .rulePointer,
         '/external_dependencies/packages/7/dependencies/required/0',
       );
-      expect(selected.single.root, 'nested/');
+      expect(
+        selected.map((binding) => binding.root),
+        unorderedEquals(['nested/', 'foreign/']),
+      );
       expect(() => selected.clear(), throwsUnsupportedError);
       expect(
         plan
@@ -797,6 +925,25 @@ void main() {
       allow.clear();
       deny.clear();
       modules.clear();
+      placementReferences.clear();
+      placements.clear();
+      expect(
+        plan
+            .declarationPermission('project', 'nested/', 'dependencies', 'safe')
+            .decision,
+        'allowed',
+      );
+      expect(
+        plan
+            .declarationPermission(
+              'project',
+              'foreign/',
+              'dependencies',
+              'safe',
+            )
+            .rulePointer,
+        '/central',
+      );
       owners.clear();
       expect(plan.nonlocalUse('a/b~', 'package:river').decision, 'allowed');
       expect(

@@ -48,8 +48,7 @@ class ProjectRequest {
 
 /// The primary declaration membership tree: binding root, native collection,
 /// then exact name. Repeated occurrences retain their actual file and order.
-typedef PackageDeclarationIndex =
-    Map<String, Map<String, PackageDeclarationCollection>>;
+typedef PackageDeclarationIndex = Map<String, PackageDeclarationRoot>;
 
 class PackageDependencyOccurrence {
   final String path;
@@ -72,13 +71,15 @@ class PackageDeclarationCollection {
        });
 }
 
-PackageDeclarationIndex _freezeDeclarations(PackageDeclarationIndex index) =>
-    Map.unmodifiable({
-      for (final root in index.entries)
-        root.key: Map<String, PackageDeclarationCollection>.unmodifiable(
-          root.value,
-        ),
-    });
+/// MAIN identity belongs to its logical root, independently of YAML validity.
+class PackageDeclarationRoot {
+  final Map<String, PackageDeclarationCollection> collections;
+  final ({String canonical, String? path})? mainManifest;
+  PackageDeclarationRoot(
+    Map<String, PackageDeclarationCollection> collections, {
+    this.mainManifest,
+  }) : collections = Map.unmodifiable(collections);
+}
 
 /// One actual append. Equality of directive evidence belongs to Assessment,
 /// not to the identity of an individual acquisition.
@@ -228,7 +229,7 @@ class ProjectEvidence {
     this.toolErrors, {
     required bool discoveryComplete,
     PackageDeclarationIndex declarations = const {},
-  }) : declarations = _freezeDeclarations(declarations),
+  }) : declarations = Map.unmodifiable(declarations),
        admission = List.unmodifiable(admission) {
     _admitContexts(discoveryComplete);
     _indexMemberships();

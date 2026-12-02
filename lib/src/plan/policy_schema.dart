@@ -113,6 +113,7 @@ String? _validateExternal(Map<Object?, Object?> policy) {
     'modules',
     'owners',
     'packages',
+    'declarations',
   ], pointer);
   if (error != null) return error;
   final block = value as Map<Object?, Object?>;
@@ -148,6 +149,38 @@ String? _validateExternal(Map<Object?, Object?> policy) {
       if (error != null) return error;
     }
   }
+  return _validatePlacements(block, pointer);
+}
+
+// Closed selector/reference shape retains original field precedence as one unit.
+// ignore: halstead-volume, cyclomatic-complexity
+String? _validatePlacements(Map<Object?, Object?> block, String pointer) {
+  if (!block.containsKey('declarations')) return null;
+  final declarations = block['declarations'];
+  final prefix = '$pointer/declarations';
+  if (declarations is! Map<Object?, Object?>) return prefix;
+  for (final entry in declarations.entries) {
+    final key = entry.key as String;
+    final location = '$prefix/${_pointerKey(key)}';
+    if (!key.startsWith('package:') || !isPubDependencySelector(key)) {
+      return location;
+    }
+    final references = entry.value;
+    if (references is! List<Object?>) return location;
+    for (final (index, reference) in references.indexed) {
+      final refPointer = '$location/$index';
+      final error = _validateFields(
+        reference,
+        ['project', 'root'],
+        [],
+        refPointer,
+      );
+      if (error != null) return error;
+      final binding = reference as Map<Object?, Object?>;
+      if (!_identifier(binding['project'])) return '$refPointer/project';
+      if (!_schemaPath(binding['root'])) return '$refPointer/root';
+    }
+  }
   return null;
 }
 
@@ -166,11 +199,6 @@ String? _validatePackageBinding(Object? value, String pointer) {
   if (!_schemaPath(binding['root'])) return '$pointer/root';
   if (binding.containsKey('owner') && !_identifier(binding['owner'])) {
     return '$pointer/owner';
-  }
-  if (!binding.containsKey('dependencies') &&
-      !binding.containsKey('dev_dependencies') &&
-      !binding.containsKey('dependency_overrides')) {
-    return '$pointer/dependencies';
   }
   for (final section in pubDependencyCollections) {
     if (!binding.containsKey(section)) continue;

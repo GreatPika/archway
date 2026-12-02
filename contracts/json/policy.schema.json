@@ -287,24 +287,33 @@
               "project",
               "root"
             ],
-            "additionalProperties": false,
-            "anyOf": [
-              {
-                "required": [
-                  "dependencies"
-                ]
+            "additionalProperties": false
+          }
+        },
+        "declarations": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                },
+                "root": {
+                  "$ref": "#/$defs/path"
+                }
               },
-              {
-                "required": [
-                  "dev_dependencies"
-                ]
-              },
-              {
-                "required": [
-                  "dependency_overrides"
-                ]
-              }
-            ]
+              "required": [
+                "project",
+                "root"
+              ],
+              "additionalProperties": false
+            }
           }
         }
       },

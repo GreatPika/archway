@@ -26,6 +26,7 @@ class Plan {
   final Map<String, int> _layerRanks;
   final Map<String, DependencyNameRules> _externalRules;
   final Map<String, DependencyOwner> _externalOwners;
+  final Map<String, DependencyPlacementRule> _declarationPlacements;
   final Map<String, Map<String, PackageDependencyBinding>> _packageBindings;
   final Map<String?, List<String>> childrenByParent;
   final Map<String, List<RequiredDependencySelection>> _requiredDeclarations;
@@ -44,6 +45,7 @@ class Plan {
         const {},
     Map<String, DependencyNameRules> externalRules = const {},
     Map<String, DependencyOwner> externalOwners = const {},
+    Map<String, DependencyPlacementRule> declarationPlacements = const {},
   }) : projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
@@ -61,6 +63,7 @@ class Plan {
            if (entry.value.isActive) entry.key: entry.value,
        }),
        _externalOwners = Map.unmodifiable(externalOwners),
+       _declarationPlacements = Map.unmodifiable(declarationPlacements),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
@@ -88,7 +91,15 @@ class Plan {
     final selected = <PackageDependencySelection>[];
     for (final binding
         in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
-      final sections = <String, String>{};
+      final sections = <String, String>{
+        if (_declarationPlacements.isNotEmpty)
+          for (final section in [
+            'dependencies',
+            'dev_dependencies',
+            'dependency_overrides',
+          ])
+            section: '${binding.pointer}/$section',
+      };
       for (final entry in binding.collections.entries) {
         if (entry.value.isActive) {
           sections[entry.key] = '${binding.pointer}/${entry.key}';
@@ -111,12 +122,26 @@ class Plan {
     String name,
   ) {
     final binding = _packageBindings[project]?[root];
-    final rules = binding?.collections[section];
-    if (rules == null) {
+    if (binding == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }
-    return _namePermission(rules.names, name);
+    final placement = _declarationPlacements['package:$name'];
+    if (placement != null && !placement.bindings.containsKey((project, root))) {
+      return PolicyDecision(
+        'denied',
+        'declaration_wrong_root',
+        placement.pointer,
+      );
+    }
+    final rules = binding.collections[section];
+    if (rules == null && _declarationPlacements.isEmpty) {
+      return const PolicyDecision('undetermined', 'package_binding_unknown');
+    }
+    return _namePermission(rules?.names, name);
   }
+
+  Iterable<PackageDependencyBinding> manifestBindings(String project) =>
+      _packageBindings[project]?.values ?? const <PackageDependencyBinding>[];
 
   List<RequiredDependencySelection> requiredDependencies(String project) =>
       _requiredDeclarations[project] ?? const [];

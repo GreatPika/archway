@@ -779,6 +779,51 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         'Installed raw override attribution or source counts differ.',
       );
     }
+    Directory(p.join(project.path, 'utility')).createSync();
+    File(p.join(project.path, 'utility', 'pubspec.yaml'))
+        .writeAsStringSync('dev_dependencies: {foreign: any}\n');
+    actualPolicy.writeAsStringSync(
+      actualPolicy
+          .readAsStringSync()
+          .replaceFirst(
+            'external_dependencies:\n',
+            'external_dependencies:\n  declarations: {package:raw_replacement: [], package:foreign: []}\n',
+          )
+          .replaceFirst(
+            '  packages: [',
+            '  packages: [{project: app, root: utility/}, ',
+          ),
+    );
+    final central = await run(['check'], 1);
+    final centralPayload = central['payload'] as Map<String, Object?>;
+    final placements = (centralPayload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_WRONG_ROOT')
+        .toList();
+    if (placements.length != 3 ||
+        !sameJson(placements.map((row) => row['path']).toList()..sort(), [
+          'selected/pubspec.yaml',
+          'selected/pubspec_overrides.yaml',
+          'utility/pubspec.yaml',
+        ]) ||
+        placements.any(
+          (row) =>
+              row['project_id'] != 'app' ||
+              row['source_range'] != null ||
+              row['rule_pointer'] !=
+                  (row['path'] == 'utility/pubspec.yaml'
+                      ? '/external_dependencies/declarations/package:foreign'
+                      : '/external_dependencies/declarations/package:raw_replacement'),
+        ) ||
+        !sameJson(centralPayload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 1,
+        })) {
+      throw StateError(
+        'Installed central placement registry attribution differs.',
+      );
+    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',

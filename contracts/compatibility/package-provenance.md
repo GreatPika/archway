@@ -71,7 +71,10 @@ dev_dependencies and dependency_overrides sections share that decode, and
 section/entry faults preserve valid peers. Raw override names from the main manifest and optional pubspec_overrides.yaml
 use their own name rules for every value, including null; effective replacement
 never erases a base occurrence or proves an import origin. An active override
-rule selects only the companion override section. Both files complete independent
+rule selects only the companion override section. Active central declarations
+also select all three main sections and the companion override section at every
+explicitly registered root, including registration-only bindings; unregistered
+manifests remain outside this declaration claim. Both files complete independent
 synchronous transactions in binding order and release raw parse state before
 yielding; failure in one file/section retains completed peers. The companion is
 empty only after the single native read confirms and records terminal absence;
@@ -82,7 +85,17 @@ overrides. Numeric/invalid keys preserve valid missing/present Pub-name proof
 alongside their unknowns; missing/failed/cancelled scans never imply absence.
 Bindings admit optional explicit module roles or infer only scope-aware Plan
 ownership, rejecting positive contradictions and unresolved active required roles
-before acquisition. Physical role reconciliation, placement and source constraints
-remain unsupported. Completed names, failed-parse
+before acquisition. Central placement uses exact logical project/root references
+and validates their resolved roles before publication; it does not merge aliases
+or grant imports. The shared regular-file source read supplies canonical MAIN
+identity and its already-admitted portable repository path without an extra content
+observation. That compact fact survives later YAML failure. After raw-conflicted
+projects are excluded, Assessment reconciles actual eligible MAIN suppliers before
+coverage: lexical/canonical owner contradiction, escape/unrepresentable identity
+or different roles for the same physical MAIN make dependent role evidence unknown.
+Independent names, required presence and placement findings survive. Legacy
+role-inactive rules need no physical role proof. Manifest roles are separate from
+nonlocal-origin proof and external source use-owner assignments, and grant no
+target-file privileges. Source constraints remain unsupported. Completed names, failed-parse
 observations and original aliases remain in
 the existing conflict/recheck lifetime, independently of compiler-context success.

@@ -203,6 +203,7 @@ class InspectionAssessment {
   ) {
     // Repeated evidence is consumed after raw dissent and before the independent
     // recheck. These projections remain local to this terminal assessment.
+    final rolePartial = _admitManifestRoles(plan, evidence, conflictedProjects);
     final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
     final coverage = _projectFileCoverage(
       plan,
@@ -218,7 +219,9 @@ class InspectionAssessment {
       _recordProjectCoverage(
         project,
         acquired,
-        conflict || repeated.partialProjects.contains(project.id),
+        conflict ||
+            repeated.partialProjects.contains(project.id) ||
+            rolePartial.contains(project.id),
         coverage.projects[project.id] ?? (files: 0, analyzedFiles: 0),
       );
       if (acquired != null && !conflict) {
@@ -332,13 +335,86 @@ class InspectionAssessment {
     });
   }
 
+  // Admit only eligible suppliers after the raw gate. Associate every actual
+  // MAIN before publishing dependent uncertainty, so no alias can win by order.
+  // Keep supplier association and the complete D-008 table in one terminal gate.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  Set<String> _admitManifestRoles(
+    Plan plan,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+  ) {
+    final suppliers =
+        <
+          ({
+            String project,
+            PackageDependencyBinding binding,
+            String? canonical,
+            bool admitted,
+          })
+        >[];
+    final roles = <String, Set<String>>{};
+    for (final project in evidence.entries) {
+      if (conflictedProjects.contains(project.key)) continue;
+      for (final binding in plan.manifestBindings(project.key)) {
+        final role = binding.owner;
+        if (role == null) continue;
+        final manifest = project.value.declarations[binding.root]?.mainManifest;
+        final canonical = manifest?.canonical;
+        final physical = manifest?.path;
+        final prefix = binding.root == './' ? '' : binding.root;
+        final lexical = plan.owner('${prefix}pubspec.yaml').ownerId;
+        final owner = physical == null ? null : plan.owner(physical);
+        final admitted =
+            owner != null &&
+            (lexical != null
+                ? owner.ownerId == lexical
+                : owner.ownerId == null || owner.ownerId == binding.owner);
+        suppliers.add((
+          project: project.key,
+          binding: binding,
+          canonical: canonical,
+          admitted: admitted,
+        ));
+        if (canonical != null) {
+          roles.putIfAbsent(canonical, () => {}).add(role);
+        }
+      }
+    }
+    final partial = <String>{};
+    for (final supplier in suppliers) {
+      if (!supplier.binding.requiresRole ||
+          (supplier.admitted &&
+              (roles[supplier.canonical]?.length ?? 0) <= 1)) {
+        continue;
+      }
+      partial.add(supplier.project);
+      // Native failure already carries its attributed issue.
+      if (supplier.canonical == null) {
+        continue;
+      }
+      final binding = supplier.binding;
+      final prefix = binding.root == './' ? '' : binding.root;
+      unknowns.add(
+        inspectionDiagnostic(
+          'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+          'Manifest role at ${binding.root} has unavailable or ambiguous physical owner evidence.',
+          project: supplier.project,
+          path: '${prefix}pubspec.yaml',
+          pointer: binding.pointer,
+        ),
+      );
+    }
+    return partial;
+  }
+
   void _admitDeclarations(
     Plan plan,
     String project,
     PackageDeclarationIndex index,
   ) {
     for (final root in index.entries) {
-      for (final collection in root.value.entries) {
+      for (final collection in root.value.collections.entries) {
         for (final name in collection.value.names.entries) {
           final decision = plan.declarationPermission(
             project,
@@ -354,7 +430,9 @@ class InspectionAssessment {
             destination.add(
               inspectionDiagnostic(
                 decision.decision == 'denied'
-                    ? 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
+                    ? decision.reason == 'declaration_wrong_root'
+                          ? 'PACKAGE_DEPENDENCY_WRONG_ROOT'
+                          : 'PACKAGE_DEPENDENCY_NOT_ALLOWED'
                     : 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
                 'Dependency ${name.key} in ${collection.key} at ${root.key} is ${decision.decision}.',
                 project: project,
@@ -374,7 +452,8 @@ class InspectionAssessment {
     PackageDeclarationIndex index,
   ) {
     for (final selection in plan.requiredDependencies(project)) {
-      final collection = index[selection.root]?[selection.collection];
+      final collection =
+          index[selection.root]?.collections[selection.collection];
       for (final name in selection.names.keys) {
         final decision = plan.requiredDeclarationPermission(
           project,

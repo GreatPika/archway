@@ -21,6 +21,329 @@ import 'support/json_values.dart';
 // Fault injection changes native acquisition, never supplies declaration evidence.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('central placement inspects every registered raw root independently of required presence and use owners', () async {
+    final root = await _prepared(sources: false);
+    for (final name in ['infra', 'app_manifest', 'utility', 'unregistered']) {
+      await _manifest(
+        root,
+        name,
+        'dependencies: {http: any}\ndev_dependencies: {closed: any}\ndependency_overrides: {http: null}\n',
+      );
+      await File(p.join(root.path, name, 'pubspec_overrides.yaml'))
+          .writeAsString('dependency_overrides: {http: any}\n');
+    }
+    await _policy(root, '''  owners: {package:http: core}
+  declarations:
+    package:http: [{project: app, root: infra/./}, {project: app, root: infra/}]
+    package:closed: []
+  packages:
+    - {project: app, root: infra/, owner: app, dependencies: {required: [http, needed]}}
+    - {project: app, root: app_manifest/, dependencies: {deny: [http]}}
+    - {project: app, root: utility/}
+''');
+    final events = <String>[];
+    final watched = {
+      for (final name in ['infra', 'app_manifest', 'utility', 'unregistered'])
+        for (final file in ['pubspec.yaml', 'pubspec_overrides.yaml'])
+          p.join(root.path, name, file),
+    };
+    final report = await _FileTrace(
+      watched,
+      events,
+    ).run(() => Inspection().check(RepositorySelection(root.path)));
+    expect(report.status, 'negative');
+    final rows = jsonObjects(report.payload['violations']);
+    expect(rows, hasLength(10));
+    expect(jsonObjects(report.payload['unknowns']), isEmpty);
+    for (final name in ['app_manifest', 'utility']) {
+      final foreign = rows
+          .where(
+            (row) =>
+                row['code'] == 'PACKAGE_DEPENDENCY_WRONG_ROOT' &&
+                row['rule_pointer'] ==
+                    '/external_dependencies/declarations/package:http' &&
+                (row['path'] as String).startsWith('$name/'),
+          )
+          .toList();
+      expect(foreign, hasLength(3));
+      expect(
+        foreign.map((row) => row['path']),
+        unorderedEquals([
+          '$name/pubspec.yaml',
+          '$name/pubspec.yaml',
+          '$name/pubspec_overrides.yaml',
+        ]),
+      );
+      expect(
+        foreign.every(
+          (row) =>
+              row['project_id'] == 'app' &&
+              row['rule_pointer'] ==
+                  '/external_dependencies/declarations/package:http',
+        ),
+        true,
+      );
+    }
+    expect(
+      rows.where(
+        (row) =>
+            row['rule_pointer'] ==
+            '/external_dependencies/declarations/package:closed',
+      ),
+      hasLength(3),
+    );
+    expect(
+      rows.singleWhere(
+        (row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+      )['rule_pointer'],
+      '/external_dependencies/packages/0/dependencies/required/1',
+    );
+    for (final path in watched) {
+      expect(
+        events.where((event) => event == 'sync:$path'),
+        hasLength(path.contains('/unregistered/') ? 0 : 1),
+        reason: path,
+      );
+    }
+    await File(p.join(root.path, 'infra', 'pubspec.yaml'))
+        .writeAsString('{}\n');
+    final missing = await Inspection().check(RepositorySelection(root.path));
+    expect(
+      jsonObjects(missing.payload['violations'])
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'),
+      hasLength(2),
+    );
+    expect(
+      jsonObjects(missing.payload['violations'])
+          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_WRONG_ROOT'),
+      hasLength(8),
+    );
+  });
+  test('physical manifest role table preserves independent findings before coverage', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'physical', 'dependencies: {blocked: any}\n');
+    await Directory(p.join(root.path, 'logical')).create();
+    await Link(p.join(root.path, 'logical', 'pubspec.yaml'))
+        .create(p.join(root.path, 'physical', 'pubspec.yaml'));
+    for (final lexical in ['owned', 'excluded', 'outside_scope', 'unowned']) {
+      for (final canonical in [
+        'app',
+        'core',
+        'excluded',
+        'outside_scope',
+        'unowned',
+      ]) {
+        final admitted = lexical == 'owned'
+            ? canonical == 'app'
+            : canonical != 'core';
+        final scope = <String>[
+          if (lexical != 'outside_scope') 'logical/',
+          if (canonical != 'outside_scope') 'physical/',
+        ];
+        final exclude = <String>[
+          if (lexical == 'excluded') 'logical/',
+          if (canonical == 'excluded') 'physical/',
+        ];
+        final ownsApp = <String>[
+          if (lexical == 'owned') 'logical/',
+          if (canonical == 'app' || canonical == 'excluded') 'physical/',
+        ];
+        await File(p.join(root.path, 'architecture.yaml')).writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': scope,
+            'exclude': exclude,
+            'nodes': [
+              {
+                'id': 'app',
+                'responsibility': 'App',
+                'owns': ownsApp,
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+              {
+                'id': 'core',
+                'responsibility': 'Core',
+                'owns': canonical == 'core' ? ['physical/'] : <String>[],
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+            ],
+            'external_dependencies': {
+              'packages': [
+                {
+                  'project': 'app',
+                  'root': 'logical/',
+                  if (lexical != 'owned') 'owner': 'app',
+                  'dependencies': {
+                    'required': ['needed'],
+                    'deny': ['blocked'],
+                  },
+                },
+              ],
+            },
+          }),
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        final reason =
+            '$lexical → $canonical ${report.payload['unknowns']} ${report.payload['tool_errors']}';
+        final roleUnknowns = jsonObjects(
+          report.payload['unknowns'],
+        ).where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+        expect(
+          report.status,
+          admitted && jsonObjects(report.payload['unknowns']).isEmpty
+              ? 'negative'
+              : 'incomplete',
+          reason: reason,
+        );
+        expect(
+          jsonObjects(report.payload['violations']).map((row) => row['code']),
+          unorderedEquals([
+            'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+          ]),
+          reason: reason,
+        );
+        expect(roleUnknowns, hasLength(admitted ? 0 : 1), reason: reason);
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+              .single['status'],
+          admitted ? 'complete' : 'partial',
+          reason: reason,
+        );
+      }
+    }
+  });
+  test('eligible manifest aliases reconcile roles across projects even after YAML failure', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'selected', 'dependencies: {blocked: any}\n');
+    await Directory(p.join(root.path, 'alias')).create();
+    await Link(p.join(root.path, 'alias', 'pubspec.yaml'))
+        .create(p.join(root.path, 'selected', 'pubspec.yaml'));
+    for (final role in ['app', 'core']) {
+      await _policy(
+        root,
+        '''  declarations: {package:http: [{project: app, root: selected/}]}
+  packages:
+    - {project: app, root: selected/, owner: app, dependencies: {required: [needed], deny: [blocked]}}
+    - {project: overlapping, root: alias/, owner: $role}
+''',
+        overlapping: true,
+      );
+      for (final malformed in [false, true]) {
+        await File(p.join(root.path, 'selected', 'pubspec.yaml')).writeAsString(
+          malformed ? 'dependencies: [\n' : 'dependencies: {blocked: any}\n',
+        );
+        final report = await Inspection().check(RepositorySelection(root.path));
+        final roleUnknowns = jsonObjects(report.payload['unknowns']).where(
+          (row) => (row['message'] as String).startsWith('Manifest role'),
+        );
+        expect(
+          roleUnknowns,
+          hasLength(role == 'app' ? 0 : 1),
+          reason: '$role $malformed',
+        );
+        if (role != 'app') {
+          expect(roleUnknowns.single['project_id'], 'app');
+          expect(roleUnknowns.single['path'], 'selected/pubspec.yaml');
+          expect(
+            roleUnknowns.single['rule_pointer'],
+            '/external_dependencies/packages/0',
+          );
+        }
+        expect(
+          jsonObjects(report.payload['violations']),
+          hasLength(malformed ? 0 : 2),
+        );
+        if (!malformed) {
+          final coverage = jsonObjects(
+            jsonObject(report.payload['coverage'])['projects'],
+          );
+          expect(
+            coverage.singleWhere((row) => row['project_id'] == 'app')['status'],
+            role == 'app' ? 'complete' : 'partial',
+          );
+          expect(
+            coverage.singleWhere(
+              (row) => row['project_id'] == 'overlapping',
+            )['status'],
+            'complete',
+          );
+        }
+      }
+    }
+  });
+  test('unavailable physical manifest identity never renames or escapes into a role and preserves legacy rules', () async {
+    final root = await _prepared(sources: false);
+    final outside = await Directory.systemTemp.createTemp(
+      'archway-role-outside-',
+    );
+    addTearDown(() => outside.delete(recursive: true));
+    await File(p.join(outside.path, 'pubspec.yaml'))
+        .writeAsString('dependencies: {blocked: any, foreign: any}\n');
+    await Directory(p.join(root.path, 'logical')).create();
+    final alias = Link(p.join(root.path, 'logical', 'pubspec.yaml'));
+    for (final name in [
+      'outside',
+      if (!Platform.isWindows) r'literal\backslash',
+      'e\u0301',
+      if (!Platform.isWindows) 'wild*card',
+      'percent%hash#',
+    ]) {
+      final String target;
+      if (name == 'outside') {
+        target = p.join(outside.path, 'pubspec.yaml');
+      } else {
+        await _manifest(
+          root,
+          name,
+          'dependencies: {blocked: any, foreign: any}\n',
+        );
+        target = p.join(root.path, name, 'pubspec.yaml');
+      }
+      await alias.create(target);
+      for (final active in [false, true]) {
+        await _policy(root, '''  declarations: {package:foreign: []}
+  packages:
+    - {project: app, root: logical/, owner: app, dependencies: {deny: [blocked]${active ? ', required: [needed]' : ''}}}
+''');
+        final report = await Inspection().check(RepositorySelection(root.path));
+        final unavailable = name != 'percent%hash#';
+        expect(
+          report.status,
+          active && unavailable ? 'incomplete' : 'negative',
+          reason: '$name $active',
+        );
+        expect(
+          jsonObjects(report.payload['unknowns']),
+          hasLength(active && unavailable ? 1 : 0),
+          reason: '$name $active',
+        );
+        expect(
+          jsonObjects(report.payload['violations']).map((row) => row['code']),
+          unorderedEquals([
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+            'PACKAGE_DEPENDENCY_WRONG_ROOT',
+            if (active) 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+          ]),
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+              .single['status'],
+          active && unavailable ? 'partial' : 'complete',
+        );
+      }
+      await alias.delete();
+    }
+  });
   test('required presence uses complete native main names at the exact binding and section', () async {
     final root = await _prepared(sources: false);
     await _manifest(root, 'selected', '{}\n');

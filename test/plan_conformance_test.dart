@@ -173,6 +173,55 @@ void main() {
             '/external_dependencies/owners/${selector.replaceAll('~', '~0').replaceAll('/', '~1')}',
           ),
         ({'packages': <Object?>[]}, null),
+        ({'declarations': <String, Object?>{}}, null),
+        (
+          {
+            'declarations': {'package:http': <Object?>[]},
+          },
+          null,
+        ),
+        (
+          {
+            'declarations': {
+              'package:http': [
+                {'project': 'fixture', 'root': './'},
+              ],
+            },
+            'packages': [
+              {'project': 'fixture', 'root': './', 'owner': 'client'},
+            ],
+          },
+          null,
+        ),
+        for (final key in ['http', 'dart:io', 'npm:http', 'package:@scope/x'])
+          (
+            {
+              'declarations': {key: <Object?>[]},
+            },
+            '/external_dependencies/declarations/${key.replaceAll('/', '~1')}',
+          ),
+        ({'declarations': null}, '/external_dependencies/declarations'),
+        (
+          {
+            'declarations': {'package:http': <String, Object?>{}},
+          },
+          '/external_dependencies/declarations/package:http',
+        ),
+        for (final (reference, pointer) in <(Object?, String)>[
+          (null, ''),
+          ({'project': 'fixture'}, '/root'),
+          ({'project': 7, 'root': './'}, '/project'),
+          ({'project': 'fixture', 'root': '/outside'}, '/root'),
+          ({'project': 'fixture', 'root': './', 'owner': 'client'}, '/owner'),
+        ])
+          (
+            {
+              'declarations': {
+                'package:http': [reference],
+              },
+            },
+            '/external_dependencies/declarations/package:http/0$pointer',
+          ),
         (
           {
             'packages': [
@@ -189,6 +238,7 @@ void main() {
           null,
         ),
         for (final sections in [
+          <String, Object?>{},
           {'dev_dependencies': <String, Object?>{}},
           {'dependency_overrides': <String, Object?>{}, 'owner': 'client'},
           {
@@ -224,7 +274,6 @@ void main() {
             null,
           ),
         for (final (fields, pointer) in <(Map<String, Object?>, String)>[
-          ({}, 'dependencies'),
           ({'dependency_overrides': null}, 'dependency_overrides'),
           (
             {

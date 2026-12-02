@@ -265,13 +265,13 @@ or establish SDK-free complete analysis.
 ## Selected package declaration rules
 
 Both dialects also admit optional `external_dependencies.packages`, an array of
-closed bindings with required `project` and `root` and at least one of
-`dependencies`, `dev_dependencies` or `dependency_overrides`. Each independently optional section is a
+closed bindings with required `project` and `root` and optional
+`dependencies`, `dev_dependencies` or `dependency_overrides`. Registration-only bindings are valid. Each section is a
 closed rule with optional `allow` and `deny` arrays of bare case-sensitive ASCII names
 `[A-Za-z_][A-Za-z0-9_]*`. The same omitted/open, empty/closed and deny-first
 algebra applies, independently of module-use rules and package owners. Values,
 versions, SDK/path/workspace sources and overrides grant no declaration permission.
-Missing all three sections, null rules, unknown fields, malformed names and wrong types fail closed
+Null rules, unknown fields, malformed names and wrong types fail closed
 with POLICY_SCHEMA_INVALID at their original positions.
 
 Plan normalizes each root as a repository-relative directory and requires equality
@@ -292,6 +292,47 @@ its first original required element. Legacy name-only bindings may remain
 unresolved. Static roles grant no source or target permission. These checks perform
 no manifest stat, SDK acquisition or canonical alias selection. Distinct aliases
 and overlapping projects retain their explicit binding and original pointers.
+
+Optional `external_dependencies.declarations` maps exact qualified `package:<name>`
+selectors to closed lists of `{project, root}` binding references. `dart:` and
+other namespaces are rejected here. Normalize reference roots as directories;
+require each exact project/root pair in packages, and a resolved static module
+role for every allowed reference. Unknown project/root references point at the
+original reference field; unresolved roles point at the reference. Duplicate
+normalized references retain their first original position. Required declarations
+forbidden by placement reject at their first required element before publication.
+An empty map is inactive; an empty allowed list forbids the name throughout the
+explicit registry. A nonempty map selects all three native sections at every
+registered root and only dependency_overrides in each optional companion, including
+registration-only bindings. Unregistered manifests remain outside this claim.
+For each actual raw occurrence, central placement precedes local section deny/allow;
+a foreign root emits PACKAGE_DEPENDENCY_WRONG_ROOT at the original declarations
+entry, retaining logical file/project/section identity. Required absence remains
+independent. Physical aliases do not merge logical binding permission. Manifest
+roles and external_dependencies.owners are distinct: the latter controls only
+nonlocal source use; an app-role manifest may declare a package used only by infra.
+
+For active required lists or central allowed references, Assessment also needs
+unambiguous physical role evidence. The shared native regular-file read returns
+bytes and its admitted canonical observation in one transaction, without an extra
+exists/content/canonical observation. The adapter retains canonical MAIN identity
+and its nullable repository-relative path only when that physical path already
+equals the portable normalized representation. It never renames a literal POSIX
+backslash or non-NFC path; escape/unrepresentable identity is unavailable. This
+compact fact survives later YAML/section failure; raw content never crosses a yield.
+After the project raw-conflict gate and before coverage, associate actual eligible
+MAIN suppliers across projects. If lexical ownership is L, canonical ownership
+must also be L; another owner or known nonowned state is ambiguous. If lexical
+ownership is excluded, outside_scope or unowned and the resolved role is A,
+canonical A or any known nonowned state admits; another positive owner is ambiguous.
+Known nonowned states are distinct from unavailable identity, and differences only
+among nonowned states do not conflict. The same canonical MAIN assigned different
+static module roles makes all dependent role evidence unknown, with no winner.
+Emit PACKAGE_DEPENDENCY_ANALYSIS_FAILED at the binding entry and mark its project
+partial; native acquisition failures already carry section-attributed unknowns.
+Name, required-presence and placement findings remain independent. Legacy name-only
+and registration-only bindings without a role-dependent rule demand no physical
+role proof. An explicit role grants no target-file permission.
 
 Only dependencies and dev_dependencies also accept optional `required` arrays
 of exact bare Pub names. An empty list adds no work; duplicates retain the first
@@ -316,15 +357,15 @@ discards completed other-file facts. After successful decode,
 each active dependencies/dev_dependencies/dependency_overrides section is inspected independently. An
 absent/null manifest section is empty; a nonmapping section is unknown without
 suppressing the other section. Invalid or non-string entry names are unknown while
-valid peers remain eligible. An unconfigured or inactive section is not inspected.
+valid peers remain eligible. Without active central placement, an unconfigured or inactive section is not inspected.
 All active main-manifest sections share its one read/decode; the companion
 selects only dependency_overrides. Raw override names in both files are independent
 occurrences for any value, including null, scalar, sequence or source mapping.
 Repeating, replacing or nulling a name in the companion never erases a base
-occurrence. Registration-only bindings, constraints, central placement, physical
-manifest-role reconciliation and entry rules remain unsupported. Upgrade
+occurrence. Constraints and entry rules remain unsupported. Upgrade
 the CLI before opting in: older binaries reject the new optional section.
-Only a compact root-to-native-collection-to-name-to-ordered-occurrences index and
+Only a compact root-to-native-collection-to-name-to-ordered-occurrences index,
+one immutable main-manifest identity fact per root, and
 attributed unknowns escape the synchronous transaction. Each native collection
 also retains explicit main-name completeness, independent of diagnostics.
 Successful document mapping decode and completed section enumeration alone prove
@@ -364,7 +405,7 @@ so a warm project never inherits another project's pre-SDK manifest prefix.
 
 ## Executable coverage of the extension
 
-entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original deny/allow/required pointers, code, path, project, null range and dependency/section message tokens. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
+entrypoint_oracle.dart is a finite policy-only reference exercised by test/contracts/public_contract_test.dart and test/contracts/public_boundary_test.dart. Linked fixtures bind an allows result or owned-source resolved-edge report to a policy, validating decisions and boundary diagnostic evidence. Its check comparison covers owned-source edges and independently supplied finite raw declaration names bound to explicit project/root/section and actual file inputs; repeated names in different files remain distinct. It compares original central-placement/deny/allow/required pointers, code, path, project, null range and dependency/section message tokens. Required comparisons additionally receive independent main-file section completeness facts in declaration_scans; occurrence files remain separate inputs. These finite facts do not establish that any real native enumeration completed. File-level source ownership and compiler/discovery diagnostics remain outside that comparator. Named endpoint examples supply explicit independent identity-to-key inputs in fixture registration; the finite oracle never derives a proof key from a public URI or certifies its physical origin. Dedicated unit tests verify target classification is retained with an unowned source. This suite neither implements Archway nor certifies compiler extraction, CLI argument parsing, filesystem behavior or platform compatibility.
 
 ## Repeated logical Dart evidence
 

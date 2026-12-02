@@ -6,19 +6,20 @@ import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
 import 'dart_resources.dart';
 import 'project_evidence.dart';
+import 'physical_paths.dart';
 
 /// Each bounded synchronous transaction releases text and YAML before yielding.
 /// Only eager compact facts and attributed issues cross the SDK await boundary.
 // Binding order, cancellation and compact occurrence publication share this
 // coordinator so each file completes before its event-loop handoff.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<({PackageDeclarationIndex index, List<Map<String, Object?>> issues})>
 acquireDeclarations(
   ProjectRequest request,
   DartResources resources,
   bool Function() cancelled,
 ) async {
-  final index = <String, Map<String, PackageDeclarationCollection>>{};
+  final index = <String, PackageDeclarationRoot>{};
   final issues = <Map<String, Object?>>[];
   for (final selection in request.selectedDependencies) {
     final prefix = selection.root == './' ? '' : selection.root;
@@ -50,7 +51,10 @@ acquireDeclarations(
         cancelled,
         optional: file.optional,
       );
-      final collections = index.putIfAbsent(selection.root, () => {});
+      final previousRoot = index[selection.root];
+      final collections = <String, PackageDeclarationCollection>{
+        ...?previousRoot?.collections,
+      };
       for (final collection in acquired.collections.entries) {
         final previous = collections[collection.key];
         final names = <String, List<PackageDependencyOccurrence>>{
@@ -68,6 +72,20 @@ acquireDeclarations(
               !file.optional || (previous?.mainNamesComplete ?? false),
         );
       }
+      final canonical = acquired.canonical;
+      index[selection.root] = PackageDeclarationRoot(
+        collections,
+        mainManifest: file.optional
+            ? previousRoot?.mainManifest
+            : canonical == null
+            ? null
+            : (
+                canonical: canonical,
+                path: publicPhysicalPath(
+                  repositoryRelativePath(request.selection.root, canonical),
+                ),
+              ),
+      );
       issues.addAll(acquired.issues);
       // The complete transaction has dropped native text/YAML before yielding.
       await Future<void>.delayed(Duration.zero);
@@ -84,6 +102,7 @@ acquireDeclarations(
 ({
   Map<String, Map<String, List<PackageDependencyOccurrence>>> collections,
   List<Map<String, Object?>> issues,
+  String? canonical,
 })
 _readBinding(
   ProjectRequest request,
@@ -97,18 +116,14 @@ _readBinding(
       <String, Map<String, List<PackageDependencyOccurrence>>>{};
   final issues = <Map<String, Object?>>[];
   final Map<Object?, Object?> document;
+  String? canonical;
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final native = p.normalize(p.join(request.selection.root, path));
-    final text = optional
-        ? readOptionalProvenanceText(
-            native,
-            ProvenanceOwner.sourceManifest,
-            resources,
-          )
-        : readProvenanceText(native, ProvenanceOwner.sourceManifest, resources);
+    final input = resources.readTextInput(native);
+    canonical = input.canonicalPath;
+    final text = input.text;
     if (cancelled()) throw const FormatException('Inspection cancelled.');
-    if (text == null) return (collections: const {}, issues: const []);
     final parsed = parseProvenanceYaml(
       text,
       native,
@@ -120,7 +135,11 @@ _readBinding(
     }
     document = parsed;
   } on Object catch (error) {
+    if (optional && error is ConfirmedAbsentInput) {
+      return (collections: const {}, issues: const [], canonical: null);
+    }
     return (
+      canonical: canonical,
       collections: const {},
       issues: _bindingUnknowns(selection, path, error.toString()),
     );
@@ -159,7 +178,7 @@ _readBinding(
       issues.add(_unknown(entry.value, sectionName, path, error.toString()));
     }
   }
-  return (collections: collections, issues: issues);
+  return (collections: collections, issues: issues, canonical: canonical);
 }
 
 List<Map<String, Object?>> _bindingUnknowns(

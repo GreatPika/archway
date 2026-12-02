@@ -83,7 +83,9 @@ projects containing Dart parts remains supported.
   parses URIs nor repeats origin acquisition. Assessment is independent of I/O
   and analyzer implementation, including through repository-owned imports.
   The primary declaration evidence is one root-to-native-collection-to-name-to-
-  ordered-occurrences index, frozen deeply at ProjectEvidence publication. Each
+  ordered-occurrences index, frozen deeply at ProjectEvidence publication. Each root
+  also retains one immutable canonical MAIN identity plus nullable admitted portable
+  repository path from the same regular-file read, even if later YAML fails. Each
   collection retains independent mainNamesComplete proof only after successful
   document mapping decode and finished native enumeration. Diagnostics do not
   determine completeness: fully enumerated invalid Pub keys preserve valid-name
@@ -102,7 +104,9 @@ projects containing Dart parts remains supported.
   `dart_declarations.dart` acquires explicit active manifest sections through the
   same project provider before SDK preparation, using the shared provenance YAML
   decoder once per selected logical document and retaining only eager names/issues across
-  event-loop yields. Successful whole-document decode precedes independent active
+  event-loop yields. The shared DartResources read returns bytes and its admitted
+  observation/canonical endpoint; analyzer files and provenance reuse this owner
+  without a mutable last-observation cache or another content acquisition. Successful whole-document decode precedes independent active
   section/entry admission; faults do not discard independently completed names. Its
   cancellation closure reads the invocation runtime directly, guarding read, parse,
   admission and each next file. Optional companion absence is consumed only from
@@ -150,6 +154,21 @@ supported embedding interface. There is no generic services/models bucket,
 command class hierarchy, or hypothetical adapter framework.
 
 Inspection owns the invocation-wide [assignment sequence](../../contracts/assignment/design.md#algorithm-and-evidence): one independent corpus with Stage A's cancelled known-subset qualification, actual completed original project/context admissions under Stage B's cancellation gate, one frozen compiler-neutral candidate view and one pure semantic assignment before extraction. DartAdapter retains opaque original compiler handles for mechanical extraction and one terminal awaited close per returned collection, detaching even on failure before final consolidation. ProjectEvidence derives the immutable logical view from actual frozen admissions while retaining original eligible cells. Dart acquisition attributes only repeated actual appends at their owning emission. Assessment never receives compiler objects or performs I/O. After terminal retirement, the ordered raw observation merge determines affected projects before Assessment discards their repeat groups without adjudication or reconciles each eligible group once. Its later projection consumes the existing decisions and actual progress, applying the [report-owned contradiction downgrade](../../contracts/json/decision.md#cross-project-observation-conflicts) and coverage before fact/policy admission, not reassignment. Repeat attribution is consumed before final recheck; the [report contract](../../contracts/json/decision.md#repeated-logical-dart-evidence) owns those result semantics. Final recheck independently reobserves the acquired ledger and original inventories without rebuilding the corpus. Late changes retain independent findings. One runtime guard and SDK preparation cache live for the check; preparation observations are attributed to each project.
+
+Plan owns one immutable qualified central-placement map with exact normalized
+project/root membership and original pointers, alongside the primary binding
+registry. Active placement selects all native sections and companions at every
+registered root, without duplicate local rule objects. Registration-only roots
+remain logical identities; broad compiler roots add no registrations. Required
+versus placement and allowed-reference roles validate before one Plan publication.
+Assessment applies the raw-conflicted-project gate before associating actual
+canonical MAIN suppliers across projects, then downgrades dependent role uncertainty
+before coverage. Native acquisition owns portable equality admission; Assessment
+consumes its compact path fact without importing native I/O or parsing URIs.
+It applies the lexical/canonical role table and withholds all dependent roles when
+one physical MAIN has conflicting module assignments. Independent declaration
+names, required presence and central placement still evaluate. Manifest roles
+remain distinct from source use-owner restrictions and confer no target privilege.
 
 Plan retains the actual policy dialect, immutable module/subsystem declarations and
 original policy indexes. Sparse ID and immediate-child views derive once from

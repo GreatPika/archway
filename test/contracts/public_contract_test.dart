@@ -28,6 +28,139 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('finite central placement rejects wrong verdict pointer and occurrence attribution', () {
+    final policy = _readFixture(
+      directory,
+      'fixtures/policy-package-declarations.json',
+    );
+    policy['nodes'] = [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': <Object?>[],
+        'public': <Object?>[],
+        'allows': <Object?>[],
+      },
+    ];
+    jsonObjects(policy['projects'])[0]['package_roots'] = ['./'];
+    policy['external_dependencies'] = {
+      'declarations': {
+        'package:http': [
+          {'project': 'app', 'root': './'},
+        ],
+        'package:closed': <Object?>[],
+      },
+      'packages': [
+        {'project': 'app', 'root': './', 'owner': 'app'},
+        {
+          'project': 'app',
+          'root': 'packages/nested/',
+          'dependencies': {
+            'deny': ['http'],
+          },
+        },
+      ],
+    };
+    for (final (root, section, file, name, denied) in [
+      (
+        'packages/nested/./',
+        'dependencies',
+        'packages/nested/pubspec.yaml',
+        'http',
+        true,
+      ),
+      (
+        'packages/nested/',
+        'dev_dependencies',
+        'packages/nested/pubspec.yaml',
+        'http',
+        true,
+      ),
+      (
+        'packages/nested/',
+        'dependency_overrides',
+        'packages/nested/pubspec.yaml',
+        'http',
+        true,
+      ),
+      (
+        'packages/nested/',
+        'dependency_overrides',
+        'packages/nested/pubspec_overrides.yaml',
+        'http',
+        true,
+      ),
+      ('./', 'dependencies', 'pubspec.yaml', 'http', false),
+      ('./', 'dependencies', 'pubspec.yaml', 'closed', true),
+    ]) {
+      final rows = [
+        {
+          'project': 'app',
+          'root': root,
+          'section': section,
+          'file': file,
+          'name': name,
+        },
+      ];
+      final correct = _readFixture(
+        directory,
+        'fixtures/check-package-declarations.json',
+      );
+      correct['status'] = denied ? 'negative' : 'ok';
+      correct['exit_code'] = denied ? 1 : 0;
+      final diagnostic = {
+        'code': 'PACKAGE_DEPENDENCY_WRONG_ROOT',
+        'severity': 'error',
+        'message': 'Dependency $name in $section is forbidden at this root.',
+        'rule_pointer': '/external_dependencies/declarations/package:$name',
+        'source_range': null,
+        'project_id': 'app',
+        'path': file,
+        'recovery_hints': <Object?>[],
+      };
+      jsonObject(correct['payload'])['violations'] = [if (denied) diagnostic];
+      expect(validators['public-result']!.errors(correct), isEmpty);
+      expect(() => invariants(correct), returnsNormally);
+      expect(
+        () => verifyLinked(correct, policy, declarations: rows),
+        returnsNormally,
+      );
+      final wrongVerdict = jsonObject(jsonDecode(jsonEncode(correct)));
+      wrongVerdict['status'] = denied ? 'ok' : 'negative';
+      wrongVerdict['exit_code'] = denied ? 0 : 1;
+      jsonObject(wrongVerdict['payload'])['violations'] = [
+        if (!denied) diagnostic,
+      ];
+      expect(validators['public-result']!.errors(wrongVerdict), isEmpty);
+      expect(() => invariants(wrongVerdict), returnsNormally);
+      expect(
+        () => verifyLinked(wrongVerdict, policy, declarations: rows),
+        throwsFormatException,
+      );
+      if (!denied) continue;
+      for (final (field, value) in [
+        (
+          'rule_pointer',
+          '/external_dependencies/packages/1/dependencies/deny/0',
+        ),
+        ('project_id', 'other'),
+        ('path', 'other/pubspec.yaml'),
+        ('code', 'PACKAGE_DEPENDENCY_NOT_ALLOWED'),
+        ('message', 'Dependency wrong in $section is forbidden.'),
+        ('message', 'Dependency $name in other_section is forbidden.'),
+      ]) {
+        final wrong = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(wrong['payload'])['violations'])[0][field] =
+            value;
+        expect(validators['public-result']!.errors(wrong), isEmpty);
+        expect(() => invariants(wrong), returnsNormally);
+        expect(
+          () => verifyLinked(wrong, policy, declarations: rows),
+          throwsFormatException,
+        );
+      }
+    }
+  });
   test('finite required presence rejects wrong verdicts and attribution from independent scan facts', () {
     final policy = _readFixture(
       directory,
