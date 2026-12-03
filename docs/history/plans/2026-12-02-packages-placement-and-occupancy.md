@@ -174,7 +174,7 @@ Work Budget And Cost Displacement: At construction/import/reset, derive immutabl
 
 ## Execution Units
 
-### [ ] Unit 1: Enable truthful opt-in node occupancy
+### [x] Unit 1: Enable truthful opt-in node occupancy
 
 Owner: Plan policy admission and Inspection node-occupancy assessment
 Boundary: Introduce only the minimal selected-node mode and source-domain completeness required for this result; existing queries and JSON projection stay compatible.
@@ -196,7 +196,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Discover packages within admitted bounds
+### [x] Unit 2: Discover packages within admitted bounds
 
 Owner: Inspection corpus traversal, observation ledger and pure request/evidence values
 Boundary: Fuse current source traversal and original prefix admission with independently qualified package-search purposes; no alternate walker or cross-phase cache.
@@ -221,7 +221,7 @@ Depends On:
 
 - Unit 1 — produces: opt-in structure configuration and qualified source coverage; consumed as: the existing check activation and source-domain completeness for bounded discovery.
 
-### [ ] Unit 3: Admit actual package identities through native MAIN acquisition
+### [x] Unit 3: Admit actual package identities through native MAIN acquisition
 
 Owner: Concrete Dart package/declaration acquisition and its pure evidence projection
 Boundary: Extend the current pre-SDK transaction; factual MAIN demand remains separate from declaration permission and compiler admission.
@@ -242,7 +242,7 @@ Depends On:
 
 - Unit 2 — produces: qualified candidate/expected roots, original native observations and completeness; consumed as: factual MAIN demands and discovery membership prerequisites.
 
-### [ ] Unit 4: Validate factual package file and owner membership
+### [x] Unit 4: Validate factual package file and owner membership
 
 Owner: Inspection pure membership/attribution assessment over Plan and admitted native facts
 Boundary: Use C and actual source-root identities; contains-owner and optional singular attribution are distinct from static roles and compiler membership.
@@ -261,7 +261,7 @@ Depends On:
 
 - Unit 3 — produces: admitted actual package identities, roots, names and fact completeness; consumed as: the unique root relation and actual owner-membership prerequisites.
 
-### [ ] Unit 5: Compose declarations with actual owner code presence
+### [x] Unit 5: Compose declarations with actual owner code presence
 
 Owner: Plan required-presence predicate, concrete native section facets and Inspection declaration joins
 Boundary: Reuse existing central placement and permission decisions; add only separately selected structural membership/aggregate obligations.
@@ -280,7 +280,7 @@ Depends On:
 
 - Unit 4 — produces: qualified package/owner membership and source-presence conditions; consumed as: actual-root eligibility and conditional declaration obligations.
 
-### [ ] Unit 6: Resolve literal normal and special file placements
+### [x] Unit 6: Resolve literal normal and special file placements
 
 Owner: Plan literal placement catalogue and Inspection current-file matching
 Boundary: Introduce literal package-relative routes with explicit exact-parent/subtree semantics and exact special paths; no template grammar is required yet.
@@ -299,7 +299,7 @@ Depends On:
 
 - Unit 4 — produces: unique qualified package/source-root and Plan-owner membership; consumed as: literal placement eligibility and actual package-relative rendering.
 
-### [ ] Unit 7: Extend placements with finite templates and coordinates
+### [x] Unit 7: Extend placements with finite templates and coordinates
 
 Owner: Plan stage-safe route grammar and Inspection native-name interpolation
 Boundary: Extend the same working placement engine; names, shapes, roles, formats, tuples and forbidden values stay project data.
@@ -319,7 +319,7 @@ Depends On:
 
 - Unit 6 — produces: working literal rendering, explicit special partition and placement cardinality; consumed as: the single engine extended by finite coordinate/name substitution.
 
-### [ ] Unit 8: Enforce shared-location owner leaf partitions
+### [x] Unit 8: Enforce shared-location owner leaf partitions
 
 Owner: Plan static placement-group and structural-exception predicates
 Boundary: Group by package/source root, route and every non-leaf coordinate; static declaration usage is independent of current occupancy.
@@ -340,7 +340,7 @@ Depends On:
 
 - Unit 7 — produces: validated route/coordinate catalogue and rendered placement declarations; consumed as: complete non-leaf groups, owner assignments and exact structural exceptions.
 
-### [ ] Unit 9: Preserve and check every path and placement occupancy obligation
+### [x] Unit 9: Preserve and check every path and placement occupancy obligation
 
 Owner: Plan original owns provenance and Inspection occupancy assessment
 Boundary: Capture every original occurrence before existing dedup/minimization; ownership still uses the existing minimized classifier.
@@ -360,7 +360,7 @@ Depends On:
 
 - Unit 8 — produces: validated complete placement groups and special/ordinary partition; consumed as: the canonical placement catalogue whose individual fullness is checked.
 
-### [ ] Unit 10: Check exact required files and conditional public entries
+### [x] Unit 10: Check exact required files and conditional public entries
 
 Owner: Plan exact-file obligations, existing native safe probes/ledger and Inspection terminal assertions
 Boundary: Conditions consume fixed prior source membership; probes may not add C, permission or compiler context.
@@ -379,7 +379,7 @@ Depends On:
 - Unit 5 — produces: shared required-presence decision and qualified actual-source condition semantics; consumed as: conditional absence/presence evaluation without a second rule engine.
 - Unit 7 — produces: validated finite package-relative/name-rendered exact addresses; consumed as: required and special entry address resolution without new acquisition masks.
 
-### [ ] Unit 11: Reject configured prohibited current paths
+### [x] Unit 11: Reject configured prohibited current paths
 
 Owner: Plan finite path predicates and Inspection source/MAIN terminal assessment
 Boundary: Apply configurable prefix/immediate/basename/suffix predicates and exact exemptions, including owner-independent retired paths.
