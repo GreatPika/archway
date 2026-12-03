@@ -688,9 +688,23 @@ void main() {
               as List;
       (unicodeRows[1] as Map)['special_template'] =
           'préfix_{package.name}\u0301.dart';
+      unicodeRows.add({
+        'owner': 'a',
+        'route': 'entry',
+        'source_root': 'src/',
+        'special_template': '{package.name}\u0308.dart',
+      });
+      (unicodePolicy['structure'] as Map)['required_files'] = [
+        {
+          'project': 'app',
+          'root': 'container/',
+          'template': 'src/{package.name}\u0308.dart',
+        },
+      ];
       final unicodePaths = [
         'container/src/a_b/á/a.dart',
         'container/src/préfix_á.dart',
+        'container/src/ä.dart',
       ];
       for (final path in unicodePaths) {
         final file = File('${root.path}/$path');
@@ -716,7 +730,8 @@ void main() {
           jsonObjects(composed.payload['violations']).where(
             (row) =>
                 unicodePaths.contains(row['path']) &&
-                (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+                    (row['code'] as String).startsWith('STRUCTURE_PLACEMENT') ||
+                row['rule_pointer'] == '/structure/required_files/0',
           ),
           isEmpty,
         );
@@ -730,6 +745,24 @@ void main() {
               .map((row) => row['path']),
           name == 'missing' ? unicodePaths : <String>[],
         );
+        expect(
+          jsonObjects(composed.payload['unknowns'])
+              .where(
+                (row) => row['rule_pointer'] == '/structure/required_files/0',
+              )
+              .map(
+                (row) => (
+                  row['code'],
+                  row['path'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          name == 'missing'
+              ? [('STRUCTURE_UNAVAILABLE', 'container/', 'app', null)]
+              : const <(String, String, String, Null)>[],
+        );
+        expect(jsonObject(composed.payload['observed'])['files'], 7);
       }
       for (final path in unicodePaths) {
         await File('${root.path}/$path').delete();

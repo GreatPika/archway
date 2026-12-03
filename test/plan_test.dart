@@ -279,6 +279,29 @@ void main() {
         pointer.replaceFirst('/rows/0', '/rows/1'),
       ]);
       rows.removeLast();
+      row['special_template'] = 'é{package.name}.dart';
+      rows.add(
+        Map<String, Object?>.from(row)
+          ..['special_template'] = 'e\u0301{package.name}.dart',
+      );
+      final canonicalDuplicate = await admission();
+      expect(canonicalDuplicate.status, 'invalid_policy');
+      expect(
+        canonicalDuplicate.diagnostics.map(
+          (finding) => (finding.code, finding.rulePointer),
+        ),
+        [
+          ('STRUCTURE_PLACEMENT_COLLISION', pointer),
+          (
+            'STRUCTURE_PLACEMENT_COLLISION',
+            pointer.replaceFirst('/rows/0', '/rows/1'),
+          ),
+        ],
+      );
+      (rows.last as Map)['special_template'] = 'other{package.name}.dart';
+      expect((await admission()).status, 'ok');
+      rows.removeLast();
+      row.remove('special_template');
       final routeMap = ((policy['structure'] as Map)['routes'] as Map);
       routeMap['fixed'] = {'path': 'src/a_b/', 'match': 'subtree'};
       (((policy['nodes'] as List).single as Map)['routes'] as List).add(
