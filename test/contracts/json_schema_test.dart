@@ -670,15 +670,30 @@ void main() {
               },
               false,
             ),
-            (
-              {
-                'template': '{area',
-                'match': 'parent',
-                'coordinates': <String, Object?>{},
-                'shapes': <String, Object?>{},
-              },
-              false,
-            ),
+            for (final (text, admitted) in [('{area}', true), ('{area', false)])
+              (
+                {
+                  'template': text,
+                  'match': 'parent',
+                  'coordinates': {
+                    'area': {
+                      'format': {
+                        'first': ['a-z'],
+                        'rest': ['a-z'],
+                      },
+                      'forbidden': <String>[],
+                    },
+                  },
+                  'shapes': {
+                    'one': {
+                      'required': ['area'],
+                      'optional': <String>[],
+                      'absent': <String>[],
+                    },
+                  },
+                },
+                admitted,
+              ),
           ])
             (
               {

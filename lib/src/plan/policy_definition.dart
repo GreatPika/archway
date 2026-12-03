@@ -496,15 +496,9 @@ class StructuralPathTemplate {
       return null;
     }
     return (
-      prefix: normalizeRepositoryPath(
-        '${prefix}x',
-        file: true,
-      ).replaceFirst(RegExp(r'x$'), ''),
+      prefix: normalizeRepositoryPathAffix(prefix, beforeToken: true),
       token: token,
-      suffix: normalizeRepositoryPath(
-        'x$suffix',
-        file: true,
-      ).replaceFirst('x', ''),
+      suffix: normalizeRepositoryPathAffix(suffix, beforeToken: false),
     );
   }
 

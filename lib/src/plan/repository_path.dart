@@ -47,6 +47,13 @@ String normalizeRepositoryPath(
   return segments.join('/') + (directory || value.endsWith('/') ? '/' : '');
 }
 
+/// Validate a template affix in its component context, then normalize it alone.
+/// Probe bytes never become part of the canonical rendering/key representation.
+String normalizeRepositoryPathAffix(String affix, {required bool beforeToken}) {
+  normalizeRepositoryPath(beforeToken ? '${affix}x' : 'x$affix', file: true);
+  return unicode.nfc(affix);
+}
+
 /// Canonical decomposition for bounded component comparisons only.
 /// This view never replaces an admitted path or native package identity.
 String repositoryComponentComparison(String component) =>
