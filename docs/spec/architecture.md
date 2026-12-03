@@ -87,8 +87,8 @@ every-original replay completeness. Queries remain policy-only.
 Plan admits immutable original required rows referencing the existing project,
 binding, owner and optional membership profile. Admission-local maps share
 prepared static addresses and parsed templates, then expire. Runtime rendering
-uses qualified actual native MAIN facts; no common assessment assumes MAIN's
-filename or section grammar. Required name roots join the existing per-project
+uses qualified actual native MAIN facts without reconstructing native paths
+or interpreting section grammar in the common required-file renderer. Required name roots join the existing per-project
 native demand before SDK work or condition evaluation; one native read/decode
 serves the union of roles.
 
@@ -225,9 +225,13 @@ The primary native index retains explicit occurrence origin and separate native
 validation/raw MAIN completeness. A small MAIN-presence view references its
 collection objects; it retains neither another name set nor parse state. Known
 nonmaps are raw-empty but native-incomplete. The native owner supplies actual
-logical MAIN provenance even when cancellation prevents its read. Pure assessment
-uses these facets without Pub filename guesses, new source scans or per-rule
-ownership calls. Raw bytes/YAML end inside each synchronous transaction before
+logical MAIN provenance even when cancellation prevents its read. Required-file
+rendering and current forbidden-path assessment consume these native facets
+without MAIN filename inference, new source scans or per-rule ownership calls.
+Current Dart package-name and package-identity diagnostics derive their logical
+MAIN address with the canonical Dart codec. They do not reconstruct native
+filesystem routes or decode Pub YAML/name grammar in common assessment; another
+concrete codec may require adaptation at that owning diagnostic boundary. Raw bytes/YAML end inside each synchronous transaction before
 its yield; acquisition masks and project-local target-name memo end with
 acquisition, compact facts with assessment/report, and original observations
 with report/replay. Existing terminal compiler handle retirement is unchanged.

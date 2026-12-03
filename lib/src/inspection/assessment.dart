@@ -2241,6 +2241,10 @@ class _ForbiddenPaths {
   bool get needsSources => _sourceModes.isNotEmpty;
   bool get needsMains => _mainModes.isNotEmpty;
   final _members = <(PackageDiscoveryProfile, String), _ForbiddenSource>{};
+  // Final raw qualification is immutable before this assessment. Only demanded
+  // original roots borrow a native fact/null once; no names or parse state are
+  // copied, aliases remain separate, and the projection expires with dispatch.
+  final _sourceNames = <MembershipRootFact, PackageMainFact?>{};
   final _placements =
       <(PackageDiscoveryProfile, String), _ForbiddenPlacements>{};
   final Ownership? Function(String) _currentOwnership;
@@ -2352,7 +2356,11 @@ class _ForbiddenPaths {
     if (index == null) {
       index = _ForbiddenCoverage();
       for (final exclude in plan.exclude) {
-        index.at(exclude).domains.add((profile: null, path: exclude));
+        index.at(exclude).domains.add((
+          profile: null,
+          root: null,
+          path: exclude,
+        ));
       }
       _exclusions = index;
     }
@@ -2364,7 +2372,11 @@ class _ForbiddenPaths {
     final selected = _profileExclusions.putIfAbsent(profile, () {
       final result = _ForbiddenCoverage();
       for (final exclude in excludes) {
-        result.at(exclude).domains.add((profile: profile, path: exclude));
+        result.at(exclude).domains.add((
+          profile: profile,
+          root: null,
+          path: exclude,
+        ));
       }
       return result;
     });
@@ -2413,8 +2425,30 @@ class _ForbiddenPaths {
     }
   }
 
+  // Native identity/raw qualification and name validity are one root decision,
+  // independent of source-root availability. A changed MAIN cannot supply false.
+  // ignore: cyclomatic-complexity
+  bool? _sourceNameMatches(MembershipRootFact root, String expected) {
+    final name = _sourceNames.putIfAbsent(root, () {
+      final native = root.nativePackage;
+      final main = native?.mainPath;
+      return native?.canonicalDirectory != null &&
+              native?.mainManifest != null &&
+              main != null &&
+              !_rawConflicts.covers(root.binding.root) &&
+              !_rawConflicts.covers(main)
+          ? native?.mainFact
+          : null;
+    });
+    return name == null || name.documentStatus == 'unknown'
+        ? null
+        : name.documentStatus != 'valid' || name.nameStatus != 'valid'
+        ? false
+        : name.qualifiedName == expected;
+  }
+
   // Membership, native name and prior placement are separate finite conjuncts.
-  // reduce known false before unknown in this one owner-boundary decision.
+  // Reduce known false before unknown in this one owner-boundary decision.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   bool? sourceSelection(
     ForbiddenPathRule rule,
@@ -2438,17 +2472,9 @@ class _ForbiddenPaths {
           ? false
           : null,
     );
-    if (branch.packageName != null) {
+    if (branch.packageName case final expected?) {
       if (member.roots.length == 1) {
-        final root = member.roots.single;
-        final name = root.available ? root.nativePackage?.mainFact : null;
-        values.add(
-          name == null || name.documentStatus == 'unknown'
-              ? null
-              : name.documentStatus != 'valid' || name.nameStatus != 'valid'
-              ? false
-              : name.qualifiedName == branch.packageName,
-        );
+        values.add(_sourceNameMatches(member.roots.single, expected));
       } else {
         values.add(null);
       }
@@ -2581,8 +2607,8 @@ class _ForbiddenPaths {
     final domains = _ForbiddenCoverage();
     final selected = _ForbiddenCoverage();
     for (final scope in plan.scope) {
-      domains.at(scope).domains.add((profile: null, path: scope));
-      selected.at(scope).domains.add((profile: null, path: scope));
+      domains.at(scope).domains.add((profile: null, root: null, path: scope));
+      selected.at(scope).domains.add((profile: null, root: null, path: scope));
     }
     for (final package in membership?.packages ?? <PackageMembershipFact>[]) {
       final profile = package.profile;
@@ -2608,13 +2634,18 @@ class _ForbiddenPaths {
             if (_excludedCovers(bounded, profile: profile)) {
               continue;
             }
-            domains.at(bounded).domains.add((profile: profile, path: bounded));
+            domains.at(bounded).domains.add((
+              profile: profile,
+              root: root,
+              path: bounded,
+            ));
             if (!root.available) {
               unavailable(
                 'source',
                 bounded,
                 profile: profile,
                 profileOnly: true,
+                sourceRoot: root,
               );
             }
           }
@@ -2636,7 +2667,13 @@ class _ForbiddenPaths {
         if (profile == null) {
           unavailable('source', bounded);
         } else if (!_excludedCovers(bounded, profile: profile)) {
-          unavailable('source', bounded, profile: profile, profileOnly: true);
+          unavailable(
+            'source',
+            bounded,
+            profile: profile,
+            profileOnly: true,
+            sourceRoot: selection.root,
+          );
         }
       }
     }
@@ -2687,8 +2724,9 @@ class _ForbiddenPaths {
   }
 
   // Each argument qualifies a distinct domain/provenance axis. Dispatch keeps
-  // the finite conjunction here without a generic condition evaluator.
-  // ignore: number-of-parameters, halstead-volume, cyclomatic-complexity
+  // the finite conjunction and borrowed root qualification here without a
+  // generic condition evaluator or repeated domain/root search.
+  // ignore: number-of-parameters, halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
   void unavailable(
     String kind,
     String domain, {
@@ -2696,11 +2734,13 @@ class _ForbiddenPaths {
     bool profileOnly = false,
     bool unscopedOnly = false,
     String? project,
+    MembershipRootFact? sourceRoot,
   }) {
     final selected = <ForbiddenPathRule>{};
     for (final entry in dispatch.entries) {
       final view = entry.key ? domain.toLowerCase() : domain;
       for (final (rule, branch) in entry.value.overlapping(view)) {
+        final expectedName = branch.packageName;
         if (kind == 'source' && _sourceInert.contains((rule, branch)) ||
             unscopedOnly && rule.profile != null ||
             branch.kind != null && branch.kind != kind ||
@@ -2716,7 +2756,15 @@ class _ForbiddenPaths {
                 rule.profile != null &&
                 rule.profile?.project.id != project ||
             branch.root != null &&
-                !sourceDomainsOverlap(branch.root?.root ?? './', domain)) {
+                (sourceRoot != null
+                    ? branch.root != sourceRoot.binding
+                    : !sourceDomainsOverlap(
+                        branch.root?.root ?? './',
+                        domain,
+                      )) ||
+            sourceRoot != null &&
+                expectedName != null &&
+                _sourceNameMatches(sourceRoot, expectedName) == false) {
           continue;
         }
         // An exact original domain has a known owner even for folded lexical
@@ -2775,10 +2823,14 @@ class _ForbiddenMain {
   });
 }
 
-typedef _ForbiddenDomain = ({PackageDiscoveryProfile? profile, String path});
+typedef _ForbiddenDomain = ({
+  PackageDiscoveryProfile? profile,
+  MembershipRootFact? root,
+  String path,
+});
 
 /// Invocation-local coverage projection retains original selected domain bounds,
-/// borrowed profile refs and certificates until path assessment ends.
+/// borrowed profile/root/native refs and certificates until assessment ends.
 class _ForbiddenCoverage {
   final children = <String, _ForbiddenCoverage>{};
   final domains = <_ForbiddenDomain>{};

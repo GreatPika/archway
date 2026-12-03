@@ -306,6 +306,7 @@ DeclarationPathDetail _resolveDemand(
     guard();
     final input = resources.readInput(
       '${demand.native}${p.separator}$pubMainManifestName',
+      packageMain: true,
     );
     manifest = (
       canonical: input.canonicalPath,
