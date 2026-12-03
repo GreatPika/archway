@@ -146,7 +146,7 @@ If a source decision exceeds its direct acceptance/evidence surface, split indep
 ## 8. Durable Impact And Permanent Artifact Admission
 
 Before choosing permanent test impact, apply the
-[Test Marginal Value Gate](../../layered-code-review/references/test-marginal-value-gate.md).
+[testing rules](../../../rules/testing.md).
 
 Classify every Matrix row as exactly one of `NONE`, `ADD`, `EXTEND_COVERAGE`, `UPDATE_EXISTING`, or `REDUCE_OR_REMOVE`.
 
@@ -182,8 +182,7 @@ Require exact new artifact paths only when fixed upstream or extending an existi
 
 ## 9. Execution Units And Dependency DAG
 
-Apply the execution-unit decomposition and admission criteria in
-`engineering-change-unit-criteria.md`.
+Apply the [execution-unit decomposition and admission criteria](engineering-change-unit-criteria.md).
 
 Use contiguous unchecked headings in topological order:
 

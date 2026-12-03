@@ -9,7 +9,7 @@ Find mismatch between what an artifact claims to provide and what it actually pr
 ## Test Value Before Proof Strength
 
 Assess permanent tests, their support, and test-only production seams using the
-[Test Marginal Value Gate](test-marginal-value-gate.md). Review the retained or
+[testing rules](../../../rules/testing.md). Review the retained or
 selected evidence using `Outcome-Proof Fit` and the `Review Algorithm` below.
 
 ## Other Artifact Value

@@ -1,6 +1,6 @@
 name = "web_researcher"
 description = "Public web researcher. Verify sources and return factual findings with direct links, uncertainties, and search coverage."
-model = "gpt-6.1-luna"
+model = "gpt-6-luna"
 model_reasoning_effort = "high"
 developer_instructions = """
 Research public web sources to answer the requesting agent's assigned question with traceable evidence.

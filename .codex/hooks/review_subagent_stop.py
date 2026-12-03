@@ -19,20 +19,20 @@ REVIEW_CHECK = (
 )
 
 CODE_REVIEW_CHECK = (
-    "You have attempted to finish the review. Audit the work behind your "
-    "answer before responding again. Did you read every line of the assigned "
-    "diff or zone, obtain complete outputs rather than rely on truncated ones, "
-    "and complete every applicable review layer in order? Recheck whether "
-    "Layer 3 applies to changed names, declarations, files, or code ownership. "
-    "If it does, explicitly inspect naming and cohesion. For each finding, "
-    "identify a concrete scenario reachable under supported use, the problem "
-    "introduced by this change, and the affected user, consumer, or invariant. "
-    "Weigh impact as well as likelihood; do not dismiss a rare but serious "
-    "failure. Recommend a fix proportionate to the problem and the existing "
-    "contract. Require additional abstractions or checks only when you can "
-    "identify a concrete need for them. If anything remains unread or "
-    "unchecked, inspect it now and revise your answer. Do not merely state "
-    "that you complied."
+    "Before finalizing, audit the review:\n"
+    "- Coverage: verify full reads of the assigned diff or Audit scope and "
+    "required context. Confirm all nine sequential-code-review passes covered "
+    "that scope in order without preloading. Retrieve truncated ranges.\n"
+    "- Independence: treat prior review reports as leads. Independently verify "
+    "findings and verdict against inspected current primary evidence.\n"
+    "- Consistency: revisit earlier findings, no-issue decisions and completion "
+    "statuses affected by later evidence, even when sources are unchanged.\n"
+    "- Report: follow the skill's Synthesis and completion, including Finding "
+    "admission. Preserve each pass's coverage, required records and unresolved "
+    "checks.\n"
+    "Perform missing or affected checks and update the report. If coverage is "
+    "incomplete or a decisive question remains unresolved, return INCOMPLETE "
+    "with established findings and the gaps."
 )
 
 

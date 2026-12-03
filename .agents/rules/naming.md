@@ -16,6 +16,9 @@ and test structure authorities own placement and proof boundaries. Data and
 schema identifiers, asset names, and document formats remain with their own
 governing sources.
 
+Before choosing or reviewing names, read `.agents/rules/naming.local.md` from the
+repository root if it exists and apply its relevant naming conventions.
+
 ## C1 — Form and established spelling
 
 Follow the project's language conventions and configured lint rules. Preserve

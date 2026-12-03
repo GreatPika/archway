@@ -5,3 +5,5 @@ Adapted from [Superpowers](https://github.com/obra/superpowers), packaged versio
 preserved verbatim in [LICENSE](LICENSE).
 
 Global skill calls use local references; the pollution helper accepts the consuming test runner and the waiting example is self-contained.
+Permanent-test admission uses the shared testing rules; temporary reproducer
+requirements remain part of the debugging workflow.

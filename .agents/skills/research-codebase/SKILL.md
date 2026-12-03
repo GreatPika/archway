@@ -35,6 +35,9 @@ If the user already provided the research question, proceed with the workflow.
 
 ### 1. Decompose The Research Question
 
+When you investigate a code path yourself, use Serena LSP under the
+[repository inspection rules](../../rules/repository-inspection.md).
+
 After receiving the research question:
 
 1. Read directly mentioned files completely before making claims about those

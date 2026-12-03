@@ -3,37 +3,45 @@
 Use this procedure for `create-or-update` and, after its complete audit, for
 `review-and-repair`. Apply `contract-rules.md` at every gate.
 
-## Closed authoring sequence
+## 1. Decompose execution units
 
-1. Read every explicit source and repository instruction route. Reconstruct
-   `Source Inputs` from those sources rather than trusting an inherited table;
-   represent each source once using its category, stable ID, and location or
+Start here before drafting contract sections. Read every explicit source and
+repository instruction route. Apply the [Authority Preflight](../SKILL.md#authority-preflight)
+and the source authority gate in [contract-rules.md](contract-rules.md).
+Reconstruct the decisions and each design's `Outcome-Proof Fit`. Trace owners
+and dependencies with Serena and reserve one viable direct proof route per
+independent failure family. Stop on any source conflict or unclosed material
+decision or proof.
+
+Use the [shared decomposition procedure](engineering-change-unit-criteria.md)
+to form a private, balanced, dependency-ordered unit outline. In repair, reuse
+the facts established by the audit and rework only the affected boundaries.
+
+## 2. Close and render the contract
+
+1. Reconstruct `Source Inputs` from the sources read during decomposition.
+   Represent each source once using its category, stable ID, and location or
    authority.
-2. Before forming units, confirm the sources permit authoring. Reconstruct their
-   decisions and each design's `Outcome-Proof Fit`, reserve one complete route
-   per independent failure family, and stop on any source conflict or missing
-   material decision or family.
-3. Select exactly one profile and all material obligations, including
+2. Select exactly one profile and all material obligations, including
    `WORK_BUDGET_CLOSURE` when required by `contract-rules.md`. Write a one-paragraph
    `Goal` that describes only the final intended repository state after all
    units, never planning, linting, reviewing, or intermediate work.
-4. Stabilize boundaries and publish the obligation ledger as Decision Trace.
+3. Stabilize boundaries and publish the obligation ledger as Decision Trace.
    Close every work-budget phase required by `contract-rules.md`. Verify every
    named owner, package, path, document, registry, schema, generated output,
    public API, and consumer exists now or is explicitly a future artifact.
-5. Build independently committable units, combining all sides of an atomic
-   public-seam migration when separation would not compile. Assign semantic
-   outcome keys and complete every direct Matrix mapping.
-6. Before lint or review, fill every Matrix row's false-positive case and kill
+4. Assign semantic outcome keys to the units and complete every direct Matrix
+   mapping.
+5. Before lint or review, fill every Matrix row's false-positive case and kill
    signal, then apply its evidence. If it stays green, repair the evidence or
    omitted family before implementation. Add one complete admission per new
    permanent failure family and only cross-unit or repository closure to the
    Verification Gate.
-7. Render from the template, lint, and complete the semantic self-audit in
-   `contract-rules.md`. Source/conflict closure precedes units; unit closure
-   precedes outcomes, evidence, admissions, and gate; lint and review closure
-   are terminal gates, not substitutes for earlier ones.
-8. Complete the fresh-review closure below. Repair only evidence-backed
+6. If detailed obligations or proof change a unit, recheck the affected
+   boundaries, dependencies, and sizes against the shared procedure. Render
+   from the template, lint, and complete the semantic self-audit in
+   `contract-rules.md`.
+7. Complete the fresh-review closure below. Repair only evidence-backed
    findings; every edit returns to lint and invalidates the review verdict.
 
 Run path-based mechanical lint from the repository root:
@@ -66,19 +74,17 @@ that verdict and requires lint plus one new fresh review.
 
 ## Review-and-repair boundary
 
-Begin with a complete review-only audit. Repair only the smallest
-evidence-backed change that closes each finding, and only in the supplied active
-contract. If a finding needs missing product, architecture, API, error-taxonomy,
-verification, or other authority, make no edit at all: preserve the artifact
-byte-for-byte and return `BLOCKED` with the applicable finding route. Do not
-turn missing authority into a Contract Blocker, a preferred repair, or an
-invented decision.
+Begin with a complete review-only audit. Recheck [unit decomposition](#1-decompose-execution-units)
+wherever the findings affect it, then make the smallest evidence-backed repair
+in the supplied active contract. If any finding depends on missing material
+evidence or authority, preserve the artifact byte-for-byte and return `BLOCKED`
+with the applicable finding route.
 
 ## Contract Blocker output
 
-On an authoring source conflict or missing material decision, return a Contract
-Blocker as the user-visible artifact. Preserve every already-written draft,
-whether it predates the run or was written during it. A blocker never
+On a source conflict, an unclosed material decision, or missing direct proof in
+`create-or-update`, return a Contract Blocker. Preserve every already-written
+draft, whether it predates the run or was written during it. A blocker never
 authorizes deleting the draft; delete it only when the user explicitly requests
 that deletion. Do not present the preserved draft as a complete implementable
 contract. Return exactly the five sections in `contract-rules.md`: `Goal`,

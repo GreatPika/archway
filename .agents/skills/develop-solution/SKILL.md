@@ -9,8 +9,10 @@ Apply this algorithm to features, bug fixes, refactors, and other changes.
 The [shared review contract](handoff.md) owns readiness criteria and review outcomes.
 
 1. **Ground.** Establish the requested outcome, constraints, current behavior,
-   and owning boundaries from repository evidence. Delegate missing facts to
-   `codebase_researcher`; bring product decisions to the user.
+   and owning boundaries from repository evidence. Trace code with Serena LSP
+   under the [repository inspection rules](../../rules/repository-inspection.md).
+   Delegate missing facts to `codebase_researcher`; bring product decisions to
+   the user.
 2. **Propose.** Compare viable approaches by lifecycle cost, then choose the
    simplest sufficient change at its owning layer. Explain affected owners, reuse,
    costs, compatibility and verification. Before selection, prepare the contract's
