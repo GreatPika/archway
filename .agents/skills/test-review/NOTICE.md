@@ -10,3 +10,10 @@ represented as an unchanged copy of that revision.
 Peter Steinberger's [authoring-gate change](https://github.com/openclaw/openclaw/commit/a8714eea9a15adb80dffaebe5883229382635a0b)
 records the upstream test-audit workflow. The copyright holder is retained exactly
 as stated in the upstream LICENSE: OpenClaw Foundation.
+
+The local workflow is named `test-review` and separates read-only Changes/Audit
+from explicitly assigned caller-owned pruning. Shared
+[testing rules](../../rules/testing.md) combine its proof-quality guidance with
+PikaSkills' marginal-value policy; admission, retention and retirement use that
+single owner. The campaign retains baseline, keeper and preservation checks
+without imposing a repository-specific branch or landing workflow.

@@ -1,6 +1,6 @@
 name = "griller"
 description = "Read-only decision interviewer. Stress-tests other agents' proposals and answers through the grilling skill; returns questions, recommendations, and interview conclusions."
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 nickname_candidates = ["griller"]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sequential Code Review"
+  short_description: "Review with nine focused skills, one pass at a time"
+  default_prompt: "Use $sequential-code-review to review the assigned changes with nine focused skills in sequence."

@@ -43,6 +43,10 @@ await execFileAsync('git', ['init'], { cwd: projectDir });
 ```
 
 ### 3. Ask: What Called This?
+
+Use Serena LSP to trace callers under the
+[repository inspection rules](../../rules/repository-inspection.md).
+
 ```typescript
 WorktreeManager.createSessionWorktree(projectDir, sessionId)
   → called by Session.initializeWorkspace()

@@ -36,8 +36,14 @@ a narrower scope.
    source citation, or green suite remains.
 4. Apply the Design Proportionality Backstop to every material obligation added
    or strengthened by the contract.
-5. For a full contract, simulate the repository state after every unit and
-   audit all consistency requirements in `contract-rules.md`. Independently
+5. For a full contract, independently apply the
+   [shared decomposition procedure](engineering-change-unit-criteria.md) using
+   current source and dependency evidence. Report `NON_IMPLEMENTABLE_UNIT`
+   for a concrete grouping defect or a violation of the applicable unit-count
+   policy. When size exposes a defect, identify the safe split or merge and its
+   effect on reviewability. Accept equally valid groupings and justified size
+   deviations. Simulate the repository state after every unit and audit all
+   consistency requirements in `contract-rules.md`. Independently
    apply its adversarial audit to every Matrix row and required work-budget
    phase, deriving cases only from the current sources. Report an unrepresented
    family as `SOURCE_DECISION_DROPPED` and represented but non-killing evidence
@@ -47,14 +53,20 @@ a narrower scope.
    missing authority or contradiction is evidence-backed; requested authority
    would resolve it; no provisional boundary, unit, verification row, preferred
    repair, or implementation choice appears; and the final-state Goal does not
-   choose a blocked decision. A valid blocker is not deficient because full
-   contract sections are absent. Block an unnecessary blocker when available
-   sources and repository facts already resolve every decision sufficiently to
-   author a full contract.
+   choose a blocked decision. Trace the code relationships that could affect
+   the blocker's completeness or authority. A valid blocker is not deficient
+   because full contract sections are absent. Block an unnecessary blocker
+   when available sources and repository facts already resolve every decision
+   sufficiently to author a full contract.
 
 `PASS` requires lint plus either a full contract satisfying
 `contract-rules.md` or a valid Contract Blocker. Lint is not semantic closure;
 any material defect is `BLOCKED`.
+
+After checking independent sources, return `BLOCKED` with
+`HANDOFF_NOT_IMPLEMENTABLE` when Serena cannot establish a relationship needed
+for a material review conclusion. Name the missing relation and the evidence
+needed to complete the review.
 
 ## Routes and output
 

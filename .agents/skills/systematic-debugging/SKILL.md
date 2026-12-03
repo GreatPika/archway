@@ -47,6 +47,9 @@ You MUST complete each phase before proceeding to the next.
 
 ### Phase 1: Root Cause Investigation
 
+Use Serena LSP to find code and trace calls under the
+[repository inspection rules](../../rules/repository-inspection.md).
+
 **BEFORE attempting ANY fix:**
 
 1. **Read Error Messages Carefully**
@@ -175,7 +178,7 @@ You MUST complete each phase before proceeding to the next.
    - One-off test script if no framework
    - MUST have before fixing
    - Use the local [tdd skill](../tdd/SKILL.md) when test-first work applies
-   - Apply [test-audit](../test-audit/SKILL.md) before admitting a permanent test
+   - Apply the shared [testing rules](../../rules/testing.md) before admitting a permanent test
 
 2. **Implement Single Fix**
    - Address the root cause identified

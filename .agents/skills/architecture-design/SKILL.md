@@ -28,3 +28,7 @@ Only `authoring.md` permits artifact writes. Otherwise use read-only source quer
 and only `scripts/design_lint.py`: no implementation tests, builds, formatters,
 generators, migrations, installation, or completion checks. Read
 the relevant `references/design-artifact-schema.json` entry when a field's form is unclear.
+
+Use Serena LSP for code discovery and tracing under the
+[repository inspection rules](../../rules/repository-inspection.md) when the
+active procedure calls for code evidence.

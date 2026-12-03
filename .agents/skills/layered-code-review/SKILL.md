@@ -54,6 +54,9 @@ Use repository-local instructions, active plan contracts, linked designs,
 source inputs, source-of-truth documents, package layout, and local naming or
 fixture rules when they are relevant to the touched area.
 
+Use Serena LSP for symbol discovery and code tracing under the
+[repository inspection rules](../../rules/repository-inspection.md).
+
 For code or code-naming artifacts, read
 [Code naming](../../rules/naming.md) and apply C1–C8 within its task scope,
 including local bindings and record fields/labels. This applies even when the

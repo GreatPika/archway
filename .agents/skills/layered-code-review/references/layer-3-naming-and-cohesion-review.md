@@ -4,6 +4,9 @@ Use this layer for misleading file names, declarations placed under the wrong ow
 
 Run this after the normal code-review context is loaded when available. When invoked standalone, first load the current diff, changed file list, active plan, linked contracts, and relevant local naming or source-of-truth rules before reviewing. Do not replace repository naming rules; apply them to the reviewed diff.
 
+For standalone code tracing, use Serena LSP under the
+[repository inspection rules](../../../rules/repository-inspection.md).
+
 For naming decisions, read [Code naming](../../../rules/naming.md) and
 apply C1–C8 within its task scope. This layer owns placement, cohesion, and
 finding admission; the shared reference owns naming criteria.
