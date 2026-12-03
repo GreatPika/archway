@@ -125,7 +125,12 @@ class DartPackages {
         stackTrace,
       );
     }
-    final value = _yaml(path, owner);
+    final value = readProvenanceYaml(
+      path,
+      owner,
+      _resources,
+      packageMain: true,
+    );
     if (value is! Map<Object?, Object?>) {
       throw _InputFailure(
         ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),

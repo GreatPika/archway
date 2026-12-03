@@ -714,6 +714,22 @@ void main() {
           'root': 'packages/a/',
           'path': 'LICENSE',
         };
+        final forbidden = <String, Object?>{
+          'profile': 'workspace',
+          'select': [
+            <String, Object?>{
+              'kind': 'source',
+              'root': 'packages/a/',
+              'owner': 'app',
+              'path': {
+                'prefix': 'packages/a/',
+                'immediate_tokens': ['blocked'],
+                'suffix': '.dart',
+              },
+            },
+          ],
+          'exempt': ['packages/a/blocked/allowed.dart'],
+        };
         final policy = <String, Object?>{
           'version': version,
           'projects': [
@@ -745,14 +761,57 @@ void main() {
           'structure': {
             'discovery': {'workspace': profile},
             'required_files': [required],
+            'forbidden_paths': [forbidden],
           },
         };
         final loaded = await loadPolicy(policy);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected required-file Plan.');
+        final paths = plan.structure.forbiddenPaths;
+        expect(
+          paths.single.profile,
+          same(plan.structure.discovery['workspace']),
+        );
+        expect(() => paths.clear(), throwsUnsupportedError);
+        expect(() => paths.single.select.clear(), throwsUnsupportedError);
+        expect(() => paths.single.exempt.clear(), throwsUnsupportedError);
+        final predicate =
+            paths.single.select.single.path ??
+            fail('Expected finite path predicate.');
+        expect(() => predicate.immediateTokens.clear(), throwsUnsupportedError);
         final rules = plan.structure.requiredFiles;
         expect(identical(rules.single.project, plan.projects.single), isTrue);
         expect(() => rules.clear(), throwsUnsupportedError);
+        final branch =
+            (forbidden['select'] as List).single as Map<String, Object?>;
+        for (final (key, value, pointer) in <(String, Object?, String)>[
+          ('owner', 'missing', '/owner'),
+          ('root', 'missing/', '/root'),
+          ('route', 'missing', '/route'),
+          ('placement', '/not/an/original/row', '/placement'),
+          ('occupied', true, '/occupied'),
+          ('required', true, '/required'),
+        ]) {
+          final original = Map<String, Object?>.of(branch);
+          branch[key] = value;
+          final invalid = await loadPolicy(policy);
+          expect(invalid.status, 'invalid_policy');
+          expect(
+            invalid.diagnostics.single.rulePointer,
+            '/structure/forbidden_paths/0/select/0$pointer',
+          );
+          branch
+            ..clear()
+            ..addAll(original);
+        }
+        forbidden['profile'] = 'missing';
+        final unknownProfile = await loadPolicy(policy);
+        expect(
+          unknownProfile.diagnostics.single.rulePointer,
+          '/structure/forbidden_paths/0/profile',
+        );
+        forbidden['profile'] = 'workspace';
+        expect(predicate.immediateTokens, {'blocked'});
         for (final (patch, pointer) in <(Map<String, Object?>, String)>[
           ({'project': 'missing'}, '/project'),
           ({'root': 'missing/'}, '/root'),

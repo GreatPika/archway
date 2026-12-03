@@ -381,6 +381,8 @@ Plan _validatedPlan(
     nodes,
     routes,
   );
+  final selectedBindings =
+      <PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>{};
   final plan = Plan.validated(
     projects.values.toList(),
     scope,
@@ -398,6 +400,14 @@ Plan _validatedPlan(
         bindings,
         nodes,
         discovery,
+        selectedBindings,
+      ),
+      forbiddenPaths: _forbiddenPaths(
+        policy,
+        nodes,
+        discovery,
+        routes,
+        selectedBindings,
       ),
     ),
     packageBindings: bindings,
@@ -2180,6 +2190,8 @@ List<RequiredFileObligation> _requiredFiles(
   Map<String, Map<String, PackageDependencyBinding>> bindings,
   List<PlanNode> nodes,
   Map<String, PackageDiscoveryProfile> profiles,
+  Map<PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>
+  selectedBindings,
 ) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final rows = structure?['required_files'] as List<Object?>? ?? const [];
@@ -2188,8 +2200,6 @@ List<RequiredFileObligation> _requiredFiles(
   final templates = <String, StructuralPathTemplate>{};
   // Each used profile indexes its original binding refs once during admission.
   // This local lookup expires before Plan publication; profiles remain authoritative.
-  final selectedBindings =
-      <PackageDiscoveryProfile, Set<PackageDependencyBinding>>{};
   // Admission-local sharing ends here; original rows retain only immutable refs.
   final addresses =
       <
@@ -2252,9 +2262,14 @@ List<RequiredFileObligation> _requiredFiles(
       if (profile == null ||
           profile.membership == null ||
           profile.project != project ||
-          !selectedBindings
-              .putIfAbsent(profile, () => profile.bindings.toSet())
-              .contains(binding)) {
+          selectedBindings.putIfAbsent(
+                profile,
+                () => {
+                  for (final selected in profile.bindings)
+                    selected.root: selected,
+                },
+              )[binding.root] !=
+              binding) {
         _invalidRoute(
           '$conditionAt/profile',
           'Condition requires membership of this original project and binding.',
@@ -2294,6 +2309,158 @@ List<RequiredFileObligation> _requiredFiles(
       );
     }
     result.add(rule);
+  }
+  return result;
+}
+
+// Resolve original references once; the lazy binding indexes expire at publication.
+// ignore: number-of-parameters, source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
+List<ForbiddenPathRule> _forbiddenPaths(
+  Map<Object?, Object?> policy,
+  List<PlanNode> nodes,
+  Map<String, PackageDiscoveryProfile> profiles,
+  Map<String, StructuralRoute> routes,
+  Map<PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>
+  selectedBindings,
+) {
+  final structure = policy['structure'] as Map<Object?, Object?>?;
+  final rows = structure?['forbidden_paths'] as List<Object?>? ?? const [];
+  if (rows.isEmpty) return const [];
+  final owners = {for (final node in nodes) node.id: node};
+  final placements =
+      <PackageDiscoveryProfile, Map<String, FilePlacementRule>>{};
+  final result = <ForbiddenPathRule>[];
+  for (final (i, raw) in rows.indexed) {
+    final row = raw as Map<Object?, Object?>;
+    final pointer = '/structure/forbidden_paths/$i';
+    final profile = profiles[row['profile']];
+    if (row.containsKey('profile') && profile == null) {
+      _invalidRoute('$pointer/profile', 'Unknown discovery profile.');
+    }
+    final lower = row['comparison'] == 'unicode_lowercase';
+    String view(String text) => lower ? text.toLowerCase() : text;
+    final branches = <ForbiddenPathSelection>[];
+    for (final (j, value) in (row['select'] as List<Object?>).indexed) {
+      final branch = value as Map<Object?, Object?>;
+      final at = '$pointer/select/$j';
+      final kind = branch['kind'] as String?;
+      if (profile != null && kind != 'main' && profile.membership == null) {
+        _invalidRoute(
+          '$pointer/profile',
+          'Source profile requires membership.',
+        );
+      }
+      PlanNode? owner;
+      if (branch.containsKey('owner')) {
+        owner = owners[branch['owner']];
+        if (owner == null) _invalidRoute('$at/owner', 'Unknown owner.');
+      }
+      PackageDependencyBinding? root;
+      if (branch.containsKey('root')) {
+        if (profile == null) {
+          _invalidRoute('$at/root', 'Root requires an explicit profile.');
+        }
+        final index = selectedBindings.putIfAbsent(
+          profile,
+          () => {for (final binding in profile.bindings) binding.root: binding},
+        );
+        root = _membershipBinding(branch['root'], '$at/root', index);
+      }
+      StructuralRoute? route;
+      FilePlacementRule? placement;
+      for (final key in ['package_name', 'route', 'placement']) {
+        if (branch.containsKey(key) && profile == null) {
+          _invalidRoute('$at/$key', 'Selector requires an explicit profile.');
+        }
+      }
+      if (branch.containsKey('route')) {
+        route = routes[branch['route']];
+        if (route == null) _invalidRoute('$at/route', 'Unknown route.');
+      }
+      if (branch.containsKey('placement')) {
+        final selectedProfile =
+            profile ??
+            _invalidRoute('$at/placement', 'Placement requires a profile.');
+        final index = placements.putIfAbsent(
+          selectedProfile,
+          () => {
+            for (final group
+                in selectedProfile.membership?.placements ??
+                    <FilePlacementGroup>[])
+              for (final rule in group.rows) rule.pointer: rule,
+          },
+        );
+        placement = index[branch['placement']];
+        if (placement == null) {
+          _invalidRoute('$at/placement', 'Unknown original placement row.');
+        }
+      }
+      if ((route != null || placement != null) &&
+          (kind == 'main' || profile?.membership == null)) {
+        _invalidRoute(
+          '$at/${route != null ? 'route' : 'placement'}',
+          'Placement facts require source membership.',
+        );
+      }
+      final path = branch['path'] as Map<Object?, Object?>?;
+      String? lexical(String key) {
+        final raw = path?[key];
+        return raw is String ? view(raw) : null;
+      }
+
+      branches.add(
+        ForbiddenPathSelection(
+          kind: kind,
+          owner: owner,
+          root: root,
+          packageName: branch['package_name'] as String?,
+          route: route,
+          placement: placement,
+          path: path == null
+              ? null
+              : ForbiddenPathPredicate(
+                  exact: path['exact'] == null
+                      ? null
+                      : view(
+                          _policyPath(
+                            path['exact'] as String,
+                            '$at/path/exact',
+                            file: true,
+                          ),
+                        ),
+                  prefix: path['prefix'] == null
+                      ? null
+                      : view(
+                          _policyPath(
+                            path['prefix'] as String,
+                            '$at/path/prefix',
+                            directory: true,
+                          ),
+                        ),
+                  immediateTokens:
+                      (path['immediate_tokens'] as List<Object?>? ?? const [])
+                          .cast<String>()
+                          .map(view),
+                  filenamePrefix: lexical('filename_prefix'),
+                  basenameContains: lexical('basename_contains'),
+                  suffix: lexical('suffix'),
+                ),
+        ),
+      );
+    }
+    result.add(
+      ForbiddenPathRule(
+        pointer,
+        profile,
+        branches,
+        lowercase: lower,
+        exempt: [
+          for (final (j, path)
+              in (row['exempt'] as List<Object?>? ?? const []).indexed)
+            view(_policyPath(path as String, '$pointer/exempt/$j', file: true)),
+        ],
+      ),
+    );
   }
   return result;
 }

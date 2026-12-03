@@ -46,7 +46,10 @@ class DartAdapter {
   // The independent native demand reasons belong in this same preflight bracket.
   // ignore: source-lines-of-code, halstead-volume, maintainability-index
   Future<DartProjectHandle> admit(ProjectRequest request) async {
-    final resources = DartResources(request.project.id);
+    final resources = DartResources(
+      request.project.id,
+      repositoryRoot: request.selection.root,
+    );
     final admitted = <ContextAdmission>[];
     final originals = <DriverBasedAnalysisContext>[];
     final failures = _AdmissionFailures(resources, _dartRuntime);
@@ -114,6 +117,7 @@ class DartAdapter {
         failures.errors,
         discoveryComplete: failures.complete,
         declarations: declarations.index,
+        selectedMains: resources.selectedMains,
       )..unknowns.addAll(declarations.issues),
       resources,
       collection,

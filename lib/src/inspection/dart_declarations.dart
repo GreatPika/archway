@@ -399,7 +399,7 @@ _readBinding(
   try {
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     final native = p.normalize(p.join(request.selection.root, path));
-    final input = resources.readInput(native);
+    final input = resources.readInput(native, packageMain: !optional);
     canonical = input.canonicalPath;
     if (!optional) {
       sourceKey = (input.canonicalPath, input.observation.contentIdentity);

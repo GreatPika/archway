@@ -144,3 +144,13 @@ class NativeRouteRefusal extends InputObservation {
     noFollowRoot: noFollowRoot,
   );
 }
+
+/// Concrete selected MAIN route, referring to its existing native original.
+/// The original kind distinguishes regular presence, non-file and absence proof;
+/// document validity and compiler admission cannot replace that observation.
+class SelectedPackageMain {
+  final String path;
+  final String root;
+  final InputObservation original;
+  const SelectedPackageMain(this.path, this.root, this.original);
+}

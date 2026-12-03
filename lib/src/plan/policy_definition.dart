@@ -243,6 +243,7 @@ class StructuralConfiguration {
   final Map<String, PackageDiscoveryProfile> discovery;
   final Map<String, StructuralRoute> routes;
   final List<RequiredFileObligation> requiredFiles;
+  final List<ForbiddenPathRule> forbiddenPaths;
 
   /// One demand for source completion and terminal observation qualification.
   // All referenced collections/rules are frozen for this Plan generation.
@@ -251,7 +252,10 @@ class StructuralConfiguration {
       occupiedNodes.isNotEmpty ||
       occupiedOwns.isNotEmpty ||
       discovery.isNotEmpty ||
-      requiredFiles.any((rule) => rule.inCorpus);
+      requiredFiles.any((rule) => rule.inCorpus) ||
+      forbiddenPaths.any(
+        (rule) => rule.select.any((branch) => branch.kind != 'main'),
+      );
 
   StructuralConfiguration({
     Map<String, String> occupiedNodes = const {},
@@ -259,7 +263,9 @@ class StructuralConfiguration {
     Map<String, PackageDiscoveryProfile> discovery = const {},
     Map<String, StructuralRoute> routes = const {},
     List<RequiredFileObligation> requiredFiles = const [],
-  }) : requiredFiles = List.unmodifiable(requiredFiles),
+    List<ForbiddenPathRule> forbiddenPaths = const [],
+  }) : forbiddenPaths = List.unmodifiable(forbiddenPaths),
+       requiredFiles = List.unmodifiable(requiredFiles),
        occupiedNodes = Map.unmodifiable(occupiedNodes),
        occupiedOwns = Set.unmodifiable(occupiedOwns),
        discovery = Map.unmodifiable(discovery),
@@ -733,4 +739,62 @@ PlacementAddressResult renderStructuralAddress(
   } on FormatException catch (error) {
     return PlacementAddressResult.invalid(error.message);
   }
+}
+
+/// Finite current-path assertion; original references retain native semantics.
+class ForbiddenPathRule {
+  final String pointer;
+  final PackageDiscoveryProfile? profile;
+  final List<ForbiddenPathSelection> select;
+  final bool lowercase;
+  final Set<String> exempt;
+  ForbiddenPathRule(
+    this.pointer,
+    this.profile,
+    List<ForbiddenPathSelection> select, {
+    this.lowercase = false,
+    Iterable<String> exempt = const [],
+  }) : select = List.unmodifiable(select),
+       exempt = Set.unmodifiable(exempt);
+}
+
+class ForbiddenPathSelection {
+  final String? kind;
+  final PlanNode? owner;
+  final PackageDependencyBinding? root;
+  final String? packageName;
+  final StructuralRoute? route;
+  final FilePlacementRule? placement;
+  final ForbiddenPathPredicate? path;
+  const ForbiddenPathSelection({
+    this.kind,
+    this.owner,
+    this.root,
+    this.packageName,
+    this.route,
+    this.placement,
+    this.path,
+  });
+}
+
+/// Comparison views are compiled once at Plan admission, only for lexical paths.
+class ForbiddenPathPredicate {
+  final String? exact;
+  final String? prefix;
+  final int prefixDepth;
+  final Set<String> immediateTokens;
+  final String? filenamePrefix;
+  final String? basenameContains;
+  final String? suffix;
+  ForbiddenPathPredicate({
+    this.exact,
+    this.prefix,
+    Iterable<String> immediateTokens = const [],
+    this.filenamePrefix,
+    this.basenameContains,
+    this.suffix,
+  }) : prefixDepth = prefix == null || prefix == './'
+           ? 0
+           : prefix.split('/').length - 1,
+       immediateTokens = Set.unmodifiable(immediateTokens);
 }

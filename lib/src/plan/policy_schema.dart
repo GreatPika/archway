@@ -358,6 +358,7 @@ String? _validateStructure(Map<Object?, Object?> policy) {
     'discovery',
     'routes',
     'required_files',
+    'forbidden_paths',
   ], pointer);
   if (error != null) return error;
   final block = structure as Map<Object?, Object?>;
@@ -365,7 +366,9 @@ String? _validateStructure(Map<Object?, Object?> policy) {
   if (routeError != null) return routeError;
   final discoveryError = _validateDiscovery(block);
   if (discoveryError != null) return discoveryError;
-  return _validateOccupancy(block) ?? _validateRequiredFiles(block);
+  return _validateOccupancy(block) ??
+      _validateRequiredFiles(block) ??
+      _validateForbiddenPaths(block);
 }
 
 String? _validateOccupancy(Map<Object?, Object?> block) {
@@ -835,6 +838,112 @@ String? _validateRequiredWhen(Object? when, String at) {
   for (final field in ['profile', 'owner']) {
     if (!_identifier((condition as Map<Object?, Object?>)[field])) {
       return '$pointer/$field';
+    }
+  }
+  return null;
+}
+
+// Closed finite selector grammar; semantic references belong to Plan admission.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+String? _validateForbiddenPaths(Map<Object?, Object?> block) {
+  if (!block.containsKey('forbidden_paths')) return null;
+  final rows = block['forbidden_paths'];
+  const at = '/structure/forbidden_paths';
+  if (rows is! List<Object?>) return at;
+  for (final (i, raw) in rows.indexed) {
+    final pointer = '$at/$i';
+    final error = _validateFields(
+      raw,
+      ['select'],
+      ['profile', 'comparison', 'exempt'],
+      pointer,
+    );
+    if (error != null) return error;
+    final row = raw as Map<Object?, Object?>;
+    if (row.containsKey('profile') && !_identifier(row['profile'])) {
+      return '$pointer/profile';
+    }
+    if (row.containsKey('comparison') &&
+        !['exact', 'unicode_lowercase'].contains(row['comparison'])) {
+      return '$pointer/comparison';
+    }
+    if (row.containsKey('exempt')) {
+      final error = _validateArray(
+        row['exempt'],
+        _nonemptyString,
+        '$pointer/exempt',
+      );
+      if (error != null) return error;
+    }
+    final branches = row['select'];
+    if (branches is! List<Object?> || branches.isEmpty) {
+      return '$pointer/select';
+    }
+    for (final (j, value) in branches.indexed) {
+      final location = '$pointer/select/$j';
+      final error = _validateFields(value, [], [
+        'kind',
+        'owner',
+        'root',
+        'package_name',
+        'route',
+        'placement',
+        'path',
+      ], location);
+      if (error != null) return error;
+      final branch = value as Map<Object?, Object?>;
+      if (branch.isEmpty) return location;
+      if (branch.containsKey('kind') &&
+          !['source', 'main'].contains(branch['kind'])) {
+        return '$location/kind';
+      }
+      for (final key in ['owner', 'route']) {
+        if (branch.containsKey(key) && !_identifier(branch[key])) {
+          return '$location/$key';
+        }
+      }
+      for (final key in ['root', 'package_name', 'placement']) {
+        if (branch.containsKey(key) && !_nonemptyString(branch[key])) {
+          return '$location/$key';
+        }
+      }
+      if (!branch.containsKey('path')) continue;
+      final path = branch['path'];
+      final nested = _validateFields(path, [], [
+        'exact',
+        'prefix',
+        'immediate_tokens',
+        'filename_prefix',
+        'basename_contains',
+        'suffix',
+      ], '$location/path');
+      if (nested != null) return nested;
+      final fields = path as Map<Object?, Object?>;
+      if (fields.isEmpty) return '$location/path';
+      for (final key in [
+        'exact',
+        'prefix',
+        'filename_prefix',
+        'basename_contains',
+        'suffix',
+      ]) {
+        if (fields.containsKey(key) && !_nonemptyString(fields[key])) {
+          return '$location/path/$key';
+        }
+      }
+      if (fields.containsKey('immediate_tokens')) {
+        if (!fields.containsKey('prefix')) return '$location/path/prefix';
+        final error = _validateArray(
+          fields['immediate_tokens'],
+          (v) =>
+              _nonemptyString(v) &&
+              !(v as String).contains('/') &&
+              !['.', '..'].contains(v),
+          '$location/path/immediate_tokens',
+          nonempty: true,
+        );
+        if (error != null) return error;
+      }
     }
   }
   return null;

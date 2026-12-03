@@ -54,13 +54,20 @@ class NativeInputKindMismatch extends FileSystemException {
 class DartResources implements afs.ResourceProvider {
   final _base = PhysicalResourceProvider.INSTANCE;
   final String project;
+  final String? repositoryRoot;
   final observations = <InputObservation>[];
   List<String>? _readAttempts;
   final failures = <String>[];
   final _seen = <String>{};
   Map<String, InputObservation>? _inputCapture;
   bool _recordingAliases = false;
-  DartResources(this.project);
+  // One observed-purpose projection retains only original references, keyed by
+  // original native route. It never bypasses reads/journal originals or merges
+  // canonical aliases. Native B/E may append until retirement; F borrows values
+  // through this read-only live view, with no admission-time copy or document.
+  final _selectedMains = <String, SelectedPackageMain>{};
+  Iterable<SelectedPackageMain> get selectedMains => _selectedMains.values;
+  DartResources(this.project, {this.repositoryRoot});
 
   /// Capture phase-used facts before journal deduplication. The transient index
   /// owns no bytes and is discarded when the phase closes, including on failure.
@@ -109,12 +116,13 @@ class DartResources implements afs.ResourceProvider {
   // to one operation; successful clients must not obtain a second observation.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
   ({Uint8List bytes, InputObservation observation, String canonicalPath})
-  readInput(String path) {
+  readInput(String path, {bool packageMain = false}) {
     _readAttempts?.add(path);
     final type = FileSystemEntity.typeSync(path);
     if (type != FileSystemEntityType.file) {
       if (type == FileSystemEntityType.notFound) {
-        _record(path, absenceOnly: true);
+        final absent = _record(path, absenceOnly: true).observation;
+        _publishMainInput(absent, packageMain);
         throw ConfirmedAbsentInput(path);
       }
       final observed = _record(path, allowRefusedKind: true).observation;
@@ -124,6 +132,7 @@ class DartResources implements afs.ResourceProvider {
           path,
         );
       }
+      _publishMainInput(observed, packageMain);
       throw NativeInputKindMismatch(path, 'file');
     }
     final acquired = _record(path, allowRefusedKind: true);
@@ -135,6 +144,7 @@ class DartResources implements afs.ResourceProvider {
     if (canonical == null) {
       throw StateError('Read input has no canonical endpoint');
     }
+    _publishMainInput(observation, packageMain);
     return (
       bytes: acquired.bytes ?? (throw StateError('Read input has no bytes.')),
       observation: observation,
@@ -142,10 +152,30 @@ class DartResources implements afs.ResourceProvider {
     );
   }
 
+  // The native transaction alone associates a selected MAIN route with an
+  // actual regular/kind/absence original; common assessment reconstructs none.
+  void _publishMainInput(InputObservation observation, bool packageMain) {
+    final root = repositoryRoot;
+    if (packageMain && root != null) {
+      final relative = repositoryRelativePath(root, observation.native);
+      if (relative != null) {
+        final directory = p.posix.dirname(relative);
+        _selectedMains.putIfAbsent(
+          observation.native,
+          () => SelectedPackageMain(
+            relative,
+            directory == '.' ? './' : '$directory/',
+            observation,
+          ),
+        );
+      }
+    }
+  }
+
   /// Text clients share UTF-8 decoding at the same native read owner.
   ({String text, InputObservation observation, String canonicalPath})
-  readTextInput(String path) {
-    final input = readInput(path);
+  readTextInput(String path, {bool packageMain = false}) {
+    final input = readInput(path, packageMain: packageMain);
     return (
       text: decodeInputText(input.bytes),
       observation: input.observation,
