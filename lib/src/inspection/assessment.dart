@@ -619,6 +619,28 @@ class InspectionAssessment {
     }
   }
 
+  void assessForbiddenPaths(
+    Plan plan,
+    CanonicalCorpus corpus,
+    List<String> conflicts,
+    Map<String, ProjectEvidence> evidence,
+  ) {
+    if (plan.structure.forbiddenPaths.isEmpty) return;
+    final paths = _ForbiddenPaths(
+      plan,
+      corpus,
+      conflicts,
+      violations,
+      unknowns,
+      membership,
+      placements,
+      (path) => _files[path]?.ownership,
+    );
+    paths.sources(_files.values.map((row) => row.ownership));
+    paths.mains(evidence);
+    paths.coverage(evidence, membership);
+  }
+
   /// Compare actual bounded candidates, independently of compiler admission.
   // Completion, both set differences and their original attribution must agree.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
@@ -2108,3 +2130,802 @@ bool _requiredCorpusComplete(Plan plan, String path, CanonicalCorpus corpus) =>
     plan.scope.any((scope) => repositoryPathMatches(scope, path)) &&
     !plan.exclude.any((exclude) => repositoryPathMatches(exclude, path)) &&
     _sourceDomainComplete([path], corpus.completedScopes, corpus.sourceGaps);
+
+// Invocation-local literal dispatch. A candidate is split once per requested
+// comparison mode; unrelated prefixes never visit each other's predicates.
+class _ForbiddenPathDispatch {
+  final children = <String, _ForbiddenPathDispatch>{};
+  final prefixes = <(ForbiddenPathRule, ForbiddenPathSelection)>[];
+  final exact = <(ForbiddenPathRule, ForbiddenPathSelection)>[];
+  _ForbiddenPathDispatch at(String path) {
+    var current = this;
+    for (final part
+        in path == './'
+            ? <String>[]
+            : path.split('/').where((p) => p.isNotEmpty)) {
+      current = current.children.putIfAbsent(part, _ForbiddenPathDispatch.new);
+    }
+    return current;
+  }
+
+  Iterable<(ForbiddenPathRule, ForbiddenPathSelection)> descendants() sync* {
+    yield* prefixes;
+    yield* exact;
+    for (final child in children.values) {
+      yield* child.descendants();
+    }
+  }
+
+  Iterable<(ForbiddenPathRule, ForbiddenPathSelection)> overlapping(
+    String path,
+  ) sync* {
+    var current = this;
+    final parts = path == './'
+        ? <String>[]
+        : path.split('/').where((p) => p.isNotEmpty).toList();
+    for (final part in parts) {
+      yield* current.prefixes;
+      final child = current.children[part];
+      if (child == null) return;
+      current = child;
+    }
+    if (repositoryPathKind(path) == RepositoryPathKind.exact) {
+      yield* current.exact;
+    } else {
+      yield* current.descendants();
+    }
+  }
+
+  Iterable<(ForbiddenPathRule, ForbiddenPathSelection)> select(
+    List<String> parts,
+  ) sync* {
+    var current = this;
+    yield* current.prefixes;
+    for (final (i, part) in parts.indexed) {
+      final child = current.children[part];
+      if (child == null) return;
+      current = child;
+      if (i == parts.length - 1) {
+        yield* current.exact;
+      } else {
+        yield* current.prefixes;
+      }
+    }
+  }
+}
+
+class _ForbiddenPathView {
+  final String path;
+  final List<String> parts;
+  String get basename => parts.last;
+  _ForbiddenPathView(this.path) : parts = path.split('/');
+  // Keep the closed lexical conjunction together; each finite axis is independent.
+  // ignore: cyclomatic-complexity
+  bool matches(ForbiddenPathPredicate? predicate) {
+    if (predicate == null) return true;
+    final prefix = predicate.prefix;
+    if (predicate.exact != null && predicate.exact != path ||
+        prefix != null && !repositoryPathMatches(prefix, path)) {
+      return false;
+    }
+    if (predicate.immediateTokens.isNotEmpty &&
+        (parts.length <= predicate.prefixDepth + 1 ||
+            !predicate.immediateTokens.contains(
+              parts[predicate.prefixDepth],
+            ))) {
+      return false;
+    }
+    final filenamePrefix = predicate.filenamePrefix;
+    final basenameContains = predicate.basenameContains;
+    final suffix = predicate.suffix;
+    return (filenamePrefix == null || basename.startsWith(filenamePrefix)) &&
+        (basenameContains == null || basename.contains(basenameContains)) &&
+        (suffix == null || basename.endsWith(suffix));
+  }
+}
+
+// Pure path assessment borrows fixed corpus ownership and qualified originals.
+// Its invocation-local dispatch, joins and coverage share one release boundary.
+// splitting the orchestration would retain duplicate projections of those facts.
+// Exact source eligibility and shared ownership lookups use this same lifetime.
+// ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes, number-of-methods
+class _ForbiddenPaths {
+  final Plan plan;
+  final CanonicalCorpus corpus;
+  final List<String> conflicts;
+  final Map<bool, _ForbiddenPathDispatch> dispatch = {};
+  final List<Map<String, Object?>> violations;
+  final List<Map<String, Object?>> unknowns;
+  final _sourceModes = <bool>{};
+  final _mainModes = <bool>{};
+  bool get needsSources => _sourceModes.isNotEmpty;
+  bool get needsMains => _mainModes.isNotEmpty;
+  final _members = <(PackageDiscoveryProfile, String), _ForbiddenSource>{};
+  final _placements =
+      <(PackageDiscoveryProfile, String), _ForbiddenPlacements>{};
+  final Ownership? Function(String) _currentOwnership;
+  // Only demanded original exact/MAIN paths missing from C populate this tiny
+  // invocation lookup. C ownership is borrowed by reference, never copied.
+  // same-path exact preparation and MAIN filters share one pure owner query.
+  final _extraOwners = <String, Ownership>{};
+  // Borrow original ordinary exclusions in one lazy invocation index. Compiled
+  // source eligibility is independent of MAIN eligibility and never folds native
+  // spellings; the derived refs/index expire with this pure assessment.
+  _ForbiddenCoverage? _exclusions;
+  final _profileExclusions = <PackageDiscoveryProfile, _ForbiddenCoverage>{};
+  final _sourceInert = <(ForbiddenPathRule, ForbiddenPathSelection)>{};
+  final _rawConflicts = _ForbiddenCoverage();
+  final _actualMains = <(String, String), _ForbiddenMain>{};
+  final _selectedProfiles = <(String, String), Set<PackageDiscoveryProfile>>{};
+  // Compile only demanded modes/joins once before visiting any candidate.
+  // The nested loops resolve distinct original rules and borrowed factual axes.
+  // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
+  _ForbiddenPaths(
+    this.plan,
+    this.corpus,
+    this.conflicts,
+    this.violations,
+    this.unknowns,
+    PackageMembershipEvidence? membership,
+    List<FilePlacementFact> placements,
+    this._currentOwnership,
+  ) {
+    for (final conflict in conflicts) {
+      _rawConflicts.at(conflict == '.' ? './' : conflict).complete = true;
+    }
+    final sourceProfiles = <PackageDiscoveryProfile>{};
+    final placementProfiles = <PackageDiscoveryProfile>{};
+    for (final rule in plan.structure.forbiddenPaths) {
+      for (final branch in rule.select) {
+        // Exact branches have one possible lexical target. Classify it once
+        // with the same predicate/exemption semantics before gap dispatch.
+        final path = branch.path;
+        final target = path?.exact;
+        if (target != null &&
+            (rule.exempt.contains(target) ||
+                !_ForbiddenPathView(target).matches(path))) {
+          continue;
+        }
+        final literal = target ?? path?.prefix;
+        final sourceInert =
+            branch.kind != 'main' &&
+            !rule.lowercase &&
+            literal != null &&
+            _excludedCovers(literal, profile: rule.profile);
+        if (sourceInert && branch.kind == 'source') continue;
+        if (sourceInert) _sourceInert.add((rule, branch));
+        final owner = branch.owner;
+        if (target != null &&
+            !rule.lowercase &&
+            owner != null &&
+            _ownerOf(target).ownerId != owner.id) {
+          continue;
+        }
+        final index = dispatch.putIfAbsent(
+          rule.lowercase,
+          _ForbiddenPathDispatch.new,
+        );
+        final node = index.at(target ?? path?.prefix ?? './');
+        (target == null ? node.prefixes : node.exact).add((rule, branch));
+
+        if (branch.kind != 'main' && !sourceInert) {
+          _sourceModes.add(rule.lowercase);
+          if (rule.profile case final profile?) {
+            sourceProfiles.add(profile);
+            if (branch.route != null || branch.placement != null) {
+              placementProfiles.add(profile);
+            }
+          }
+        }
+        if (branch.kind != 'source' &&
+            branch.route == null &&
+            branch.placement == null) {
+          _mainModes.add(rule.lowercase);
+        }
+      }
+    }
+    if (sourceProfiles.isNotEmpty) {
+      for (final file in membership?.files ?? <MembershipFileFact>[]) {
+        if (sourceProfiles.contains(file.profile)) {
+          _members[(file.profile, file.ownership.path)] = _ForbiddenSource(
+            file,
+          );
+        }
+      }
+    }
+    if (placementProfiles.isNotEmpty) {
+      for (final fact in placements) {
+        if (placementProfiles.contains(fact.file.profile)) {
+          _placements
+              .putIfAbsent((
+                fact.file.profile,
+                fact.file.ownership.path,
+              ), _ForbiddenPlacements.new)
+              .add(fact);
+        }
+      }
+    }
+  }
+
+  bool _excludedCovers(String path, {PackageDiscoveryProfile? profile}) {
+    var index = _exclusions;
+    if (index == null) {
+      index = _ForbiddenCoverage();
+      for (final exclude in plan.exclude) {
+        index.at(exclude).domains.add((profile: null, path: exclude));
+      }
+      _exclusions = index;
+    }
+    if (index.coversDomain(path)) return true;
+    final excludes = profile?.membership?.exclude;
+    if (profile == null || excludes == null || excludes.isEmpty) return false;
+    // Each demanded profile borrows only its original membership exclusions.
+    // Global bounds remain shared; all indexes expire with this invocation.
+    final selected = _profileExclusions.putIfAbsent(profile, () {
+      final result = _ForbiddenCoverage();
+      for (final exclude in excludes) {
+        result.at(exclude).domains.add((profile: profile, path: exclude));
+      }
+      return result;
+    });
+    return selected.coversDomain(path);
+  }
+
+  Ownership _ownerOf(String path) =>
+      _currentOwnership(path) ??
+      _extraOwners.putIfAbsent(path, () => plan.owner(path));
+
+  // One C progression performs dispatch, exact subtraction and OR reduction.
+  // ignore: halstead-volume, cyclomatic-complexity
+  void sources(Iterable<Ownership> sources) {
+    if (!needsSources) return;
+    for (final ownership in sources) {
+      final path = ownership.path;
+      final rawAvailable = !_rawConflicts.covers(path);
+      for (final entry in dispatch.entries) {
+        if (!_sourceModes.contains(entry.key)) continue;
+        final view = _ForbiddenPathView(entry.key ? path.toLowerCase() : path);
+        final matches = <ForbiddenPathRule, bool?>{};
+        for (final (rule, branch) in entry.value.select(view.parts)) {
+          if (_sourceInert.contains((rule, branch)) ||
+              rule.exempt.contains(view.path) ||
+              !view.matches(branch.path) ||
+              branch.kind == 'main' ||
+              branch.owner != null && branch.owner?.id != ownership.ownerId) {
+            continue;
+          }
+          final result = sourceSelection(rule, branch, path, rawAvailable);
+          if (result == false) continue;
+          if (result == true || !matches.containsKey(rule)) {
+            matches[rule] = result;
+          }
+        }
+        for (final entry in matches.entries) {
+          finding(
+            entry.key,
+            entry.value == true
+                ? 'STRUCTURE_PATH_FORBIDDEN'
+                : 'STRUCTURE_UNAVAILABLE',
+            path,
+          );
+        }
+      }
+    }
+  }
+
+  // Membership, native name and prior placement are separate finite conjuncts.
+  // reduce known false before unknown in this one owner-boundary decision.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  bool? sourceSelection(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    String path,
+    bool rawAvailable,
+  ) {
+    final profile = rule.profile;
+    final values = <bool?>[rawAvailable ? true : null];
+    if (profile == null) return values.single;
+    final member = _members[(profile, path)];
+    if (member == null) return false;
+    final file = member.file;
+    if (branch.root != null && !member.bindings.contains(branch.root)) {
+      return false;
+    }
+    values.add(
+      file.unique
+          ? true
+          : file.unfinishedRoots.isEmpty && file.sourceAvailable
+          ? false
+          : null,
+    );
+    if (branch.packageName != null) {
+      if (member.roots.length == 1) {
+        final root = member.roots.single;
+        final name = root.available ? root.nativePackage?.mainFact : null;
+        values.add(
+          name == null || name.documentStatus == 'unknown'
+              ? null
+              : name.documentStatus != 'valid' || name.nameStatus != 'valid'
+              ? false
+              : name.qualifiedName == branch.packageName,
+        );
+      } else {
+        values.add(null);
+      }
+    }
+    if (branch.route != null || branch.placement != null) {
+      final placement = _placements[(profile, path)];
+      final selected = placement == null ? false : placement.select(branch);
+      values.add(
+        selected == false && !file.unique && file.unfinishedRoots.isNotEmpty
+            ? null
+            : selected,
+      );
+    }
+    if (values.contains(false)) return false;
+    return values.contains(null) ? null : true;
+  }
+
+  // Selected and discovered actual MAINs merge by logical path/project. The
+  // concrete corpus owner supplies the filename; registration never proves it.
+  // Merge only actual selected/discovered MAIN originals, then visit that domain
+  // once. Presence, namespace, native syntax and raw qualification stay distinct.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  void mains(Map<String, ProjectEvidence> evidence) {
+    if (!needsMains) return;
+    for (final profile in plan.structure.discovery.values) {
+      for (final binding in profile.bindings) {
+        _selectedProfiles
+            .putIfAbsent((profile.project.id, binding.root), () => {})
+            .add(profile);
+      }
+    }
+    for (final project in evidence.entries) {
+      for (final actual in project.value.selectedMains) {
+        _actualMains[(project.key, actual.path)] = _ForbiddenMain(
+          actual.path,
+          project.key,
+          actual.root,
+          project.value.declarations[actual.root],
+          {...?_selectedProfiles[(project.key, actual.root)]},
+          original: actual,
+        );
+      }
+    }
+    for (final entry in plan.structure.discovery.entries) {
+      final profile = entry.value;
+      for (final package
+          in (corpus.packageSearches[entry.key]?.packages ??
+                  <String, DiscoveredPackage>{})
+              .entries) {
+        final actual = package.value;
+        final path = actual.mainPath;
+        if (!actual.mainFile || !actual.mainInSearch || path == null) continue;
+        _actualMains.putIfAbsent(
+            (profile.project.id, path),
+            () => _ForbiddenMain(
+              path,
+              profile.project.id,
+              package.key,
+              evidence[profile.project.id]?.declarations[package.key],
+              {},
+            ),
+          )
+          ..discovered = actual
+          ..profiles.add(profile);
+      }
+    }
+    for (final main in _actualMains.values) {
+      if (!main.current) continue;
+      final rawAvailable = !_rawConflicts.covers(main.path);
+      for (final entry in dispatch.entries) {
+        if (!_mainModes.contains(entry.key)) continue;
+        final view = _ForbiddenPathView(
+          entry.key ? main.path.toLowerCase() : main.path,
+        );
+        final matches = <ForbiddenPathRule, bool?>{};
+        for (final (rule, branch) in entry.value.select(view.parts)) {
+          if (rule.exempt.contains(view.path) ||
+              !view.matches(branch.path) ||
+              branch.kind == 'source' ||
+              branch.route != null ||
+              branch.placement != null ||
+              rule.profile != null && !main.profiles.contains(rule.profile) ||
+              branch.root != null && branch.root?.root != main.root ||
+              branch.owner != null &&
+                  _ownerOf(main.path).ownerId != branch.owner?.id) {
+            continue;
+          }
+          final name = main.native?.mainFact;
+          if (rawAvailable &&
+              branch.packageName != null &&
+              name != null &&
+              name.documentStatus != 'unknown' &&
+              name.qualifiedName != branch.packageName) {
+            continue;
+          }
+          final result =
+              !rawAvailable ||
+                  branch.packageName != null && name?.qualifiedName == null
+              ? null
+              : true;
+          if (result == true || !matches.containsKey(rule)) {
+            matches[rule] = result;
+          }
+        }
+        for (final entry in matches.entries) {
+          finding(
+            entry.key,
+            entry.value == true
+                ? 'STRUCTURE_PATH_FORBIDDEN'
+                : 'STRUCTURE_UNAVAILABLE',
+            main.path,
+            project: main.project,
+          );
+        }
+      }
+    }
+  }
+
+  // Prepare completeness once from the same selected domains and originals.
+  // Gaps dispatch to overlapping selectors; rules never rescan the corpus,
+  // search inventories, certificates or native observations to publish clean.
+  // Source selection, profile root demands and MAIN originals have different
+  // completeness boundaries, assembled once before gap-driven publication.
+  // The root/membership/C-bound loops are one ordered join before publication.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
+  void coverage(
+    Map<String, ProjectEvidence> evidence,
+    PackageMembershipEvidence? membership,
+  ) {
+    final domains = _ForbiddenCoverage();
+    final selected = _ForbiddenCoverage();
+    for (final scope in plan.scope) {
+      domains.at(scope).domains.add((profile: null, path: scope));
+      selected.at(scope).domains.add((profile: null, path: scope));
+    }
+    for (final package in membership?.packages ?? <PackageMembershipFact>[]) {
+      final profile = package.profile;
+      final selection = profile.membership;
+      if (selection == null) continue;
+      for (final root in package.roots) {
+        final selectedDomains = selection.scope == null
+            ? [root.path]
+            : [
+                for (final scope in selection.scope ?? <String>[])
+                  if (repositoryPathMatches(root.path, scope))
+                    scope
+                  else if (repositoryPathMatches(scope, root.path))
+                    root.path,
+              ];
+        for (final domain in selectedDomains) {
+          // A profile qualifies members of C; its full-root completeness demand
+          // remains with membership and cannot expand forbidden source paths.
+          for (final original in selected.overlapping(domain)) {
+            final bounded = repositoryPathMatches(original.path, domain)
+                ? domain
+                : original.path;
+            if (_excludedCovers(bounded, profile: profile)) {
+              continue;
+            }
+            domains.at(bounded).domains.add((profile: profile, path: bounded));
+            if (!root.available) {
+              unavailable(
+                'source',
+                bounded,
+                profile: profile,
+                profileOnly: true,
+              );
+            }
+          }
+        }
+      }
+    }
+    for (final gap in {...corpus.sourceGaps, ...conflicts}) {
+      // Raw failures may name an unclassified physical ancestor. Intersect that
+      // region with the original selected exact/prefix bound before dispatch.
+      final region = gap.endsWith('/') ? gap : '$gap/';
+      for (final selection in domains.overlapping(gap, physicalPrefix: true)) {
+        final profile = selection.profile;
+        final bounded =
+            gap == selection.path ||
+                repositoryPathMatches(region, selection.path)
+            ? selection.path
+            : region;
+        if (_excludedCovers(bounded)) continue;
+        if (profile == null) {
+          unavailable('source', bounded);
+        } else if (!_excludedCovers(bounded, profile: profile)) {
+          unavailable('source', bounded, profile: profile, profileOnly: true);
+        }
+      }
+    }
+    if (!needsMains) return;
+    for (final entry in plan.structure.discovery.entries) {
+      final profile = entry.value;
+      for (final gap in {
+        ...?corpus.packageSearches[entry.key]?.gaps,
+        ...conflicts.where((path) => _discoveryConflictRelevant(profile, path)),
+      }) {
+        unavailable(
+          'main',
+          gap.endsWith('/') ? gap : '$gap/',
+          profile: profile,
+          project: profile.project.id,
+        );
+      }
+    }
+    for (final project in evidence.values) {
+      for (final entry in project.declarations.entries) {
+        final native = entry.value;
+        final path = native.mainPath;
+        if (path == null) continue;
+        final actual = _actualMains[(project.request.project.id, path)];
+        if (actual?.current == true ||
+            actual?.original != null && !_rawConflicts.covers(path)) {
+          continue;
+        }
+        unavailable(
+          'main',
+          path,
+          project: project.request.project.id,
+          unscopedOnly: true,
+        );
+        for (final profile
+            in _selectedProfiles[(project.request.project.id, entry.key)] ??
+                <PackageDiscoveryProfile>{}) {
+          unavailable(
+            'main',
+            path,
+            profile: profile,
+            profileOnly: true,
+            project: project.request.project.id,
+          );
+        }
+      }
+    }
+  }
+
+  // Each argument qualifies a distinct domain/provenance axis. Dispatch keeps
+  // the finite conjunction here without a generic condition evaluator.
+  // ignore: number-of-parameters, halstead-volume, cyclomatic-complexity
+  void unavailable(
+    String kind,
+    String domain, {
+    PackageDiscoveryProfile? profile,
+    bool profileOnly = false,
+    bool unscopedOnly = false,
+    String? project,
+  }) {
+    final selected = <ForbiddenPathRule>{};
+    for (final entry in dispatch.entries) {
+      final view = entry.key ? domain.toLowerCase() : domain;
+      for (final (rule, branch) in entry.value.overlapping(view)) {
+        if (kind == 'source' && _sourceInert.contains((rule, branch)) ||
+            unscopedOnly && rule.profile != null ||
+            branch.kind != null && branch.kind != kind ||
+            profileOnly && rule.profile != profile ||
+            !profileOnly &&
+                profile != null &&
+                rule.profile != null &&
+                rule.profile != profile ||
+            kind == 'main' &&
+                (branch.route != null || branch.placement != null) ||
+            kind == 'source' && profile == null && rule.profile != null ||
+            project != null &&
+                rule.profile != null &&
+                rule.profile?.project.id != project ||
+            branch.root != null &&
+                !sourceDomainsOverlap(branch.root?.root ?? './', domain)) {
+          continue;
+        }
+        // An exact original domain has a known owner even for folded lexical
+        // predicates. Broad domains cannot substitute a folded target spelling.
+        if (repositoryPathKind(domain) == RepositoryPathKind.exact &&
+            (rule.exempt.contains(view) ||
+                !_ForbiddenPathView(view).matches(branch.path) ||
+                branch.owner != null &&
+                    _ownerOf(domain).ownerId != branch.owner?.id)) {
+          continue;
+        }
+        selected.add(rule);
+      }
+    }
+    for (final rule in selected) {
+      finding(rule, 'STRUCTURE_UNAVAILABLE', domain, project: project);
+    }
+  }
+
+  void finding(
+    ForbiddenPathRule rule,
+    String code,
+    String? path, {
+    String? project,
+  }) {
+    (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
+      inspectionDiagnostic(
+        code,
+        'Configured current path assertion at ${rule.pointer}.',
+        path: path,
+        project: project ?? rule.profile?.project.id,
+        pointer: rule.pointer,
+      ),
+    );
+  }
+}
+
+class _ForbiddenMain {
+  final String path;
+  final String project;
+  final String root;
+  final PackageDeclarationRoot? native;
+  final Set<PackageDiscoveryProfile> profiles;
+  final SelectedPackageMain? original;
+  DiscoveredPackage? discovered;
+  bool get current =>
+      original?.original.kind == 'file' ||
+      discovered?.mainFile == true && discovered?.mainInSearch == true;
+  _ForbiddenMain(
+    this.path,
+    this.project,
+    this.root,
+    this.native,
+    this.profiles, {
+    this.original,
+  });
+}
+
+typedef _ForbiddenDomain = ({PackageDiscoveryProfile? profile, String path});
+
+/// Invocation-local coverage projection retains original selected domain bounds,
+/// borrowed profile refs and certificates until path assessment ends.
+class _ForbiddenCoverage {
+  final children = <String, _ForbiddenCoverage>{};
+  final domains = <_ForbiddenDomain>{};
+  bool complete = false;
+  _ForbiddenCoverage at(String path) {
+    var current = this;
+    for (final part
+        in path == './'
+            ? <String>[]
+            : path.split('/').where((p) => p.isNotEmpty)) {
+      current = current.children.putIfAbsent(part, _ForbiddenCoverage.new);
+    }
+    return current;
+  }
+
+  bool covers(String path) {
+    var current = this;
+    for (final part
+        in path == './'
+            ? <String>[]
+            : path.split('/').where((p) => p.isNotEmpty)) {
+      if (current.complete) return true;
+      final child = current.children[part];
+      if (child == null) return false;
+      current = child;
+    }
+    return current.complete;
+  }
+
+  // Ordinary exclusion coverage retains exact endpoint versus directory-prefix
+  // intent and visits ancestors only, never enumerating unrelated descendants.
+  bool coversDomain(String path) {
+    var current = this;
+    for (final part
+        in path == './'
+            ? <String>[]
+            : path.split('/').where((p) => p.isNotEmpty)) {
+      if (current.domains.any(
+        (domain) => repositoryPathKind(domain.path) != RepositoryPathKind.exact,
+      )) {
+        return true;
+      }
+      final child = current.children[part];
+      if (child == null) return false;
+      current = child;
+    }
+    return current.domains.any(
+      (domain) => repositoryPathMatches(domain.path, path),
+    );
+  }
+
+  Iterable<_ForbiddenDomain> descendants() sync* {
+    yield* domains;
+    for (final child in children.values) {
+      yield* child.descendants();
+    }
+  }
+
+  // The raw region includes possible descendants, while an exact selected
+  // endpoint contributes nothing to a failure strictly below that endpoint.
+  Set<_ForbiddenDomain> overlapping(
+    String path, {
+    bool physicalPrefix = false,
+  }) {
+    var current = this;
+    final result = <_ForbiddenDomain>{};
+    for (final part
+        in path == './'
+            ? <String>[]
+            : path.split('/').where((p) => p.isNotEmpty)) {
+      result.addAll(
+        current.domains.where(
+          (domain) =>
+              repositoryPathKind(domain.path) != RepositoryPathKind.exact,
+        ),
+      );
+      final child = current.children[part];
+      if (child == null) return result;
+      current = child;
+    }
+    final matches =
+        physicalPrefix || repositoryPathKind(path) != RepositoryPathKind.exact
+        ? current.descendants()
+        : current.domains;
+    result.addAll(
+      physicalPrefix
+          ? matches
+          : matches.where(
+              (domain) =>
+                  repositoryPathMatches(path, domain.path) ||
+                  repositoryPathMatches(domain.path, path),
+            ),
+    );
+    return result;
+  }
+}
+
+/// Borrow primary membership once per demanded profile/path, sharing qualified
+/// root and binding facts across all applicable finite selectors.
+class _ForbiddenSource {
+  final MembershipFileFact file;
+  final List<MembershipRootFact> roots;
+  final Set<PackageDependencyBinding> bindings;
+  _ForbiddenSource(this.file)
+    : roots = [...file.roots, ...file.unfinishedRoots],
+      bindings = {
+        for (final root in [...file.roots, ...file.unfinishedRoots])
+          root.binding,
+      };
+}
+
+/// Qualified original row/route refs are prepared once, never rematched or
+/// rendered by path assertions. Invalid cardinality cannot supply a row.
+class _ForbiddenPlacements {
+  final resolvedRows = <FilePlacementRule>{};
+  final resolvedRoutes = <StructuralRoute>{};
+  final pendingRows = <FilePlacementRule>{};
+  final pendingRoutes = <StructuralRoute>{};
+  void add(FilePlacementFact fact) {
+    if (fact.unique) {
+      final row = fact.renderedMatches.single.original;
+      resolvedRows.add(row);
+      resolvedRoutes.add(row.route);
+    }
+    if (fact.dependsOnName) {
+      for (final row in [...fact.renderedMatches, ...fact.unavailable]) {
+        pendingRows.add(row.original);
+        pendingRoutes.add(row.original.route);
+      }
+    }
+  }
+
+  bool? select(ForbiddenPathSelection branch) {
+    final row = branch.placement;
+    final route = branch.route;
+    if (row != null) {
+      if (route != null && row.route != route) return false;
+      return resolvedRows.contains(row)
+          ? true
+          : pendingRows.contains(row)
+          ? null
+          : false;
+    }
+    return resolvedRoutes.contains(route)
+        ? true
+        : pendingRoutes.contains(route)
+        ? null
+        : false;
+  }
+}

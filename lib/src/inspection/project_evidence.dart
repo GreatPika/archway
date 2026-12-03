@@ -66,6 +66,7 @@ class PackageSearchEvidence {
 class DiscoveredPackage {
   final bool mainFile;
   final bool mainInSearch;
+  final String? mainPath;
   final Map<String, SourceRootFact> sourceRoots;
   bool get isCandidate =>
       mainFile &&
@@ -77,6 +78,7 @@ class DiscoveredPackage {
     this.mainFile,
     Map<String, SourceRootFact> sourceRoots, {
     required this.mainInSearch,
+    this.mainPath,
   }) : sourceRoots = Map.unmodifiable(sourceRoots);
 }
 
@@ -551,6 +553,9 @@ class ProjectEvidence {
   final List<DirectDependencyFact> facts = [];
   final PackageDeclarationIndex declarations;
   final List<InputObservation> observations;
+  // Native B/E owns this read-only live projection until handles retire. F
+  // consumes only eager original-route facts; later acquisition is not lost.
+  final Iterable<SelectedPackageMain> selectedMains;
   final List<Map<String, Object?>> unknowns = [];
   final List<Map<String, Object?>> toolErrors;
   ProjectEvidence(
@@ -560,6 +565,7 @@ class ProjectEvidence {
     this.toolErrors, {
     required bool discoveryComplete,
     PackageDeclarationIndex declarations = const {},
+    this.selectedMains = const [],
   }) : declarations = Map.unmodifiable(declarations),
        admission = List.unmodifiable(admission) {
     _admitContexts(discoveryComplete);

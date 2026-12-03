@@ -586,6 +586,85 @@ Late replay changes keep independent negatives and make the report incomplete.
 Required-only corpus demand enables the existing source-completion producer;
 omitted/empty selections add no native work, report fields or query I/O.
 
+## Configured forbidden current paths
+
+Both dialects admit optional `structure.forbidden_paths`, a closed list of
+`{profile?, select, comparison?, exempt?}`. `select` is a nonempty finite OR list.
+Each branch is a nonempty conjunction of optional `kind: source|main`, module
+`owner`, selected binding `root`, exact native `package_name`, catalogue `route`,
+original placement-row pointer `placement`, and `path`. An explicit existing
+`profile` supplies the original project/native namespace for root, package name,
+route and placement references. Source selections using a profile require its
+membership selection. MAIN-only branches need no source membership. Route and
+placement axes consume previously qualified source placement facts, so MAIN
+branches cannot select them. Unknown references and backward fields, including
+required-file/occupancy conditions, reject at their original policy pointers
+before acquisition. Vocabulary is project data, without Pub-name restrictions on
+common lexical predicates.
+
+`path` is a closed nonempty mapping of optional exact repository file `exact`,
+directory container `prefix`, nonempty finite `immediate_tokens`, basename
+`filename_prefix`, `basename_contains`, and `suffix`. All supplied axes are AND.
+`immediate_tokens` requires `prefix` and checks only the first DIRECTORY below
+that container; a filename token or a matching directory deeper down does not
+satisfy it. `filename_prefix` and `basename_contains` inspect only the final
+basename, including descendants of the container. A supplied suffix is
+conjunctive. Directory prefixes include their segment boundary: `retired/` cannot
+select `retired_extra/`. No regex, callbacks, AST or implicit project vocabulary
+is available.
+
+`comparison` is `exact` by default or `unicode_lowercase`, using Dart
+`String.toLowerCase` only for lexical predicate/exemption views. Native package
+names, owner IDs, original binding/route/placement references and canonical
+identities retain their existing comparison semantics. `exempt` defaults to an
+empty list of literal exact repository file paths. Full-path subtraction uses
+the configured lexical comparison; near names and descendants receive no waiver.
+Runtime exemptions have no usage state or must-be-used requirement. They do not
+change static owner-leaf exception validation.
+
+Inspection assesses fixed selected C plus actual discovered/selected MAINs after
+the final original-input merge, membership and placement qualification, before
+compiler-dependent projection. Discovery supplies MAIN logical paths and actual
+regular-file/search proof even when no usable source root or valid document/name
+exists. Existing native context, declaration, package-provenance and Flutter
+owners mark actual MAIN read purpose on the same successful regular-file read
+before UTF8/YAML validation. Compact original-route refs and eager logical paths
+remain in a read-only live ProjectEvidence view until B/E retirement, including
+later extraction reads and reads preceding failed context/document admission.
+Publication deduplicates only original native routes, never canonical aliases,
+and cannot suppress native reads or journal originals. Outside-repository actual
+routes remain in the ledger without repository-path facts. The same projection
+retains already-completed absence/non-file observations for explicitly selected
+MAIN reads, without an independent status flag. Their original kinds establish
+coverage only; they never become current MAIN candidates. Failed/unavailable
+reads cannot invent absence, and common Assessment reconstructs no native route.
+Registration and import strings never prove presence. Owner-free bans
+retain actual unowned sources and MAINs under unrelated SDK, name or attribution
+failures. Profile name demand unions statically into the existing pre-SDK native
+root loop; it cannot depend on matching owners, observed names or placement.
+No path-only rule adds traversal, MAIN reads/decodes, C, grants or compiler contexts.
+
+A confirmed selected conjunction yields `STRUCTURE_PATH_FORBIDDEN` at the original
+rule row, actual logical path, applicable project and null source range. Known
+false conjuncts defeat unknowns; a true OR branch proves the violation despite
+unknown competitors. Genuine unavailable earlier membership/name/placement or
+selected traversal/read/cancellation prevents a clean claim through existing
+`STRUCTURE_UNAVAILABLE`; known invalid/no resolved placement is false. Only
+path-dependent original raw conflicts withhold owner-free existence claims;
+independent observed negatives survive. Every original still receives final
+independent replay, and structural, compiler and replay completion are conjunctive.
+No public fields, counts, dialect version or policy-only query I/O change.
+
+One invocation-local literal prefix/exact dispatch serves each requested
+comparison mode. Candidate path/components/basename and C ownership are shared;
+MAIN owner lookup is pure and occurs at most once per distinct logical MAIN path
+when selected. Transient qualified membership/placement lookups are built once
+only when demanded. Completeness certificates and selected domains prepare one
+coverage projection, then actual gaps dispatch to overlapping selectors instead
+of rescanning C, inventories or gaps per rule. Admission shares one lazy
+profile-binding index between required and forbidden references; it expires
+before immutable Plan publication. Absent/empty configuration adds no obligations.
+
 ## Policy shape and parser rules
 
 [policy.schema.json](policy.schema.json) validates parsed data, not the YAML text grammar. Required root keys: version, projects, scope, exclude, nodes; unknown keys fail. The schema accepts integral version values 1 or 2, including a JSON number written as `2.0`. The YAML loader instead requires the version to parse as an integer: YAML `2.0` fails at `/version` with `POLICY_SCHEMA_INVALID` before semantic validation. Neither route coerces scalar types. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and module IDs are each unique; project IDs remain separate from architecture IDs. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.

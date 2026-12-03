@@ -530,6 +530,7 @@ class _CorpusTraversal {
       if (probe == null) continue;
       if (purpose.main) {
         probe.mainFile = type == FileSystemEntityType.file;
+        probe.mainPath = probe.mainFile ? relative : null;
         probe.mainInSearch = searching.contains(purpose.search);
       } else if (purpose.rootKey case final rootKey?) {
         probe.roots[rootKey] = SourceRootFact(
@@ -707,9 +708,14 @@ class _Purpose {
 class _PackageProgress {
   bool mainFile = false;
   bool mainInSearch = false;
+  String? mainPath;
   final roots = <String, SourceRootFact>{};
-  DiscoveredPackage freeze() =>
-      DiscoveredPackage(mainFile, roots, mainInSearch: mainInSearch);
+  DiscoveredPackage freeze() => DiscoveredPackage(
+    mainFile,
+    roots,
+    mainInSearch: mainInSearch,
+    mainPath: mainPath,
+  );
 }
 
 class _SearchProgress {

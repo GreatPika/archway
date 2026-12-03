@@ -41,6 +41,47 @@ original pointer for diagnostics. No duplicate-pointer loop runs per current fil
 Completion facts and obligation projections live only for this invocation.
 Native package, membership and literal placement facts follow the pipeline below.
 
+## Configured forbidden current paths
+
+Plan owns immutable closed rules and original profile/binding/owner/route/row
+references. Required and forbidden admission share a lazy local binding index;
+compiled lexical comparison views never alter native identity or identifier
+semantics. The static source-evidence demand includes source path selections
+and is computed once for the Plan generation.
+
+The concrete corpus owner publishes each actual discovered MAIN logical path
+beside its regular-file/search proof, including MAINs without usable source roots.
+Concrete context, declaration, package-provenance and Flutter MAIN read owners
+mark the purpose on their existing native transaction. Regular-file originals
+supply presence before text/YAML validation; completed absence/non-file originals
+supply only coverage, using the same compact projection and original kind. DartResources eagerly retains one compact path/original reference per
+original native route, independently of its sole observation ledger. This map
+never bypasses native reads/journal originals or merges canonical aliases.
+ProjectEvidence borrows its read-only live values through B/E until handle
+retirement, so later extraction reads survive admission publication and failed
+context/document/SDK admission cannot erase physical MAIN presence. Common
+assessment merges these actual project/path candidates with discovery, never
+inferring MAIN from registration, basename or role strings. A package-name selection contributes static profile demand to the one
+existing pre-SDK native loop; path-only bans add no read, decode or traversal.
+
+Final pure Assessment consumes fixed C ownership, qualified membership and
+rendered placement rows after the final original-input raw gate and before
+compiler-dependent projection. An invocation-local literal prefix/exact dispatch
+shares path components by comparison mode and visits applicable branches only.
+Demanded source membership/placement lookups are prepared once. Actual MAIN owner
+queries are pure, shared per logical path and absent when unnecessary. One
+coverage projection prepares selected domains/certificates; actual gaps dispatch
+to overlapping selectors without rule-by-corpus, rule-by-MAIN or rule-by-gap
+rescans. All transient indexes expire with assessment.
+
+Finite conjunctions use known false before unknown and OR uses known true before
+unknown. Owner-free negatives depend on the original path facts, so unrelated
+SDK/project-name/attribution faults cannot suppress them. Same-input raw conflicts
+withhold dependent claims. Exact runtime exemptions have no usage state.
+Existing Report projection retains original pointers, actual paths/projects,
+null ranges and counts; final completion still requires structural, compiler and
+every-original replay completeness. Queries remain policy-only.
+
 ## Exact required files
 
 Plan admits immutable original required rows referencing the existing project,

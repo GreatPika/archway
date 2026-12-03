@@ -345,3 +345,20 @@ cases. CI records other runner hosts and installation routes separately. Socket
 cases may skip when host binding is prohibited. ARCHWAY_SYSCALL_TRACE=1 requests Linux syscall assertions;
 only a successful trace establishes those assertions for that run. See the
 [CI guide](../../tool/ci/README.md) for current coverage.
+
+### Actual selected MAIN path facts
+
+Concrete declaration, context/prepared-mapping, package-provenance and Flutter
+MAIN reads mark a narrowly typed purpose on the existing native read transaction.
+Only successful regular-file reads supply MAIN presence, before UTF8/YAML/name
+validation. Already-completed absence and non-file observations share that same
+projection for selected-route coverage; they never become current MAINs. Failed
+reads cannot invent negative facts. Companion/options/lock/embedder files retain
+their distinct purposes.
+The native resource owner eagerly derives repository-logical paths from each
+original observation.native route; external routes remain ordinary ledger inputs.
+One invocation map retains compact original references per original route without
+suppressing reads, parsing, journal originals or canonical aliases. ProjectEvidence
+borrows its read-only live values until all B/E handles retire, so E-stage package
+reads remain visible to final pure assessment. No late reconstruction, I/O or
+native document work occurs in Report or policy-only queries.

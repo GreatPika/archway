@@ -124,6 +124,27 @@ class Inspection {
               .add(rule.binding.root);
         }
       }
+      final namedProfiles = {
+        for (final rule in plan.structure.forbiddenPaths)
+          if (rule.profile case final profile?
+              when rule.select.any((branch) => branch.packageName != null))
+            profile,
+      };
+      for (final entry in plan.structure.discovery.entries) {
+        if (!namedProfiles.contains(entry.value)) continue;
+        final roots = structuralRoots.putIfAbsent(
+          entry.value.project.id,
+          () => {},
+        );
+        roots.addAll(
+          corpus.packageSearches[entry.key]!.packages.entries
+              .where(
+                (package) =>
+                    package.value.mainFile && package.value.mainInSearch,
+              )
+              .map((package) => package.key),
+        );
+      }
       final InspectionAssessment assessment;
       try {
         for (final project in orderedProjects) {
@@ -178,7 +199,8 @@ class Inspection {
       var structuralConflicts =
           inputs.changed.isNotEmpty &&
               (plan.structure.needsSourceEvidence ||
-                  plan.structure.requiredFiles.isNotEmpty)
+                  plan.structure.requiredFiles.isNotEmpty ||
+                  plan.structure.forbiddenPaths.isNotEmpty)
           ? List<String>.unmodifiable(inputs.affectedOriginalPaths)
           : const <String>[];
       final conditionalRequired = plan.structure.requiredFiles.any(
@@ -257,6 +279,12 @@ class Inspection {
         prepared: preparedMembership,
       );
       assessment.assessFilePlacements(plan);
+      assessment.assessForbiddenPaths(
+        plan,
+        corpus,
+        structuralConflicts,
+        evidence,
+      );
       analyzedFiles = assessment.projectEvidence(
         plan,
         evidence,

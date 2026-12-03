@@ -878,6 +878,122 @@
               }
             ]
           }
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "select"
+            ],
+            "properties": {
+              "profile": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              },
+              "select": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "source",
+                        "main"
+                      ]
+                    },
+                    "owner": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                    },
+                    "root": {
+                      "$ref": "#/$defs/path"
+                    },
+                    "package_name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "route": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                    },
+                    "placement": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "path": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "properties": {
+                        "exact": {
+                          "allOf": [
+                            {
+                              "$ref": "#/$defs/path"
+                            },
+                            {
+                              "pattern": "[^/]$"
+                            }
+                          ]
+                        },
+                        "prefix": {
+                          "$ref": "#/$defs/path"
+                        },
+                        "immediate_tokens": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?!\\.{1,2}$)[^/]+$"
+                          }
+                        },
+                        "filename_prefix": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "basename_contains": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "suffix": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "additionalProperties": false,
+                      "dependentRequired": {
+                        "immediate_tokens": [
+                          "prefix"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "comparison": {
+                "enum": [
+                  "exact",
+                  "unicode_lowercase"
+                ]
+              },
+              "exempt": {
+                "type": "array",
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/path"
+                    },
+                    {
+                      "pattern": "[^/]$"
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

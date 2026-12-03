@@ -188,7 +188,9 @@ void _validateManifestMappings(
     while (checkedFolders.add(folder)) {
       final manifest = resources.getFile(p.join(folder, pubMainManifestName));
       if (manifest.exists) {
-        final pubspec = yaml.loadYaml(manifest.readAsStringSync());
+        final pubspec = yaml.loadYaml(
+          resources.readTextInput(manifest.path, packageMain: true).text,
+        );
         final name = pubspec is Map<Object?, Object?> ? pubspec['name'] : null;
         if (name is! String ||
             !_matchesManifest(name, folder, resources, config)) {

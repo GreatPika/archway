@@ -15,6 +15,18 @@ planned empty nodes and add no occupancy findings or native demand. Queries
 remain pure policy questions about future paths. Upgrade the CLI before opting
 in; older binaries reject `structure`.
 
+Optional `structure.forbidden_paths` selects finite conjunctions over current
+source/actual MAIN kind, owner, original profile/binding, native package name,
+qualified route/placement and exact/prefix/immediate-directory/basename/suffix
+predicates. Branches combine by OR. Lexical comparisons are exact or Dart Unicode
+lowercase; exact exemptions subtract full paths without usage requirements.
+Project-defined retired prefixes reject actual unowned sources and actual MAINs
+independently of compiler, document/name or attribution success. Selected gaps
+remain unknown and retain independent negatives. No rule expands C or discovery
+bounds, grants ownership or scans arbitrary files. The
+[configured-path contract](../../contracts/json/decision.md#configured-forbidden-current-paths)
+owns fields, reference stages, comparisons and diagnostic attribution.
+
 Optional `structure.required_files` selects exact package-relative files from
 existing project/binding references, using either literal paths or the shared
 finite template grammar restricted to actual `package.name`. Each active row
@@ -195,7 +207,8 @@ qualification limits dependent matching without suppressing independent
 findings. Stage-specific closed forms forbid backward/self-dependent selection;
 no generic condition evaluator is introduced. Queries stay lexical and JSON2 is
 unchanged. The [normative contract](../../contracts/json/decision.md#literal-current-file-placement)
-defines fields, provenance and diagnostics; required files remain later work.
+defines fields, provenance and diagnostics. Required files use the separate
+[exact-file contract](../../contracts/json/decision.md#exact-required-files).
 
 - One UTF-8 YAML 1.2 document. Required root keys are `version`, `projects`, `scope`, `exclude`, `nodes`; v1 and v2 reject unknown keys and unsupported scalar/parser constructs. The default filename stays `architecture.yaml`.
 - A project declares adapter: dart and nonempty package_roots; multiple Dart projects/roots remain supported. Other adapter declarations are rejected. A flat node declares `id`, `responsibility`, `owns`, required `public`, `allows` and optional `contracts`. Policy2 additionally requires `subsystems`; modules may declare `parent`. A subsystem requires `id` and nonempty `responsibility`, with optional non-null subsystem `parent`. Omission selects the implicit root; the string ID `root` remains available. Modules and subsystems share a unique namespace; projects remain separate. Validate all parent references and cycles before publication. Only modules own files, count as nodes and declare permissions; containment grants no permission. Empty subsystems are valid; EMPTY_PLAN still depends only on project/module counts.

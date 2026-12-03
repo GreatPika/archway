@@ -307,6 +307,7 @@ class FlutterSdk {
         manifestPath,
         ProvenanceOwner.flutterManifest,
         resources,
+        packageMain: true,
       );
       if (pubspec is! Map<Object?, Object?> || pubspec['name'] != name) {
         return _refusal(

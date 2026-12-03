@@ -52,6 +52,179 @@ void main() {
             },
             true,
           ),
+          for (final (paths, valid) in <(Object?, bool)>[
+            (<Object?>[], true),
+            (
+              [
+                {
+                  'select': [
+                    {
+                      'path': {'prefix': 'retired/'},
+                    },
+                  ],
+                },
+              ],
+              true,
+            ),
+            (
+              [
+                {
+                  'profile': 'workspace',
+                  'comparison': 'unicode_lowercase',
+                  'select': [
+                    {
+                      'kind': 'source',
+                      'owner': 'app',
+                      'root': './',
+                      'package_name': 'actual',
+                      'route': 'area',
+                      'placement': '/original/row',
+                      'path': {
+                        'prefix': 'P/',
+                        'immediate_tokens': ['blocked'],
+                        'filename_prefix': 'blocked_',
+                        'basename_contains': 'blocked',
+                        'suffix': '.dart',
+                      },
+                    },
+                  ],
+                  'exempt': ['P/blocked/exact.dart'],
+                },
+              ],
+              true,
+            ),
+            (null, false),
+            (
+              [
+                {'select': <Object?>[]},
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [<String, Object?>{}],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {'kind': 'directory'},
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {'path': <String, Object?>{}},
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {
+                      'path': {'regex': '.*'},
+                    },
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {
+                      'path': {
+                        'immediate_tokens': ['blocked'],
+                      },
+                    },
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {
+                      'path': {
+                        'prefix': 'P/',
+                        'immediate_tokens': ['a/b'],
+                      },
+                    },
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {
+                      'path': {'suffix': ''},
+                    },
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'comparison': 'ascii',
+                  'select': [
+                    {'kind': 'main'},
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {'occupied': true},
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {'required': true},
+                  ],
+                },
+              ],
+              false,
+            ),
+            (
+              [
+                {
+                  'select': [
+                    {'kind': 'main'},
+                  ],
+                  'exempt': ['retired/'],
+                },
+              ],
+              false,
+            ),
+          ])
+            ({'forbidden_paths': paths}, valid),
           for (final (required, valid) in <(Object?, bool)>[
             ({'path': 'LICENSE'}, true),
             (

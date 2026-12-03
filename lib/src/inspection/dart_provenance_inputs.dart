@@ -18,9 +18,16 @@ class ProvenanceDataFailure extends ProvenanceInputFailure {
 String readProvenanceText(
   String path,
   ProvenanceOwner owner,
-  DartResources resources,
-) =>
-    _readProvenanceText(path, owner, resources, optional: false) ??
+  DartResources resources, {
+  bool packageMain = false,
+}) =>
+    _readProvenanceText(
+      path,
+      owner,
+      resources,
+      optional: false,
+      packageMain: packageMain,
+    ) ??
     (throw StateError('A required provenance read cannot return absence.'));
 
 /// Optionality consumes only absence established by the native read itself.
@@ -30,14 +37,18 @@ String? readOptionalProvenanceText(
   DartResources resources,
 ) => _readProvenanceText(path, owner, resources, optional: true);
 
+// Origin, resources, absence permission and concrete MAIN purpose remain
+// independent inputs to this one attributed native read/error boundary.
+// ignore: number-of-parameters
 String? _readProvenanceText(
   String path,
   ProvenanceOwner owner,
   DartResources resources, {
   required bool optional,
+  bool packageMain = false,
 }) {
   try {
-    return resources.getFile(path).readAsStringSync();
+    return resources.readTextInput(path, packageMain: packageMain).text;
   } on Object catch (error, stackTrace) {
     if (optional && error is ConfirmedAbsentInput) return null;
     Error.throwWithStackTrace(
@@ -52,9 +63,15 @@ String? _readProvenanceText(
 Object? readProvenanceYaml(
   String path,
   ProvenanceOwner owner,
-  DartResources resources,
-) {
-  final text = readProvenanceText(path, owner, resources);
+  DartResources resources, {
+  bool packageMain = false,
+}) {
+  final text = readProvenanceText(
+    path,
+    owner,
+    resources,
+    packageMain: packageMain,
+  );
   return parseProvenanceYaml(text, path, owner);
 }
 
