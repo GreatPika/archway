@@ -403,6 +403,7 @@ class PackageMainFact {
   final String? name;
   final String nameStatus;
   const PackageMainFact(this.documentStatus, this.name, this.nameStatus);
+  String? get qualifiedName => nameStatus == 'valid' ? name : null;
 }
 
 /// One actual append. Equality of directive evidence belongs to Assessment,
@@ -704,4 +705,18 @@ bool sourceDomainsOverlap(String left, String right) {
       left == right ||
       prefix(left).startsWith(prefix(right)) ||
       prefix(right).startsWith(prefix(left));
+}
+
+/// Exact assertion result references its original row and sole acquired proof.
+class RequiredFileFact {
+  final RequiredFileObligation rule;
+  final PlacementAddressResult address;
+  final bool? active;
+  final PackageDeclarationRoot? nameSource;
+  const RequiredFileFact(
+    this.rule,
+    this.address,
+    this.active, {
+    this.nameSource,
+  });
 }

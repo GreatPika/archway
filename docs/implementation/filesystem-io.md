@@ -79,6 +79,20 @@ path remains, including failure before creation; it does not promise deletion.
   fresh readable-parent proof. Its explicit no-follow mode survives project
   copies and replay, including when a former missing/prefix endpoint becomes a
   link. Existing ordinary native alias-enabled observations retain their rights.
+- Active exact required-file rows use one transient logical-target group after
+  existing source/native inputs join and handles retire. Reuse adequate proof
+  only on that same original no-follow route, preserving its admitted root and
+  link rights; canonical aliases cannot substitute. New targets use existing
+  kind-only or typed-absence acquisition, with no bytes for present extensionless
+  files. A failed continuation independently acquires its actual prefix and
+  refused original route. Parent inventories never create target absence.
+  Repeated rows share target/owner work while retaining separate pointers. Probes
+  add no sources, ownership or compiler contexts; physical presence cannot fill
+  scope-hidden/unreadable C evidence. Delivered cancellation stops further
+  optional issuance, preserves completed prefix/target facts, and leaves final
+  every-original/every-hop replay mandatory. New raw qualifications refresh the
+  shared affected-path view and the pure conditional relation once; unchanged
+  inputs retain the original relation without repeating the C join.
 - The sole observation ledger compares known route/kind facets and optional
   content proof. Hash-less kind evidence can agree with richer content; later
   contradictory content still conflicts with every supplier. Affected original

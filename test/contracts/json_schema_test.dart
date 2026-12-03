@@ -52,6 +52,60 @@ void main() {
             },
             true,
           ),
+          for (final (required, valid) in <(Object?, bool)>[
+            ({'path': 'LICENSE'}, true),
+            (
+              {
+                'template': 'lib/{package.name}.dart',
+                'kind': 'file',
+                'owner': 'app',
+                'in_corpus': true,
+                'public': true,
+                'when': {
+                  'has_current_owned_source': {
+                    'profile': 'current',
+                    'owner': 'other',
+                  },
+                },
+              },
+              true,
+            ),
+            (
+              {
+                'path': 'ENTRY',
+                'public': false,
+                'in_corpus': false,
+                'when': 'always',
+              },
+              true,
+            ),
+            ({'path': 'ENTRY', 'template': '{package.name}'}, false),
+            ({'path': 'ENTRY', 'kind': 'directory'}, false),
+            ({'path': 'ENTRY', 'public': true}, false),
+            ({'template': '{coordinate}'}, false),
+            (
+              {
+                'path': 'ENTRY',
+                'when': {
+                  'has_current_owned_source': {'profile': 'current'},
+                },
+              },
+              false,
+            ),
+            ({'path': 'ENTRY', 'extra': true}, false),
+          ])
+            (
+              {
+                'required_files': [
+                  {
+                    'project': 'app',
+                    'root': './',
+                    ...(required as Map<String, Object?>),
+                  },
+                ],
+              },
+              valid,
+            ),
           for (final (exception, valid) in <(Object?, bool)>[
             (
               {

@@ -757,6 +757,127 @@
               }
             ]
           }
+        },
+        "required_files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "project",
+              "root"
+            ],
+            "properties": {
+              "project": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              },
+              "root": {
+                "$ref": "#/$defs/path"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "template": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/structuralTemplate"
+                  },
+                  {
+                    "pattern": "^(?:[^{}]|\\{package\\.name\\})+$"
+                  }
+                ]
+              },
+              "kind": {
+                "const": "file"
+              },
+              "owner": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              },
+              "in_corpus": {
+                "type": "boolean"
+              },
+              "public": {
+                "type": "boolean"
+              },
+              "when": {
+                "oneOf": [
+                  {
+                    "const": "always"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "has_current_owned_source"
+                    ],
+                    "properties": {
+                      "has_current_owned_source": {
+                        "type": "object",
+                        "required": [
+                          "profile",
+                          "owner"
+                        ],
+                        "properties": {
+                          "profile": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                          },
+                          "owner": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "path"
+                ],
+                "not": {
+                  "required": [
+                    "template"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "template"
+                ],
+                "not": {
+                  "required": [
+                    "path"
+                  ]
+                }
+              }
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "public"
+                  ],
+                  "properties": {
+                    "public": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "owner"
+                  ]
+                }
+              }
+            ]
+          }
         }
       },
       "additionalProperties": false

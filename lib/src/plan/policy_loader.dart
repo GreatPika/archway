@@ -352,7 +352,7 @@ PlanNode _policyNode(
 // same immutable Plan before publication, including its nonlocal rule index.
 // Carry the already-admitted occupancy index rather than rebuild its selection
 // or hide the distinct admission inputs in a parameter-only holder.
-// ignore: halstead-volume, number-of-parameters
+// ignore: halstead-volume, number-of-parameters, source-lines-of-code
 Plan _validatedPlan(
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
@@ -374,6 +374,13 @@ Plan _validatedPlan(
   _resolveBindingRoles(bindings, nodes, scope, exclude);
   _validatePathReferences(bindings, projects);
   final placements = _declarationPlacements(policy, bindings, projects);
+  final discovery = _discoveryProfiles(
+    policy,
+    projects,
+    bindings,
+    nodes,
+    routes,
+  );
   final plan = Plan.validated(
     projects.values.toList(),
     scope,
@@ -384,7 +391,14 @@ Plan _validatedPlan(
       occupiedNodes: occupiedNodes,
       occupiedOwns: _occupiedNodes(policy, 'owns').keys,
       routes: routes,
-      discovery: _discoveryProfiles(policy, projects, bindings, nodes, routes),
+      discovery: discovery,
+      requiredFiles: _requiredFiles(
+        policy,
+        projects,
+        bindings,
+        nodes,
+        discovery,
+      ),
     ),
     packageBindings: bindings,
     externalRules: _externalRules(policy),
@@ -2155,4 +2169,131 @@ void _validateOwnerLeaves(Iterable<PackageDiscoveryProfile> profiles) {
       diagnostics.skip(1).toList(),
     );
   }
+}
+
+// Resolve original project/binding/owner refs before any native acquisition.
+// Admission resolves all original refs and prepares exact addresses atomically.
+// ignore: number-of-parameters, halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
+List<RequiredFileObligation> _requiredFiles(
+  Map<Object?, Object?> policy,
+  Map<String, PlanProject> projects,
+  Map<String, Map<String, PackageDependencyBinding>> bindings,
+  List<PlanNode> nodes,
+  Map<String, PackageDiscoveryProfile> profiles,
+) {
+  final structure = policy['structure'] as Map<Object?, Object?>?;
+  final rows = structure?['required_files'] as List<Object?>? ?? const [];
+  if (rows.isEmpty) return const [];
+  final result = <RequiredFileObligation>[];
+  final templates = <String, StructuralPathTemplate>{};
+  // Each used profile indexes its original binding refs once during admission.
+  // This local lookup expires before Plan publication; profiles remain authoritative.
+  final selectedBindings =
+      <PackageDiscoveryProfile, Set<PackageDependencyBinding>>{};
+  // Admission-local sharing ends here; original rows retain only immutable refs.
+  final addresses =
+      <
+        (PackageDependencyBinding, String?, StructuralPathTemplate?),
+        PlacementAddressResult
+      >{};
+  final owners = {for (final node in nodes) node.id: node};
+  PlanNode owner(Object? id, String at) =>
+      owners[id] ??
+      (throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'UNKNOWN_NODE_ID',
+          'error',
+          'Unknown required-file owner.',
+          at,
+        ),
+      ));
+  for (final (index, value) in rows.indexed) {
+    final row = value as Map<Object?, Object?>;
+    final at = '/structure/required_files/$index';
+    final project =
+        projects[row['project']] ??
+        (throw _PolicyValidationError(
+          PolicyDiagnostic(
+            'UNKNOWN_PROJECT_ID',
+            'error',
+            'Unknown required-file project.',
+            '$at/project',
+          ),
+        ));
+    final binding = _membershipBinding(
+      row['root'],
+      '$at/root',
+      bindings[project.id] ?? const {},
+    );
+    final path = row['path'] == null
+        ? null
+        : _policyPath(row['path'] as String, '$at/path', file: true);
+    final template = row['template'] == null
+        ? null
+        : templates.putIfAbsent(
+            row['template'] as String,
+            () =>
+                StructuralPathTemplate.parse(row['template'] as String) ??
+                (throw StateError('Schema admitted an invalid template.')),
+          );
+    if (template?.tokens.any((token) => token != 'package.name') ?? false) {
+      _invalidRoute(
+        '$at/template',
+        'Exact required-file templates support only package.name.',
+      );
+    }
+    ({PackageDiscoveryProfile profile, String owner})? condition;
+    if (row['when'] is Map<Object?, Object?>) {
+      final when =
+          (row['when'] as Map<Object?, Object?>)['has_current_owned_source']
+              as Map<Object?, Object?>;
+      final conditionAt = '$at/when/has_current_owned_source';
+      final profile = profiles[when['profile']];
+      if (profile == null ||
+          profile.membership == null ||
+          profile.project != project ||
+          !selectedBindings
+              .putIfAbsent(profile, () => profile.bindings.toSet())
+              .contains(binding)) {
+        _invalidRoute(
+          '$conditionAt/profile',
+          'Condition requires membership of this original project and binding.',
+        );
+      }
+      condition = (
+        profile: profile,
+        owner: owner(when['owner'], '$conditionAt/owner').id,
+      );
+    }
+    final rule = RequiredFileObligation(
+      at,
+      project,
+      binding,
+      path: path,
+      template: template,
+      kind: row['kind'] as String? ?? 'file',
+      owner: row['owner'] == null ? null : owner(row['owner'], '$at/owner'),
+      inCorpus: row['in_corpus'] == true,
+      public: row['public'] == true,
+      condition: condition,
+      preparedAddress: addresses.putIfAbsent(
+        (binding, path, template),
+        () => template?.needsName == true
+            ? const PlacementAddressResult.pendingName()
+            : renderStructuralAddress(
+                binding.root,
+                template == null ? path : template.render(const {}, null),
+                file: true,
+              ),
+      ),
+    );
+    if (rule.preparedAddress.status == PlacementAddressStatus.invalid) {
+      _invalidRoute(
+        '$at/${path == null ? 'template' : 'path'}',
+        rule.preparedAddress.reason ?? 'Invalid exact address.',
+      );
+    }
+    result.add(rule);
+  }
+  return result;
 }
