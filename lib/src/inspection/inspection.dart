@@ -117,6 +117,13 @@ class Inspection {
               .map((package) => package.key),
         );
       }
+      for (final rule in plan.structure.requiredFiles) {
+        if (rule.template?.needsName ?? false) {
+          structuralRoots
+              .putIfAbsent(rule.project.id, () => {})
+              .add(rule.binding.root);
+        }
+      }
       final InspectionAssessment assessment;
       try {
         for (final project in orderedProjects) {
@@ -168,10 +175,72 @@ class Inspection {
       }
       // All original native inputs are joined; pure consumers share this one
       // immutable qualification view until the later independent replay.
-      final structuralConflicts =
-          inputs.changed.isNotEmpty && plan.structure.needsSourceEvidence
+      var structuralConflicts =
+          inputs.changed.isNotEmpty &&
+              (plan.structure.needsSourceEvidence ||
+                  plan.structure.requiredFiles.isNotEmpty)
           ? List<String>.unmodifiable(inputs.affectedOriginalPaths)
           : const <String>[];
+      final conditionalRequired = plan.structure.requiredFiles.any(
+        (rule) => rule.condition != null,
+      );
+      var preparedMembership = conditionalRequired
+          ? assessment.preparePackageMembership(
+              plan,
+              corpus,
+              evidence,
+              inputs.conflictedProjects,
+              structuralConflicts,
+            )
+          : null;
+      var required = assessment.prepareRequiredFiles(
+        plan,
+        evidence,
+        inputs.conflictedProjects,
+        preparedMembership,
+        structuralConflicts,
+      );
+      // add is monotone for both qualification sets; an unchanged pair means
+      // all original-route and project qualifications retain this same view.
+      final qualification = (
+        inputs.changed.length,
+        inputs.conflictedProjects.length,
+      );
+      final requiredProofs = await observeRequiredTargets(
+        inputs,
+        required
+            .where((fact) => fact.active == true)
+            .map((fact) => fact.address.value)
+            .whereType<String>(),
+        isCancelled: () => runtime.cancelled,
+      );
+      if (qualification !=
+          (inputs.changed.length, inputs.conflictedProjects.length)) {
+        structuralConflicts = List<String>.unmodifiable(
+          inputs.affectedOriginalPaths,
+        );
+        if (conditionalRequired) {
+          preparedMembership = assessment.preparePackageMembership(
+            plan,
+            corpus,
+            evidence,
+            inputs.conflictedProjects,
+            structuralConflicts,
+          );
+          required = assessment.qualifyRequiredFiles(
+            required,
+            preparedMembership,
+          );
+        }
+      }
+      assessment.assessRequiredFiles(
+        plan,
+        required,
+        requiredProofs,
+        structuralConflicts,
+        corpus,
+        inputs.conflictedProjects,
+      );
       assessment.assessPackageDiscovery(plan, corpus, structuralConflicts);
       assessment.assessPackageMains(
         plan,
@@ -185,6 +254,7 @@ class Inspection {
         evidence,
         inputs.conflictedProjects,
         structuralConflicts,
+        prepared: preparedMembership,
       );
       assessment.assessFilePlacements(plan);
       analyzedFiles = assessment.projectEvidence(

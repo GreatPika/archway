@@ -27,8 +27,9 @@ against that ledger's affected original routes before structural assessment.
 After all original native observations join, the terminal boundary materializes
 one immutable affected-path projection only when structural consumers are active
 and raw conflicts exist; an unchanged ledger uses the shared empty list.
-Discovery, MAIN, membership and occupancy share it before the later independent
-replay; no ledger cache, changed-state counter or default/query work is added.
+Discovery, MAIN, membership, required-file and occupancy consumers share the
+current phase projection before later independent replay. Required probes may
+create a new raw qualification phase; no ledger cache or default/query work is added.
 Compiler assignment remains separate. Assessment consumes completion facts and
 selected obligations without per-node source scans or I/O, before releasing
 file rows to Report. Independent admitted witnesses survive unrelated gaps;
@@ -39,6 +40,36 @@ Equal normalized paths share one witness/completeness bucket and retain each
 original pointer for diagnostics. No duplicate-pointer loop runs per current file.
 Completion facts and obligation projections live only for this invocation.
 Native package, membership and literal placement facts follow the pipeline below.
+
+## Exact required files
+
+Plan admits immutable original required rows referencing the existing project,
+binding, owner and optional membership profile. Admission-local maps share
+prepared static addresses and parsed templates, then expire. Runtime rendering
+uses qualified actual native MAIN facts; no common assessment assumes MAIN's
+filename or section grammar. Required name roots join the existing per-project
+native demand before SDK work or condition evaluation; one native read/decode
+serves the union of roles.
+
+After handle retirement and raw-ledger merge, conditional rows prepare the
+existing pure `PackageMembershipJoin` relation without emitting diagnostics or
+publishing late-final membership. This fixed C/source relation supplies
+three-valued activation. Only true/always rows reach one transient exact-target
+group at `ObservedInputs`; the group retains compact original proof references,
+reuses adequate same-route no-follow facts and otherwise calls the existing
+kind/typed-absence/refused-route owner. No bytes, inventories or corpus mirror
+are retained. No interior link is followed. Cancellation ends further optional
+issuance while completed prefix/target facts and final independent replay survive.
+
+The same prepared relation reaches final membership assessment unchanged unless
+probes grow either monotone raw qualification set. A genuine change admits one
+recomputation from the same pure producer and one fresh affected-path projection;
+unchanged inputs never repeat the C join. Terminal required assessment consumes
+physical proof separately from C completion/gaps, reuses existing C ownership,
+and queries Plan once for each other distinct regular target. Exact public uses
+the explicit owner's existing list. Separate row pointers survive shared target
+work. Neither preparation nor probes can activate source membership, ownership,
+compiler admission or grants. No new report/query shape is introduced.
 
 ## Bounded package discovery
 

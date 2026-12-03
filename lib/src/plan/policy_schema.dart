@@ -357,6 +357,7 @@ String? _validateStructure(Map<Object?, Object?> policy) {
     'occupancy',
     'discovery',
     'routes',
+    'required_files',
   ], pointer);
   if (error != null) return error;
   final block = structure as Map<Object?, Object?>;
@@ -364,7 +365,7 @@ String? _validateStructure(Map<Object?, Object?> policy) {
   if (routeError != null) return routeError;
   final discoveryError = _validateDiscovery(block);
   if (discoveryError != null) return discoveryError;
-  return _validateOccupancy(block);
+  return _validateOccupancy(block) ?? _validateRequiredFiles(block);
 }
 
 String? _validateOccupancy(Map<Object?, Object?> block) {
@@ -773,6 +774,67 @@ String? _validateRouteTuples(Object? tuples, String pointer) {
       if (!_identifier(entry.key) || entry.value is! String) {
         return '$pointer/allowed_tuples/$index/${_pointerKey(entry.key as String)}';
       }
+    }
+  }
+  return null;
+}
+
+// List progression preserves each original exact-row pointer.
+String? _validateRequiredFiles(Map<Object?, Object?> structure) {
+  if (!structure.containsKey('required_files')) return null;
+  const pointer = '/structure/required_files';
+  final rows = structure['required_files'];
+  if (rows is! List<Object?>) return pointer;
+  for (final (index, value) in rows.indexed) {
+    final error = _validateRequiredFile(value, '$pointer/$index');
+    if (error != null) return error;
+  }
+  return null;
+}
+
+// The closed exact row shares finite template grammar with placements.
+// ignore: cyclomatic-complexity, halstead-volume
+String? _validateRequiredFile(Object? value, String at) {
+  final error = _validateFields(
+    value,
+    ['project', 'root'],
+    ['path', 'template', 'kind', 'owner', 'in_corpus', 'public', 'when'],
+    at,
+  );
+  if (error != null) return error;
+  final row = value as Map<Object?, Object?>;
+  if (!_identifier(row['project'])) return '$at/project';
+  if (!_schemaPath(row['root'])) return '$at/root';
+  if (row.containsKey('path') == row.containsKey('template')) return at;
+  if (row.containsKey('path') && !_schemaPath(row['path'])) return '$at/path';
+  if (row.containsKey('template') &&
+      (row['template'] is! String ||
+          StructuralPathTemplate.parse(row['template'] as String) == null)) {
+    return '$at/template';
+  }
+  if (row.containsKey('kind') && row['kind'] != 'file') return '$at/kind';
+  if (row.containsKey('owner') && !_identifier(row['owner'])) {
+    return '$at/owner';
+  }
+  for (final field in ['in_corpus', 'public']) {
+    if (row.containsKey(field) && row[field] is! bool) return '$at/$field';
+  }
+  if (row['public'] == true && !row.containsKey('owner')) return '$at/owner';
+  return !row.containsKey('when') || row['when'] == 'always'
+      ? null
+      : _validateRequiredWhen(row['when'], '$at/when');
+}
+
+String? _validateRequiredWhen(Object? when, String at) {
+  final error = _validateFields(when, ['has_current_owned_source'], [], at);
+  if (error != null) return error;
+  final condition = (when as Map<Object?, Object?>)['has_current_owned_source'];
+  final pointer = '$at/has_current_owned_source';
+  final fields = _validateFields(condition, ['profile', 'owner'], [], pointer);
+  if (fields != null) return fields;
+  for (final field in ['profile', 'owner']) {
+    if (!_identifier((condition as Map<Object?, Object?>)[field])) {
+      return '$pointer/$field';
     }
   }
   return null;

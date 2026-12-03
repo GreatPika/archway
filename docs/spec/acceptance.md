@@ -2,6 +2,36 @@
 
 Acceptance fixtures define expected behavior; they are not evidence of recorded Archway execution.
 
+## Exact required-file evidence
+
+At actual `Inspection.check` and native-ledger boundaries, independently plant
+regular/extensionless, absent, directory, final-link and impossible-intermediate
+entries. Select owner, exact public and C facets independently; a similarly named
+public entry or facade cannot satisfy the exact row. Assert original row pointers
+(including duplicate targets), actual logical paths/project IDs and null ranges.
+Presence-only controls must add no owner/public/AST/export requirement or C row.
+Conditional controls require actual current A sources, complete empty A,
+unfinished activation, other-name/missing facades and scope-hidden/unreadable
+facades. Probe-only files and static roles cannot activate the condition.
+
+Required-only native templates must share actual MAIN name/identity demand before
+SDK admission, without discovery or source/name-derived masks. Valid native names
+with nonportable rendered addresses yield attributed known invalidity; absent or
+invalid name proof is unknown. Complete selected extensionless non-source files
+fail only an opted-in C assertion; hidden/excluded/unfinished/read gaps do not
+prove C absence. Real raw MAIN/kind conflicts gate dependent rendered names while
+independent missing targets remain negative. Replay must detect a later original's
+appearance even after an earlier original fails. Existing native-ledger coverage
+also protects typed absence, refusal and old-hop replay.
+
+Measure actual native reads/decodes, the executing C join, target probes, Plan
+ownership and address rendering in an isolated temporary copy for one/many
+active/false/unknown rows, same/different targets and actual raw qualification
+changes. Keep live hashes unchanged; helper-only counters, elapsed time and
+cached parent listings cannot establish the bound. These finite source/native
+fixtures do not establish compiler, installed-command, other-platform or final
+whole-structure acceptance; process routes remain separate evidence.
+
 ## Selected node, original owns and placement occupancy evidence
 
 The delivered optional node mode is exercised at the existing Plan, schema and

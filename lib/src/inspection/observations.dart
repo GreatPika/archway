@@ -869,3 +869,105 @@ class _ObservationBucket {
     }
   }
 }
+
+/// One transient exact-target group reuses only original no-follow proofs.
+/// Prefix facts serve only actual refusals; they never invent a child endpoint.
+// Original targets, eligible prior proofs and cancellation share one acquisition group.
+// ignore: cyclomatic-complexity, halstead-volume
+Future<Map<String, InputObservation>> observeRequiredTargets(
+  ObservedInputs inputs,
+  Iterable<String> paths, {
+  required bool Function() isCancelled,
+}) async {
+  final root = inputs.root;
+  final targets = {
+    for (final path in paths) p.joinAll([root, ...path.split('/')]),
+  };
+  if (targets.isEmpty) return const {};
+  final routes = <String>{};
+  for (final native in targets) {
+    var prefix = native;
+    while (prefix != root && p.isWithin(root, prefix)) {
+      routes.add(prefix);
+      prefix = p.dirname(prefix);
+    }
+  }
+  final proofs = <String, InputObservation>{};
+  for (final row in inputs._observations) {
+    if (routes.contains(row.native) && _requiredRouteProof(row, root)) {
+      proofs.putIfAbsent(row.native, () => row);
+    }
+  }
+  for (final native in targets) {
+    if (proofs.containsKey(native) || isCancelled()) continue;
+    try {
+      proofs[native] = await _observeRequiredTarget(
+        inputs,
+        native,
+        proofs,
+        isCancelled,
+      );
+    } on FileSystemException {
+      // Unavailable routes remain unknown; independently completed facts stay.
+    }
+  }
+  final result = <String, InputObservation>{};
+  for (final path in paths) {
+    final proof = proofs[p.joinAll([root, ...path.split('/')])];
+    if (proof != null) result[path] = proof;
+  }
+  return result;
+}
+
+Future<InputObservation> _observeRequiredTarget(
+  ObservedInputs inputs,
+  String native,
+  Map<String, InputObservation> proofs,
+  bool Function() isCancelled,
+) async {
+  final root = inputs.root;
+  if (isCancelled()) {
+    throw FileSystemException('Required probe cancelled', native);
+  }
+  try {
+    final sample = _sampleCorpusKind(native, root);
+    final acquired = await observeCorpusInput(
+      native,
+      'structure-kind',
+      root,
+      sample.type,
+    );
+    inputs.add(acquired.observation);
+    return acquired.observation;
+  } on InvalidIntermediate catch (error) {
+    final failed = error.path;
+    if (failed == null) rethrow;
+    final prefix =
+        proofs[failed] ??
+        await _observeRequiredTarget(inputs, failed, proofs, isCancelled);
+    proofs[failed] = prefix;
+    if (isCancelled()) {
+      rethrow;
+    }
+    final refusal = observeCorpusRefusal(native, prefix, root);
+    inputs.add(refusal);
+    return refusal;
+  }
+}
+
+// Rich source/inventory facts have the same original no-follow corpus admission.
+// Ordinary alias-enabled analyzer and policy observations cannot substitute.
+bool _requiredRouteProof(InputObservation row, String root) => switch (row) {
+  NativeRouteRefusal() =>
+    row.noFollowRoot == root && _requiredRouteProof(row.prefix, root),
+  NativeKindWitness() => row.root == root,
+  _ =>
+    row.project == null &&
+        {'source', 'inventory'}.contains(row.role) &&
+        row.symlinkHops.every((hop) {
+          final observed = hop['observed_uri'];
+          if (observed == null) return false;
+          final native = PhysicalPaths.fromFileUri(Uri.parse(observed));
+          return native != root && !p.isWithin(root, native);
+        }),
+};

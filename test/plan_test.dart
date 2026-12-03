@@ -707,6 +707,12 @@ void main() {
           'scope': ['./'],
           'exclude': ['vendor/'],
           'source_roots': ['lib/'],
+          'membership': <String, Object?>{},
+        };
+        final required = <String, Object?>{
+          'project': 'app',
+          'root': 'packages/a/',
+          'path': 'LICENSE',
         };
         final policy = <String, Object?>{
           'version': version,
@@ -738,9 +744,58 @@ void main() {
           },
           'structure': {
             'discovery': {'workspace': profile},
+            'required_files': [required],
           },
         };
-        expect((await loadPolicy(policy)).status, 'ok');
+        final loaded = await loadPolicy(policy);
+        expect(loaded.status, 'ok');
+        final plan = loaded.plan ?? fail('Expected required-file Plan.');
+        final rules = plan.structure.requiredFiles;
+        expect(identical(rules.single.project, plan.projects.single), isTrue);
+        expect(() => rules.clear(), throwsUnsupportedError);
+        for (final (patch, pointer) in <(Map<String, Object?>, String)>[
+          ({'project': 'missing'}, '/project'),
+          ({'root': 'missing/'}, '/root'),
+          ({'owner': 'missing'}, '/owner'),
+          ({'public': true}, '/owner'),
+          ({'path': null, 'template': '{coordinate}'}, '/template'),
+          (
+            {
+              'when': {
+                'has_current_owned_source': {
+                  'profile': 'missing',
+                  'owner': 'app',
+                },
+              },
+            },
+            '/when/has_current_owned_source/profile',
+          ),
+          (
+            {
+              'when': {
+                'has_current_owned_source': {
+                  'profile': 'workspace',
+                  'owner': 'missing',
+                },
+              },
+            },
+            '/when/has_current_owned_source/owner',
+          ),
+        ]) {
+          final original = Map<String, Object?>.of(required);
+          required.addAll(patch);
+          required.removeWhere((key, value) => value == null);
+          final invalid = await loadPolicy(policy);
+          expect(invalid.status, 'invalid_policy', reason: '$patch');
+          expect(
+            invalid.diagnostics.single.rulePointer,
+            '/structure/required_files/0$pointer',
+          );
+          required
+            ..clear()
+            ..addAll(original);
+        }
+
         for (final (key, value, pointer) in <(String, Object?, String)>[
           ('project', 'missing', '/project'),
           ('bindings', ['missing/'], '/bindings/0'),

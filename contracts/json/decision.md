@@ -518,8 +518,73 @@ unavailable name components share bounded trie branches. Index/build state ends
 with construction; compact immutable facts live only through assessment/report.
 Future A/C consumers must reconcile their accepted selectors, completion and
 diagnostic semantics under H-001 before depending on this handoff. No A approval
-or TypeScript platform acceptance is asserted. Required-file predicates remain
-later-unit work.
+or TypeScript platform acceptance is asserted.
+
+## Exact required files
+
+Both dialects admit optional `structure.required_files`, a closed list of
+`{project, root, path|template, kind?, owner?, in_corpus?, public?, when?}`.
+`project` selects an existing project; `root` selects its registered package
+binding, preserving that original binding object and every list-row pointer.
+Exactly one package-relative literal `path` or finite `template` is required.
+Literal paths use exact-file normalization. Templates reuse the existing shared
+component grammar (including its optional trailing slash), permit only
+`{package.name}`, and validate the rendered output as an exact file. There are no
+coordinates, expressions or acquisition masks. `kind` is optional and accepts
+only `file`; omission also requires a regular file. Static invalid exact addresses
+reject before acquisition. Static addresses are prepared once per distinct admitted
+binding/address representation and shared by original rows. Name-dependent
+addresses render only from the actual qualified native MAIN name and identity;
+unavailable/invalid native names remain unknown. A valid native name whose rendered
+address is nonportable yields `STRUCTURE_REQUIRED_INVALID` at its original row,
+selected binding root/project and null range, without probing a guessed target.
+
+`owner` optionally selects an existing module. `in_corpus: true` independently
+requires exact current C membership. `public: true` requires explicit `owner`
+and exact membership in that module's existing public list. `false` and omission
+select no additional corpus/public assertion; neither means a negative assertion.
+The condition owner and optional file owner are independent. Omitted `when` or
+`when: always` is unconditional. The only conditional form is
+`when: {has_current_owned_source: {profile, owner}}`: its existing discovery
+profile must select membership and the same original project/binding. A unique
+qualified current source owned by that module activates the obligation, even
+with an unrelated unfinished domain. Complete empty membership makes it
+inapplicable; otherwise activation is unknown. Planned roles, public declarations,
+probe-only entries and physical existence cannot activate it.
+
+After all existing source/MAIN observations join the sole raw ledger and analyzer
+handles retire, conditional obligations prepare the existing pure membership
+relation once. Only true/always exact targets are probed. Reuse that same immutable
+relation in terminal assessment; rebuild it only if optional probes introduce new
+raw path/project qualification. The ledger's monotone changed/conflicted-project
+set sizes identify that change; they are not a second version or cache authority.
+All terminal consumers share one affected-original-path projection per phase.
+
+One transient group acquires each authorized original exact logical target once,
+reusing adequate existing no-follow source/kind proof on that same route. New
+kind-only probes read no file bytes, follow no interior links and add no C,
+ownership, discovery candidates, grants or compiler contexts. An impossible
+continuation needs an actual prefix observation plus its independent refused-route
+fact; parent inventories cannot invent child absence. Cancellation stops further
+optional probes, retains completed independent facts and never skips final replay.
+Every actual original row and old hop replays independently through the same ledger.
+
+Active confirmed absence or a proved impossible file/absent/non-directory
+continuation yields `STRUCTURE_REQUIRED_MISSING`; an actual nonregular terminal
+yields `STRUCTURE_REQUIRED_KIND`. An unavailable route, unknown activation or
+unqualified name/address is `STRUCTURE_UNAVAILABLE`. Only a proved regular file
+can be checked for selected `STRUCTURE_REQUIRED_OWNER` and
+`STRUCTURE_REQUIRED_PUBLIC` assertions. C targets reuse their existing ownership;
+other distinct targets use one pure Plan owner query. A scope-hidden, excluded,
+unreadable or unfinished facade remains unknown for the corpus facet even when
+physically present. A fully completed selected domain with a proved regular
+non-source target yields `STRUCTURE_REQUIRED_CORPUS`; confirmed physical absence
+remains negative regardless of source scope. Presence-only extensionless files
+pass without owner/public/AST/export requirements. Findings retain each original
+row pointer, resolved logical path, selected project and null source range.
+Late replay changes keep independent negatives and make the report incomplete.
+Required-only corpus demand enables the existing source-completion producer;
+omitted/empty selections add no native work, report fields or query I/O.
 
 ## Policy shape and parser rules
 

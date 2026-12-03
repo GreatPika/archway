@@ -242,19 +242,25 @@ class StructuralConfiguration {
   final Set<String> occupiedOwns;
   final Map<String, PackageDiscoveryProfile> discovery;
   final Map<String, StructuralRoute> routes;
+  final List<RequiredFileObligation> requiredFiles;
 
   /// One demand for source completion and terminal observation qualification.
-  bool get needsSourceEvidence =>
+  // All referenced collections/rules are frozen for this Plan generation.
+  // Calculate once so source visits do not rescan every required-file row.
+  late final bool needsSourceEvidence =
       occupiedNodes.isNotEmpty ||
       occupiedOwns.isNotEmpty ||
-      discovery.isNotEmpty;
+      discovery.isNotEmpty ||
+      requiredFiles.any((rule) => rule.inCorpus);
 
   StructuralConfiguration({
     Map<String, String> occupiedNodes = const {},
     Iterable<String> occupiedOwns = const [],
     Map<String, PackageDiscoveryProfile> discovery = const {},
     Map<String, StructuralRoute> routes = const {},
-  }) : occupiedNodes = Map.unmodifiable(occupiedNodes),
+    List<RequiredFileObligation> requiredFiles = const [],
+  }) : requiredFiles = List.unmodifiable(requiredFiles),
+       occupiedNodes = Map.unmodifiable(occupiedNodes),
        occupiedOwns = Set.unmodifiable(occupiedOwns),
        discovery = Map.unmodifiable(discovery),
        routes = Map.unmodifiable(routes);
@@ -660,16 +666,71 @@ class FilePlacementRule {
     if (directory == null || (specialTemplate != null && exact == null)) {
       return const PlacementAddressResult.pendingName();
     }
-    try {
-      return PlacementAddressResult.resolved(
-        normalizeRepositoryPath(
-          '$bindingRoot${sourceRoot ?? ''}$directory/${exact ?? ''}',
-          directory: !special,
-          file: special,
-        ),
-      );
-    } on FormatException catch (error) {
-      return PlacementAddressResult.invalid(error.message);
-    }
+    return renderStructuralAddress(
+      bindingRoot,
+      '${sourceRoot ?? ''}$directory/${exact ?? ''}',
+      file: special,
+    );
+  }
+}
+
+/// An original exact assertion references the registered binding and condition.
+/// Preparing a logical address neither acquires a file nor creates membership.
+class RequiredFileObligation {
+  final String pointer;
+  final PlanProject project;
+  final PackageDependencyBinding binding;
+  final String? path;
+  final StructuralPathTemplate? template;
+  final String kind;
+  final PlanNode? owner;
+  final bool inCorpus;
+  final bool public;
+  final ({PackageDiscoveryProfile profile, String owner})? condition;
+  final PlacementAddressResult preparedAddress;
+  RequiredFileObligation(
+    this.pointer,
+    this.project,
+    this.binding, {
+    this.path,
+    this.template,
+    this.kind = 'file',
+    this.owner,
+    this.inCorpus = false,
+    this.public = false,
+    this.condition,
+    PlacementAddressResult? preparedAddress,
+  }) : preparedAddress =
+           preparedAddress ??
+           renderStructuralAddress(
+             binding.root,
+             template == null ? path : template.render(const {}, null),
+             file: true,
+           );
+
+  PlacementAddressResult renderAddress(String name) => renderStructuralAddress(
+    binding.root,
+    template == null ? path : template?.render(const {}, name),
+    file: true,
+  );
+}
+
+/// Shared total normalization of finite placement and standalone exact addresses.
+PlacementAddressResult renderStructuralAddress(
+  String bindingRoot,
+  String? relative, {
+  required bool file,
+}) {
+  if (relative == null) return const PlacementAddressResult.pendingName();
+  try {
+    return PlacementAddressResult.resolved(
+      normalizeRepositoryPath(
+        '$bindingRoot$relative',
+        directory: !file,
+        file: file,
+      ),
+    );
+  } on FormatException catch (error) {
+    return PlacementAddressResult.invalid(error.message);
   }
 }

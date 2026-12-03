@@ -161,6 +161,16 @@ structural document faults, while unreadable or conflicting MAINs cannot supply
 name proof; legacy section unknowns remain independent. Optional pure Plan name
 formats and forbidden names apply only within each selected profile namespace.
 
+Exact required-file templates needing `package.name` union their selected
+binding roots into that same structural native demand before SDK admission,
+even when a later current-source condition is false. Required-only policies need
+no discovery profile for this demand. The existing strict native MAIN fact owns
+name validity and identity; a computed qualified-name projection adds neither
+validation nor a second decoded name store. Common exact assessment consumes
+that fact and the native owner's actual MAIN path, without filename/section
+inference. Static required literals need no name read. Neither path rendering
+nor kind-only required probes can select compiler contexts or expand source scope.
+
 The conditional MAIN union accepts an actual occurrence in dependencies,
 dev_dependencies or dependency_overrides. Only finished raw proof for all three
 can establish absence. Native-invalid nonmap sections are known empty for raw

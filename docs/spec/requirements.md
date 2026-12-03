@@ -15,6 +15,22 @@ planned empty nodes and add no occupancy findings or native demand. Queries
 remain pure policy questions about future paths. Upgrade the CLI before opting
 in; older binaries reject `structure`.
 
+Optional `structure.required_files` selects exact package-relative files from
+existing project/binding references, using either literal paths or the shared
+finite template grammar restricted to actual `package.name`. Each active row
+requires a regular file, including extensionless files; optional owner,
+`in_corpus: true` and `public: true` assertions are independent. False/omitted
+boolean selections add no assertion. Exact public requires an explicit module
+and its existing exact public membership; presence alone adds no AST/export rule.
+Only always or the existing three-valued current-owned-source membership condition
+can activate a row. Complete empty owners are inapplicable; unfinished activation,
+hidden/unreadable source facets and unavailable routes remain unknown. Confirmed
+absence/wrong kind and known owner/public/corpus failures remain negatives.
+Probes cannot add C, ownership, permission or compiler contexts. Native name
+work is selected before evaluating the condition and shares existing MAIN reads.
+Queries remain lexical and do not acquire required entries. See the
+[exact required-file contract](../../contracts/json/decision.md#exact-required-files).
+
 A selected module needs one recognized current source in the existing source
 corpus, uniquely assigned to that module by Plan ownership. A directory, data
 file, or another module's source is insufficient. Complete relevant absence
