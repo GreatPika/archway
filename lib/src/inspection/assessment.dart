@@ -2606,6 +2606,10 @@ class _ForbiddenPaths {
   ) {
     final domains = _ForbiddenCoverage();
     final selected = _ForbiddenCoverage();
+    // The producer's membership index expires with its join. This terminal
+    // fixed-C coverage projection borrows immutable original bounds once per
+    // profile; its separate static lookup expires with this coverage call.
+    final membershipScopes = <PackageDiscoveryProfile, _ForbiddenCoverage>{};
     for (final scope in plan.scope) {
       domains.at(scope).domains.add((profile: null, root: null, path: scope));
       selected.at(scope).domains.add((profile: null, root: null, path: scope));
@@ -2614,14 +2618,28 @@ class _ForbiddenPaths {
       final profile = package.profile;
       final selection = profile.membership;
       if (selection == null) continue;
+      final scopes = selection.scope;
+      final scopeIndex = scopes == null
+          ? null
+          : membershipScopes.putIfAbsent(profile, () {
+              final index = _ForbiddenCoverage();
+              for (final scope in scopes) {
+                index.at(scope).domains.add((
+                  profile: profile,
+                  root: null,
+                  path: scope,
+                ));
+              }
+              return index;
+            });
       for (final root in package.roots) {
-        final selectedDomains = selection.scope == null
+        final selectedDomains = scopeIndex == null
             ? [root.path]
             : [
-                for (final scope in selection.scope ?? <String>[])
-                  if (repositoryPathMatches(root.path, scope))
-                    scope
-                  else if (repositoryPathMatches(scope, root.path))
+                for (final scope in scopeIndex.overlapping(root.path))
+                  if (repositoryPathMatches(root.path, scope.path))
+                    scope.path
+                  else if (repositoryPathMatches(scope.path, root.path))
                     root.path,
               ];
         for (final domain in selectedDomains) {
