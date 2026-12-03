@@ -82,7 +82,9 @@ void main() {
         expect(configured['status'], 'ok', reason: kind);
         expect(attempts, originalAttempts, reason: kind);
         expect(
-          attempts.where((attempt) => attempt.contains('/src')),
+          attempts.where(
+            (attempt) => attempt.replaceAll('\\', '/').contains('/src'),
+          ),
           isEmpty,
           reason: kind,
         );
@@ -425,7 +427,12 @@ void main() {
       final removed = await tracedQuery(root, ['node', 'core'], attempts);
       expect(removed, byId);
       expect(attempts, beforeRemoval);
-      expect(attempts.where((attempt) => attempt.contains('/src')), isEmpty);
+      expect(
+        attempts.where(
+          (attempt) => attempt.replaceAll('\\', '/').contains('/src'),
+        ),
+        isEmpty,
+      );
       attempts.clear();
       final removedUnknown = await tracedQuery(root, [
         'node',
@@ -672,6 +679,14 @@ Future<Map<String, Object?>> tracedQuery(
     createFile: (path) {
       attempts.add('file:$path');
       return native.createFile(path);
+    },
+    stat: (path) {
+      attempts.add('stat:$path');
+      return native.stat(path);
+    },
+    statSync: (path) {
+      attempts.add('statSync:$path');
+      return native.statSync(path);
     },
     createDirectory: (path) {
       attempts.add('directory:$path');
