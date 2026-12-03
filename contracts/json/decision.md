@@ -96,7 +96,8 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 ## Optional current node occupancy
 
 Both policy dialects admit optional `structure`, a closed object with optional
-`occupancy`, `discovery` and `routes`. Occupancy is a closed object with optional `nodes` and `owns` arrays. Entries use the
+`occupancy`, `discovery`, `routes`, `required_files` and `forbidden_paths`.
+Occupancy is a closed object with optional `nodes` and `owns` arrays. Entries use the
 module identifier grammar and must reference existing module IDs, never subsystem
 IDs. Empty objects and empty arrays are valid and inactive. Unknown fields and
 malformed values fail `POLICY_SCHEMA_INVALID` at the original field/element
@@ -144,7 +145,8 @@ These findings use each original owns pointer, normalized logical path, null
 project_id and null source_range. Duplicate normalized paths share witness and
 coverage computation without collapsing original pointers. Node and original
 obligations remain independent, including positive witnesses under sibling gaps.
-Later structural predicates remain reserved for their accepted units.
+These current obligations compose with the opt-in required-file and finite
+forbidden-path assertions specified below.
 
 `structure.discovery` is a closed mapping keyed by project-chosen identifier.
 Each profile is a closed object requiring `project`, `bindings`, `scope`,

@@ -71,7 +71,8 @@ only dependent obligations unknown. Findings retain the original row pointer,
 logical address/profile project and null range. Pending names never guess an
 address; invalid rendering retains its principal violation. Node queries remain
 the full planned catalogue, including future paths and unknown-ID behavior,
-without source/SDK I/O. Required-file and other structural forms remain later work.
+without source/SDK I/O. Exact required-file and finite forbidden-path forms
+compose with these selections as independent opt-in obligations.
 
 The independent optional `structure.discovery` mapping selects bounded package
 search profiles by project-chosen identifier. Each closed profile requires

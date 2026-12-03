@@ -110,8 +110,10 @@ count, and selected row growth at fixed C/bounds: known addresses render once
 rather than at admission and again during runtime, owner/native work stays fixed,
 and duplicate original pointers do not multiply per-file witness routing. Temporary
 work instrumentation does not establish latency, heap or universal I/O claims.
-The final complete configured structure remains later-unit work; future consumer
-A reconciliation remains explicit in the accepted design.
+The existing Inspection family exercises complete configured structure with an
+independently authored real-tree positive and attributed structural mutations.
+Structural, compiler and every-original replay completeness remain conjunctive;
+future A/C integration still requires the accepted reconciliation gate below.
 
 ## Literal current-file placement evidence
 
