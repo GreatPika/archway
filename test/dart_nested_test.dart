@@ -6,7 +6,7 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/dart_fixture.dart' show dartFixture, dartPolicy;
 import 'support/json_values.dart';
 
 // Each nested-package scenario keeps its resolver preparation beside literal

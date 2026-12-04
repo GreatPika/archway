@@ -12,7 +12,7 @@ import 'package:yaml/yaml.dart';
 import '../tool/ci/fixture_pins.dart';
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
-import 'dart_check_process_smoke.dart' show copyTree;
+import 'support/copy_process_fixture.dart' show copyTree;
 import 'support/process_support.dart';
 import 'support/json_values.dart';
 

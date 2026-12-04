@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import 'physical_paths_test.dart' show checkPhysical;
+import 'support/physical_check.dart' show checkPhysical;
 import 'support/json_values.dart';
 
 // Scope and descent must expose the same canonical long-path corpus, exact byte hashes and source-alias rejection after native readability calibration.

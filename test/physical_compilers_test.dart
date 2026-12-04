@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture;
-import 'physical_paths_test.dart' show checkPhysical;
+import 'support/dart_fixture.dart' show dartFixture;
+import 'support/physical_check.dart' show checkPhysical;
 import 'support/json_values.dart';
 
 // Dart compiler inputs must preserve literal native alias routes, absence probes and hardlink pathname ownership through independent input recheck.

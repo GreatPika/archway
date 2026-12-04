@@ -7,7 +7,7 @@ import 'package:test/test.dart';
 
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
-import 'dart_package_origins_test.dart' show hostedFixture, addPackageDeny;
+import 'support/dart_package_fixtures.dart' show hostedFixture, addPackageDeny;
 
 // Each disposable fixture owns its root, buffers and teardown. Direct CLI
 // assertions cover public envelopes, streams and write effects, including usage

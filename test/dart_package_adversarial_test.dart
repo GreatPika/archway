@@ -14,16 +14,17 @@ import 'package:yaml/yaml.dart';
 
 import '../tool/ci/fixture_pins.dart';
 
-import 'dart_inspection_test.dart' show dartFixture;
-import 'dart_workspace_test.dart' show workspaceFixture;
-import 'dart_package_mutations_test.dart' show isolatedGit, isolatedHosted;
-import 'dart_package_origins_test.dart'
+import 'support/dart_fixture.dart' show dartFixture;
+import 'support/dart_package_fixtures.dart'
     show
+        addPackageDeny,
+        copyTree,
         hostedFixture,
         hostedPartFixture,
-        pathFixture,
-        copyTree,
-        addPackageDeny;
+        isolatedGit,
+        isolatedHosted,
+        pathFixture;
+import 'support/dart_workspace_fixture.dart' show workspaceFixture;
 import 'support/json_values.dart';
 
 // Independent hosted, path, Git and workspace cases check provenance attribution

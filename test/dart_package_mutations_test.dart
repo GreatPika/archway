@@ -3,14 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../tool/ci/fixture_pins.dart';
-
-import 'dart_package_origins_test.dart'
-    show hostedFixture, copyTree, gitFixture;
-import 'dart_workspace_test.dart' show workspaceFixture;
+import 'support/dart_package_fixtures.dart'
+    show hostedFixture, isolatedGit, isolatedHosted;
+import 'support/dart_workspace_fixture.dart' show workspaceFixture;
 import 'support/json_values.dart';
 
 // Register post-analysis metadata mutations beside the shared stale-input oracle so every case exercises the same recheck boundary.
@@ -250,61 +247,4 @@ Future<Map<String, Object?>> mutate(
     isNotEmpty,
   );
   return report;
-}
-
-Future<(Directory, Directory)> isolatedHosted() async {
-  final root = await hostedFixture();
-  final file = File('${root.path}/.dart_tool/package_config.json');
-  final config = jsonObject(jsonDecode(await file.readAsString()));
-  final entry = jsonObjects(config['packages'])
-      .singleWhere((e) => e['name'] == 'collection');
-  final dependency = await Directory(
-    await Directory.systemTemp.resolveSymbolicLinks(),
-  ).createTemp('archway-hosted-copy-');
-  addTearDown(() => dependency.delete(recursive: true));
-  await copyTree(
-    Directory(Uri.parse(entry['rootUri'] as String).toFilePath()),
-    dependency,
-  );
-  entry['rootUri'] = dependency.uri.toString();
-  await file.writeAsString(jsonEncode(config));
-  return (root, dependency);
-}
-
-// Prepare one isolated checkout and matching bare-cache origin together so Git provenance mutations cannot alter the maintainer cache.
-// ignore: halstead-volume
-Future<(Directory, Directory, Directory)> isolatedGit() async {
-  final root = await gitFixture();
-  final file = File('${root.path}/.dart_tool/package_config.json');
-  final config = jsonObject(jsonDecode(await file.readAsString()));
-  final entry = jsonObjects(config['packages'])
-      .singleWhere((e) => e['name'] == fixtureGitPackageName);
-  final original = Directory(Uri.parse(entry['rootUri'] as String).toFilePath())
-      .resolveSymbolicLinksSync();
-  final subpath = fixtureGitPackageSubpath.split('/');
-  final components = p.split(original);
-  final originalCheckout = p.joinAll(
-    components.take(components.length - subpath.length),
-  );
-  expect(p.joinAll([originalCheckout, ...subpath]), original);
-  final checkout = await Directory(
-    await Directory.systemTemp.resolveSymbolicLinks(),
-  ).createTemp('archway-git-copy-');
-  addTearDown(() => checkout.delete(recursive: true));
-  final cache = Directory('${checkout.path}/bare-cache');
-  await cache.create();
-  final selected = Directory(p.joinAll([checkout.path, ...subpath]));
-  await copyTree(Directory(original), selected);
-  final originalGit = p.join(originalCheckout, '.git');
-  await Directory('${checkout.path}/.git').create();
-  await File('$originalGit/HEAD').copy('${checkout.path}/.git/HEAD');
-  final content = await File('$originalGit/config').readAsString();
-  final match = RegExp(r'url = (.+)').firstMatch(content) as RegExpMatch;
-  final origin = match[1] as String;
-  await File('$origin/config').copy('${cache.path}/config');
-  await File('${checkout.path}/.git/config')
-      .writeAsString(content.replaceFirst(origin, cache.path));
-  entry['rootUri'] = selected.uri.toString();
-  await file.writeAsString(jsonEncode(config));
-  return (root, checkout, cache);
 }

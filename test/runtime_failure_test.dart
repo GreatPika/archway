@@ -7,7 +7,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, layeredPolicy;
+import 'support/dart_fixture.dart' show dartFixture, layeredPolicy;
 
 // Per-scenario launcher and signal faults assert bounded cleanup and recovery
 // or blocked relaunch after unconfirmed cleanup. Cancellation probes retain

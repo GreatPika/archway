@@ -16,7 +16,7 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy, layeredPolicy;
+import 'support/dart_fixture.dart' show dartFixture, dartPolicy, layeredPolicy;
 import 'support/json_values.dart';
 
 // Compiler-neutral repeated-evidence controls and real Inspection/CLI acquisition

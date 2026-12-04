@@ -10,7 +10,7 @@ import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture;
+import 'support/dart_fixture.dart' show dartFixture;
 import 'support/dart_part_budget_fixture.dart';
 
 // Keep opt-in candidate-count admission, direct-load deduplication, and cumulative allowance witnesses together.

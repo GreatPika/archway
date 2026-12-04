@@ -5,7 +5,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
+import 'support/dart_fixture.dart' show dartFixture, dartPolicy;
 import 'support/json_values.dart';
 
 // Unsupported options, mappings, paths and language inputs must stay incomplete
