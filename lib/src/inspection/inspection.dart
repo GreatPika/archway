@@ -103,6 +103,8 @@ class Inspection {
       final handles = <DartProjectHandle>[];
       final structuralRoots = <String, Set<String>>{};
       final mainPresenceRoots = <String, Set<String>>{};
+      // Additional noncandidate MAINs need names, not package-directory identity.
+      final mainNameRoots = <String, Set<String>>{};
       for (final entry in plan.structure.discovery.entries) {
         final roots = structuralRoots.putIfAbsent(
           entry.value.project.id,
@@ -140,7 +142,7 @@ class Inspection {
       };
       for (final entry in plan.structure.discovery.entries) {
         if (!mainNameProfiles.contains(entry.value)) continue;
-        final roots = structuralRoots.putIfAbsent(
+        final roots = mainNameRoots.putIfAbsent(
           entry.value.project.id,
           () => {},
         );
@@ -166,6 +168,7 @@ class Inspection {
                   structuralRoots.remove(project.id) ?? const {},
               mainPresenceRoots:
                   mainPresenceRoots.remove(project.id) ?? const {},
+              mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
               entryFileKeys: plan.entryFileKeys,
             );
             // Private deterministic fault seam for cross-project input changes.
@@ -289,7 +292,7 @@ class Inspection {
       assessment.assessFilePlacements(plan);
       assessment.assessForbiddenPaths(plan, corpus, (
         paths: structuralConflicts,
-        originalChanged: inputs.changed.contains,
+        originalChanged: inputs.originalChanged,
       ), evidence);
       analyzedFiles = assessment.projectEvidence(
         plan,

@@ -292,6 +292,7 @@ class ProjectRequest {
   final List<PackageDependencySelection> selectedDependencies;
   final Set<String> structuralPackageRoots;
   final Set<String> mainPresenceRoots;
+  final Set<String> mainNameRoots;
   final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
@@ -300,11 +301,13 @@ class ProjectRequest {
     List<PackageDependencySelection> selectedDependencies = const [],
     Set<String> structuralPackageRoots = const {},
     Set<String> mainPresenceRoots = const {},
+    Set<String> mainNameRoots = const {},
     this.entryFileKeys = const {},
   }) : expectedFiles = corpus._forAdapter(project.adapter),
        selectedDependencies = List.unmodifiable(selectedDependencies),
        structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
-       mainPresenceRoots = Set.unmodifiable(mainPresenceRoots);
+       mainPresenceRoots = Set.unmodifiable(mainPresenceRoots),
+       mainNameRoots = Set.unmodifiable(mainNameRoots);
 }
 
 /// The primary declaration membership tree: binding root, native collection,
@@ -688,11 +691,17 @@ List<Map<String, Object?>> _contextRows(Iterable<ContextAdmission> contexts) {
   );
 }
 
-String? sourceLanguage(String file) {
-  final ext = p.extension(file);
-  if (ext == '.dart') return 'dart';
-  return null;
-}
+const _sourceLanguages = {'.dart': 'dart'};
+
+Iterable<String> get sourceFileExtensions => _sourceLanguages.keys;
+
+String? sourceLanguage(String file) => _sourceLanguages[p.extension(file)];
+
+/// A suffix and a recognized extension must agree over their common ending.
+/// This is a possibility check for unread source domains, not file admission.
+bool sourceSuffixMayMatch(String suffix) => _sourceLanguages.keys.any(
+  (extension) => suffix.endsWith(extension) || extension.endsWith(suffix),
+);
 
 // Frozen canonical descriptor fields and ordered corpus projections contain
 // only scalar values, lists and maps, never a compiler or provider capability.

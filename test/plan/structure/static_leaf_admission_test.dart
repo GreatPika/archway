@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:test/test.dart';
 
+import '../../support/json_values.dart';
 import 'placement_fixture.dart';
 
 // The two Inspection callbacks keep their process and filesystem guards
@@ -48,6 +49,11 @@ void main() {
           expect(sdkStarts, 1);
           expect(cancelledReport.status, 'incomplete');
           expect(cancelledReport.payload['policy_valid'], isTrue);
+          expect(
+            jsonObjects(cancelledReport.payload['tool_errors'])
+                .map((finding) => finding['code']),
+            contains('INSPECTION_CANCELLED'),
+          );
         },
       );
 
@@ -76,6 +82,12 @@ void main() {
         var sdkStarts = 0;
         final nativeAttempts = <String>[];
         final native = NativeFileFactory();
+        void recordType(String path) {
+          if (path != '${fixture.root.path}/architecture.yaml') {
+            nativeAttempts.add(path);
+          }
+        }
+
         final invalidReport = await IOOverrides.runZoned(
           () => Inspection(
             startProcess:
@@ -98,6 +110,14 @@ void main() {
           createDirectory: (path) {
             nativeAttempts.add(path);
             return native.createDirectory(path);
+          },
+          fseGetType: (path, followLinks) {
+            recordType(path);
+            return native.fseGetType(path, followLinks);
+          },
+          fseGetTypeSync: (path, followLinks) {
+            recordType(path);
+            return native.fseGetTypeSync(path, followLinks);
           },
         );
         expect(invalidReport.status, 'invalid_policy');

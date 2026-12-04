@@ -220,9 +220,11 @@ facts before SDK preparation, independently of selected declaration sections.
 They introduce neither registration nor permissions nor compiler/source admission.
 The existing strict synchronous reader shares one logical MAIN decode across
 these roles, retains compact facts through later section/SDK failures and releases
-raw bytes/YAML before its next yield. Structural-only demands select no companion;
-only an original active dependency_overrides section does so. Independent native
-target routes remain freshly acquired before project-local compact name reuse.
+raw bytes/YAML before its next yield. Structural-only demands select no companion.
+The [ordinary declaration selection](#selected-package-declaration-rules), through
+an active dependency_overrides rule or central declarations, selects the optional
+companion. Independent native target routes remain freshly acquired before
+project-local compact name reuse.
 
 Each profile is a separate name namespace over its selected actual/expected roots.
 A malformed/unreadable document cannot supply a valid name: malformed UTF-8/YAML

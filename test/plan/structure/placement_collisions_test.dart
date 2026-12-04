@@ -145,7 +145,20 @@ void main() {
                 'coordinates': {'choice': 'b'},
               },
             ]);
-          expect((await fixture.admit()).status, 'invalid_policy');
+          final collision = await fixture.admit();
+          expect(collision.status, 'invalid_policy');
+          expect(
+            collision.diagnostics.map(
+              (finding) => (finding.code, finding.rulePointer),
+            ),
+            [
+              ('STRUCTURE_PLACEMENT_COLLISION', firstRowPointer),
+              ('STRUCTURE_PLACEMENT_COLLISION', secondRowPointer),
+            ],
+          );
+
+          fixture.rows.removeLast();
+          expect((await fixture.admit()).status, 'ok');
         },
       );
     });
