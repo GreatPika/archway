@@ -720,7 +720,11 @@ void main() {
       () async {
         final (root, policyFile, policy) = await _boundedPathFixture();
         final gap = typedDirectory ? 'pkg/pubspec.yaml' : 'pkg';
-        final inventoryEntry = p.join(root.path, gap, 'entry.txt');
+        final inventoryEntry = p.joinAll([
+          root.path,
+          ...p.posix.split(gap),
+          'entry.txt',
+        ]);
         await File(inventoryEntry).create(recursive: true);
         final selected = File('${root.path}/selected/pubspec.yaml');
         await selected.create(recursive: true);
