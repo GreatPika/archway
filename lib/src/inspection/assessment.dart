@@ -711,7 +711,11 @@ class InspectionAssessment {
       }
       _assessSourceRootKinds(profile, search, (
         expected: expected,
-        pruned: prunedIndex,
+        excludes: (path) =>
+            prunedIndex?.covers(path) == true ||
+            profile.exclude.any(
+              (exclude) => repositoryPathMatches(exclude, path),
+            ),
       ), conflicts);
       for (final root in missing.entries) {
         (root.value ? violations : unknowns).add(
@@ -746,7 +750,7 @@ class InspectionAssessment {
   void _assessSourceRootKinds(
     PackageDiscoveryProfile profile,
     PackageSearchEvidence search,
-    ({Set<String> expected, SourcePathIndex? pruned}) selection,
+    ({Set<String> expected, bool Function(String) excludes}) selection,
     List<String> conflicts,
   ) {
     for (final package in search.packages.entries) {
@@ -763,7 +767,7 @@ class InspectionAssessment {
             fact != null &&
             _structuralDependencyConflicted(fact.path, conflicts);
         if (fact == null
-            ? expected || selection.pruned?.covers(requested) != true
+            ? expected || !selection.excludes(requested)
             : fact.kind == 'symlink' || disputed) {
           unknowns.add(
             inspectionDiagnostic(
