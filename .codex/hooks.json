@@ -18,8 +18,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -lc 'exec python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
             "statusMessage": "Checking response evidence"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "statusMessage": "Loading repository inspection guidance"
           }
         ]
       }

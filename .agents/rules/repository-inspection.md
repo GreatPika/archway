@@ -1,7 +1,9 @@
 # Repository inspection
 
-Use Serena LSP first to find declarations, implementations, callers, and
-references. Trace the relationship before drawing a conclusion about the code.
+For code navigation, use Serena LSP first. Find declarations with `find_symbol`
+or `find_declaration`, implementations with `find_implementations`, and callers
+and references with `find_referencing_symbols`. In Serena REPL, call these
+operations through `s.lsp`.
 
 Use text search for exact strings, logs, configuration, dynamic registrations,
 or candidate files. Confirm a code relationship at the actual call, import,

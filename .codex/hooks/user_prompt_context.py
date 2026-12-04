@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Inject the installed research and decision workflow into each turn."""
+"""Provide repository guidance for user prompts and subagent starts."""
 
 import json
 import sys
+from pathlib import Path
 
 
+REPOSITORY_INSPECTION = Path(__file__).resolve().parents[2] / ".agents/rules/repository-inspection.md"
 POLICY = (
     "Before answering a repository question, identify the facts needed for a "
     "reliable answer. Verify missing facts with one or more focused "
@@ -23,15 +25,26 @@ def main() -> None:
     except (OSError, ValueError):
         print("{}")
         return
-    if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit":
+    event_name = event.get("hook_event_name") if isinstance(event, dict) else None
+    if event_name not in ("UserPromptSubmit", "SubagentStart"):
+        print("{}")
+        return
+
+    try:
+        context = REPOSITORY_INSPECTION.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        context = ""
+    if event_name == "UserPromptSubmit":
+        context = f"{context}\n\n{POLICY}" if context else POLICY
+    if not context:
         print("{}")
         return
     print(
         json.dumps(
             {
                 "hookSpecificOutput": {
-                    "hookEventName": "UserPromptSubmit",
-                    "additionalContext": POLICY,
+                    "hookEventName": event_name,
+                    "additionalContext": context,
                 }
             },
             ensure_ascii=False,

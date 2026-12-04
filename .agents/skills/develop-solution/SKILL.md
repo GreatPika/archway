@@ -13,14 +13,14 @@ The [shared review contract](handoff.md) owns readiness criteria and review outc
    under the [repository inspection rules](../../rules/repository-inspection.md).
    Delegate missing facts to `codebase_researcher`; bring product decisions to
    the user.
-2. **Propose.** Compare viable approaches by lifecycle cost, then choose the
-   simplest sufficient change at its owning layer. Explain affected owners, reuse,
-   costs, compatibility and verification. Before selection, prepare the contract's
-   bounded coverage record and required Route tradeoff entries from requirements
-   and traced owners, including viable
-   combinations of ownership, lifetime, data flow and reuse choices. An unknown
-   risk keeps an alternative open; a shorter patch retaining the shared defect
-   is not viable.
+2. **Propose.** Establish the contract's complete baseline before comparing viable
+   approaches by lifecycle cost and choosing the simplest sufficient change at its
+   owning layer. Explain affected owners, reuse, costs, compatibility and
+   verification. Before selection, prepare the contract's bounded coverage record
+   and required Route tradeoff entries from requirements and traced owners,
+   including viable combinations of ownership, lifetime, data flow and reuse
+   choices. An unknown risk keeps an alternative open; a shorter patch retaining
+   the shared defect is not viable.
 3. **Interview.** Spawn `griller` with `fork_turns: "none"` and only the contract's
    initial JSON. You are the interviewee; solution search and comparisons remain
    yours. Supply current evidence and comparisons in answers to its questions.
