@@ -179,73 +179,11 @@ void main() {
         );
       }
     }
-    final temporary = await Directory.systemTemp.createTemp(
-      'archway-path-domain-',
-    );
-    final root = Directory(await temporary.resolveSymbolicLinks());
-    addTearDown(() => root.delete(recursive: true));
-    await File('${root.path}/bad/blocked.dart').create(recursive: true);
-    await Directory('${root.path}/outside').create();
+  });
+
+  test('unread source coverage honors exact bounds and exemptions', () async {
+    final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
     await Link('${root.path}/src').create('outside');
-    final boundedPolicy = <String, Object?>{
-      'version': 1,
-      'projects': <Object?>[],
-      'scope': ['bad/', 'src/'],
-      'exclude': <Object?>[],
-      'nodes': [
-        {
-          'id': 'a',
-          'responsibility': 'A',
-          'owns': ['bad/', 'src/'],
-          'public': <Object?>[],
-          'allows': <Object?>[],
-        },
-      ],
-      'structure': <String, Object?>{
-        'forbidden_paths': <Object?>[
-          {
-            'select': [
-              {
-                'kind': 'source',
-                'path': {'exact': 'bad/blocked.dart'},
-              },
-            ],
-          },
-          {
-            'comparison': 'unicode_lowercase',
-            'select': [
-              {
-                'kind': 'source',
-                'path': {'exact': 'SRC/a.dart'},
-              },
-            ],
-            'exempt': ['src/A.dart'],
-          },
-          {
-            'select': [
-              {
-                'kind': 'source',
-                'path': {'exact': 'src/a.dart', 'filename_prefix': 'other_'},
-              },
-            ],
-          },
-          {
-            'select': [
-              {
-                'kind': 'source',
-                'path': {'exact': 'src/exempt.dart'},
-              },
-              {
-                'kind': 'source',
-                'path': {'exact': 'src/a.dart'},
-              },
-            ],
-            'exempt': ['src/exempt.dart'],
-          },
-        ],
-      },
-    };
-    final policyFile = File('${root.path}/architecture.yaml');
     await policyFile.writeAsString(jsonEncode(boundedPolicy));
     final exempt = await Inspection().check(RepositorySelection(root.path));
     expect(exempt.diagnostics, isEmpty);
@@ -291,15 +229,7 @@ void main() {
       ],
     );
     expect(jsonObject(exempt.payload['observed'])['files'], 1);
-    boundedPolicy['scope'] = ['bad/', 'src/a.dart'];
-    ((boundedPolicy['structure'] as Map)['forbidden_paths'] as List).add({
-      'select': [
-        {
-          'kind': 'source',
-          'path': {'exact': 'src/b.dart'},
-        },
-      ],
-    });
+    _narrowSourceScope(boundedPolicy);
     await policyFile.writeAsString(jsonEncode(boundedPolicy));
     final bounded = await Inspection().check(RepositorySelection(root.path));
     expect(bounded.diagnostics, isEmpty);
@@ -345,6 +275,12 @@ void main() {
       ],
     );
     expect(jsonObject(bounded.payload['observed'])['files'], 1);
+  });
+
+  test('profiled path bans intersect C and membership scope', () async {
+    final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
+    await Link('${root.path}/src').create('outside');
+    _narrowSourceScope(boundedPolicy);
     await File('${root.path}/pubspec.yaml').writeAsString('name: domain');
     boundedPolicy['projects'] = [
       {
@@ -461,10 +397,13 @@ void main() {
       );
       expect(jsonObject(profiled.payload['observed'])['files'], 1);
     }
+  });
 
-    structure.remove('discovery');
-    boundedPolicy['projects'] = <Object?>[];
-    boundedPolicy.remove('external_dependencies');
+  test('folded path bans use original owners of refused paths', () async {
+    final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
+    await Link('${root.path}/src').create('outside');
+    _narrowSourceScope(boundedPolicy);
+    final structure = boundedPolicy['structure'] as Map;
     boundedPolicy['nodes'] = [
       (boundedPolicy['nodes'] as List).first,
       {
@@ -476,7 +415,6 @@ void main() {
       },
     ];
     final ownerRules = structure['forbidden_paths'] as List;
-    ownerRules.removeRange(5, ownerRules.length);
     ownerRules.addAll([
       {
         'select': [
@@ -530,7 +468,8 @@ void main() {
           ),
       },
     );
-    boundedPolicy['scope'] = ['bad/', 'SRC/'];
+    await Link('${root.path}/src').delete();
+    await Link('${root.path}/SRC').create('outside');
     boundedPolicy['exclude'] = ['src/a.dart'];
     ownerRules.addAll([
       for (final owner in ['b', 'a'])
@@ -608,8 +547,12 @@ void main() {
       );
       expect(jsonObject(report.payload['observed'])['files'], 1);
     }
+  });
 
-    await Link('${root.path}/src').delete();
+  test('path bans respect source exclusions and preserve MAINs', () async {
+    final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
+    final structure = boundedPolicy['structure'] as Map;
+    await File('${root.path}/pubspec.yaml').writeAsString('name: domain');
     await Directory('${root.path}/src').create();
     await File('${root.path}/src/a.dart').create();
     await File('${root.path}/src/live.dart').create();
@@ -797,6 +740,23 @@ void main() {
             : 2,
       );
     }
+  });
+
+  test('unread sources use qualified names from selected roots', () async {
+    final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
+    final structure = boundedPolicy['structure'] as Map;
+    boundedPolicy['projects'] = [
+      {
+        'id': 'app',
+        'adapter': 'dart',
+        'package_roots': ['./'],
+      },
+    ];
+    boundedPolicy['external_dependencies'] = {
+      'packages': [
+        {'project': 'app', 'root': './'},
+      ],
+    };
     // The available original root supplies native name truth even when a
     // selected descendant cannot be traversed. A mismatched name is false.
     await File('${root.path}/lib/visible.dart').create(recursive: true);
@@ -926,86 +886,7 @@ void main() {
   });
 
   test('retired path bans include actual unowned source and selected or discovered MAIN', () async {
-    final temporary = await Directory.systemTemp.createTemp('archway-retired-');
-    final root = Directory(await temporary.resolveSymbolicLinks());
-    addTearDown(() => root.delete(recursive: true));
-    for (final path in [
-      'retired/free.dart',
-      'replacement/free.dart',
-      'retired_extra/free.dart',
-      'retired/selected/pubspec.yaml',
-      'retired/discovered/pubspec.yaml',
-      'replacement/pubspec.yaml',
-      'retired_extra/pubspec.yaml',
-    ]) {
-      await File('${root.path}/$path').create(recursive: true);
-      await File('${root.path}/$path').writeAsString(
-        path.endsWith('.yaml') ? '[invalid, MAIN]' : 'class Free {}',
-      );
-    }
-    await File('${root.path}/retired/discovered/pubspec.yaml')
-        .writeAsString('name: actual_name');
-    await Directory('${root.path}/outside').create();
-    await Link('${root.path}/retired/hidden').create('../outside');
-    await File('${root.path}/architecture.yaml').writeAsString(
-      jsonEncode({
-        'version': 1,
-        'projects': [
-          {
-            'id': 'app',
-            'adapter': 'dart',
-            'package_roots': ['./'],
-          },
-        ],
-        'scope': ['retired/', 'replacement/', 'retired_extra/'],
-        'exclude': <Object?>[],
-        'nodes': <Object?>[],
-        'external_dependencies': {
-          'packages': [
-            {'project': 'app', 'root': 'retired/selected/'},
-          ],
-        },
-        'structure': {
-          'discovery': {
-            'workspace': {
-              'project': 'app',
-              'bindings': ['retired/selected/'],
-              'scope': ['retired/', 'replacement/', 'retired_extra/'],
-              'exclude': <Object?>[],
-              'source_roots': ['lib/'],
-            },
-          },
-          'forbidden_paths': [
-            {
-              'select': [
-                {
-                  'path': {'prefix': 'retired/'},
-                },
-              ],
-            },
-            {
-              'profile': 'workspace',
-              'select': [
-                {
-                  'kind': 'main',
-                  'path': {'prefix': 'retired/'},
-                },
-              ],
-            },
-            {
-              'profile': 'workspace',
-              'select': [
-                {
-                  'kind': 'main',
-                  'package_name': 'actual_name',
-                  'path': {'prefix': 'retired/'},
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    );
+    final root = await _retiredPathFixture();
     final report = await Inspection(
       startProcess: (
         command,
@@ -1057,7 +938,10 @@ void main() {
     );
     expect(report.status, 'incomplete');
     expect(jsonObject(report.payload['observed'])['files'], 3);
+  });
 
+  test('conflicted retired MAINs do not erase independent source violations', () async {
+    final root = await _retiredPathFixture();
     // A second actual project read observes new MAIN kinds after the first
     // retained their bytes. Old invalid/nonmatching names are no longer facts.
     final policyFile = File('${root.path}/architecture.yaml');
@@ -1171,6 +1055,9 @@ void main() {
       ]),
     );
     expect(conflicted.status, 'incomplete');
+  });
+
+  test('declaration path targets select forbidden MAINs before SDK admission', () async {
     // A declaration path target selects its MAIN before SDK admission, without
     // discovery or a native declaration rule on the registered target binding.
     final targetTemporary = await Directory.systemTemp.createTemp(
@@ -1276,9 +1163,12 @@ void main() {
       jsonObject(targetSelected.payload['input_identity'])['rechecked'],
       isTrue,
     );
-    // Ordinary context and later package resolution select actual MAINs even
-    // with no declaration/discovery configuration. Other metadata is not MAIN.
-    for (final scenario in ['ordinary', 'malformed', 'extraction']) {
+  });
+
+  // Ordinary context and later package resolution select actual MAINs even
+  // with no declaration/discovery configuration. Other metadata is not MAIN.
+  for (final scenario in ['ordinary', 'malformed', 'extraction']) {
+    test('native $scenario MAIN reads contribute forbidden paths', () async {
       final ordinary = await dartFixture(
         main: scenario == 'extraction'
             ? "import 'package:dep/api.dart';\nclass Main extends Api {}"
@@ -1384,6 +1274,154 @@ void main() {
         scenario == 'malformed' ? 'incomplete' : 'negative',
         reason: scenario,
       );
-    }
+    });
+  }
+}
+
+Future<(Directory, File, Map<String, Object?>)> _boundedPathFixture() async {
+  final temporary = await Directory.systemTemp.createTemp(
+    'archway-path-domain-',
+  );
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  await File('${root.path}/bad/blocked.dart').create(recursive: true);
+  await Directory('${root.path}/outside').create();
+  final boundedPolicy = jsonObject(jsonDecode(_boundedPathPolicy));
+  final policyFile = File('${root.path}/architecture.yaml');
+  return (root, policyFile, boundedPolicy);
+}
+
+void _narrowSourceScope(Map<String, Object?> policy) {
+  policy['scope'] = ['bad/', 'src/a.dart'];
+  // The adjacent filename must stay outside the new exact source scope.
+  ((policy['structure'] as Map)['forbidden_paths'] as List).add({
+    'select': [
+      {
+        'kind': 'source',
+        'path': {'exact': 'src/b.dart'},
+      },
+    ],
   });
 }
+
+Future<Directory> _retiredPathFixture() async {
+  final temporary = await Directory.systemTemp.createTemp('archway-retired-');
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  for (final path in [
+    'retired/free.dart',
+    'replacement/free.dart',
+    'retired_extra/free.dart',
+    'retired/selected/pubspec.yaml',
+    'retired/discovered/pubspec.yaml',
+    'replacement/pubspec.yaml',
+    'retired_extra/pubspec.yaml',
+  ]) {
+    await File('${root.path}/$path').create(recursive: true);
+    await File('${root.path}/$path').writeAsString(
+      path.endsWith('.yaml') ? '[invalid, MAIN]' : 'class Free {}',
+    );
+  }
+  await File('${root.path}/retired/discovered/pubspec.yaml')
+      .writeAsString('name: actual_name');
+  await Directory('${root.path}/outside').create();
+  await Link('${root.path}/retired/hidden').create('../outside');
+  await File('${root.path}/architecture.yaml')
+      .writeAsString(jsonEncode(_retiredPathPolicy));
+  return root;
+}
+
+const _boundedPathPolicy = '''
+{
+  "version": 1,
+  "projects": [],
+  "scope": ["bad/", "src/"],
+  "exclude": [],
+  "nodes": [
+    {
+      "id": "a", "responsibility": "A", "owns": ["bad/", "src/"],
+      "public": [], "allows": []
+    }
+  ],
+  "structure": {
+    "forbidden_paths": [
+      {"select": [{"kind": "source", "path": {"exact": "bad/blocked.dart"}}]},
+      {
+        "comparison": "unicode_lowercase",
+        "select": [{"kind": "source", "path": {"exact": "SRC/a.dart"}}],
+        "exempt": ["src/A.dart"]
+      },
+      {
+        "select": [
+          {"kind": "source", "path": {"exact": "src/a.dart", "filename_prefix": "other_"}}
+        ]
+      },
+      {
+        "select": [
+          {"kind": "source", "path": {"exact": "src/exempt.dart"}},
+          {"kind": "source", "path": {"exact": "src/a.dart"}}
+        ],
+        "exempt": ["src/exempt.dart"]
+      }
+    ]
+  }
+}
+''';
+
+const _retiredPathPolicy = {
+  'version': 1,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
+  'scope': ['retired/', 'replacement/', 'retired_extra/'],
+  'exclude': <Object?>[],
+  'nodes': <Object?>[],
+  'external_dependencies': {
+    'packages': [
+      {'project': 'app', 'root': 'retired/selected/'},
+    ],
+  },
+  'structure': {
+    'discovery': {
+      'workspace': {
+        'project': 'app',
+        'bindings': ['retired/selected/'],
+        'scope': ['retired/', 'replacement/', 'retired_extra/'],
+        'exclude': <Object?>[],
+        'source_roots': ['lib/'],
+      },
+    },
+    'forbidden_paths': [
+      {
+        'select': [
+          {
+            'path': {'prefix': 'retired/'},
+          },
+        ],
+      },
+      {
+        'profile': 'workspace',
+        'select': [
+          {
+            'kind': 'main',
+            'path': {'prefix': 'retired/'},
+          },
+        ],
+      },
+      {
+        'profile': 'workspace',
+        'select': [
+          {
+            'kind': 'main',
+            'package_name': 'actual_name',
+            'path': {'prefix': 'retired/'},
+          },
+        ],
+      },
+    ],
+  },
+};
