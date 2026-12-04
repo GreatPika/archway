@@ -90,6 +90,12 @@ class Inspection {
       final dartAdapter = DartAdapter(
         runtime,
         partCandidateLimitOverride: partCandidateLimitOverride,
+        selectedMainRepositoryRoot:
+            plan.structure.forbiddenPaths.any(
+              (rule) => rule.select.any((branch) => branch.selectsMain),
+            )
+            ? selection.root
+            : null,
       );
       final evidence = <String, ProjectEvidence>{};
       final orderedProjects = plan.projects.toList()

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archway/src/cli/cli.dart';
+import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
@@ -25,6 +26,79 @@ import 'support/process_support.dart';
 // in their existing owning family instead of mirroring private helper structure.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
+  test(
+    'selected MAIN facts use the native endpoint of a parent traversal',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('archway-main-route-');
+      addTearDown(() => temp.delete(recursive: true));
+      final directory = await temp.resolveSymbolicLinks();
+      final root = p.join(directory, 'repository');
+      final album = p.join(root, 'gallery', 'album');
+      await Directory(p.join(album, 'entry')).create(recursive: true);
+      final route = '$root/gallery/view/../pubspec.yaml';
+      await Link(p.join(root, 'gallery', 'view'))
+          .create(p.join(album, 'entry'));
+      final main = File(p.join(album, 'pubspec.yaml'));
+
+      void expectSelectedMain(
+        DartResources resources,
+        String original,
+        String kind,
+        String logicalRoot,
+      ) {
+        final selected = resources.selectedMains.single;
+        expect(
+          (
+            selected.path,
+            selected.root,
+            selected.original.native,
+            selected.original.kind,
+          ),
+          ('$logicalRoot/pubspec.yaml', '$logicalRoot/', original, kind),
+        );
+        expect(
+          resources.observations.where((item) => item.native == original),
+          [same(selected.original)],
+        );
+      }
+
+      await main.writeAsString('name: album\n');
+      final current = DartResources('app', repositoryRoot: root);
+      final read = current.captureReadAttempts(
+        () => current.readInput(route, packageMain: true),
+      );
+      expect(read.paths, [route]);
+      expect(utf8.decode(read.value.bytes), 'name: album\n');
+      expect(read.value.canonicalPath, main.path);
+      expectSelectedMain(current, route, 'file', 'gallery/album');
+
+      await Link(p.join(root, 'gallery', 'catalog')).create(album);
+      final catalogRoute = '$root/gallery/album/../catalog/pubspec.yaml';
+      final alias = DartResources('app', repositoryRoot: root);
+      alias.readInput(catalogRoute, packageMain: true);
+      expectSelectedMain(alias, catalogRoute, 'file', 'gallery/catalog');
+
+      await main.delete();
+      final absent = DartResources('app', repositoryRoot: root);
+      expect(
+        () => absent.readInput(route, packageMain: true),
+        throwsA(isA<ConfirmedAbsentInput>()),
+      );
+      expectSelectedMain(absent, route, 'absent', 'gallery/album');
+
+      await Directory(main.path).create();
+      final mismatch = DartResources('app', repositoryRoot: root);
+      expect(
+        () => mismatch.readInput(route, packageMain: true),
+        throwsA(isA<NativeInputKindMismatch>()),
+      );
+      expectSelectedMain(mismatch, route, 'directory', 'gallery/album');
+    },
+    skip: Platform.isWindows
+        ? 'POSIX follows a directory alias before its parent component'
+        : false,
+  );
+
   test('conditional MAIN facts retain native failures without creating declaration rules', () async {
     final root = await _prepared();
     for (final mode in ['cancelled', 'nonmap', 'positive', 'unreadable']) {
@@ -322,7 +396,21 @@ structure:
         await Directory(second).delete(recursive: true);
         await Link(second).create(first);
       }
-      final report = await Inspection().check(RepositorySelection(root.path));
+      // Exercise the Windows directory-alias restriction on every host.
+      // The actual link, its target and all other probes still use dart:io.
+      final report = await IOOverrides.runZoned(
+        () => Inspection().check(RepositorySelection(root.path)),
+        fseGetTypeSync: (path, followLinks) {
+          if (mode == 'root-alias' &&
+              p.normalize(path) == second &&
+              (path.endsWith('/') || path.endsWith(p.separator))) {
+            return FileSystemEntityType.notFound;
+          }
+          return Zone.root.run(
+            () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+          );
+        },
+      );
       final violations = jsonObjects(report.payload['violations']);
       final identities = violations
           .where((row) => row['code'] == 'STRUCTURE_PACKAGE_IDENTITY_DUPLICATE')

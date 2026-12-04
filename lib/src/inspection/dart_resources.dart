@@ -43,6 +43,26 @@ class NativeInputKindMismatch extends FileSystemException {
     : super('Native input is not a $expected', path);
 }
 
+// POSIX follows aliases in filesystem order. The first hop from the completed
+// native observation is directly comparable with prefixes before it expands.
+// A later parent component may use the expanded route's parent.
+bool _mainHasPhysicalParentTraversal(InputObservation observation) {
+  if (Platform.isWindows || observation.symlinkHops.isEmpty) return false;
+  final parts = p.split(observation.native);
+  final parent = parts.lastIndexOf('..');
+  if (parent < 0) return false;
+  final firstAlias = PhysicalPaths.fromFileUri(
+    Uri.parse(observation.symlinkHops.first['observed_uri']!),
+  );
+  var prefix = parts.first;
+  for (final component in parts.skip(1).take(parent - 1)) {
+    if (component == '.') continue;
+    prefix = component == '..' ? p.dirname(prefix) : p.join(prefix, component);
+    if (prefix == firstAlias) return true;
+  }
+  return false;
+}
+
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
 // Analyzer interface operations and invocation-local read/identity recording share
@@ -112,9 +132,9 @@ class DartResources implements afs.ResourceProvider {
 
   /// Return content and its admitted endpoint from one shared read/record transaction.
   /// Regularity is checked before opening; supplied bytes feed the observation.
-  // Original native proof, analyzer-owned read and same-byte identity belong
-  // to one operation; successful clients must not obtain a second observation.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+  // Kind refusal, analyzer-owned bytes and their original-route identity share
+  // this transaction so selected MAIN publication needs no second observation.
+  // ignore: halstead-volume
   ({Uint8List bytes, InputObservation observation, String canonicalPath})
   readInput(String path, {bool packageMain = false}) {
     _readAttempts?.add(path);
@@ -140,36 +160,40 @@ class DartResources implements afs.ResourceProvider {
     if (observation.kind != 'file') {
       throw FileSystemException('Analyzer input is not a regular file', path);
     }
-    final canonical = observation.canonical;
-    if (canonical == null) {
-      throw StateError('Read input has no canonical endpoint');
-    }
-    _publishMainInput(observation, packageMain);
+    final endpoint = _canonicalEndpoint(observation);
+    _publishMainInput(observation, packageMain, endpoint);
     return (
       bytes: acquired.bytes ?? (throw StateError('Read input has no bytes.')),
       observation: observation,
-      canonicalPath: PhysicalPaths.fromFileUri(Uri.parse(canonical)),
+      canonicalPath: endpoint,
     );
   }
 
   // The native transaction alone associates a selected MAIN route with an
   // actual regular/kind/absence original; common assessment reconstructs none.
-  void _publishMainInput(InputObservation observation, bool packageMain) {
+  void _publishMainInput(
+    InputObservation observation,
+    bool packageMain, [
+    String? endpoint,
+  ]) {
     final root = repositoryRoot;
-    if (packageMain && root != null) {
-      final relative = repositoryRelativePath(root, observation.native);
-      if (relative != null) {
-        final directory = p.posix.dirname(relative);
-        _selectedMains.putIfAbsent(
-          observation.native,
-          () => SelectedPackageMain(
-            relative,
-            directory == '.' ? './' : '$directory/',
-            observation,
-          ),
-        );
-      }
-    }
+    if (!packageMain || root == null) return;
+    final native = observation.native;
+    if (_selectedMains.containsKey(native)) return;
+    // The caller supplies a completed read or classified kind observation.
+    final canonicalPath = endpoint ?? _canonicalEndpoint(observation);
+    if (canonicalPath != root && !p.isWithin(root, canonicalPath)) return;
+    final relative = repositoryRelativePath(
+      root,
+      _mainHasPhysicalParentTraversal(observation) ? canonicalPath : native,
+    );
+    if (relative == null) return;
+    final directory = p.posix.dirname(relative);
+    _selectedMains[native] = SelectedPackageMain(
+      relative,
+      directory == '.' ? './' : '$directory/',
+      observation,
+    );
   }
 
   /// Text clients share UTF-8 decoding at the same native read owner.
@@ -189,7 +213,11 @@ class DartResources implements afs.ResourceProvider {
     if (item.kind != expectedKind) {
       throw NativeInputKindMismatch(path, expectedKind);
     }
-    final canonical = item.canonical;
+    return _canonicalEndpoint(item);
+  }
+
+  String _canonicalEndpoint(InputObservation observation) {
+    final canonical = observation.canonical;
     if (canonical == null) {
       throw StateError(
         'Completed native observation has no canonical endpoint',
