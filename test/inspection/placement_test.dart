@@ -620,6 +620,91 @@ void main() {
           isEmpty,
         );
       }
+      const correlatedPath = 'container/src/area/area.dart';
+      const correlatedGroup =
+          '/structure/discovery/workspace/membership/placements/0';
+      final correlated = File('${root.path}/$correlatedPath');
+      await correlated.parent.create();
+      await correlated.writeAsString('class Correlated {}');
+      ((foreignPolicy['structure'] as Map)['routes'] as Map)['named'] = {
+        'template': '{package.name}/',
+        'match': 'parent',
+        'coordinates': <String, Object?>{},
+        'shapes': {
+          'none': {
+            'required': <String>[],
+            'optional': <String>[],
+            'absent': <String>[],
+          },
+        },
+      };
+      (((foreignPolicy['nodes'] as List).first as Map)['routes'] as List).add(
+        'named',
+      );
+      for (final (pattern, finding, pointer) in [
+        (
+          'area/{package.name}ea.dart',
+          'STRUCTURE_PLACEMENT_UNAVAILABLE',
+          '$correlatedGroup/rows/1',
+        ),
+        (
+          'area/{package.name}.dart',
+          'STRUCTURE_PLACEMENT_UNMAPPED',
+          correlatedGroup,
+        ),
+      ]) {
+        foreignRows
+          ..clear()
+          ..addAll([
+            {
+              'owner': 'b',
+              'route': 'entry',
+              'source_root': 'src/',
+              'special_template': pattern,
+            },
+            {
+              'owner': 'a',
+              'route': 'named',
+              'source_root': 'src/',
+              'shape': 'none',
+              'coordinates': <String, String>{},
+            },
+          ]);
+        await precedenceFile.writeAsString(jsonEncode(foreignPolicy));
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(report.payload['policy_valid'], isTrue, reason: pattern);
+        expect(
+          [
+                ...jsonObjects(report.payload['violations']),
+                ...jsonObjects(report.payload['unknowns']),
+              ]
+              .where(
+                (row) =>
+                    row['path'] == correlatedPath &&
+                    (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+              )
+              .map(
+                (row) => (
+                  row['code'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          [(finding, pointer, 'app', null)],
+          reason: pattern,
+        );
+      }
+      await correlated.delete();
       final precedencePolicy = jsonDecode(originalPolicy) as Map;
       ((precedencePolicy['structure'] as Map)['routes'] as Map)['wide'] = {
         'path': './',
@@ -1074,6 +1159,10 @@ void main() {
               [],
             ),
             ('gap', ['left/facade_actual.dart'], [0], [1]),
+            ('gap-direct-source', [], [0, 2], [1]),
+            ('gap-direct-extensionless', [], [0, 1, 2], []),
+            ('gap-deep-parent', [], [0, 1, 2], []),
+            ('gap-deep-subtree', [], [0, 2], [1]),
             ('root', [], [], [0, 1, 2]),
             ('membership', ['left/a.dart'], [1, 2], [0]),
             (
@@ -1106,6 +1195,14 @@ void main() {
         if (state == 'gap') {
           await Directory('${source.path}/right').delete();
           await Link('${source.path}/right').create('../missing');
+        }
+        if (state.startsWith('gap-direct-')) {
+          final child = state == 'gap-direct-source' ? 'broken.dart' : 'broken';
+          await Link('${source.path}/right/$child').create('missing');
+        }
+        if (state.startsWith('gap-deep-')) {
+          await Directory('${source.path}/right/deep').create();
+          await Link('${source.path}/right/deep/broken.dart').create('missing');
         }
         if (state == 'root') {
           await source.delete(recursive: true);
@@ -1148,7 +1245,10 @@ void main() {
               },
               'routes': {
                 'left': {'path': 'left/', 'match': 'parent'},
-                'right': {'path': 'right/', 'match': 'parent'},
+                'right': {
+                  'path': 'right/',
+                  'match': state == 'gap-deep-subtree' ? 'subtree' : 'parent',
+                },
                 'entry': {'path': './', 'match': 'parent'},
                 'cover': {'path': 'src/', 'match': 'subtree'},
               },

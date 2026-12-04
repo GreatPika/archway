@@ -384,6 +384,10 @@ void main() {
         'positive-gap',
         'excluded',
         'aligned',
+        'terminal-file',
+        'unselected-root',
+        'empty-selection',
+        'masked-file-with-physical-gap',
       ]) {
         final temporary = await Directory.systemTemp.createTemp(
           'archway-contains-',
@@ -396,7 +400,7 @@ void main() {
               .writeAsString('name: $package');
         }
         for (final path in [
-          if (['a+b', 'a', 'positive-gap'].contains(scenario))
+          if (['a+b', 'a', 'positive-gap', 'terminal-file'].contains(scenario))
             'current/lib/a.dart',
           if ([
             'a+b',
@@ -410,6 +414,9 @@ void main() {
           if (scenario == 'moved') 'other/lib/a.dart',
         ]) {
           await File('${root.path}/$path').writeAsString('class Source {}');
+        }
+        if (scenario == 'masked-file-with-physical-gap') {
+          await Link('${root.path}/current/lib/hidden.dart').create('missing');
         }
         final scope = scenario == 'unfinished'
             ? ['current/lib/b.dart', 'other/lib/']
@@ -457,13 +464,30 @@ void main() {
                   'bindings': ['current/', 'other/'],
                   'scope': ['./'],
                   'exclude': <Object?>[],
-                  'source_roots': ['lib/'],
+                  'source_roots': [
+                    'lib/',
+                    if (scenario == 'terminal-file') 'lib/a.dart/',
+                    if ([
+                      'unselected-root',
+                      'empty-selection',
+                    ].contains(scenario))
+                      'missing/',
+                  ],
                   'membership': {
+                    if (scenario == 'terminal-file')
+                      'scope': ['current/lib/a.dart'],
+                    if (scenario == 'unselected-root')
+                      'scope': ['current/lib/'],
+                    if (scenario == 'empty-selection') 'scope': <String>[],
+                    if (scenario == 'masked-file-with-physical-gap')
+                      'scope': ['current/lib/hidden.dart/'],
                     'contains_owners': [
                       {'root': 'current/', 'owner': 'a'},
                     ],
                     if (scenario == 'aligned')
                       'exclude': ['current/lib/hidden/'],
+                    if (scenario == 'masked-file-with-physical-gap')
+                      'exclude': ['current/lib/hidden.dart'],
                   },
                 },
               },
@@ -481,8 +505,19 @@ void main() {
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
-        final negative = ['b', 'empty', 'moved', 'aligned'].contains(scenario);
-        final unknown = ['unfinished', 'excluded'].contains(scenario);
+        final negative = [
+          'b',
+          'empty',
+          'moved',
+          'aligned',
+          'unselected-root',
+          'empty-selection',
+        ].contains(scenario);
+        final unknown = [
+          'unfinished',
+          'excluded',
+          'masked-file-with-physical-gap',
+        ].contains(scenario);
         const pointer =
             '/structure/discovery/workspace/membership/contains_owners/0';
         expect(
@@ -627,6 +662,7 @@ void main() {
         'partition',
         'source-conflict',
         'known-ambiguity',
+        'native-main-conflict',
       ]) {
         final partition = scenario == 'partition';
         final outer = PlanProject('outer', 'dart', ['./'], 0);
@@ -672,7 +708,15 @@ void main() {
                 'outer': profile('outer', outer, [bindings[0]]),
                 'inner': profile('inner', inner, [bindings[1]]),
               }
-            : {'outer': profile('outer', outer, bindings)};
+            : {
+                'outer': profile(
+                  'outer',
+                  outer,
+                  scenario == 'native-main-conflict'
+                      ? [bindings.first]
+                      : bindings,
+                ),
+              };
         DiscoveredPackage package(String path, String? canonical) =>
             DiscoveredPackage(true, {
               './': SourceRootFact(
@@ -749,6 +793,7 @@ void main() {
                         : '/native/inner/pubspec.yaml',
                     path: null,
                   ),
+                  mainPath: scenario == 'native-main-conflict' ? 'MAIN' : null,
                   mainFact: const PackageMainFact('valid', 'actual', 'valid'),
                 ),
             },
@@ -761,7 +806,11 @@ void main() {
           corpus,
           evidence,
           {},
-          scenario == 'source-conflict' ? ['inner/lib/a.dart'] : [],
+          switch (scenario) {
+            'source-conflict' => ['inner/lib/a.dart'],
+            'native-main-conflict' => ['MAIN'],
+            _ => [],
+          },
         );
         expect(
           assessment.violations.map(

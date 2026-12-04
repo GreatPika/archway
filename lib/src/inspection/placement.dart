@@ -64,6 +64,7 @@ FilePlacementEvidence joinFilePlacements(
         root,
         selected.matches,
         selected.unavailable,
+        nameDependency: selected.nameDependency,
       ),
     );
   }
@@ -76,6 +77,8 @@ FilePlacementEvidence joinFilePlacements(
     occupancyBlockers: blockers,
   );
 }
+
+typedef _PlacementMatch = ({RenderedFilePlacement row, String? name});
 
 class _PlacementDispatch {
   final children = <String, _PlacementDispatch>{};
@@ -103,13 +106,15 @@ class _PlacementDispatch {
 
   // Keep traversal and the single repeated-name candidate in one bounded join.
   // ignore: cyclomatic-complexity, halstead-volume
-  List<RenderedFilePlacement> select(
+  Iterable<_PlacementMatch> select(
     String file,
     String owner, {
     bool exact = false,
-  }) {
+  }) sync* {
     var nodes = <(_PlacementDispatch, String?)>[(this, null)];
-    final rows = <RenderedFilePlacement>[...?subtrees[owner]];
+    for (final row in subtrees[owner] ?? const []) {
+      yield (row: row, name: null);
+    }
     final segments = _segments(file).toList();
     for (final segment in segments.take(
       exact ? segments.length : segments.length - 1,
@@ -121,15 +126,18 @@ class _PlacementDispatch {
         for (final (node, candidate) in nodes)
           ...node._childrenFor(segment, comparison, candidate),
       ];
-      if (nodes.isEmpty) return rows;
-      for (final (node, _) in nodes) {
-        rows.addAll(node.subtrees[owner] ?? const []);
+      if (nodes.isEmpty) return;
+      for (final (node, name) in nodes) {
+        for (final row in node.subtrees[owner] ?? const []) {
+          yield (row: row, name: name);
+        }
       }
     }
-    for (final (node, _) in nodes) {
-      rows.addAll(node.parents[owner] ?? const []);
+    for (final (node, name) in nodes) {
+      for (final row in node.parents[owner] ?? const []) {
+        yield (row: row, name: name);
+      }
     }
-    return rows;
   }
 
   // One transient candidate enforces repeated occurrences of the sole name atom.
@@ -168,9 +176,10 @@ Iterable<String> _segments(String path) => path == './'
     ? const []
     : path.split('/').where((part) => part.isNotEmpty && part != '.');
 
-// This dispatch retains the primary policy and qualified package references.
-// Their shared lifetime avoids a second invocation index.
-// ignore: coupling-between-object-classes
+// Resolved and pending row indexes share one source-root and special-precedence
+// lookup. Keeping preparation and selection together avoids duplicate indexes
+// of the original declarations and their package qualification.
+// ignore: coupling-between-object-classes, weighted-methods-per-class
 class _PlacementIndex {
   final FilePlacementGroup group;
   final _normal = <String?, _PlacementDispatch>{};
@@ -241,19 +250,16 @@ class _PlacementIndex {
         .add(rendered);
   }
 
-  // Source-root admission and exact-special precedence share these dispatch keys.
-  // ignore: cyclomatic-complexity
-  List<RenderedFilePlacement> unavailableFor(
-    Ownership ownership,
+  Iterable<_PlacementMatch> _pending(
+    String path,
+    String owner,
     String source,
     bool hasSpecial,
   ) {
-    final path = ownership.path;
-    final owner = ownership.ownerId;
     return [
       ...?_pendingSpecial[null]?.select(path, '*', exact: true),
       ...?_pendingSpecial[source]?.select(path, '*', exact: true),
-      if (owner != null && !hasSpecial) ...[
+      if (!hasSpecial) ...[
         ...?_pendingNormal[null]?.select(path, owner),
         ...?_pendingNormal[source]?.select(path, owner),
       ],
@@ -263,26 +269,85 @@ class _PlacementIndex {
   ({
     List<RenderedFilePlacement> matches,
     List<RenderedFilePlacement> unavailable,
+    RenderedFilePlacement? nameDependency,
   })
   select(Ownership ownership, String key) {
     final path = ownership.path;
-    final generic = _special[(path, null)];
-    final specific = _special[(path, key)];
-    final hasSpecial = generic != null || specific != null;
+    final specials = [...?_special[(path, null)], ...?_special[(path, key)]];
     final owner = ownership.ownerId;
+    if (owner == null) {
+      return (matches: specials, unavailable: const [], nameDependency: null);
+    }
+    final matches = specials.isNotEmpty
+        ? specials
+        : [
+            ...?_normal[null]?.select(path, owner).map((match) => match.row),
+            ...?_normal[key]?.select(path, owner).map((match) => match.row),
+          ];
+    final pending = _possibleSelections(
+      _pending(path, owner, key, specials.isNotEmpty),
+      matches,
+      owner,
+      specials.isNotEmpty,
+    );
     return (
-      matches: hasSpecial
-          ? [...?generic, ...?specific]
-          : owner == null
-          ? const []
-          : [
-              ...?_normal[null]?.select(path, owner),
-              ...?_normal[key]?.select(path, owner),
-            ],
-      unavailable: unavailableFor(ownership, key, hasSpecial),
+      matches: matches,
+      unavailable: pending.matching,
+      nameDependency: pending.dependency,
     );
   }
 }
+
+// Each comparison value describes one alternative for the same unavailable
+// name. Unmatched values leave only the already-rendered rows applicable.
+({List<RenderedFilePlacement> matching, RenderedFilePlacement? dependency})
+_possibleSelections(
+  Iterable<_PlacementMatch> pending,
+  List<RenderedFilePlacement> matches,
+  String owner,
+  bool hasSpecial,
+) {
+  final knownUnique =
+      matches.length == 1 && matches.single.original.owner.id == owner;
+  final matching = <RenderedFilePlacement>[];
+  RenderedFilePlacement? dependency;
+  for (final rows in _pendingByName(pending).values) {
+    final specials = rows.where((row) => row.original.special).toList();
+    final applicable = specials.isEmpty ? rows : specials;
+    final known = hasSpecial || specials.isEmpty ? matches.length : 0;
+    final candidate = _uniquePending(applicable, known, owner);
+    if (candidate != null) {
+      matching.add(candidate);
+      dependency ??= candidate;
+    } else if (knownUnique) {
+      dependency ??= applicable.first;
+    }
+  }
+  return (matching: matching, dependency: dependency);
+}
+
+Map<String, List<RenderedFilePlacement>> _pendingByName(
+  Iterable<_PlacementMatch> pending,
+) {
+  final byName = <String, List<RenderedFilePlacement>>{};
+  for (final match in pending) {
+    if (match.name case final name?) {
+      byName.putIfAbsent(name, () => []).add(match.row);
+    }
+  }
+  return byName;
+}
+
+RenderedFilePlacement? _uniquePending(
+  List<RenderedFilePlacement> pending,
+  int known,
+  String owner,
+) =>
+    known == 0 &&
+        pending.length == 1 &&
+        pending.single.original.owner.id == owner
+    ? pending.single
+    : null;
 
 String _unavailablePattern(String root, FilePlacementRule row) {
   final route =
