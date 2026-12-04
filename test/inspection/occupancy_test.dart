@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
@@ -174,6 +175,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/lib/a').create(recursive: true);
     await Directory('${root.path}/lib/b').create();
+    await Directory('${root.path}/lib/c').create();
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
         'version': 1,
@@ -204,21 +206,47 @@ void main() {
       }),
     );
     final cancellation = Completer<void>();
-    var delivered = false;
-    final report = await runZoned(
-      () =>
-          Inspection(cancelled: cancellation.future)
-              .check(RepositorySelection(root.path)),
-      zoneValues: {
-        #archwayBeforeObservationCanonical: (String path) {
-          if (path == '${root.path}/lib/b' && !delivered) {
-            delivered = true;
-            cancellation.complete();
-          }
+    var replay = false;
+    final nativeZone = Zone.current;
+    final later = p.join(root.path, 'lib', 'c');
+    final lateTraversal = <String>[];
+    void recordType(String path) {
+      if (cancellation.isCompleted &&
+          !replay &&
+          (path == later || p.isWithin(later, path))) {
+        lateTraversal.add(path);
+      }
+    }
+
+    final report = await IOOverrides.runZoned(
+      () => runZoned(
+        () =>
+            Inspection(cancelled: cancellation.future)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeObservationCanonical: (String path) {
+            if (!replay && path == p.join(root.path, 'lib', 'b')) {
+              cancellation.complete();
+            }
+          },
+          #archwayBeforeInputRecheck: () => replay = true,
         },
+      ),
+      fseGetType: (path, followLinks) {
+        recordType(path);
+        return nativeZone.run(
+          () => FileSystemEntity.type(path, followLinks: followLinks),
+        );
+      },
+      fseGetTypeSync: (path, followLinks) {
+        recordType(path);
+        return nativeZone.run(
+          () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+        );
       },
     );
-    expect(delivered, true);
+    expect(cancellation.isCompleted, true);
+    expect(lateTraversal, isEmpty);
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(report.payload['violations'])

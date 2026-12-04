@@ -11,6 +11,8 @@ class InputObservation {
   final String role;
   final String? project;
   final List<Map<String, String>> symlinkHops;
+  // Rich corpus evidence retains its original no-follow admission for replay.
+  final String? corpusRoot;
   InputObservation(
     this.native,
     this.kind,
@@ -20,6 +22,7 @@ class InputObservation {
     this.role, [
     this.project,
     List<Map<String, String>> symlinkHops = const [],
+    this.corpusRoot,
   ]) : symlinkHops = List.unmodifiable(
          symlinkHops.map((hop) => Map<String, String>.unmodifiable(hop)),
        );
@@ -32,6 +35,7 @@ class InputObservation {
     role,
     project,
     symlinkHops,
+    corpusRoot,
   );
   String get contentIdentity => jsonEncode([kind, canonical, hash]);
   String get identity => jsonEncode([kind, canonical, hash, symlinkHops]);

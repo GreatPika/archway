@@ -115,8 +115,10 @@ path remains, including failure before creation; it does not promise deletion.
   component requires a real directory, including `.` and `..` on POSIX. A
   missing or non-directory intermediate raises `InvalidIntermediate` with
   completed hops, the first failing prefix/kind and any confirmed missing-parent
-  inventory. Original native routes and their ledger keys retain their spelling
-  on both platforms; normalization affects traversal, not replay inputs.
+  inventory. Replay retains caller-supplied original native routes. Corpus
+  routes built from repository path components use native separators. Corpus
+  route comparisons fold equivalent Windows separators while preserving case,
+  Unicode spelling, dot segments and lexical aliases.
 - A `TerminalAbsent` trace requires a missing actual terminal and a readable
   inventory of its traced parent that does not contain the terminal name. A
   native parent-dot lookup must also confirm directory traversal: a readable

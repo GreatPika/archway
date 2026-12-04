@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/dart_fixture.dart' show dartFixture, dartPolicy;
@@ -194,7 +195,7 @@ void main() {
     await File('${root.path}/$raw/pubspec.yaml').writeAsString('name: actual');
     await File('${root.path}/$raw/lib/a.dart').writeAsString('class Actual {}');
     await Directory('${root.path}/empty').create();
-    if (!root.listSync().any((entry) => entry.path.endsWith('/$raw'))) {
+    if (!root.listSync().any((entry) => p.basename(entry.path) == raw)) {
       markTestSkipped(
         'Host does not expose the planted decomposed native spelling.',
       );
@@ -462,6 +463,105 @@ void main() {
   });
 
   test(
+    'unreadable root contents retain the observed unexpected package',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-discovery-root-kind-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final lib = await Directory('${root.path}/pkg/lib')
+          .create(recursive: true);
+      addTearDown(() => Process.runSync('/bin/chmod', ['700', lib.path]));
+      await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: pkg');
+      expect((await Process.run('/bin/chmod', ['100', lib.path])).exitCode, 0);
+      expect(
+        FileSystemEntity.typeSync(lib.path, followLinks: false),
+        FileSystemEntityType.directory,
+      );
+      expect(lib.resolveSymbolicLinksSync(), lib.path);
+      try {
+        lib.listSync();
+        markTestSkipped('Host identity can enumerate a mode-100 directory.');
+        return;
+      } on FileSystemException {
+        /* The real directory is accessible by name but cannot be listed. */
+      }
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
+          'structure': {
+            'discovery': {
+              'workspace': {
+                'project': 'app',
+                'bindings': <Object?>[],
+                'scope': ['./'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+              },
+            },
+          },
+        }),
+      );
+
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(
+        jsonObjects(report.payload['violations']).map(
+          (row) => (
+            row['code'],
+            row['path'],
+            row['project_id'],
+            row['rule_pointer'],
+            row['source_range'],
+          ),
+        ),
+        [
+          (
+            'STRUCTURE_PACKAGE_UNEXPECTED',
+            'pkg/',
+            'app',
+            '/structure/discovery/workspace',
+            null,
+          ),
+        ],
+      );
+      expect(
+        jsonObjects(report.payload['unknowns']),
+        contains(
+          allOf(
+            containsPair('code', 'STRUCTURE_UNAVAILABLE'),
+            containsPair('rule_pointer', '/structure/discovery/workspace'),
+          ),
+        ),
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(
+        jsonObjects(identity['inputs']).where(
+          (row) =>
+              row['location'] is Map &&
+              (row['location'] as Map)['path'] == 'pkg/lib',
+        ),
+        isEmpty,
+      );
+    },
+    skip: Platform.isWindows
+        ? 'Requires POSIX unreadable native directories.'
+        : false,
+  );
+
+  test(
     'discovery distinguishes excluded empty bounds from unfinished relevant search',
     () async {
       final temporary = await Directory.systemTemp.createTemp(
@@ -619,20 +719,45 @@ void main() {
     );
     final cancellation = Completer<void>();
     var replay = false;
-    final visits = <String>[];
-    final report = await runZoned(
-      () =>
-          Inspection(cancelled: cancellation.future)
-              .check(RepositorySelection(root.path)),
-      zoneValues: {
-        #archwayBeforeObservationCanonical: (String path) {
-          if (replay) return;
-          visits.add(path);
-          if (path == '${root.path}/b') cancellation.complete();
+    final nativeZone = Zone.current;
+    final later = p.join(root.path, 'c');
+    final lateTraversal = <String>[];
+    void recordType(String path) {
+      if (cancellation.isCompleted &&
+          !replay &&
+          (path == later || p.isWithin(later, path))) {
+        lateTraversal.add(path);
+      }
+    }
+
+    final report = await IOOverrides.runZoned(
+      () => runZoned(
+        () =>
+            Inspection(cancelled: cancellation.future)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeObservationCanonical: (String path) {
+            if (!replay && path == p.join(root.path, 'b')) {
+              cancellation.complete();
+            }
+          },
+          #archwayBeforeInputRecheck: () => replay = true,
         },
-        #archwayBeforeInputRecheck: () => replay = true,
+      ),
+      fseGetType: (path, followLinks) {
+        recordType(path);
+        return nativeZone.run(
+          () => FileSystemEntity.type(path, followLinks: followLinks),
+        );
+      },
+      fseGetTypeSync: (path, followLinks) {
+        recordType(path);
+        return nativeZone.run(
+          () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+        );
       },
     );
+    expect(cancellation.isCompleted, true);
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(report.payload['violations'])
@@ -659,7 +784,11 @@ void main() {
         ('a/pubspec.yaml', '/structure/discovery/workspace', 'app', null),
       ],
     );
-    expect(visits, isNot(contains('${root.path}/c')));
+    expect(lateTraversal, isEmpty);
+    expect(
+      jsonObjects(report.payload['tool_errors']).map((row) => row['code']),
+      contains('INSPECTION_CANCELLED'),
+    );
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 
