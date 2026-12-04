@@ -34,8 +34,12 @@ class DartAdapter {
   final RuntimeProcesses _runtime;
   final DartRuntime _dartRuntime;
   final Object? _partCandidateLimitOverride;
-  DartAdapter(this._runtime, {this._partCandidateLimitOverride})
-    : _dartRuntime = DartRuntime(_runtime);
+  final String? _selectedMainRepositoryRoot;
+  DartAdapter(
+    this._runtime, {
+    this._partCandidateLimitOverride,
+    this._selectedMainRepositoryRoot,
+  }) : _dartRuntime = DartRuntime(_runtime);
   String? get sdkVersion => _dartRuntime.sdkVersion;
 
   /// Admission owns the original collection until terminal retirement. No
@@ -48,7 +52,7 @@ class DartAdapter {
   Future<DartProjectHandle> admit(ProjectRequest request) async {
     final resources = DartResources(
       request.project.id,
-      repositoryRoot: request.selection.root,
+      repositoryRoot: _selectedMainRepositoryRoot,
     );
     final admitted = <ContextAdmission>[];
     final originals = <DriverBasedAnalysisContext>[];

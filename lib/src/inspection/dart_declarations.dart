@@ -62,7 +62,7 @@ acquireDeclarations(
         !cancelled()) {
       try {
         builder.directory = resources.canonicalPath(
-          p.join(request.selection.root, selection.root),
+          _nativeBindingPath(request.selection.root, selection.root),
           expectedKind: 'directory',
         );
       } on Object {
@@ -287,7 +287,7 @@ DeclarationPathDetail _resolveDemand(
       guard();
       try {
         final permitted = resources.canonicalPath(
-          p.joinAll([request.selection.root, ...p.posix.split(ref.$2)]),
+          _nativeBindingPath(request.selection.root, ref.$2),
           expectedKind: 'directory',
         );
         guard();
@@ -339,6 +339,11 @@ DeclarationPathDetail _resolveDemand(
     return result(_knownTargetInvalid(error) ? 'invalid' : 'unknown');
   }
 }
+
+// Registered roots use portable directory keys. Join their native components
+// without the key's trailing slash, which native Windows alias lookup rejects.
+String _nativeBindingPath(String repository, String root) =>
+    p.joinAll([repository, if (root != './') ...p.posix.split(root)]);
 
 _TargetName _decodeTargetName(List<int> bytes, String path) {
   try {

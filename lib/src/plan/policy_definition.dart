@@ -766,6 +766,10 @@ class ForbiddenPathSelection {
   final StructuralRoute? route;
   final FilePlacementRule? placement;
   final ForbiddenPathPredicate? path;
+
+  bool get selectsMain =>
+      kind != 'source' && route == null && placement == null;
+
   const ForbiddenPathSelection({
     this.kind,
     this.owner,
