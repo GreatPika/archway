@@ -18,7 +18,7 @@ final class SourcePathIndex {
     }
   }
 
-  bool covers(String path) {
+  bool covers(String path, {bool includeEndpoint = true}) {
     var node = _root;
     for (final segment in _segments(path)) {
       if (node.directories.isNotEmpty) return true;
@@ -26,6 +26,7 @@ final class SourcePathIndex {
       if (child == null) return false;
       node = child;
     }
+    if (!includeEndpoint) return false;
     return repositoryPathKind(path) == RepositoryPathKind.exact
         ? node.files.isNotEmpty
         : node.directories.isNotEmpty;
