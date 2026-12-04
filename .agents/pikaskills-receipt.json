@@ -2,7 +2,7 @@
   "files": {
     ".agents/rules/naming.md": "6e9417808858eaa26e5a7e795d9c1d4f408cad732b0d90610388756353534fd3",
     ".agents/rules/readme.md": "31a2f7397e5ccfc00d994fd35ff66ef25b02722fbdca03d8f4ab203d5cb86170",
-    ".agents/rules/repository-inspection.md": "34fa0249aaf4eea99a9125f91b0eb4faab4f678278b921309aba4aaf20ebae45",
+    ".agents/rules/repository-inspection.md": "73959582b48a9bc08b661ad50d010e69476cae27cca403928e4b87ae70b39703",
     ".agents/rules/static-analysis.md": "50f7377b948d1a3549dff0598b0453eeb8767f04ef6c20f0ec14c482a40819dc",
     ".agents/rules/testing.md": "05c5aea6cbf808691cb60389dc50d674250dd965a0a6bae29fbd15be3b8217bb",
     ".agents/scripts/verify_artifacts.py": "17e3f63b64ab9de121b6762161d37b53c466ce097c756a4c2272aada6a1a0286",
@@ -51,21 +51,15 @@
     ".agents/skills/cohesion-review/SKILL.md": "3042b86fccdca3d661ede1a65457c406532f28353468bada01ddaaafc45286e9",
     ".agents/skills/correctness-review/NOTICE.md": "f67f54ba2e500798afab8102d142c80613988e3d657ab061f447f6b52c82f5d2",
     ".agents/skills/correctness-review/SKILL.md": "d8be98d2494445722bd524e38ba68ccecb0d3b66418a8a4fcc1ec9bbde9c0e94",
-    ".agents/skills/develop-solution/SKILL.md": "4ce9599fe113a1bb27a84f6ab6026af0bbbd5f27ad0f0af0ca1e1cb64d102901",
+    ".agents/skills/develop-solution/SKILL.md": "323979bd649f7f1394db6da09d68708b76ff4a8a05e8ef1a5056f2b43b5fcbe1",
     ".agents/skills/develop-solution/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
-    ".agents/skills/develop-solution/handoff.md": "6ea830d7819ff55255b02901ecda072d77ef40980eba714d135c14b8e05708e2",
+    ".agents/skills/develop-solution/handoff.md": "ad3ba30354a9068f748deff7910a10ae150bef9506d891593c056f70346dcca3",
     ".agents/skills/documentation-review/NOTICE.md": "5d9207b2c34f9db56b5c5baaaec063c4c6238dfd73e9026bb2fa25315c611c7d",
     ".agents/skills/documentation-review/SKILL.md": "38c3fcf6baff125aaf9aa61a058fad34395674531f3aaf908f75688a6a70762a",
     ".agents/skills/grilling/LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
     ".agents/skills/grilling/NOTICE.md": "7a71f232cff12cbf75fe6140d3cb93394d1c5145fc7ca4a178f34cd216fe6f3f",
     ".agents/skills/grilling/SKILL.md": "10ff989e7498b23b5acb49d5048f11dcd906757d2f79c5cdf8a00001381296f2",
     ".agents/skills/grilling/agents/openai.yaml": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
-    ".agents/skills/layered-code-review/SKILL.md": "66b3545b8d464cdd1c3419dc601d5f2683be2e53aac27c4a56e5a8e0f8300d8f",
-    ".agents/skills/layered-code-review/agents/openai.yaml": "c9c2cedb1d63cbad5c29a7edc10648bb0d7c141c22da4c61d70ed10a4d3677a8",
-    ".agents/skills/layered-code-review/references/layer-1-implementation-review.md": "ee5b379e2296dc72d40cc25927a8be8f3b706766fa402267e29f17ee67946d8d",
-    ".agents/skills/layered-code-review/references/layer-2-proof-and-slop-review.md": "e4cd7110dab5171ce5e7e1c7eec9c5379f203c05c1a5409d6eb83a5f6ef54148",
-    ".agents/skills/layered-code-review/references/layer-3-naming-and-cohesion-review.md": "9f4c8231d2e178ee627704a48a2151c3eb0a5810b7431971b4bd47e575fc5628",
-    ".agents/skills/layered-code-review/references/layer-4-synthesis-and-output.md": "b8ff85c664785327df93844f8b47a32875b7afa1da37b3173b83cc85563b8842",
     ".agents/skills/lead-unit-by-unit/SKILL.md": "ba88bab699a226b70c392b4976b22b371b34be1d86763bf92ca31aa21fa7fc06",
     ".agents/skills/lead-unit-by-unit/WORKER.md": "1dc1a7fe42b2a6e467c73f48806c5556eb76274b0ba240e43b79e4d26d61e145",
     ".agents/skills/lead-unit-by-unit/agents/openai.yaml": "b8ded9adf5b9aac9c179f4dc0925be5821f40668364940c3ad4261686d8b4fa0",
@@ -94,7 +88,7 @@
     ".agents/skills/systematic-debugging/condition-based-waiting.md": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
     ".agents/skills/systematic-debugging/defense-in-depth.md": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
     ".agents/skills/systematic-debugging/find-polluter.sh": "ce5addb5bfc9de7e995b74d14f3070d0a712971e7af61abb89c19789ce7066e9",
-    ".agents/skills/systematic-debugging/root-cause-tracing.md": "c5d92603aa663b9c6ee93253463b4de0269311c542035a2ea98e33f4675daaf4",
+    ".agents/skills/systematic-debugging/root-cause-tracing.md": "7feef9e43a23d8af87d8846eee156115666e4d7d7468f9c92ad1d19bd6dd3958",
     ".agents/skills/tdd/LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
     ".agents/skills/tdd/NOTICE.md": "08c3a95b7201ed21365f3a01e2b5aa6762130cbd7e9e72fe29b8545394d2c2e8",
     ".agents/skills/tdd/SKILL.md": "9b5c27bce3f4e28ec73256d70724a3d31141479cfaac57767380f114ef7941f0",
@@ -116,7 +110,7 @@
     ".codex/hooks/.gitignore": "d454f8d41f875850acf919f7ca10c93716c38ece57800661d8c2ef5e3214bef5",
     ".codex/hooks/compaction_history.py": "ee85347138fa4386e313dfdbc4fcbadb83cbd0a2b26db80182a33f12a21c2913",
     ".codex/hooks/review_subagent_stop.py": "47d2c74fd666f37a24cb64f28fcff3cca6b3a6b2e54a9ac83bd3563b9a412442",
-    ".codex/hooks/user_prompt_context.py": "55b4d23b7fa60108704cb32c449ba4f286f86987d8683cba5c1e82a812e92927"
+    ".codex/hooks/user_prompt_context.py": "fa7891997953b3b8922001ce69a0656a29d31eb9f865a32944fdf162ca096dc3"
   },
   "hooks": {
     "SessionStart": [
@@ -130,6 +124,17 @@
           }
         ],
         "matcher": "^compact$"
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "statusMessage": "Loading repository inspection guidance",
+            "type": "command"
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -160,7 +165,7 @@
       {
         "hooks": [
           {
-            "command": "sh -lc 'exec python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
             "statusMessage": "Checking response evidence",
             "type": "command"
           }
@@ -171,6 +176,6 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "784470dc7901cd05acda9f04c5e289aaa45bd093",
-  "version": "0.9.0"
+  "selected_sha": "a2ad013025103c09f700f7fcd030d1f9beb01aa5",
+  "version": "0.11.0"
 }

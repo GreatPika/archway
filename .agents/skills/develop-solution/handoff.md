@@ -1,8 +1,7 @@
 # Griller review contract
 
 Shared by Develop Solution and griller's developer instructions. Update this owner
-when admission, evidence or outcomes change. Skill integrity checks both routes
-and pressure-tests sender and receiver.
+when admission, evidence or outcomes change.
 
 ## Initial message
 
@@ -36,6 +35,17 @@ The lead keeps one working record in the conversation, not another artifact:
   candidate or an exclusion with its exact obligation, source and applicability,
   or the evidenced comparison it loses. Group combinations only with equivalent
   demonstrated effects. A proposed design cannot define its own constraints.
+- **Complete baseline.** Start with the current approach and record the minimum
+  actions that would make it meet each requirement. If a fallback is allowed,
+  evaluate the action that would deliberately trigger it on the failing path.
+  Include that repair if it meets the requirements, and record what callers lose.
+  If a requirement rules out repairing the current approach, cite it and record
+  the smallest viable replacement. Trace the baseline through relevant
+  lifecycle scenarios. For any material downside, look for a viable approach that
+  reduces it at a proportionate lifecycle cost. Record the concrete gain, evidence
+  and added costs, or briefly explain why the traced scope offers no improvement.
+  Griller challenges any plausible omitted approach by asking the author for
+  that comparison. Keep `NOT_READY` while a material comparison remains open.
 - Give each candidate's full impact and disposition. Trace callees/data access,
   repeated work and retained state over owner lifetimes. Compare complete fixes
   with and without bounded reductions of evidenced recurring cost; an addition
