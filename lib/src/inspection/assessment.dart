@@ -7,6 +7,7 @@ import 'project_evidence.dart';
 import 'membership.dart';
 import 'placement.dart';
 import 'report.dart';
+import 'source_coverage.dart';
 
 typedef _FileCandidate = ({String projectId, String contextId});
 
@@ -409,17 +410,17 @@ class InspectionAssessment {
   }
 
   // The principal unknown/negative projection keeps its exact file attribution.
-  // ignore: halstead-volume
   void _assessFilePlacement(FilePlacementFact fact) {
     if (fact.unique) return;
     final owner = fact.file.ownership.ownerId;
-    if (fact.dependsOnName) {
+    final dependency = fact.nameDependency;
+    if (dependency != null) {
       unknowns.add(
         inspectionDiagnostic(
           'STRUCTURE_PLACEMENT_UNAVAILABLE',
           'Current placement depends on unavailable package.name.',
           path: fact.file.ownership.path,
-          pointer: fact.unavailable.first.original.pointer,
+          pointer: dependency.original.pointer,
           project: fact.file.profile.project.id,
         ),
       );
@@ -502,8 +503,12 @@ class InspectionAssessment {
             .add(obligation);
       }
     }
+    final unowned = _knownUnownedBindings(plan, relation.files);
     for (final package in relation.packages) {
-      _assessSingularMembership(package);
+      _assessSingularMembership(
+        package,
+        unowned.contains((package.profile, package.binding)),
+      );
       for (final obligation
           in obligations[package.profile]?[package.binding] ??
               <ContainsOwnerObligation>[]) {
@@ -549,18 +554,15 @@ class InspectionAssessment {
   }
 
   // Ordered prerequisites retain independent negatives before any exemption.
-  // ignore: halstead-volume, cyclomatic-complexity
-  void _assessSingularMembership(PackageMembershipFact package) {
+  void _assessSingularMembership(
+    PackageMembershipFact package,
+    bool hasUnownedSource,
+  ) {
     final selection = package.profile.membership;
     if (selection == null) return;
     if (!selection.singular) return;
     final String? code;
-    if (package.files.any(
-      (file) =>
-          file.sourceAvailable &&
-          file.roots.any((root) => identical(root.binding, package.binding)) &&
-          file.ownership.ownerId == null,
-    )) {
+    if (hasUnownedSource) {
       code = 'STRUCTURE_ATTRIBUTION_OWNER_INVALID';
     } else if (!package.complete) {
       code = 'STRUCTURE_UNAVAILABLE';
@@ -887,32 +889,42 @@ class InspectionAssessment {
     CanonicalCorpus corpus,
     List<String> conflictedPaths,
   ) {
-    _assessPlacementOccupancy(plan, corpus, conflictedPaths);
-    if (plan.occupiedNodes.isEmpty && plan.structure.occupiedOwns.isEmpty) {
+    if (plan.occupiedNodes.isEmpty &&
+        plan.structure.occupiedOwns.isEmpty &&
+        !placementDeclarations.any(
+          (declaration) => declaration.original.occupied,
+        )) {
       return;
     }
     final conflicts = conflictedPaths;
-    final gaps = [...corpus.sourceGaps, ...plan.exclude, ...conflicts];
+    final coverage = SourceCoverage(
+      completed: corpus.completedScopes,
+      policyExclusions: plan.exclude,
+      physicalGaps: corpus.sourceGaps.followedBy(conflicts),
+    );
+    _assessPlacementOccupancy(coverage);
+    if (plan.occupiedNodes.isEmpty && plan.structure.occupiedOwns.isEmpty) {
+      return;
+    }
     final originals = {
       for (final node in plan.nodes)
         if (plan.structure.occupiedOwns.contains(node.id))
           node.id: _OwnsOccupancyIndex(node.originalOwns),
     };
     final witnessed = _occupiedOwners(conflicts, originals);
-    _assessOccupiedNodes(plan, witnessed, corpus.completedScopes, gaps);
-    _assessOriginalOwns(originals.values, corpus.completedScopes, gaps);
+    _assessOccupiedNodes(plan, witnessed, coverage);
+    _assessOriginalOwns(originals.values, coverage);
   }
 
   void _assessOccupiedNodes(
     Plan plan,
     Set<String> witnessed,
-    List<String> completed,
-    List<String> gaps,
+    SourceCoverage coverage,
   ) {
     for (final node in plan.nodes) {
       final pointer = plan.occupiedNodes[node.id];
       if (pointer == null || witnessed.contains(node.id)) continue;
-      final complete = _sourceDomainComplete(node.owns, completed, gaps);
+      final complete = node.owns.every(coverage.complete);
       (complete ? violations : unknowns).add(
         inspectionDiagnostic(
           complete ? 'STRUCTURE_NODE_EMPTY' : 'STRUCTURE_UNAVAILABLE',
@@ -927,17 +939,12 @@ class InspectionAssessment {
 
   void _assessOriginalOwns(
     Iterable<_OwnsOccupancyIndex> originals,
-    List<String> completed,
-    List<String> gaps,
+    SourceCoverage coverage,
   ) {
     for (final selected in originals) {
       for (final obligation in selected.obligations.values) {
         if (obligation.witnessed) continue;
-        final complete = _sourceDomainComplete(
-          [obligation.path],
-          completed,
-          gaps,
-        );
+        final complete = coverage.complete(obligation.path);
         for (final original in obligation.originals) {
           (complete ? violations : unknowns).add(
             inspectionDiagnostic(
@@ -954,12 +961,8 @@ class InspectionAssessment {
     }
   }
 
-  void _assessPlacementOccupancy(
-    Plan plan,
-    CanonicalCorpus corpus,
-    List<String> conflicts,
-  ) {
-    final gaps = [...corpus.sourceGaps, ...plan.exclude, ...conflicts];
+  void _assessPlacementOccupancy(SourceCoverage coverage) {
+    final selections = <PackageDiscoveryProfile, _PlacementSourceSelection?>{};
     for (final declaration in placementDeclarations) {
       final row = declaration.original;
       if (!row.occupied ||
@@ -967,9 +970,13 @@ class InspectionAssessment {
           declaration.address.status == PlacementAddressStatus.invalid) {
         continue;
       }
+      final selection = selections.putIfAbsent(
+        declaration.profile,
+        () => _PlacementSourceSelection.forProfile(declaration.profile),
+      );
       final complete =
           !_uncertainPlacements.contains(declaration) &&
-          _placementDomainComplete(declaration, corpus.completedScopes, gaps);
+          selection?.complete(declaration, coverage) == true;
       (complete ? violations : unknowns).add(
         inspectionDiagnostic(
           complete ? 'STRUCTURE_PLACEMENT_EMPTY' : 'STRUCTURE_UNAVAILABLE',
@@ -1598,6 +1605,24 @@ class InspectionAssessment {
   }
 }
 
+Set<(PackageDiscoveryProfile, PackageDependencyBinding)> _knownUnownedBindings(
+  Plan plan,
+  Iterable<MembershipFileFact> files,
+) {
+  if (!plan.structure.discovery.values.any(
+    (profile) => profile.membership?.singular == true,
+  )) {
+    return const {};
+  }
+  return {
+    for (final file in files)
+      if (file.profile.membership?.singular == true &&
+          file.sourceAvailable &&
+          file.ownership.ownerId == null)
+        for (final root in file.roots) (file.profile, root.binding),
+  };
+}
+
 InspectionAssessment assignEvidence(
   Plan plan,
   List<String> corpus,
@@ -1948,59 +1973,75 @@ class _OwnsOccupancyObligation {
 
 // Intersect the row with its actual selected roots and membership masks. Whole
 // package completeness would let an unrelated unfinished root hide this empty row.
-// Keep each declaration's native roots and mask intersections in one absence proof.
-// ignore: halstead-volume, cyclomatic-complexity
-bool _placementDomainComplete(
-  RenderedFilePlacement declaration,
-  List<String> completed,
-  List<String> gaps,
-) {
-  final address = declaration.effectiveAddress;
-  final package = declaration.package;
-  final selection = declaration.profile.membership;
-  if (address == null || package == null || selection == null) return false;
-  for (final root in package.roots) {
-    if (declaration.original.sourceRoot != null &&
-        declaration.original.sourceRoot != root.sourceRoot) {
-      continue;
+final class _PlacementSourceSelection {
+  final SourcePathIndex? _scopes;
+  final SourcePathIndex _exclusions;
+
+  _PlacementSourceSelection(PackageMembershipSelection selection)
+    : _scopes = switch (selection.scope) {
+        final scope? => SourcePathIndex(scope),
+        null => null,
+      },
+      _exclusions = SourcePathIndex(selection.exclude);
+
+  static _PlacementSourceSelection? forProfile(
+    PackageDiscoveryProfile profile,
+  ) => switch (profile.membership) {
+    final selection? => _PlacementSourceSelection(selection),
+    null => null,
+  };
+
+  bool complete(RenderedFilePlacement declaration, SourceCoverage coverage) {
+    final address = declaration.effectiveAddress;
+    final package = declaration.package;
+    if (address == null || package == null) return false;
+    final row = declaration.original;
+    final direct = !row.special && row.route.match == 'parent';
+    for (final root in package.roots) {
+      final domains = _rootDomains(root, address, row.sourceRoot, direct);
+      if (domains.any(
+        (path) =>
+            !_exclusions.covers(path) &&
+            (!root.available ||
+                !coverage.complete(
+                  path,
+                  excluded: _exclusions,
+                  direct: direct,
+                )),
+      )) {
+        return false;
+      }
     }
-    if (!sourceDomainsOverlap(address, root.path)) continue;
-    final domain = repositoryPathMatches(root.path, address)
-        ? address
-        : root.path;
-    final domains = [
-      if (selection.scope == null)
-        domain
-      else
-        for (final scope in selection.scope ?? <String>[])
-          if (sourceDomainsOverlap(domain, scope))
-            repositoryPathMatches(scope, domain) ? domain : scope,
-    ];
-    if (domains.isEmpty) continue;
-    if (!root.available ||
-        !_sourceDomainComplete(domains, completed, gaps, selection.exclude)) {
-      return false;
-    }
+    return true;
   }
-  return true;
+
+  Iterable<String> _rootDomains(
+    MembershipRootFact root,
+    String address,
+    String? sourceRoot,
+    bool direct,
+  ) {
+    if (sourceRoot != null && sourceRoot != root.sourceRoot) return const [];
+    final rootCoversAddress = repositoryPathMatches(root.path, address);
+    if (!rootCoversAddress &&
+        (direct || !repositoryPathMatches(address, root.path))) {
+      return const [];
+    }
+    final domain = rootCoversAddress ? address : root.path;
+    return _scopes?.intersections(domain, direct: direct) ?? [domain];
+  }
 }
 
 // Complete relevant absence requires each original domain to be covered and no
-// intersecting unknown/excluded route; this never scans the source corpus.
+// intersecting unknown route; this never scans the source corpus.
 bool _sourceDomainComplete(
-  List<String> owns,
+  List<String> domains,
   List<String> completedScopes,
-  List<String> gaps, [
-  List<String> excluded = const [],
-]) => owns.every(
-  (own) =>
-      excluded.any((path) => repositoryPathMatches(path, own)) ||
-      completedScopes.any((scope) => repositoryPathMatches(scope, own)) &&
-          !gaps.any(
-            (gap) =>
-                sourceDomainsOverlap(own, gap) &&
-                !excluded.any((path) => repositoryPathMatches(path, gap)),
-          ),
+  List<String> gaps,
+) => domains.every(
+  (domain) =>
+      completedScopes.any((scope) => repositoryPathMatches(scope, domain)) &&
+      !gaps.any((gap) => sourceDomainsOverlap(domain, gap)),
 );
 
 bool _packageCandidate(

@@ -240,31 +240,25 @@ class FilePlacementFact {
   final MembershipFileFact file;
   final MembershipRootFact root;
   final List<RenderedFilePlacement> renderedMatches;
+
+  /// Pending rows that can be the unique owner-correct selection for some name.
   final List<RenderedFilePlacement> unavailable;
+  final RenderedFilePlacement? nameDependency;
   List<FilePlacementRule> get matches =>
       List.unmodifiable(renderedMatches.map((row) => row.original));
-  bool get unique =>
-      unavailable.isEmpty &&
-      file.ownership.ownerId != null &&
+
+  bool get _knownOwnerMatch =>
       renderedMatches.length == 1 &&
       renderedMatches.single.original.owner.id == file.ownership.ownerId;
 
-  /// Unknown competitors matter only when a valid owner-correct selection remains
-  /// possible. Foreign special claims still count before ownership validation.
-  bool get dependsOnName {
-    final owner = file.ownership.ownerId;
-    if (unavailable.isEmpty || owner == null) return false;
-    if (renderedMatches.any((row) => row.original.special)) {
-      return renderedMatches.length == 1 &&
-          renderedMatches.single.original.owner.id == owner &&
-          unavailable.any((row) => row.original.special);
-    }
-    if (renderedMatches.length == 1) return true;
-    return unavailable.any(
-      (row) =>
-          row.original.owner.id == owner &&
-          (renderedMatches.isEmpty || row.original.special),
-    );
+  bool get unique => nameDependency == null && _knownOwnerMatch;
+
+  bool get dependsOnName => nameDependency != null;
+
+  /// Rows that can be selected with the available placement and name evidence.
+  Iterable<RenderedFilePlacement> get possibleMatches sync* {
+    if (_knownOwnerMatch) yield renderedMatches.single;
+    yield* unavailable;
   }
 
   bool get special => unique && renderedMatches.single.original.special;
@@ -273,9 +267,10 @@ class FilePlacementFact {
     this.file,
     this.root,
     List<RenderedFilePlacement> matches,
-    List<RenderedFilePlacement> unavailable,
-  ) : renderedMatches = List.unmodifiable(matches),
-      unavailable = List.unmodifiable(unavailable);
+    List<RenderedFilePlacement> unavailable, {
+    this.nameDependency,
+  }) : renderedMatches = List.unmodifiable(matches),
+       unavailable = List.unmodifiable(unavailable);
 }
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.

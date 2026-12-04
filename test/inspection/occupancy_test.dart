@@ -114,7 +114,7 @@ void main() {
         'version': 1,
         'projects': <Object?>[],
         'scope': ['lib/'],
-        'exclude': <Object?>[],
+        'exclude': ['lib/a'],
         'nodes': [
           {
             'id': 'a',
@@ -141,6 +141,7 @@ void main() {
         'structure': {
           'occupancy': {
             'nodes': ['a', 'b', 'empty'],
+            'owns': ['a'],
           },
         },
       }),
@@ -153,6 +154,19 @@ void main() {
       '/structure/occupancy/nodes/0',
       '/structure/occupancy/nodes/2',
     ]);
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((d) => d['code'] == 'STRUCTURE_OWNS_EMPTY')
+          .map(
+            (d) => (
+              d['path'],
+              d['rule_pointer'],
+              d['project_id'],
+              d['source_range'],
+            ),
+          ),
+      [('lib/a/', '/nodes/0/owns/0', null, null)],
+    );
     for (final diagnostic in structural) {
       expect(diagnostic['path'], null);
       expect(diagnostic['project_id'], null);

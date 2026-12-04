@@ -1,0 +1,134 @@
+import '../plan/repository_path.dart';
+import 'project_evidence.dart' show sourceLanguage;
+
+/// Index of original paths for lexical selection and native coverage queries.
+final class SourcePathIndex {
+  final _root = _SourcePathNode();
+
+  SourcePathIndex([Iterable<String> paths = const []]) {
+    for (final path in paths) {
+      var node = _root;
+      for (final segment in _segments(path)) {
+        node = node.children.putIfAbsent(segment, _SourcePathNode.new);
+      }
+      (repositoryPathKind(path) == RepositoryPathKind.exact
+              ? node.files
+              : node.directories)
+          .add(path);
+    }
+  }
+
+  bool covers(String path) {
+    var node = _root;
+    for (final segment in _segments(path)) {
+      if (node.directories.isNotEmpty) return true;
+      final child = node.children[segment];
+      if (child == null) return false;
+      node = child;
+    }
+    return repositoryPathKind(path) == RepositoryPathKind.exact
+        ? node.files.isNotEmpty
+        : node.directories.isNotEmpty;
+  }
+
+  /// Returns portions of a source domain selected by these paths. A direct
+  /// directory domain includes only recognized immediate source endpoints.
+  Iterable<String> intersections(String domain, {bool direct = false}) sync* {
+    for (final path in _overlapping(domain, direct: direct)) {
+      yield repositoryPathMatches(path, domain) ? domain : path;
+    }
+  }
+
+  Iterable<String> _overlapping(
+    String path, {
+    bool physical = false,
+    bool direct = false,
+  }) sync* {
+    var node = _root;
+    for (final segment in _segments(path)) {
+      yield* physical ? node.paths : node.directories;
+      final child = node.children[segment];
+      if (child == null) return;
+      node = child;
+    }
+    final directory = repositoryPathKind(path) != RepositoryPathKind.exact;
+    yield* physical
+        ? node.paths
+        : directory
+        ? node.directories
+        : node.files;
+    if (directory) {
+      for (final child in node.children.values) {
+        yield* direct
+            ? child.files.where((path) => sourceLanguage(path) != null)
+            : child.descendants();
+      }
+    }
+  }
+}
+
+final class _SourcePathNode {
+  final children = <String, _SourcePathNode>{};
+  final directories = <String>[];
+  final files = <String>[];
+
+  Iterable<String> get paths sync* {
+    yield* directories;
+    yield* files;
+  }
+
+  Iterable<String> descendants() sync* {
+    yield* paths;
+    for (final child in children.values) {
+      yield* child.descendants();
+    }
+  }
+}
+
+Iterable<String> _segments(String path) =>
+    path == './' ? const [] : path.split('/').where((part) => part.isNotEmpty);
+
+/// Native completion and gaps qualify a selected source domain. Policy
+/// exclusions are logical path masks and retain their exact/directory shape.
+final class SourceCoverage {
+  final SourcePathIndex _completed;
+  final SourcePathIndex _policyExclusions;
+  final SourcePathIndex _physicalGaps;
+
+  SourceCoverage({
+    required Iterable<String> completed,
+    required Iterable<String> policyExclusions,
+    required Iterable<String> physicalGaps,
+  }) : _completed = SourcePathIndex(completed),
+       _policyExclusions = SourcePathIndex(policyExclusions),
+       _physicalGaps = SourcePathIndex(physicalGaps);
+
+  bool complete(
+    String domain, {
+    SourcePathIndex? excluded,
+    bool direct = false,
+  }) =>
+      excluded?.covers(domain) == true ||
+      _completed.covers(domain) &&
+          !_policyExclusions
+              ._overlapping(domain, direct: direct)
+              .any((path) => excluded?.covers(path) != true) &&
+          !_physicalGaps
+              ._overlapping(domain, physical: true, direct: direct)
+              .any((gap) => !_excludedGap(gap, domain, excluded, direct));
+
+  // An untyped failed endpoint may hide both a file and descendants. An
+  // exact mask alone cannot close the descendant part of that failed route.
+  static bool _excludedGap(
+    String gap,
+    String domain,
+    SourcePathIndex? excluded,
+    bool direct,
+  ) =>
+      excluded != null &&
+      repositoryPathMatches(domain, gap) &&
+      excluded.covers(gap) &&
+      (direct ||
+          repositoryPathKind(gap) != RepositoryPathKind.exact ||
+          excluded.covers('$gap/'));
+}
