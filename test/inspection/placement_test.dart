@@ -118,14 +118,45 @@ void main() {
       expect(package.owners, {'a', 'b'});
       expect(package.hasCurrentOwner('a'), isTrue);
       expect(package.hasCurrentOwner('absent'), isFalse);
+      expect(result.files.map((fact) => fact.file), [
+        same(files[0]),
+        same(files[1]),
+      ], reason: status);
       expect(
-        result.files.map(
-          (fact) => identical(fact.file, files[result.files.indexOf(fact)]),
-        ),
-        everyElement(isTrue),
+        [
+          for (final fact in result.files)
+            [
+              fact.file.ownership.path,
+              fact.file.ownership.ownerId,
+              fact.root.path,
+              fact.renderedMatches.map((row) => row.effectiveAddress),
+              fact.possibleMatches.map((row) => row.original.pointer),
+              fact.nameDependency?.original.pointer,
+              compiler.candidates(fact.file.ownership.path),
+            ],
+        ],
+        unorderedEquals([
+          [
+            'pkg/src/a/file.dart',
+            'a',
+            'pkg/src/',
+            <String?>[],
+            [if (status != 'valid') '/placements/0/a'],
+            status == 'valid' ? null : '/placements/0/a',
+            ['compiler-only'],
+          ],
+          [
+            'pkg/src/b/file.dart',
+            'b',
+            'pkg/src/',
+            <String?>[],
+            [if (status != 'valid') '/placements/0/b'],
+            status == 'valid' ? null : '/placements/0/b',
+            <String>[],
+          ],
+        ]),
+        reason: status,
       );
-      expect(compiler.candidates('pkg/src/a/file.dart'), ['compiler-only']);
-      expect(compiler.candidates('pkg/src/b/file.dart'), isEmpty);
       final empty = joinFilePlacements(
         [profile],
         PackageMembershipEvidence([], [
