@@ -714,6 +714,153 @@ void main() {
     );
   }
 
+  for (final typedDirectory in [true, false]) {
+    test(
+      'discovery gaps contain only possible MAIN files: ${typedDirectory ? 'directory gap' : 'literal basename'}',
+      () async {
+        final (root, policyFile, policy) = await _boundedPathFixture();
+        final gap = typedDirectory ? 'pkg/pubspec.yaml' : 'pkg';
+        final inventoryEntry = p.join(root.path, gap, 'entry.txt');
+        await File(inventoryEntry).create(recursive: true);
+        final selected = File('${root.path}/selected/pubspec.yaml');
+        await selected.create(recursive: true);
+        await selected.writeAsString('name: selected\n');
+        policy['projects'] = [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ];
+        policy['scope'] = <Object?>[];
+        policy['external_dependencies'] = {
+          'packages': [
+            {
+              'project': 'app',
+              'root': 'selected/',
+              'dependencies': {'allow': <Object?>[]},
+            },
+          ],
+        };
+        final predicates = typedDirectory
+            ? [
+                {'exact': 'pkg/pubspec.yaml'},
+                {'exact': 'pkg/pubspec.yaml/child/pubspec.yaml'},
+              ]
+            : [
+                {'exact': 'pkg/other.yaml'},
+                {'prefix': 'pkg/', 'basename_contains': 'other'},
+                {'prefix': 'pkg/', 'filename_prefix': 'other'},
+                {'prefix': 'pkg/', 'suffix': '.toml'},
+                {'prefix': 'pkg/', 'basename_contains': 'pubspec'},
+              ];
+        policy['structure'] = {
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': <Object?>[],
+              'scope': ['pkg/'],
+              'exclude': <Object?>[],
+              'source_roots': ['lib/'],
+            },
+          },
+          'forbidden_paths': [
+            for (final path in predicates)
+              {
+                'profile': 'workspace',
+                'select': [
+                  {'kind': 'main', 'path': path},
+                ],
+              },
+            {
+              'select': [
+                {
+                  'kind': 'main',
+                  'path': {'exact': 'selected/pubspec.yaml'},
+                },
+              ],
+            },
+          ],
+        };
+        await policyFile.writeAsString(jsonEncode(policy));
+        var refused = false;
+        final report = await runZoned(
+          () => Inspection(
+            startProcess:
+                (
+                  command,
+                  arguments, {
+                  required workingDirectory,
+                  required environment,
+                }) async => throw ProcessException(
+                  command,
+                  arguments,
+                  'Unavailable SDK',
+                ),
+          ).check(RepositorySelection(root.path)),
+          zoneValues: {
+            #archwayBeforeInventoryEntryStat: (String path) {
+              if (path != inventoryEntry) return;
+              refused = true;
+              throw FileSystemException('Unavailable package listing', path);
+            },
+          },
+        );
+        expect(refused, isTrue);
+        expect(report.diagnostics, isEmpty);
+        expect(report.status, 'incomplete');
+        expect(
+          jsonObjects(report.payload['violations'])
+              .where((row) => row['code'] == 'STRUCTURE_PATH_FORBIDDEN')
+              .map(
+                (row) => (
+                  row['rule_pointer'],
+                  row['path'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          [
+            (
+              '/structure/forbidden_paths/${predicates.length}',
+              'selected/pubspec.yaml',
+              'app',
+              null,
+            ),
+          ],
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where(
+                (row) =>
+                    (row['rule_pointer'] as String?)?.startsWith(
+                      '/structure/forbidden_paths/',
+                    ) ??
+                    false,
+              )
+              .map(
+                (row) => (
+                  row['code'],
+                  row['rule_pointer'],
+                  row['path'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          [
+            (
+              'STRUCTURE_UNAVAILABLE',
+              '/structure/forbidden_paths/${predicates.length - 1}',
+              '$gap/',
+              'app',
+              null,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   test(
     'unread sources cannot satisfy incompatible route and placement predicates',
     () async {

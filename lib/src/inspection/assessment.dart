@@ -684,11 +684,15 @@ class InspectionAssessment {
               _sourceDomainComplete([root], completed, gaps),
       };
       if (!complete && missing.values.every((known) => known)) {
+        final gap = search.gaps.firstOrNull;
         unknowns.add(
           inspectionDiagnostic(
             'STRUCTURE_UNAVAILABLE',
             'Package discovery is unfinished.',
-            path: search.gaps.firstOrNull ?? profile.scope.firstOrNull,
+            path: gap == './'
+                ? gap
+                : gap?.replaceFirst(RegExp(r'/$'), '') ??
+                      profile.scope.firstOrNull,
             project: profile.project.id,
             pointer: profile.pointer,
           ),
@@ -2255,8 +2259,6 @@ class _ForbiddenPathView {
       parts.length <= predicate.prefixDepth + 1 ||
       predicate.immediateTokens.contains(parts[predicate.prefixDepth]);
 
-  // Keep the closed lexical conjunction together; each finite axis is independent.
-  // ignore: cyclomatic-complexity
   bool matches(ForbiddenPathPredicate? predicate) {
     if (predicate == null) return true;
     final prefix = predicate.prefix;
@@ -2271,10 +2273,17 @@ class _ForbiddenPathView {
             ))) {
       return false;
     }
+    return matchesBasename(predicate);
+  }
+
+  bool matchesBasename(ForbiddenPathPredicate? predicate) {
+    if (predicate == null) return true;
+    final exact = predicate.exact;
     final filenamePrefix = predicate.filenamePrefix;
     final basenameContains = predicate.basenameContains;
     final suffix = predicate.suffix;
-    return (filenamePrefix == null || basename.startsWith(filenamePrefix)) &&
+    return (exact == null || _hasBasename(exact, basename)) &&
+        (filenamePrefix == null || basename.startsWith(filenamePrefix)) &&
         (basenameContains == null || basename.contains(basenameContains)) &&
         (suffix == null || basename.endsWith(suffix));
   }
@@ -2805,6 +2814,7 @@ class _ForbiddenPaths {
         profile: profile,
         project: profile.project.id,
         findingDomain: region,
+        fixedBasename: pubMainManifestName,
       );
     }
     final domains = selected.covers(region)
@@ -2951,16 +2961,27 @@ class _ForbiddenPaths {
   }) {
     final exact = repositoryPathKind(domain) == RepositoryPathKind.exact;
     if (kind == 'source' && exact && sourceLanguage(domain) == null) return;
+    if (exact &&
+        fixedBasename != null &&
+        !_hasBasename(domain, fixedBasename)) {
+      return;
+    }
     final selected = <ForbiddenPathRule>{};
     for (final entry in dispatch.entries) {
       final view = entry.key ? domain.toLowerCase() : domain;
       final path = _ForbiddenPathView(view);
+      final basename = fixedBasename == null
+          ? null
+          : _ForbiddenPathView(
+              entry.key ? fixedBasename.toLowerCase() : fixedBasename,
+            );
       for (final (rule, branch) in entry.value.overlapping(
         view,
         includeEndpoint: includeEndpoint,
       )) {
         final expectedName = branch.packageName;
-        if (kind == 'source' && _sourceInert.contains((rule, branch)) ||
+        if (basename?.matchesBasename(branch.path) == false ||
+            kind == 'source' && _sourceInert.contains((rule, branch)) ||
             unscopedOnly && rule.profile != null ||
             branch.kind != null && branch.kind != kind ||
             profileOnly && rule.profile != profile ||
@@ -3165,6 +3186,9 @@ class _ForbiddenPaths {
 bool _mayContainEndpoint(String domain, String path, bool includeEndpoint) =>
     repositoryPathMatches(domain, path) ||
     includeEndpoint && '$path/' == domain;
+
+bool _hasBasename(String path, String basename) =>
+    path == basename || path.endsWith('/$basename');
 
 class _ForbiddenMain {
   final String path;
