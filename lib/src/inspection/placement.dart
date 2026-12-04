@@ -235,11 +235,10 @@ class _PlacementIndex {
 
   void _indexPending(RenderedFilePlacement rendered) {
     final row = rendered.original;
-    final pattern = _unavailablePattern(group.binding.root, row);
     final node = (row.special ? _pendingSpecial : _pendingNormal)
         .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
         .at(
-          pattern,
+          row.symbolicAddress(group.binding.root),
           nameComparisons: {
             ...?row.route.template?.nameComparisons,
             ...?row.specialTemplate?.nameComparisons,
@@ -348,13 +347,3 @@ RenderedFilePlacement? _uniquePending(
         pending.single.original.owner.id == owner
     ? pending.single
     : null;
-
-String _unavailablePattern(String root, FilePlacementRule row) {
-  final route =
-      row.route.template?.render(row.coordinates, '{package.name}') ??
-      row.route.path;
-  final special =
-      row.specialTemplate?.render(row.coordinates, '{package.name}') ??
-      row.specialPath;
-  return '$root${row.sourceRoot ?? ''}$route/${special ?? ''}';
-}

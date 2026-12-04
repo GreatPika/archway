@@ -103,6 +103,93 @@ void main() {
     }
   });
 
+  test(
+    'confirmed unread directory cannot occupy an exact file at its stem',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('archway-typed-gap-');
+      final root = Directory(await temp.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final entry = File(p.join(root.path, 'lib', 'a.dart', 'entry.txt'));
+      await entry.create(recursive: true);
+      await Link(p.join(root.path, 'lib', 'b.dart')).create('missing');
+      await File(p.join(root.path, 'architecture.yaml')).writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': <Object?>[],
+          'scope': ['lib/'],
+          'exclude': <Object?>[],
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': [
+                'lib/a.dart',
+                'lib/a.dart/',
+                'lib/b.dart',
+                'lib/a.dart/descendant.dart',
+              ],
+              'public': <Object?>[],
+              'allows': <Object?>[],
+            },
+          ],
+          'structure': {
+            'occupancy': {
+              'owns': ['app'],
+            },
+          },
+        }),
+      );
+      final refused = <String>{};
+      final report = await runZoned(
+        () => Inspection().check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeInventoryEntryStat: (String path) {
+            if (path == entry.path) {
+              refused.add(path);
+              throw FileSystemException('Cannot inspect test entry', path);
+            }
+          },
+        },
+      );
+      expect(refused, {entry.path});
+      expect(report.diagnostics, isEmpty);
+      expect(report.status, 'incomplete');
+      expect(jsonObject(report.payload['observed'])['files'], 0);
+      final violations = jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'STRUCTURE_OWNS_EMPTY')
+          .map(
+            (row) => (
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+              row['source_range'],
+            ),
+          );
+      final unknowns = jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+          .map(
+            (row) => (
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+              row['source_range'],
+            ),
+          );
+      expect(
+        violations,
+        unorderedEquals([('lib/a.dart', '/nodes/0/owns/0', null, null)]),
+      );
+      expect(
+        unknowns,
+        unorderedEquals([
+          ('lib/a.dart/', '/nodes/0/owns/1', null, null),
+          ('lib/b.dart', '/nodes/0/owns/2', null, null),
+          ('lib/a.dart/descendant.dart', '/nodes/0/owns/3', null, null),
+        ]),
+      );
+    },
+  );
+
   test('selected node occupancy distinguishes complete empty data and other owners', () async {
     final root = await Directory.systemTemp.createTemp('archway-occupancy-');
     addTearDown(() => root.delete(recursive: true));
