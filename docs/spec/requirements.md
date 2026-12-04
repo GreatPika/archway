@@ -18,8 +18,10 @@ in; older binaries reject `structure`.
 Optional `structure.forbidden_paths` selects finite conjunctions over current
 source/actual MAIN kind, owner, original profile/binding, native package name,
 qualified route/placement and exact/prefix/immediate-directory/basename/suffix
-predicates. Branches combine by OR. Lexical comparisons are exact or Dart Unicode
-lowercase; exact exemptions subtract full paths without usage requirements.
+predicates. The first directory below a literal container supports both exact
+name tokens and a literal name prefix. Branches combine by OR. Lexical
+comparisons are exact or Dart Unicode lowercase; exact exemptions subtract full
+paths without usage requirements.
 Project-defined retired prefixes reject actual unowned sources and actual MAINs
 independently of compiler, document/name or attribution success. Selected gaps
 remain unknown and retain independent negatives. No rule expands C or discovery

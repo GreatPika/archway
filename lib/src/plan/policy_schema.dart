@@ -913,6 +913,7 @@ String? _validateForbiddenPaths(Map<Object?, Object?> block) {
         'exact',
         'prefix',
         'immediate_tokens',
+        'immediate_prefix',
         'filename_prefix',
         'basename_contains',
         'suffix',
@@ -943,6 +944,16 @@ String? _validateForbiddenPaths(Map<Object?, Object?> block) {
           nonempty: true,
         );
         if (error != null) return error;
+      }
+      if (fields.containsKey('immediate_prefix')) {
+        if (!fields.containsKey('prefix')) return '$location/path/prefix';
+        final prefix = fields['immediate_prefix'];
+        if (prefix is! String ||
+            prefix.isEmpty ||
+            prefix.contains('/') ||
+            prefix.contains(r'\')) {
+          return '$location/path/immediate_prefix';
+        }
       }
     }
   }

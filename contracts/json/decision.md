@@ -608,11 +608,15 @@ before acquisition. Vocabulary is project data, without Pub-name restrictions on
 common lexical predicates.
 
 `path` is a closed nonempty mapping of optional exact repository file `exact`,
-directory container `prefix`, nonempty finite `immediate_tokens`, basename
-`filename_prefix`, `basename_contains`, and `suffix`. All supplied axes are AND.
-`immediate_tokens` requires `prefix` and checks only the first DIRECTORY below
-that container; a filename token or a matching directory deeper down does not
-satisfy it. `filename_prefix` and `basename_contains` inspect only the final
+directory container `prefix`, nonempty finite `immediate_tokens`, literal
+`immediate_prefix`, basename `filename_prefix`, `basename_contains`, and
+`suffix`. All supplied axes are AND. Both immediate directory predicates
+require `prefix` and check only the first directory below that container.
+`immediate_tokens` checks exact names. `immediate_prefix` checks the start of
+the directory name against a nonempty string without slash or backslash.
+Dots, spaces and glob characters are literal. A file immediately in the container
+or a matching directory deeper under another child cannot satisfy the predicate.
+`filename_prefix` and `basename_contains` inspect only the final
 basename, including descendants of the container. A supplied suffix is
 conjunctive. Directory prefixes include their segment boundary: `retired/` cannot
 select `retired_extra/`. No regex, callbacks, AST or implicit project vocabulary

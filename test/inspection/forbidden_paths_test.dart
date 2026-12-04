@@ -14,6 +14,248 @@ import '../support/json_values.dart';
 // acquisition controls that distinguish observed paths from absent paths.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test(
+    'invalid immediate directory prefixes reject at the policy field',
+    () async {
+      final (root, policyFile, policy) = await _boundedPathFixture();
+      for (final (container, prefix, field) in [
+        (null, 'blocked', 'prefix'),
+        ('src/', '', 'immediate_prefix'),
+        ('src/', 'a/b', 'immediate_prefix'),
+        ('src/', r'a\b', 'immediate_prefix'),
+      ]) {
+        (policy['structure'] as Map)['forbidden_paths'] = [
+          {
+            'select': [
+              {
+                'path': {'prefix': ?container, 'immediate_prefix': prefix},
+              },
+            ],
+          },
+        ];
+        await policyFile.writeAsString(jsonEncode(policy));
+        final report = await Inspection().check(RepositorySelection(root.path));
+        expect(report.diagnostics.single['code'], 'POLICY_SCHEMA_INVALID');
+        expect(
+          report.diagnostics.single['rule_pointer'],
+          '/structure/forbidden_paths/0/select/0/path/$field',
+        );
+      }
+    },
+  );
+
+  test(
+    'forbidden paths match the first directory name by literal prefix',
+    () async {
+      final root = await _retiredPathFixture();
+      for (final path in [
+        'retired/selected/deep/source.dart',
+        'retired/selected.dart',
+        'retired/replacement/selected/deep/source.dart',
+      ]) {
+        await File(p.join(root.path, path)).create(recursive: true);
+      }
+      await File(p.join(root.path, 'retired/pubspec.yaml'))
+          .writeAsString('name: direct_main\n');
+      await File(p.join(root.path, 'retired/replacement/selected/pubspec.yaml'))
+          .writeAsString('name: deeper_main\n');
+      final structure = jsonObject(_retiredPathPolicy['structure']);
+      final rules = [
+        ('source', 'exact', 'retired/', 'sel', <String>[]),
+        ('source', 'exact', 'retired/', 'SEL', <String>[]),
+        ('source', 'unicode_lowercase', 'RETIRED/', 'SEL', ['SELECTED']),
+        ('source', 'exact', 'retired/', 'sel', ['replacement']),
+        ('main', 'exact', 'retired/', 'sel', <String>[]),
+        ('main', 'exact', './', 'retir', ['retired']),
+        ('main', 'unicode_lowercase', 'RETIRED/', 'SEL', ['SELECTED']),
+        ('main', 'exact', 'retired/', 'SEL', <String>[]),
+        ('main', 'exact', 'retired/', 'pub', <String>[]),
+      ];
+      await File(p.join(root.path, 'architecture.yaml')).writeAsString(
+        jsonEncode({
+          ..._retiredPathPolicy,
+          'structure': {
+            ...structure,
+            'forbidden_paths': [
+              for (final (kind, comparison, container, prefix, tokens) in rules)
+                {
+                  'comparison': comparison,
+                  'select': [
+                    {
+                      'kind': kind,
+                      'path': {
+                        'prefix': container,
+                        'immediate_prefix': prefix,
+                        if (tokens.isNotEmpty) 'immediate_tokens': tokens,
+                      },
+                    },
+                  ],
+                },
+            ],
+          },
+        }),
+      );
+      final report = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(report.diagnostics, isEmpty);
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((row) => row['code'] == 'STRUCTURE_PATH_FORBIDDEN')
+            .map(
+              (row) => (
+                row['rule_pointer'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            )
+            .toSet(),
+        {
+          (
+            '/structure/forbidden_paths/0',
+            'retired/selected/deep/source.dart',
+            null,
+            null,
+          ),
+          (
+            '/structure/forbidden_paths/2',
+            'retired/selected/deep/source.dart',
+            null,
+            null,
+          ),
+          (
+            '/structure/forbidden_paths/4',
+            'retired/selected/pubspec.yaml',
+            'app',
+            null,
+          ),
+          (
+            '/structure/forbidden_paths/5',
+            'retired/selected/pubspec.yaml',
+            'app',
+            null,
+          ),
+          (
+            '/structure/forbidden_paths/5',
+            'retired/discovered/pubspec.yaml',
+            'app',
+            null,
+          ),
+          ('/structure/forbidden_paths/5', 'retired/pubspec.yaml', 'app', null),
+          (
+            '/structure/forbidden_paths/5',
+            'retired/replacement/selected/pubspec.yaml',
+            'app',
+            null,
+          ),
+          (
+            '/structure/forbidden_paths/6',
+            'retired/selected/pubspec.yaml',
+            'app',
+            null,
+          ),
+        },
+      );
+    },
+  );
+
+  test(
+    'unread directories affect only compatible immediate directory selectors',
+    () async {
+      final (root, policyFile, policy) = await _boundedPathFixture();
+      for (final (path, target) in [
+        ('pkg/blocked-child', '../outside'),
+        ('pkg/other/blocked-deep', '../../outside'),
+        ('open', 'outside'),
+      ]) {
+        await Link(p.join(root.path, path)).create(target, recursive: true);
+      }
+      policy['scope'] = ['bad/', 'pkg/', 'open/'];
+      policy['projects'] = _retiredPathPolicy['projects'];
+      final structure = policy['structure'] as Map;
+      structure['discovery'] = {
+        'workspace': {
+          'project': 'app',
+          'bindings': <String>[],
+          'scope': ['pkg/', 'open/'],
+          'exclude': [
+            'open/blocked-excluded/',
+            'open/123/',
+            'open/12+/',
+            'open/12a/',
+          ],
+          'source_roots': ['lib/'],
+        },
+      };
+      final selectors = [
+        ('source', null, 'pkg/', 'blocked', <String>[]),
+        ('source', null, 'open/', 'blocked', <String>[]),
+        ('source', null, 'open/', 'blocked', ['other']),
+        ('main', null, 'pkg/', 'blocked', <String>[]),
+        ('main', null, 'open/', 'blocked', <String>[]),
+        ('main', null, 'open/', 'blocked', ['blocked-excluded', 'other']),
+        ('main', 'unicode_lowercase', 'OPEN/', '12', ['123', '12+', 'OTHER']),
+        ('main', 'unicode_lowercase', 'OPEN/', '12', ['123', '124']),
+        ('main', 'unicode_lowercase', 'OPEN/', '12', ['123', '12A']),
+      ];
+      structure['forbidden_paths'] = [
+        for (final (kind, comparison, container, prefix, tokens) in selectors)
+          {
+            'comparison': ?comparison,
+            'select': [
+              {
+                'kind': kind,
+                'path': {
+                  'prefix': container,
+                  'immediate_prefix': prefix,
+                  if (tokens.isNotEmpty) 'immediate_tokens': tokens,
+                },
+              },
+            ],
+          },
+      ];
+      await policyFile.writeAsString(jsonEncode(policy));
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.diagnostics, isEmpty);
+      expect(report.status, 'incomplete');
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where(
+              (row) =>
+                  row['code'] == 'STRUCTURE_UNAVAILABLE' &&
+                  (row['rule_pointer'] as String).startsWith(
+                    '/structure/forbidden_paths/',
+                  ),
+            )
+            .map(
+              (row) => (
+                row['rule_pointer'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            )
+            .toSet(),
+        {
+          ('/structure/forbidden_paths/0', 'pkg/blocked-child/', null, null),
+          ('/structure/forbidden_paths/1', 'open/', null, null),
+          ('/structure/forbidden_paths/3', 'pkg/blocked-child/', 'app', null),
+          ('/structure/forbidden_paths/4', 'open/', 'app', null),
+          ('/structure/forbidden_paths/7', 'open/', 'app', null),
+          ('/structure/forbidden_paths/8', 'open/', 'app', null),
+        },
+      );
+    },
+  );
+
   test('configured forbidden paths assess finite predicates before compiler admission', () async {
     for (final (token, suffix, comparison) in [
       ('blocked', '.dart', 'exact'),

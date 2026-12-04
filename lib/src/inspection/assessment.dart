@@ -2254,10 +2254,10 @@ class _ForbiddenPathView {
 
   bool canMatchDescendant(ForbiddenPathPredicate? predicate) =>
       predicate == null ||
-      predicate.immediateTokens.isEmpty ||
+      !predicate.selectsImmediateDirectory ||
       path == './' ||
       parts.length <= predicate.prefixDepth + 1 ||
-      predicate.immediateTokens.contains(parts[predicate.prefixDepth]);
+      predicate.matchesImmediateDirectory(parts[predicate.prefixDepth]);
 
   bool matches(ForbiddenPathPredicate? predicate) {
     if (predicate == null) return true;
@@ -2266,9 +2266,9 @@ class _ForbiddenPathView {
         prefix != null && !repositoryPathMatches(prefix, path)) {
       return false;
     }
-    if (predicate.immediateTokens.isNotEmpty &&
+    if (predicate.selectsImmediateDirectory &&
         (parts.length <= predicate.prefixDepth + 1 ||
-            !predicate.immediateTokens.contains(
+            !predicate.matchesImmediateDirectory(
               parts[predicate.prefixDepth],
             ))) {
       return false;
@@ -2295,6 +2295,8 @@ class _ForbiddenPathView {
 // Exact source eligibility and shared ownership lookups use this same lifetime.
 // ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes, number-of-methods
 class _ForbiddenPaths {
+  static final _caseNeutralAscii = RegExp(r'^[\x20-\x40\x5b-\x60\x7b-\x7e]*$');
+
   final Plan plan;
   final CanonicalCorpus corpus;
   final ({List<String> paths, bool Function(String) originalChanged}) conflicts;
@@ -2356,6 +2358,7 @@ class _ForbiddenPaths {
         // Exact branches have one possible lexical target. Classify it once
         // with the same predicate/exemption semantics before gap dispatch.
         final path = branch.path;
+        if (path != null && !path.canMatchImmediateDirectory) continue;
         final target = path?.exact;
         if (target != null &&
             (rule.exempt.contains(target) ||
@@ -3017,10 +3020,10 @@ class _ForbiddenPaths {
             (mainPath != null
                 ? completed.covers(mainPath)
                 : rule.lowercase
-                ? _foldedExactCovered(
+                ? _foldedSelectorCovered(
                     (source: kind == 'source', basename: fixedBasename),
-                    domain,
-                    branch.path?.exact,
+                    (original: domain, folded: view),
+                    branch.path,
                     completed,
                   )
                 : !_canContainUnfinishedPath(branch.path, domain, completed))) {
@@ -3061,26 +3064,65 @@ class _ForbiddenPaths {
         repositoryPathMatches(domain, prefix) ? prefix : domain,
       );
     }
+    return _hasUnfinishedImmediateDirectory(predicate, domain, completed);
+  }
+
+  bool _hasUnfinishedImmediateDirectory(
+    ForbiddenPathPredicate predicate,
+    String domain,
+    SourcePathIndex completed, {
+    String? originalDomain,
+  }) {
+    final prefix = predicate.prefix;
     final container = prefix == './' ? '' : prefix;
     return predicate.immediateTokens.any((token) {
+      if (!predicate.matchesImmediateDirectory(token)) return false;
       final directory = '$container$token/';
       if (repositoryPathMatches(domain, directory)) {
-        return !completed.covers(directory);
+        if (originalDomain == null) return !completed.covers(directory);
+        return !_foldedExactCovered(
+          (source: false, basename: null),
+          (original: originalDomain, folded: domain),
+          directory,
+          completed,
+        );
       }
       return repositoryPathMatches(directory, domain) &&
-          !completed.covers(domain);
+          !completed.covers(originalDomain ?? domain);
     });
+  }
+
+  bool _foldedSelectorCovered(
+    ({bool source, String? basename}) kind,
+    ({String original, String folded}) domain,
+    ForbiddenPathPredicate? predicate,
+    SourcePathIndex completed,
+  ) {
+    if (predicate?.exact case final literal?) {
+      return _foldedExactCovered(kind, domain, literal, completed);
+    }
+    if (predicate == null ||
+        predicate.immediatePrefix == null ||
+        predicate.immediateTokens.isEmpty) {
+      return false;
+    }
+    return !_hasUnfinishedImmediateDirectory(
+      predicate,
+      domain.folded,
+      completed,
+      originalDomain: domain.original,
+    );
   }
 
   bool _foldedExactCovered(
     ({bool source, String? basename}) kind,
-    String domain,
+    ({String original, String folded}) domain,
     String? literal,
     SourcePathIndex completed,
   ) {
     if (literal == null) return false;
-    final prefix = domain == './' ? '' : domain;
-    final foldedPrefix = prefix.toLowerCase();
+    final prefix = domain.original == './' ? '' : domain.original;
+    final foldedPrefix = domain.folded == './' ? '' : domain.folded;
     if (!literal.startsWith(foldedPrefix)) return false;
     final remainder = literal.replaceFirst(foldedPrefix, '');
     if (kind.basename case final basename?) {
@@ -3091,7 +3133,7 @@ class _ForbiddenPaths {
     final caseNeutral = kind.source && sourceLanguage(literal) != null
         ? remainder.replaceFirst(RegExp(r'\.[^./]+$'), '')
         : remainder;
-    return RegExp(r'^[0-9._/-]*$').hasMatch(caseNeutral) &&
+    return _caseNeutralAscii.hasMatch(caseNeutral) &&
         completed.covers('$prefix$remainder');
   }
 
@@ -3106,7 +3148,7 @@ class _ForbiddenPaths {
       return false;
     }
     final parent = remainder.replaceFirst(basenameAtEnd, '');
-    return RegExp(r'^[0-9._/-]*$').hasMatch(parent) &&
+    return _caseNeutralAscii.hasMatch(parent) &&
         completed.covers('$prefix$parent$basename');
   }
 

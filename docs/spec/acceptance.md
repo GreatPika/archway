@@ -19,6 +19,13 @@ import-only proxy or registration spelling is insufficient. MAIN name demand
 must reuse the native pre-SDK owner and read/decode each actual selected document
 through its existing transaction.
 
+Validate an immediate directory name prefix in both dialects. In real source
+and MAIN paths, verify descendants under a matching immediate child, a similarly
+named file at the container root, deeper occurrences under a different child,
+exact and lowercase views, and conjunction with exact directory name tokens.
+Unavailable coverage must distinguish known incompatible children or tokens
+from gaps that can still contain a matching immediate directory.
+
 One independently authored real-tree fixture uses explicit registry/search/source
 bounds, source roots, generated sources and aligned exclusions, literal and
 finite template routes, parent/subtree tails, optional alternatives, actual native

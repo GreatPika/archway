@@ -20,7 +20,7 @@ void main() {
   _testStructureCases(
     'both policy dialects validate forbidden paths',
     schema,
-    _forbiddenPathCases,
+    () => [..._forbiddenPathCases(), ..._immediatePrefixCases()],
   );
   _testStructureCases(
     'both policy dialects validate required files',
@@ -290,6 +290,31 @@ List<(Object?, bool)> _forbiddenPathCases() => [
     ),
   ])
     ({'forbidden_paths': paths}, valid),
+];
+
+List<(Object?, bool)> _immediatePrefixCases() => [
+  for (final (container, prefix, valid) in [
+    (null, 'blocked', false),
+    ('P/', '', false),
+    ('P/', 'a/b', false),
+    ('P/', r'a\b', false),
+    ('P/', 'a/\n', false),
+    ('P/', '.blocked opt*', true),
+  ])
+    (
+      {
+        'forbidden_paths': [
+          {
+            'select': [
+              {
+                'path': {'prefix': ?container, 'immediate_prefix': prefix},
+              },
+            ],
+          },
+        ],
+      },
+      valid,
+    ),
 ];
 
 // The required-file rows keep the accepted predicates and mutually exclusive fields visible together.

@@ -787,6 +787,7 @@ class ForbiddenPathPredicate {
   final String? prefix;
   final int prefixDepth;
   final Set<String> immediateTokens;
+  final String? immediatePrefix;
   final String? filenamePrefix;
   final String? basenameContains;
   final String? suffix;
@@ -794,6 +795,7 @@ class ForbiddenPathPredicate {
     this.exact,
     this.prefix,
     Iterable<String> immediateTokens = const [],
+    this.immediatePrefix,
     this.filenamePrefix,
     this.basenameContains,
     this.suffix,
@@ -801,4 +803,18 @@ class ForbiddenPathPredicate {
            ? 0
            : prefix.split('/').length - 1,
        immediateTokens = Set.unmodifiable(immediateTokens);
+
+  bool get selectsImmediateDirectory =>
+      immediateTokens.isNotEmpty || immediatePrefix != null;
+
+  bool get canMatchImmediateDirectory =>
+      immediatePrefix == null ||
+      immediateTokens.isEmpty ||
+      immediateTokens.any(matchesImmediateDirectory);
+
+  bool matchesImmediateDirectory(String name) {
+    final prefix = immediatePrefix;
+    return (prefix == null || name.startsWith(prefix)) &&
+        (immediateTokens.isEmpty || immediateTokens.contains(name));
+  }
 }
