@@ -60,10 +60,7 @@ class _CorpusTraversal {
     for (final entry in plan.structure.discovery.entries) {
       final progress = _SearchProgress(entry.value);
       _searches[entry.key] = progress;
-      for (final scope in entry.value.scope) {
-        _boundaries.add(scope, _Purpose.search(scope, progress));
-      }
-      _addExpectedEndpoints(progress);
+      _registerSearch(progress);
     }
     if (_boundaries.all.isNotEmpty && !isCancelled()) {
       await _visit('./', const [], _boundaries);
@@ -72,13 +69,17 @@ class _CorpusTraversal {
       _files,
       completedScopes: _completed,
       sourceGaps: _gaps,
-      packageSearches: {
-        for (final entry in _searches.entries) entry.key: entry.value.freeze(),
-      },
+      traversalCancelled: isCancelled(),
+      packageSearches: _searches.map(
+        (name, search) => MapEntry(name, search.freeze()),
+      ),
     );
   }
 
-  void _addExpectedEndpoints(_SearchProgress progress) {
+  void _registerSearch(_SearchProgress progress) {
+    for (final scope in progress.profile.scope) {
+      _boundaries.add(scope, _Purpose.search(scope, progress));
+    }
     for (final binding in progress.profile.bindings) {
       final probe = progress.packages.putIfAbsent(
         binding.root,
@@ -113,16 +114,17 @@ class _CorpusTraversal {
   // A failure qualifies only the purposes that actually attempted this route.
   // Pending narrow requests keep their own gap even if a broad purpose succeeds.
   void _fail(
-    String path,
+    String gap,
     Iterable<_Purpose> purposes,
     String code,
     Object message,
   ) {
+    final path = gap == './' ? gap : gap.replaceFirst(RegExp(r'/$'), '');
     final selected = purposes.toSet();
     final sourceLocations = <String>{};
     for (final purpose in selected) {
       if (purpose.source) {
-        _gaps.add(path);
+        _gaps.add(gap);
         sourceLocations.add(
           path == purpose.scope ||
                   repositoryPathMatches(_directoryPath(path), purpose.scope)
@@ -523,8 +525,9 @@ class _CorpusTraversal {
         }
       }
     } on Object catch (error) {
+      // A failed inventory can still prove that the endpoint is a directory.
       _fail(
-        relative,
+        error is CorpusInventoryFailure ? _directoryPath(relative) : relative,
         [...active, ...pending],
         'CORPUS_ENUMERATION_FAILED',
         'Cannot enumerate selected input $relative: $error',

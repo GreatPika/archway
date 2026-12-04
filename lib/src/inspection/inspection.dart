@@ -285,12 +285,10 @@ class Inspection {
         prepared: preparedMembership,
       );
       assessment.assessFilePlacements(plan);
-      assessment.assessForbiddenPaths(
-        plan,
-        corpus,
-        structuralConflicts,
-        evidence,
-      );
+      assessment.assessForbiddenPaths(plan, corpus, (
+        paths: structuralConflicts,
+        originalChanged: inputs.changed.contains,
+      ), evidence);
       analyzedFiles = assessment.projectEvidence(
         plan,
         evidence,
