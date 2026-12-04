@@ -51,18 +51,16 @@ final class SourcePathIndex {
       if (child == null) return;
       node = child;
     }
-    final directory = repositoryPathKind(path) != RepositoryPathKind.exact;
-    yield* physical
-        ? node.paths
-        : directory
-        ? node.directories
-        : node.files;
-    if (directory) {
-      for (final child in node.children.values) {
-        yield* direct
-            ? child.files.where((path) => sourceLanguage(path) != null)
-            : child.descendants();
-      }
+    if (repositoryPathKind(path) == RepositoryPathKind.exact) {
+      // A proved directory affects descendants at this stem.
+      yield* node.files;
+      return;
+    }
+    yield* physical ? node.paths : node.directories;
+    for (final child in node.children.values) {
+      yield* direct
+          ? child.files.where((path) => sourceLanguage(path) != null)
+          : child.descendants();
     }
   }
 }
