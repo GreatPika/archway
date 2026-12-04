@@ -25,8 +25,14 @@ acquireDeclarations(
   final roots = <String, _DeclarationRootBuilder>{};
   final issues = <Map<String, Object?>>[];
   final demands = <_PathDemand?>[];
-  // Project-local semantic facts only. Every route is still read before lookup.
-  final names = <(String, String), _TargetName>{};
+  // Only path constraints can demand targets. Reuse selected MAIN names when a
+  // fresh target read matches the canonical path and content identity.
+  final targetNames =
+      request.selectedDependencies.any(
+        (selection) => selection.constraints.isNotEmpty,
+      )
+      ? <(String, String), _TargetName>{}
+      : null;
   final work = {
     for (final selection in request.selectedDependencies)
       selection.root: selection,
@@ -110,7 +116,7 @@ acquireDeclarations(
         file.path,
         resources,
         cancelled,
-        names,
+        targetNames,
         demands,
         optional: file.optional,
         nativeSections: builder.nativeSections,
@@ -136,7 +142,7 @@ acquireDeclarations(
     }
   }
   // Source-first: demands are reduced in place without shifting a growing list.
-  for (var i = 0; i < demands.length; i++) {
+  for (var i = 0; targetNames != null && i < demands.length; i++) {
     {
       final demand =
           demands[i] ?? (throw StateError('Demand was already consumed.'));
@@ -145,7 +151,7 @@ acquireDeclarations(
         demand,
         resources,
         cancelled,
-        names,
+        targetNames,
       );
       demand.occurrences[demand.position] = PackageDependencyOccurrence(
         demand.path,
@@ -388,7 +394,7 @@ _readBinding(
   String path,
   DartResources resources,
   bool Function() cancelled,
-  Map<(String, String), _TargetName> targetNames,
+  Map<(String, String), _TargetName>? targetNames,
   List<_PathDemand?> demands, {
   required bool optional,
   required Set<String> nativeSections,
@@ -407,7 +413,7 @@ _readBinding(
     final native = p.normalize(p.join(request.selection.root, path));
     final input = resources.readInput(native, packageMain: !optional);
     canonical = input.canonicalPath;
-    if (!optional) {
+    if (targetNames != null && !optional) {
       sourceKey = (input.canonicalPath, input.observation.contentIdentity);
     }
     if (cancelled()) throw const FormatException('Inspection cancelled.');
@@ -416,7 +422,7 @@ _readBinding(
       text = decodeInputText(input.bytes);
     } on InputTextDataFailure {
       if (sourceKey != null) {
-        targetNames[sourceKey] = (name: null, status: 'invalid');
+        targetNames?[sourceKey] = (name: null, status: 'invalid');
       }
       rethrow;
     }
@@ -429,22 +435,19 @@ _readBinding(
     if (cancelled()) throw const FormatException('Inspection cancelled.');
     if (parsed is! Map<Object?, Object?>) {
       mainFact = const PackageMainFact('invalid', null, 'unknown');
-      if (sourceKey != null) targetNames[sourceKey] = _targetName(parsed);
+      if (sourceKey != null) targetNames?[sourceKey] = _targetName(parsed);
       throw const FormatException('Manifest must be a mapping.');
     }
     document = parsed;
     final name = _targetName(document);
     mainFact = PackageMainFact('valid', name.name, name.status);
-    if (!optional) {
-      targetNames[(input.canonicalPath, input.observation.contentIdentity)] =
-          name;
-    }
+    if (sourceKey != null) targetNames?[sourceKey] = name;
   } on Object catch (error) {
     if (error is ProvenanceDataFailure || error is InputTextDataFailure) {
       mainFact = const PackageMainFact('invalid', null, 'unknown');
     }
     if (sourceKey != null) {
-      targetNames.putIfAbsent(
+      targetNames?.putIfAbsent(
         sourceKey,
         () => (
           name: null,
