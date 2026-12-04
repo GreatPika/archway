@@ -7,7 +7,7 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart' show dartFixture;
+import 'support/dart_fixture.dart' show dartFixture;
 import 'support/json_values.dart';
 
 // Keep option interpretation together: included descriptors, exclusions, and

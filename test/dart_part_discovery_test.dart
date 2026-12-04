@@ -7,7 +7,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart'
+import 'support/dart_fixture.dart'
     show dartFixture, dartPolicy, siblingContextFixture;
 import 'support/dart_part_budget_fixture.dart';
 import 'support/json_values.dart';

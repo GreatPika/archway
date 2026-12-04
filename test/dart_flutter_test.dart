@@ -11,9 +11,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../tool/ci/fixture_pins.dart';
-import 'dart_inspection_test.dart' show dartPolicy;
-import 'dart_package_mutations_test.dart' show isolatedGit;
-import 'dart_package_origins_test.dart' show copyTree;
+import 'support/dart_fixture.dart' show dartPolicy;
+import 'support/dart_package_fixtures.dart' show copyTree, isolatedGit;
 import 'support/json_values.dart';
 
 // This suite uses a real, separately prepared Flutter project. Preparation may

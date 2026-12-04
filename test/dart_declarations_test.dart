@@ -14,8 +14,8 @@ import 'package:test/test.dart';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 
-import 'dart_inspection_test.dart' show dartFixture, dartPolicy;
-import 'dart_package_origins_test.dart' show hostedFixture, copyTree;
+import 'support/dart_fixture.dart' show dartFixture, dartPolicy;
+import 'support/dart_package_fixtures.dart' show hostedFixture, copyTree;
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 

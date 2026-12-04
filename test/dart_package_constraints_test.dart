@@ -9,7 +9,7 @@ import 'package:yaml/yaml.dart';
 
 import '../tool/ci/fixture_pins.dart';
 
-import 'dart_package_origins_test.dart'
+import 'support/dart_package_fixtures.dart'
     show hostedFixture, prepare, verifyHostedCollection;
 import 'support/json_values.dart';
 

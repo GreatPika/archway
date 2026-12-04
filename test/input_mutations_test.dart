@@ -12,9 +12,9 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import 'dart_inspection_test.dart'
+import 'support/dart_fixture.dart'
     show dartFixture, dartPolicy, layeredPolicy, siblingContextFixture;
-import 'physical_paths_test.dart' show checkPhysical;
+import 'support/physical_check.dart' show checkPhysical;
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 

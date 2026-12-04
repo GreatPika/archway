@@ -10,6 +10,7 @@ import 'package:analyzer/src/dart/analysis/experiments.dart';
 import '../tool/validation/json_schema.dart';
 import '../tool/ci/fixture_pins.dart';
 import '../tool/validation/json_values.dart';
+import 'support/copy_process_fixture.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 
@@ -35,21 +36,6 @@ Future<CapturedProcess> checked(
     '$command: ${result.exitCode}\n${utf8.decode(result.stdout)}\n${utf8.decode(result.stderr)}',
   );
   return result;
-}
-
-// Preserve SDK links without following them into a second copy of their target.
-void copyTree(Directory source, Directory destination) {
-  destination.createSync();
-  for (final entity in source.listSync(followLinks: false)) {
-    final target = p.join(destination.path, p.basename(entity.path));
-    if (entity is Directory) {
-      copyTree(entity, Directory(target));
-    } else if (entity is Link) {
-      Link(target).createSync(entity.targetSync());
-    } else {
-      File(entity.path).copySync(target);
-    }
-  }
 }
 
 // Preparation-only native executable, never a script masquerading as Dart.

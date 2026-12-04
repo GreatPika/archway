@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/json_values.dart';
+import 'support/physical_check.dart';
 
 Future<Directory> physicalFixture(
   String scope,
@@ -26,26 +26,6 @@ exclude: $exclude
 nodes: []
 ''');
   return root;
-}
-
-Future<Map<String, Object?>> checkPhysical(
-  Directory root,
-  int expectedExit,
-) async {
-  final stdout = StringBuffer(), stderr = StringBuffer();
-  final exit = await CLI().run([
-    '--root',
-    root.path,
-    'check',
-  ], CliStreams(stdout, stderr));
-  expect(exit, expectedExit, reason: stdout.toString());
-  expect(stderr.toString(), '');
-  expect(stdout.toString().split('\n'), hasLength(2));
-  final report = jsonObject(jsonDecode(stdout.toString()));
-  expect(report['exit_code'], expectedExit);
-  expect(report['command'], 'check');
-  expect(report['schema_version'], 2);
-  return report;
 }
 
 // Native route and kind witnesses distinguish accepted root aliases from
