@@ -43,7 +43,7 @@ the current tool-version metadata. Private helper delivery/protocol is removed.
 
 | Concern | Normative source | Verification |
 | --- | --- | --- |
-| CLI, JSON, init, policy, public entrypoints | `json/decision.md`, `json/*.schema.json` | `json/validate_contract.dart`, `test/contracts/public*_test.dart` |
+| CLI, JSON, init, policy, public entrypoints | `json/decision.md`, `json/*.schema.json` | `json/validate_contract.dart`, finite conformance tests in [`test/contracts`](../test/contracts) |
 | Project/context assignment | `assignment/design.md` | `assignment/assignment_reference.dart`, assignment tests |
 | Runtime, platforms, paths | `compatibility/decisions.md` | lexical/path reference and actual platform tests |
 | Standard Dart installation | `compatibility/delivery.md` | actual Git install/update/uninstall and installed command tests |
