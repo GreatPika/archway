@@ -210,7 +210,10 @@ Map<String, String> _analyticsProbeEnvironment(
   final packageConfig = jsonDecode(
     File('${project.path}/.dart_tool/package_config.json').readAsStringSync(),
   ) as Map<String, Object?>;
+  final temporary = Directory('${project.path}/tmp')..createSync();
   // An allowlist also clears inherited CI/bot flags that disable analytics.
+  // Only analytics storage is read-only; the test runner still needs writable
+  // temporary storage on hosts without a global /tmp directory.
   return {
     'PATH': Platform.environment['PATH'] ?? '/usr/bin:/bin',
     'HOME': home.path,
@@ -218,6 +221,7 @@ Map<String, String> _analyticsProbeEnvironment(
     'XDG_STATE_HOME': home.path,
     'XDG_DATA_HOME': home.path,
     'XDG_CACHE_HOME': home.path,
+    'TMPDIR': temporary.path,
     'PUB_CACHE': Directory.fromUri(
       Uri.parse(packageConfig['pubCache'] as String),
     ).path,

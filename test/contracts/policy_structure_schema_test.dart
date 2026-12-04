@@ -267,6 +267,32 @@ List<(Object?, bool)> _structureCases() => [
 List<(Object?, bool)> _forbiddenPathCases() => [
   for (final (paths, valid) in <(Object?, bool)>[
     (<Object?>[], true),
+    for (final axis in ['root', 'package_name', 'route', 'placement'])
+      for (final withProfile in [false, true])
+        (
+          [
+            {
+              if (withProfile) 'profile': 'workspace',
+              'select': [
+                {'kind': 'source', axis: axis == 'root' ? './' : 'entry'},
+              ],
+            },
+          ],
+          withProfile,
+        ),
+    for (final axis in ['route', 'placement'])
+      for (final kind in ['main', 'source', null])
+        (
+          [
+            {
+              'profile': 'workspace',
+              'select': [
+                {'kind': ?kind, axis: 'entry'},
+              ],
+            },
+          ],
+          kind != 'main',
+        ),
     (
       [
         {
@@ -608,6 +634,30 @@ List<(Object?, bool)> _routeCases(Map<String, Object?> leafRoute) => [
       },
       true,
     ),
+    for (final coordinate in ['package_name', 'package.name'])
+      (
+        {
+          'template': './',
+          'match': 'parent',
+          'coordinates': {
+            coordinate: {
+              'format': {
+                'first': ['a-z'],
+                'rest': ['a-z'],
+              },
+              'forbidden': <String>[],
+            },
+          },
+          'shapes': {
+            'one': {
+              'required': <String>[],
+              'optional': [coordinate],
+              'absent': <String>[],
+            },
+          },
+        },
+        coordinate != 'package.name',
+      ),
     (
       {
         'path': './',
@@ -721,6 +771,26 @@ List<(Object?, bool)> _discoveryCases() => [
 // The rows expose the discovery context required to reach each declaration and placement membership check.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 List<(Object?, bool)> _membershipCases(Map<String, Object?> leafRoute) => [
+  for (final singular in [null, false, true])
+    for (final nonRole in [
+      <String>[],
+      ['./'],
+    ])
+      (
+        {
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': ['./'],
+              'scope': ['./'],
+              'exclude': <String>[],
+              'source_roots': ['lib/'],
+              'membership': {'singular': ?singular, 'non_role': nonRole},
+            },
+          },
+        },
+        nonRole.isEmpty || singular == true,
+      ),
   for (final (exception, valid) in <(Object?, bool)>[
     (
       {

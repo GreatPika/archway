@@ -2990,7 +2990,7 @@ void main() {
       expect(result.diagnostics.single.rulePointer, '/nodes/0/extra~1~0');
     },
   );
-  test('original owns keeps every normalized declaration beside minimized ownership', () async {
+  test('selected original owns keeps every normalized declaration beside minimized ownership', () async {
     for (final version in [1, 2]) {
       final result = await loadPolicy({
         'version': version,
@@ -3005,6 +3005,13 @@ void main() {
             'public': <Object?>[],
             'allows': <Object?>[],
           },
+          {
+            'id': 'unselected',
+            'responsibility': 'Unselected',
+            'owns': ['b/', 'b/./nested/', r'b\nested\'],
+            'public': <Object?>[],
+            'allows': <Object?>[],
+          },
         ],
         if (version == 2) 'subsystems': <Object?>[],
         'structure': {
@@ -3015,7 +3022,7 @@ void main() {
       });
       expect(result.status, 'ok');
       final plan = result.plan ?? fail('Expected a loaded Plan.');
-      final node = plan.nodes.single;
+      final node = plan.nodes.first;
       expect(node.originalOwns.map((own) => (own.path, own.pointer)), [
         ('a/', '/nodes/0/owns/0'),
         ('a/b/', '/nodes/0/owns/1'),
@@ -3024,6 +3031,11 @@ void main() {
         ('..foo/', '/nodes/0/owns/4'),
       ]);
       expect(node.owns, ['..foo/', 'a/']);
+      final unselected = plan.nodes.last;
+      expect(unselected.id, 'unselected');
+      expect(unselected.owns, ['b/']);
+      expect(unselected.originalOwns, isEmpty);
+      expect(plan.owner('b/nested/future.dart').ownerId, 'unselected');
       expect(plan.owner('a/b/future.dart').ownerId, 'app');
       expect(plan.owner('a/exact.dart/child.dart').ownerId, 'app');
       expect(plan.structure.occupiedOwns, {'app'});

@@ -2343,6 +2343,9 @@ class _ForbiddenPaths {
   // original roots borrow a native fact/null once; no names or parse state are
   // copied, aliases remain separate, and the projection expires with dispatch.
   final _sourceNames = <MembershipRootFact, PackageMainFact?>{};
+  final _availableMembershipRoots =
+      <PackageDiscoveryProfile, List<MembershipRootFact>>{};
+  final _membershipCoverage = <PackageDiscoveryProfile, _ForbiddenCoverage>{};
   final _placements =
       <(PackageDiscoveryProfile, String), _ForbiddenPlacements>{};
   final _placementDeclarations =
@@ -2350,11 +2353,26 @@ class _ForbiddenPaths {
         (PackageDiscoveryProfile, PackageDependencyBinding, Object),
         _ForbiddenPlacementDeclarations
       >{};
+  final _placementQueries =
+      <
+        (PackageDiscoveryProfile, PackageDependencyBinding),
+        FilePlacementQuery
+      >{};
+  final _placementQueryDeclarations =
+      <
+        (PackageDiscoveryProfile, PackageDependencyBinding),
+        List<RenderedFilePlacement>
+      >{};
   final Ownership? Function(String) _currentOwnership;
   // Only demanded original exact/MAIN paths missing from C populate this tiny
   // invocation lookup. C ownership is borrowed by reference, never copied.
   // same-path exact preparation and MAIN filters share one pure owner query.
   final _extraOwners = <String, Ownership>{};
+  // A rejected original directory can affect only these admitted owner domains.
+  // Folded path predicates never change their physical spelling or ownership.
+  final _ownerDomains = <PlanNode, SourcePathIndex>{};
+  late final _ownerScope = SourcePathIndex(plan.scope);
+  late final _ownerExclusions = SourcePathIndex(plan.exclude);
   // Borrow original ordinary exclusions in one lazy invocation index. Compiled
   // source eligibility is independent of MAIN eligibility and never folds native
   // spellings; the derived refs/index expire with this pure assessment.
@@ -2364,6 +2382,8 @@ class _ForbiddenPaths {
     conflicts.paths,
   );
   final _profileExclusions = <PackageDiscoveryProfile, _ForbiddenCoverage>{};
+  final _caseExclusions =
+      <(MembershipRootFact, SourcePathIndex?), _ForbiddenCoverage>{};
   final _sourceInert = <(ForbiddenPathRule, ForbiddenPathSelection)>{};
   final _rawConflicts = _ForbiddenCoverage();
   final _actualMains = <(String, String), _ForbiddenMain>{};
@@ -2409,6 +2429,7 @@ class _ForbiddenPaths {
         final sourceInert =
             branch.kind != 'main' &&
             (target != null && sourceLanguage(target) == null ||
+                path?.suffix != null && !sourceSuffixMayMatch(path!.suffix!) ||
                 !rule.lowercase &&
                     literal != null &&
                     _excludedCovers(literal, profile: rule.profile));
@@ -2468,6 +2489,11 @@ class _ForbiddenPaths {
       for (final declaration in declarations) {
         final profile = declaration.profile;
         final row = declaration.original;
+        if (placementProfiles.contains(profile)) {
+          _placementQueryDeclarations
+              .putIfAbsent((profile, declaration.group.binding), () => [])
+              .add(declaration);
+        }
         for (final selector in [row, row.route]) {
           if (placementSelectors.contains((profile, selector))) {
             _placementDeclarations
@@ -2538,7 +2564,12 @@ class _ForbiddenPaths {
               branch.owner != null && branch.owner?.id != ownership.ownerId) {
             continue;
           }
-          final result = sourceSelection(rule, branch, path, rawAvailable);
+          final result = sourceSelection(
+            rule,
+            branch,
+            path,
+            rawAvailable: rawAvailable,
+          );
           if (result == false) continue;
           if (result == true || !matches.containsKey(rule)) {
             matches[rule] = result;
@@ -2585,9 +2616,9 @@ class _ForbiddenPaths {
   bool? sourceSelection(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
-    String path,
-    bool rawAvailable,
-  ) {
+    String path, {
+    required bool rawAvailable,
+  }) {
     final profile = rule.profile;
     final values = <bool?>[rawAvailable ? true : null];
     if (profile == null) return values.single;
@@ -2642,6 +2673,7 @@ class _ForbiddenPaths {
               (project.key, actual.path),
               () => _ForbiddenMain(
                 actual.path,
+                actual.publicPath,
                 project.key,
                 actual.root,
                 project.value.declarations[actual.root],
@@ -2664,6 +2696,7 @@ class _ForbiddenPaths {
         _actualMains.putIfAbsent(
             (profile.project.id, path),
             () => _ForbiddenMain(
+              path,
               path,
               profile.project.id,
               package.key,
@@ -2692,7 +2725,7 @@ class _ForbiddenPaths {
               rule.profile != null && !main.profiles.contains(rule.profile) ||
               branch.root != null && branch.root?.root != main.root ||
               branch.owner != null &&
-                  _ownerOf(main.path).ownerId != branch.owner?.id) {
+                  !_mainOwnerMayMatch(main, branch.owner!)) {
             continue;
           }
           if (rawAvailable &&
@@ -2717,7 +2750,7 @@ class _ForbiddenPaths {
             entry.value == true
                 ? 'STRUCTURE_PATH_FORBIDDEN'
                 : 'STRUCTURE_UNAVAILABLE',
-            main.path,
+            main.publicPath,
             project: main.project,
           );
         }
@@ -2767,6 +2800,9 @@ class _ForbiddenPaths {
               return index;
             });
       for (final root in package.roots) {
+        if (root.available) {
+          _availableMembershipRoots.putIfAbsent(profile, () => []).add(root);
+        }
         final selectedDomains = scopeIndex == null
             ? [root.path]
             : [
@@ -3084,11 +3120,20 @@ class _ForbiddenPaths {
                 : !_canContainUnfinishedPath(branch.path, domain, completed))) {
           continue;
         }
-        // An exact original domain has a known owner even for folded lexical
-        // predicates. Broad domains cannot substitute a folded target spelling.
-        if (exact
-            ? !_matchesEndpoint(rule, branch, domain)
-            : !path.canMatchDescendant(branch.path)) {
+        // Ownership stays on the original domain, including directory gaps.
+        // A folded lexical target cannot supply a different original owner.
+        if ((exact
+                ? !_matchesEndpoint(rule, branch, domain)
+                : !path.canMatchDescendant(branch.path)) ||
+            !_domainMaySelectGap(rule, branch, (
+              kind,
+              (
+                path: domain,
+                includeEndpoint: includeEndpoint,
+                completed: completed,
+              ),
+              sourceRoot,
+            ))) {
           continue;
         }
         if (kind == 'source' &&
@@ -3114,6 +3159,85 @@ class _ForbiddenPaths {
     }
   }
 
+  bool _domainMaySelectGap(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    (String, _ForbiddenSourceGap, MembershipRootFact?) region,
+  ) {
+    final owner = branch.owner;
+    final (kind, gap, root) = region;
+    final originals = owner == null
+        ? [gap.path]
+        : _ownerIntersections(owner, gap);
+    for (final original in originals) {
+      for (final domain in _selectorDomains(
+        rule,
+        branch.path,
+        original,
+        includeEndpoint: gap.includeEndpoint,
+      )) {
+        if (gap.completed?.covers(domain) == true ||
+            kind == 'source' &&
+                root != null &&
+                !_membershipMayBeUnique(root, domain) ||
+            (kind == 'source'
+                ? _excludedCovers(domain, profile: rule.profile)
+                : owner != null && _ownerExclusions.covers(domain))) {
+          continue;
+        }
+        if (repositoryPathKind(domain) == RepositoryPathKind.exact) {
+          if ((kind == 'source'
+                  ? sourceLanguage(domain) != null
+                  : _hasBasename(domain, pubMainManifestName)) &&
+              _matchesEndpoint(rule, branch, domain)) {
+            return true;
+          }
+          continue;
+        }
+        final view = rule.lowercase ? domain.toLowerCase() : domain;
+        final target = branch.path?.exact ?? branch.path?.prefix;
+        if ((target == null || sourceDomainsOverlap(view, target)) &&
+            _ForbiddenPathView(view).canMatchDescendant(branch.path)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _membershipMayBeUnique(MembershipRootFact selected, String domain) {
+    final index = _membershipCoverage.putIfAbsent(selected.profile, () {
+      final result = _ForbiddenCoverage();
+      for (final root
+          in _availableMembershipRoots[selected.profile] ??
+              <MembershipRootFact>[]) {
+        result.at(root.path).domains.add((
+          profile: root.profile,
+          root: root,
+          path: root.path,
+        ));
+      }
+      return result;
+    });
+    return !index.covering(domain).any((entry) => entry.root != selected);
+  }
+
+  Iterable<String> _ownerIntersections(
+    PlanNode owner,
+    _ForbiddenSourceGap gap,
+  ) sync* {
+    final owned = _ownerDomains.putIfAbsent(
+      owner,
+      () => SourcePathIndex(owner.owns.expand(_ownerScope.intersections)),
+    );
+    for (final path in owned.overlapping(
+      gap.path,
+      includeEndpoint: gap.includeEndpoint,
+    )) {
+      yield repositoryPathMatches(path, gap.path) ? gap.path : path;
+    }
+  }
+
   bool _sourcePlacementMaySelectGap(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
@@ -3123,97 +3247,336 @@ class _ForbiddenPaths {
     final selector = branch.placement ?? branch.route;
     final rows = _placementDeclarations[(root.profile, root.binding, selector)];
     if (rows == null) return false;
-    return rows.hasPending(root.sourceRoot, branch.owner, gap.path, (
-          path: branch.path,
-          lowercase: rule.lowercase,
-        )) ||
-        rows.overlapping(gap).any((placement) {
-          final (row, _) = placement;
-          if ((row.sourceRoot != null && row.sourceRoot != root.sourceRoot) ||
-              (branch.owner != null && branch.owner != row.owner)) {
-            return false;
-          }
-          return _placementMaySelectGap(rule, branch, placement, gap);
-        });
-  }
-
-  bool _placementMaySelectGap(
-    ForbiddenPathRule rule,
-    ForbiddenPathSelection branch,
-    (FilePlacementRule, String) placement,
-    _ForbiddenSourceGap gap,
-  ) {
-    final (row, address) = placement;
-    final target = row.special
-        ? address
-        : repositoryPathKind(gap.path) == RepositoryPathKind.exact
+    final target = repositoryPathKind(gap.path) == RepositoryPathKind.exact
         ? gap.path
         : rule.lowercase
         ? null
         : branch.path?.exact;
     if (target != null) {
-      return _placementEndpointMatches(rule, branch, (
-        row,
-        address,
+      return _exactPlacementMaySelect(rule, branch, root, gap, target);
+    }
+    for (final owner in branch.owner == null ? rows.owners : [branch.owner!]) {
+      for (final owned in _ownerIntersections(owner, gap)) {
+        for (final domain in _selectorDomains(rule, branch.path, owned)) {
+          if (_excludedCovers(domain, profile: rule.profile) ||
+              gap.completed?.covers(domain) == true ||
+              !_membershipMayBeUnique(root, domain)) {
+            continue;
+          }
+          if (repositoryPathKind(domain) == RepositoryPathKind.exact) {
+            if (_exactPlacementMaySelect(rule, branch, root, gap, domain)) {
+              return true;
+            }
+            continue;
+          }
+          final bounded = (
+            path: domain,
+            includeEndpoint: gap.includeEndpoint,
+            completed: gap.completed,
+          );
+          for (final pending in rows.pending(root.sourceRoot, owner, bounded, (
+            path: branch.path,
+            lowercase: rule.lowercase,
+            name: branch.packageName,
+          ))) {
+            if (_pendingPlacementMaySelect(
+              rule,
+              branch,
+              root,
+              bounded,
+              pending,
+            )) {
+              return true;
+            }
+          }
+          if (rows.overlapping(bounded).any((placement) {
+            final (row, _) = placement;
+            return row.owner == owner &&
+                (row.sourceRoot == null || row.sourceRoot == root.sourceRoot) &&
+                _placementMaySelectGap(rule, branch, (
+                  root,
+                  placement.$1,
+                  placement.$2,
+                ), bounded);
+          })) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _pendingPlacementMaySelect(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    MembershipRootFact root,
+    _ForbiddenSourceGap gap,
+    PendingPlacementPossibility pending,
+  ) {
+    final row = pending.row;
+    if (pending.comparisonExact &&
+        row.special &&
+        rule.exempt.contains(
+          rule.lowercase ? pending.address.toLowerCase() : pending.address,
+        )) {
+      return false;
+    }
+    final name = pending.name;
+    if (name != null) {
+      if (row.special) {
+        return _exactPlacementMaySelect(
+          rule,
+          branch,
+          root,
+          gap,
+          pending.address,
+          name: name,
+        );
+      }
+      return _placementMaySelectGap(
+        rule,
+        branch,
+        (root, row, pending.address),
+        gap,
+        name: name,
+      );
+    }
+    final domain = _placementGapDirectory(
+      pending.fixedDirectory,
+      gap.path,
+      direct: false,
+    );
+    if (domain == null ||
+        _excludedCovers(domain, profile: rule.profile) ||
+        gap.completed?.covers(domain) == true ||
+        !_membershipMayBeUnique(root, domain)) {
+      return false;
+    }
+    final query = _placementQuery(root);
+    if (row.special
+        ? query?.specialMayBeUnique(row, root.sourceRoot) == false
+        : query?.normalMayBeUnique(
+                row,
+                domain,
+                root.sourceRoot,
+                direct: false,
+              ) ==
+              false) {
+      return false;
+    }
+    String? endpoint;
+    if (row.special) {
+      endpoint = pending.address;
+    } else if (branch.path?.exact case final target?) {
+      endpoint = _foldedPlacementEndpoint(
+        pending.address,
         target,
-      ), gap);
+        allowCaseVariants: true,
+      );
+    }
+    return pending.caseName == null ||
+        endpoint == null ||
+        query?.caseFamilyCovered(
+              pending,
+              root.sourceRoot,
+              endpoint,
+              _caseExcludedPaths(root, gap, endpoint),
+            ) !=
+            true;
+  }
+
+  Iterable<String> _caseExcludedPaths(
+    MembershipRootFact root,
+    _ForbiddenSourceGap gap,
+    String endpoint,
+  ) {
+    final index = _caseExclusions.putIfAbsent((root, gap.completed), () {
+      final result = _ForbiddenCoverage();
+      final paths = [
+        ...plan.exclude,
+        ..._sourcePrunes,
+        ...?root.profile.membership?.exclude,
+        ...?gap.completed?.overlapping('./'),
+        for (final other
+            in _availableMembershipRoots[root.profile] ??
+                <MembershipRootFact>[])
+          if (other != root) other.path,
+      ];
+      for (final path in paths) {
+        result.at(path.toLowerCase()).domains.add((
+          profile: root.profile,
+          root: null,
+          path: path,
+        ));
+      }
+      return result;
+    });
+    return index
+        .covering(endpoint.toLowerCase(), lowercase: true)
+        .map((domain) => domain.path);
+  }
+
+  String? _foldedPlacementEndpoint(
+    String directory,
+    String target, {
+    bool allowCaseVariants = false,
+  }) {
+    final prefix = directory == './' ? '' : directory;
+    final comparison = prefix.toLowerCase();
+    if (!target.startsWith(comparison)) return null;
+    final tail = target.substring(comparison.length);
+    for (final extension in sourceFileExtensions) {
+      if (tail.endsWith(extension) &&
+          (allowCaseVariants ||
+              _caseNeutralAscii.hasMatch(
+                tail.substring(0, tail.length - extension.length),
+              ))) {
+        return '$prefix$tail';
+      }
+    }
+    return null;
+  }
+
+  FilePlacementQuery? _placementQuery(MembershipRootFact root) {
+    final key = (root.profile, root.binding);
+    final declarations = _placementQueryDeclarations[key];
+    if (declarations == null || declarations.isEmpty) return null;
+    return _placementQueries.putIfAbsent(
+      key,
+      () => FilePlacementQuery(declarations.first.group, declarations),
+    );
+  }
+
+  bool _exactPlacementMaySelect(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    MembershipRootFact root,
+    _ForbiddenSourceGap gap,
+    String target, {
+    String? name,
+  }) {
+    if (sourceLanguage(target) == null ||
+        !_mayContainEndpoint(gap.path, target, gap.includeEndpoint) ||
+        !_matchesEndpoint(rule, branch, target) ||
+        _excludedCovers(target, profile: rule.profile) ||
+        gap.completed?.covers(target) == true ||
+        !_membershipMayBeUnique(root, target)) {
+      return false;
+    }
+    final selected =
+        _placementQuery(root)?.possible(
+          _ownerOf(target),
+          root.sourceRoot,
+          name: name ?? branch.packageName,
+        ) ??
+        const <FilePlacementRule>[];
+    final selector = branch.placement ?? branch.route;
+    return selected.any((row) => row == selector || row.route == selector);
+  }
+
+  Iterable<String> _selectorDomains(
+    ForbiddenPathRule rule,
+    ForbiddenPathPredicate? predicate,
+    String domain, {
+    bool includeEndpoint = false,
+  }) sync* {
+    if (!rule.lowercase && predicate?.exact != null) {
+      final target = predicate!.exact!;
+      if (_mayContainEndpoint(domain, target, includeEndpoint)) yield target;
+      return;
+    }
+    if (rule.lowercase || predicate?.prefix == null) {
+      yield domain;
+      return;
+    }
+    final prefix = predicate!.prefix!;
+    final bounds = predicate.immediateTokens.isEmpty
+        ? [prefix]
+        : [
+            for (final token in predicate.immediateTokens)
+              if (predicate.matchesImmediateDirectory(token))
+                '${prefix == './' ? '' : prefix}$token/',
+          ];
+    for (final bound in bounds) {
+      if (repositoryPathMatches(domain, bound)) {
+        yield bound;
+      } else if (repositoryPathMatches(bound, domain)) {
+        yield domain;
+      }
+    }
+  }
+
+  bool _placementMaySelectGap(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    (MembershipRootFact, FilePlacementRule, String) placement,
+    _ForbiddenSourceGap gap, {
+    String? name,
+  }) {
+    final (root, row, address) = placement;
+    if (row.special) {
+      return _exactPlacementMaySelect(rule, branch, root, gap, address);
     }
     final endpoint = _placementGapEndpoint(gap);
     if (endpoint != null &&
-        _placementEndpointMatches(rule, branch, (
-          row,
-          address,
-          endpoint,
-        ), gap)) {
+        _exactPlacementMaySelect(rule, branch, root, gap, endpoint)) {
       return true;
     }
-    return _placementDirectoryMaySelectGap(rule, branch.path, (
-      address,
-      row.route.match == 'parent',
-    ), gap);
-  }
-
-  bool _placementDirectoryMaySelectGap(
-    ForbiddenPathRule rule,
-    ForbiddenPathPredicate? predicate,
-    (String, bool) placement,
-    _ForbiddenSourceGap gap,
-  ) {
-    final (address, direct) = placement;
+    final direct = row.route.match == 'parent';
     final directory = _placementGapDirectory(address, gap.path, direct: direct);
     if (directory == null ||
         _excludedCovers(directory, profile: rule.profile) ||
-        gap.completed?.covers(directory) == true) {
+        gap.completed?.covers(directory) == true ||
+        !_membershipMayBeUnique(root, directory) ||
+        _placementQuery(root)?.normalMayBeUnique(
+              row,
+              directory,
+              root.sourceRoot,
+              direct: direct,
+              name: name ?? branch.packageName,
+            ) ==
+            false) {
       return false;
     }
     final view = rule.lowercase ? directory.toLowerCase() : directory;
+    final predicate = branch.path;
     if (predicate?.exact case final target?) {
-      return _placementDirectoryMatches(view, target, direct: direct);
+      if (!_placementDirectoryMatches(view, target, direct: direct)) {
+        return false;
+      }
+      if (rule.lowercase) {
+        final endpoint = _foldedPlacementEndpoint(directory, target);
+        if (endpoint != null) {
+          return _exactPlacementMaySelect(
+            rule,
+            branch,
+            root,
+            gap,
+            endpoint,
+            name: name,
+          );
+        }
+        final family = _foldedPlacementEndpoint(
+          directory,
+          target,
+          allowCaseVariants: true,
+        );
+        if (family != null &&
+            _placementQuery(root)?.foldedEndpointCovered(
+                  row,
+                  root.sourceRoot,
+                  directory,
+                  family,
+                  _caseExcludedPaths(root, gap, family),
+                ) ==
+                true) {
+          return false;
+        }
+      }
+      return true;
     }
     return _placementDirectoryMayMatch(view, predicate, direct: direct);
-  }
-
-  bool _placementEndpointMatches(
-    ForbiddenPathRule rule,
-    ForbiddenPathSelection branch,
-    (FilePlacementRule, String, String) placement,
-    _ForbiddenSourceGap gap,
-  ) {
-    final (row, address, file) = placement;
-    final matches = row.special
-        ? address == file
-        : _placementDirectoryMatches(
-            address,
-            file,
-            direct: row.route.match == 'parent',
-          );
-    return matches &&
-        sourceLanguage(file) != null &&
-        _mayContainEndpoint(gap.path, file, gap.includeEndpoint) &&
-        _matchesEndpoint(rule, branch, file) &&
-        gap.completed?.covers(file) != true &&
-        _ownerOf(file).ownerId == row.owner.id &&
-        !_excludedCovers(file, profile: rule.profile);
   }
 
   bool _canContainUnfinishedPath(
@@ -3328,6 +3691,23 @@ class _ForbiddenPaths {
     if (profile == null || root == null) return null;
     return evidence[profile.project.id]?.declarations[root]?.mainPath ??
         _packageSearches[profile]?.packages[root]?.mainPath;
+  }
+
+  bool _mainOwnerMayMatch(_ForbiddenMain main, PlanNode owner) {
+    final path = main.publicPath;
+    if (path != null) return _ownerOf(path).ownerId == owner.id;
+    // The original portable ancestors still exclude unrelated owners. Stop at
+    // the first unrepresentable component without assigning its rewritten path.
+    return _ownerIntersections(owner, (
+      path: main.portablePrefix,
+      includeEndpoint: false,
+      completed: null,
+    )).any(
+      (domain) =>
+          !_ownerExclusions.covers(domain) &&
+          (repositoryPathKind(domain) != RepositoryPathKind.exact ||
+              _hasBasename(domain, pubMainManifestName)),
+    );
   }
 
   bool _mainAvailable(_ForbiddenMain main) =>
@@ -3451,6 +3831,8 @@ bool _hasBasename(String path, String basename) =>
 
 class _ForbiddenMain {
   final String path;
+  final String? publicPath;
+  late final String portablePrefix = _portablePrefix();
   final String project;
   final String root;
   final PackageDeclarationRoot? native;
@@ -3461,11 +3843,29 @@ class _ForbiddenMain {
       selected.any((original) => original.original.kind == 'file') ||
       discovered?.mainFile == true && discovered?.mainInSearch == true;
 
+  String _portablePrefix() {
+    final parts = path.split('/');
+    final known = <String>[];
+    for (final part in parts.take(parts.length - 1)) {
+      try {
+        if (normalizeRepositoryPath(part, file: true) != part) break;
+      } on FormatException {
+        break;
+      }
+      known.add(part);
+    }
+    return known.isEmpty ? './' : '${known.join('/')}/';
+  }
+
   Iterable<SelectedPackageMain> qualifiedOriginals(
     bool Function(String) originalChanged,
-  ) => selected.where((input) => !originalChanged(input.original.observed));
+  ) => selected.where(
+    (input) =>
+        input.publicPath != null && !originalChanged(input.original.observed),
+  );
   _ForbiddenMain(
     this.path,
+    this.publicPath,
     this.project,
     this.root,
     this.native,
@@ -3532,6 +3932,33 @@ class _ForbiddenCoverage {
     );
   }
 
+  Iterable<_ForbiddenDomain> covering(
+    String path, {
+    bool lowercase = false,
+  }) sync* {
+    var current = this;
+    for (final part
+        in path == './'
+            ? <String>[]
+            : path.split('/').where((part) => part.isNotEmpty)) {
+      yield* current.domains.where(
+        (domain) => repositoryPathMatches(
+          lowercase ? domain.path.toLowerCase() : domain.path,
+          path,
+        ),
+      );
+      final child = current.children[part];
+      if (child == null) return;
+      current = child;
+    }
+    yield* current.domains.where(
+      (domain) => repositoryPathMatches(
+        lowercase ? domain.path.toLowerCase() : domain.path,
+        path,
+      ),
+    );
+  }
+
   Iterable<_ForbiddenDomain> descendants() sync* {
     yield* domains;
     for (final child in children.values) {
@@ -3594,17 +4021,19 @@ class _ForbiddenSource {
 
 class _ForbiddenPlacementDeclarations {
   final StructuralRoute _route;
+  final owners = <PlanNode>{};
   final _byAddress = <String, List<FilePlacementRule>>{};
-  final _pendingPrefixes = <(String?, PlanNode?), Set<String>>{};
+  final _pending = <String?, PendingFilePlacementIndex>{};
+  final _pendingDeclarations = <String?, List<RenderedFilePlacement>>{};
   // Demand buckets borrow the immutable rendered declarations for this check.
   // Build the address index only after preparation, on the first gap query.
   late final _addresses = SourcePathIndex(_byAddress.keys);
-  late final _pendingRegions = _indexPendingRegions();
 
   _ForbiddenPlacementDeclarations(this._route);
 
   void add(RenderedFilePlacement declaration) {
     final row = declaration.original;
+    owners.add(row.owner);
     if (declaration.effectiveAddress case final address?) {
       _byAddress.putIfAbsent(address, () => []).add(row);
     } else if (declaration.address.status ==
@@ -3614,46 +4043,45 @@ class _ForbiddenPlacementDeclarations {
   }
 
   void _addPending(RenderedFilePlacement declaration) {
-    final row = declaration.original;
-    final fixed = row
-        .symbolicAddress(declaration.group.binding.root)
-        .split('/')
-        .takeWhile((part) => !part.contains('{package.name}'))
-        .join('/');
-    // Only the directory before the first name component constrains the gap.
-    // Normalize it like the final address without interpreting the name token.
-    final prefix =
-        renderStructuralAddress('./', fixed, file: false).value ?? './';
-    for (final owner in [row.owner, null]) {
-      _pendingPrefixes
-          .putIfAbsent((row.sourceRoot, owner), () => {})
-          .add(prefix);
-    }
+    _pendingDeclarations
+        .putIfAbsent(declaration.original.sourceRoot, () => [])
+        .add(declaration);
   }
 
-  Map<(String?, PlanNode?), _PendingPlacementRegions> _indexPendingRegions() {
-    final regions = _pendingPrefixes.map(
-      (key, paths) => MapEntry(key, _PendingPlacementRegions(paths)),
-    );
-    _pendingPrefixes.clear();
-    return regions;
-  }
-
-  bool hasPending(
+  Iterable<PendingPlacementPossibility> pending(
     String sourceRoot,
     PlanNode? owner,
-    String gap,
-    ({ForbiddenPathPredicate? path, bool lowercase}) selector,
-  ) {
-    final comparison = selector.lowercase ? gap.toLowerCase() : gap;
-    final narrowed = _pendingPlacementDomain(comparison, selector.path);
-    final domain = narrowed == comparison ? gap : narrowed;
-    final original = selector.lowercase && narrowed != comparison ? gap : null;
-    bool overlaps(_PendingPlacementRegions? region) =>
-        region?.overlaps(domain, original: original) ?? false;
-
-    return overlaps(_pendingRegions[(sourceRoot, owner)]) ||
-        overlaps(_pendingRegions[(null, owner)]);
+    _ForbiddenSourceGap gap,
+    ({ForbiddenPathPredicate? path, bool lowercase, String? name}) selector,
+  ) sync* {
+    for (final key in <String?>[sourceRoot, null]) {
+      final declarations = _pendingDeclarations[key];
+      if (declarations == null) continue;
+      final index = _pending.putIfAbsent(key, () {
+        final result = PendingFilePlacementIndex();
+        for (final declaration in declarations) {
+          result.add(declaration);
+        }
+        return result;
+      });
+      yield* index.possible(
+        gap.path,
+        selector.path,
+        owner: owner?.id,
+        lowercase: selector.lowercase,
+        name: selector.name,
+      );
+      final endpoint = _placementGapEndpoint(gap);
+      if (endpoint != null && sourceLanguage(endpoint) != null) {
+        yield* index.possible(
+          endpoint,
+          selector.path,
+          owner: owner?.id,
+          lowercase: selector.lowercase,
+          name: selector.name,
+        );
+      }
+    }
   }
 
   Iterable<(FilePlacementRule, String)> overlapping(
@@ -3676,49 +4104,6 @@ class _ForbiddenPlacementDeclarations {
         }
       }
     }
-  }
-}
-
-String _pendingPlacementDomain(String gap, ForbiddenPathPredicate? predicate) {
-  if (repositoryPathKind(gap) == RepositoryPathKind.exact) return gap;
-  if (predicate?.exact case final exact?) return exact;
-  if (predicate?.prefix case final prefix?
-      when repositoryPathMatches(gap, prefix)) {
-    return prefix;
-  }
-  return gap;
-}
-
-class _PendingPlacementRegions {
-  final SourcePathIndex _original;
-  late final _originalsByFolded = _indexFoldedRegions();
-  late final _folded = SourcePathIndex(_originalsByFolded.keys);
-
-  _PendingPlacementRegions(Iterable<String> prefixes)
-    : _original = SourcePathIndex(prefixes);
-
-  Map<String, SourcePathIndex> _indexFoldedRegions() {
-    final groups = <String, List<String>>{};
-    for (final prefix in _original.overlapping('./')) {
-      groups.putIfAbsent(prefix.toLowerCase(), () => []).add(prefix);
-    }
-    return groups.map((key, paths) => MapEntry(key, SourcePathIndex(paths)));
-  }
-
-  bool overlaps(String domain, {String? original}) {
-    if (original != null) {
-      // Each folded match must admit an original prefix in the physical gap.
-      return _folded
-          .overlapping(domain)
-          .any(
-            (prefix) =>
-                _originalsByFolded[prefix]?.hasPhysicalOverlap(original) ==
-                true,
-          );
-    }
-    return repositoryPathKind(domain) == RepositoryPathKind.exact
-        ? _original.covers(domain, includeEndpoint: false)
-        : _original.hasPhysicalOverlap(domain);
   }
 }
 

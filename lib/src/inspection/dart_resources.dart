@@ -207,6 +207,7 @@ class DartResources implements afs.ResourceProvider {
       relative,
       directory == '.' ? './' : '$directory/',
       observation,
+      publicPath: publicPhysicalPath(relative),
     );
   }
 
@@ -379,7 +380,7 @@ class DartResources implements afs.ResourceProvider {
   // or deduplicates anything. Supplied analyzer bytes are never read again, and
   // absence-only refusal reuses its terminal sample without reacquiring the leaf.
   // Keep admission and kind-specific evidence in this complete acquisition.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index, number-of-parameters
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
   _InputAcquisition _observe(
     String path, {
     List<int>? bytes,
