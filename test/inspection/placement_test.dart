@@ -1358,6 +1358,135 @@ void main() {
     },
   );
 
+  test('pending placement requires a valid native name candidate', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-pending-placement-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/pkg/src').create(recursive: true);
+    await File('${root.path}/pkg/pubspec.yaml')
+        .writeAsString('name: invalid-name');
+    for (final name in ['bad-name', '9name', 'valid_name']) {
+      await File('${root.path}/pkg/src/facade_$name.dart').writeAsString('');
+    }
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': [
+          {
+            'id': 'p',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': ['./'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': ['pkg/src/'],
+            'public': <Object?>[],
+            'allows': <Object?>[],
+            'routes': ['entry'],
+          },
+        ],
+        'external_dependencies': {
+          'packages': [
+            {'project': 'p', 'root': 'pkg/'},
+          ],
+        },
+        'structure': {
+          'routes': {
+            'entry': {'path': './', 'match': 'parent'},
+          },
+          'discovery': {
+            'workspace': {
+              'project': 'p',
+              'bindings': ['pkg/'],
+              'scope': ['./'],
+              'exclude': <Object?>[],
+              'source_roots': ['src/'],
+              'membership': {
+                'placements': [
+                  {
+                    'root': 'pkg/',
+                    'rows': [
+                      {
+                        'owner': 'app',
+                        'route': 'entry',
+                        'source_root': 'src/',
+                        'special_template': 'facade_{package.name}.dart',
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    );
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    expect(report.payload['policy_valid'], isTrue);
+    const groupPointer =
+        '/structure/discovery/workspace/membership/placements/0';
+    expect(
+      [
+        for (final category in ['violations', 'unknowns'])
+          ...jsonObjects(report.payload[category])
+              .where(
+                (row) =>
+                    (row['code'] as String).startsWith('STRUCTURE_PLACEMENT'),
+              )
+              .map(
+                (row) => (
+                  category,
+                  row['path'],
+                  row['code'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+      ],
+      unorderedEquals([
+        (
+          'violations',
+          'pkg/src/facade_bad-name.dart',
+          'STRUCTURE_PLACEMENT_UNMAPPED',
+          groupPointer,
+          'p',
+          null,
+        ),
+        (
+          'violations',
+          'pkg/src/facade_9name.dart',
+          'STRUCTURE_PLACEMENT_UNMAPPED',
+          groupPointer,
+          'p',
+          null,
+        ),
+        (
+          'unknowns',
+          'pkg/src/facade_valid_name.dart',
+          'STRUCTURE_PLACEMENT_UNAVAILABLE',
+          '$groupPointer/rows/0',
+          'p',
+          null,
+        ),
+      ]),
+    );
+  });
+
   test(
     'normal and exact special placements retain literal cardinality',
     () async {

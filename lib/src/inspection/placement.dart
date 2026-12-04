@@ -1,5 +1,6 @@
 import '../plan/repository_path.dart';
 import '../plan/policy_definition.dart';
+import '../plan/pub_policy_codec.dart';
 import 'project_evidence.dart';
 
 /// Pure invocation join. The transient dispatch stores original rule references;
@@ -142,7 +143,6 @@ class _PlacementDispatch {
 
   // One transient candidate enforces repeated occurrences of the sole name atom.
   // It localizes unavailable proof only and is never a qualified native name.
-  // ignore: cyclomatic-complexity
   Iterable<(_PlacementDispatch, String?)> _childrenFor(
     String segment,
     String? comparison,
@@ -165,7 +165,8 @@ class _PlacementDispatch {
             '',
           )
           .replaceRange(0, prefix.length, '');
-      if (candidate == null || candidate == possible) {
+      if (isPubDependencyName(possible) &&
+          (candidate == null || candidate == possible)) {
         yield (entry.value, possible);
       }
     }
