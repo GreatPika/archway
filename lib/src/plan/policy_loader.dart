@@ -2457,6 +2457,7 @@ List<ForbiddenPathRule> _forbiddenPaths(
                       (path['immediate_tokens'] as List<Object?>? ?? const [])
                           .cast<String>()
                           .map(view),
+                  immediatePrefix: lexical('immediate_prefix'),
                   filenamePrefix: lexical('filename_prefix'),
                   basenameContains: lexical('basename_contains'),
                   suffix: lexical('suffix'),

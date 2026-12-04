@@ -47,18 +47,3 @@ directory-basename predicate within the selected bounded traversal. Verify
 pruning at multiple depths, similar names, and independent ordinary source and
 discovery admission. The predicate would change acquisition and completion,
 so it needs separate product acceptance.
-
-### FU-012 — Select an immediate directory by a name prefix
-
-Owner [forbidden current-path policy](../../contracts/json/decision.md#configured-forbidden-current-paths).
-
-The current `path.immediate_tokens` predicate matches exact names of the first
-directory below a literal container. `path.filename_prefix` checks the final
-basename, including descendants. A prefix match on the first directory name
-below the container requires a separate predicate.
-
-When porting a check that rejects a configurable family of immediate directory
-names, define a bounded opt-in directory-prefix predicate at that container.
-Verify matching immediate children, deeper occurrences under a different
-immediate child, and similarly named files at the container root. This extends
-the closed predicate vocabulary and needs separate product acceptance.
