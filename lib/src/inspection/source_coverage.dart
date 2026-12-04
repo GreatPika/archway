@@ -139,19 +139,25 @@ final class SourceCoverage {
        _policyExclusions = SourcePathIndex(policyExclusions),
        _physicalGaps = SourcePathIndex(physicalGaps);
 
-  SourceCoverage.forCorpus(
+  factory SourceCoverage.forCorpus(
     CanonicalCorpus corpus,
     Iterable<String> literalExclusions,
     Iterable<String> conflicts,
-  ) : this(
-        completed: corpus.completedScopes,
-        policyExclusions: sourceExclusions(
-          corpus,
-          literalExclusions,
-          conflicts,
-        ),
-        physicalGaps: corpus.sourceGaps.followedBy(conflicts),
-      );
+  ) {
+    final prunedDirectories = qualifiedDirectoryPrunes(
+      corpus.prunedSourceDirectories,
+      conflicts,
+    );
+    // A pruned directory proves its exact endpoint cannot hold a source file.
+    final exactEndpoints = directoryPruneCoverage(prunedDirectories).where(
+      (path) => repositoryPathKind(path) == RepositoryPathKind.exact,
+    );
+    return SourceCoverage(
+      completed: corpus.completedScopes.followedBy(exactEndpoints),
+      policyExclusions: literalExclusions.followedBy(prunedDirectories),
+      physicalGaps: corpus.sourceGaps.followedBy(conflicts),
+    );
+  }
 
   bool complete(
     String domain, {

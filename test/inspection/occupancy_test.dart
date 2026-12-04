@@ -277,12 +277,14 @@ void main() {
     await Directory('${root.path}/lib/a').create(recursive: true);
     await Directory('${root.path}/lib/b').create();
     await Directory('${root.path}/lib/c').create();
+    await File('${root.path}/lib/a.dart/inner.dart').create(recursive: true);
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
         'version': 1,
         'projects': <Object?>[],
         'scope': ['lib/'],
         'exclude': <Object?>[],
+        'exclude_directory_basenames': ['a.dart'],
         'nodes': [
           {
             'id': 'a',
@@ -298,10 +300,18 @@ void main() {
             'allows': <Object?>[],
             'public': <Object?>[],
           },
+          {
+            'id': 'pruned',
+            'responsibility': 'Pruned directory',
+            'owns': ['lib/a.dart', 'lib/a.dart/', 'lib/a.dart/inner.dart'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
         ],
         'structure': {
           'occupancy': {
             'nodes': ['a', 'b'],
+            'owns': ['pruned'],
           },
         },
       }),
@@ -350,14 +360,21 @@ void main() {
     expect(lateTraversal, isEmpty);
     expect(report.status, 'incomplete');
     expect(
-      jsonObjects(report.payload['violations'])
-          .map((d) => (d['code'], d['rule_pointer'])),
-      [('STRUCTURE_NODE_EMPTY', '/structure/occupancy/nodes/0')],
+      jsonObjects(report.payload['unknowns'])
+          .map((d) => (d['code'], d['path'], d['rule_pointer'])),
+      unorderedEquals([
+        ('STRUCTURE_UNAVAILABLE', null, '/structure/occupancy/nodes/1'),
+        ('STRUCTURE_UNAVAILABLE', 'lib/a.dart/', '/nodes/2/owns/1'),
+        ('STRUCTURE_UNAVAILABLE', 'lib/a.dart/inner.dart', '/nodes/2/owns/2'),
+      ]),
     );
     expect(
-      jsonObjects(report.payload['unknowns'])
-          .map((d) => (d['code'], d['rule_pointer'])),
-      [('STRUCTURE_UNAVAILABLE', '/structure/occupancy/nodes/1')],
+      jsonObjects(report.payload['violations'])
+          .map((d) => (d['code'], d['path'], d['rule_pointer'])),
+      unorderedEquals([
+        ('STRUCTURE_NODE_EMPTY', null, '/structure/occupancy/nodes/0'),
+        ('STRUCTURE_OWNS_EMPTY', 'lib/a.dart', '/nodes/2/owns/0'),
+      ]),
     );
     expect(jsonObjects(report.payload['tool_errors']).map((d) => d['code']), [
       'INSPECTION_CANCELLED',
