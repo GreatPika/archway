@@ -26,11 +26,7 @@ void main() {
     schema,
     () => [..._forbiddenPathCases(), ..._immediatePrefixCases()],
   );
-  _testStructureCases(
-    'both policy dialects validate required files',
-    schema,
-    _requiredFileCases,
-  );
+  _testRequiredFiles(schema);
   _testStructureCases(
     'both policy dialects validate literal and template routes',
     schema,
@@ -51,6 +47,51 @@ void main() {
     schema,
     _occupancyCases,
   );
+}
+
+void _testRequiredFiles(ContractSchema schema) {
+  _testStructureCases(
+    'both policy dialects validate required files',
+    schema,
+    _requiredFileCases,
+  );
+  _testUnicodeTemplateAffixes();
+}
+
+void _testUnicodeTemplateAffixes() {
+  test('both policy dialects load templates with Unicode line separators', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-template-policy-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/architecture.yaml');
+    for (final version in [1, 2]) {
+      for (final separator in [r'\u2028', r'\u2029']) {
+        await file.writeAsString('''
+version: $version
+projects: [{id: app, adapter: dart, package_roots: ['./']}]
+scope: []
+exclude: []
+nodes: []
+${version == 2 ? 'subsystems: []' : ''}
+external_dependencies:
+  packages: [{project: app, root: './'}]
+structure:
+  required_files:
+    - project: app
+      root: './'
+      template: "lib/pre$separator{package.name}${separator}post.dart"
+''');
+        final loaded = await loadPlan(RepositorySelection(root.path));
+        expect(
+          loaded.status,
+          'ok',
+          reason:
+              'Policy $version with $separator: ${loaded.diagnostics.map((diagnostic) => (diagnostic.code, diagnostic.rulePointer))}',
+        );
+      }
+    }
+  });
 }
 
 const _directoryBasenamesKey = 'exclude_directory_basenames';
@@ -442,6 +483,13 @@ List<(Object?, bool)> _requiredFileCases() => [
       },
       true,
     ),
+    for (final separator in ['\u2028', '\u2029']) ...[
+      (
+        {'template': 'lib/pre$separator{package.name}${separator}post.dart'},
+        true,
+      ),
+      ({'template': 'lib/pre${separator}post/../{package.name}.dart'}, false),
+    ],
     (
       {'path': 'ENTRY', 'public': false, 'in_corpus': false, 'when': 'always'},
       true,

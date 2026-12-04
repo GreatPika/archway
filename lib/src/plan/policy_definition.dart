@@ -474,8 +474,10 @@ class StructuralPathTemplate {
   static ({String prefix, String? token, String suffix})? _component(
     String part,
   ) {
-    final atom = RegExp(r'^(.*?)\{([a-zA-Z_][a-zA-Z_0-9.-]*)\}(.*?)$')
-        .firstMatch(part);
+    final atom = RegExp(
+      r'^(.*?)\{([a-zA-Z_][a-zA-Z_0-9.-]*)\}(.*?)$',
+      dotAll: true,
+    ).firstMatch(part);
     if (atom == null) {
       if (part.contains('{') || part.contains('}')) return null;
       return (
