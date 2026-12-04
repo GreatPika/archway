@@ -642,6 +642,7 @@ class InspectionAssessment {
       unknowns,
       membership,
       placements,
+      placementDeclarations,
       (path) => _files[path]?.ownership,
     );
     paths.sources(_files.values.map((row) => row.ownership));
@@ -2333,6 +2334,11 @@ class _ForbiddenPaths {
   final _sourceNames = <MembershipRootFact, PackageMainFact?>{};
   final _placements =
       <(PackageDiscoveryProfile, String), _ForbiddenPlacements>{};
+  final _placementDeclarations =
+      <
+        (PackageDiscoveryProfile, PackageDependencyBinding, Object),
+        _ForbiddenPlacementDeclarations
+      >{};
   final Ownership? Function(String) _currentOwnership;
   // Only demanded original exact/MAIN paths missing from C populate this tiny
   // invocation lookup. C ownership is borrowed by reference, never copied.
@@ -2364,12 +2370,14 @@ class _ForbiddenPaths {
     this.unknowns,
     PackageMembershipEvidence? membership,
     List<FilePlacementFact> placements,
+    List<RenderedFilePlacement> declarations,
     this._currentOwnership,
   ) {
     for (final conflict in conflicts.paths) {
       _rawConflicts.at(conflict == '.' ? './' : conflict).complete = true;
     }
     final placementProfiles = <PackageDiscoveryProfile>{};
+    final placementSelectors = <(PackageDiscoveryProfile, Object)>{};
     for (final rule in plan.structure.forbiddenPaths) {
       for (final branch in rule.select) {
         if (branch.placement case final row?
@@ -2413,8 +2421,9 @@ class _ForbiddenPaths {
           _sourceModes.add(rule.lowercase);
           if (rule.profile case final profile?) {
             _sourceProfiles.add(profile);
-            if (branch.route != null || branch.placement != null) {
+            if ((branch.placement ?? branch.route) case final selector?) {
               placementProfiles.add(profile);
+              placementSelectors.add((profile, selector));
             }
           }
         }
@@ -2441,6 +2450,23 @@ class _ForbiddenPaths {
                 fact.file.ownership.path,
               ), _ForbiddenPlacements.new)
               .add(fact);
+        }
+      }
+    }
+    if (placementSelectors.isNotEmpty) {
+      for (final declaration in declarations) {
+        final profile = declaration.profile;
+        final row = declaration.original;
+        for (final selector in [row, row.route]) {
+          if (placementSelectors.contains((profile, selector))) {
+            _placementDeclarations
+                .putIfAbsent((
+                  profile,
+                  declaration.group.binding,
+                  selector,
+                ), () => _ForbiddenPlacementDeclarations(row.route))
+                .add(declaration);
+          }
         }
       }
     }
@@ -3064,6 +3090,16 @@ class _ForbiddenPaths {
             : !path.canMatchDescendant(branch.path)) {
           continue;
         }
+        if (kind == 'source' &&
+            sourceRoot != null &&
+            (branch.route != null || branch.placement != null) &&
+            !_sourcePlacementMaySelectGap(rule, branch, sourceRoot, (
+              path: domain,
+              includeEndpoint: includeEndpoint,
+              completed: completed,
+            ))) {
+          continue;
+        }
         selected.add(rule);
       }
     }
@@ -3075,6 +3111,105 @@ class _ForbiddenPaths {
         project: project,
       );
     }
+  }
+
+  bool _sourcePlacementMaySelectGap(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    MembershipRootFact root,
+    _ForbiddenSourceGap gap,
+  ) {
+    final selector = branch.placement ?? branch.route;
+    final rows = _placementDeclarations[(root.profile, root.binding, selector)];
+    if (rows == null) return false;
+    return rows.hasPending(root.sourceRoot, branch.owner) ||
+        rows.overlapping(gap).any((placement) {
+          final (row, _) = placement;
+          if ((row.sourceRoot != null && row.sourceRoot != root.sourceRoot) ||
+              (branch.owner != null && branch.owner != row.owner)) {
+            return false;
+          }
+          return _placementMaySelectGap(rule, branch, placement, gap);
+        });
+  }
+
+  bool _placementMaySelectGap(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    (FilePlacementRule, String) placement,
+    _ForbiddenSourceGap gap,
+  ) {
+    final (row, address) = placement;
+    final target = row.special
+        ? address
+        : repositoryPathKind(gap.path) == RepositoryPathKind.exact
+        ? gap.path
+        : rule.lowercase
+        ? null
+        : branch.path?.exact;
+    if (target != null) {
+      return _placementEndpointMatches(rule, branch, (
+        row,
+        address,
+        target,
+      ), gap);
+    }
+    final endpoint = _placementGapEndpoint(gap);
+    if (endpoint != null &&
+        _placementEndpointMatches(rule, branch, (
+          row,
+          address,
+          endpoint,
+        ), gap)) {
+      return true;
+    }
+    return _placementDirectoryMaySelectGap(rule, branch.path, (
+      address,
+      row.route.match == 'parent',
+    ), gap);
+  }
+
+  bool _placementDirectoryMaySelectGap(
+    ForbiddenPathRule rule,
+    ForbiddenPathPredicate? predicate,
+    (String, bool) placement,
+    _ForbiddenSourceGap gap,
+  ) {
+    final (address, direct) = placement;
+    final directory = _placementGapDirectory(address, gap.path, direct: direct);
+    if (directory == null ||
+        _excludedCovers(directory, profile: rule.profile) ||
+        gap.completed?.covers(directory) == true) {
+      return false;
+    }
+    final view = rule.lowercase ? directory.toLowerCase() : directory;
+    if (predicate?.exact case final target?) {
+      return _placementDirectoryMatches(view, target, direct: direct);
+    }
+    return _placementDirectoryMayMatch(view, predicate, direct: direct);
+  }
+
+  bool _placementEndpointMatches(
+    ForbiddenPathRule rule,
+    ForbiddenPathSelection branch,
+    (FilePlacementRule, String, String) placement,
+    _ForbiddenSourceGap gap,
+  ) {
+    final (row, address, file) = placement;
+    final matches = row.special
+        ? address == file
+        : _placementDirectoryMatches(
+            address,
+            file,
+            direct: row.route.match == 'parent',
+          );
+    return matches &&
+        sourceLanguage(file) != null &&
+        _mayContainEndpoint(gap.path, file, gap.includeEndpoint) &&
+        _matchesEndpoint(rule, branch, file) &&
+        gap.completed?.covers(file) != true &&
+        _ownerOf(file).ownerId == row.owner.id &&
+        !_excludedCovers(file, profile: rule.profile);
   }
 
   bool _canContainUnfinishedPath(
@@ -3257,6 +3392,56 @@ bool _mayContainEndpoint(String domain, String path, bool includeEndpoint) =>
     repositoryPathMatches(domain, path) ||
     includeEndpoint && '$path/' == domain;
 
+typedef _ForbiddenSourceGap = ({
+  String path,
+  bool includeEndpoint,
+  SourcePathIndex? completed,
+});
+
+String? _placementGapEndpoint(_ForbiddenSourceGap gap) =>
+    switch (repositoryPathKind(gap.path)) {
+      RepositoryPathKind.exact => gap.path,
+      RepositoryPathKind.directory when gap.includeEndpoint =>
+        gap.path.replaceFirst(RegExp(r'/$'), ''),
+      _ => null,
+    };
+
+String? _placementGapDirectory(
+  String address,
+  String gap, {
+  required bool direct,
+}) {
+  if (repositoryPathMatches(gap, address)) return address;
+  return !direct && repositoryPathMatches(address, gap) ? gap : null;
+}
+
+bool _placementDirectoryMatches(
+  String directory,
+  String file, {
+  required bool direct,
+}) {
+  if (!repositoryPathMatches(directory, file)) return false;
+  if (!direct) return true;
+  final offset = directory == './' ? 0 : directory.length;
+  return !file.contains('/', offset);
+}
+
+bool _placementDirectoryMayMatch(
+  String directory,
+  ForbiddenPathPredicate? predicate, {
+  required bool direct,
+}) {
+  final prefix = predicate?.prefix;
+  if (predicate == null || prefix == null) return true;
+  if (!repositoryPathMatches(prefix, directory)) {
+    return !direct && repositoryPathMatches(directory, prefix);
+  }
+  return !(direct &&
+          directory == prefix &&
+          predicate.selectsImmediateDirectory) &&
+      _ForbiddenPathView(directory).canMatchDescendant(predicate);
+}
+
 bool _hasBasename(String path, String basename) =>
     path == basename || path.endsWith('/$basename');
 
@@ -3399,6 +3584,55 @@ class _ForbiddenSource {
     : roots = [...file.roots, ...file.unfinishedRoots] {
     for (final root in roots) {
       rootsByBinding.putIfAbsent(root.binding, () => root);
+    }
+  }
+}
+
+class _ForbiddenPlacementDeclarations {
+  final StructuralRoute _route;
+  final _byAddress = <String, List<FilePlacementRule>>{};
+  final _pendingOwners = <String?, Set<PlanNode>>{};
+  // Demand buckets borrow the immutable rendered declarations for this check.
+  // Build the address index only after preparation, on the first gap query.
+  late final _addresses = SourcePathIndex(_byAddress.keys);
+
+  _ForbiddenPlacementDeclarations(this._route);
+
+  void add(RenderedFilePlacement declaration) {
+    final row = declaration.original;
+    if (declaration.effectiveAddress case final address?) {
+      _byAddress.putIfAbsent(address, () => []).add(row);
+    } else if (declaration.address.status ==
+        PlacementAddressStatus.pendingName) {
+      _pendingOwners.putIfAbsent(row.sourceRoot, () => {}).add(row.owner);
+    }
+  }
+
+  bool hasPending(String sourceRoot, PlanNode? owner) => owner == null
+      ? _pendingOwners.containsKey(sourceRoot) ||
+            _pendingOwners.containsKey(null)
+      : _pendingOwners[sourceRoot]?.contains(owner) == true ||
+            _pendingOwners[null]?.contains(owner) == true;
+
+  Iterable<(FilePlacementRule, String)> overlapping(
+    _ForbiddenSourceGap gap,
+  ) sync* {
+    final endpoint = _placementGapEndpoint(gap);
+    for (final address in _addresses.overlapping(
+      gap.path,
+      includeEndpoint: gap.includeEndpoint,
+    )) {
+      // All rows in a demand bucket use the same route. Check a parent
+      // address once before visiting rows sharing that directory.
+      if (_route.match != 'parent' ||
+          repositoryPathKind(address) == RepositoryPathKind.exact ||
+          repositoryPathMatches(gap.path, address) ||
+          endpoint != null &&
+              _placementDirectoryMatches(address, endpoint, direct: true)) {
+        for (final row in _byAddress[address] ?? const []) {
+          yield (row, address);
+        }
+      }
     }
   }
 }

@@ -1188,6 +1188,26 @@ void main() {
                 },
               ],
             },
+          {
+            'profile': 'workspace',
+            'select': [
+              {
+                'kind': 'source',
+                'route': 'second',
+                'path': {'exact': 'lib/first/gap/unread.dart'},
+              },
+            ],
+          },
+          {
+            'profile': 'workspace',
+            'select': [
+              {
+                'kind': 'source',
+                'placement': '/structure/discovery/workspace/membership/placements/0/rows/1',
+                'path': {'exact': 'lib/first/gap/unread.dart'},
+              },
+            ],
+          },
         ],
       };
       await policyFile.writeAsString(jsonEncode(policy));
