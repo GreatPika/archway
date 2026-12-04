@@ -180,9 +180,10 @@ finding at the selected binding root, preserving independent findings, counts
 and final replay. It is not reclassified as unavailable or an invalid native name.
 Rows use package bases or
 explicitly selected source roots. Duplicate complete assignments and equal
-same-owner/package addresses reject with both original pointers, statically or
-when native name/identity makes comparison decidable. Distinct overlapping
-regions remain valid declarations, subject to actual file cardinality.
+same-owner/package addresses produce one finding at each conflicting original
+row pointer, statically or when native name/identity makes comparison decidable.
+Distinct overlapping regions remain valid declarations, subject to actual file
+cardinality.
 
 A route may explicitly select one existing rendered coordinate as its leaf.
 Before inspection, all its rows group by original package/project binding,

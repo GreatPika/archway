@@ -144,8 +144,8 @@ actual binding root, retaining SDK-independent findings, source counts and final
 ledger replay. Known foreign exact specials remain negative beside unresolved
 competitors. Missing-name normal/special rows require durable full attribution
 oracles: distinct original row pointers, logical paths, project and null ranges.
-Static duplicate/equal-address and post-native collisions
-retain both original pointers; different overlapping regions stay legal.
+Static duplicate/equal-address and post-native collisions produce one finding
+at each conflicting original row pointer. Different overlapping regions stay legal.
 
 Pure independently authored facts cover one package with two owners, separate
 compiler candidates, qualified/unavailable/invalid names, empty-package rendering
