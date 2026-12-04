@@ -1,0 +1,817 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/project_evidence.dart';
+import 'package:archway/src/plan/plan.dart';
+import 'package:archway/src/plan/policy_definition.dart';
+import 'package:test/test.dart';
+
+import '../support/json_values.dart';
+
+// Keep the declaration, attribution, and overlapping-root cases with their
+// current-source evidence and incomplete membership controls.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+void main() {
+  test('conditional MAIN declarations require actual current owner sources', () async {
+    for (final scenario in [
+      'conflict',
+      'missing',
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+      'other-root',
+      'wrong-owner',
+      'empty',
+      'unfinished',
+      'positive-gap',
+      'nonmap',
+      'invalid-document',
+      'companion',
+      'companion-wrong-owner',
+    ]) {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-presence-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      for (final package in ['current', 'other']) {
+        await Directory('${root.path}/$package/lib').create(recursive: true);
+        await File('${root.path}/$package/pubspec.yaml')
+            .writeAsString('name: $package');
+      }
+      final owner =
+          [
+            'wrong-owner',
+            'companion-wrong-owner',
+            'unfinished',
+          ].contains(scenario)
+          ? 'b'
+          : 'a';
+      if (scenario != 'empty') {
+        await File('${root.path}/current/lib/$owner.dart')
+            .writeAsString('class Source {}');
+      }
+      if (scenario == 'other-root') {
+        await File('${root.path}/other/pubspec.yaml')
+            .writeAsString('name: other\ndependencies: {needed: any}');
+      }
+      final main = File('${root.path}/current/pubspec.yaml');
+      if ([
+        'dependencies',
+        'dev_dependencies',
+        'dependency_overrides',
+      ].contains(scenario)) {
+        await main.writeAsString('name: current\n$scenario: {needed: any}');
+      }
+      if (scenario == 'wrong-owner') {
+        await main.writeAsString('name: current\ndependencies: {needed: any}');
+      }
+      if (scenario == 'positive-gap') {
+        await main.writeAsString(
+          'name: current\ndev_dependencies: {needed: any}',
+        );
+      }
+      if (scenario == 'nonmap') {
+        await main.writeAsString('name: current\ndependencies: [needed]');
+      }
+      if (scenario == 'invalid-document') await main.writeAsString('broken: [');
+      if (scenario.startsWith('companion')) {
+        await File('${root.path}/current/pubspec_overrides.yaml')
+            .writeAsString('dependency_overrides: {needed: any}');
+      }
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': [
+            if (scenario == 'conflict')
+              {
+                'id': 'next',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': ['unfinished', 'positive-gap'].contains(scenario)
+              ? ['current/lib/$owner.dart', 'other/']
+              : ['./'],
+          'exclude': <Object?>[],
+          'nodes': [
+            for (final id in ['a', 'b'])
+              {
+                'id': id,
+                'responsibility': id,
+                'owns': ['current/lib/$id.dart', 'other/lib/$id.dart'],
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+          ],
+          'external_dependencies': {
+            'packages': [
+              if (scenario == 'conflict')
+                {
+                  'project': 'next',
+                  'root': 'current/',
+                  'dependencies': {
+                    'deny': ['unrelated'],
+                  },
+                },
+              {
+                'project': 'app',
+                'root': 'current/',
+                'owner': 'b',
+                if (scenario.startsWith('companion'))
+                  'dependency_overrides': {
+                    'deny': ['blocked'],
+                  },
+              },
+              {'project': 'app', 'root': 'other/'},
+            ],
+          },
+          'structure': {
+            'discovery': {
+              'workspace': {
+                'project': 'app',
+                'bindings': ['current/', 'other/'],
+                'scope': ['./'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+                'membership': {
+                  'declaration_presence': [
+                    {
+                      'root': 'current/',
+                      'owner': 'a',
+                      'main_required': ['needed', 'needed'],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        }),
+      );
+      final report = await runZoned(
+        () => Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeProjectInspection: (String id) {
+            if (scenario == 'conflict' && id == 'next') {
+              main.writeAsStringSync('name: changed');
+            }
+          },
+        },
+      );
+      expect(report.diagnostics, isEmpty, reason: scenario);
+      const pointer =
+          '/structure/discovery/workspace/membership/declaration_presence/0/main_required/0';
+      final wrong = ['wrong-owner', 'companion-wrong-owner'].contains(scenario);
+      final missing = [
+        'missing',
+        'other-root',
+        'nonmap',
+        'companion',
+      ].contains(scenario);
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          if (missing)
+            (
+              'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+              'current/pubspec.yaml',
+              'app',
+              null,
+            ),
+          if (wrong)
+            (
+              'STRUCTURE_DECLARATION_WRONG_OWNER',
+              scenario == 'companion-wrong-owner'
+                  ? 'current/pubspec_overrides.yaml'
+                  : 'current/pubspec.yaml',
+              'app',
+              null,
+            ),
+        ],
+        reason: scenario,
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        [
+          if (['unfinished', 'invalid-document', 'conflict'].contains(scenario))
+            ('STRUCTURE_UNAVAILABLE', 'current/pubspec.yaml', 'app', null),
+        ],
+        reason: scenario,
+      );
+      expect(report.status, 'incomplete');
+    }
+  });
+
+  test('optional singular attribution applies non-role only after member and empty checks', () async {
+    for (final scenario in [
+      'default',
+      'a',
+      'a+b',
+      'empty',
+      'unowned',
+      'exempt',
+      'exempt-empty',
+      'exempt-unowned',
+      'unfinished',
+      'exempt-b',
+    ]) {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-singular-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/lib').create();
+      await File('${root.path}/pubspec.yaml').writeAsString('name: actual');
+      final names = switch (scenario) {
+        'empty' || 'exempt-empty' => <String>[],
+        'unowned' || 'exempt-unowned' => ['unowned'],
+        'a' || 'unfinished' => ['a'],
+        'exempt-b' => ['b'],
+        _ => ['a', 'b'],
+      };
+      for (final name in names) {
+        await File('${root.path}/lib/$name.dart')
+            .writeAsString('class Source {}');
+      }
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': scenario == 'unfinished' ? ['lib/a.dart'] : ['./'],
+          'exclude': <Object?>[],
+          'nodes': [
+            for (final owner in ['a', 'b'])
+              {
+                'id': owner,
+                'responsibility': owner,
+                'owns': ['lib/$owner.dart'],
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+          ],
+          'external_dependencies': {
+            'packages': [
+              {'project': 'app', 'root': './'},
+            ],
+          },
+          'structure': {
+            'discovery': {
+              'workspace': {
+                'project': 'app',
+                'bindings': ['./'],
+                'scope': ['./'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+                'membership': {
+                  'singular': scenario != 'default',
+                  if (scenario.startsWith('exempt') || scenario == 'unfinished')
+                    'non_role': ['./'],
+                  if (scenario == 'exempt-b')
+                    'contains_owners': [
+                      {'root': './', 'owner': 'a'},
+                    ],
+                },
+              },
+            },
+          },
+        }),
+      );
+      final report = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+      ).check(RepositorySelection(root.path));
+      expect(report.diagnostics, isEmpty, reason: scenario);
+      const pointer = '/structure/discovery/workspace/membership/singular';
+      final code = switch (scenario) {
+        'a+b' => 'STRUCTURE_ATTRIBUTION_AMBIGUOUS',
+        'empty' || 'exempt-empty' => 'STRUCTURE_ATTRIBUTION_UNMAPPED',
+        'unowned' || 'exempt-unowned' => 'STRUCTURE_ATTRIBUTION_OWNER_INVALID',
+        _ => null,
+      };
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['project_id'],
+                row['source_range'],
+              ),
+            ),
+        code == null ? <Object?>[] : [(code, './', 'app', null)],
+        reason: scenario,
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map((row) => (row['code'], row['path'])),
+        scenario == 'unfinished'
+            ? [('STRUCTURE_UNAVAILABLE', './')]
+            : <Object?>[],
+        reason: scenario,
+      );
+      if (scenario == 'exempt-b') {
+        expect(
+          jsonObjects(report.payload['violations'])
+              .map((row) => (row['code'], row['rule_pointer'])),
+          contains((
+            'STRUCTURE_OWNER_MISSING',
+            '/structure/discovery/workspace/membership/contains_owners/0',
+          )),
+        );
+      }
+    }
+  });
+
+  test(
+    'contains-owner uses only unique current sources in the selected package',
+    () async {
+      for (final scenario in [
+        'a+b',
+        'a',
+        'b',
+        'empty',
+        'moved',
+        'unfinished',
+        'positive-gap',
+        'excluded',
+        'aligned',
+      ]) {
+        final temporary = await Directory.systemTemp.createTemp(
+          'archway-contains-',
+        );
+        final root = Directory(await temporary.resolveSymbolicLinks());
+        addTearDown(() => root.delete(recursive: true));
+        for (final package in ['current', 'other']) {
+          await Directory('${root.path}/$package/lib').create(recursive: true);
+          await File('${root.path}/$package/pubspec.yaml')
+              .writeAsString('name: $package');
+        }
+        for (final path in [
+          if (['a+b', 'a', 'positive-gap'].contains(scenario))
+            'current/lib/a.dart',
+          if ([
+            'a+b',
+            'b',
+            'moved',
+            'unfinished',
+            'excluded',
+            'aligned',
+          ].contains(scenario))
+            'current/lib/b.dart',
+          if (scenario == 'moved') 'other/lib/a.dart',
+        ]) {
+          await File('${root.path}/$path').writeAsString('class Source {}');
+        }
+        final scope = scenario == 'unfinished'
+            ? ['current/lib/b.dart', 'other/lib/']
+            : scenario == 'positive-gap'
+            ? ['current/lib/a.dart', 'other/lib/']
+            : ['./'];
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': scope,
+            'exclude': ['excluded', 'aligned'].contains(scenario)
+                ? ['current/lib/hidden/']
+                : <Object?>[],
+            'nodes': [
+              for (final owner in ['a', 'b'])
+                {
+                  'id': owner,
+                  'responsibility': owner,
+                  'owns': ['current/lib/$owner.dart', 'other/lib/$owner.dart'],
+                  'public': <Object?>[],
+                  'allows': <Object?>[],
+                },
+            ],
+            'external_dependencies': {
+              'packages': [
+                for (final package in ['current/', 'other/'])
+                  {
+                    'project': 'app',
+                    'root': package,
+                    if (package == 'current/') 'owner': 'a',
+                  },
+              ],
+            },
+            'structure': {
+              'discovery': {
+                'workspace': {
+                  'project': 'app',
+                  'bindings': ['current/', 'other/'],
+                  'scope': ['./'],
+                  'exclude': <Object?>[],
+                  'source_roots': ['lib/'],
+                  'membership': {
+                    'contains_owners': [
+                      {'root': 'current/', 'owner': 'a'},
+                    ],
+                    if (scenario == 'aligned')
+                      'exclude': ['current/lib/hidden/'],
+                  },
+                },
+              },
+            },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(report.diagnostics, isEmpty, reason: scenario);
+        final negative = ['b', 'empty', 'moved', 'aligned'].contains(scenario);
+        final unknown = ['unfinished', 'excluded'].contains(scenario);
+        const pointer =
+            '/structure/discovery/workspace/membership/contains_owners/0';
+        expect(
+          jsonObjects(report.payload['violations'])
+              .where((row) => row['rule_pointer'] == pointer)
+              .map(
+                (row) => (
+                  row['code'],
+                  row['path'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          negative
+              ? [('STRUCTURE_OWNER_MISSING', 'current/', 'app', null)]
+              : <Object?>[],
+          reason: scenario,
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .where((row) => row['rule_pointer'] == pointer)
+              .map((row) => (row['code'], row['path'], row['source_range'])),
+          unknown ? [('STRUCTURE_UNAVAILABLE', 'current/', null)] : <Object?>[],
+          reason: scenario,
+        );
+      }
+    },
+  );
+
+  test(
+    'membership preserves every actual overlapping root and the current corpus',
+    () async {
+      for (final nested in [false, true]) {
+        final temporary = await Directory.systemTemp.createTemp(
+          'archway-membership-',
+        );
+        final root = Directory(await temporary.resolveSymbolicLinks());
+        addTearDown(() => root.delete(recursive: true));
+        final roots = nested ? ['./', 'inner/'] : ['left/', 'right/'];
+        for (final package in roots) {
+          final prefix = package == './' ? '' : package;
+          await Directory('${root.path}/${prefix}lib').create(recursive: true);
+          await File('${root.path}/${prefix}pubspec.yaml').writeAsString(
+            'name: ${prefix.isEmpty ? 'outer' : prefix.replaceAll('/', '')}',
+          );
+          await File('${root.path}/${prefix}lib/a.dart')
+              .writeAsString('class A {}');
+        }
+        await File('${root.path}/architecture.yaml').writeAsString(
+          jsonEncode({
+            'version': 1,
+            'projects': [
+              {
+                'id': 'app',
+                'adapter': 'dart',
+                'package_roots': ['./'],
+              },
+            ],
+            'scope': ['./'],
+            'exclude': <Object?>[],
+            'nodes': [
+              {
+                'id': 'a',
+                'responsibility': 'A',
+                'owns': ['./'],
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+            ],
+            'external_dependencies': {
+              'packages': [
+                for (final package in roots)
+                  {'project': 'app', 'root': package},
+              ],
+            },
+            'structure': {
+              'discovery': {
+                'workspace': {
+                  'project': 'app',
+                  'bindings': roots,
+                  'scope': ['./'],
+                  'exclude': <Object?>[],
+                  'source_roots': ['./'],
+                  'membership': <String, Object?>{},
+                },
+              },
+            },
+          }),
+        );
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(
+          jsonObjects(report.payload['violations'])
+              .where((row) => row['code'] == 'STRUCTURE_MEMBERSHIP_AMBIGUOUS')
+              .map(
+                (row) => (
+                  row['path'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                  row['source_range'],
+                ),
+              ),
+          nested
+              ? [
+                  (
+                    'inner/lib/a.dart',
+                    '/structure/discovery/workspace/membership',
+                    'app',
+                    null,
+                  ),
+                ]
+              : <Object?>[],
+          reason: 'nested=$nested',
+        );
+        expect(jsonObject(report.payload['observed'])['files'], 2);
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['files'])
+              .map((row) => row['path']),
+          nested
+              ? ['inner/lib/a.dart', 'lib/a.dart']
+              : ['left/lib/a.dart', 'right/lib/a.dart'],
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['files'])
+              .every((row) => jsonObjects(row['candidates']).isEmpty),
+          isTrue,
+        );
+      }
+      // These independent compact facts exercise pure assessment only; native
+      // admission is established by the real trees above, not by this fixture.
+      for (final scenario in [
+        'unfinished',
+        'unproved',
+        'partition',
+        'source-conflict',
+        'known-ambiguity',
+      ]) {
+        final partition = scenario == 'partition';
+        final outer = PlanProject('outer', 'dart', ['./'], 0);
+        final inner = partition
+            ? PlanProject('inner', 'dart', ['inner/'], 1)
+            : outer;
+        final bindings = [
+          PackageDependencyBinding(
+            './',
+            '/external_dependencies/packages/0',
+            {},
+          ),
+          PackageDependencyBinding(
+            'inner/',
+            '/external_dependencies/packages/1',
+            {},
+          ),
+          if (scenario == 'known-ambiguity')
+            PackageDependencyBinding(
+              'inner/lib/',
+              '/external_dependencies/packages/2',
+              {},
+            ),
+        ];
+        PackageDiscoveryProfile profile(
+          String id,
+          PlanProject project,
+          List<PackageDependencyBinding> selected,
+        ) => PackageDiscoveryProfile(
+          '/structure/discovery/$id',
+          project,
+          selected,
+          ['./'],
+          [],
+          {'./': '/structure/discovery/$id/source_roots/0'},
+          membership: PackageMembershipSelection(
+            '/structure/discovery/$id/membership',
+            sourceRoots: ['./'],
+          ),
+        );
+        final profiles = partition
+            ? {
+                'outer': profile('outer', outer, [bindings[0]]),
+                'inner': profile('inner', inner, [bindings[1]]),
+              }
+            : {'outer': profile('outer', outer, bindings)};
+        DiscoveredPackage package(String path, String? canonical) =>
+            DiscoveredPackage(true, {
+              './': SourceRootFact(
+                path,
+                'directory',
+                canonical: canonical,
+                endpoint: canonical != null,
+                inSearch: true,
+              ),
+            }, mainInSearch: true);
+        final corpus = CanonicalCorpus.fromAdmitted(
+          {'inner/lib/a.dart'},
+          completedScopes: ['./'],
+          packageSearches: {
+            for (final entry in profiles.entries)
+              entry.key: PackageSearchEvidence(
+                {
+                  for (final binding in entry.value.bindings)
+                    binding.root: package(
+                      binding.root,
+                      binding.root == './'
+                          ? (scenario == 'unproved' ? null : '/native')
+                          : (binding.root == 'inner/' &&
+                                    (partition ||
+                                        scenario == 'source-conflict' ||
+                                        scenario == 'known-ambiguity')
+                                ? '/native/inner'
+                                : null),
+                    ),
+                },
+                ['./'],
+                [],
+              ),
+          },
+        );
+        final plan = Plan.validated(
+          partition ? [outer, inner] : [outer],
+          ['./'],
+          [],
+          [
+            PlanNode('a', 'A', ['./'], [], [], [], 0),
+          ],
+          structure: StructuralConfiguration(discovery: profiles),
+        );
+        final evidence = <String, ProjectEvidence>{};
+        for (final project in plan.projects) {
+          evidence[project.id] = ProjectEvidence(
+            ProjectRequest(
+              const RepositorySelection('/native'),
+              project,
+              corpus,
+            ),
+            [
+              ContextAdmission(
+                project.id,
+                {'root': './'},
+                [SourceCell('inner/lib/a.dart', project.id)],
+                [],
+              ),
+            ],
+            [],
+            [],
+            discoveryComplete: true,
+            declarations: {
+              for (final binding in bindings)
+                binding.root: PackageDeclarationRoot(
+                  {},
+                  canonicalDirectory: binding.root == './'
+                      ? '/native'
+                      : '/native/inner',
+                  mainManifest: (
+                    canonical: binding.root == './'
+                        ? '/native/pubspec.yaml'
+                        : '/native/inner/pubspec.yaml',
+                    path: null,
+                  ),
+                  mainFact: const PackageMainFact('valid', 'actual', 'valid'),
+                ),
+            },
+          );
+        }
+        final assessment = assignEvidence(plan, corpus.files, evidence);
+        final before = assessment.files.toList();
+        assessment.assessPackageMembership(
+          plan,
+          corpus,
+          evidence,
+          {},
+          scenario == 'source-conflict' ? ['inner/lib/a.dart'] : [],
+        );
+        expect(
+          assessment.violations.map(
+            (row) => (
+              row['code'],
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+              row['source_range'],
+            ),
+          ),
+          scenario == 'known-ambiguity'
+              ? [
+                  (
+                    'STRUCTURE_MEMBERSHIP_AMBIGUOUS',
+                    'inner/lib/a.dart',
+                    '/structure/discovery/outer/membership',
+                    'outer',
+                    null,
+                  ),
+                ]
+              : <Object?>[],
+          reason: scenario,
+        );
+        expect(
+          assessment.unknowns.map(
+            (row) => (
+              row['code'],
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+              row['source_range'],
+            ),
+          ),
+          partition || scenario == 'known-ambiguity'
+              ? <Object?>[]
+              : [
+                  (
+                    'STRUCTURE_UNAVAILABLE',
+                    'inner/lib/a.dart',
+                    '/structure/discovery/outer/membership',
+                    'outer',
+                    null,
+                  ),
+                ],
+          reason: scenario,
+        );
+        expect(assessment.files.toList(), before, reason: scenario);
+        expect(corpus.files, ['inner/lib/a.dart']);
+      }
+    },
+  );
+}

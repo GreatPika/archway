@@ -1,0 +1,969 @@
+import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/inspection/project_evidence.dart';
+import 'package:archway/src/inspection/report.dart';
+import 'package:archway/src/plan/plan.dart';
+import 'package:archway/src/plan/policy_definition.dart';
+import 'package:test/test.dart';
+
+import '../support/json_values.dart';
+
+// Keep the repeated-evidence permutations beside their literal expected facts
+// and context assignments so both supplier orders exercise the same boundary.
+// ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
+void main() {
+  test(
+    'equal logical descriptors keep sticky membership gaps and union positives',
+    () {
+      final project = PlanProject('app', 'dart', ['./'], 0);
+      final plan = Plan.validated([project], ['lib/'], [], [
+        PlanNode('app', 'test', ['lib/'], [], [], [], 0),
+      ]);
+      final corpus = CanonicalCorpus.fromAdmitted({'lib/a.dart', 'lib/b.dart'});
+      for (final order in [
+        [0, 1, 2],
+        [1, 0, 2],
+        [2, 0, 1],
+      ]) {
+        final atoms = [
+          ContextAdmission(
+            'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+            _descriptor(),
+            [
+              SourceCell(
+                'lib/a.dart',
+                'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              ),
+            ],
+            ['lib/b.dart'],
+          ),
+          ContextAdmission(
+            'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+            _descriptor(),
+            [
+              SourceCell(
+                'lib/b.dart',
+                'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              ),
+            ],
+            ['lib/a.dart'],
+          ),
+          ContextAdmission(
+            'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+            _descriptor(),
+            [
+              SourceCell(
+                'lib/a.dart',
+                'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              ),
+            ],
+            ['lib/b.dart'],
+          ),
+        ];
+        final evidence = ProjectEvidence(
+          ProjectRequest(
+            const RepositorySelection('/not-read'),
+            project,
+            corpus,
+          ),
+          [for (final index in order) atoms[index]],
+          [],
+          [],
+          discoveryComplete: true,
+        );
+        expect(evidence.discoveryComplete, false);
+        expect(evidence.unknowns, [
+          {
+            'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+            'message': 'Dart context dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e has inconsistent admitted membership.',
+          },
+        ]);
+        expect(
+          evidence.admission,
+          orderedEquals([for (final index in order) atoms[index]]),
+        );
+        final assessment = assignEvidence(plan, corpus.files, {
+          'app': evidence,
+        });
+        expect(assessment.unknowns, isEmpty);
+        expect(assessment.violations, isEmpty);
+        for (final row in assessment.files) {
+          expect(row['candidates'], [
+            {
+              'project_id': 'app',
+              'context_id': 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+            },
+          ]);
+          expect(row['assignment'], 'failed');
+          expect(row['unresolved_project_ids'], ['app']);
+        }
+        assessment.projectEvidence(plan, {'app': evidence}, {});
+        expect(
+          assessment.unknowns.map(
+            (d) => [
+              d['code'],
+              d['message'],
+              d['project_id'],
+              d['path'],
+              d['source_range'],
+            ],
+          ),
+          [
+            [
+              'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+              'Source assignment is failed.',
+              null,
+              'lib/a.dart',
+              null,
+            ],
+            [
+              'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+              'Source assignment is failed.',
+              null,
+              'lib/b.dart',
+              null,
+            ],
+          ],
+        );
+        expect(assessment.projects.single['status'], 'partial');
+        expect(assessment.projects.single['files'], 2);
+        expect(assessment.projects.single['analyzed_files'], 0);
+        expect(evidence.toolErrors, isEmpty);
+      }
+    },
+  );
+
+  test('unrepresentable context IDs are quarantined without healing or hidden coverage', () {
+    final project = PlanProject('app', 'dart', ['./'], 0);
+    final plan = Plan.validated([project], ['lib/'], [], [
+      PlanNode('app', 'test', ['lib/'], [], [], [], 0),
+    ]);
+    final changes = <Map<String, Object?>>[
+      {'root': 'other'},
+      {
+        'included_paths': ['other'],
+      },
+      {
+        'excluded_paths': ['other'],
+      },
+      {
+        'options_paths': ['a.yaml', 'b.yaml'],
+      },
+      {'package_config_path': null},
+      {'package_config_path': 'other/package_config.json'},
+      {'sdk_version': '3.14.0'},
+    ];
+    for (final known in [
+      <String>{},
+      {'lib/a.dart', 'lib/b.dart'},
+    ]) {
+      final corpus = CanonicalCorpus.fromAdmitted(known);
+      for (final change in changes) {
+        final positives = [
+          if (known.isNotEmpty)
+            SourceCell(
+              'lib/a.dart',
+              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+            ),
+        ];
+        final evidence = ProjectEvidence(
+          ProjectRequest(
+            const RepositorySelection('/not-read'),
+            project,
+            corpus,
+          ),
+          [
+            ContextAdmission(
+              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              _descriptor(),
+              positives,
+              [if (known.isNotEmpty) 'lib/b.dart'],
+            ),
+            ContextAdmission(
+              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              _descriptor(),
+              [
+                if (known.isNotEmpty)
+                  SourceCell(
+                    'lib/b.dart',
+                    'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+                  ),
+              ],
+              [if (known.isNotEmpty) 'lib/a.dart'],
+            ),
+            ContextAdmission(
+              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              {..._descriptor(), ...change},
+              positives,
+              [if (known.isNotEmpty) 'lib/b.dart'],
+            ),
+            ContextAdmission(
+              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+              _descriptor(),
+              positives,
+              [if (known.isNotEmpty) 'lib/b.dart'],
+            ),
+          ],
+          [],
+          [],
+          discoveryComplete: true,
+        );
+        expect(evidence.discoveryComplete, false);
+        expect(evidence.contexts, isEmpty);
+        expect(evidence.cells, isEmpty);
+        expect(evidence.unknowns, [
+          {
+            'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+            'message': 'Dart context dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e has conflicting admitted descriptors.',
+          },
+        ]);
+        expect(evidence.admission, hasLength(4));
+        final assessment = assignEvidence(plan, corpus.files, {
+          'app': evidence,
+        });
+        expect(assessment.unknowns, isEmpty);
+        final rows = assessment.files.toList();
+        expect(rows.map((row) => row['path']), unorderedEquals(known));
+        expect(
+          rows.every((row) => jsonObjects(row['candidates']).isEmpty),
+          true,
+        );
+        assessment.projectEvidence(plan, {'app': evidence}, {});
+        expect(assessment.projects.single['status'], 'partial');
+        expect(assessment.projects.single['contexts'], isEmpty);
+        expect(assessment.projects.single['files'], 0);
+        expect(assessment.projects.single['analyzed_files'], 0);
+        expect(assessment.facts, isEmpty);
+        expect(evidence.toolErrors, isEmpty);
+      }
+    }
+    final empty = CanonicalCorpus.fromAdmitted({});
+    final equal = ProjectEvidence(
+      ProjectRequest(const RepositorySelection('/not-read'), project, empty),
+      [
+        for (var i = 0; i < 3; i++)
+          ContextAdmission(
+            'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+            _descriptor(),
+            [],
+            [],
+          ),
+      ],
+      [],
+      [],
+      discoveryComplete: true,
+    );
+    expect(equal.discoveryComplete, true);
+    expect(equal.status, 'complete');
+    expect(equal.contexts, hasLength(1));
+    expect(equal.unknowns, isEmpty);
+  });
+
+  test(
+    'repeated named file facets reconcile all actual positives before coverage',
+    () {
+      const key = 'package:river';
+      const prefix = '/external_dependencies/modules/app';
+      const targetPointer = '$prefix/entrypoints/package:river/targets';
+      const literalPointer = '$prefix/entrypoints/package:river/specifiers';
+      DirectNamedTarget named(String? file, {String key = key}) =>
+          DirectNamedTarget(
+            DirectNamedTargetKind.external,
+            'package:river/public.dart',
+            key,
+            entryFile: file,
+          );
+      for (final (peers, disputed, baseConflict, compilerPartial)
+          in <(List<DirectTarget?>, bool, bool, bool)>[
+            (
+              [named('private.dart'), named('private.dart')],
+              false,
+              false,
+              false,
+            ),
+            ([named('private.dart'), named(null)], true, false, false),
+            ([named(null), named('private.dart')], true, false, false),
+            ([named('private.dart'), named('other.dart')], true, false, false),
+            (
+              [named('private.dart'), const DirectUnresolvedTarget()],
+              false,
+              false,
+              true,
+            ),
+            ([named('private.dart'), null], false, false, true),
+            (
+              [
+                named('private.dart'),
+                named('private.dart', key: 'package:other'),
+              ],
+              false,
+              true,
+              false,
+            ),
+          ]) {
+        for (final (allow, deny, literalDeny, expectedPointer)
+            in <(List<String>?, List<String>, bool, String?)>[
+              (
+                ['public.dart'],
+                ['private.dart'],
+                false,
+                '$targetPointer/deny/0',
+              ),
+              (
+                ['public.dart'],
+                ['private.dart'],
+                true,
+                '$targetPointer/deny/0',
+              ),
+              (<String>[], [], true, '$targetPointer/allow'),
+              (<String>[], ['private.dart'], true, '$targetPointer/deny/0'),
+              (null, [], true, '$literalPointer/deny/0'),
+            ]) {
+          final hasFileRule = allow?.isNotEmpty == true || deny.isNotEmpty;
+          final fileUnknown =
+              disputed &&
+              hasFileRule &&
+              allow?.isEmpty != true &&
+              !baseConflict;
+          final expected = baseConflict
+              ? null
+              : fileUnknown
+              ? (literalDeny ? '$literalPointer/deny/0' : null)
+              : disputed && allow?.isEmpty == true
+              ? '$targetPointer/allow'
+              : expectedPointer;
+          final (plan, evidence, cells) = _repeatFixture(
+            externalRules: {
+              'app': DependencyUseRules(
+                pointer: prefix,
+                entrypoints: {
+                  key: DependencyEntryRules(
+                    targets: DependencyNameRules(
+                      pointer: targetPointer,
+                      allow: allow,
+                      deny: deny,
+                    ),
+                    specifiers: literalDeny
+                        ? DependencyNameRules(
+                            pointer: literalPointer,
+                            deny: ['shared'],
+                          )
+                        : null,
+                  ),
+                },
+              ),
+              // Another source's capture request must never make app depend on files.
+              'core': DependencyUseRules(
+                pointer: '/core',
+                entrypoints: {
+                  key: DependencyEntryRules(
+                    targets: DependencyNameRules(
+                      pointer: '/core/target',
+                      deny: ['private.dart'],
+                    ),
+                  ),
+                },
+              ),
+            },
+          );
+          for (final (i, peer) in peers.indexed) {
+            if (peer != null) {
+              _append(evidence, cells[i], (
+                fact: _fact(peer),
+                locus: 0,
+                ordinal: 0,
+              ));
+            }
+            if (compilerPartial && i == 1) {
+              cells[i].coverage = WorkCoverage.partial;
+            }
+            _append(evidence, cells[i], (
+              fact: _siblingFact(),
+              locus: 25,
+              ordinal: 0,
+            ));
+          }
+          if (compilerPartial) {
+            evidence.unknowns.add({
+              'code': 'UNRESOLVED_IMPORT',
+              'message': 'Independent compiler uncertainty.',
+              'path': 'lib/app/main.dart',
+            });
+          }
+          final result = assignEvidence(
+            plan,
+            ['lib/app/main.dart'],
+            {'app': evidence},
+          );
+          final count = result.projectEvidence(plan, {'app': evidence}, {});
+          expect(count, 1);
+          expect(
+            result.facts.length,
+            baseConflict ? 1 : 2,
+            reason: '$peers $allow $deny',
+          );
+          if (!baseConflict) {
+            expect(result.facts.first['resolution'], {
+              'kind': 'external',
+              'identity': 'package:river/public.dart',
+            });
+          }
+          final namedFindings = result.violations.where(
+            (v) => v['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          );
+          expect(namedFindings.map((v) => v['rule_pointer']), [
+            ?expected,
+          ], reason: '$peers $allow $deny');
+          expect(result.unknowns.map((v) => v['code']), [
+            if (baseConflict) 'DART_ANALYSIS_FAILED',
+            if (fileUnknown) 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+          ]);
+          if (fileUnknown) {
+            expect(result.unknowns.single['project_id'], 'app');
+            expect(
+              result.unknowns.single['source_range'],
+              _literalEdge({})['source_range'],
+            );
+          }
+          expect(
+            result.files.single['analysis'],
+            baseConflict || fileUnknown || compilerPartial
+                ? 'partial'
+                : 'complete',
+          );
+          expect(
+            result.projects.single['status'],
+            baseConflict || fileUnknown || compilerPartial
+                ? 'partial'
+                : 'complete',
+          );
+          expect(result.projects.single['files'], 1);
+          expect(result.projects.single['analyzed_files'], 1);
+          expect(evidence.unknowns.length, compilerPartial ? 1 : 0);
+          expect(
+            result.violations.where(
+              (v) => v['code'] == 'DEPENDENCY_NOT_ALLOWED',
+            ),
+            hasLength(1),
+          );
+        }
+      }
+    },
+  );
+
+  test('repeat endpoints withhold disputed originals and keep an independent policy fact', () {
+    final endpoints = <(DirectTarget, DirectTarget)>[
+      (
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'same',
+          'package:river',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'same',
+          'package:harbor',
+        ),
+      ),
+      (
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'dart:io',
+          'dart:io',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'dart:async',
+          'dart:async',
+        ),
+      ),
+      (
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'pkg:a',
+          'package:a',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'pkg:b',
+          'package:b',
+        ),
+      ),
+      (
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'same',
+          'package:same',
+        ),
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'same',
+          'package:same',
+        ),
+      ),
+      (
+        const DirectLocalTarget(
+          path: null,
+          canonicalFileUri: 'file:///a.dart',
+          viaPath: null,
+        ),
+        const DirectLocalTarget(
+          path: null,
+          canonicalFileUri: 'file:///b.dart',
+          viaPath: null,
+        ),
+      ),
+      (
+        const DirectLocalTarget(
+          path: null,
+          canonicalFileUri: 'file:///a.dart',
+          viaPath: null,
+        ),
+        const DirectLocalTarget(
+          path: 'lib/core/private.dart',
+          canonicalFileUri: 'file:///a.dart',
+          viaPath: null,
+        ),
+      ),
+    ];
+    for (final (left, right) in endpoints) {
+      for (final reverse in [false, true]) {
+        final (plan, evidence, cells) = _repeatFixture();
+        final first = _fact(left);
+        final second = _fact(right);
+        final sibling = _siblingFact();
+        _append(evidence, cells[0], (
+          fact: reverse ? second : first,
+          locus: 0,
+          ordinal: 0,
+        ));
+        _append(evidence, cells[1], (
+          fact: reverse ? first : second,
+          locus: 0,
+          ordinal: 0,
+        ));
+        _append(evidence, cells[0], (fact: sibling, locus: 25, ordinal: 0));
+        _append(evidence, cells[1], (
+          fact: _siblingFact(),
+          locus: 25,
+          ordinal: 0,
+        ));
+        final result = assignEvidence(
+          plan,
+          ['lib/app/main.dart'],
+          {'app': evidence},
+        );
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(result.facts, [
+          _literalEdge(
+            _literalLocalTarget(),
+            line: 3,
+            specifier: '../core/private.dart',
+            end: 31,
+          ),
+        ]);
+        expect(result.violations, [_deniedSibling()]);
+        expect(result.unknowns, [_repeatUnknown()]);
+        expect(result.files.single['analysis'], 'partial');
+        expect(result.projects.single['status'], 'partial');
+        expect(result.projects.single['analyzed_files'], 1);
+        expect(evidence.cells.map((c) => c.coverage), [
+          WorkCoverage.complete,
+          WorkCoverage.complete,
+        ]);
+        expect(evidence.facts, hasLength(4));
+        expect(evidence.unknowns, isEmpty);
+        expect(evidence.toolErrors, isEmpty);
+      }
+    }
+  });
+
+  test(
+    'repeat lexical disagreement includes actual unresolved positive shapes',
+    () {
+      for (final differing in [
+        _fact(_localTarget(), kind: DirectDirectiveKind.exportDirective),
+        _fact(_localTarget(), specifier: 'other'),
+        _fact(
+          _localTarget(),
+          span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 19),
+        ),
+        _fact(const DirectUnresolvedTarget(), specifier: 'other'),
+      ]) {
+        final (plan, evidence, cells) = _repeatFixture();
+        final original = _fact(_localTarget());
+        final sibling = _siblingFact();
+        _append(evidence, cells[0], (fact: original, locus: 0, ordinal: 0));
+        _append(evidence, cells[1], (fact: differing, locus: 0, ordinal: 0));
+        _append(evidence, cells[0], (fact: sibling, locus: 25, ordinal: 0));
+        if (differing.target is DirectUnresolvedTarget) {
+          cells[1].coverage = WorkCoverage.partial;
+          evidence.unknowns.add({
+            'code': 'UNRESOLVED_IMPORT',
+            'message': 'Genuine unresolved operand.',
+            'path': 'lib/app/main.dart',
+          });
+        }
+        final result = assignEvidence(
+          plan,
+          ['lib/app/main.dart'],
+          {'app': evidence},
+        );
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(result.facts, [
+          _literalEdge(
+            _literalLocalTarget(),
+            line: 3,
+            specifier: '../core/private.dart',
+            end: 31,
+          ),
+        ]);
+        expect(result.violations, [_deniedSibling()]);
+        expect(result.unknowns, [_repeatUnknown()]);
+        expect(
+          evidence.unknowns,
+          differing.target is DirectUnresolvedTarget
+              ? [
+                  {
+                    'code': 'UNRESOLVED_IMPORT',
+                    'message': 'Genuine unresolved operand.',
+                    'path': 'lib/app/main.dart',
+                  },
+                ]
+              : isEmpty,
+        );
+        expect(result.files.single['analysis'], 'partial');
+        expect(result.projects.single['status'], 'partial');
+      }
+    },
+  );
+
+  test('compatible proof supersedes unresolved without an absence veto or disputed fallback', () {
+    for (final reverse in [false, true]) {
+      final (plan, evidence, cells) = _repeatFixture();
+      final proof = _fact(
+        const DirectNamedTarget(
+          DirectNamedTargetKind.builtin,
+          'dart:io',
+          'dart:io',
+        ),
+      );
+      final unresolved = _fact(const DirectUnresolvedTarget());
+      _append(evidence, cells[0], (
+        fact: reverse ? proof : unresolved,
+        locus: 0,
+        ordinal: 0,
+      ));
+      _append(evidence, cells[1], (
+        fact: reverse ? unresolved : proof,
+        locus: 0,
+        ordinal: 0,
+      ));
+      evidence.unknowns.add({
+        'code': 'UNRESOLVED_IMPORT',
+        'message': 'Original unresolved evidence.',
+        'path': 'lib/app/main.dart',
+      });
+      cells[reverse ? 1 : 0].coverage = WorkCoverage.partial;
+      final result = assignEvidence(
+        plan,
+        ['lib/app/main.dart'],
+        {'app': evidence},
+      );
+      result.projectEvidence(plan, {'app': evidence}, {});
+      expect(result.facts, [
+        _literalEdge({'kind': 'builtin', 'identity': 'dart:io'}),
+      ]);
+      expect(result.violations, isEmpty);
+      expect(result.unknowns, isEmpty);
+      expect(evidence.unknowns, [
+        {
+          'code': 'UNRESOLVED_IMPORT',
+          'message': 'Original unresolved evidence.',
+          'path': 'lib/app/main.dart',
+        },
+      ]);
+      expect(result.files.single['analysis'], 'partial');
+    }
+    final (plan, evidence, cells) = _repeatFixture();
+    for (final cell in cells) {
+      cell.coverage = WorkCoverage.partial;
+      _append(evidence, cell, (
+        fact: _fact(const DirectUnresolvedTarget()),
+        locus: 0,
+        ordinal: 0,
+      ));
+    }
+    evidence.unknowns.add({
+      'code': 'UNRESOLVED_IMPORT',
+      'message': 'Original unresolved evidence.',
+      'path': 'lib/app/main.dart',
+    });
+    final result = assignEvidence(
+      plan,
+      ['lib/app/main.dart'],
+      {'app': evidence},
+    );
+    result.projectEvidence(plan, {'app': evidence}, {});
+    expect(result.facts, [
+      _literalEdge({'kind': 'unresolved'}),
+    ]);
+    expect(result.files.single['analysis'], 'partial');
+    expect(evidence.unknowns, [
+      {
+        'code': 'UNRESOLVED_IMPORT',
+        'message': 'Original unresolved evidence.',
+        'path': 'lib/app/main.dart',
+      },
+    ]);
+    expect(result.unknowns, isEmpty);
+  });
+
+  test('complete repeated inventories compare attributed sets without vetoing real positives', () {
+    const builtin = DirectNamedTarget(
+      DirectNamedTargetKind.builtin,
+      'dart:io',
+      'dart:io',
+    );
+    for (final variant in [
+      'left-empty',
+      'right-empty',
+      'locus',
+      'ordinal',
+      'alias',
+      'equal',
+      'identical-repeat',
+      'empty',
+    ]) {
+      final (plan, evidence, cells) = _repeatFixture();
+      final left = variant == 'alias'
+          ? _fact(_localTarget('lib/alias/a.dart'))
+          : _fact(builtin);
+      final right = variant == 'alias'
+          ? _fact(_localTarget())
+          : variant == 'locus'
+          ? _fact(
+              builtin,
+              span: (startLine: 2, startColumn: 1, endLine: 2, endColumn: 18),
+            )
+          : _fact(builtin);
+      if (variant != 'left-empty' && variant != 'empty') {
+        _append(evidence, cells[0], (fact: left, locus: 0, ordinal: 0));
+      }
+      if (variant != 'right-empty' && variant != 'empty') {
+        _append(evidence, cells[1], (
+          fact: right,
+          locus: variant == 'locus' ? 19 : 0,
+          ordinal: variant == 'ordinal' ? 1 : 0,
+        ));
+      }
+      if (variant == 'identical-repeat') {
+        _append(evidence, cells[0], (
+          fact: _fact(builtin),
+          locus: 0,
+          ordinal: 0,
+        ));
+      }
+      final result = assignEvidence(
+        plan,
+        ['lib/app/main.dart'],
+        {'app': evidence},
+      );
+      result.projectEvidence(plan, {'app': evidence}, {});
+      final complete = ['equal', 'identical-repeat', 'empty'].contains(variant);
+      expect(
+        result.files.single['analysis'],
+        complete ? 'complete' : 'partial',
+        reason: variant,
+      );
+      expect(
+        result.projects.single['status'],
+        complete ? 'complete' : 'partial',
+        reason: variant,
+      );
+      expect(
+        result.unknowns,
+        complete ? isEmpty : [_repeatUnknown()],
+        reason: variant,
+      );
+      expect(evidence.cells.map((c) => c.coverage), [
+        WorkCoverage.complete,
+        WorkCoverage.complete,
+      ]);
+      expect(
+        result.facts.length,
+        variant == 'empty'
+            ? 0
+            : ['locus', 'ordinal', 'alias'].contains(variant)
+            ? 2
+            : 1,
+        reason: variant,
+      );
+      finalizeInspectionValues(result.facts, compareInspectionFacts);
+      expect(
+        result.facts,
+        variant == 'empty'
+            ? <Object?>[]
+            : [
+                if (variant != 'left-empty')
+                  _literalEdge(
+                    variant == 'alias'
+                        ? _literalLocalTarget('lib/alias/a.dart')
+                        : {'kind': 'builtin', 'identity': 'dart:io'},
+                  ),
+                if (['left-empty', 'locus', 'alias'].contains(variant))
+                  _literalEdge(
+                    variant == 'alias'
+                        ? _literalLocalTarget()
+                        : {'kind': 'builtin', 'identity': 'dart:io'},
+                    line: variant == 'locus' ? 2 : 1,
+                  ),
+              ],
+        reason: variant,
+      );
+      expect(evidence.unknowns, isEmpty);
+      expect(evidence.toolErrors, isEmpty);
+    }
+  });
+}
+
+Map<String, Object?> _descriptor() => {
+  'excluded_paths': <String>[],
+  'included_paths': ['./'],
+  'options_paths': <String>[],
+  'package_config_path': '.dart_tool/package_config.json',
+  'root': './',
+  'sdk_version': '3.13.3',
+};
+
+// One literal policy and two distinct cells with equal logical descriptors
+// establish repeated-evidence admission independently of production rendering.
+// ignore: halstead-volume
+(Plan, ProjectEvidence, List<SourceCell>) _repeatFixture({
+  Map<String, DependencyUseRules> externalRules = const {},
+}) {
+  final project = PlanProject('app', 'dart', ['./'], 0);
+  final plan = Plan.validated([project], ['lib/'], [], [
+    PlanNode('app', 'app', ['lib/app/'], [], [], [], 0),
+    PlanNode(
+      'core',
+      'core',
+      ['lib/core/'],
+      ['lib/core/private.dart'],
+      [],
+      [],
+      1,
+    ),
+  ], externalRules: externalRules);
+  final cells = [
+    for (var i = 0; i < 2; i++)
+      SourceCell(
+        'lib/app/main.dart',
+        'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+      )..coverage = WorkCoverage.complete,
+  ];
+  final evidence = ProjectEvidence(
+    ProjectRequest(
+      const RepositorySelection('/not-read'),
+      project,
+      CanonicalCorpus.fromAdmitted({'lib/app/main.dart'}),
+    ),
+    [
+      for (final cell in cells)
+        ContextAdmission(
+          'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+          _descriptor(),
+          [cell],
+          [],
+        ),
+    ],
+    [],
+    [],
+    discoveryComplete: true,
+  );
+  return (plan, evidence, cells);
+}
+
+DirectDependencyFact _fact(
+  DirectTarget target, {
+  DirectSpan span = (startLine: 1, startColumn: 1, endLine: 1, endColumn: 18),
+  String specifier = 'shared',
+  DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+}) => DirectDependencyFact(
+  contextId: 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+  source: 'lib/app/main.dart',
+  span: span,
+  kind: kind,
+  specifier: specifier,
+  typeOnly: false,
+  target: target,
+);
+
+DirectDependencyFact _siblingFact() => _fact(
+  _localTarget(),
+  span: (startLine: 3, startColumn: 1, endLine: 3, endColumn: 31),
+  specifier: '../core/private.dart',
+);
+
+Map<String, Object?> _literalEdge(
+  Map<String, Object?> target, {
+  int line = 1,
+  String specifier = 'shared',
+  int end = 18,
+}) => {
+  'project_id': 'app',
+  'context_id': 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+  'source': 'lib/app/main.dart',
+  'source_range': {
+    'path': 'lib/app/main.dart',
+    'start': {'line': line, 'column': 1},
+    'end': {'line': line, 'column': end},
+  },
+  'kind': 'import',
+  'specifier': specifier,
+  'type_only': false,
+  'resolution': target,
+};
+void _append(ProjectEvidence evidence, SourceCell cell, DartOperand operand) {
+  evidence.facts.add(operand.fact);
+  cell.recordOperand(operand.fact, operand.locus, operand.ordinal);
+}
+
+DirectLocalTarget _localTarget([String? alias]) => DirectLocalTarget(
+  path: 'lib/core/private.dart',
+  canonicalFileUri: 'file:///fixed/lib/core/private.dart',
+  viaPath: alias,
+);
+
+Map<String, Object?> _literalLocalTarget([String? alias]) => {
+  'kind': 'local',
+  'path': 'lib/core/private.dart',
+  'canonical_file_uri': 'file:///fixed/lib/core/private.dart',
+  'via_path': alias,
+};
+// Independent literal fixture: "import  'shared';\n      \nimport '../core/private.dart';".
+// The long directive starts at original offset 25, line 3, column 1; its
+// 30 UTF-16 code units include the semicolon, so its exclusive column is 31.
+Map<String, Object?> _deniedSibling() => {
+  'code': 'DEPENDENCY_NOT_ALLOWED',
+  'severity': 'error',
+  'message': 'Local dependency violates the declared boundary.',
+  'rule_pointer': '/nodes/0/allows',
+  'project_id': 'app',
+  'path': 'lib/app/main.dart',
+  'source_range': {
+    'path': 'lib/app/main.dart',
+    'start': {'line': 3, 'column': 1},
+    'end': {'line': 3, 'column': 31},
+  },
+  'recovery_hints': <String>[],
+};
+Map<String, Object?> _repeatUnknown() => {
+  'code': 'DART_ANALYSIS_FAILED',
+  'severity': 'error',
+  'message': 'Dart context dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e has inconsistent repeated evidence.',
+  'rule_pointer': null,
+  'project_id': 'app',
+  'path': 'lib/app/main.dart',
+  'source_range': null,
+  'recovery_hints': <String>[],
+};

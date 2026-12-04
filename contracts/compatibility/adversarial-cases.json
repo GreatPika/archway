@@ -261,7 +261,7 @@
       "id": "C07",
       "input": "The same Dart corpus file belongs to two explicitly listed Dart project contexts",
       "expected": "Ambiguous assignment and incomplete inspection; do not choose the first project or infer a tie-break from directory spelling",
-      "verification": "test/inspection_test.dart: two compiler memberships remain ambiguous rather than choosing the first project"
+      "verification": "test/inspection/report_integration_test.dart: two compiler memberships remain ambiguous rather than choosing the first project"
     },
     {
       "id": "P18",

@@ -48,7 +48,7 @@ Public coverage requires file path, assignment status, all discovered project/co
 
 ## Verify this decision
 
-fixtures.json contains 26 adversarial decision fixtures. From the repository root, `dart test test/contracts/assignment_test.dart` checks assignment_reference.dart's pure cardinality/discovery function and context descriptor encoding; `dart test test/inspection_test.dart` checks the corpus-preservation invariant. This is an executable reference for the assignment model, not Dart analyzer. Release acceptance also requires real fixtures on pinned versions, packages, and operating systems.
+fixtures.json contains 26 adversarial decision fixtures. From the repository root, `dart test test/contracts/assignment_test.dart` checks assignment_reference.dart's pure cardinality/discovery function and context descriptor encoding; `dart test test/inspection/corpus_test.dart` checks the corpus-preservation invariant. This is an executable reference for the assignment model, not Dart analyzer. Release acceptance also requires real fixtures on pinned versions, packages, and operating systems.
 
 ### Exact public assignment fields and context_id
 

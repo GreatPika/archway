@@ -1,0 +1,238 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/plan/policy_definition.dart';
+import 'package:test/test.dart';
+
+import '../support/json_values.dart';
+
+// Keep the original owns, empty selection, and cancellation cases beside
+// their independently observed occupancy outcomes.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+void main() {
+  test('original owns occupancy retains duplicates and only dependent absence is unknown', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-original-owns-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/a/b').create(recursive: true);
+    await File('${root.path}/a/x.dart').writeAsString('class X {}');
+    final occupancy = <String, Object?>{
+      'owns': ['app', 'app'],
+    };
+    final policy = {
+      'version': 1,
+      'projects': <Object?>[],
+      'scope': ['a/'],
+      'exclude': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['a/', 'a/b/', 'a/b/', 'a/exact.dart'],
+          'public': <Object?>[],
+          'allows': <Object?>[],
+        },
+      ],
+      'structure': {'occupancy': occupancy},
+    };
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(jsonEncode(policy));
+    for (final state in [
+      'owns-only',
+      'empty',
+      'nested',
+      'full',
+      'unavailable',
+    ]) {
+      if (state == 'empty') {
+        occupancy['nodes'] = ['app'];
+        await File('${root.path}/architecture.yaml')
+            .writeAsString(jsonEncode(policy));
+      }
+      if (state == 'nested') {
+        await File('${root.path}/a/b/y.dart').writeAsString('class Y {}');
+      }
+      if (state == 'full') {
+        await File('${root.path}/a/exact.dart').writeAsString('class Exact {}');
+      }
+      if (state == 'unavailable') {
+        await Directory('${root.path}/a/b').delete(recursive: true);
+        await Link('${root.path}/a/b').create('../missing');
+      }
+      final report = await Inspection().check(RepositorySelection(root.path));
+      final empty = jsonObjects(report.payload['violations'])
+          .where((row) => (row['code'] as String).startsWith('STRUCTURE_'));
+      expect(
+        empty.map((row) => (row['code'], row['path'], row['rule_pointer'])),
+        [
+          if (state == 'owns-only' || state == 'empty') ...[
+            ('STRUCTURE_OWNS_EMPTY', 'a/b/', '/nodes/0/owns/1'),
+            ('STRUCTURE_OWNS_EMPTY', 'a/b/', '/nodes/0/owns/2'),
+          ],
+          if (state == 'owns-only' || state == 'empty' || state == 'nested')
+            ('STRUCTURE_OWNS_EMPTY', 'a/exact.dart', '/nodes/0/owns/3'),
+        ],
+        reason: state,
+      );
+      final unavailable = jsonObjects(report.payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE');
+      expect(unavailable.map((row) => (row['path'], row['rule_pointer'])), [
+        if (state == 'unavailable') ...[
+          ('a/b/', '/nodes/0/owns/1'),
+          ('a/b/', '/nodes/0/owns/2'),
+        ],
+      ], reason: state);
+      for (final row in [...empty, ...unavailable]) {
+        expect(row['project_id'], null);
+        expect(row['source_range'], null);
+      }
+      expect(
+        (report.payload['observed'] as Map)['files'],
+        {
+          'owns-only': 1,
+          'empty': 1,
+          'nested': 2,
+          'full': 3,
+          'unavailable': 2,
+        }[state],
+      );
+    }
+  });
+
+  test('selected node occupancy distinguishes complete empty data and other owners', () async {
+    final root = await Directory.systemTemp.createTemp('archway-occupancy-');
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/lib/a').create(recursive: true);
+    await File('${root.path}/lib/a/data.txt').writeAsString('data');
+    await File('${root.path}/lib/b.dart').writeAsString('void main() {}');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': <Object?>[],
+        'scope': ['lib/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'a',
+            'responsibility': 'A',
+            'owns': ['lib/a/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+          {
+            'id': 'b',
+            'responsibility': 'B',
+            'owns': ['lib/b.dart'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+          {
+            'id': 'empty',
+            'responsibility': 'Empty',
+            'owns': ['lib/empty/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+        ],
+        'structure': {
+          'occupancy': {
+            'nodes': ['a', 'b', 'empty'],
+          },
+        },
+      }),
+    );
+    final report = await Inspection().check(RepositorySelection(root.path));
+    final structural = jsonObjects(report.payload['violations'])
+        .where((d) => d['code'] == 'STRUCTURE_NODE_EMPTY')
+        .toList();
+    expect(structural.map((d) => d['rule_pointer']), [
+      '/structure/occupancy/nodes/0',
+      '/structure/occupancy/nodes/2',
+    ]);
+    for (final diagnostic in structural) {
+      expect(diagnostic['path'], null);
+      expect(diagnostic['project_id'], null);
+      expect(diagnostic['source_range'], null);
+    }
+    expect(jsonObjects(report.payload['unknowns']).map((d) => d['code']), [
+      'ANALYSIS_CONTEXT_MISSING',
+    ]);
+    expect(report.payload['observed'], {
+      'files': 1,
+      'analyzed_files': 0,
+      'edges': 0,
+    });
+  });
+
+  test('node occupancy retains completed negatives before a cancelled sibling domain', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-occupancy-cancel-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/lib/a').create(recursive: true);
+    await Directory('${root.path}/lib/b').create();
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 1,
+        'projects': <Object?>[],
+        'scope': ['lib/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'a',
+            'responsibility': 'A',
+            'owns': ['lib/a/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+          {
+            'id': 'b',
+            'responsibility': 'B',
+            'owns': ['lib/b/'],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+          },
+        ],
+        'structure': {
+          'occupancy': {
+            'nodes': ['a', 'b'],
+          },
+        },
+      }),
+    );
+    final cancellation = Completer<void>();
+    var delivered = false;
+    final report = await runZoned(
+      () =>
+          Inspection(cancelled: cancellation.future)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeObservationCanonical: (String path) {
+          if (path == '${root.path}/lib/b' && !delivered) {
+            delivered = true;
+            cancellation.complete();
+          }
+        },
+      },
+    );
+    expect(delivered, true);
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((d) => (d['code'], d['rule_pointer'])),
+      [('STRUCTURE_NODE_EMPTY', '/structure/occupancy/nodes/0')],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .map((d) => (d['code'], d['rule_pointer'])),
+      [('STRUCTURE_UNAVAILABLE', '/structure/occupancy/nodes/1')],
+    );
+    expect(jsonObjects(report.payload['tool_errors']).map((d) => d['code']), [
+      'INSPECTION_CANCELLED',
+    ]);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
+}
