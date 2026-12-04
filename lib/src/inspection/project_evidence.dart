@@ -13,11 +13,13 @@ final class CanonicalCorpus {
   final List<String> completedScopes;
   final List<String> sourceGaps;
   final Map<String, PackageSearchEvidence> packageSearches;
+  final bool traversalCancelled;
   CanonicalCorpus._(
     this.files,
     this.completedScopes,
     this.sourceGaps,
     this.packageSearches,
+    this.traversalCancelled,
   );
 
   /// Trusts Stage A admission; classification remains request-specific.
@@ -26,6 +28,7 @@ final class CanonicalCorpus {
     Iterable<String> completedScopes = const [],
     Iterable<String> sourceGaps = const [],
     Map<String, PackageSearchEvidence> packageSearches = const {},
+    bool traversalCancelled = false,
   }) {
     final files = admitted.toList()..sort(comparePlanText);
     return CanonicalCorpus._(
@@ -33,6 +36,7 @@ final class CanonicalCorpus {
       List.unmodifiable(completedScopes),
       List.unmodifiable(sourceGaps),
       Map.unmodifiable(packageSearches),
+      traversalCancelled,
     );
   }
 
