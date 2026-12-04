@@ -389,6 +389,7 @@ Plan _validatedPlan(
     exclude,
     nodes,
     policyVersion: policy['version'] as int,
+    excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
       occupiedOwns: _occupiedNodes(policy, 'owns').keys,
@@ -1083,6 +1084,30 @@ List<String> _policyPaths(
       directory: directory,
     ),
 }.toList()..sort(comparePlanText);
+
+Iterable<String> _excludedDirectoryBasenames(
+  Map<Object?, Object?> definition,
+  String pointer,
+) sync* {
+  const key = 'exclude_directory_basenames';
+  final names = definition[key] as List<Object?>? ?? const [];
+  for (final (index, value) in names.indexed) {
+    final name = value as String;
+    final location = '$pointer/$key/$index';
+    if (_policyPath(name, location, file: true) != name) {
+      throw _PolicyValidationError(
+        PolicyDiagnostic(
+          'POLICY_PATH_INVALID',
+          'error',
+          'Expected a directory basename in its exact portable spelling.',
+          location,
+        ),
+      );
+    }
+    yield name;
+  }
+}
+
 String _policyPath(
   String raw,
   String pointer, {
@@ -1327,6 +1352,10 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
       scope,
       _policyPaths(definition['exclude'] as List<Object?>, '$pointer/exclude'),
       roots,
+      excludeDirectoryBasenames: _excludedDirectoryBasenames(
+        definition,
+        pointer,
+      ),
       membership: _membershipSelection(
         definition['membership'] as Map<Object?, Object?>?,
         '$pointer/membership',

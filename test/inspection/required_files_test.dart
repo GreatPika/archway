@@ -12,6 +12,8 @@ import '../support/json_values.dart';
 // refused routes and incomplete evidence from absent or misowned files.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  _testPrunedSourceCoverage();
+
   test('required exact files retain acquired refused routes through delivered cancellation', () async {
     for (final cancel in [false, true]) {
       final temporary = await Directory.systemTemp.createTemp(
@@ -806,3 +808,99 @@ void main() {
     }
   });
 }
+
+void _testPrunedSourceCoverage() {
+  test('pruned source leaves full-domain obligations unavailable', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-pruned-coverage-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await File('${root.path}/pkg/drop/facade.dart').create(recursive: true);
+    await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
+    await Directory('${root.path}/empty').create();
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(_prunedSourceCoveragePolicy);
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    expect(report.diagnostics, isEmpty);
+    _expectPrunedSourceObligations(report.payload);
+    expect(jsonObject(report.payload['observed'])['files'], 0);
+  });
+}
+
+void _expectPrunedSourceObligations(Map<String, Object?> payload) {
+  expect(
+    [
+      for (final field in ['violations', 'unknowns'])
+        for (final row in jsonObjects(payload[field]))
+          if ((row['rule_pointer'] as String?)?.startsWith('/structure/') ??
+              false)
+            (field, row['code'], row['path'], row['rule_pointer']),
+    ],
+    unorderedEquals([
+      (
+        'violations',
+        'STRUCTURE_NODE_EMPTY',
+        null,
+        '/structure/occupancy/nodes/1',
+      ),
+      (
+        'unknowns',
+        'STRUCTURE_UNAVAILABLE',
+        null,
+        '/structure/occupancy/nodes/0',
+      ),
+      (
+        'unknowns',
+        'STRUCTURE_UNAVAILABLE',
+        'pkg/drop/facade.dart',
+        '/structure/required_files/0',
+      ),
+    ]),
+  );
+}
+
+const _prunedSourceCoveragePolicy = '''
+version: 1
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: [pkg/, empty/]
+exclude: []
+exclude_directory_basenames: [drop]
+nodes:
+  - id: package
+    responsibility: Own the package
+    owns: [pkg/]
+    public: []
+    allows: []
+  - id: empty
+    responsibility: Own the empty control
+    owns: [empty/]
+    public: []
+    allows: []
+external_dependencies:
+  packages: [{project: app, root: pkg/}]
+structure:
+  occupancy:
+    nodes: [package, empty]
+  discovery:
+    workspace:
+      project: app
+      bindings: [pkg/]
+      scope: [pkg/]
+      exclude: []
+      source_roots: [drop/]
+  required_files:
+    - project: app
+      root: pkg/
+      path: drop/facade.dart
+      in_corpus: true
+    - project: app
+      root: pkg/
+      path: drop/facade.dart
+''';

@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
 import '../../tool/validation/json_schema.dart';
@@ -12,6 +15,7 @@ void main() {
   );
   final leafRoute = _leafRoute();
 
+  _testDirectoryBasenames(schema);
   _testStructureCases(
     'both policy dialects validate the top-level structure shape',
     schema,
@@ -48,6 +52,109 @@ void main() {
     _occupancyCases,
   );
 }
+
+const _directoryBasenamesKey = 'exclude_directory_basenames';
+
+void _testDirectoryBasenames(ContractSchema schema) {
+  test(
+    'directory basename exclusions admit only literal portable components',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-basename-policy-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/architecture.yaml');
+      for (final version in [1, 2]) {
+        for (final profile in [false, true]) {
+          final pointer = profile
+              ? '/structure/discovery/workspace/$_directoryBasenamesKey'
+              : '/$_directoryBasenamesKey';
+          for (final (value, failure) in _directoryBasenameCases(pointer)) {
+            final policy = _directoryBasenamePolicy(
+              version,
+              value,
+              profile: profile,
+            );
+            expect(
+              await _directoryBasenameResult(schema, file, policy),
+              _expectedBasenameResult(failure),
+              reason: 'Policy $policy',
+            );
+          }
+        }
+      }
+    },
+  );
+}
+
+Future<List<Object?>> _directoryBasenameResult(
+  ContractSchema schema,
+  File file,
+  Map<String, Object?> policy,
+) async {
+  await file.writeAsString(jsonEncode(policy));
+  final loaded = await loadPlan(RepositorySelection(file.parent.path));
+  return [
+    schema.errors(policy).isEmpty,
+    loaded.status,
+    for (final diagnostic in loaded.diagnostics)
+      (diagnostic.code, diagnostic.rulePointer),
+  ];
+}
+
+List<Object?> _expectedBasenameResult((String, String)? failure) => [
+  failure?.$1 != 'POLICY_SCHEMA_INVALID',
+  failure == null ? 'ok' : 'invalid_policy',
+  ?failure,
+];
+
+List<(Object?, (String, String)?)> _directoryBasenameCases(String pointer) => [
+  (<String>['.dart_tool', 'Cache', 'café', 'Cache'], null),
+  (<String>[], null),
+  (null, ('POLICY_SCHEMA_INVALID', pointer)),
+  (['valid', 7], ('POLICY_SCHEMA_INVALID', '$pointer/1')),
+  ([''], ('POLICY_SCHEMA_INVALID', '$pointer/0')),
+  (['.'], ('POLICY_SCHEMA_INVALID', '$pointer/0')),
+  (['..'], ('POLICY_SCHEMA_INVALID', '$pointer/0')),
+  (['prefix/name'], ('POLICY_SCHEMA_INVALID', '$pointer/0')),
+  ([r'prefix\name'], ('POLICY_SCHEMA_INVALID', '$pointer/0')),
+  (['name/'], ('POLICY_SCHEMA_INVALID', '$pointer/0')),
+  (['cafe\u0301'], ('POLICY_PATH_INVALID', '$pointer/0')),
+  (['CON'], ('POLICY_PATH_INVALID', '$pointer/0')),
+];
+
+Map<String, Object?> _directoryBasenamePolicy(
+  int version,
+  Object? value, {
+  required bool profile,
+}) => {
+  'version': version,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
+  'scope': <String>[],
+  'exclude': <String>[],
+  if (!profile) _directoryBasenamesKey: value,
+  'nodes': <Object?>[],
+  if (version == 2) 'subsystems': <Object?>[],
+  if (profile)
+    'structure': {
+      'discovery': {
+        'workspace': {
+          'project': 'app',
+          'bindings': <String>[],
+          'scope': ['./'],
+          'exclude': <String>[],
+          _directoryBasenamesKey: value,
+          'source_roots': ['lib/'],
+        },
+      },
+    },
+};
 
 void _testStructureCases(
   String description,

@@ -50,6 +50,9 @@
         "$ref": "#/$defs/path"
       }
     },
+    "exclude_directory_basenames": {
+      "$ref": "#/$defs/directoryBasenames"
+    },
     "nodes": {
       "type": "array",
       "items": {
@@ -432,6 +435,9 @@
                 "items": {
                   "$ref": "#/$defs/path"
                 }
+              },
+              "exclude_directory_basenames": {
+                "$ref": "#/$defs/directoryBasenames"
               },
               "source_roots": {
                 "type": "array",
@@ -1021,6 +1027,16 @@
     "path": {
       "type": "string",
       "pattern": "^(?!/|[A-Za-z]:)[^\\x00-\\x1f*?\\[\\]{}]+(?![\\s\\S])"
+    },
+    "directoryBasenames": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path",
+        "pattern": "^[^/\\\\]+(?![\\s\\S])",
+        "not": {
+          "enum": [".", ".."]
+        }
+      }
     },
     "declarationPathConstraint": {
       "type": "object",

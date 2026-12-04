@@ -12,12 +12,14 @@ final class CanonicalCorpus {
   Map<String, List<String>>? _selections;
   final List<String> completedScopes;
   final List<String> sourceGaps;
+  final List<String> prunedSourceDirectories;
   final Map<String, PackageSearchEvidence> packageSearches;
   final bool traversalCancelled;
   CanonicalCorpus._(
     this.files,
     this.completedScopes,
     this.sourceGaps,
+    this.prunedSourceDirectories,
     this.packageSearches,
     this.traversalCancelled,
   );
@@ -27,6 +29,7 @@ final class CanonicalCorpus {
     Set<String> admitted, {
     Iterable<String> completedScopes = const [],
     Iterable<String> sourceGaps = const [],
+    Iterable<String> prunedSourceDirectories = const [],
     Map<String, PackageSearchEvidence> packageSearches = const {},
     bool traversalCancelled = false,
   }) {
@@ -35,6 +38,7 @@ final class CanonicalCorpus {
       UnmodifiableListView(files),
       List.unmodifiable(completedScopes),
       List.unmodifiable(sourceGaps),
+      List.unmodifiable(prunedSourceDirectories),
       Map.unmodifiable(packageSearches),
       traversalCancelled,
     );
@@ -58,13 +62,16 @@ class PackageSearchEvidence {
   final Map<String, DiscoveredPackage> packages;
   final List<String> completedScopes;
   final List<String> gaps;
+  final List<String> prunedDirectories;
   PackageSearchEvidence(
     Map<String, DiscoveredPackage> packages,
     List<String> completedScopes,
-    Iterable<String> gaps,
-  ) : packages = Map.unmodifiable(packages),
-      completedScopes = List.unmodifiable(completedScopes),
-      gaps = List.unmodifiable(gaps);
+    Iterable<String> gaps, {
+    Iterable<String> prunedDirectories = const [],
+  }) : packages = Map.unmodifiable(packages),
+       completedScopes = List.unmodifiable(completedScopes),
+       gaps = List.unmodifiable(gaps),
+       prunedDirectories = List.unmodifiable(prunedDirectories);
 }
 
 class DiscoveredPackage {

@@ -20,6 +20,7 @@ class Plan {
   int get nodeCount => nodes.length;
   final List<String> scope;
   final List<String> exclude;
+  final Set<String> excludeDirectoryBasenames;
   final List<PlanNode> nodes;
   final int policyVersion;
 
@@ -51,6 +52,7 @@ class Plan {
     List<String> exclude,
     List<PlanNode> nodes, {
     this.policyVersion = 1,
+    Iterable<String> excludeDirectoryBasenames = const [],
     Map<String, String> occupiedNodes = const {},
     StructuralConfiguration? structure,
     List<PlanSubsystem> subsystems = const [],
@@ -64,6 +66,7 @@ class Plan {
        projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
+       excludeDirectoryBasenames = Set.unmodifiable(excludeDirectoryBasenames),
        nodes = List.unmodifiable(nodes),
        subsystems = List.unmodifiable(subsystems),
        _packageBindings = Map.unmodifiable({

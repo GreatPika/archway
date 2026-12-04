@@ -14,6 +14,8 @@ import '../support/json_values.dart';
 // acquisition controls that distinguish observed paths from absent paths.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  _testPrunedPathCoverage();
+
   test(
     'invalid immediate directory prefixes reject at the policy field',
     () async {
@@ -2679,3 +2681,128 @@ const _retiredPathPolicy = {
     ],
   },
 };
+
+void _testPrunedPathCoverage() {
+  test('cancelled path coverage retains reached cuts and replays their parent kind', () async {
+    for (final replaceDirectory in [false, true]) {
+      final root = await _prunedPathFixture();
+      final report = await _inspectPrunedPaths(
+        root,
+        replaceDirectory: replaceDirectory,
+      );
+      expect(report.diagnostics, isEmpty);
+      expect(report.status, 'incomplete');
+      expect(_prunedPathRuleRows(report.payload['violations']), [
+        ('STRUCTURE_PATH_FORBIDDEN', '/structure/forbidden_paths/0'),
+        ('STRUCTURE_PATH_FORBIDDEN', '/structure/forbidden_paths/1'),
+      ]);
+      expect(_prunedPathRuleRows(report.payload['unknowns']), [
+        ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/4'),
+        ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/5'),
+      ]);
+      final inputs = jsonObject(report.payload['input_identity']);
+      expect(inputs['rechecked'], isTrue);
+      expect(jsonObjects(inputs['changed_inputs']).map((row) => row['path']), [
+        if (replaceDirectory) 'a',
+      ]);
+    }
+  });
+}
+
+Future<Report> _inspectPrunedPaths(
+  Directory root, {
+  required bool replaceDirectory,
+}) async {
+  final cancellation = Completer<void>();
+  final cut = p.join(root.path, 'a', 'skip.dart');
+  final report = await runZoned(
+    () => Inspection(
+      cancelled: cancellation.future,
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path)),
+    zoneValues: {
+      #archwayBeforeObservationCanonical: (String path) {
+        if (path == p.join(root.path, 'a', 'stop') &&
+            !cancellation.isCompleted) {
+          cancellation.complete();
+        }
+      },
+      #archwayBeforeInputRecheck: () {
+        if (!replaceDirectory) return;
+        Directory(cut).deleteSync(recursive: true);
+        File(cut).writeAsStringSync('class Replacement {}');
+      },
+    },
+  );
+  expect(cancellation.isCompleted, isTrue);
+  return report;
+}
+
+Iterable<(Object?, Object?)> _prunedPathRuleRows(Object? rows) =>
+    jsonObjects(rows)
+        .where(
+          (row) =>
+              (row['rule_pointer'] as String?)?.startsWith(
+                '/structure/forbidden_paths/',
+              ) ??
+              false,
+        )
+        .map((row) => (row['code'], row['rule_pointer']));
+
+Future<Directory> _prunedPathFixture() async {
+  final temporary = await Directory.systemTemp.createTemp(
+    'archway-pruned-paths-',
+  );
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  for (final (parent, package) in [
+    ('a', 'known'),
+    ('a', 'skip.dart'),
+    ('c', 'skip.dart'),
+  ]) {
+    await _writePrunedPathPackage(p.join(root.path, parent, package));
+  }
+  await Directory(p.join(root.path, 'a', 'stop')).create();
+  await Directory(p.join(root.path, 'a', 'pubspec.yaml')).create();
+  await File(p.join(root.path, 'architecture.yaml'))
+      .writeAsString(_prunedPathPolicy);
+  return root;
+}
+
+Future<void> _writePrunedPathPackage(String path) async {
+  await Directory(p.join(path, 'lib')).create(recursive: true);
+  await File(p.join(path, 'pubspec.yaml')).writeAsString('name: bounded');
+  await File(p.join(path, 'forbidden.dart')).create();
+}
+
+const _prunedPathPolicy = '''
+version: 1
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: [./]
+exclude: []
+exclude_directory_basenames: [skip.dart]
+nodes: []
+structure:
+  discovery:
+    workspace:
+      project: app
+      bindings: []
+      scope: [./]
+      exclude: []
+      exclude_directory_basenames: [skip.dart, pubspec.yaml]
+      source_roots: [lib/]
+  forbidden_paths:
+    - select: [{kind: source, path: {exact: a/known/forbidden.dart}}]
+    - select: [{kind: main, path: {exact: a/known/pubspec.yaml}}]
+    - select: [{kind: source, path: {exact: a/skip.dart/forbidden.dart}}]
+    - select: [{kind: main, path: {exact: a/skip.dart/pubspec.yaml}}]
+    - select: [{kind: source, path: {exact: c/skip.dart/forbidden.dart}}]
+    - select: [{kind: main, path: {exact: c/skip.dart/pubspec.yaml}}]
+    - select: [{kind: source, path: {exact: a/skip.dart}}]
+    - select: [{kind: main, path: {exact: a/pubspec.yaml}}]
+''';

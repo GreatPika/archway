@@ -14,6 +14,8 @@ import '../support/json_values.dart';
 // native entries, and independent findings in the same suite.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  _testDiscoveryBasenameExclusions();
+
   test(
     'expected MAIN proof preserves explicit unsupported source warning',
     () async {
@@ -979,3 +981,112 @@ void main() {
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
 }
+
+void _testDiscoveryBasenameExclusions() {
+  test('discovery prunes only its selected routes and keeps expected endpoint proofs', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-discovery-basename-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await _discoveryBasenamePackages(root);
+    await File(p.join(root.path, 'architecture.yaml'))
+        .writeAsString(_discoveryBasenamePolicy);
+    final report = await Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    ).check(RepositorySelection(root.path));
+    expect(report.diagnostics, isEmpty);
+    _expectDiscoveryBasenameFindings(report.payload);
+    expect(
+      jsonObjects(jsonObject(report.payload['coverage'])['files'])
+          .map((row) => row['path']),
+      ['skip/registered/current.dart', 'tree/skip/inside/current.dart'],
+    );
+  });
+}
+
+void _expectDiscoveryBasenameFindings(Map<String, Object?> payload) {
+  const cut = '/structure/discovery/cut';
+  const open = '/structure/discovery/open';
+  expect(
+    jsonObjects(payload['violations'])
+        .where(
+          (row) =>
+              (row['rule_pointer'] as String?)?.startsWith(
+                '/structure/discovery/',
+              ) ??
+              false,
+        )
+        .map((row) => (row['code'], row['path'], row['rule_pointer'])),
+    unorderedEquals([
+      ('STRUCTURE_PACKAGE_MISSING', 'skip/registered/', cut),
+      (
+        'STRUCTURE_SOURCE_ROOT_INVALID',
+        'skip/registered/lib/',
+        '$cut/source_roots/0',
+      ),
+      ('STRUCTURE_PACKAGE_UNEXPECTED', 'tree/deep/skip-copy/visible/', cut),
+      ('STRUCTURE_PACKAGE_UNEXPECTED', 'tree/skip/inside/', open),
+      ('STRUCTURE_PACKAGE_UNEXPECTED', 'tree/deep/skip/inside/', open),
+      ('STRUCTURE_PACKAGE_UNEXPECTED', 'tree/deep/skip-copy/visible/', open),
+    ]),
+  );
+  expect(
+    jsonObjects(payload['unknowns']).where(
+      (row) => (row['rule_pointer'] as String?)?.startsWith(cut) ?? false,
+    ),
+    isEmpty,
+  );
+}
+
+Future<void> _discoveryBasenamePackages(Directory root) async {
+  for (final (path, name) in [
+    ('tree/skip/inside', 'inner'),
+    ('tree/deep/skip/inside', 'deep_inner'),
+    ('tree/deep/skip-copy/visible', 'similar'),
+    ('skip/registered', 'registered'),
+  ]) {
+    final segments = [root.path, ...path.split('/')];
+    final main = await File(p.joinAll([...segments, 'pubspec.yaml']))
+        .create(recursive: true);
+    await main.writeAsString('name: $name\n');
+    final lib = p.joinAll([...segments, 'lib']);
+    if (name == 'registered') {
+      await File(lib).writeAsString('wrong kind');
+    } else {
+      await Directory(lib).create();
+    }
+    await Directory(p.joinAll([...segments, 'drop'])).create();
+    await File(p.joinAll([...segments, 'current.dart'])).create();
+  }
+}
+
+const _discoveryBasenamePolicy = '''
+version: 1
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: [skip/registered/current.dart, tree/skip/inside/current.dart]
+exclude: []
+nodes: []
+external_dependencies:
+  packages: [{project: app, root: skip/registered/}]
+structure:
+  discovery:
+    cut:
+      project: app
+      bindings: [skip/registered/]
+      scope: [tree/, skip/registered/]
+      exclude: []
+      exclude_directory_basenames: [skip, drop]
+      source_roots: [lib/, drop/]
+    open:
+      project: app
+      bindings: []
+      scope: [tree/]
+      exclude: []
+      source_roots: [lib/]
+''';

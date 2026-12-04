@@ -24,7 +24,12 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
     );
   }
   for (final key in policy.keys) {
-    if (![...required, 'external_dependencies', 'structure'].contains(key)) {
+    if (![
+      ...required,
+      'exclude_directory_basenames',
+      'external_dependencies',
+      'structure',
+    ].contains(key)) {
       return PolicyDiagnostic(
         'POLICY_SCHEMA_INVALID',
         'error',
@@ -99,8 +104,28 @@ String? _validateShape(Map<Object?, Object?> policy) {
     final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
     if (error != null) return error;
   }
-  return _validateExternal(policy) ?? _validateStructure(policy);
+  return _validateDirectoryBasenames(policy, '') ??
+      _validateExternal(policy) ??
+      _validateStructure(policy);
 }
+
+String? _validateDirectoryBasenames(
+  Map<Object?, Object?> value,
+  String pointer,
+) {
+  const key = 'exclude_directory_basenames';
+  return value.containsKey(key)
+      ? _validateArray(value[key], _schemaBasename, '$pointer/$key')
+      : null;
+}
+
+bool _schemaBasename(Object? value) =>
+    value is String &&
+    _schemaPath(value) &&
+    value != '.' &&
+    value != '..' &&
+    !value.contains('/') &&
+    !value.contains(r'\');
 
 // Admit the closed external block atomically, retaining module-before-owner
 // shape precedence and the existing selector grammar at each original entry.
@@ -415,7 +440,12 @@ String? _validateDiscoveryProfile(Object? value, String pointer) {
   final error = _validateFields(
     value,
     ['project', 'bindings', 'scope', 'exclude', 'source_roots'],
-    ['name_format', 'forbidden_names', 'membership'],
+    [
+      'name_format',
+      'forbidden_names',
+      'membership',
+      'exclude_directory_basenames',
+    ],
     pointer,
   );
   if (error != null) return error;
@@ -452,7 +482,7 @@ String? _validateDiscoveryProfile(Object? value, String pointer) {
     );
     if (error != null) return error;
   }
-  return null;
+  return _validateDirectoryBasenames(profile, pointer);
 }
 
 // Closed fields, finite character sets and optional segment scalar checks share

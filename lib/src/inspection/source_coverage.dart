@@ -1,5 +1,6 @@
 import '../plan/repository_path.dart';
-import 'project_evidence.dart' show sourceLanguage;
+import 'project_evidence.dart'
+    show CanonicalCorpus, PackageSearchEvidence, sourceLanguage;
 
 /// Index of original paths for lexical selection and native coverage queries.
 final class SourcePathIndex {
@@ -87,6 +88,42 @@ final class _SourcePathNode {
 Iterable<String> _segments(String path) =>
     path == './' ? const [] : path.split('/').where((part) => part.isNotEmpty);
 
+/// A prune depends on its original no-follow directory route and the parent
+/// inventory. Conflicts within the pruned contents leave that proof usable.
+Iterable<String> qualifiedDirectoryPrunes(
+  Iterable<String> pruned,
+  Iterable<String> conflicts,
+) {
+  if (pruned.isEmpty || conflicts.isEmpty) return pruned;
+  final affected = SourcePathIndex(
+    conflicts.map((path) => path.endsWith('/') ? path : '$path/'),
+  );
+  return pruned.where((path) => !affected.covers(path));
+}
+
+Iterable<String> discoveryPrunes(
+  PackageSearchEvidence? search,
+  Iterable<String> conflicts,
+) => qualifiedDirectoryPrunes(search?.prunedDirectories ?? const [], conflicts);
+
+/// A qualified directory prune closes its descendants and also establishes
+/// that the endpoint itself is a directory, so no regular file occupies it.
+Iterable<String> directoryPruneCoverage(Iterable<String> directories) sync* {
+  final suffix = RegExp(r'/$');
+  for (final directory in directories) {
+    yield directory;
+    yield directory.replaceFirst(suffix, '');
+  }
+}
+
+Iterable<String> sourceExclusions(
+  CanonicalCorpus corpus,
+  Iterable<String> literalExclusions,
+  Iterable<String> conflicts,
+) => literalExclusions.followedBy(
+  qualifiedDirectoryPrunes(corpus.prunedSourceDirectories, conflicts),
+);
+
 /// Native completion and gaps qualify a selected source domain. Policy
 /// exclusions are logical path masks and retain their exact/directory shape.
 final class SourceCoverage {
@@ -101,6 +138,20 @@ final class SourceCoverage {
   }) : _completed = SourcePathIndex(completed),
        _policyExclusions = SourcePathIndex(policyExclusions),
        _physicalGaps = SourcePathIndex(physicalGaps);
+
+  SourceCoverage.forCorpus(
+    CanonicalCorpus corpus,
+    Iterable<String> literalExclusions,
+    Iterable<String> conflicts,
+  ) : this(
+        completed: corpus.completedScopes,
+        policyExclusions: sourceExclusions(
+          corpus,
+          literalExclusions,
+          conflicts,
+        ),
+        physicalGaps: corpus.sourceGaps.followedBy(conflicts),
+      );
 
   bool complete(
     String domain, {

@@ -44,8 +44,10 @@ path remains, including failure before creation; it does not promise deletion.
 
 ## Physical observations
 
-- Excluded subtrees are skipped before following scope prefixes. Included source
-  links are refused; undiscovered linked corpus cannot report clean.
+- Literal `exclude` skips subtrees before following scope prefixes. A basename
+  cutoff uses the no-follow directory kind from the existing parent inventory
+  when the walk reaches it. Included source links are refused and leave
+  traversal incomplete.
 - Source and opt-in package-discovery requests share one root-to-child async
   progression with independent masks and exclusions. A current directory
   inventory locally admits the exact next segment of every pending boundary;
