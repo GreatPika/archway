@@ -3123,7 +3123,10 @@ class _ForbiddenPaths {
     final selector = branch.placement ?? branch.route;
     final rows = _placementDeclarations[(root.profile, root.binding, selector)];
     if (rows == null) return false;
-    return rows.hasPending(root.sourceRoot, branch.owner, gap.path) ||
+    return rows.hasPending(root.sourceRoot, branch.owner, gap.path, (
+          path: branch.path,
+          lowercase: rule.lowercase,
+        )) ||
         rows.overlapping(gap).any((placement) {
           final (row, _) = placement;
           if ((row.sourceRoot != null && row.sourceRoot != root.sourceRoot) ||
@@ -3628,21 +3631,26 @@ class _ForbiddenPlacementDeclarations {
     }
   }
 
-  Map<(String?, PlanNode?), SourcePathIndex> _indexPendingRegions() {
+  Map<(String?, PlanNode?), _PendingPlacementRegions> _indexPendingRegions() {
     final regions = _pendingPrefixes.map(
-      (key, paths) => MapEntry(key, SourcePathIndex(paths)),
+      (key, paths) => MapEntry(key, _PendingPlacementRegions(paths)),
     );
     _pendingPrefixes.clear();
     return regions;
   }
 
-  bool hasPending(String sourceRoot, PlanNode? owner, String domain) {
-    final exact = repositoryPathKind(domain) == RepositoryPathKind.exact;
-    bool overlaps(SourcePathIndex? region) =>
-        region != null &&
-        (exact
-            ? region.covers(domain, includeEndpoint: false)
-            : region.hasPhysicalOverlap(domain));
+  bool hasPending(
+    String sourceRoot,
+    PlanNode? owner,
+    String gap,
+    ({ForbiddenPathPredicate? path, bool lowercase}) selector,
+  ) {
+    final comparison = selector.lowercase ? gap.toLowerCase() : gap;
+    final narrowed = _pendingPlacementDomain(comparison, selector.path);
+    final domain = narrowed == comparison ? gap : narrowed;
+    final original = selector.lowercase && narrowed != comparison ? gap : null;
+    bool overlaps(_PendingPlacementRegions? region) =>
+        region?.overlaps(domain, original: original) ?? false;
 
     return overlaps(_pendingRegions[(sourceRoot, owner)]) ||
         overlaps(_pendingRegions[(null, owner)]);
@@ -3668,6 +3676,49 @@ class _ForbiddenPlacementDeclarations {
         }
       }
     }
+  }
+}
+
+String _pendingPlacementDomain(String gap, ForbiddenPathPredicate? predicate) {
+  if (repositoryPathKind(gap) == RepositoryPathKind.exact) return gap;
+  if (predicate?.exact case final exact?) return exact;
+  if (predicate?.prefix case final prefix?
+      when repositoryPathMatches(gap, prefix)) {
+    return prefix;
+  }
+  return gap;
+}
+
+class _PendingPlacementRegions {
+  final SourcePathIndex _original;
+  late final _originalsByFolded = _indexFoldedRegions();
+  late final _folded = SourcePathIndex(_originalsByFolded.keys);
+
+  _PendingPlacementRegions(Iterable<String> prefixes)
+    : _original = SourcePathIndex(prefixes);
+
+  Map<String, SourcePathIndex> _indexFoldedRegions() {
+    final groups = <String, List<String>>{};
+    for (final prefix in _original.overlapping('./')) {
+      groups.putIfAbsent(prefix.toLowerCase(), () => []).add(prefix);
+    }
+    return groups.map((key, paths) => MapEntry(key, SourcePathIndex(paths)));
+  }
+
+  bool overlaps(String domain, {String? original}) {
+    if (original != null) {
+      // Each folded match must admit an original prefix in the physical gap.
+      return _folded
+          .overlapping(domain)
+          .any(
+            (prefix) =>
+                _originalsByFolded[prefix]?.hasPhysicalOverlap(original) ==
+                true,
+          );
+    }
+    return repositoryPathKind(domain) == RepositoryPathKind.exact
+        ? _original.covers(domain, includeEndpoint: false)
+        : _original.hasPhysicalOverlap(domain);
   }
 }
 
