@@ -14,6 +14,38 @@ import 'package:test/test.dart';
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test(
+    'cancelled exact probes reuse only corpus-admitted original routes',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp('archway-exact-');
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final ordinary = File(p.join(root.path, 'ordinary.dart'))
+        ..writeAsStringSync('ordinary');
+      final corpus = File(p.join(root.path, 'corpus.dart'))
+        ..writeAsStringSync('corpus');
+      final acquired = await observeCorpusInput(
+        corpus.path,
+        'source',
+        root.path,
+        FileSystemEntityType.file,
+      );
+      final attributed = acquired.observation.forProject('app');
+      final inputs = ObservedInputs(root.path)
+        ..add(await observeInput(ordinary.path, 'source'))
+        ..add(attributed);
+
+      final proofs = await observeRequiredTargets(inputs, [
+        'ordinary.dart',
+        'corpus.dart',
+      ], isCancelled: () => true);
+
+      expect(proofs, {'corpus.dart': same(attributed)});
+      await inputs.recheck();
+      expect(inputs.changed, isEmpty);
+    },
+  );
+
+  test(
     'failed replay still checks later structural routes and original content',
     () async {
       final temporary = await Directory.systemTemp.createTemp(

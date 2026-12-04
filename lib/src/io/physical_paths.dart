@@ -49,7 +49,7 @@ class PhysicalPaths {
 
   // Alias witnesses and the recursive walk share one hop budget and cycle set
   // for the selected physical route. Dot segments, cycle refusal, hop witnesses
-  // and onLink-before-expansion admission follow that same filesystem order.
+  // and admission before target lookup follow that same filesystem order.
   // Keep this route transaction together with its shared cycle/hop state.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   static PhysicalPathTrace trace(
@@ -122,14 +122,13 @@ class PhysicalPaths {
           );
         }
         final link = current;
+        // Admit the original link before acquiring any target information.
+        onLink?.call(link);
         final target = readLinkTarget(link);
         aliases.add({
           'observed_uri': File(link).uri.toString(),
           'target': target,
         });
-        // Callers may refuse an observed lexical hop before any work on its
-        // expanded target. With no callback, ordinary resolver tracing is intact.
-        onLink?.call(link);
         final expanded = p.isAbsolute(target)
             ? target
             : '${p.dirname(link)}${p.separator}$target';

@@ -85,7 +85,7 @@ bool nativeRouteRefusalUnchanged(NativeRouteRefusal old) {
     }
     return false;
   } on InvalidIntermediate catch (error) {
-    return error.path == old.prefix.native &&
+    return error.path == _nativeSeparators(old.prefix.native) &&
         (root == null
                 ? refusedNativeKind(error.kind) ?? observationKind(error.kind)
                 : _structuralKind(error.kind)) ==
@@ -192,6 +192,7 @@ InputObservation completeObservation({
   required List<Map<String, String>> hops,
   List<int>? bytes,
   String? inventoryHash,
+  String? corpusRoot,
 }) {
   final String? hash;
   if (kind == 'file' && canonical != null && bytes != null) {
@@ -214,6 +215,7 @@ InputObservation completeObservation({
     role,
     project,
     hops,
+    corpusRoot,
   );
 }
 
@@ -248,7 +250,7 @@ Stream<FileSystemEntity> observedDirectoryEntries(String native) async* {
 // Extend only ordinary absolute Windows paths whose components retain Win32
 // spelling. This lexical decision is independent of streaming and error recovery.
 String _windowsListingPath(String native) {
-  final path = native.replaceAll('/', r'\');
+  final path = _nativeSeparators(native);
   final root = p.windows.rootPrefix(path);
   final ordinaryDrive = RegExp(r'^[A-Za-z]:\\$').hasMatch(root);
   final ordinaryUnc = RegExp(r'^\\\\[^\\?\.][^\\]*\\[^\\]+\\?$').hasMatch(root);
@@ -263,6 +265,11 @@ String _windowsListingPath(String native) {
   }
   return native;
 }
+
+// A lexical route key equates Windows separator spellings only. Case, dots,
+// Unicode spelling and POSIX backslashes continue to identify original routes.
+String _nativeSeparators(String native) =>
+    Platform.isWindows ? native.replaceAll('/', r'\') : native;
 
 // Kind handoffs compare existing samples; they must not issue confirming I/O.
 void requireCorpusKind(
@@ -281,8 +288,15 @@ typedef ObservedInputAcquisition = ({
   List<ObservedInventoryEntry> entries,
 });
 
-// Keep ordinary observations (including final recheck) independent of corpus
-// admission. A checked inventory exists only for this individual acquisition.
+/// Listing failed after the directory's own original route was observed.
+class CorpusInventoryFailure extends FileSystemException {
+  final NativeKindWitness directory;
+
+  CorpusInventoryFailure(this.directory, FileSystemException failure)
+    : super(failure.message, failure.path, failure.osError);
+}
+
+// Ordinary alias-enabled observations retain their native acquisition rights.
 Future<InputObservation> observeInput(
   String native,
   String role, [
@@ -294,25 +308,30 @@ Future<ObservedInputAcquisition> observeCorpusInput(
   String role,
   String root,
   FileSystemEntityType admittedType,
-) => role == 'structure-kind'
-    ? _acquireCorpusKind(native, root, admittedType)
-    : _acquireInput(
-        native,
-        role,
-        null,
-        corpusRoot: root,
-        admittedType: admittedType,
-      );
+) {
+  root = _nativeSeparators(root);
+  return role == 'structure-kind'
+      ? _acquireCorpusKind(native, root, admittedType)
+      : _acquireInput(
+          native,
+          role,
+          null,
+          corpusRoot: root,
+          admittedType: admittedType,
+          retainEntries: true,
+        );
+}
 
 // The current inventory does not replace the child's original route proof.
 // Sample each component without following it, before any link-target lookup.
 // Only permitted outer root aliases use ordinary native tracing.
-// ignore: halstead-volume, cyclomatic-complexity
+// ignore: halstead-volume
 ({FileSystemEntityType type, String? canonical, List<Map<String, String>> hops})
 _sampleCorpusKind(String native, String root) {
   final route = PhysicalPaths.trace(root);
+  final original = _nativeSeparators(native);
   if (route.type != FileSystemEntityType.directory ||
-      (native != root && !p.isWithin(root, native))) {
+      (original != root && !p.isWithin(root, original))) {
     throw FileSystemException(
       'Structural endpoint is outside its admitted root',
       native,
@@ -321,9 +340,9 @@ _sampleCorpusKind(String native, String root) {
   var current = root;
   var canonical = route.path;
   var type = FileSystemEntityType.directory;
-  final components = native == root
+  final components = original == root
       ? <String>[]
-      : p.split(p.relative(native, from: root));
+      : p.split(p.relative(original, from: root));
   for (final component in components) {
     if (type != FileSystemEntityType.directory) {
       throw InvalidIntermediate(current, type, route.hops, null);
@@ -420,11 +439,12 @@ InputObservation observeCorpusRefusal(
   InputObservation prefix,
   String root,
 ) {
+  root = _nativeSeparators(root);
   InvalidIntermediate sample() {
     try {
       _sampleCorpusKind(native, root);
     } on InvalidIntermediate catch (error) {
-      if (error.path == prefix.native &&
+      if (error.path == _nativeSeparators(prefix.native) &&
           _structuralKind(error.kind) == prefix.kind) {
         return error;
       }
@@ -464,10 +484,30 @@ Future<ObservedInputAcquisition> _acquireInput(
   String? project, {
   String? corpusRoot,
   FileSystemEntityType? admittedType,
+  bool retainEntries = false,
 }) async {
   native = absoluteObservationPath(native);
+  Set<String?>? rootHopUris;
   void admitHop(String link) {
-    if (corpusRoot != null && p.isWithin(corpusRoot, link)) {
+    if (corpusRoot == null) return;
+    if (!p.isWithin(corpusRoot, link)) {
+      final allowed = rootHopUris ??= {
+        for (final hop in PhysicalPaths.trace(corpusRoot).hops)
+          hop['observed_uri'],
+      };
+      if (allowed.contains(fileUri(link))) return;
+    }
+    throw FileSystemException(
+      'Physical route changed during canonicalization',
+      native,
+    );
+  }
+
+  void requireCorpusRoute(PhysicalPathTrace route, FileSystemEntityType type) {
+    final fresh = PhysicalPaths.trace(native, onLink: admitHop);
+    requireCorpusKind(native, type, fresh.type);
+    if (fresh.path != route.path ||
+        jsonEncode(fresh.hops) != jsonEncode(route.hops)) {
       throw FileSystemException(
         'Physical route changed during canonicalization',
         native,
@@ -491,6 +531,7 @@ Future<ObservedInputAcquisition> _acquireInput(
   } else {
     (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
         ?.call(native);
+    if (admittedType != null) requireCorpusRoute(route, admittedType);
     canonical = fileUri(await File(native).resolveSymbolicLinks());
     if (needsCanonicalBracket(route.path, canonical)) {
       // Sample both routes on each side of the independent endpoint resolver.
@@ -512,21 +553,16 @@ Future<ObservedInputAcquisition> _acquireInput(
         admittedType,
         await FileSystemEntity.type(native, followLinks: false),
       );
-      final fresh = PhysicalPaths.trace(native, onLink: admitHop);
-      if (fresh.path != route.path ||
-          jsonEncode(fresh.hops) != jsonEncode(route.hops)) {
-        throw FileSystemException(
-          'Physical route changed during canonicalization',
-          native,
-        );
-      }
+      requireCorpusRoute(route, admittedType);
     }
     if (kind == 'file') {
       bytes = await File(native).readAsBytes();
     } else {
-      final inventory = await _directoryInventory(
+      final inventory = await _acquireInventory(
         native,
-        retainEntries: corpusRoot != null,
+        canonical,
+        route.hops,
+        retainEntries ? corpusRoot : null,
       );
       inventoryHash = inventory.hash;
       entries = inventory.entries;
@@ -542,9 +578,43 @@ Future<ObservedInputAcquisition> _acquireInput(
       hops: route.hops,
       bytes: bytes,
       inventoryHash: inventoryHash,
+      corpusRoot: corpusRoot,
     ),
     entries: entries,
   );
+}
+
+Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
+  String native,
+  String canonical,
+  List<Map<String, String>> hops,
+  String? corpusRoot,
+) async {
+  try {
+    return await _directoryInventory(native, retainEntries: corpusRoot != null);
+  } on FileSystemException catch (failure, stack) {
+    if (corpusRoot == null) rethrow;
+    final after = _sampleCorpusKind(native, corpusRoot);
+    if (after.type != FileSystemEntityType.directory ||
+        after.canonical != canonical ||
+        jsonEncode(after.hops) != jsonEncode(hops)) {
+      rethrow;
+    }
+    Error.throwWithStackTrace(
+      CorpusInventoryFailure(
+        NativeKindWitness(
+          native,
+          'directory',
+          observedFileUri(native),
+          canonical,
+          corpusRoot,
+          hops,
+        ),
+        failure,
+      ),
+      stack,
+    );
+  }
 }
 
 // Validate and hash one complete immediate listing before returning either the
@@ -586,7 +656,7 @@ class ObservedInputs {
   final changed = <String>{};
   final conflictedProjects = <String>{};
   bool rechecked = false;
-  ObservedInputs(this.root);
+  ObservedInputs(String root) : root = _nativeSeparators(root);
 
   /// Project affected original routes directly from this sole ledger, including
   /// structural observations without a compiler project. Output aliases are not
@@ -687,8 +757,7 @@ class ObservedInputs {
         } else if (old is NativeKindRefusal) {
           if (!nativeRefusalUnchanged(old)) _markChanged(old);
         } else {
-          final fresh = await observeInput(old.native, old.role);
-          if (fresh.identity != old.identity) _markChanged(old);
+          if (!await _contentUnchanged(old)) _markChanged(old);
         }
       } on Object catch (error) {
         if (old is NativeKindWitness && error is InvalidIntermediate) {
@@ -767,6 +836,31 @@ class ObservedInputs {
       'changed_inputs': changedKeys.map(location).toList(),
       'aliases': aliasKeys.map((k) => aliases[k]).toList(),
     };
+  }
+}
+
+Future<bool> _contentUnchanged(InputObservation old) async {
+  final root = old.corpusRoot;
+  if (root == null) {
+    return (await observeInput(old.native, old.role)).identity == old.identity;
+  }
+  try {
+    final sample = _sampleCorpusKind(old.native, root);
+    if (observationKind(sample.type) != old.kind ||
+        jsonEncode(sample.hops) != jsonEncode(old.symlinkHops)) {
+      return false;
+    }
+    final fresh = await _acquireInput(
+      old.native,
+      old.role,
+      old.project,
+      corpusRoot: root,
+      admittedType: sample.type,
+    );
+    return fresh.observation.identity == old.identity;
+  } on InvalidIntermediate {
+    // The original route no longer admits reaching its previously proved leaf.
+    return false;
   }
 }
 
@@ -894,8 +988,9 @@ Future<Map<String, InputObservation>> observeRequiredTargets(
   }
   final proofs = <String, InputObservation>{};
   for (final row in inputs._observations) {
-    if (routes.contains(row.native) && _requiredRouteProof(row, root)) {
-      proofs.putIfAbsent(row.native, () => row);
+    final route = _nativeSeparators(row.native);
+    if (routes.contains(route) && _requiredRouteProof(row, root)) {
+      proofs.putIfAbsent(route, () => row);
     }
   }
   for (final native in targets) {
@@ -961,13 +1056,5 @@ bool _requiredRouteProof(InputObservation row, String root) => switch (row) {
   NativeRouteRefusal() =>
     row.noFollowRoot == root && _requiredRouteProof(row.prefix, root),
   NativeKindWitness() => row.root == root,
-  _ =>
-    row.project == null &&
-        {'source', 'inventory'}.contains(row.role) &&
-        row.symlinkHops.every((hop) {
-          final observed = hop['observed_uri'];
-          if (observed == null) return false;
-          final native = PhysicalPaths.fromFileUri(Uri.parse(observed));
-          return native != root && !p.isWithin(root, native);
-        }),
+  _ => row.corpusRoot == root,
 };

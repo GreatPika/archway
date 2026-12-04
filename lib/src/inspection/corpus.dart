@@ -54,7 +54,8 @@ class _CorpusTraversal {
 
   Future<CanonicalCorpus> run() async {
     for (final scope in plan.scope) {
-      _boundaries.add(scope, _Purpose.source(scope, plan.exclude));
+      final purpose = _Purpose.source(scope, plan.exclude);
+      if (!purpose.excludes(scope)) _boundaries.add(scope, purpose);
     }
     for (final entry in plan.structure.discovery.entries) {
       final progress = _SearchProgress(entry.value);
@@ -105,8 +106,9 @@ class _CorpusTraversal {
     }
   }
 
-  String _native(String relative) =>
-      p.join(inputs.root, relative == './' ? '' : relative);
+  String _native(String relative) => relative == './'
+      ? inputs.root
+      : p.joinAll([inputs.root, ...relative.split('/')]);
 
   // A failure qualifies only the purposes that actually attempted this route.
   // Pending narrow requests keep their own gap even if a broad purpose succeeds.
@@ -250,12 +252,27 @@ class _CorpusTraversal {
           );
         } else {
           if (isCancelled()) return;
-          final acquired = await observeCorpusInput(
-            native,
-            'inventory',
-            inputs.root,
-            type,
-          );
+          final ObservedInputAcquisition acquired;
+          try {
+            acquired = await observeCorpusInput(
+              native,
+              'inventory',
+              inputs.root,
+              type,
+            );
+          } on CorpusInventoryFailure catch (failure) {
+            if (active.any((purpose) => purpose.rootKey != null)) {
+              inputs.add(failure.directory);
+              _recordKinds(
+                active,
+                type,
+                relative,
+                search,
+                failure.directory.canonical,
+              );
+            }
+            rethrow;
+          }
           inputs.add(acquired.observation);
           _recordKinds(
             active,
