@@ -61,8 +61,12 @@ ProjectEvidence borrows its read-only live values through B/E until handle
 retirement, so later extraction reads survive admission publication and failed
 context/document/SDK admission cannot erase physical MAIN presence. Common
 assessment merges these actual project/path candidates with discovery, never
-inferring MAIN from registration, basename or role strings. A package-name selection contributes static profile demand to the one
-existing pre-SDK native loop; path-only bans add no read, decode or traversal.
+inferring MAIN from registration, basename or role strings. A branch that can
+select MAIN and specifies a package name adds the roots of regular MAINs found
+within the profile's discovery bounds to the existing pre-SDK native loop.
+Source-only package-name branches reuse evidence from bindings and discovery
+candidates already selected for acquisition. Path-only bans add no read, decode
+or traversal.
 
 Final pure Assessment consumes fixed C ownership, qualified membership and
 rendered placement rows after the final original-input raw gate and before
