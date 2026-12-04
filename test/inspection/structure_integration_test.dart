@@ -379,6 +379,13 @@ void main() {
             'extra/pubspec.yaml',
             'app',
           ),
+          (
+            'identity-duplicate',
+            'STRUCTURE_PACKAGE_IDENTITY_DUPLICATE',
+            '/structure/discovery/workspace',
+            'extra/',
+            'app',
+          ),
           ('extra-source', 'SOURCE_UNOWNED', null, 'lib/unowned.dart', null),
           (
             'membership',
@@ -407,6 +414,20 @@ void main() {
             '/structure/discovery/workspace/membership/declaration_presence/0/main_required/0',
             'pubspec.yaml',
             'app',
+          ),
+          (
+            'leaf-split',
+            'STRUCTURE_OWNER_LEAF_INVALID',
+            '$groupPointer/rows/1',
+            null,
+            null,
+          ),
+          (
+            'shared-leaf-exception',
+            'STRUCTURE_LEAF_EXCEPTION_UNUSED',
+            '$groupPointer/leaf_exceptions/1',
+            null,
+            null,
           ),
           (
             'placement',
@@ -506,11 +527,8 @@ void main() {
           await Directory('${root.path}/extra/top').create();
           await File('${root.path}/extra/pubspec.yaml')
               .writeAsString('name: fixture');
-          if (scenario == 'name-duplicate') {
-            ((configured['external_dependencies'] as Map)['packages'] as List)
-                .add({'project': 'app', 'root': 'extra/'});
-            (profile['bindings'] as List).add('extra/');
-          }
+        case 'identity-duplicate':
+          await Link('${root.path}/extra').create(root.path);
         case 'missing-package':
           await manifest.delete();
         case 'root-kind':
@@ -543,6 +561,25 @@ void main() {
           await manifest.writeAsString(
             'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"',
           );
+        case 'leaf-split':
+          final routes = structure['routes'] as Map;
+          final area = routes['area'] as Map;
+          (area['allowed_tuples'] as List).add({
+            'zone': 'zone',
+            'role': 'service',
+          });
+          final placement = (member['placements'] as List).single as Map;
+          final rows = placement['rows'] as List;
+          ((rows[1] as Map)['coordinates'] as Map).remove('leaf');
+        case 'shared-leaf-exception':
+          final placement = (member['placements'] as List).single as Map;
+          (placement['leaf_exceptions'] as List).add({
+            'owner': 'a',
+            'route': 'area',
+            'source_root': 'lib/',
+            'shape': 'normal',
+            'coordinates': {'zone': 'zone', 'role': 'service', 'leaf': 'one'},
+          });
         case 'placement':
           ((structure['routes'] as Map)['tree'] as Map)['match'] = 'parent';
         case 'placement-owner':
@@ -602,9 +639,23 @@ void main() {
           await Link('${root.path}/lib/zone/service/one/hidden')
               .create('../../../../outside');
       }
+      if (scenario == 'name-duplicate' || scenario == 'identity-duplicate') {
+        ((configured['external_dependencies'] as Map)['packages'] as List).add({
+          'project': 'app',
+          'root': 'extra/',
+        });
+        (profile['bindings'] as List).add('extra/');
+      }
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(configured));
       final report = await Inspection().check(RepositorySelection(root.path));
+      if (scenario == 'leaf-split' || scenario == 'shared-leaf-exception') {
+        expect(report.diagnostics.map(_findingKey), [
+          (code, pointer, path, project, null),
+        ], reason: '$scenario ${report.diagnostics}');
+        expect(report.status, 'invalid_policy', reason: scenario);
+        continue;
+      }
       expect(
         report.diagnostics,
         isEmpty,
@@ -619,30 +670,14 @@ void main() {
         expect(jsonObject(report.payload['observed'])['files'], 9);
       } else {
         expect(
-          negatives.map(
-            (row) => (
-              row['code'],
-              row['rule_pointer'],
-              row['path'],
-              row['project_id'],
-              row['source_range'],
-            ),
-          ),
+          negatives.map(_findingKey),
           contains((code, pointer, path, project, null)),
           reason: '$scenario $negatives',
         );
       }
       if (scenario == 'unknown-OR') {
         expect(
-          unavailable.map(
-            (row) => (
-              row['code'],
-              row['rule_pointer'],
-              row['path'],
-              row['project_id'],
-              row['source_range'],
-            ),
-          ),
+          unavailable.map(_findingKey),
           contains((
             'STRUCTURE_UNAVAILABLE',
             '/structure/forbidden_paths/4',
@@ -668,6 +703,19 @@ void main() {
         );
       }
       if (scenario == 'root-kind') await File('${root.path}/top').delete();
+      if (scenario == 'identity-duplicate') {
+        await Link('${root.path}/extra').delete();
+      }
     }
   });
 }
+
+(Object?, Object?, Object?, Object?, Object?) _findingKey(
+  Map<String, Object?> row,
+) => (
+  row['code'],
+  row['rule_pointer'],
+  row['path'],
+  row['project_id'],
+  row['source_range'],
+);
