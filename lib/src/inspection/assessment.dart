@@ -320,6 +320,11 @@ class InspectionAssessment {
     Set<String> conflictedProjects,
   ) {
     final owners = <String, Ownership>{};
+    late final exclusions = SourcePathIndex(
+      sourceExclusions(corpus, plan.exclude, conflictedPaths),
+    );
+    bool corpusComplete(String path) =>
+        _requiredCorpusComplete(plan, path, corpus, exclusions);
     for (final fact in required) {
       if (fact.active == false) continue;
       final path = fact.address.value;
@@ -333,7 +338,7 @@ class InspectionAssessment {
         _requiredFinding(fact, code, path);
         continue;
       }
-      _assessRequiredFacets(plan, fact, owners, corpus);
+      _assessRequiredFacets(plan, fact, owners, corpusComplete);
     }
   }
 
@@ -345,7 +350,7 @@ class InspectionAssessment {
     Plan plan,
     RequiredFileFact fact,
     Map<String, Ownership> owners,
-    CanonicalCorpus corpus,
+    bool Function(String path) corpusComplete,
   ) {
     final path = fact.address.value;
     if (path == null) return;
@@ -363,7 +368,7 @@ class InspectionAssessment {
       }
     }
     if (fact.rule.inCorpus && !_files.containsKey(path)) {
-      final complete = _requiredCorpusComplete(plan, path, corpus);
+      final complete = corpusComplete(path);
       _requiredFinding(
         fact,
         complete ? 'STRUCTURE_REQUIRED_CORPUS' : 'STRUCTURE_UNAVAILABLE',
@@ -656,8 +661,11 @@ class InspectionAssessment {
     for (final entry in plan.structure.discovery.entries) {
       final profile = entry.value;
       final search = corpus.packageSearches[entry.key]!;
+      final pruned = discoveryPrunes(search, conflicts);
+      final prunedIndex = pruned.isEmpty ? null : SourcePathIndex(pruned);
       final completed = [
         ...search.completedScopes,
+        ...pruned,
         // Intentional discovery exclusion closes an empty search region. It
         // cannot close ordinary full-source occupancy, which uses source facts.
         ...profile.exclude.where(
@@ -665,7 +673,9 @@ class InspectionAssessment {
         ),
       ];
       final searchConflicts = conflicts.where(
-        (path) => _discoveryConflictRelevant(profile, path),
+        (path) =>
+            _discoveryConflictRelevant(profile, path) &&
+            prunedIndex?.covers(path) != true,
       );
       final gaps = [...search.gaps, ...searchConflicts];
       final complete = _sourceDomainComplete(profile.scope, completed, gaps);
@@ -698,7 +708,10 @@ class InspectionAssessment {
           ),
         );
       }
-      _assessSourceRootKinds(profile, search, expected, conflicts);
+      _assessSourceRootKinds(profile, search, (
+        expected: expected,
+        pruned: prunedIndex,
+      ), conflicts);
       for (final root in missing.entries) {
         (root.value ? violations : unknowns).add(
           inspectionDiagnostic(
@@ -732,27 +745,30 @@ class InspectionAssessment {
   void _assessSourceRootKinds(
     PackageDiscoveryProfile profile,
     PackageSearchEvidence search,
-    Set<String> expected,
+    ({Set<String> expected, SourcePathIndex? pruned}) selection,
     List<String> conflicts,
   ) {
     for (final package in search.packages.entries) {
-      if (!expected.contains(package.key) &&
+      final expected = selection.expected.contains(package.key);
+      if (!expected &&
           !_packageCandidate(package.key, package.value, conflicts)) {
         continue;
       }
+      final prefix = package.key == './' ? '' : package.key;
       for (final root in profile.sourceRoots.entries) {
         final fact = package.value.sourceRoots[root.key];
+        final requested = root.key == './' ? package.key : '$prefix${root.key}';
         final disputed =
             fact != null &&
             _structuralDependencyConflicted(fact.path, conflicts);
-        if (fact == null || fact.kind == 'symlink' || disputed) {
+        if (fact == null
+            ? expected || selection.pruned?.covers(requested) != true
+            : fact.kind == 'symlink' || disputed) {
           unknowns.add(
             inspectionDiagnostic(
               'STRUCTURE_UNAVAILABLE',
               'Configured source-root proof is unavailable or hides a linked domain.',
-              path:
-                  fact?.path ??
-                  '${package.key == './' ? '' : package.key}${root.key}',
+              path: fact?.path ?? requested,
               project: profile.project.id,
               pointer: root.value,
             ),
@@ -902,11 +918,7 @@ class InspectionAssessment {
       return;
     }
     final conflicts = conflictedPaths;
-    final coverage = SourceCoverage(
-      completed: corpus.completedScopes,
-      policyExclusions: plan.exclude,
-      physicalGaps: corpus.sourceGaps.followedBy(conflicts),
-    );
+    final coverage = SourceCoverage.forCorpus(corpus, plan.exclude, conflicts);
     _assessPlacementOccupancy(coverage);
     if (plan.occupiedNodes.isEmpty && plan.structure.occupiedOwns.isEmpty) {
       return;
@@ -2172,9 +2184,14 @@ String? _requiredPresenceFailure(
   return proof.kind == fact.rule.kind ? null : 'STRUCTURE_REQUIRED_KIND';
 }
 
-bool _requiredCorpusComplete(Plan plan, String path, CanonicalCorpus corpus) =>
+bool _requiredCorpusComplete(
+  Plan plan,
+  String path,
+  CanonicalCorpus corpus,
+  SourcePathIndex exclusions,
+) =>
     plan.scope.any((scope) => repositoryPathMatches(scope, path)) &&
-    !plan.exclude.any((exclude) => repositoryPathMatches(exclude, path)) &&
+    !exclusions.covers(path) &&
     _sourceDomainComplete([path], corpus.completedScopes, corpus.sourceGaps);
 
 // Invocation-local literal dispatch. A candidate is split once per requested
@@ -2325,6 +2342,10 @@ class _ForbiddenPaths {
   // source eligibility is independent of MAIN eligibility and never folds native
   // spellings; the derived refs/index expire with this pure assessment.
   _ForbiddenCoverage? _exclusions;
+  late final _sourcePrunes = qualifiedDirectoryPrunes(
+    corpus.prunedSourceDirectories,
+    conflicts.paths,
+  );
   final _profileExclusions = <PackageDiscoveryProfile, _ForbiddenCoverage>{};
   final _sourceInert = <(ForbiddenPathRule, ForbiddenPathSelection)>{};
   final _rawConflicts = _ForbiddenCoverage();
@@ -2429,7 +2450,7 @@ class _ForbiddenPaths {
     var index = _exclusions;
     if (index == null) {
       index = _ForbiddenCoverage();
-      for (final exclude in plan.exclude) {
+      for (final exclude in plan.exclude.followedBy(_sourcePrunes)) {
         index.at(exclude).domains.add((
           profile: null,
           root: null,
@@ -2788,14 +2809,17 @@ class _ForbiddenPaths {
       final gaps = {...?search?.gaps, ...?discoveryConflicts[profile]};
       if (gaps.isEmpty && !corpus.traversalCancelled) continue;
       final selected = SourcePathIndex(profile.scope);
+      final pruned = directoryPruneCoverage(
+        discoveryPrunes(search, conflicts.paths),
+      );
       if (gaps.isNotEmpty) {
-        final excluded = SourcePathIndex(profile.exclude);
+        final excluded = SourcePathIndex(profile.exclude.followedBy(pruned));
         for (final gap in gaps) {
           _mainSearchGap(profile, selected, excluded, gap);
         }
       }
       if (corpus.traversalCancelled) {
-        _unfinishedMainCoverage(profile, search, selected);
+        _unfinishedMainCoverage(profile, search, selected, pruned);
       }
     }
     _selectedMainCoverage();
@@ -2843,10 +2867,12 @@ class _ForbiddenPaths {
     PackageDiscoveryProfile profile,
     PackageSearchEvidence? search,
     SourcePathIndex selected,
+    Iterable<String> pruned,
   ) {
     final completed = SourcePathIndex([
       ...profile.exclude,
       ...?search?.completedScopes,
+      ...pruned,
     ]);
     for (final scope in profile.scope) {
       if (completed.covers(scope) ||
@@ -2926,7 +2952,9 @@ class _ForbiddenPaths {
   }
 
   void _unfinishedSourceCoverage(_ForbiddenCoverage domains) {
-    final completed = SourcePathIndex(corpus.completedScopes);
+    final completed = SourcePathIndex(
+      corpus.completedScopes.followedBy(directoryPruneCoverage(_sourcePrunes)),
+    );
     for (final selection in domains.descendants().toSet()) {
       final path = selection.path;
       final profile = selection.profile;

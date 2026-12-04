@@ -32,18 +32,3 @@ separator with a lexical escape.
 
 The cohesion refactor preserved the existing oracle result. Change diagnostic
 precedence in a separate oracle correction.
-
-### FU-011 — Prune directories by exact basename within selected acquisition bounds
-
-Owner [Inspection corpus traversal](../../lib/src/inspection/corpus.dart).
-
-The [current policy](../../docs/spec/requirements.md#policy) selects explicit
-repository-relative exclusions. Ordinary source and package discovery each
-apply their own exclusions to literal paths. Pruning an exact directory basename
-at unknown depths in those bounds requires a separate predicate.
-
-When porting a check that must skip such directories, define an opt-in exact
-directory-basename predicate within the selected bounded traversal. Verify
-pruning at multiple depths, similar names, and independent ordinary source and
-discovery admission. The predicate would change acquisition and completion,
-so it needs separate product acceptance.

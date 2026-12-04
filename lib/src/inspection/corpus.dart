@@ -32,17 +32,20 @@ Future<CanonicalCorpus> enumerateCorpus(
 // Inventories stay local to their visit. Compact facts survive acquisition.
 // This owner couples native admission, child proofs and purpose completion.
 // splitting those phases would retain inventories or duplicate progression.
-// ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes
+// The cutoff updates the same visit's coverage and pending starts before I/O.
+// ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes, number-of-methods
 class _CorpusTraversal {
   final Plan plan;
   final ObservedInputs inputs;
   final List<Map<String, Object?>> unknowns;
   final List<Map<String, Object?>> warnings;
   final bool Function() isCancelled;
+  final bool _prunesDirectories;
   final _boundaries = _Boundary();
   final _files = <String>{};
   final _completed = <String>[];
   final _gaps = <String>{};
+  Set<String>? _prunedSourceDirectories;
   final _searches = <String, _SearchProgress>{};
   _CorpusTraversal(
     this.plan,
@@ -50,11 +53,19 @@ class _CorpusTraversal {
     this.unknowns,
     this.warnings,
     this.isCancelled,
-  );
+  ) : _prunesDirectories =
+          plan.excludeDirectoryBasenames.isNotEmpty ||
+          plan.structure.discovery.values.any(
+            (profile) => profile.excludeDirectoryBasenames.isNotEmpty,
+          );
 
   Future<CanonicalCorpus> run() async {
     for (final scope in plan.scope) {
-      final purpose = _Purpose.source(scope, plan.exclude);
+      final purpose = _Purpose.source(
+        scope,
+        plan.exclude,
+        plan.excludeDirectoryBasenames,
+      );
       if (!purpose.excludes(scope)) _boundaries.add(scope, purpose);
     }
     for (final entry in plan.structure.discovery.entries) {
@@ -69,6 +80,7 @@ class _CorpusTraversal {
       _files,
       completedScopes: _completed,
       sourceGaps: _gaps,
+      prunedSourceDirectories: _prunedSourceDirectories ?? const [],
       traversalCancelled: isCancelled(),
       packageSearches: _searches.map(
         (name, search) => MapEntry(name, search.freeze()),
@@ -145,6 +157,40 @@ class _CorpusTraversal {
     }
   }
 
+  // Record both evidence facets while retiring the exact same pending starts.
+  // The source endpoint, source suffix and discovery cutoff have distinct proof.
+  // ignore: cyclomatic-complexity
+  void _pruneDirectory(
+    String relative,
+    List<_Purpose> active,
+    List<_Purpose> pending,
+  ) {
+    final basename = p.posix.basename(relative);
+    bool prunes(_Purpose purpose) {
+      if (!purpose.excludeDirectoryBasenames.contains(basename)) return false;
+      if (purpose.source && plan.structure.needsSourceEvidence) {
+        (_prunedSourceDirectories ??= {}).add(_directoryPath(relative));
+        if (!purpose.descend && purpose.scope == relative) {
+          _completed.add(relative);
+        }
+      }
+      if (purpose.search case final progress? when purpose.descend) {
+        (progress.prunedDirectories ??= {}).add(_directoryPath(relative));
+      }
+      return true;
+    }
+
+    pending.removeWhere((purpose) {
+      if (!prunes(purpose)) return false;
+      // Each pending purpose has one original start in the boundary trie.
+      purpose.prunedBeforeStart = true;
+      return true;
+    });
+    active.removeWhere(
+      (purpose) => purpose.prunedBeforeStart || prunes(purpose),
+    );
+  }
+
   // Local prefix admission and domain dispatch share this inventory; endpoint
   // kind, original route and absence acquisition remain independently native.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
@@ -164,6 +210,16 @@ class _CorpusTraversal {
           unicode.nfc(relative) != relative) {
         throw const FormatException('Noncanonical source spelling.');
       }
+      if (admittedType == FileSystemEntityType.directory &&
+          _prunesDirectories) {
+        _pruneDirectory(relative, active, pending);
+        if (active.isEmpty && pending.isEmpty) return;
+      }
+      final hasPendingChildren =
+          boundary != null &&
+          (_prunesDirectories
+              ? boundary.hasChildren
+              : boundary.children.isNotEmpty);
       final type = await FileSystemEntity.type(native, followLinks: false);
       if (admittedType == FileSystemEntityType.notFound &&
           type != admittedType) {
@@ -210,8 +266,7 @@ class _CorpusTraversal {
             search,
             acquired.observation.canonical,
           );
-          if (boundary case final childBoundary?
-              when childBoundary.children.isNotEmpty) {
+          if (boundary case final childBoundary? when hasPendingChildren) {
             if (!isCancelled()) {
               _refuseRoots(relative, childBoundary, acquired.observation, type);
             }
@@ -235,8 +290,7 @@ class _CorpusTraversal {
                   purpose.descend && !purpose.excludesDirectory(relative),
             )
             .toList();
-        final pendingChildren = boundary?.children.isNotEmpty == true;
-        if (descend.isEmpty && !pendingChildren && source.isEmpty) {
+        if (descend.isEmpty && !hasPendingChildren && source.isEmpty) {
           if (isCancelled()) return;
           final acquired = await observeCorpusInput(
             native,
@@ -415,8 +469,7 @@ class _CorpusTraversal {
             acquired.observation.canonical,
           );
         }
-        if (boundary case final childBoundary?
-            when childBoundary.children.isNotEmpty) {
+        if (boundary case final childBoundary? when hasPendingChildren) {
           if (proof == null) {
             final acquired = await observeCorpusInput(
               native,
@@ -456,8 +509,7 @@ class _CorpusTraversal {
           search,
           acquired.observation.canonical,
         );
-        if (boundary case final childBoundary?
-            when childBoundary.children.isNotEmpty) {
+        if (boundary case final childBoundary? when hasPendingChildren) {
           if (!isCancelled()) {
             _refuseRoots(relative, childBoundary, acquired.observation, type);
           }
@@ -485,8 +537,7 @@ class _CorpusTraversal {
           search,
           acquired.observation.canonical,
         );
-        if (boundary case final childBoundary?
-            when childBoundary.children.isNotEmpty) {
+        if (boundary case final childBoundary? when hasPendingChildren) {
           if (!isCancelled()) {
             _refuseRoots(relative, childBoundary, acquired.observation, type);
           }
@@ -656,30 +707,35 @@ class _CorpusTraversal {
 
 class _Boundary {
   final children = <String, _Boundary>{};
-  final starts = <_Purpose>[];
-  final all = <_Purpose>[];
+  final _starts = <_Purpose>[];
+  final _all = <_Purpose>[];
+  Iterable<_Purpose> get starts => _starts.where((p) => !p.prunedBeforeStart);
+  Iterable<_Purpose> get all => _all.where((p) => !p.prunedBeforeStart);
+  bool get hasChildren => children.values.any((child) => child.all.isNotEmpty);
   void add(String path, _Purpose purpose) {
     var current = this;
-    current.all.add(purpose);
+    current._all.add(purpose);
     for (final segment
         in path.split('/').where((part) => part.isNotEmpty && part != '.')) {
       current = current.children.putIfAbsent(segment, _Boundary.new);
-      current.all.add(purpose);
+      current._all.add(purpose);
     }
-    current.starts.add(purpose);
+    current._starts.add(purpose);
   }
 }
 
 class _Purpose {
   final String scope;
   final List<String> exclude;
+  final Set<String> excludeDirectoryBasenames;
+  bool prunedBeforeStart = false;
   final bool source;
   final bool descend;
   final _SearchProgress? search;
   final _PackageProgress? probe;
   final bool main;
   final String? rootKey;
-  _Purpose.source(this.scope, this.exclude)
+  _Purpose.source(this.scope, this.exclude, this.excludeDirectoryBasenames)
     : source = true,
       descend = repositoryPathKind(scope) != RepositoryPathKind.exact,
       search = null,
@@ -691,6 +747,7 @@ class _Purpose {
       descend = true,
       search = progress,
       exclude = progress.profile.exclude,
+      excludeDirectoryBasenames = progress.profile.excludeDirectoryBasenames,
       probe = null,
       main = false,
       rootKey = null;
@@ -704,7 +761,10 @@ class _Purpose {
   }) : source = false,
        descend = false,
        search = progress,
-       exclude = expected ? const [] : progress.profile.exclude;
+       exclude = expected ? const [] : progress.profile.exclude,
+       excludeDirectoryBasenames = expected
+           ? const {}
+           : progress.profile.excludeDirectoryBasenames;
   bool excludes(String path) =>
       exclude.any((pattern) => repositoryPathMatches(pattern, path));
   bool excludesDirectory(String path) => exclude.any(
@@ -743,11 +803,13 @@ class _SearchProgress {
   final packages = <String, _PackageProgress>{};
   final completed = <String>[];
   final gaps = <String>{};
+  Set<String>? prunedDirectories;
   _SearchProgress(this.profile);
   PackageSearchEvidence freeze() => PackageSearchEvidence(
     {for (final entry in packages.entries) entry.key: entry.value.freeze()},
     completed,
     gaps,
+    prunedDirectories: prunedDirectories ?? const [],
   );
 }
 

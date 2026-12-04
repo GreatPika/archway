@@ -130,6 +130,15 @@ Neither discovery masks nor compiler filters alter C. Inventory entries expire
 with their visit. Completed parents compact child prefixes only after finishing;
 cancelled parents retain completed independent children.
 
+For an opt-in basename cutoff, the parent inventory supplies the no-follow
+directory kind when the ordered walk reaches that entry. The matching active
+purpose stops there and pending starts under the directory are retired for that
+purpose. Another acquisition purpose can still visit the same subtree. Keep
+compact directory-prefix certificates separately for ordinary source and for each
+discovery profile. The original parent inventory participates in raw conflict
+qualification and final independent replay. Cancellation retains the cutoffs
+already reached and leaves later purposes unfinished.
+
 The concrete pure Pub capability supplies MAIN's filename. Exact expected MAIN
 and source-root endpoint purposes are frozen from the selected binding references
 before traversal, even outside or excluded from broad search. They grant only

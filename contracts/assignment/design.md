@@ -1,10 +1,11 @@
 # Source-to-project and context assignment: decision v1
 
-Normative assignment contract. No YAML extensions.
+Normative assignment contract. The [policy contract](../json/decision.md) owns
+YAML fields.
 
 ## Normative rule
 
-Inspection independently enumerates corpus C: existing regular files with recognized code extensions in scope minus exclude. For a cancelled invocation, C is only the retained known subset fixed by [Stage A](#algorithm-and-evidence), not evidence of exhaustive coverage. Compiler directories, .gitignore, analyzer exclude, and generated markers do not reduce C. A policy-excluded source is not analyzed as a source, but a confirmed relation to it remains a violation. An area missed because traversal failed yields incomplete, not a zero-sized corpus. Symlinks and aliases follow the separate physical-path contract.
+Inspection independently enumerates corpus C: existing regular files with recognized code extensions in scope minus literal `exclude` and confirmed ordinary `exclude_directory_basenames` cutoffs. For a cancelled invocation, C is only the retained known subset fixed by [Stage A](#algorithm-and-evidence), not evidence of exhaustive coverage. Compiler directories, .gitignore, analyzer exclude, and generated markers do not reduce C. Literal `exclude` also governs confirmed local relation targets. Basename exclusion acts only during source acquisition. An area missed because traversal failed yields incomplete, not a zero-sized corpus. Symlinks and aliases follow the separate physical-path contract.
 
 Empty projects and nodes do not cancel enumeration of C; the same Stage A cancellation boundary applies regardless of those counts. json/decision.md defines EMPTY_PLAN and status for an empty or unknown corpus; combined policy/corpus acceptance cases are in empty-corpus-acceptance.json.
 

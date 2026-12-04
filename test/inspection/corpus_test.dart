@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/dart_fixture.dart' show dartFixture, dartPolicy;
@@ -13,6 +15,8 @@ import '../support/json_values.dart';
 // Plan results and the resulting Inspection coverage.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  _testDirectoryBasenameExclusions();
+
   test('source failures retain original admission scopes and actual descendant paths', () async {
     final temporary = await Directory.systemTemp.createTemp(
       'archway-source-boundaries-',
@@ -203,3 +207,109 @@ void main() {
     ]);
   });
 }
+
+void _testDirectoryBasenameExclusions() {
+  test(
+    'directory exclusions prune source routes while discovery can descend',
+    () async {
+      final root = await _sourceBasenameFixture();
+      final selection = RepositorySelection(root.path);
+      final visited = <String>[];
+      final report = await runZoned(
+        () => Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(selection),
+        zoneValues: {#archwayBeforeObservationCanonical: visited.add},
+      );
+      expect(report.diagnostics, isEmpty);
+      _expectSourceBasenameCoverage(report.payload);
+      expect(visited, isNot(contains(p.join(root.path, 'tree', 'skip.dart'))));
+      final loaded = await loadPlan(selection);
+      expect(
+        loaded.plan?.owner('tree/a/skip.dart/exact.dart').ownerId,
+        'module',
+      );
+    },
+  );
+}
+
+Future<Directory> _sourceBasenameFixture() async {
+  final temporary = await Directory.systemTemp.createTemp(
+    'archway-source-basename-',
+  );
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  for (final path in [
+    'tree/skip.dart/outer.dart',
+    'tree/a/skip.dart/exact.dart',
+    'tree/a/skip.dart/lib/hidden.dart',
+    'tree/b/skip.dart',
+    'tree/case/Skip.dart/case.dart',
+    'tree/skip.dart-copy/similar.dart',
+  ]) {
+    await File(p.joinAll([root.path, ...path.split('/')]))
+        .create(recursive: true);
+  }
+  if (!Platform.isWindows) {
+    await Link(p.join(root.path, 'tree', 'links', 'skip.dart'))
+        .create('absent', recursive: true);
+  }
+  await File(p.join(root.path, 'tree', 'a', 'skip.dart', 'pubspec.yaml'))
+      .writeAsString('name: admitted_package');
+  await File(p.join(root.path, 'architecture.yaml'))
+      .writeAsString(_sourceBasenamePolicy);
+  return root;
+}
+
+void _expectSourceBasenameCoverage(Map<String, Object?> payload) {
+  expect(
+    jsonObjects(jsonObject(payload['coverage'])['files'])
+        .map((row) => row['path']),
+    [
+      'tree/b/skip.dart',
+      'tree/case/Skip.dart/case.dart',
+      'tree/skip.dart-copy/similar.dart',
+    ],
+  );
+  expect(
+    jsonObjects(payload['violations'])
+        .where((row) => row['code'] == 'STRUCTURE_PACKAGE_UNEXPECTED')
+        .map((row) => row['path']),
+    ['tree/a/skip.dart/'],
+  );
+  expect(
+    jsonObjects(payload['unknowns'])
+        .where((row) => row['code'] == 'SOURCE_SYMLINK')
+        .map((row) => row['path']),
+    [if (!Platform.isWindows) 'tree/links/skip.dart'],
+  );
+}
+
+const _sourceBasenamePolicy = '''
+version: 1
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: [tree/, tree/a/skip.dart/exact.dart]
+exclude: []
+exclude_directory_basenames: [skip.dart]
+nodes:
+  - id: module
+    responsibility: Test ownership
+    owns: [tree/]
+    public: []
+    allows: []
+structure:
+  discovery:
+    workspace:
+      project: app
+      bindings: []
+      scope: [tree/a/skip.dart/]
+      exclude: []
+      source_roots: [lib/]
+''';

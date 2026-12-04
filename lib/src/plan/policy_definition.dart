@@ -278,6 +278,7 @@ class PackageDiscoveryProfile {
   final List<PackageDependencyBinding> bindings;
   final List<String> scope;
   final List<String> exclude;
+  final Set<String> excludeDirectoryBasenames;
   final Map<String, String> sourceRoots;
   final PackageMembershipSelection? membership;
   final FiniteNameFormat? nameFormat;
@@ -289,12 +290,14 @@ class PackageDiscoveryProfile {
     List<String> scope,
     List<String> exclude,
     Map<String, String> sourceRoots, {
+    Iterable<String> excludeDirectoryBasenames = const [],
     this.membership,
     this.nameFormat,
     Map<String, String> forbiddenNames = const {},
   }) : bindings = List.unmodifiable(bindings),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
+       excludeDirectoryBasenames = Set.unmodifiable(excludeDirectoryBasenames),
        sourceRoots = Map.unmodifiable(sourceRoots),
        forbiddenNames = Map.unmodifiable(forbiddenNames);
 }

@@ -231,6 +231,19 @@ heal an excluded linked MAIN mismatch. Distinct requested impossible endpoints
 share their actual failed-prefix proof and retain separate refused-route replay,
 while repeated reasons for one route share that same actual observation.
 
+Both policy dialects accept optional exact `exclude_directory_basenames` at the
+policy root and in each discovery profile, with invalid values attributed to
+their original array index. Native trees exercise multiple depths, different
+case and similar names, a regular file with the same basename, and a refused
+link wherever native link creation is available. Verify that a cutoff blocks a
+nested exact source or discovery scope even when another purpose visits the
+directory. A registered expected root beneath a discovery cutoff retains native
+endpoint proof and stays missing from the observed search set. Verify withheld
+ordinary full-domain and required-corpus coverage, deliberate closed discovery
+and forbidden search regions, and cancellation that retains a reached cutoff,
+earlier positives and later uncertainty. Replay a same-stem directory replaced
+by a file and verify the original parent inventory reports the change.
+
 Actual native MAIN tests must separately distinguish malformed YAML/nonmapping
 documents, missing/nonstring/native-invalid names, configured format/forbidden
 names and duplicate valid names from unreadable or conflicted unknowns. Two real
