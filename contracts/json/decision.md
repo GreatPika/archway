@@ -307,10 +307,11 @@ their first original element pointer within each record. Empty lists add no MAIN
 section demand. All fields/references are admitted before native work, in both
 dialects, and frozen deeply with the Plan.
 
-Each selected record demands raw MAIN facts upfront, independently of its later
-condition, registration role or source/SDK success. A qualifying unique current
-source of its owner in this exact package proves the condition true; complete
-relevant membership without that owner proves false; otherwise it is unknown.
+Each record with a nonempty `main_required` demands raw MAIN facts upfront,
+independently of its later condition, registration role or source/SDK success.
+A qualifying unique current source of its owner in this exact package proves the
+condition true. Complete relevant membership without that owner proves it false.
+Otherwise the condition is unknown.
 For each configured name actually observed in MAIN or an independently selected
 companion, complete absence of that owner yields
 `STRUCTURE_DECLARATION_WRONG_OWNER` at the original main_required element and
@@ -550,9 +551,11 @@ The condition owner and optional file owner are independent. Omitted `when` or
 `when: {has_current_owned_source: {profile, owner}}`: its existing discovery
 profile must select membership and the same original project/binding. A unique
 qualified current source owned by that module activates the obligation, even
-with an unrelated unfinished domain. Complete empty membership makes it
-inapplicable; otherwise activation is unknown. Planned roles, public declarations,
-probe-only entries and physical existence cannot activate it.
+with an unrelated unfinished domain. Complete membership in the selected package
+domain makes the obligation inapplicable when it proves that the named owner has
+no qualifying current source there, even if another owner has current sources.
+Otherwise activation is unknown. Planned roles, public declarations, probe-only
+entries and physical existence cannot activate it.
 
 After all existing source/MAIN observations join the sole raw ledger and analyzer
 handles retire, conditional obligations prepare the existing pure membership
@@ -966,25 +969,30 @@ conflicting required element. Module rules and dependency_overrides reject requi
 Required is exact to the logical binding and section, independent of imports;
 another root, section, main override or companion cannot satisfy it.
 
-An active rule has a present allow, nonempty deny, nonempty required list or nonempty constraints map. Inactive-only bindings read
-nothing extra. Before SDK preparation, each project reads root/pubspec.yaml once
-per active normalized binding through its existing traced provider and shared
-strict YAML reader. An active dependency_overrides rule additionally selects
-root/pubspec_overrides.yaml, immediately after the main file in binding order,
-for dependency_overrides only. Each selected file is an independent synchronous
-read/decode/admit transaction. A missing main file is unknown. Only confirmed
-terminal absence makes the optional companion empty; inaccessible, dangling or
+An active rule has a present allow, nonempty deny, nonempty required list or
+nonempty constraints map. Ordinary collection selection uses active section
+rules or central placement, which selects all three collections at every
+registered binding. A nonempty structural `declaration_presence.main_required`
+independently selects all three MAIN sections at its binding for raw presence
+facts. An empty list adds no section demand. Before SDK preparation, each project
+serves these demands with one read/decode of root/pubspec.yaml per selected
+normalized binding through its existing traced provider and shared strict YAML
+reader. Ordinary selection of dependency_overrides additionally selects
+root/pubspec_overrides.yaml, immediately after the main file in binding order, for
+dependency_overrides only. Structural MAIN presence adds no companion read.
+Each selected file is an independent synchronous read/decode/admit transaction.
+A missing main file is unknown. Only confirmed terminal absence makes the
+optional companion empty; inaccessible, dangling or
 invalid intermediate routes remain unknown. No exists-then-read duplicates a
 present file acquisition. A whole-document unreadable/nonregular/nonmapping,
 syntax or duplicate-key failure admits no occurrences from that file and never
-discards completed other-file facts. After successful decode,
-each active dependencies/dev_dependencies/dependency_overrides section is inspected independently. An
-absent/null manifest section is empty; a nonmapping section is unknown without
-suppressing the other section. Invalid or non-string entry names are unknown while
-valid peers remain eligible. Without active central placement, an unconfigured or inactive section is not inspected.
-All active main-manifest sections share its one read/decode; the companion
-selects only dependency_overrides. Raw override names in both files are independent
-occurrences for any value, including null, scalar, sequence or source mapping.
+discards completed other-file facts. After successful decode, each selected
+dependencies/dev_dependencies/dependency_overrides section is enumerated
+independently. For ordinary validation, an absent/null section is empty and a
+nonmapping section is unknown without suppressing the other sections. A section
+unselected by both the ordinary and structural demands is skipped. Raw override
+names in both selected files are independent occurrences for any value, including
+null, scalar, sequence or source mapping.
 Repeating, replacing or nulling a name in the companion never erases a base
 occurrence. Upgrade
 the CLI before opting in: older binaries reject the new optional section.
@@ -992,26 +1000,35 @@ Only a compact root-to-native-collection-to-name-to-ordered-occurrences index,
 one immutable main-manifest identity fact per root, and
 attributed unknowns escape the synchronous transaction. Each native collection
 also retains explicit main-name completeness, independent of diagnostics.
-Successful document mapping decode and completed section enumeration alone prove
-absence. Absent/null sections in a valid main mapping are complete empty scans.
-Fully enumerated numeric or invalid keys cannot equal accepted required ASCII
-names: retain their existing unknowns alongside known missing or present required
-names. Missing, failed, unfinished or cancelled main scans never imply absence;
-a companion never supplies main completeness. Occurrences carry their
+For exact-section required names, absence requires a successfully decoded MAIN
+mapping and completed enumeration of the selected section. Absent/null sections in
+a valid MAIN mapping are complete empty scans. Invalid or non-string entry keys
+cannot match accepted required ASCII names. Ordinary sections retain those
+entry-level unknowns alongside known missing or present names, and valid peers
+remain eligible. Structural MAIN presence uses its own raw completeness rules
+under package discovery membership, including the complete-empty treatment of
+known nonmapping sections. A failed or nonmapping MAIN document supplies no raw
+absence proof. Missing, failed, unfinished or cancelled MAIN scans never imply
+absence, and a companion never supplies MAIN completeness. Occurrences carry their
 actual logical file path; membership is represented solely by the enclosing keys; no manifest bytes, YAML trees, persistent cache or invented source/context cells
-are retained. Source scope, ownership and compiler membership do not select this work.
+are retained. Source observations, actual ownership and compiler membership do not
+gate this acquisition.
 
 Assessment evaluates completed occurrences under the same project raw-conflict gate as
-source facts, including after SDK/context preparation failure. Emit
+source facts, including after SDK/context preparation failure. For ordinary
+declaration rules, emit
 PACKAGE_DEPENDENCY_NOT_ALLOWED with the exact dependency and section in message,
 logical manifest path, explicit project_id, and first deny-element or allow-field
-rule_pointer below the original binding/section. Selected acquisition failures emit
-PACKAGE_DEPENDENCY_ANALYSIS_FAILED with the exact section and original pointer in
+rule_pointer below the original binding/section. Acquisition and section failures
+emit PACKAGE_DEPENDENCY_ANALYSIS_FAILED only for sections selected by an active
+binding rule or central placement. Use the exact section and original pointer in
 the message and at that section's pointer. Whole-file failures attribute each
-selected section independently to its actual file. Null ranges are
+ordinarily selected section independently to its actual file. Unavailable proof
+for an applicable structural MAIN requirement emits STRUCTURE_UNAVAILABLE at its
+original main_required element. Null ranges are
 permitted. Counts and source-edge projections remain truthful; incomplete/2 retains
 independent findings, and an unavailable SDK still prevents complete analysis.
-A completed main scan missing a required name emits
+A completed main scan missing an exact-section required name emits
 PACKAGE_DEPENDENCY_REQUIRED_MISSING at that name's first original required element,
 with the actual main manifest path, project and null source range. Incomplete
 scans retain PACKAGE_DEPENDENCY_ANALYSIS_FAILED, without inferring missing names.
@@ -1019,8 +1036,9 @@ Direct manifest faults do not become compiler listing-failure history.
 
 Cancellation guards bracket read, parse and section admission; deliver pending
 signals between completed file transactions and before SDK work. Stop new manifest work
-after cancellation is observed, retain completed rows, and mark every skipped
-selected file/section unknown. Issued synchronous work is not preempted. Existing
+after cancellation is observed and retain completed rows. Skipped ordinary
+sections are unknown. Skipped structurally selected sections supply no absence
+proof for their MAIN union. Issued synchronous work is not preempted. Existing
 terminal retirement, ordered raw merge and independent recheck retain all original
 observations and aliases, including parse/preparation failures. Conflicted suppliers
 are withheld before evaluation; late changes make the report incomplete without
