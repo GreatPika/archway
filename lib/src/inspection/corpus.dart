@@ -132,7 +132,7 @@ class _CorpusTraversal {
               : path,
         );
       }
-      if (purpose.descend) purpose.search?.gaps.add(path);
+      if (purpose.descend) purpose.search?.gaps.add(gap);
     }
     for (final location in sourceLocations) {
       unknowns.add(
