@@ -1286,18 +1286,16 @@ void main() {
       final (root, policyFile, policy) = await _boundedPathFixture();
       const live = 'lib/second/sample/live.dart';
       const compatibleGap = 'lib/second/sample/gap/';
-      final faultPaths = {
-        for (final path in [
-          'lib/first/gap/entry.txt',
-          '${compatibleGap}entry.txt',
-        ])
-          p.normalize(p.joinAll([root.path, ...path.split('/')])),
-      };
-      for (final path in [
-        ...faultPaths,
-        p.joinAll([root.path, ...live.split('/')]),
-      ]) {
-        await File(path).create(recursive: true);
+      const foreign = 'lib/first/gap/unread.dart';
+      const narrowFaults = [
+        'lib/first/gap/entry.txt',
+        '${compatibleGap}entry.txt',
+      ];
+      const wideFault = 'lib/entry.txt';
+      String nativePath(String path) =>
+          p.normalize(p.joinAll([root.path, ...path.split('/')]));
+      for (final path in [...narrowFaults, wideFault, live]) {
+        await File(nativePath(path)).create(recursive: true);
       }
       policy['projects'] = [
         {
@@ -1363,10 +1361,12 @@ void main() {
           },
         },
         'forbidden_paths': [
-          for (final path in [
-            'lib/first/gap/unread.dart',
-            live,
-            '${compatibleGap}unread.dart',
+          for (final (path, comparison) in [
+            ({'exact': foreign}, null),
+            ({'exact': live}, null),
+            ({'exact': '${compatibleGap}unread.dart'}, null),
+            ({'prefix': 'lib/first/'}, null),
+            ({'exact': foreign.toUpperCase()}, 'unicode_lowercase'),
           ])
             for (final selection in [
               {'route': 'second'},
@@ -1376,22 +1376,24 @@ void main() {
             ])
               {
                 'profile': 'workspace',
+                'comparison': ?comparison,
                 'select': [
-                  {
-                    'kind': 'source',
-                    ...selection,
-                    'path': {'exact': path},
-                  },
+                  {'kind': 'source', ...selection, 'path': path},
                 ],
               },
         ],
       };
       await policyFile.writeAsString(jsonEncode(policy));
-      for (final (name, category, code) in [
-        ('sample', 'violations', 'STRUCTURE_PATH_FORBIDDEN'),
-        ('invalid-name', 'unknowns', 'STRUCTURE_UNAVAILABLE'),
+      for (final (wide, name, category, code) in [
+        (false, 'sample', 'violations', 'STRUCTURE_PATH_FORBIDDEN'),
+        (false, 'invalid-name', 'unknowns', 'STRUCTURE_UNAVAILABLE'),
+        (true, 'sample', 'unknowns', 'STRUCTURE_UNAVAILABLE'),
+        (true, 'invalid-name', 'unknowns', 'STRUCTURE_UNAVAILABLE'),
       ]) {
         await File('${root.path}/pubspec.yaml').writeAsString('name: $name\n');
+        final faultPaths = (wide ? [wideFault] : narrowFaults)
+            .map(nativePath)
+            .toSet();
         final refused = <String>{};
         final report = await runZoned(
           () => Inspection(
@@ -1430,22 +1432,32 @@ void main() {
                   (kind, row['code'], row['path'], row['rule_pointer']),
           ],
           unorderedEquals([
-            (category, code, live, '/structure/forbidden_paths/2'),
-            (category, code, live, '/structure/forbidden_paths/3'),
+            (
+              category,
+              code,
+              wide ? 'lib/' : live,
+              '/structure/forbidden_paths/2',
+            ),
+            (
+              category,
+              code,
+              wide ? 'lib/' : live,
+              '/structure/forbidden_paths/3',
+            ),
             (
               'unknowns',
               'STRUCTURE_UNAVAILABLE',
-              compatibleGap,
+              wide ? 'lib/' : compatibleGap,
               '/structure/forbidden_paths/4',
             ),
             (
               'unknowns',
               'STRUCTURE_UNAVAILABLE',
-              compatibleGap,
+              wide ? 'lib/' : compatibleGap,
               '/structure/forbidden_paths/5',
             ),
           ]),
-          reason: 'Native package name: $name',
+          reason: 'Native package name: $name, listing faults: $faultPaths',
         );
       }
     },
