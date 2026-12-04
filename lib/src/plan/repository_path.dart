@@ -1,5 +1,11 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
+final _nonportablePathCharacters = RegExp(r'[\x00-\x1f\x7f:*?"<>|\[\]{}]');
+final _reservedDeviceName = RegExp(
+  r'^(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³])(?:\.|$)',
+  caseSensitive: false,
+);
+
 // Portable-path admission keeps drive, absolute, wildcard and parent-escape
 // rules at one canonicalization boundary.
 // ignore: halstead-volume, cyclomatic-complexity
@@ -11,7 +17,7 @@ String normalizeRepositoryPath(
   final value = unicode.nfc(raw.replaceAll('\\', '/'));
   if (value.isEmpty ||
       value.startsWith('/') ||
-      RegExp(r'[\x00-\x1f\x7f:*?"<>|\[\]{}]').hasMatch(value)) {
+      _nonportablePathCharacters.hasMatch(value)) {
     throw const FormatException(
       'Expected a portable repository-relative path.',
     );
@@ -30,12 +36,8 @@ String normalizeRepositoryPath(
       segments.removeLast();
       continue;
     }
-    if (part.endsWith('.') ||
-        part.endsWith(' ') ||
-        RegExp(
-          r'^(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³])(?:\.|$)',
-          caseSensitive: false,
-        ).hasMatch(part)) {
+    if (_hasNonportableComponentEnding(part) ||
+        _reservedDeviceName.hasMatch(part)) {
       throw const FormatException('Path contains a nonportable component.');
     }
     segments.add(part);
@@ -47,11 +49,25 @@ String normalizeRepositoryPath(
   return segments.join('/') + (directory || value.endsWith('/') ? '/' : '');
 }
 
-/// Validate a template affix in its component context, then normalize it alone.
-/// Probe bytes never become part of the canonical rendering/key representation.
+bool _hasNonportableComponentEnding(String component) =>
+    component.endsWith('.') || component.endsWith(' ');
+
+/// Validate the part of a component that is known before interpolation.
 String normalizeRepositoryPathAffix(String affix, {required bool beforeToken}) {
-  normalizeRepositoryPath(beforeToken ? '${affix}x' : 'x$affix', file: true);
-  return unicode.nfc(affix);
+  final normalized = unicode.nfc(affix);
+  // A fixed dot in the prefix makes the device stem independent of the name.
+  final reservedStem =
+      beforeToken &&
+      normalized.contains('.') &&
+      _reservedDeviceName.hasMatch(normalized);
+  if (_nonportablePathCharacters.hasMatch(normalized) ||
+      normalized.contains('/') ||
+      normalized.contains('\\') ||
+      reservedStem ||
+      (!beforeToken && _hasNonportableComponentEnding(normalized))) {
+    throw const FormatException('Path contains a nonportable component.');
+  }
+  return normalized;
 }
 
 /// Canonical decomposition for bounded component comparisons only.
