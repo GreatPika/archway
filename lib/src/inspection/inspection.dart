@@ -130,14 +130,16 @@ class Inspection {
               .add(rule.binding.root);
         }
       }
-      final namedProfiles = {
+      final mainNameProfiles = {
         for (final rule in plan.structure.forbiddenPaths)
           if (rule.profile case final profile?
-              when rule.select.any((branch) => branch.packageName != null))
+              when rule.select.any(
+                (branch) => branch.selectsMain && branch.packageName != null,
+              ))
             profile,
       };
       for (final entry in plan.structure.discovery.entries) {
-        if (!namedProfiles.contains(entry.value)) continue;
+        if (!mainNameProfiles.contains(entry.value)) continue;
         final roots = structuralRoots.putIfAbsent(
           entry.value.project.id,
           () => {},
