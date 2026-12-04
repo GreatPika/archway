@@ -1,0 +1,335 @@
+import '../../../tool/validation/json_values.dart' show sameJson;
+import 'declarations.dart' show declarationDiagnostics, requiredDiagnostics;
+import 'edges.dart' show expectedEdgeDiagnostics, indexNamedFiles;
+import 'policy.dart'
+    show
+        EntrypointRule,
+        EntrypointRuleFailure,
+        decide,
+        ownership,
+        validatePolicy;
+import 'validation.dart' show require;
+
+// Each independently supplied finite evidence role remains explicit.
+// ignore: number-of-parameters
+void verifyLinked(
+  Map<String, Object?> result,
+  Map<String, Object?> policy, {
+  Map<String, String> namedKeys = const {},
+  List<Map<String, Object?>> namedFiles = const [],
+  List<Map<String, Object?>> declarations = const [],
+  List<Map<String, Object?>> declarationScans = const [],
+}) {
+  validatePolicy(policy);
+  final payload = result['payload'] as Map<String, Object?>;
+  if (result['command'] == 'allows') {
+    _verifyAllowsDecision(payload, policy);
+    if (payload['mode'] == 'paths') _verifyEndpointOwnership(payload, policy);
+  }
+  if (result['command'] == 'node') {
+    final node = payload['node'] as Map<String, Object?>?;
+    if (node != null) {
+      _verifyNodeAncestry(node, policy);
+    }
+  }
+  if (result['command'] == 'subsystem') {
+    if (payload['mode'] == 'catalogue') {
+      _verifySubsystemCatalogue(payload, policy);
+    } else {
+      _verifySubsystemDetail(
+        payload['subsystem'] as Map<String, Object?>,
+        policy,
+      );
+    }
+  }
+  if (result['command'] == 'check') {
+    _verifyCheckDiagnostics(
+      payload,
+      policy,
+      (keys: namedKeys, files: indexNamedFiles(namedFiles)),
+      (declarations: declarations, scans: declarationScans),
+    );
+  }
+}
+
+// Finite declaration comparison checks complete context independently of Plan.
+void _verifySubsystemDetail(
+  Map<String, Object?> detail,
+  Map<String, Object?> policy,
+) {
+  final subsystems = ((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final declaration = subsystems
+      .where((s) => s['id'] == detail['id'])
+      .firstOrNull;
+  require(declaration != null, 'selected declared subsystem');
+  final selected = declaration as Map<String, Object?>;
+  _verifyAncestry(detail, selected, policy);
+  require(
+    detail['responsibility'] == selected['responsibility'],
+    'selected subsystem responsibility',
+  );
+  require(
+    sameJson(detail['children'], _subsystemChildren(policy, selected['id'])) &&
+        sameJson(detail['layers'], _subsystemLayers(selected)),
+    'complete immediate children and declared ordered layers',
+  );
+}
+
+List<Object?>? _subsystemLayers(Map<String, Object?> selected) {
+  return (selected['layers'] as List<Object?>?)?.map((raw) {
+    final group = raw as Map<String, Object?>;
+    return {
+      'id': group['id'],
+      'members': [...group['members'] as List<Object?>]
+        ..sort((a, b) => (a as String).compareTo(b as String)),
+    };
+  }).toList();
+}
+
+List<Object?> _subsystemChildren(Map<String, Object?> policy, Object? id) {
+  final children = <Object?>[];
+  for (final (kind, entities) in [
+    ('module', policy['nodes']),
+    ('subsystem', policy['subsystems'] ?? <Object?>[]),
+  ]) {
+    for (final e in (entities as List<Object?>).cast<Map<String, Object?>>()) {
+      if (e['parent'] == id) {
+        children.add({
+          'id': e['id'],
+          'kind': kind,
+          'responsibility': e['responsibility'],
+        });
+      }
+    }
+  }
+  children.sort(
+    (a, b) => ((a as Map<String, Object?>)['id'] as String).compareTo(
+      (b as Map<String, Object?>)['id'] as String,
+    ),
+  );
+  return children;
+}
+
+void _verifySubsystemCatalogue(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final declarations = {
+    for (final s
+        in ((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+            .cast<Map<String, Object?>>())
+      s['id']: s,
+  };
+  final rows = (payload['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  require(
+    rows.length == declarations.length,
+    'complete linked subsystem catalogue',
+  );
+  for (final row in rows) {
+    final declared = declarations.remove(row['id']);
+    require(
+      declared != null &&
+          row['responsibility'] == declared['responsibility'] &&
+          row['parent_id'] == declared['parent'],
+      'subsystem context differs from linked policy',
+    );
+  }
+}
+
+void _verifyAllowsDecision(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final mode = payload['mode'] as String;
+  final (source, target) = mode == 'ids'
+      ? (payload['from_id'] as String, payload['to_id'] as String)
+      : (
+          (payload['from'] as Map<String, Object?>)['path'] as String,
+          (payload['to'] as Map<String, Object?>)['path'] as String,
+        );
+  final expected = decide(policy, source, target, mode: mode);
+  if ((payload['policy_decision'], payload['reason']) !=
+      (expected.$1, expected.$2)) {
+    throw const EntrypointRuleFailure(
+      EntrypointRule.linkedAllowsDecision,
+      'decision differs from linked policy',
+    );
+  }
+  require(
+    payload['rule_pointer'] == expected.$3,
+    'rule pointer differs from linked policy',
+  );
+}
+
+void _verifyEndpointOwnership(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  for (final side in ['from', 'to']) {
+    final endpoint = payload[side] as Map<String, Object?>;
+    require(
+      (endpoint['owner_id'], endpoint['ownership']) ==
+          ownership(policy, endpoint['path'] as String),
+      'ownership differs from linked policy',
+    );
+  }
+}
+
+// Compare principal violations and independent target unknowns in one finite contract.
+// Same-pass declaration outcomes and owned pointer scopes avoid reevaluation.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+void _verifyCheckDiagnostics(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+  ({Map<String, String> keys, Map<Object, String?> files}) named,
+  ({List<Map<String, Object?>> declarations, List<Map<String, Object?>> scans})
+  declarationEvidence,
+) {
+  final facts = payload['facts'] as Map<String, Object?>;
+  final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
+  // This finite fixture oracle covers owned sources only. File-level discovery
+  // and compiler diagnostics are outside this linked-fixture comparison.
+  require(
+    edges.every(
+      (edge) => ownership(policy, edge['source'] as String).$1 != null,
+    ),
+    'linked fixture requires owned sources',
+  );
+  final edgeDiagnostics = expectedEdgeDiagnostics(policy, edges, named);
+  final declarations = declarationDiagnostics(
+    policy,
+    declarationEvidence.declarations,
+  );
+  final expected = [
+    ...edgeDiagnostics.violations,
+    ...declarations.violations,
+    ...requiredDiagnostics(
+      policy,
+      declarationEvidence.declarations,
+      declarationEvidence.scans,
+    ),
+  ];
+  final actual = [
+    for (final diagnostic
+        in (payload['violations'] as List<Object?>)
+            .cast<Map<String, Object?>>())
+      [
+        diagnostic['code'],
+        diagnostic['rule_pointer'],
+        diagnostic['path'],
+        diagnostic['source_range'],
+        diagnostic['project_id'],
+        diagnostic['message'],
+      ],
+  ];
+  _compareDiagnosticMultisets(expected, actual);
+  // The builder renders every owned constraint scope at the same structural
+  // depth. Inspect one prefix per actual pointer; acquisition failures outside
+  // those supplied scopes remain the native adapter's concern.
+  final scopeDepth = declarations.pathScopes.isEmpty
+      ? 0
+      : declarations.pathScopes.first.split('/').length;
+  bool pathUnknown(Map<String, Object?> diagnostic) {
+    final pointer = diagnostic['rule_pointer'];
+    return scopeDepth > 0 &&
+        diagnostic['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
+        pointer is String &&
+        declarations.pathScopes.contains(
+          pointer.split('/').take(scopeDepth).join('/'),
+        );
+  }
+
+  _compareDiagnosticMultisets(declarations.unknowns, [
+    for (final diagnostic
+        in (payload['unknowns'] as List<Object?>).cast<Map<String, Object?>>())
+      if (pathUnknown(diagnostic))
+        [
+          diagnostic['code'],
+          diagnostic['rule_pointer'],
+          diagnostic['path'],
+          diagnostic['source_range'],
+          diagnostic['project_id'],
+          diagnostic['message'],
+        ],
+  ]);
+  _compareDiagnosticMultisets(edgeDiagnostics.unknowns, [
+    for (final diagnostic
+        in (payload['unknowns'] as List<Object?>).cast<Map<String, Object?>>())
+      if (diagnostic['code'] == 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED')
+        [
+          diagnostic['code'],
+          diagnostic['rule_pointer'],
+          diagnostic['path'],
+          diagnostic['source_range'],
+          diagnostic['project_id'],
+        ],
+  ]);
+}
+
+void _compareDiagnosticMultisets(
+  List<List<Object?>> expected,
+  List<List<Object?>> actual,
+) {
+  // Compare multisets, retaining duplicate diagnostics as evidence mismatches.
+  final remaining = [...expected];
+  for (final diagnostic in actual) {
+    final index = remaining.indexWhere(
+      (value) =>
+          sameJson(value.take(5).toList(), diagnostic.take(5).toList()) &&
+          (value.length == 5 ||
+              ((diagnostic[5] as String).startsWith(
+                    'Dependency ${value[5]} in ${value[6]} ',
+                  ) &&
+                  (value.length == 7 ||
+                      (diagnostic[5] as String).endsWith(
+                        'cannot satisfy ${value[7]}.',
+                      )))),
+    );
+    require(
+      index >= 0,
+      'diagnostic evidence differs from linked resolved-edge policy',
+    );
+    remaining.removeAt(index);
+  }
+  require(
+    remaining.isEmpty,
+    'diagnostic evidence differs from linked resolved-edge policy',
+  );
+}
+
+// Linked ancestry is a finite parent walk, independent of production Plan views.
+void _verifyNodeAncestry(
+  Map<String, Object?> node,
+  Map<String, Object?> policy,
+) {
+  final declaration = (policy['nodes'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .singleWhere((value) => value['id'] == node['id']);
+  _verifyAncestry(node, declaration, policy);
+}
+
+void _verifyAncestry(
+  Map<String, Object?> node,
+  Map<String, Object?> declaration,
+  Map<String, Object?> policy,
+) {
+  final subsystems = (policy['subsystems'] ?? <Object?>[]) as List<Object?>;
+  final ancestors = <String>[];
+  var parent = declaration['parent'] as String?;
+  while (parent != null) {
+    ancestors.insert(0, parent);
+    parent =
+        subsystems.cast<Map<String, Object?>>().singleWhere(
+              (value) => value['id'] == parent,
+            )['parent']
+            as String?;
+  }
+  require(
+    node['parent_id'] == declaration['parent'] &&
+        (node['ancestor_ids'] as List<Object?>).join('/') ==
+            ancestors.join('/'),
+    'ancestry differs from linked policy',
+  );
+}
