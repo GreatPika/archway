@@ -262,8 +262,8 @@ List<PlanProject> _policyProjects(List<Object?> definitions) {
   return projects..sort((a, b) => a.id.compareTo(b.id));
 }
 
-// Reject nonfile public entries and normalize ownership before reference probes.
-// Exact public paths are normalized when constructing the node after the probes.
+// Validate public file intent and normalize ownership before collecting references.
+// Node construction normalizes exact public paths before existence probes.
 ({List<String> minimal, List<OriginalOwnsOccurrence> original}) _nodeOwnership(
   Map<Object?, Object?> definition,
   int index,

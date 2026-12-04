@@ -251,8 +251,9 @@ and an evidence directory with preparation commands/logs and artifact hashes.
 Preparation disables hooks and analytics and runs pub get separately. Check reads
 detached HEAD/origin and pub's bare-cache origin without invoking Git. SSH/git/scp
 metadata derivatives test URL consistency, not additional fetched transports.
-Copies preserve symlinks; isolated hosted copies replace unpublished development
-lint options with an empty mapping without changing library bytes.
+Hosted copies preserve symlinks. The source and AOT provenance controls that
+copy the complete `collection` package into the inspected root replace its
+development lint options with an empty mapping and preserve library bytes.
 
 ### Fixture provenance
 

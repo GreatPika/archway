@@ -540,11 +540,21 @@ Future<void> main(List<String> args) async {
       'PUB_HOSTED_URL': fixtureEnv['PUB_HOSTED_URL']!,
       'PATH': fixtureEnv['PATH']!,
     });
-    final passes = const LineSplitter().convert(utf8.decode(result.stdout))
+    final lines = const LineSplitter().convert(utf8.decode(result.stdout))
+        .map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+    final summary = RegExp(
+        r'^([0-9]+) package provenance AOT process checks passed; host-only evidence\.$');
+    final completions = lines.where(summary.hasMatch).toList();
+    require(completions.length == 1 && completions.single == lines.last,
+        'Expected one terminal installed provenance summary');
+    final completed =
+        int.tryParse(summary.firstMatch(completions.single)!.group(1)!);
+    final passes = lines
         .where((line) => line.startsWith('PASS '))
         .map((line) => line.substring(5, line.indexOf(':'))).toList();
-    require(passes.length == 7 && passes.toSet().length == 7,
-        'Required installed provenance cases missing');
+    require(completed != null && completed > 0 && passes.length == completed &&
+        passes.toSet().length == completed,
+        'Installed provenance cases missing, unexpected, or duplicated');
     await checkCandidateBranch('after candidate and provenance');
   } finally {
     await install.dispose();
@@ -560,8 +570,8 @@ Inspect the two `installed_git` records from the SDK identity owner alongside
 the actual version and query outputs. They bind the launcher to the persisted
 Archway root lock and installed package manifest by canonical URL, requested
 ref, resolved commit and package version. On Windows retain the additional
-batch-launcher evidence. Record the seven named `PASS` lines from the existing
-provenance smoke. Record cleanup for the complete route and exercise a failed
-attempt or cleanup control; a runner exception, leaked temporary root, or
-missing required record is not release evidence. Neither segment publishes
+batch-launcher evidence. Record all named `PASS` lines and the terminal summary
+from the provenance smoke. Record cleanup for the complete route and exercise a
+failed attempt or cleanup control; a runner exception, leaked temporary root,
+or missing required record is not release evidence. Neither segment publishes
 anything.
