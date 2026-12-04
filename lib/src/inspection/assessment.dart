@@ -320,11 +320,11 @@ class InspectionAssessment {
     Set<String> conflictedProjects,
   ) {
     final owners = <String, Ownership>{};
-    late final exclusions = SourcePathIndex(
-      sourceExclusions(corpus, plan.exclude, conflictedPaths),
+    final corpusComplete = _requiredCorpusCoverage(
+      plan,
+      corpus,
+      conflictedPaths,
     );
-    bool corpusComplete(String path) =>
-        _requiredCorpusComplete(plan, path, corpus, exclusions);
     for (final fact in required) {
       if (fact.active == false) continue;
       final path = fact.address.value;
@@ -664,7 +664,8 @@ class InspectionAssessment {
       final search = corpus.packageSearches[entry.key]!;
       final pruned = discoveryPrunes(search, conflicts);
       final prunedIndex = pruned.isEmpty ? null : SourcePathIndex(pruned);
-      final completed = [
+      late final selected = SourcePathIndex(profile.scope);
+      final completed = SourcePathIndex([
         ...search.completedScopes,
         ...pruned,
         // Intentional discovery exclusion closes an empty search region. It
@@ -672,14 +673,16 @@ class InspectionAssessment {
         ...profile.exclude.where(
           (path) => repositoryPathKind(path) != RepositoryPathKind.exact,
         ),
-      ];
+      ]);
       final searchConflicts = conflicts.where(
         (path) =>
-            _discoveryConflictRelevant(profile, path) &&
+            _discoveryConflictRelevant(profile, selected, path) &&
             prunedIndex?.covers(path) != true,
       );
-      final gaps = [...search.gaps, ...searchConflicts];
-      final complete = _sourceDomainComplete(profile.scope, completed, gaps);
+      final gaps = SourcePathIndex(search.gaps.followedBy(searchConflicts));
+      final complete = profile.scope.every(
+        (domain) => _sourceDomainComplete(domain, completed, gaps),
+      );
       final observed = {
         for (final package in search.packages.entries)
           if (_packageCandidate(package.key, package.value, conflicts))
@@ -689,10 +692,8 @@ class InspectionAssessment {
       final missing = {
         for (final root in expected.difference(observed))
           root:
-              !profile.scope.any(
-                (scope) => repositoryPathMatches(scope, root),
-              ) ||
-              _sourceDomainComplete([root], completed, gaps),
+              !selected.covers(root) ||
+              _sourceDomainComplete(root, completed, gaps),
       };
       if (!complete && missing.values.every((known) => known)) {
         final gap = search.gaps.firstOrNull;
@@ -2054,17 +2055,12 @@ final class _PlacementSourceSelection {
   }
 }
 
-// Complete relevant absence requires each original domain to be covered and no
-// intersecting unknown route; this never scans the source corpus.
+// Completion must cover the original domain without an intersecting gap.
 bool _sourceDomainComplete(
-  List<String> domains,
-  List<String> completedScopes,
-  List<String> gaps,
-) => domains.every(
-  (domain) =>
-      completedScopes.any((scope) => repositoryPathMatches(scope, domain)) &&
-      !gaps.any((gap) => sourceDomainsOverlap(domain, gap)),
-);
+  String domain,
+  SourcePathIndex completed,
+  SourcePathIndex gaps,
+) => completed.covers(domain) && !gaps.hasPhysicalOverlap(domain);
 
 bool _packageCandidate(
   String root,
@@ -2098,8 +2094,12 @@ bool _structuralDependencyConflicted(String path, List<String> conflicts) {
   );
 }
 
-bool _discoveryConflictRelevant(PackageDiscoveryProfile profile, String path) =>
-    profile.scope.any((scope) => sourceDomainsOverlap(scope, path)) &&
+bool _discoveryConflictRelevant(
+  PackageDiscoveryProfile profile,
+  SourcePathIndex selected,
+  String path,
+) =>
+    selected.hasPhysicalOverlap(path) &&
     !profile.exclude.any(
       (exclude) =>
           repositoryPathMatches(exclude, path) ||
@@ -2189,15 +2189,22 @@ String? _requiredPresenceFailure(
   return proof.kind == fact.rule.kind ? null : 'STRUCTURE_REQUIRED_KIND';
 }
 
-bool _requiredCorpusComplete(
+bool Function(String path) _requiredCorpusCoverage(
   Plan plan,
-  String path,
   CanonicalCorpus corpus,
-  SourcePathIndex exclusions,
-) =>
-    plan.scope.any((scope) => repositoryPathMatches(scope, path)) &&
-    !exclusions.covers(path) &&
-    _sourceDomainComplete([path], corpus.completedScopes, corpus.sourceGaps);
+  List<String> conflictedPaths,
+) {
+  late final selected = SourcePathIndex(plan.scope);
+  late final exclusions = SourcePathIndex(
+    sourceExclusions(corpus, plan.exclude, conflictedPaths),
+  );
+  late final completed = SourcePathIndex(corpus.completedScopes);
+  late final gaps = SourcePathIndex(corpus.sourceGaps);
+  return (path) =>
+      selected.covers(path) &&
+      !exclusions.covers(path) &&
+      _sourceDomainComplete(path, completed, gaps);
+}
 
 // Invocation-local literal dispatch. A candidate is split once per requested
 // comparison mode; unrelated prefixes never visit each other's predicates.

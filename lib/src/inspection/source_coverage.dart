@@ -33,6 +33,19 @@ final class SourcePathIndex {
         : node.directories.isNotEmpty;
   }
 
+  /// Whether an indexed path and [path] have equal or nested physical stems.
+  /// An exact endpoint can represent an unfinished directory route.
+  bool hasPhysicalOverlap(String path) {
+    var node = _root;
+    for (final segment in _segments(path)) {
+      if (node.hasEndpoint) return true;
+      final child = node.children[segment];
+      if (child == null) return false;
+      node = child;
+    }
+    return node.hasEndpoint || node.children.isNotEmpty;
+  }
+
   /// Returns portions of a source domain selected by these paths. A direct
   /// directory domain includes only recognized immediate source endpoints.
   Iterable<String> intersections(String domain, {bool direct = false}) sync* {
@@ -77,6 +90,8 @@ final class _SourcePathNode {
   final children = <String, _SourcePathNode>{};
   final directories = <String>[];
   final files = <String>[];
+
+  bool get hasEndpoint => directories.isNotEmpty || files.isNotEmpty;
 
   Iterable<String> get paths sync* {
     yield* directories;
