@@ -5,7 +5,10 @@ import 'policy_path_pattern.g.dart';
 // Closed-schema admission preserves property, missing-field, type and version
 // diagnostic precedence.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-PolicyDiagnostic? validatePolicySchema(Object? policy) {
+PolicyDiagnostic? validatePolicySchema(
+  Object? policy, {
+  void Function(String text, StructuralPathTemplate template)? onTemplate,
+}) {
   final v2 = policy is Map<Object?, Object?> && policy['version'] == 2;
   final required = [
     'version',
@@ -59,7 +62,10 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
       '/version',
     );
   }
-  final shapeError = _validateShape(policy);
+  final shapeError = _validateShape(
+    policy,
+    (value) => _admitTemplate(value, onTemplate),
+  );
   if (shapeError != null) {
     return PolicyDiagnostic(
       'POLICY_SCHEMA_INVALID',
@@ -71,6 +77,17 @@ PolicyDiagnostic? validatePolicySchema(Object? policy) {
   return null;
 }
 
+bool _admitTemplate(
+  Object? value,
+  void Function(String text, StructuralPathTemplate template)? onTemplate,
+) {
+  if (value is! String) return false;
+  final template = StructuralPathTemplate.parse(value);
+  if (template == null) return false;
+  onTemplate?.call(value, template);
+  return true;
+}
+
 final _id = RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$');
 bool _identifier(Object? value) => value is String && _id.hasMatch(value);
 final _pathPattern = RegExp(policyPathPattern, unicode: true);
@@ -80,7 +97,10 @@ bool _schemaPath(Object? value) =>
 // Scope, exclusions, projects, nodes, subsystems and optional blocks form one
 // ordered shape transaction preserving the first original diagnostic pointer.
 // ignore: halstead-volume, cyclomatic-complexity
-String? _validateShape(Map<Object?, Object?> policy) {
+String? _validateShape(
+  Map<Object?, Object?> policy,
+  bool Function(Object?) admitsTemplate,
+) {
   for (final key in ['scope', 'exclude']) {
     final error = _validateArray(policy[key], _schemaPath, '/$key');
     if (error != null) return error;
@@ -106,7 +126,7 @@ String? _validateShape(Map<Object?, Object?> policy) {
   }
   return _validateDirectoryBasenames(policy, '') ??
       _validateExternal(policy) ??
-      _validateStructure(policy);
+      _validateStructure(policy, admitsTemplate);
 }
 
 String? _validateDirectoryBasenames(
@@ -374,7 +394,10 @@ String? _validateParent(Map<Object?, Object?> entity, String pointer) =>
     ? '$pointer/parent'
     : null;
 
-String? _validateStructure(Map<Object?, Object?> policy) {
+String? _validateStructure(
+  Map<Object?, Object?> policy,
+  bool Function(Object?) admitsTemplate,
+) {
   if (!policy.containsKey('structure')) return null;
   final structure = policy['structure'];
   const pointer = '/structure';
@@ -387,12 +410,12 @@ String? _validateStructure(Map<Object?, Object?> policy) {
   ], pointer);
   if (error != null) return error;
   final block = structure as Map<Object?, Object?>;
-  final routeError = _validateRoutes(block);
+  final routeError = _validateRoutes(block, admitsTemplate);
   if (routeError != null) return routeError;
-  final discoveryError = _validateDiscovery(block);
+  final discoveryError = _validateDiscovery(block, admitsTemplate);
   if (discoveryError != null) return discoveryError;
   return _validateOccupancy(block) ??
-      _validateRequiredFiles(block) ??
+      _validateRequiredFiles(block, admitsTemplate) ??
       _validateForbiddenPaths(block);
 }
 
@@ -419,8 +442,10 @@ String? _validateOccupancy(Map<Object?, Object?> block) {
 }
 
 // Each profile is a finite closed selection with no inferred native roots.
-// ignore: cyclomatic-complexity, halstead-volume
-String? _validateDiscovery(Map<Object?, Object?> structure) {
+String? _validateDiscovery(
+  Map<Object?, Object?> structure,
+  bool Function(Object?) admitsTemplate,
+) {
   if (!structure.containsKey('discovery')) return null;
   final value = structure['discovery'];
   const prefix = '/structure/discovery';
@@ -428,7 +453,11 @@ String? _validateDiscovery(Map<Object?, Object?> structure) {
   for (final entry in value.entries) {
     final pointer = '$prefix/${_pointerKey(entry.key as String)}';
     if (!_identifier(entry.key)) return pointer;
-    final error = _validateDiscoveryProfile(entry.value, pointer);
+    final error = _validateDiscoveryProfile(
+      entry.value,
+      pointer,
+      admitsTemplate,
+    );
     if (error != null) return error;
   }
   return null;
@@ -436,7 +465,11 @@ String? _validateDiscovery(Map<Object?, Object?> structure) {
 
 // Keep profile field order and first shape failure in one closed transaction.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-String? _validateDiscoveryProfile(Object? value, String pointer) {
+String? _validateDiscoveryProfile(
+  Object? value,
+  String pointer,
+  bool Function(Object?) admitsTemplate,
+) {
   final error = _validateFields(
     value,
     ['project', 'bindings', 'scope', 'exclude', 'source_roots'],
@@ -464,6 +497,7 @@ String? _validateDiscoveryProfile(Object? value, String pointer) {
     final error = _validateMembership(
       profile['membership'],
       '$pointer/membership',
+      admitsTemplate,
     );
     if (error != null) return error;
   }
@@ -529,7 +563,11 @@ String? _validateNameFormat(
 
 // One closed membership form preserves path and nested-field error precedence.
 // ignore: halstead-volume
-String? _validateMembership(Object? value, String pointer) {
+String? _validateMembership(
+  Object? value,
+  String pointer,
+  bool Function(Object?) admitsTemplate,
+) {
   final error = _validateFields(value, const [], [
     'scope',
     'exclude',
@@ -552,7 +590,11 @@ String? _validateMembership(Object? value, String pointer) {
   }
   for (final (key, validate) in [
     ('declaration_presence', _validateDeclarationPresence),
-    ('placements', _validateFilePlacements),
+    (
+      'placements',
+      (Object? rows, String at) =>
+          _validateFilePlacements(rows, at, admitsTemplate),
+    ),
     ('contains_owners', _validateContainsOwners),
   ]) {
     if (!membership.containsKey(key)) continue;
@@ -599,7 +641,10 @@ String? _validateDeclarationPresence(Object? value, String pointer) {
   return null;
 }
 
-String? _validateRoutes(Map<Object?, Object?> structure) {
+String? _validateRoutes(
+  Map<Object?, Object?> structure,
+  bool Function(Object?) admitsTemplate,
+) {
   if (!structure.containsKey('routes')) return null;
   final routes = structure['routes'];
   if (routes is! Map<Object?, Object?>) return '/structure/routes';
@@ -614,14 +659,18 @@ String? _validateRoutes(Map<Object?, Object?> structure) {
     );
     if (error != null) return error;
     final row = entry.value as Map<Object?, Object?>;
-    final routeError = _validateRouteForm(row, pointer);
+    final routeError = _validateRouteForm(row, pointer, admitsTemplate);
     if (routeError != null) return routeError;
     if (!['parent', 'subtree'].contains(row['match'])) return '$pointer/match';
   }
   return null;
 }
 
-String? _validateFilePlacements(Object? value, String pointer) {
+String? _validateFilePlacements(
+  Object? value,
+  String pointer,
+  bool Function(Object?) admitsTemplate,
+) {
   if (value is! List<Object?>) return pointer;
   for (final (index, raw) in value.indexed) {
     final location = '$pointer/$index';
@@ -643,6 +692,7 @@ String? _validateFilePlacements(Object? value, String pointer) {
         final error = _validateFilePlacementRow(
           rawRow,
           at,
+          admitsTemplate,
           leafException: field == 'leaf_exceptions',
         );
         if (error != null) return error;
@@ -654,7 +704,8 @@ String? _validateFilePlacements(Object? value, String pointer) {
 
 String? _validateFilePlacementRow(
   Object? value,
-  String at, {
+  String at,
+  bool Function(Object?) admitsTemplate, {
   bool leafException = false,
 }) {
   final error = _validateFields(
@@ -679,17 +730,19 @@ String? _validateFilePlacementRow(
   if (row.containsKey('occupied') && row['occupied'] is! bool) {
     return '$at/occupied';
   }
-  return _validatePlacementTemplateFields(row, at);
+  return _validatePlacementTemplateFields(row, at, admitsTemplate);
 }
 
 // All optional row fields retain their original-pointer validation precedence.
 // ignore: cyclomatic-complexity
-String? _validatePlacementTemplateFields(Map<Object?, Object?> row, String at) {
+String? _validatePlacementTemplateFields(
+  Map<Object?, Object?> row,
+  String at,
+  bool Function(Object?) admitsTemplate,
+) {
   if (row.containsKey('special_template')) {
     if (row.containsKey('special_path') ||
-        row['special_template'] is! String ||
-        StructuralPathTemplate.parse(row['special_template'] as String) ==
-            null) {
+        !admitsTemplate(row['special_template'])) {
       return '$at/special_template';
     }
   }
@@ -710,7 +763,11 @@ String? _validatePlacementTemplateFields(Map<Object?, Object?> row, String at) {
 
 // Preserve exclusive literal/template admission and missing-field precedence.
 // ignore: halstead-volume, cyclomatic-complexity
-String? _validateRouteForm(Map<Object?, Object?> row, String pointer) {
+String? _validateRouteForm(
+  Map<Object?, Object?> row,
+  String pointer,
+  bool Function(Object?) admitsTemplate,
+) {
   if (!row.containsKey('template')) {
     if (!_schemaPath(row['path'])) return '$pointer/path';
     for (final key in ['coordinates', 'shapes', 'allowed_tuples', 'leaf']) {
@@ -719,8 +776,7 @@ String? _validateRouteForm(Map<Object?, Object?> row, String pointer) {
     return null;
   }
   if (row.containsKey('path')) return '$pointer/path';
-  if (row['template'] is! String ||
-      StructuralPathTemplate.parse(row['template'] as String) == null) {
+  if (!admitsTemplate(row['template'])) {
     return '$pointer/template';
   }
   for (final key in ['coordinates', 'shapes']) {
@@ -813,13 +869,20 @@ String? _validateRouteTuples(Object? tuples, String pointer) {
 }
 
 // List progression preserves each original exact-row pointer.
-String? _validateRequiredFiles(Map<Object?, Object?> structure) {
+String? _validateRequiredFiles(
+  Map<Object?, Object?> structure,
+  bool Function(Object?) admitsTemplate,
+) {
   if (!structure.containsKey('required_files')) return null;
   const pointer = '/structure/required_files';
   final rows = structure['required_files'];
   if (rows is! List<Object?>) return pointer;
   for (final (index, value) in rows.indexed) {
-    final error = _validateRequiredFile(value, '$pointer/$index');
+    final error = _validateRequiredFile(
+      value,
+      '$pointer/$index',
+      admitsTemplate,
+    );
     if (error != null) return error;
   }
   return null;
@@ -827,7 +890,11 @@ String? _validateRequiredFiles(Map<Object?, Object?> structure) {
 
 // The closed exact row shares finite template grammar with placements.
 // ignore: cyclomatic-complexity, halstead-volume
-String? _validateRequiredFile(Object? value, String at) {
+String? _validateRequiredFile(
+  Object? value,
+  String at,
+  bool Function(Object?) admitsTemplate,
+) {
   final error = _validateFields(
     value,
     ['project', 'root'],
@@ -840,9 +907,7 @@ String? _validateRequiredFile(Object? value, String at) {
   if (!_schemaPath(row['root'])) return '$at/root';
   if (row.containsKey('path') == row.containsKey('template')) return at;
   if (row.containsKey('path') && !_schemaPath(row['path'])) return '$at/path';
-  if (row.containsKey('template') &&
-      (row['template'] is! String ||
-          StructuralPathTemplate.parse(row['template'] as String) == null)) {
+  if (row.containsKey('template') && !admitsTemplate(row['template'])) {
     return '$at/template';
   }
   if (row.containsKey('kind') && row['kind'] != 'file') return '$at/kind';

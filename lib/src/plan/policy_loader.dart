@@ -63,9 +63,12 @@ Future<PlanLoad> _loadPlan(
     ]);
   }
   try {
-    final policy = _checkedPolicy(bytes);
+    // Shape checks parse every template field in order. Keep one parsed value
+    // per original text for semantic admission, then release the lookup.
+    final templates = <String, StructuralPathTemplate>{};
+    final policy = _checkedPolicy(bytes, templates);
     final occupiedNodes = _occupiedNodes(policy);
-    final routes = _structuralRoutes(policy);
+    final routes = _structuralRoutes(policy, templates);
     final projects = {
       for (final project in _policyProjects(
         policy['projects'] as List<Object?>,
@@ -98,7 +101,9 @@ Future<PlanLoad> _loadPlan(
       bindings,
       occupiedNodes,
       routes,
+      templates,
     );
+    templates.clear();
     for (final reference in localContracts) {
       if (cancellation.cancelled) return _cancelledLoad(hash);
       final exists = await cancellation.wait(
@@ -154,7 +159,10 @@ PlanLoad _completedLoad(
   ]);
 }
 
-Map<Object?, Object?> _checkedPolicy(List<int> bytes) {
+Map<Object?, Object?> _checkedPolicy(
+  List<int> bytes,
+  Map<String, StructuralPathTemplate> templates,
+) {
   final Object? parsed;
   try {
     parsed = parsePolicyYaml(utf8.decode(bytes));
@@ -166,7 +174,10 @@ Map<Object?, Object?> _checkedPolicy(List<int> bytes) {
       stack,
     );
   }
-  final schemaError = validatePolicySchema(parsed);
+  final schemaError = validatePolicySchema(
+    parsed,
+    onTemplate: (text, template) => templates[text] = template,
+  );
   if (schemaError != null) throw _PolicyValidationError(schemaError);
   final policy = parsed as Map<Object?, Object?>;
   _validateUniqueIds(policy);
@@ -360,6 +371,7 @@ Plan _validatedPlan(
   Map<String, Map<String, PackageDependencyBinding>> bindings,
   Map<String, String> occupiedNodes,
   Map<String, StructuralRoute> routes,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
@@ -380,6 +392,7 @@ Plan _validatedPlan(
     bindings,
     nodes,
     routes,
+    templates,
   );
   final selectedBindings =
       <PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>{};
@@ -402,6 +415,7 @@ Plan _validatedPlan(
         nodes,
         discovery,
         selectedBindings,
+        templates,
       ),
       forbiddenPaths: _forbiddenPaths(
         policy,
@@ -1267,6 +1281,7 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
   Map<String, Map<String, PackageDependencyBinding>> bindings,
   List<PlanNode> nodes,
   Map<String, StructuralRoute> routes,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final definitions = structure?['discovery'] as Map<Object?, Object?>?;
@@ -1363,6 +1378,7 @@ Map<String, PackageDiscoveryProfile> _discoveryProfiles(
         roots,
         owner,
         routes,
+        templates,
       ),
       nameFormat: _nameFormat(
         definition['name_format'] as Map<Object?, Object?>?,
@@ -1403,6 +1419,7 @@ PackageMembershipSelection? _membershipSelection(
   Map<String, String> roots,
   PlanNode? Function(String) owner,
   Map<String, StructuralRoute> routes,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   if (definition == null) return null;
   final nonRole = <PackageDependencyBinding>{};
@@ -1451,6 +1468,7 @@ PackageMembershipSelection? _membershipSelection(
       selectedRoots,
       owner,
       routes,
+      templates,
     ),
     singular: singular,
     nonRole: nonRole,
@@ -1573,7 +1591,10 @@ List<DeclarationPresenceObligation> _declarationPresence(
   return selected;
 }
 
-Map<String, StructuralRoute> _structuralRoutes(Map<Object?, Object?> policy) {
+Map<String, StructuralRoute> _structuralRoutes(
+  Map<Object?, Object?> policy,
+  Map<String, StructuralPathTemplate> templates,
+) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final definitions = structure?['routes'] as Map<Object?, Object?>?;
   return {
@@ -1581,6 +1602,7 @@ Map<String, StructuralRoute> _structuralRoutes(Map<Object?, Object?> policy) {
       entry.key as String: _structuralRoute(
         entry.value as Map<Object?, Object?>,
         '/structure/routes/${entry.key}',
+        templates,
       ),
   };
 }
@@ -1590,7 +1612,11 @@ Never _invalidRoute(String pointer, String message) =>
       PolicyDiagnostic('POLICY_SCHEMA_INVALID', 'error', message, pointer),
     );
 
-StructuralRoute _structuralRoute(Map<Object?, Object?> row, String pointer) {
+StructuralRoute _structuralRoute(
+  Map<Object?, Object?> row,
+  String pointer,
+  Map<String, StructuralPathTemplate> templates,
+) {
   if (!row.containsKey('template')) {
     return StructuralRoute(
       pointer,
@@ -1598,9 +1624,7 @@ StructuralRoute _structuralRoute(Map<Object?, Object?> row, String pointer) {
       row['match'] as String,
     );
   }
-  final template =
-      StructuralPathTemplate.parse(row['template'] as String) ??
-      _invalidRoute('$pointer/template', 'Invalid template.');
+  final template = templates[row['template']]!;
   final coordinates = _routeCoordinates(row, pointer);
   for (final token in template.tokens) {
     if (token != 'package.name' && !coordinates.containsKey(token)) {
@@ -1842,6 +1866,7 @@ List<FilePlacementGroup> _filePlacementGroups(
   Set<String> roots,
   PlanNode? Function(String) owner,
   Map<String, StructuralRoute> routes,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   final groups = <FilePlacementGroup>[];
   final selected = <PackageDependencyBinding>{};
@@ -1870,6 +1895,7 @@ List<FilePlacementGroup> _filePlacementGroups(
           roots,
           owner,
           routes,
+          templates,
         );
         if (field == 'leaf_exceptions' &&
             (assignment.route.leaf == null ||
@@ -1905,6 +1931,7 @@ FilePlacementRule _filePlacementRow(
   Set<String> roots,
   PlanNode? Function(String) owner,
   Map<String, StructuralRoute> routes,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   final node = owner(row['owner'] as String);
   if (node == null) {
@@ -1954,7 +1981,14 @@ FilePlacementRule _filePlacementRow(
           file: true,
         );
   final values = _placementCoordinates(row, route, location);
-  final specialTemplate = _specialFileTemplate(row, route, values, location);
+  final specialTemplate = _specialFileTemplate(
+    row['special_template'] == null
+        ? null
+        : templates[row['special_template']]!,
+    route,
+    values,
+    location,
+  );
   return FilePlacementRule(
     location,
     node,
@@ -2046,16 +2080,12 @@ Never _placementCollision(Set<FilePlacementRule> rows) =>
     );
 
 StructuralPathTemplate? _specialFileTemplate(
-  Map<Object?, Object?> row,
+  StructuralPathTemplate? specialTemplate,
   StructuralRoute route,
   Map<String, String> values,
   String location,
 ) {
-  final text = row['special_template'] as String?;
-  if (text == null) return null;
-  final specialTemplate =
-      StructuralPathTemplate.parse(text) ??
-      _invalidRoute('$location/special_template', 'Invalid special template.');
+  if (specialTemplate == null) return null;
   for (final token in specialTemplate.tokens) {
     if (token != 'package.name' && !route.coordinates.containsKey(token)) {
       _invalidRoute(
@@ -2237,12 +2267,12 @@ List<RequiredFileObligation> _requiredFiles(
   Map<String, PackageDiscoveryProfile> profiles,
   Map<PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>
   selectedBindings,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final rows = structure?['required_files'] as List<Object?>? ?? const [];
   if (rows.isEmpty) return const [];
   final result = <RequiredFileObligation>[];
-  final templates = <String, StructuralPathTemplate>{};
   // Each used profile indexes its original binding refs once during admission.
   // This local lookup expires before Plan publication; profiles remain authoritative.
   // Admission-local sharing ends here; original rows retain only immutable refs.
@@ -2285,12 +2315,7 @@ List<RequiredFileObligation> _requiredFiles(
         : _policyPath(row['path'] as String, '$at/path', file: true);
     final template = row['template'] == null
         ? null
-        : templates.putIfAbsent(
-            row['template'] as String,
-            () =>
-                StructuralPathTemplate.parse(row['template'] as String) ??
-                (throw StateError('Schema admitted an invalid template.')),
-          );
+        : templates[row['template']]!;
     if (template?.tokens.any((token) => token != 'package.name') ?? false) {
       _invalidRoute(
         '$at/template',
