@@ -1,0 +1,544 @@
+import '../../compatibility/lexical_reference.dart' show matches, normalize;
+import 'validation.dart' show escapePointerSegment, require;
+
+/// Distinguishes finite-oracle rules which can fail at the same stage.
+enum EntrypointRule {
+  publicRoot,
+  publicExcluded,
+  publicOutsideScope,
+  linkedAllowsDecision,
+}
+
+class EntrypointRuleFailure extends FormatException {
+  const EntrypointRuleFailure(this.rule, String message) : super(message);
+
+  final EntrypointRule rule;
+}
+
+/// Finite policy-only specification; no filesystem or compiler execution.
+// Exclusion, scope, and owner precedence are one finite policy classification decision.
+// ignore: halstead-volume
+(String?, String) ownership(Map<String, Object?> policy, String raw) {
+  final path = normalize(raw);
+  if ((policy['exclude'] as List<Object?>).any(
+    (x) => matches(normalize(x), path),
+  )) {
+    return (null, 'excluded');
+  }
+  if (!(policy['scope'] as List<Object?>).any(
+    (x) => matches(normalize(x), path),
+  )) {
+    return (null, 'outside_scope');
+  }
+  final owners = [
+    for (final node
+        in (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>())
+      if ((node['owns'] as List<Object?>).any(
+        (x) => matches(normalize(x), path),
+      ))
+        node['id'] as String,
+  ];
+  require(
+    owners.length <= 1,
+    'overlapping owners require prior policy rejection',
+  );
+  return owners.isEmpty ? (null, 'unowned') : (owners.single, 'owned');
+}
+
+// Path and ID queries share one ordered finite permission decision and its ownership prerequisites.
+// The owner-ID/file mode shares the same independent direct/layer/public order.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+(String, String, String?) decide(
+  Map<String, Object?> policy,
+  String source,
+  String target, {
+  String mode = 'paths',
+}) {
+  final nodes = {
+    for (final node
+        in (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>())
+      node['id'] as String: node,
+  };
+  String? a, b;
+  if (mode == 'owner-path') {
+    require(nodes.containsKey(source), 'UNKNOWN_NODE_ID');
+    a = source;
+    b = ownership(policy, target).$1;
+    if (b == null) return ('undetermined', 'ownership_unknown', null);
+  } else if (mode == 'ids') {
+    require(
+      nodes.containsKey(source) && nodes.containsKey(target),
+      'UNKNOWN_NODE_ID',
+    );
+    a = source;
+    b = target;
+  } else {
+    require(
+      [source, target].every(
+        (value) =>
+            !['.', '..'].contains(value.replaceAll(r'\', '/').split('/').last),
+      ),
+      'USAGE_ERROR',
+    );
+    source = normalize(source);
+    target = normalize(target);
+    require(!source.endsWith('/') && !target.endsWith('/'), 'USAGE_ERROR');
+    a = ownership(policy, source).$1;
+    b = ownership(policy, target).$1;
+    if (a == null || b == null) {
+      return ('undetermined', 'ownership_unknown', null);
+    }
+  }
+  if (a == b) return ('allowed', 'same_owner', null);
+  if (!((nodes[a] as Map<String, Object?>)['allows'] as List<Object?>).contains(
+    b,
+  )) {
+    return (
+      'denied',
+      'not_allowed',
+      '/nodes/${nodes.keys.toList().indexOf(a)}/allows',
+    );
+  }
+  final layer = _layerPointer(policy, a, b);
+  if (layer != null) return ('denied', 'layer_not_allowed', layer);
+  if (mode != 'ids' &&
+      !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
+          .map(normalize)
+          .contains(target)) {
+    return (
+      'denied',
+      'target_not_public',
+      '/nodes/${nodes.keys.toList().indexOf(b)}/public',
+    );
+  }
+  return ('allowed', 'declared_allow', null);
+}
+
+// Compare root-first routes in this finite specification, independently of the
+// production upward LCA walk. Layer identifiers have no meaning across scopes.
+// Keep route comparison in one independent finite permission specification.
+// ignore: halstead-volume
+String? _layerPointer(Map<String, Object?> policy, String a, String b) {
+  final entities = [
+    ...(policy['nodes'] as List<Object?>).cast<Map<String, Object?>>(),
+    ...((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+        .cast<Map<String, Object?>>(),
+  ];
+  List<Object?> route(String id) {
+    final result = <Object?>[id];
+    var parent = entities.singleWhere((e) => e['id'] == id)['parent'];
+    while (parent != null) {
+      result.insert(0, parent);
+      parent = entities.singleWhere((e) => e['id'] == parent)['parent'];
+    }
+    return result;
+  }
+
+  final source = route(a), target = route(b);
+  var common = 0;
+  while (common < source.length &&
+      common < target.length &&
+      source[common] == target[common]) {
+    common++;
+  }
+  if (common == 0) return null;
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final index = subsystems.indexWhere((s) => s['id'] == source[common - 1]);
+  final layers = subsystems[index]['layers'] as List<Object?>?;
+  if (layers == null) return null;
+  int rank(Object? child) => layers.indexWhere(
+    (g) => ((g as Map<String, Object?>)['members'] as List<Object?>).contains(
+      child,
+    ),
+  );
+  return rank(source[common]) > rank(target[common])
+      ? '/subsystems/$index/layers'
+      : null;
+}
+
+/// Finite hierarchy admission precedes the existing exact-public checks.
+// Original-order module, binding and owner reference admission is one finite
+// transaction before forest/public checks, independent of production Plan.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+void validatePolicy(Map<String, Object?> policy) {
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final modules = external?['modules'] as Map<String, Object?>?;
+  final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
+  for (final rule in modules?.entries ?? <MapEntry<String, Object?>>[]) {
+    final module = rule.key;
+    require(
+      nodes.any((node) => node['id'] == module),
+      'UNKNOWN_NODE_ID: /external_dependencies/modules/${escapePointerSegment(module)}',
+    );
+    _validateModuleTargets(rule.value as Map<String, Object?>);
+  }
+  final bindings = (external?['packages'] as List<Object?>? ?? const [])
+      .cast<Map<String, Object?>>();
+  final seen = <(String, String)>{};
+  final projects = (policy['projects'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  for (final (index, binding) in bindings.indexed) {
+    final id = binding['project'] as String;
+    final project = projects
+        .where(
+          (candidate) =>
+              candidate['id'] == id && candidate['adapter'] == 'dart',
+        )
+        .firstOrNull;
+    require(
+      project != null,
+      'UNKNOWN_PROJECT_ID: /external_dependencies/packages/$index/project',
+    );
+    final root = normalize('${binding['root']}/');
+    require(
+      ((project as Map<String, Object?>)['package_roots'] as List<Object?>).any(
+        (parent) => matches(normalize('$parent/'), root),
+      ),
+      'PACKAGE_ROOT_OUTSIDE_PROJECT: /external_dependencies/packages/$index/root',
+    );
+    require(
+      seen.add((id, root)),
+      'DUPLICATE_PACKAGE_BINDING: /external_dependencies/packages/$index/root',
+    );
+    _validateBindingRole(policy, binding, root);
+  }
+  _validatePlacements(policy, bindings);
+  _validatePathConstraints(policy, bindings);
+  final owners = external?['owners'] as Map<String, Object?>?;
+  for (final entry in owners?.entries ?? <MapEntry<String, Object?>>[]) {
+    require(
+      nodes.any((node) => node['id'] == entry.value),
+      'UNKNOWN_NODE_ID: /external_dependencies/owners/${escapePointerSegment(entry.key)}',
+    );
+  }
+  if (policy['version'] == 2) {
+    _validateForest(policy);
+    _validateLayers(policy);
+  }
+  validatePublic(policy);
+}
+
+// Target lists admit normalized equivalent files, never directory operands.
+void _validateModuleTargets(Map<String, Object?> module) {
+  final entries = module['entrypoints'] as Map<String, Object?>? ?? const {};
+  for (final value in entries.values) {
+    final entry = value as Map<String, Object?>;
+    final targets = entry['targets'] as Map<String, Object?>? ?? const {};
+    for (final role in ['allow', 'deny']) {
+      for (final operand in targets[role] as List<Object?>? ?? const []) {
+        _normalizeExactFile(operand);
+      }
+    }
+  }
+}
+
+// The independent lexical model supplies portability and normalization. A
+// terminal separator or dot-only component still denotes a directory operand.
+String _normalizeExactFile(Object? operand) {
+  final file = normalize(operand);
+  require(
+    file != './' && !RegExp(r'(?:^|[\\/])\.{0,2}$').hasMatch(operand as String),
+    'Expected an exact portable file.',
+  );
+  return file;
+}
+
+// The finite specification scans explicit refs independently of Plan indexes.
+// Keep source role, exact file and every target reference in one finite admission.
+// ignore: halstead-volume, source-lines-of-code
+void _validatePathConstraints(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> bindings,
+) {
+  for (final binding in bindings) {
+    for (final section in [
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+    ]) {
+      final rules = binding[section] as Map<String, Object?>? ?? const {};
+      final constraints =
+          rules['constraints'] as Map<String, Object?>? ?? const {};
+      for (final value in constraints.values) {
+        final constraint = value as Map<String, Object?>;
+        require(
+          manifestRole(policy, binding) != null,
+          'Unresolved path source role',
+        );
+        require(
+          (constraint['roots'] as List<Object?>).isNotEmpty,
+          'Empty path roots',
+        );
+        final entry = _normalizeExactFile(constraint['entrypoint']);
+        require(
+          entry == constraint['entrypoint'],
+          'Path constraint entrypoint must be an exact portable file.',
+        );
+        for (final raw in constraint['roots'] as List<Object?>) {
+          final ref = raw as Map<String, Object?>;
+          final target = bindings
+              .where(
+                (candidate) =>
+                    candidate['project'] == ref['project'] &&
+                    normalize('${candidate['root']}/') ==
+                        normalize('${ref['root']}/'),
+              )
+              .firstOrNull;
+          require(
+            target != null && manifestRole(policy, target) != null,
+            'Unresolved path target binding/role',
+          );
+        }
+      }
+    }
+  }
+}
+
+String? manifestRole(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+) {
+  final root = normalize('${binding['root']}/');
+  return binding['owner'] as String? ??
+      ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1;
+}
+
+// Independent finite placement admission deliberately scans the small registry.
+// Finite reference scans retain independence from production indexes.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+void _validatePlacements(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> bindings,
+) {
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final declarations =
+      external?['declarations'] as Map<String, Object?>? ?? const {};
+  for (final entry in declarations.entries) {
+    for (final reference
+        in (entry.value as List<Object?>).cast<Map<String, Object?>>()) {
+      final selected = bindings
+          .where(
+            (binding) =>
+                binding['project'] == reference['project'] &&
+                normalize('${binding['root']}/') ==
+                    normalize('${reference['root']}/'),
+          )
+          .firstOrNull;
+      require(selected != null, 'Unknown placement binding');
+      final binding = selected as Map<String, Object?>;
+      final root = normalize('${binding['root']}/');
+      require(
+        binding['owner'] != null ||
+            ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1 !=
+                null,
+        'Unresolved placement manifest role',
+      );
+    }
+  }
+  for (final binding in bindings) {
+    for (final section in ['dependencies', 'dev_dependencies']) {
+      final rules = binding[section] as Map<String, Object?>?;
+      for (final name in rules?['required'] as List<Object?>? ?? const []) {
+        final allowed = declarations['package:$name'] as List<Object?>?;
+        require(
+          allowed == null ||
+              allowed.cast<Map<String, Object?>>().any(
+                (reference) =>
+                    reference['project'] == binding['project'] &&
+                    normalize('${reference['root']}/') ==
+                        normalize('${binding['root']}/'),
+              ),
+          'Impossible required placement',
+        );
+      }
+    }
+  }
+}
+
+// Independent finite role validation deliberately shares no production classifier.
+// Scope-aware ownership, role and required compatibility form one admission.
+// ignore: halstead-volume, cyclomatic-complexity
+void _validateBindingRole(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+  String root,
+) {
+  final explicit = binding['owner'];
+  final lexical = ownership(
+    policy,
+    '${root == './' ? '' : root}pubspec.yaml',
+  ).$1;
+  require(
+    explicit == null ||
+        (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>().any(
+          (node) => node['id'] == explicit,
+        ),
+    'Unknown manifest module owner',
+  );
+  require(
+    explicit == null || lexical == null || explicit == lexical,
+    'Contradicting manifest module owner',
+  );
+  for (final section in ['dependencies', 'dev_dependencies']) {
+    final rules = binding[section] as Map<String, Object?>?;
+    final required = rules?['required'] as List<Object?>? ?? const [];
+    require(
+      required.isEmpty || explicit != null || lexical != null,
+      'Unresolved required manifest role',
+    );
+    final denied = rules?['deny'] as List<Object?>? ?? const [];
+    final allowed = rules?['allow'] as List<Object?>?;
+    for (final name in required) {
+      require(
+        !denied.contains(name) && (allowed == null || allowed.contains(name)),
+        'Impossible required declaration',
+      );
+    }
+  }
+}
+
+// This finite oracle deliberately walks each declaration independently; it does
+// not share the production forest algorithm, normalized model or sparse indexes.
+// ignore: halstead-volume, cyclomatic-complexity
+void _validateForest(Map<String, Object?> policy) {
+  final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final ids = <Object?>[];
+  for (final (kind, values) in [('nodes', nodes), ('subsystems', subsystems)]) {
+    for (var i = 0; i < values.length; i++) {
+      require(
+        !ids.contains(values[i]['id']),
+        '${kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_ARCHITECTURE_ID'}: /$kind/$i/id',
+      );
+      ids.add(values[i]['id']);
+    }
+  }
+  for (final (kind, values) in [('nodes', nodes), ('subsystems', subsystems)]) {
+    for (var i = 0; i < values.length; i++) {
+      final parent = values[i]['parent'];
+      if (parent == null) continue;
+      require(
+        subsystems.any((s) => s['id'] == parent),
+        '${nodes.any((n) => n['id'] == parent) ? 'PARENT_NOT_SUBSYSTEM' : 'UNKNOWN_SUBSYSTEM_ID'}: /$kind/$i/parent',
+      );
+    }
+  }
+  // A declaration participates exactly when its own parent walk returns to it.
+  // Original declaration order therefore selects the required global minimum.
+  for (var i = 0; i < subsystems.length; i++) {
+    final start = subsystems[i]['id'];
+    final visited = <Object?>{start};
+    var parent = subsystems[i]['parent'];
+    while (parent != null && !visited.contains(parent)) {
+      visited.add(parent);
+      parent = subsystems.singleWhere((s) => s['id'] == parent)['parent'];
+    }
+    require(parent != start, 'SUBSYSTEM_PARENT_CYCLE: /subsystems/$i/parent');
+  }
+}
+
+// Finite membership checks enumerate declarations rather than production indexes.
+// The finite partition pass retains original diagnostic order as one decision.
+// ignore: halstead-volume
+void _validateLayers(Map<String, Object?> policy) {
+  final entities = [
+    ...(policy['nodes'] as List<Object?>).cast<Map<String, Object?>>(),
+    ...(policy['subsystems'] as List<Object?>).cast<Map<String, Object?>>(),
+  ];
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  for (final (i, subsystem) in subsystems.indexed) {
+    final groups = subsystem['layers'] as List<Object?>?;
+    if (groups == null) continue;
+    final prefix = '/subsystems/$i/layers';
+    final layerIds = <Object?>[], members = <Object?>[];
+    for (final (j, value) in groups.indexed) {
+      final group = value as Map<String, Object?>;
+      require(
+        !layerIds.contains(group['id']),
+        'DUPLICATE_LAYER_ID: $prefix/$j/id',
+      );
+      layerIds.add(group['id']);
+      for (final (k, member) in (group['members'] as List<Object?>).indexed) {
+        final pointer = '$prefix/$j/members/$k';
+        require(
+          entities.any((e) => e['id'] == member),
+          'UNKNOWN_ARCHITECTURE_ID: $pointer',
+        );
+        require(
+          entities.singleWhere((e) => e['id'] == member)['parent'] ==
+              subsystem['id'],
+          'LAYER_MEMBER_NOT_CHILD: $pointer',
+        );
+        require(!members.contains(member), 'DUPLICATE_LAYER_MEMBER: $pointer');
+        members.add(member);
+      }
+    }
+    require(
+      entities
+          .where((e) => e['parent'] == subsystem['id'])
+          .every((e) => members.contains(e['id'])),
+      'LAYER_MEMBERSHIP_INCOMPLETE: $prefix',
+    );
+  }
+}
+
+// The oracle validates each public path with its exact node/index diagnostic pointer.
+void validatePublic(Map<String, Object?> policy) {
+  final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
+  for (var i = 0; i < nodes.length; i++) {
+    final node = nodes[i];
+    require(
+      node.containsKey('public'),
+      'POLICY_SCHEMA_INVALID: /nodes/$i/public',
+    );
+    final public = node['public'] as List<Object?>;
+    for (var j = 0; j < public.length; j++) {
+      final pointer = '/nodes/$i/public/$j';
+      final path = _normalizePublicFile(public[j], pointer);
+      final (owner, state) = ownership(policy, path);
+      if (state == 'excluded') {
+        throw EntrypointRuleFailure(
+          EntrypointRule.publicExcluded,
+          'PUBLIC_PATH_EXCLUDED: $pointer',
+        );
+      }
+      if (state == 'outside_scope') {
+        throw EntrypointRuleFailure(
+          EntrypointRule.publicOutsideScope,
+          'PUBLIC_PATH_OUTSIDE_SCOPE: $pointer',
+        );
+      }
+      require(owner == node['id'], 'PUBLIC_PATH_NOT_OWNED: $pointer');
+    }
+  }
+}
+
+String _normalizePublicFile(Object? raw, String pointer) {
+  late String path;
+  try {
+    path = normalize(raw);
+  } on FormatException catch (_, stackTrace) {
+    Error.throwWithStackTrace(
+      FormatException('POLICY_PATH_INVALID: $pointer'),
+      stackTrace,
+    );
+  }
+  if (path == './') {
+    throw EntrypointRuleFailure(
+      EntrypointRule.publicRoot,
+      'PUBLIC_PATH_NOT_FILE: $pointer',
+    );
+  }
+  require(
+    !path.endsWith('/') &&
+        ![
+          '.',
+          '..',
+        ].contains((raw as String).replaceAll(r'\', '/').split('/').last),
+    'PUBLIC_PATH_NOT_FILE: $pointer',
+  );
+  return path;
+}
