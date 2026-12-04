@@ -93,6 +93,16 @@ void main() {
         throwsA(isA<NativeInputKindMismatch>()),
       );
       expectSelectedMain(mismatch, route, 'directory', 'gallery/album');
+
+      await Directory(main.path).delete();
+      final document = File(p.join(album, 'album.yaml'));
+      await document.writeAsString('name: album\n');
+      await Link(main.path).create('album.yaml');
+      final terminalAlias = DartResources('app', repositoryRoot: root);
+      final aliasRead = terminalAlias.readInput(route, packageMain: true);
+      expect(utf8.decode(aliasRead.bytes), 'name: album\n');
+      expect(aliasRead.canonicalPath, document.path);
+      expectSelectedMain(terminalAlias, route, 'file', 'gallery/album');
     },
     skip: Platform.isWindows
         ? 'POSIX follows a directory alias before its parent component'

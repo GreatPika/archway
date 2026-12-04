@@ -359,9 +359,12 @@ their distinct purposes.
 When configured forbidden-path selectors can consume MAINs, the native resource
 owner projects repository-logical paths from the completed observations. Ordinary
 routes retain their logical alias spelling. If a POSIX parent component follows an
-alias, the projection uses the proved physical endpoint because lexical folding
-can refer to a different path. Physically external endpoints remain ordinary
-ledger inputs. One invocation map retains compact references per original native
+alias, the projection uses the expanded parent and original terminal filename
+from the completed read because lexical folding can refer to a different path.
+With that same traversal, already classified absence and non-file routes use
+their proved endpoints.
+Physically external endpoints remain ordinary ledger inputs.
+One invocation map retains compact references per original native
 route. All reads, parsing, ledger originals and independent alias replay retain
 their existing behavior. ProjectEvidence borrows its read-only live values until
 all B/E handles retire, so E-stage package reads remain visible to final pure

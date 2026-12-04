@@ -45,12 +45,18 @@ class NativeInputKindMismatch extends FileSystemException {
 
 // POSIX follows aliases in filesystem order. The first hop from the completed
 // native observation is directly comparable with prefixes before it expands.
-// A later parent component may use the expanded route's parent.
-bool _mainHasPhysicalParentTraversal(InputObservation observation) {
-  if (Platform.isWindows || observation.symlinkHops.isEmpty) return false;
-  final parts = p.split(observation.native);
+// A later parent component may use the expanded route's parent, while the
+// actual read retains the literal terminal filename.
+String _selectedMainPath(
+  InputObservation observation,
+  String canonicalPath,
+  String? readPath,
+) {
+  final native = observation.native;
+  if (Platform.isWindows || observation.symlinkHops.isEmpty) return native;
+  final parts = p.split(native);
   final parent = parts.lastIndexOf('..');
-  if (parent < 0) return false;
+  if (parent < 0) return native;
   final firstAlias = PhysicalPaths.fromFileUri(
     Uri.parse(observation.symlinkHops.first['observed_uri']!),
   );
@@ -58,10 +64,17 @@ bool _mainHasPhysicalParentTraversal(InputObservation observation) {
   for (final component in parts.skip(1).take(parent - 1)) {
     if (component == '.') continue;
     prefix = component == '..' ? p.dirname(prefix) : p.join(prefix, component);
-    if (prefix == firstAlias) return true;
+    if (prefix == firstAlias) return readPath ?? canonicalPath;
   }
-  return false;
+  return native;
 }
+
+// The read path is transient. The ledger keeps the original observation.
+typedef _InputAcquisition = ({
+  InputObservation observation,
+  Uint8List? bytes,
+  String? readPath,
+});
 
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
@@ -161,7 +174,7 @@ class DartResources implements afs.ResourceProvider {
       throw FileSystemException('Analyzer input is not a regular file', path);
     }
     final endpoint = _canonicalEndpoint(observation);
-    _publishMainInput(observation, packageMain, endpoint);
+    _publishMainInput(observation, packageMain, endpoint, acquired.readPath);
     return (
       bytes: acquired.bytes ?? (throw StateError('Read input has no bytes.')),
       observation: observation,
@@ -175,6 +188,7 @@ class DartResources implements afs.ResourceProvider {
     InputObservation observation,
     bool packageMain, [
     String? endpoint,
+    String? readPath,
   ]) {
     final root = repositoryRoot;
     if (!packageMain || root == null) return;
@@ -185,7 +199,7 @@ class DartResources implements afs.ResourceProvider {
     if (canonicalPath != root && !p.isWithin(root, canonicalPath)) return;
     final relative = repositoryRelativePath(
       root,
-      _mainHasPhysicalParentTraversal(observation) ? canonicalPath : native,
+      _selectedMainPath(observation, canonicalPath, readPath),
     );
     if (relative == null) return;
     final directory = p.posix.dirname(relative);
@@ -228,13 +242,13 @@ class DartResources implements afs.ResourceProvider {
 
   // Commit only complete observations, then record each independent alias while
   // one reentrancy guard prevents recursive alias expansion.
-  ({InputObservation observation, Uint8List? bytes}) _record(
+  _InputAcquisition _record(
     String path, {
     List<int>? bytes,
     bool absenceOnly = false,
     bool allowRefusedKind = false,
   }) {
-    final ({InputObservation observation, Uint8List? bytes}) acquired;
+    final _InputAcquisition acquired;
     try {
       acquired = _observe(
         path,
@@ -366,7 +380,7 @@ class DartResources implements afs.ResourceProvider {
   // absence-only refusal reuses its terminal sample without reacquiring the leaf.
   // Keep admission and kind-specific evidence in this complete acquisition.
   // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index, number-of-parameters
-  ({InputObservation observation, Uint8List? bytes}) _observe(
+  _InputAcquisition _observe(
     String path, {
     List<int>? bytes,
     bool absenceOnly = false,
@@ -400,6 +414,7 @@ class DartResources implements afs.ResourceProvider {
     String? canonical;
     String? inventoryHash;
     Uint8List? readBytes;
+    String? readPath;
     if (absenceOnly) {
       // A refused read may keep evidence, but must not reacquire the leaf
       // either directly or by replaying it as an ancestor alias.
@@ -441,6 +456,7 @@ class DartResources implements afs.ResourceProvider {
             hops,
           ),
           bytes: null,
+          readPath: null,
         );
       }
       requireSupportedObservation(kind, path, analyzer: true);
@@ -456,7 +472,8 @@ class DartResources implements afs.ResourceProvider {
             // The same walk expanded the parent; the literal leaf still owns
             // analyzer's device guard and final-alias semantics. Never retry a
             // failed content read through the observation path.
-            readBytes = _base.getFile(route.readPath).readAsBytesSync();
+            readPath = route.readPath;
+            readBytes = _base.getFile(readPath).readAsBytesSync();
           } on afs.FileSystemException catch (error, stack) {
             Error.throwWithStackTrace(
               error is afs.PathNotFoundException
@@ -491,6 +508,7 @@ class DartResources implements afs.ResourceProvider {
         inventoryHash: inventoryHash,
       ),
       bytes: readBytes,
+      readPath: readPath,
     );
   }
 
