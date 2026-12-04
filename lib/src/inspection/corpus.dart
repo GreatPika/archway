@@ -267,12 +267,14 @@ class _CorpusTraversal {
             acquired.observation.canonical,
           );
           if (boundary case final childBoundary? when hasPendingChildren) {
-            if (!isCancelled()) {
-              _refuseRoots(relative, childBoundary, acquired.observation, type);
-            }
+            _refuseRoots(
+              relative,
+              childBoundary,
+              isCancelled() ? null : acquired.observation,
+              type,
+            );
           }
         }
-        _recordBlockedRoots(pending, type, relative);
         _fail(
           relative,
           [...active, ...pending],
@@ -642,15 +644,25 @@ class _CorpusTraversal {
   void _refuseRoots(
     String relative,
     _Boundary boundary,
-    InputObservation prefix,
+    InputObservation? routeWitness,
     FileSystemEntityType type,
   ) {
     void refuse(String path, _Boundary node) {
       final roots = node.starts
-          .where((purpose) => purpose.probe != null)
+          .where(
+            (purpose) =>
+                purpose.probe != null &&
+                !purpose.excludes(path) &&
+                !purpose.excludesDirectory(path),
+          )
           .toList();
       if (roots.isNotEmpty) {
-        inputs.add(observeCorpusRefusal(_native(path), prefix, inputs.root));
+        // After cancellation, publish the acquired kind without probing routes.
+        if (routeWitness != null) {
+          inputs.add(
+            observeCorpusRefusal(_native(path), routeWitness, inputs.root),
+          );
+        }
         _recordBlockedRoots(roots, type, relative);
       }
       for (final child in node.children.entries) {

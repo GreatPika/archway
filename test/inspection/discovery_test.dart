@@ -15,6 +15,9 @@ import '../support/json_values.dart';
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   _testDiscoveryBasenameExclusions();
+  _testExcludedDiscoveryRootsWithBlockedPrefixes();
+  _testDiscoveryExcludedDirectory();
+  _testCancelledExpectedDiscoveryRoot();
 
   test(
     'expected MAIN proof preserves explicit unsupported source warning',
@@ -1089,4 +1092,170 @@ structure:
       scope: [tree/]
       exclude: []
       source_roots: [lib/]
+''';
+
+void _testExcludedDiscoveryRootsWithBlockedPrefixes() {
+  test(
+    'an excluded discovery root has no kind finding for a file prefix',
+    () async {
+      final payload = await _discoverWithExcludedSourceRoot(
+        (middle) => File(middle).writeAsString('file prefix'),
+      );
+      expect(_violationCodesAndPaths(payload), [
+        ('STRUCTURE_PACKAGE_UNEXPECTED', 'pkg/'),
+      ]);
+    },
+  );
+
+  test(
+    'an excluded discovery root has no kind finding for a linked prefix',
+    () async {
+      final payload = await _discoverWithExcludedSourceRoot(
+        (middle) => Link(middle).create('unseen'),
+      );
+      expect(_violationCodesAndPaths(payload), [
+        ('STRUCTURE_PACKAGE_UNEXPECTED', 'pkg/'),
+      ]);
+      expect(
+        jsonObjects(payload['unknowns'])
+            .map((row) => (row['code'], row['path'], row['rule_pointer'])),
+        contains((
+          'STRUCTURE_UNAVAILABLE',
+          'pkg/middle',
+          '/structure/discovery/workspace',
+        )),
+      );
+    },
+  );
+}
+
+void _testDiscoveryExcludedDirectory() {
+  test('an excluded discovery directory needs no source-root proof', () async {
+    final payload = await _discoverWithExcludedSourceRoot(
+      (middle) => Directory(p.join(middle, 'final')).create(recursive: true),
+    );
+    expect(
+      jsonObjects(payload['unknowns'])
+          .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE'),
+      isEmpty,
+    );
+  });
+}
+
+void _testCancelledExpectedDiscoveryRoot() {
+  test(
+    'cancellation retains the linked prefix finding for an expected root',
+    () async {
+      final root = await _prepareExcludedDiscoveryTree(
+        (middle) => Link(middle).create('unseen'),
+        _discoveryPathExclusionPolicy
+            .replaceFirst('nodes: []', '''
+nodes: []
+external_dependencies:
+  packages: [{project: app, root: pkg/}]''')
+            .replaceFirst('bindings: []', 'bindings: [pkg/]'),
+      );
+      final (:payload, :linkSamples) = await _checkCancelledAtLinkedPrefix(
+        root,
+        p.join(root.path, 'pkg', 'middle'),
+      );
+      // The issued proof samples the link twice before publishing its result.
+      expect(linkSamples, 2);
+      expect(
+        jsonObjects(payload['tool_errors']).map((row) => row['code']),
+        contains('INSPECTION_CANCELLED'),
+      );
+      expect(
+        jsonObjects(payload['violations'])
+            .map((row) => (row['code'], row['path'], row['rule_pointer'])),
+        contains((
+          'STRUCTURE_SOURCE_ROOT_INVALID',
+          'pkg/middle',
+          '/structure/discovery/workspace/source_roots/1',
+        )),
+      );
+    },
+  );
+}
+
+Future<({Map<String, Object?> payload, int linkSamples})>
+_checkCancelledAtLinkedPrefix(Directory root, String link) async {
+  final cancellation = Completer<void>();
+  final nativeZone = Zone.current;
+  var visitingLink = false;
+  var replay = false;
+  var linkSamples = 0;
+  final report = await IOOverrides.runZoned(
+    () => runZoned(
+      () =>
+          Inspection(cancelled: cancellation.future)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {#archwayBeforeInputRecheck: () => replay = true},
+    ),
+    fseGetType: (path, followLinks) {
+      if (path == link) visitingLink = true;
+      return nativeZone.run(
+        () => FileSystemEntity.type(path, followLinks: followLinks),
+      );
+    },
+    fseGetTypeSync: (path, followLinks) {
+      if (visitingLink && !replay && path == link && ++linkSamples == 1) {
+        cancellation.complete();
+      }
+      return nativeZone.run(
+        () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+      );
+    },
+  );
+  return (payload: report.payload, linkSamples: linkSamples);
+}
+
+Future<Map<String, Object?>> _discoverWithExcludedSourceRoot(
+  Future<void> Function(String middle) preparePrefix,
+) async {
+  final root = await _prepareExcludedDiscoveryTree(
+    preparePrefix,
+    _discoveryPathExclusionPolicy,
+  );
+  final report = await Inspection().check(RepositorySelection(root.path));
+  expect(report.diagnostics, isEmpty);
+  return report.payload;
+}
+
+Future<Directory> _prepareExcludedDiscoveryTree(
+  Future<void> Function(String middle) preparePrefix,
+  String policy,
+) async {
+  final temporary = await Directory.systemTemp.createTemp(
+    'archway-discovery-excluded-root-',
+  );
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  await Directory(p.join(root.path, 'pkg', 'lib')).create(recursive: true);
+  await File(p.join(root.path, 'pkg', 'pubspec.yaml'))
+      .writeAsString('name: pkg');
+  await preparePrefix(p.join(root.path, 'pkg', 'middle'));
+  await File(p.join(root.path, 'architecture.yaml')).writeAsString(policy);
+  return root;
+}
+
+Iterable<(Object?, Object?)> _violationCodesAndPaths(
+  Map<String, Object?> payload,
+) =>
+    jsonObjects(payload['violations']).map((row) => (row['code'], row['path']));
+
+const _discoveryPathExclusionPolicy = '''
+version: 1
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: []
+exclude: []
+nodes: []
+structure:
+  discovery:
+    workspace:
+      project: app
+      bindings: []
+      scope: [./]
+      exclude: [pkg/middle/final/]
+      source_roots: [lib/, middle/final/]
 ''';
