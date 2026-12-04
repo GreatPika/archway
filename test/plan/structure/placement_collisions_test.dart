@@ -9,18 +9,35 @@ void main() {
   for (final version in [1, 2]) {
     group('policy version $version', () {
       test(
-        'duplicate rows report both originals while a special path is distinct',
+        'duplicate rows report every original while a special path is distinct',
         () async {
           final fixture = await createPlacementFixture(version);
           fixture.rows.add({...fixture.row, 'special_path': 'null'});
           expect((await fixture.admit()).status, 'ok');
           fixture.rows[1] = Map<String, Object?>.of(fixture.row);
+          fixture.rows.add(Map<String, Object?>.of(fixture.row));
+          fixture.routes['alias'] = {'path': 'src/a_b/', 'match': 'subtree'};
+          fixture.ownerRoutes.add('alias');
+          fixture.rows.add({'owner': 'app', 'route': 'alias'});
           final duplicate = await fixture.admit();
           expect(duplicate.status, 'invalid_policy');
-          expect(duplicate.diagnostics.map((finding) => finding.rulePointer), [
-            firstRowPointer,
-            secondRowPointer,
-          ]);
+          expect(
+            duplicate.diagnostics.map(
+              (finding) => (finding.code, finding.rulePointer),
+            ),
+            [
+              ('STRUCTURE_PLACEMENT_COLLISION', firstRowPointer),
+              ('STRUCTURE_PLACEMENT_COLLISION', secondRowPointer),
+              (
+                'STRUCTURE_PLACEMENT_COLLISION',
+                '/structure/discovery/workspace/membership/placements/0/rows/2',
+              ),
+              (
+                'STRUCTURE_PLACEMENT_COLLISION',
+                '/structure/discovery/workspace/membership/placements/0/rows/3',
+              ),
+            ],
+          );
         },
       );
 
@@ -45,6 +62,39 @@ void main() {
         fixture.rows.last['special_template'] = 'other{package.name}.dart';
         expect((await fixture.admit()).status, 'ok');
       });
+
+      test(
+        'route aliases collide after finite coordinate substitution',
+        () async {
+          final fixture = await createPlacementFixture(version);
+          fixture.route['template'] = 'src/{area}/{package.name}/{slot}/';
+          fixture.routes['alias'] = {
+            ...fixture.route,
+            'template': 'a_b/./{package.name}/',
+          };
+          fixture.ownerRoutes.add('alias');
+          fixture.rows.add({
+            ...fixture.row,
+            'route': 'alias',
+            'source_root': 'src/',
+          });
+
+          final duplicate = await fixture.admit();
+          expect(duplicate.status, 'invalid_policy');
+          expect(
+            duplicate.diagnostics.map(
+              (finding) => (finding.code, finding.rulePointer),
+            ),
+            [
+              ('STRUCTURE_PLACEMENT_COLLISION', firstRowPointer),
+              ('STRUCTURE_PLACEMENT_COLLISION', secondRowPointer),
+            ],
+          );
+
+          fixture.routes['alias']!['template'] = 'a_b/actual/';
+          expect((await fixture.admit()).status, 'ok');
+        },
+      );
 
       test(
         'a skipped optional segment can collide with a fixed route',

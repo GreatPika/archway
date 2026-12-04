@@ -95,6 +95,10 @@ void main() {
             }
             return native.createFile(path);
           },
+          createDirectory: (path) {
+            nativeAttempts.add(path);
+            return native.createDirectory(path);
+          },
         );
         expect(invalidReport.status, 'invalid_policy');
         expect(sdkStarts, 0);

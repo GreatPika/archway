@@ -443,7 +443,7 @@ class StructuralPathTemplate {
       });
 
   // Keep canonical-component admission and its single failure transaction together.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // ignore: cyclomatic-complexity
   static StructuralPathTemplate? parse(String text) {
     final parts = <({String prefix, String? token, String suffix})>[];
     try {
@@ -460,13 +460,6 @@ class StructuralPathTemplate {
         if (component == null) return null;
         parts.add(component);
       }
-      final probe = parts
-          .map(
-            (part) =>
-                '${part.prefix}${part.token == null ? '' : 'x'}${part.suffix}',
-          )
-          .join('/');
-      normalizeRepositoryPath(probe.isEmpty ? './' : probe);
     } on FormatException {
       return null;
     }
@@ -654,7 +647,24 @@ class FilePlacementRule {
     this.occupied = false,
   }) : coordinates = Map.unmodifiable(coordinates);
 
-  PlacementAddressResult renderAddress(String bindingRoot, String? name) {
+  PlacementAddressResult renderAddress(String bindingRoot, String? name) =>
+      renderStructuralAddress(
+        bindingRoot,
+        _relativeAddress(name),
+        file: special,
+      );
+
+  /// Key for comparing admitted name-dependent rows before observing a name.
+  String symbolicAddress(String bindingRoot) {
+    // Braces cannot appear in admitted literals or coordinate values.
+    final path = '$bindingRoot${_relativeAddress('{package.name}')}';
+    return path
+        .split('/')
+        .where((part) => part.isNotEmpty && part != '.')
+        .join('/');
+  }
+
+  String? _relativeAddress(String? name) {
     final directoryTemplate = route.template;
     final fileTemplate = specialTemplate;
     final directory = directoryTemplate == null
@@ -664,13 +674,9 @@ class FilePlacementRule {
         ? specialPath
         : fileTemplate.render(coordinates, name);
     if (directory == null || (specialTemplate != null && exact == null)) {
-      return const PlacementAddressResult.pendingName();
+      return null;
     }
-    return renderStructuralAddress(
-      bindingRoot,
-      '${sourceRoot ?? ''}$directory/${exact ?? ''}',
-      file: special,
-    );
+    return '${sourceRoot ?? ''}$directory/${exact ?? ''}';
   }
 }
 

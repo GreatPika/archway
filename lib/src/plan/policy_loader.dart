@@ -1943,31 +1943,48 @@ void _validatePlacementCollisions(Iterable<PackageDiscoveryProfile> profiles) {
   final assignments = <(PackageDependencyBinding, String), FilePlacementRule>{};
   final addresses =
       <(PackageDependencyBinding, String, bool, String), FilePlacementRule>{};
+  final conflicts = <FilePlacementRule>{};
   for (final profile in profiles) {
     for (final group
         in profile.membership?.placements ?? <FilePlacementGroup>[]) {
       for (final row in group.rows) {
         final key = _placementAssignmentKey(row);
-        final duplicate = assignments[(group.binding, key)];
-        if (duplicate != null) _placementCollision(duplicate, row);
-        assignments[(group.binding, key)] = row;
+        _collectPlacementClaim(
+          assignments,
+          (group.binding, key),
+          row,
+          conflicts,
+        );
         final address = _staticPlacementAddress(
           row,
           group.preparedAddresses[row]!,
+          group.binding.root,
         );
-        if (address == null) continue;
         final addressKey = (group.binding, row.owner.id, row.special, address);
-        final other = addresses[addressKey];
-        if (other != null) _placementCollision(other, row);
-        addresses[addressKey] = row;
+        _collectPlacementClaim(addresses, addressKey, row, conflicts);
       }
     }
   }
+  if (conflicts.isNotEmpty) _placementCollision(conflicts);
 }
 
-String? _staticPlacementAddress(
+void _collectPlacementClaim<Key>(
+  Map<Key, FilePlacementRule> claims,
+  Key key,
+  FilePlacementRule row,
+  Set<FilePlacementRule> conflicts,
+) {
+  final first = claims.putIfAbsent(key, () => row);
+  if (identical(first, row)) return;
+  conflicts
+    ..add(first)
+    ..add(row);
+}
+
+String _staticPlacementAddress(
   FilePlacementRule row,
   PlacementAddressResult rendering,
+  String bindingRoot,
 ) {
   if (rendering.status == PlacementAddressStatus.invalid) {
     _invalidRoute(
@@ -1977,24 +1994,25 @@ String? _staticPlacementAddress(
       rendering.reason ?? 'Invalid portable placement address.',
     );
   }
-  return rendering.value;
+  return rendering.value ?? row.symbolicAddress(bindingRoot);
 }
 
-Never _placementCollision(FilePlacementRule first, FilePlacementRule second) =>
+Never _placementCollision(Set<FilePlacementRule> rows) =>
     throw _PolicyValidationError(
       PolicyDiagnostic(
         'STRUCTURE_PLACEMENT_COLLISION',
         'error',
         'Placements claim the same assignment or effective address.',
-        first.pointer,
+        rows.first.pointer,
       ),
       [
-        PolicyDiagnostic(
-          'STRUCTURE_PLACEMENT_COLLISION',
-          'error',
-          'Conflicting placement declaration.',
-          second.pointer,
-        ),
+        for (final row in rows.skip(1))
+          PolicyDiagnostic(
+            'STRUCTURE_PLACEMENT_COLLISION',
+            'error',
+            'Conflicting placement declaration.',
+            row.pointer,
+          ),
       ],
     );
 
@@ -2004,14 +2022,12 @@ StructuralPathTemplate? _specialFileTemplate(
   Map<String, String> values,
   String location,
 ) {
-  final specialTemplate = row['special_template'] == null
-      ? null
-      : StructuralPathTemplate.parse(row['special_template'] as String) ??
-            _invalidRoute(
-              '$location/special_template',
-              'Invalid special template.',
-            );
-  for (final token in specialTemplate?.tokens ?? <String>[]) {
+  final text = row['special_template'] as String?;
+  if (text == null) return null;
+  final specialTemplate =
+      StructuralPathTemplate.parse(text) ??
+      _invalidRoute('$location/special_template', 'Invalid special template.');
+  for (final token in specialTemplate.tokens) {
     if (token != 'package.name' && !route.coordinates.containsKey(token)) {
       _invalidRoute(
         '$location/special_template',
@@ -2019,9 +2035,9 @@ StructuralPathTemplate? _specialFileTemplate(
       );
     }
   }
-  if (specialTemplate != null) {
+  if (!specialTemplate.needsName) {
     _policyPath(
-      specialTemplate.render(values, 'name') ?? '',
+      specialTemplate.render(values, null) ?? '',
       '$location/special_template',
       file: true,
     );

@@ -74,6 +74,47 @@ void main() {
         );
       });
 
+      test('device names are checked on the rendered component', () async {
+        final fixture = await createPlacementFixture(version);
+        fixture.row['special_template'] = 'AU{package.name}.dart';
+        final loaded = await fixture.admit();
+        expect(loaded.status, 'ok');
+        final row = loaded
+            .plan
+            ?.structure
+            .discovery['workspace']
+            ?.membership
+            ?.placements
+            .single
+            .rows
+            .single;
+        expect(
+          row?.renderAddress('pkg/', 'actual').value,
+          'pkg/src/a_b/AUactual.dart',
+        );
+        expect(row?.renderAddress('pkg/', 'x').reason, isNotNull);
+
+        fixture.row['special_template'] = 'AUV.{package.name}.dart';
+        expect((await fixture.admit()).status, 'ok');
+        fixture.row['special_template'] = 'AUX.{package.name}.dart';
+        final reserved = await fixture.admit();
+        expect(reserved.status, 'invalid_policy');
+        expect(
+          reserved.diagnostics.single.rulePointer,
+          '$firstRowPointer/special_template',
+        );
+
+        fixture.route['template'] = 'src/AU{package.name}.log/';
+        fixture.row.remove('special_template');
+        expect((await fixture.admit()).status, 'ok');
+
+        fixture.row['special_template'] = '{package.name}.';
+        expect(
+          (await fixture.admit()).diagnostics.single.rulePointer,
+          '$firstRowPointer/special_template',
+        );
+      });
+
       test(
         'route templates accept whole path segments and reject invalid syntax',
         () async {

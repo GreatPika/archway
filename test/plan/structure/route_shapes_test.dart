@@ -110,8 +110,13 @@ void main() {
           expect((await fixture.admit()).status, 'ok');
           for (final value in ['YES-', 'YES--7', 'yes-7', 'NO', 'OTHER-7']) {
             row['coordinates'] = {'choice': value};
+            fixture.placement['leaf_exceptions'] = [
+              Map<String, Object?>.of(row),
+            ];
+            final invalid = await fixture.admit();
+            expect(invalid.status, 'invalid_policy', reason: value);
             expect(
-              (await fixture.admit()).diagnostics.single.rulePointer,
+              invalid.diagnostics.single.rulePointer,
               '$firstRowPointer/coordinates/choice',
             );
           }
@@ -137,7 +142,7 @@ PolicyFields _alternateRoute() => {
         },
       },
       'forbidden': ['NO'],
-      'values': ['YES-7'],
+      'values': ['YES-7', 'YES-', 'YES--7', 'yes-7', 'NO'],
     },
   },
   'shapes': {
