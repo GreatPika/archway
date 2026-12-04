@@ -41,10 +41,16 @@ final class SourcePathIndex {
     }
   }
 
+  /// Returns original lexical paths. A directory includes an exact path at
+  /// its own stem only when that endpoint is also a candidate.
+  Iterable<String> overlapping(String domain, {bool includeEndpoint = false}) =>
+      _overlapping(domain, includeEndpoint: includeEndpoint);
+
   Iterable<String> _overlapping(
     String path, {
     bool physical = false,
     bool direct = false,
+    bool includeEndpoint = false,
   }) sync* {
     var node = _root;
     for (final segment in _segments(path)) {
@@ -58,7 +64,7 @@ final class SourcePathIndex {
       yield* node.files;
       return;
     }
-    yield* physical ? node.paths : node.directories;
+    yield* physical || includeEndpoint ? node.paths : node.directories;
     for (final child in node.children.values) {
       yield* direct
           ? child.files.where((path) => sourceLanguage(path) != null)
