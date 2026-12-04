@@ -1,5 +1,3 @@
-import 'package:unorm_dart/unorm_dart.dart' as unicode;
-
 import '../plan/repository_path.dart';
 import '../plan/policy_definition.dart';
 import '../plan/pub_policy_codec.dart';
@@ -413,7 +411,7 @@ class _PlacementCasePaths {
           .where(
             (candidate) =>
                 candidate.toLowerCase() == value &&
-                unicode.nfc(candidate) == candidate,
+                hasRepositoryNfcSpelling(candidate),
           )
           .toList();
 
@@ -428,7 +426,7 @@ class _PlacementCasePaths {
       final tail = fixed.toString();
       blocks.add([
         for (final head in heads)
-          if (unicode.nfc('$head$tail') == '$head$tail') '$head$tail',
+          if (hasRepositoryNfcSpelling('$head$tail')) '$head$tail',
       ]);
       fixed.clear();
     }
