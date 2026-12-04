@@ -3123,7 +3123,7 @@ class _ForbiddenPaths {
     final selector = branch.placement ?? branch.route;
     final rows = _placementDeclarations[(root.profile, root.binding, selector)];
     if (rows == null) return false;
-    return rows.hasPending(root.sourceRoot, branch.owner) ||
+    return rows.hasPending(root.sourceRoot, branch.owner, gap.path) ||
         rows.overlapping(gap).any((placement) {
           final (row, _) = placement;
           if ((row.sourceRoot != null && row.sourceRoot != root.sourceRoot) ||
@@ -3592,10 +3592,11 @@ class _ForbiddenSource {
 class _ForbiddenPlacementDeclarations {
   final StructuralRoute _route;
   final _byAddress = <String, List<FilePlacementRule>>{};
-  final _pendingOwners = <String?, Set<PlanNode>>{};
+  final _pendingPrefixes = <(String?, PlanNode?), Set<String>>{};
   // Demand buckets borrow the immutable rendered declarations for this check.
   // Build the address index only after preparation, on the first gap query.
   late final _addresses = SourcePathIndex(_byAddress.keys);
+  late final _pendingRegions = _indexPendingRegions();
 
   _ForbiddenPlacementDeclarations(this._route);
 
@@ -3605,15 +3606,47 @@ class _ForbiddenPlacementDeclarations {
       _byAddress.putIfAbsent(address, () => []).add(row);
     } else if (declaration.address.status ==
         PlacementAddressStatus.pendingName) {
-      _pendingOwners.putIfAbsent(row.sourceRoot, () => {}).add(row.owner);
+      _addPending(declaration);
     }
   }
 
-  bool hasPending(String sourceRoot, PlanNode? owner) => owner == null
-      ? _pendingOwners.containsKey(sourceRoot) ||
-            _pendingOwners.containsKey(null)
-      : _pendingOwners[sourceRoot]?.contains(owner) == true ||
-            _pendingOwners[null]?.contains(owner) == true;
+  void _addPending(RenderedFilePlacement declaration) {
+    final row = declaration.original;
+    final fixed = row
+        .symbolicAddress(declaration.group.binding.root)
+        .split('/')
+        .takeWhile((part) => !part.contains('{package.name}'))
+        .join('/');
+    // Only the directory before the first name component constrains the gap.
+    // Normalize it like the final address without interpreting the name token.
+    final prefix =
+        renderStructuralAddress('./', fixed, file: false).value ?? './';
+    for (final owner in [row.owner, null]) {
+      _pendingPrefixes
+          .putIfAbsent((row.sourceRoot, owner), () => {})
+          .add(prefix);
+    }
+  }
+
+  Map<(String?, PlanNode?), SourcePathIndex> _indexPendingRegions() {
+    final regions = _pendingPrefixes.map(
+      (key, paths) => MapEntry(key, SourcePathIndex(paths)),
+    );
+    _pendingPrefixes.clear();
+    return regions;
+  }
+
+  bool hasPending(String sourceRoot, PlanNode? owner, String domain) {
+    final exact = repositoryPathKind(domain) == RepositoryPathKind.exact;
+    bool overlaps(SourcePathIndex? region) =>
+        region != null &&
+        (exact
+            ? region.covers(domain, includeEndpoint: false)
+            : region.hasPhysicalOverlap(domain));
+
+    return overlaps(_pendingRegions[(sourceRoot, owner)]) ||
+        overlaps(_pendingRegions[(null, owner)]);
+  }
 
   Iterable<(FilePlacementRule, String)> overlapping(
     _ForbiddenSourceGap gap,

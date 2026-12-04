@@ -1280,6 +1280,177 @@ void main() {
     },
   );
 
+  test(
+    'unread sources honor the fixed prefix of a pending placement',
+    () async {
+      final (root, policyFile, policy) = await _boundedPathFixture();
+      const live = 'lib/second/sample/live.dart';
+      const compatibleGap = 'lib/second/sample/gap/';
+      final faultPaths = {
+        for (final path in [
+          'lib/first/gap/entry.txt',
+          '${compatibleGap}entry.txt',
+        ])
+          p.normalize(p.joinAll([root.path, ...path.split('/')])),
+      };
+      for (final path in [
+        ...faultPaths,
+        p.joinAll([root.path, ...live.split('/')]),
+      ]) {
+        await File(path).create(recursive: true);
+      }
+      policy['projects'] = [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ];
+      policy['scope'] = ['lib/'];
+      policy['nodes'] = [
+        {
+          'id': 'a',
+          'responsibility': 'A',
+          'owns': ['lib/'],
+          'public': <Object?>[],
+          'allows': <Object?>[],
+          'routes': ['second'],
+        },
+      ];
+      policy['external_dependencies'] = {
+        'packages': [
+          {'project': 'app', 'root': './'},
+        ],
+      };
+      policy['structure'] = {
+        'routes': {
+          'second': {
+            'template': 'second/{package.name}/',
+            'match': 'subtree',
+            'coordinates': <String, Object?>{},
+            'shapes': {
+              'none': {
+                'required': <String>[],
+                'optional': <String>[],
+                'absent': <String>[],
+              },
+            },
+          },
+        },
+        'discovery': {
+          'workspace': {
+            'project': 'app',
+            'bindings': ['./'],
+            'scope': ['./'],
+            'exclude': <Object?>[],
+            'source_roots': ['lib/'],
+            'membership': {
+              'placements': [
+                {
+                  'root': './',
+                  'rows': [
+                    {
+                      'owner': 'a',
+                      'route': 'second',
+                      'shape': 'none',
+                      'coordinates': <String, String>{},
+                      'source_root': 'lib/',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+        'forbidden_paths': [
+          for (final path in [
+            'lib/first/gap/unread.dart',
+            live,
+            '${compatibleGap}unread.dart',
+          ])
+            for (final selection in [
+              {'route': 'second'},
+              {
+                'placement': '/structure/discovery/workspace/membership/placements/0/rows/0',
+              },
+            ])
+              {
+                'profile': 'workspace',
+                'select': [
+                  {
+                    'kind': 'source',
+                    ...selection,
+                    'path': {'exact': path},
+                  },
+                ],
+              },
+        ],
+      };
+      await policyFile.writeAsString(jsonEncode(policy));
+      for (final (name, category, code) in [
+        ('sample', 'violations', 'STRUCTURE_PATH_FORBIDDEN'),
+        ('invalid-name', 'unknowns', 'STRUCTURE_UNAVAILABLE'),
+      ]) {
+        await File('${root.path}/pubspec.yaml').writeAsString('name: $name\n');
+        final refused = <String>{};
+        final report = await runZoned(
+          () => Inspection(
+            startProcess:
+                (
+                  command,
+                  arguments, {
+                  required workingDirectory,
+                  required environment,
+                }) async => throw ProcessException(
+                  command,
+                  arguments,
+                  'Unavailable SDK',
+                ),
+          ).check(RepositorySelection(root.path)),
+          zoneValues: {
+            #archwayBeforeInventoryEntryStat: (String path) {
+              final original = p.normalize(path);
+              if (!faultPaths.contains(original)) return;
+              refused.add(original);
+              throw FileSystemException('Unavailable source listing', path);
+            },
+          },
+        );
+        expect(refused, faultPaths);
+        expect(report.diagnostics, isEmpty);
+        expect(report.status, 'incomplete');
+        expect(
+          [
+            for (final kind in ['violations', 'unknowns'])
+              for (final row in jsonObjects(report.payload[kind]))
+                if ((row['rule_pointer'] as String?)?.startsWith(
+                      '/structure/forbidden_paths/',
+                    ) ??
+                    false)
+                  (kind, row['code'], row['path'], row['rule_pointer']),
+          ],
+          unorderedEquals([
+            (category, code, live, '/structure/forbidden_paths/2'),
+            (category, code, live, '/structure/forbidden_paths/3'),
+            (
+              'unknowns',
+              'STRUCTURE_UNAVAILABLE',
+              compatibleGap,
+              '/structure/forbidden_paths/4',
+            ),
+            (
+              'unknowns',
+              'STRUCTURE_UNAVAILABLE',
+              compatibleGap,
+              '/structure/forbidden_paths/5',
+            ),
+          ]),
+          reason: 'Native package name: $name',
+        );
+      }
+    },
+  );
+
   for (final secondRootAvailable in [false, true]) {
     test(
       'explicit source roots qualify names despite competing roots: ${secondRootAvailable ? 'two qualify' : 'one qualifies'}',
