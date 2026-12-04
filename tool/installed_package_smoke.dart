@@ -716,286 +716,17 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       await _verifyInstalledExport(binary, project, cwd, environment);
       count += 2;
     });
-    Directory(p.join(project.path, 'selected')).createSync();
-    File(p.join(project.path, 'selected', 'pubspec.yaml'))
-        .writeAsStringSync('dependency_overrides: {raw_replacement: null}\n');
-    File(p.join(project.path, 'selected', 'pubspec_overrides.yaml'))
-        .writeAsStringSync(
-          'dependency_overrides: {raw_replacement: {path: ../unused}}\n',
-        );
-    actualPolicy.writeAsStringSync(
-      '${actualPolicy.readAsStringSync()}\nexternal_dependencies:\n'
-      '  packages: [{project: app, root: selected/, owner: app, dependencies: {required: [needed, needed]}, dependency_overrides: {allow: []}}]\n',
+    final basePolicy = await _verifyInstalledPackageDeclarations(
+      run,
+      actualPolicy,
+      project,
     );
-    final overrides = await run(['check'], 1);
-    final overridePayload = overrides['payload'] as Map<String, Object?>;
-    final requiredRow = (overridePayload['violations'] as List<Object?>)
-        .cast<Map<String, Object?>>()
-        .singleWhere(
-          (row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
-        );
-    if (requiredRow['project_id'] != 'app' ||
-        requiredRow['path'] != 'selected/pubspec.yaml' ||
-        requiredRow['source_range'] != null ||
-        requiredRow['rule_pointer'] !=
-            '/external_dependencies/packages/0/dependencies/required/0' ||
-        requiredRow['message'] !=
-            'Dependency needed in dependencies at selected/ is required but missing.') {
-      throw StateError('Installed required missing attribution differs.');
-    }
-    final overrideRows = (overridePayload['violations'] as List<Object?>)
-        .cast<Map<String, Object?>>()
-        .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
-        .toList();
-    if (overrideRows.length != 2 ||
-        !sameJson(overrideRows.map((row) => row['path']).toList()..sort(), [
-          'selected/pubspec.yaml',
-          'selected/pubspec_overrides.yaml',
-        ]) ||
-        overrideRows.any(
-          (row) =>
-              row['project_id'] != 'app' ||
-              row['source_range'] != null ||
-              row['rule_pointer'] !=
-                  '/external_dependencies/packages/0/dependency_overrides/allow' ||
-              row['message'] != 'Dependency raw_replacement in dependency_overrides at selected/ is denied.',
-        ) ||
-        !sameJson(overridePayload['observed'], {
-          'files': 2,
-          'analyzed_files': 2,
-          'edges': 1,
-        })) {
-      throw StateError(
-        'Installed raw override attribution or source counts differ.',
-      );
-    }
-    Directory(p.join(project.path, 'utility')).createSync();
-    File(p.join(project.path, 'utility', 'pubspec.yaml'))
-        .writeAsStringSync('dev_dependencies: {foreign: any}\n');
-    actualPolicy.writeAsStringSync(
-      actualPolicy
-          .readAsStringSync()
-          .replaceFirst(
-            'external_dependencies:\n',
-            'external_dependencies:\n  declarations: {package:raw_replacement: [], package:foreign: []}\n',
-          )
-          .replaceFirst(
-            '  packages: [',
-            '  packages: [{project: app, root: utility/}, ',
-          ),
+    await _verifyInstalledExternalEntrypoints(
+      run,
+      actualPolicy,
+      project,
+      basePolicy,
     );
-    final central = await run(['check'], 1);
-    final centralPayload = central['payload'] as Map<String, Object?>;
-    final placements = (centralPayload['violations'] as List<Object?>)
-        .cast<Map<String, Object?>>()
-        .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_WRONG_ROOT')
-        .toList();
-    if (placements.length != 3 ||
-        !sameJson(placements.map((row) => row['path']).toList()..sort(), [
-          'selected/pubspec.yaml',
-          'selected/pubspec_overrides.yaml',
-          'utility/pubspec.yaml',
-        ]) ||
-        placements.any(
-          (row) =>
-              row['project_id'] != 'app' ||
-              row['source_range'] != null ||
-              row['rule_pointer'] !=
-                  (row['path'] == 'utility/pubspec.yaml'
-                      ? '/external_dependencies/declarations/package:foreign'
-                      : '/external_dependencies/declarations/package:raw_replacement'),
-        ) ||
-        !sameJson(centralPayload['observed'], {
-          'files': 2,
-          'analyzed_files': 2,
-          'edges': 1,
-        })) {
-      throw StateError(
-        'Installed central placement registry attribution differs.',
-      );
-    }
-    Directory(p.join(project.path, 'local_target', 'lib'))
-        .createSync(recursive: true);
-    File(p.join(project.path, 'local_target', 'lib', 'api.entry'))
-        .writeAsStringSync('local entry');
-    File(p.join(project.path, 'selected', 'pubspec.yaml')).writeAsStringSync(
-      'dependencies: {local_core: {path: ../local_target}}\n',
-    );
-    final pathPolicy = actualPolicy
-        .readAsStringSync()
-        .split('\nexternal_dependencies:')
-        .first;
-    actualPolicy.writeAsStringSync(
-      '$pathPolicy\nexternal_dependencies:\n  packages:\n'
-      '    - {project: app, root: selected/, owner: app, dependencies: {constraints: {local_core: {source: path, roots: [{project: app, root: local_target/}], entrypoint: lib/api.entry}}}}\n'
-      '    - {project: app, root: local_target/, owner: core}\n',
-    );
-    for (final validName in [false, true]) {
-      File(p.join(project.path, 'local_target', 'pubspec.yaml'))
-          .writeAsStringSync('name: ${validName ? 'local_core' : 'wrong'}\n');
-      final pathResult = await run(['check'], 1);
-      final payload = pathResult['payload'] as Map<String, Object?>;
-      final row = (payload['violations'] as List<Object?>)
-          .cast<Map<String, Object?>>()
-          .singleWhere((row) => row['path'] == 'selected/pubspec.yaml');
-      if (row['code'] !=
-              (validName
-                  ? 'LOCAL_TARGET_OUTSIDE_SCOPE'
-                  : 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION') ||
-          row['rule_pointer'] !=
-              (validName
-                  ? null
-                  : '/external_dependencies/packages/0/dependencies/constraints/local_core') ||
-          row['project_id'] != 'app' ||
-          row['source_range'] != null ||
-          (payload['unknowns'] as List<Object?>).isNotEmpty ||
-          !sameJson(payload['observed'], {
-            'files': 2,
-            'analyzed_files': 2,
-            'edges': 1,
-          })) {
-        throw StateError(
-          'Installed constrained local target attribution or counts differ.',
-        );
-      }
-    }
-    actualPolicy.writeAsStringSync(
-      '$pathPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {specifiers: {allow: ["dart:io"]}}}}}}\n',
-    );
-    final literalSource = File(p.join(project.path, 'lib/app/main.dart'));
-    literalSource.writeAsStringSync(
-      "import 'dart:io/io.dart';\n${literalSource.readAsStringSync()}",
-    );
-    final literalResult = await run(['check'], 1);
-    final literalPayload = literalResult['payload'] as Map<String, Object?>;
-    final literal = (literalPayload['violations'] as List<Object?>)
-        .cast<Map<String, Object?>>()
-        .singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
-    if (literal['rule_pointer'] !=
-            '/external_dependencies/modules/app/entrypoints/dart:io/specifiers/allow' ||
-        literal['project_id'] != 'app' ||
-        literal['path'] != 'lib/app/main.dart' ||
-        !sameJson(literal['source_range'], {
-          'path': 'lib/app/main.dart',
-          'start': {'line': 1, 'column': 1},
-          'end': {'line': 1, 'column': 26},
-        }) ||
-        (literalPayload['unknowns'] as List<Object?>).isNotEmpty ||
-        !sameJson(literalPayload['observed'], {
-          'files': 2,
-          'analyzed_files': 2,
-          'edges': 2,
-        })) {
-      throw StateError(
-        'Installed literal entry attribution or counts differ: $literalPayload',
-      );
-    }
-    // One package-target representative uses the same genuine offline preparation.
-    actualPolicy.writeAsStringSync(
-      '$pathPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {package:collection: {targets: {deny: ["lib/../collection.dart", "collection.dart"]}}}}}}\n',
-    );
-    literalSource.writeAsStringSync(
-      "import 'package:collection/collection.dart';\n${literalSource.readAsStringSync()}",
-    );
-    final packageResult = await run(['check'], 1);
-    final packagePayload = packageResult['payload'] as Map<String, Object?>;
-    final packageViolations = (packagePayload['violations'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    final packageFinding = packageViolations.singleWhere(
-      (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-    );
-    final packageEdges =
-        ((packagePayload['facts'] as Map<String, Object?>)['edges']
-                as List<Object?>)
-            .cast<Map<String, Object?>>();
-    final packageEdge = packageEdges.singleWhere(
-      (edge) => edge['specifier'] == 'package:collection/collection.dart',
-    );
-    const packageRange = {
-      'path': 'lib/app/main.dart',
-      'start': {'line': 1, 'column': 1},
-      'end': {'line': 1, 'column': 45},
-    };
-    if (packageResult['status'] != 'negative' ||
-        packagePayload['analysis_complete'] != true ||
-        packageFinding['rule_pointer'] !=
-            '/external_dependencies/modules/app/entrypoints/package:collection/targets/deny/0' ||
-        packageFinding['project_id'] != 'app' ||
-        packageFinding['path'] != 'lib/app/main.dart' ||
-        !sameJson(packageFinding['source_range'], packageRange) ||
-        !sameJson(packageEdge['source_range'], packageRange) ||
-        packageEdge['project_id'] != 'app' ||
-        packageEdge['source'] != 'lib/app/main.dart' ||
-        !sameJson(packageEdge['resolution'], {
-          'kind': 'external',
-          'identity': 'package:collection/collection.dart',
-        }) ||
-        packageViolations.length != 2 ||
-        packageViolations
-                .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
-                .length !=
-            1 ||
-        (packagePayload['unknowns'] as List<Object?>).isNotEmpty ||
-        !sameJson(packagePayload['observed'], {
-          'files': 2,
-          'analyzed_files': 2,
-          'edges': 3,
-        })) {
-      throw StateError(
-        'Installed package target attribution, base proof or counts differ: $packagePayload',
-      );
-    }
-    // SDK suffix mapping uses the verified SDK root, not a library dirname.
-    actualPolicy.writeAsStringSync(
-      '$pathPolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {targets: {deny: ["lib/io/../io/io.dart", "lib/io/io.dart"]}}}}}}\n',
-    );
-    final sdkResult = await run(['check'], 1);
-    final sdkPayload = sdkResult['payload'] as Map<String, Object?>;
-    final sdkViolations = (sdkPayload['violations'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    final sdkFinding = sdkViolations.singleWhere(
-      (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
-    );
-    final sdkEdge =
-        ((sdkPayload['facts'] as Map<String, Object?>)['edges']
-                as List<Object?>)
-            .cast<Map<String, Object?>>()
-            .singleWhere((edge) => edge['specifier'] == 'dart:io/io.dart');
-    const sdkRange = {
-      'path': 'lib/app/main.dart',
-      'start': {'line': 2, 'column': 1},
-      'end': {'line': 2, 'column': 26},
-    };
-    if (sdkResult['status'] != 'negative' ||
-        sdkPayload['analysis_complete'] != true ||
-        sdkFinding['rule_pointer'] !=
-            '/external_dependencies/modules/app/entrypoints/dart:io/targets/deny/0' ||
-        sdkFinding['project_id'] != 'app' ||
-        sdkFinding['path'] != 'lib/app/main.dart' ||
-        !(sdkFinding['message'] as String).contains('dart:io') ||
-        !sameJson(sdkFinding['source_range'], sdkRange) ||
-        !sameJson(sdkEdge['source_range'], sdkRange) ||
-        sdkEdge['project_id'] != 'app' ||
-        sdkEdge['source'] != 'lib/app/main.dart' ||
-        !sameJson(sdkEdge['resolution'], {
-          'kind': 'builtin',
-          'identity': 'dart:io/io.dart',
-        }) ||
-        sdkViolations.length != 2 ||
-        sdkViolations
-                .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
-                .length !=
-            1 ||
-        (sdkPayload['unknowns'] as List<Object?>).isNotEmpty ||
-        !sameJson(sdkPayload['observed'], {
-          'files': 2,
-          'analyzed_files': 2,
-          'edges': 3,
-        })) {
-      throw StateError(
-        'Installed SDK target attribution, base proof or counts differ: $sdkPayload',
-      );
-    }
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
       'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',
@@ -1009,6 +740,313 @@ typedef _InstalledRun = Future<Map<String, Object?>> Function(
   List<String> command,
   int expected,
 );
+
+// The declaration scenarios replace the same package and policy files in
+// order. Keep each command and its independent diagnostics and counts
+// beside the mutation that produced them.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Future<String> _verifyInstalledPackageDeclarations(
+  _InstalledRun run,
+  File actualPolicy,
+  Directory project,
+) async {
+  Directory(p.join(project.path, 'selected')).createSync();
+  File(p.join(project.path, 'selected', 'pubspec.yaml'))
+      .writeAsStringSync('dependency_overrides: {raw_replacement: null}\n');
+  File(p.join(project.path, 'selected', 'pubspec_overrides.yaml'))
+      .writeAsStringSync(
+        'dependency_overrides: {raw_replacement: {path: ../unused}}\n',
+      );
+  actualPolicy.writeAsStringSync(
+    '${actualPolicy.readAsStringSync()}\nexternal_dependencies:\n'
+    '  packages: [{project: app, root: selected/, owner: app, dependencies: {required: [needed, needed]}, dependency_overrides: {allow: []}}]\n',
+  );
+  final overrides = await run(['check'], 1);
+  final overridePayload = overrides['payload'] as Map<String, Object?>;
+  final requiredRow = (overridePayload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .singleWhere(
+        (row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+      );
+  if (requiredRow['project_id'] != 'app' ||
+      requiredRow['path'] != 'selected/pubspec.yaml' ||
+      requiredRow['source_range'] != null ||
+      requiredRow['rule_pointer'] !=
+          '/external_dependencies/packages/0/dependencies/required/0' ||
+      requiredRow['message'] !=
+          'Dependency needed in dependencies at selected/ is required but missing.') {
+    throw StateError('Installed required missing attribution differs.');
+  }
+  final overrideRows = (overridePayload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
+      .toList();
+  if (overrideRows.length != 2 ||
+      !sameJson(overrideRows.map((row) => row['path']).toList()..sort(), [
+        'selected/pubspec.yaml',
+        'selected/pubspec_overrides.yaml',
+      ]) ||
+      overrideRows.any(
+        (row) =>
+            row['project_id'] != 'app' ||
+            row['source_range'] != null ||
+            row['rule_pointer'] !=
+                '/external_dependencies/packages/0/dependency_overrides/allow' ||
+            row['message'] != 'Dependency raw_replacement in dependency_overrides at selected/ is denied.',
+      ) ||
+      !sameJson(overridePayload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 1,
+      })) {
+    throw StateError(
+      'Installed raw override attribution or source counts differ.',
+    );
+  }
+
+  Directory(p.join(project.path, 'utility')).createSync();
+  File(p.join(project.path, 'utility', 'pubspec.yaml'))
+      .writeAsStringSync('dev_dependencies: {foreign: any}\n');
+  actualPolicy.writeAsStringSync(
+    actualPolicy
+        .readAsStringSync()
+        .replaceFirst(
+          'external_dependencies:\n',
+          'external_dependencies:\n  declarations: {package:raw_replacement: [], package:foreign: []}\n',
+        )
+        .replaceFirst(
+          '  packages: [',
+          '  packages: [{project: app, root: utility/}, ',
+        ),
+  );
+  final central = await run(['check'], 1);
+  final centralPayload = central['payload'] as Map<String, Object?>;
+  final placements = (centralPayload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_WRONG_ROOT')
+      .toList();
+  if (placements.length != 3 ||
+      !sameJson(placements.map((row) => row['path']).toList()..sort(), [
+        'selected/pubspec.yaml',
+        'selected/pubspec_overrides.yaml',
+        'utility/pubspec.yaml',
+      ]) ||
+      placements.any(
+        (row) =>
+            row['project_id'] != 'app' ||
+            row['source_range'] != null ||
+            row['rule_pointer'] !=
+                (row['path'] == 'utility/pubspec.yaml'
+                    ? '/external_dependencies/declarations/package:foreign'
+                    : '/external_dependencies/declarations/package:raw_replacement'),
+      ) ||
+      !sameJson(centralPayload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 1,
+      })) {
+    throw StateError(
+      'Installed central placement registry attribution differs.',
+    );
+  }
+
+  Directory(p.join(project.path, 'local_target', 'lib'))
+      .createSync(recursive: true);
+  File(p.join(project.path, 'local_target', 'lib', 'api.entry'))
+      .writeAsStringSync('local entry');
+  File(
+    p.join(project.path, 'selected', 'pubspec.yaml'),
+  ).writeAsStringSync('dependencies: {local_core: {path: ../local_target}}\n');
+  final basePolicy = actualPolicy
+      .readAsStringSync()
+      .split('\nexternal_dependencies:')
+      .first;
+  actualPolicy.writeAsStringSync(
+    '$basePolicy\nexternal_dependencies:\n  packages:\n'
+    '    - {project: app, root: selected/, owner: app, dependencies: {constraints: {local_core: {source: path, roots: [{project: app, root: local_target/}], entrypoint: lib/api.entry}}}}\n'
+    '    - {project: app, root: local_target/, owner: core}\n',
+  );
+  for (final validName in [false, true]) {
+    File(p.join(project.path, 'local_target', 'pubspec.yaml'))
+        .writeAsStringSync('name: ${validName ? 'local_core' : 'wrong'}\n');
+    final pathResult = await run(['check'], 1);
+    final payload = pathResult['payload'] as Map<String, Object?>;
+    final row = (payload['violations'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .singleWhere((row) => row['path'] == 'selected/pubspec.yaml');
+    if (row['code'] !=
+            (validName
+                ? 'LOCAL_TARGET_OUTSIDE_SCOPE'
+                : 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION') ||
+        row['rule_pointer'] !=
+            (validName
+                ? null
+                : '/external_dependencies/packages/0/dependencies/constraints/local_core') ||
+        row['project_id'] != 'app' ||
+        row['source_range'] != null ||
+        (payload['unknowns'] as List<Object?>).isNotEmpty ||
+        !sameJson(payload['observed'], {
+          'files': 2,
+          'analyzed_files': 2,
+          'edges': 1,
+        })) {
+      throw StateError(
+        'Installed constrained local target attribution or counts differ.',
+      );
+    }
+  }
+  return basePolicy;
+}
+
+// The package import shifts the existing SDK import to the second line.
+// Keep the linked mutations beside the independent source ranges,
+// resolutions and counts each command must return.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Future<void> _verifyInstalledExternalEntrypoints(
+  _InstalledRun run,
+  File actualPolicy,
+  Directory project,
+  String basePolicy,
+) async {
+  actualPolicy.writeAsStringSync(
+    '$basePolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {specifiers: {allow: ["dart:io"]}}}}}}\n',
+  );
+  final source = File(p.join(project.path, 'lib/app/main.dart'));
+  source.writeAsStringSync(
+    "import 'dart:io/io.dart';\n${source.readAsStringSync()}",
+  );
+  final literalResult = await run(['check'], 1);
+  final literalPayload = literalResult['payload'] as Map<String, Object?>;
+  final literal = (literalPayload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
+  if (literal['rule_pointer'] !=
+          '/external_dependencies/modules/app/entrypoints/dart:io/specifiers/allow' ||
+      literal['project_id'] != 'app' ||
+      literal['path'] != 'lib/app/main.dart' ||
+      !sameJson(literal['source_range'], {
+        'path': 'lib/app/main.dart',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 26},
+      }) ||
+      (literalPayload['unknowns'] as List<Object?>).isNotEmpty ||
+      !sameJson(literalPayload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 2,
+      })) {
+    throw StateError(
+      'Installed literal entry attribution or counts differ: $literalPayload',
+    );
+  }
+
+  // One package-target representative uses the same genuine offline preparation.
+  actualPolicy.writeAsStringSync(
+    '$basePolicy\nexternal_dependencies: {modules: {app: {entrypoints: {package:collection: {targets: {deny: ["lib/../collection.dart", "collection.dart"]}}}}}}\n',
+  );
+  source.writeAsStringSync(
+    "import 'package:collection/collection.dart';\n${source.readAsStringSync()}",
+  );
+  final packageResult = await run(['check'], 1);
+  final packagePayload = packageResult['payload'] as Map<String, Object?>;
+  final packageViolations = (packagePayload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final packageFinding = packageViolations.singleWhere(
+    (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+  );
+  final packageEdges =
+      ((packagePayload['facts'] as Map<String, Object?>)['edges']
+              as List<Object?>)
+          .cast<Map<String, Object?>>();
+  final packageEdge = packageEdges.singleWhere(
+    (edge) => edge['specifier'] == 'package:collection/collection.dart',
+  );
+  const packageRange = {
+    'path': 'lib/app/main.dart',
+    'start': {'line': 1, 'column': 1},
+    'end': {'line': 1, 'column': 45},
+  };
+  if (packageResult['status'] != 'negative' ||
+      packagePayload['analysis_complete'] != true ||
+      packageFinding['rule_pointer'] !=
+          '/external_dependencies/modules/app/entrypoints/package:collection/targets/deny/0' ||
+      packageFinding['project_id'] != 'app' ||
+      packageFinding['path'] != 'lib/app/main.dart' ||
+      !sameJson(packageFinding['source_range'], packageRange) ||
+      !sameJson(packageEdge['source_range'], packageRange) ||
+      packageEdge['project_id'] != 'app' ||
+      packageEdge['source'] != 'lib/app/main.dart' ||
+      !sameJson(packageEdge['resolution'], {
+        'kind': 'external',
+        'identity': 'package:collection/collection.dart',
+      }) ||
+      packageViolations.length != 2 ||
+      packageViolations
+              .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
+              .length !=
+          1 ||
+      (packagePayload['unknowns'] as List<Object?>).isNotEmpty ||
+      !sameJson(packagePayload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 3,
+      })) {
+    throw StateError(
+      'Installed package target attribution, base proof or counts differ: $packagePayload',
+    );
+  }
+
+  // SDK suffix mapping uses the verified SDK root, not a library dirname.
+  actualPolicy.writeAsStringSync(
+    '$basePolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {targets: {deny: ["lib/io/../io/io.dart", "lib/io/io.dart"]}}}}}}\n',
+  );
+  final sdkResult = await run(['check'], 1);
+  final sdkPayload = sdkResult['payload'] as Map<String, Object?>;
+  final sdkViolations = (sdkPayload['violations'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  final sdkFinding = sdkViolations.singleWhere(
+    (row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+  );
+  final sdkEdge =
+      ((sdkPayload['facts'] as Map<String, Object?>)['edges'] as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .singleWhere((edge) => edge['specifier'] == 'dart:io/io.dart');
+  const sdkRange = {
+    'path': 'lib/app/main.dart',
+    'start': {'line': 2, 'column': 1},
+    'end': {'line': 2, 'column': 26},
+  };
+  if (sdkResult['status'] != 'negative' ||
+      sdkPayload['analysis_complete'] != true ||
+      sdkFinding['rule_pointer'] !=
+          '/external_dependencies/modules/app/entrypoints/dart:io/targets/deny/0' ||
+      sdkFinding['project_id'] != 'app' ||
+      sdkFinding['path'] != 'lib/app/main.dart' ||
+      !(sdkFinding['message'] as String).contains('dart:io') ||
+      !sameJson(sdkFinding['source_range'], sdkRange) ||
+      !sameJson(sdkEdge['source_range'], sdkRange) ||
+      sdkEdge['project_id'] != 'app' ||
+      sdkEdge['source'] != 'lib/app/main.dart' ||
+      !sameJson(sdkEdge['resolution'], {
+        'kind': 'builtin',
+        'identity': 'dart:io/io.dart',
+      }) ||
+      sdkViolations.length != 2 ||
+      sdkViolations
+              .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
+              .length !=
+          1 ||
+      (sdkPayload['unknowns'] as List<Object?>).isNotEmpty ||
+      !sameJson(sdkPayload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': 3,
+      })) {
+    throw StateError(
+      'Installed SDK target attribution, base proof or counts differ: $sdkPayload',
+    );
+  }
+}
 
 // The independent dialect oracle checks complete policy-query projections through
 // admitted commands, then compiler evidence and both raw export transports.
