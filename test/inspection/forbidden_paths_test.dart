@@ -1553,6 +1553,91 @@ void main() {
     );
   });
 
+  test('missing MAIN leaves only present profiled sources unknown', () async {
+    final (root, policyFile, policy) = await _boundedPathFixture();
+    final lib = await Directory('${root.path}/lib').create();
+    policy['scope'] = ['lib/'];
+    policy['projects'] = [
+      {
+        'id': 'app',
+        'adapter': 'dart',
+        'package_roots': ['./'],
+      },
+    ];
+    policy['external_dependencies'] = {
+      'packages': [
+        {'project': 'app', 'root': './'},
+      ],
+    };
+    policy['structure'] = {
+      'discovery': {
+        'workspace': {
+          'project': 'app',
+          'bindings': ['./'],
+          'scope': ['./'],
+          'exclude': <Object?>[],
+          'source_roots': ['lib/'],
+          'membership': <String, Object?>{},
+        },
+      },
+      'forbidden_paths': [
+        {
+          'profile': 'workspace',
+          'select': [
+            {
+              'kind': 'source',
+              'root': './',
+              'package_name': 'sample',
+              'path': {'exact': 'lib/blocked.dart'},
+            },
+          ],
+        },
+      ],
+    };
+    await policyFile.writeAsString(jsonEncode(policy));
+    final inspection = Inspection(
+      startProcess: (
+        command,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+    );
+    for (final present in [false, true]) {
+      if (present) await File('${lib.path}/blocked.dart').create();
+      final report = await inspection.check(RepositorySelection(root.path));
+      expect(report.diagnostics, isEmpty);
+      expect(report.status, 'incomplete');
+      expect(jsonObject(report.payload['observed'])['files'], present ? 1 : 0);
+      expect(
+        jsonObjects(report.payload['violations'])
+            .map((row) => (row['code'], row['path'], row['rule_pointer'])),
+        contains((
+          'STRUCTURE_PACKAGE_MISSING',
+          './',
+          '/structure/discovery/workspace',
+        )),
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .map((row) => (row['code'], row['path'], row['rule_pointer'])),
+        contains((
+          'STRUCTURE_UNAVAILABLE',
+          'pubspec.yaml',
+          '/structure/discovery/workspace',
+        )),
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where(
+              (row) => row['rule_pointer'] == '/structure/forbidden_paths/0',
+            )
+            .map((row) => (row['code'], row['path'], row['project_id'])),
+        [if (present) ('STRUCTURE_UNAVAILABLE', 'lib/blocked.dart', 'app')],
+      );
+    }
+  });
+
   test('profiled path bans intersect C and membership scope', () async {
     final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
     await Link('${root.path}/src').create('outside');
