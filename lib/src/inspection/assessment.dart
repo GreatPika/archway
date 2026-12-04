@@ -2784,16 +2784,6 @@ class _ForbiddenPaths {
               root: root,
               path: bounded,
             ));
-            if (!root.available) {
-              unavailable(
-                'source',
-                bounded,
-                profile: profile,
-                profileOnly: true,
-                sourceRoot: root,
-                includeEndpoint: false,
-              );
-            }
           }
         }
       }
