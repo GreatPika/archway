@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: b5041c84da3ca91927c978a934e6ed5805e49ef7
+  CANDIDATE_SHA: 6bdaf0d646dcc8b2eadf418e9e449af6137a14f4
   FORMAT_BASE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
   FOCUSED_TESTS: |
     test/plan_test.dart
@@ -204,6 +204,10 @@ jobs:
           test "${#focused_tests[@]}" -gt 0
           printf 'Focused test path: %s\n' "${focused_tests[@]}"
           dart --suppress-analytics test --concurrency=2 -r expanded "${focused_tests[@]}"
+
+      - name: Record isolated native scenario results
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' }}
+        run: dart --suppress-analytics test --concurrency=2 -r json test/inspection/required_files_test.dart test/observations_test.dart
 
       - name: Run full source suite
         if: ${{ !cancelled() && steps.manifest.outcome == 'success' }}
