@@ -657,214 +657,203 @@ void main() {
     },
   );
 
-  test(
-    'pure package membership preserves the corpus and assignments across evidence scenarios',
-    () {
-      for (final scenario in [
-        'unfinished',
-        'unproved',
-        'partition',
-        'source-conflict',
-        'known-ambiguity',
-        'native-main-conflict',
-      ]) {
-        final partition = scenario == 'partition';
-        final outer = PlanProject('outer', 'dart', ['./'], 0);
-        final inner = partition
-            ? PlanProject('inner', 'dart', ['inner/'], 1)
-            : outer;
-        final bindings = [
-          PackageDependencyBinding(
-            './',
-            '/external_dependencies/packages/0',
-            {},
-          ),
-          PackageDependencyBinding(
-            'inner/',
-            '/external_dependencies/packages/1',
-            {},
-          ),
-          if (scenario == 'known-ambiguity')
-            PackageDependencyBinding(
-              'inner/lib/',
-              '/external_dependencies/packages/2',
-              {},
-            ),
-        ];
-        PackageDiscoveryProfile profile(
-          String id,
-          PlanProject project,
-          List<PackageDependencyBinding> selected,
-        ) => PackageDiscoveryProfile(
-          '/structure/discovery/$id',
-          project,
-          selected,
-          ['./'],
-          [],
-          {'./': '/structure/discovery/$id/source_roots/0'},
-          membership: PackageMembershipSelection(
-            '/structure/discovery/$id/membership',
-            sourceRoots: ['./'],
-          ),
-        );
-        final profiles = partition
-            ? {
-                'outer': profile('outer', outer, [bindings[0]]),
-                'inner': profile('inner', inner, [bindings[1]]),
-              }
-            : {
-                'outer': profile(
-                  'outer',
-                  outer,
-                  scenario == 'native-main-conflict'
-                      ? [bindings.first]
-                      : bindings,
-                ),
-              };
-        DiscoveredPackage package(String path, String? canonical) =>
-            DiscoveredPackage(true, {
-              './': SourceRootFact(
-                path,
-                'directory',
-                canonical: canonical,
-                endpoint: canonical != null,
-                inSearch: true,
-              ),
-            }, mainInSearch: true);
-        final corpus = CanonicalCorpus.fromAdmitted(
-          {'inner/lib/a.dart'},
-          completedScopes: ['./'],
-          packageSearches: {
-            for (final entry in profiles.entries)
-              entry.key: PackageSearchEvidence(
-                {
-                  for (final binding in entry.value.bindings)
-                    binding.root: package(
-                      binding.root,
-                      binding.root == './'
-                          ? (scenario == 'unproved' ? null : '/native')
-                          : (binding.root == 'inner/' &&
-                                    (partition ||
-                                        scenario == 'source-conflict' ||
-                                        scenario == 'known-ambiguity')
-                                ? '/native/inner'
-                                : null),
-                    ),
-                },
-                ['./'],
-                [],
-              ),
-          },
-        );
-        final plan = Plan.validated(
-          partition ? [outer, inner] : [outer],
-          ['./'],
-          [],
-          [
-            PlanNode('a', 'A', ['./'], [], [], [], 0),
-          ],
-          structure: StructuralConfiguration(discovery: profiles),
-        );
-        final evidence = <String, ProjectEvidence>{};
-        for (final project in plan.projects) {
-          evidence[project.id] = ProjectEvidence(
-            ProjectRequest(
-              const RepositorySelection('/native'),
-              project,
-              corpus,
-            ),
-            [
-              ContextAdmission(
-                project.id,
-                {'root': './'},
-                [SourceCell('inner/lib/a.dart', project.id)],
-                [],
-              ),
-            ],
-            [],
-            [],
-            discoveryComplete: true,
-            declarations: {
-              for (final binding in bindings)
-                binding.root: PackageDeclarationRoot(
-                  {},
-                  canonicalDirectory: binding.root == './'
-                      ? '/native'
-                      : '/native/inner',
-                  mainManifest: (
-                    canonical: binding.root == './'
-                        ? '/native/pubspec.yaml'
-                        : '/native/inner/pubspec.yaml',
-                    path: null,
-                  ),
-                  mainPath: scenario == 'native-main-conflict' ? 'MAIN' : null,
-                  mainFact: const PackageMainFact('valid', 'actual', 'valid'),
-                ),
-            },
-          );
-        }
-        final assessment = assignEvidence(plan, corpus.files, evidence);
-        final before = assessment.files.toList();
-        assessment.assessPackageMembership(
-          plan,
-          corpus,
-          evidence,
+  test('pure package membership preserves the corpus and assignments across evidence scenarios', () {
+    for (final scenario in [
+      'unfinished',
+      'unproved',
+      'partition',
+      'source-conflict',
+      'known-ambiguity',
+      'native-main-conflict',
+    ]) {
+      final partition = scenario == 'partition';
+      final outer = PlanProject('outer', 'dart', ['./'], 0);
+      final inner = partition
+          ? PlanProject('inner', 'dart', ['inner/'], 1)
+          : outer;
+      final bindings = [
+        PackageDependencyBinding('./', '/external_dependencies/packages/0', {}),
+        PackageDependencyBinding(
+          'inner/',
+          '/external_dependencies/packages/1',
           {},
-          switch (scenario) {
-            'source-conflict' => ['inner/lib/a.dart'],
-            'native-main-conflict' => ['MAIN'],
-            _ => [],
+        ),
+        if (scenario == 'known-ambiguity')
+          PackageDependencyBinding(
+            'inner/lib/',
+            '/external_dependencies/packages/2',
+            {},
+          ),
+      ];
+      PackageDiscoveryProfile profile(
+        String id,
+        PlanProject project,
+        List<PackageDependencyBinding> selected,
+      ) => PackageDiscoveryProfile(
+        '/structure/discovery/$id',
+        project,
+        selected,
+        ['./'],
+        [],
+        {'./': '/structure/discovery/$id/source_roots/0'},
+        membership: PackageMembershipSelection(
+          '/structure/discovery/$id/membership',
+          sourceRoots: ['./'],
+        ),
+      );
+      final profiles = partition
+          ? {
+              'outer': profile('outer', outer, [bindings[0]]),
+              'inner': profile('inner', inner, [bindings[1]]),
+            }
+          : {
+              'outer': profile(
+                'outer',
+                outer,
+                scenario == 'native-main-conflict'
+                    ? [bindings.first]
+                    : bindings,
+              ),
+            };
+      DiscoveredPackage package(String path, String? canonical) =>
+          DiscoveredPackage(true, {
+            './': SourceRootFact(
+              path,
+              'directory',
+              canonical: canonical,
+              endpoint: canonical != null,
+              inSearch: true,
+            ),
+          }, mainInSearch: true);
+      final corpus = CanonicalCorpus.fromAdmitted(
+        {'inner/lib/a.dart'},
+        completedScopes: ['./'],
+        packageSearches: {
+          for (final entry in profiles.entries)
+            entry.key: PackageSearchEvidence(
+              {
+                for (final binding in entry.value.bindings)
+                  binding.root: package(
+                    binding.root,
+                    binding.root == './'
+                        ? (scenario == 'unproved' ? null : '/native')
+                        : (binding.root == 'inner/' &&
+                                  (partition ||
+                                      scenario == 'source-conflict' ||
+                                      scenario == 'known-ambiguity')
+                              ? '/native/inner'
+                              : null),
+                  ),
+              },
+              ['./'],
+              [],
+            ),
+        },
+      );
+      final plan = Plan.validated(
+        partition ? [outer, inner] : [outer],
+        ['./'],
+        [],
+        [
+          PlanNode('a', 'A', ['./'], [], [], [], 0),
+        ],
+        structure: StructuralConfiguration(discovery: profiles),
+      );
+      final evidence = <String, ProjectEvidence>{};
+      for (final project in plan.projects) {
+        evidence[project.id] = ProjectEvidence(
+          ProjectRequest(const RepositorySelection('/native'), project, corpus),
+          [
+            ContextAdmission(
+              project.id,
+              {'root': './'},
+              [SourceCell('inner/lib/a.dart', project.id)],
+              [],
+            ),
+          ],
+          [],
+          [],
+          discoveryComplete: true,
+          declarations: {
+            for (final binding in bindings)
+              binding.root: PackageDeclarationRoot(
+                {},
+                canonicalDirectory: binding.root == './'
+                    ? '/native'
+                    : '/native/inner',
+                mainManifest: (
+                  canonical: binding.root == './'
+                      ? '/native/pubspec.yaml'
+                      : '/native/inner/pubspec.yaml',
+                  path: null,
+                ),
+                mainPath: scenario == 'native-main-conflict' ? 'MAIN' : null,
+                mainFact: const PackageMainFact('valid', 'actual', 'valid'),
+              ),
           },
         );
-        expect(
-          assessment.violations.map(
-            (row) => (
-              row['code'],
-              row['path'],
-              row['rule_pointer'],
-              row['project_id'],
-              row['source_range'],
-            ),
-          ),
-          scenario == 'known-ambiguity'
-              ? [
-                  (
-                    'STRUCTURE_MEMBERSHIP_AMBIGUOUS',
-                    'inner/lib/a.dart',
-                    '/structure/discovery/outer/membership',
-                    'outer',
-                    null,
-                  ),
-                ]
-              : <Object?>[],
-          reason: scenario,
-        );
-        expect(
-          assessment.unknowns.map(
-            (row) => (
-              row['code'],
-              row['path'],
-              row['rule_pointer'],
-              row['project_id'],
-              row['source_range'],
-            ),
-          ),
-          partition || scenario == 'known-ambiguity'
-              ? <Object?>[]
-              : [
-                  (
-                    'STRUCTURE_UNAVAILABLE',
-                    'inner/lib/a.dart',
-                    '/structure/discovery/outer/membership',
-                    'outer',
-                    null,
-                  ),
-                ],
-          reason: scenario,
-        );
-        expect(assessment.files.toList(), before, reason: scenario);
-        expect(corpus.files, ['inner/lib/a.dart']);
       }
-    },
-  );
+      final assessment = assignEvidence(plan, corpus.files, evidence);
+      final before = assessment.files.toList();
+      assessment.assessPackageMembership(
+        plan,
+        corpus,
+        evidence,
+        {},
+        switch (scenario) {
+          'source-conflict' => ['inner/lib/a.dart'],
+          'native-main-conflict' => ['MAIN'],
+          _ => [],
+        },
+      );
+      expect(
+        assessment.violations.map(
+          (row) => (
+            row['code'],
+            row['path'],
+            row['rule_pointer'],
+            row['project_id'],
+            row['source_range'],
+          ),
+        ),
+        scenario == 'known-ambiguity'
+            ? [
+                (
+                  'STRUCTURE_MEMBERSHIP_AMBIGUOUS',
+                  'inner/lib/a.dart',
+                  '/structure/discovery/outer/membership',
+                  'outer',
+                  null,
+                ),
+              ]
+            : <Object?>[],
+        reason: scenario,
+      );
+      expect(
+        assessment.unknowns.map(
+          (row) => (
+            row['code'],
+            row['path'],
+            row['rule_pointer'],
+            row['project_id'],
+            row['source_range'],
+          ),
+        ),
+        partition || scenario == 'known-ambiguity'
+            ? <Object?>[]
+            : [
+                (
+                  'STRUCTURE_UNAVAILABLE',
+                  'inner/lib/a.dart',
+                  '/structure/discovery/outer/membership',
+                  'outer',
+                  null,
+                ),
+              ],
+        reason: scenario,
+      );
+      expect(assessment.files.toList(), before, reason: scenario);
+      expect(corpus.files, ['inner/lib/a.dart']);
+    }
+  });
 }
