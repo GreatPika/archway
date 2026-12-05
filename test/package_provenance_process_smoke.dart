@@ -15,6 +15,7 @@ import '../tool/validation/json_values.dart';
 import 'support/copy_process_fixture.dart' show copyTree;
 import 'support/process_support.dart';
 import 'support/json_values.dart';
+import 'support/yaml_scalar.dart' show replaceYamlScalar;
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -300,7 +301,7 @@ Future<void> main(List<String> args) async {
   );
   final spec = File(p.join(root, 'pubspec.yaml'));
   final originalSpec = spec.readAsStringSync();
-  _stageHostedConflict(spec, originalSpec);
+  await _stageHostedConflict(spec);
   await invoke(
     'pub-version-conflict',
     root,
@@ -390,31 +391,21 @@ Future<void> main(List<String> args) async {
   );
 }
 
-void _stageHostedConflict(File spec, String original) {
-  final dependencies = (loadYaml(original) as Map)['dependencies'] as YamlMap;
-  final row = dependencies.nodes['collection']!;
-  check(
-    row.value == fixtureCollectionVersion,
-    'Hosted dependency must match the admitted pin',
-  );
+Future<void> _stageHostedConflict(File spec) async {
   _verifyHostedCollection(spec.parent);
   final version = Version.parse(fixtureCollectionVersion);
   final conflict = '^${version.major + 1}.0.0';
-  spec.writeAsStringSync(
-    original.replaceRange(
-      row.span.start.offset,
-      row.span.end.offset,
-      jsonEncode(conflict),
-    ),
+  await replaceYamlScalar(
+    spec,
+    ['dependencies', 'collection'],
+    fixtureCollectionVersion,
+    conflict,
   );
-  final written =
-      ((loadYaml(spec.readAsStringSync()) as YamlMap)['dependencies']
-              as YamlMap)['collection']
-          as String;
+  final manifest = loadYaml(await spec.readAsString()) as YamlMap;
+  final dependencies = manifest['dependencies'] as YamlMap;
+  final written = dependencies['collection'] as String;
   check(
-    written == conflict &&
-        written != row.value &&
-        !VersionConstraint.parse(written).allows(version),
+    !VersionConstraint.parse(written).allows(version),
     'Staged collection dependency must exclude the admitted hosted version',
   );
 }

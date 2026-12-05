@@ -26,6 +26,7 @@ import 'support/dart_package_fixtures.dart'
         pathFixture;
 import 'support/dart_workspace_fixture.dart' show workspaceFixture;
 import 'support/json_values.dart';
+import 'support/yaml_scalar.dart' show replaceYamlScalar;
 
 // Independent hosted, path, Git and workspace cases check provenance attribution
 // and real diagnostic inputs. Contradiction controls preserve unrelated facts and
@@ -249,14 +250,14 @@ void main() {
         if (damage == 'missing lock') {
           await lock.delete();
         } else if (damage == 'version') {
-          await _replaceScalar(
+          await replaceYamlScalar(
             lock,
             ['packages', 'collection', 'version'],
             fixtureCollectionVersion,
             _otherHostedVersion,
           );
         } else if (damage == 'description name') {
-          await _replaceScalar(
+          await replaceYamlScalar(
             lock,
             ['packages', 'collection', 'description', 'name'],
             'collection',
@@ -330,13 +331,10 @@ void main() {
             ? '${await file.readAsString()}$override'
             : override,
       );
-      final written =
-          _scalar(loadYaml(await file.readAsString()) as YamlMap, [
-                'dependency_overrides',
-                'collection',
-                'version',
-              ]).value
-              as String;
+      final yaml = loadYaml(await file.readAsString()) as YamlMap;
+      final overrides = yaml['dependency_overrides'] as YamlMap;
+      final collection = overrides['collection'] as YamlMap;
+      final written = collection['version'] as String;
       expect(written, _otherHostedVersion);
       expect(
         VersionConstraint.parse(written)
@@ -626,7 +624,7 @@ void main() {
             '0000000000000000000000000000000000000000',
           ),
         };
-        await _replaceScalar(
+        await replaceYamlScalar(
           lock,
           ['packages', fixtureGitPackageName, 'description', key],
           before,
@@ -701,21 +699,17 @@ void main() {
             ? '${await file.readAsString()}$override'
             : override,
       );
-      final written =
-          _scalar(loadYaml(await file.readAsString()) as YamlMap, [
-                'dependency_overrides',
-                'collection',
-              ]).value
-              as Map;
+      final yaml = loadYaml(await file.readAsString()) as YamlMap;
+      final overrides = yaml['dependency_overrides'] as YamlMap;
+      final written = overrides['collection'] as YamlMap;
       expect(written['version'], fixtureCollectionVersion);
       expect(written['hosted'], 'https://other.example');
-      final locked =
-          _scalar(
-                loadYaml(await File('${root.path}/pubspec.lock').readAsString())
-                    as YamlMap,
-                ['packages', 'collection', 'description'],
-              ).value
-              as Map;
+      final lock = loadYaml(
+        await File('${root.path}/pubspec.lock').readAsString(),
+      ) as YamlMap;
+      final packages = lock['packages'] as YamlMap;
+      final collection = packages['collection'] as YamlMap;
+      final locked = collection['description'] as YamlMap;
       expect(written['hosted'], isNot(locked['url']));
       final report = await Inspection().check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
@@ -866,13 +860,13 @@ void main() {
         final (root, _, cache) = await isolatedGit();
         // Adapt a real prepared instance's metadata only; this is a consistency
         // test, not a claim that the alternate transport was fetched here.
-        await _replaceScalar(
+        await replaceYamlScalar(
           File('${root.path}/pubspec.yaml'),
           ['dependencies', fixtureGitPackageName, 'git', 'url'],
           fixtureGitUrl,
           remote,
         );
-        await _replaceScalar(
+        await replaceYamlScalar(
           File('${root.path}/pubspec.lock'),
           ['packages', fixtureGitPackageName, 'description', 'url'],
           fixtureGitUrl,
@@ -963,13 +957,13 @@ void main() {
         final (root, _, _) = await isolatedGit();
         // Change the declaration and lock together so mismatch alone cannot
         // account for rejection of a nonportable or escaping Git subpath.
-        await _replaceScalar(
+        await replaceYamlScalar(
           File('${root.path}/pubspec.yaml'),
           ['dependencies', fixtureGitPackageName, 'git', 'path'],
           fixtureGitPackageSubpath,
           subpath,
         );
-        await _replaceScalar(
+        await replaceYamlScalar(
           File('${root.path}/pubspec.lock'),
           ['packages', fixtureGitPackageName, 'description', 'path'],
           fixtureGitPackageSubpath,
@@ -1040,38 +1034,6 @@ void main() {
 final _otherHostedVersion =
     '${Version.parse(fixtureCollectionVersion).major + 1}.0.0';
 
-YamlNode _scalar(YamlMap root, List<String> path) {
-  YamlNode node = root;
-  for (final key in path) {
-    node = (node as YamlMap).nodes[key]!;
-  }
-  return node;
-}
-
-Future<void> _replaceScalar(
-  File file,
-  List<String> path,
-  String before,
-  String after,
-) async {
-  final text = await file.readAsString();
-  final row = _scalar(loadYaml(text) as YamlMap, path);
-  expect(row.value, before, reason: '${file.path}: $path');
-  expect(after, isNot(before));
-  await file.writeAsString(
-    text.replaceRange(
-      row.span.start.offset,
-      row.span.end.offset,
-      jsonEncode(after),
-    ),
-  );
-  expect(
-    _scalar(loadYaml(await file.readAsString()) as YamlMap, path).value,
-    after,
-    reason: '${file.path}: $path',
-  );
-}
-
 Future<void> _replaceGitOrigin(File file, String before, String after) async {
   final text = await file.readAsString();
   RegExpMatch origin(String input) => RegExp(
@@ -1091,9 +1053,9 @@ Future<String> _verifiedGitPackage(Directory root, Directory checkout) async {
   final lock = loadYaml(
     await File('${root.path}/pubspec.lock').readAsString(),
   ) as YamlMap;
-  final description =
-      _scalar(lock, ['packages', fixtureGitPackageName, 'description']).value
-          as Map;
+  final packages = lock['packages'] as YamlMap;
+  final package = packages[fixtureGitPackageName] as YamlMap;
+  final description = package['description'] as YamlMap;
   expect(description['path'], fixtureGitPackageSubpath);
   expect(description['resolved-ref'], fixtureGitRef);
   expect(description['url'], fixtureGitUrl);
