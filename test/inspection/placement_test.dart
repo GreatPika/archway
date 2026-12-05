@@ -268,122 +268,14 @@ void main() {
   });
 
   test(
-    'finite placements render observed names and preserve independent findings',
+    'finite placements use actual names and retain independent unmapped sources',
     () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'archway-template-',
+      final root = await _createTemplatePlacementTree(
+        manifestContents: 'name: actual_name',
       );
-      final root = Directory(await temporary.resolveSymbolicLinks());
-      addTearDown(() => root.delete(recursive: true));
-      for (final path in [
-        'src/a_b/actual_name/a.dart',
-        'src/a_b/actual_name/deeper/b.dart',
-        'src/actual_name.dart',
-        'src/elsewhere/c.dart',
-      ]) {
-        final file = File('${root.path}/container/$path');
-        await file.parent.create(recursive: true);
-        await file.writeAsString('class Source {}');
-      }
       final manifest = File('${root.path}/container/pubspec.yaml');
-      await manifest.writeAsString('name: actual_name');
-      await File('${root.path}/architecture.yaml').writeAsString(
-        jsonEncode({
-          'version': 1,
-          'projects': [
-            {
-              'id': 'app',
-              'adapter': 'dart',
-              'package_roots': ['./'],
-            },
-          ],
-          'scope': ['./'],
-          'exclude': <Object?>[],
-          'nodes': [
-            {
-              'id': 'a',
-              'responsibility': 'A',
-              'owns': ['./'],
-              'public': <Object?>[],
-              'allows': <Object?>[],
-              'routes': ['area', 'entry'],
-            },
-          ],
-          'external_dependencies': {
-            'packages': [
-              {'project': 'app', 'root': 'container/'},
-            ],
-          },
-          'structure': {
-            'routes': {
-              'area': {
-                'template': '{zone}/{slot}/{package.name}/',
-                'match': 'parent',
-                'coordinates': {
-                  'zone': {
-                    'format': {
-                      'first': ['a-z'],
-                      'rest': ['a-z'],
-                      'segments': {
-                        'separator': '_',
-                        'first': ['a-z'],
-                        'rest': ['a-z'],
-                      },
-                    },
-                    'forbidden': <Object?>[],
-                  },
-                  'slot': {
-                    'format': {
-                      'first': ['A-Z'],
-                      'rest': ['A-Z'],
-                    },
-                    'forbidden': <Object?>[],
-                  },
-                },
-                'shapes': {
-                  'without': {
-                    'required': ['zone'],
-                    'optional': <Object?>[],
-                    'absent': ['slot'],
-                  },
-                },
-              },
-              'entry': {'path': './', 'match': 'parent'},
-            },
-            'discovery': {
-              'workspace': {
-                'project': 'app',
-                'bindings': ['container/'],
-                'scope': ['./'],
-                'exclude': <Object?>[],
-                'source_roots': ['src/'],
-                'membership': {
-                  'placements': [
-                    {
-                      'root': 'container/',
-                      'rows': [
-                        {
-                          'owner': 'a',
-                          'route': 'area',
-                          'source_root': 'src/',
-                          'shape': 'without',
-                          'coordinates': {'zone': 'a_b'},
-                        },
-                        {
-                          'owner': 'a',
-                          'route': 'entry',
-                          'source_root': 'src/',
-                          'special_template': '{package.name}.dart',
-                        },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          },
-        }),
-      );
+      final policyFile = File('${root.path}/architecture.yaml');
+      await policyFile.writeAsString(_templatePlacementPolicy());
       for (final name in ['actual_name', 'missing']) {
         if (name == 'missing') {
           await manifest.writeAsString('description: no name');
@@ -519,10 +411,18 @@ void main() {
         jsonObject(nonportable.payload['input_identity'])['rechecked'],
         isTrue,
       );
-      await manifest.writeAsString('description: no name');
-      final precedenceFile = File('${root.path}/architecture.yaml');
-      final originalPolicy = await precedenceFile.readAsString();
-      final foreignPolicy = jsonDecode(originalPolicy) as Map;
+    },
+  );
+
+  test(
+    'special placements take precedence with current ownership and correlated names',
+    () async {
+      final root = await _createTemplatePlacementTree(
+        manifestContents: 'description: no name',
+      );
+      final policyFile = File('${root.path}/architecture.yaml');
+      final basePolicy = _templatePlacementPolicy();
+      final foreignPolicy = jsonDecode(basePolicy) as Map;
       (foreignPolicy['nodes'] as List).add({
         'id': 'b',
         'responsibility': 'B',
@@ -544,7 +444,7 @@ void main() {
         'source_root': 'src/',
         'special_path': 'actual_name.dart',
       });
-      await precedenceFile.writeAsString(jsonEncode(foreignPolicy));
+      await policyFile.writeAsString(jsonEncode(foreignPolicy));
       final foreignSpecial = await Inspection(
         startProcess:
             (
@@ -602,7 +502,7 @@ void main() {
             {'owner': 'a', 'route': 'wide'},
           ]);
         }
-        await precedenceFile.writeAsString(jsonEncode(foreignPolicy));
+        await policyFile.writeAsString(jsonEncode(foreignPolicy));
         final pendingForeign = await Inspection(
           startProcess:
               (
@@ -701,7 +601,7 @@ void main() {
               'coordinates': <String, String>{},
             },
           ]);
-        await precedenceFile.writeAsString(jsonEncode(foreignPolicy));
+        await policyFile.writeAsString(jsonEncode(foreignPolicy));
         final report = await Inspection(
           startProcess:
               (
@@ -736,7 +636,7 @@ void main() {
         );
       }
       await correlated.delete();
-      final precedencePolicy = jsonDecode(originalPolicy) as Map;
+      final precedencePolicy = jsonDecode(basePolicy) as Map;
       ((precedencePolicy['structure'] as Map)['routes'] as Map)['wide'] = {
         'path': './',
         'match': 'subtree',
@@ -760,7 +660,7 @@ void main() {
           'special_path': 'a_b/actual_name/a.dart',
         },
       ]);
-      await precedenceFile.writeAsString(jsonEncode(precedencePolicy));
+      await policyFile.writeAsString(jsonEncode(precedencePolicy));
       final precedence = await Inspection(
         startProcess:
             (
@@ -783,8 +683,16 @@ void main() {
             .map((row) => row['path']),
         ['container/src/actual_name.dart'],
       );
-      await precedenceFile.writeAsString(originalPolicy);
-      final unicodePolicy = jsonDecode(originalPolicy) as Map;
+    },
+  );
+
+  test(
+    'placements and required files compose Unicode after name substitution',
+    () async {
+      final root = await _createTemplatePlacementTree(manifestContents: 'name: a');
+      final manifest = File('${root.path}/container/pubspec.yaml');
+      final policyFile = File('${root.path}/architecture.yaml');
+      final unicodePolicy = jsonDecode(_templatePlacementPolicy()) as Map;
       final unicodeRoutes =
           (unicodePolicy['structure'] as Map)['routes'] as Map;
       (unicodeRoutes['area'] as Map)['template'] =
@@ -821,11 +729,11 @@ void main() {
         await file.parent.create(recursive: true);
         await file.writeAsString('class Composed {}');
       }
-      await precedenceFile.writeAsString(jsonEncode(unicodePolicy));
+      await policyFile.writeAsString(jsonEncode(unicodePolicy));
       for (final name in ['a', 'missing']) {
-        await manifest.writeAsString(
-          name == 'a' ? 'name: a' : 'description: no name',
-        );
+        if (name == 'missing') {
+          await manifest.writeAsString('description: no name');
+        }
         final composed = await Inspection(
           startProcess:
               (
@@ -874,10 +782,17 @@ void main() {
         );
         expect(jsonObject(composed.payload['observed'])['files'], 7);
       }
-      for (final path in unicodePaths) {
-        await File('${root.path}/$path').delete();
-      }
-      final repeatedPolicy = jsonDecode(originalPolicy) as Map;
+    },
+  );
+
+  test(
+    'repeated placement components require a consistent package name',
+    () async {
+      final root = await _createTemplatePlacementTree(
+        manifestContents: 'description: no name',
+      );
+      final policyFile = File('${root.path}/architecture.yaml');
+      final repeatedPolicy = jsonDecode(_templatePlacementPolicy()) as Map;
       (((repeatedPolicy['structure'] as Map)['routes'] as Map)['area']
               as Map)['template'] =
           '{zone}/{slot}/{package.name}/{package.name}/';
@@ -890,7 +805,7 @@ void main() {
         await file.parent.create(recursive: true);
         await file.writeAsString('class Repeated {}');
       }
-      await precedenceFile.writeAsString(jsonEncode(repeatedPolicy));
+      await policyFile.writeAsString(jsonEncode(repeatedPolicy));
       final repeated = await Inspection(
         startProcess:
             (
@@ -921,14 +836,18 @@ void main() {
             .map((row) => row['path']),
         [repeatedPaths.last],
       );
-      for (final path in repeatedPaths) {
-        await File('${root.path}/$path').delete();
-      }
-      await precedenceFile.writeAsString(originalPolicy);
-      await manifest.writeAsString('name: actual_name');
+    },
+  );
+
+  test(
+    'rendered and literal placement addresses report both colliding rows',
+    () async {
+      final root = await _createTemplatePlacementTree(
+        manifestContents: 'name: actual_name',
+      );
       final policyFile = File('${root.path}/architecture.yaml');
       final collisionPolicy =
-          jsonDecode(await policyFile.readAsString()) as Map<String, Object?>;
+          jsonDecode(_templatePlacementPolicy()) as Map<String, Object?>;
       (((collisionPolicy['structure'] as Map)['routes']) as Map)['fixed'] = {
         'path': 'a_b/actual_name/',
         'match': 'parent',
@@ -1712,3 +1631,120 @@ void main() {
     },
   );
 }
+
+Future<Directory> _createTemplatePlacementTree({
+  required String manifestContents,
+}) async {
+  final temporary = await Directory.systemTemp.createTemp('archway-template-');
+  final root = Directory(await temporary.resolveSymbolicLinks());
+  addTearDown(() => root.delete(recursive: true));
+  for (final path in [
+    'src/a_b/actual_name/a.dart',
+    'src/a_b/actual_name/deeper/b.dart',
+    'src/actual_name.dart',
+    'src/elsewhere/c.dart',
+  ]) {
+    final file = File('${root.path}/container/$path');
+    await file.parent.create(recursive: true);
+    await file.writeAsString('class Source {}');
+  }
+  final manifest = File('${root.path}/container/pubspec.yaml');
+  await manifest.writeAsString(manifestContents);
+  return root;
+}
+
+String _templatePlacementPolicy() => jsonEncode({
+  'version': 1,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
+  'scope': ['./'],
+  'exclude': <Object?>[],
+  'nodes': [
+    {
+      'id': 'a',
+      'responsibility': 'A',
+      'owns': ['./'],
+      'public': <Object?>[],
+      'allows': <Object?>[],
+      'routes': ['area', 'entry'],
+    },
+  ],
+  'external_dependencies': {
+    'packages': [
+      {'project': 'app', 'root': 'container/'},
+    ],
+  },
+  'structure': {
+    'routes': {
+      'area': {
+        'template': '{zone}/{slot}/{package.name}/',
+        'match': 'parent',
+        'coordinates': {
+          'zone': {
+            'format': {
+              'first': ['a-z'],
+              'rest': ['a-z'],
+              'segments': {
+                'separator': '_',
+                'first': ['a-z'],
+                'rest': ['a-z'],
+              },
+            },
+            'forbidden': <Object?>[],
+          },
+          'slot': {
+            'format': {
+              'first': ['A-Z'],
+              'rest': ['A-Z'],
+            },
+            'forbidden': <Object?>[],
+          },
+        },
+        'shapes': {
+          'without': {
+            'required': ['zone'],
+            'optional': <Object?>[],
+            'absent': ['slot'],
+          },
+        },
+      },
+      'entry': {'path': './', 'match': 'parent'},
+    },
+    'discovery': {
+      'workspace': {
+        'project': 'app',
+        'bindings': ['container/'],
+        'scope': ['./'],
+        'exclude': <Object?>[],
+        'source_roots': ['src/'],
+        'membership': {
+          'placements': [
+            {
+              'root': 'container/',
+              'rows': [
+                {
+                  'owner': 'a',
+                  'route': 'area',
+                  'source_root': 'src/',
+                  'shape': 'without',
+                  'coordinates': {'zone': 'a_b'},
+                },
+                {
+                  'owner': 'a',
+                  'route': 'entry',
+                  'source_root': 'src/',
+                  'special_template': '{package.name}.dart',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  },
+});
