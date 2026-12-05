@@ -400,6 +400,7 @@ _Reach? _targetFamily(String target) {
     'plan/policy_loader.dart' => _Reach.loader,
     'plan/plan.dart' => _Reach.query,
     'inspection/assessment.dart' => _Reach.assessment,
+    'inspection/forbidden_paths.dart' => _Reach.assessment,
     'inspection/report.dart' => _Reach.report,
     'io/file_output.dart' || 'io/physical_paths.dart' => _Reach.filesystem,
     'inspection/corpus.dart' => _Reach.corpus,
@@ -497,7 +498,7 @@ Iterable<String> _reachRestrictions(
   if (source == 'lib/src/plan/plan.dart' && family == _Reach.yaml) {
     yield 'plan-query';
   }
-  if (source == 'lib/src/inspection/assessment.dart' &&
+  if (_targetFamily(source) == _Reach.assessment &&
       _assessmentAcquisition.contains(family)) {
     yield 'assessment';
   }
