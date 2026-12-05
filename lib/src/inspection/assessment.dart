@@ -8,6 +8,7 @@ import 'project_evidence.dart';
 import 'membership.dart';
 import 'placement.dart';
 import 'report.dart';
+import 'required_files.dart';
 import 'source_coverage.dart';
 
 typedef _FileCandidate = ({String projectId, String contextId});
@@ -220,97 +221,8 @@ class InspectionAssessment {
           conflictedPaths,
         ).build(_files.values.map((row) => row.ownership));
 
-  // Native MAIN facts already contain adapter-owned name validity and identity.
-  // Neither registration spelling nor a failed document supplies a guessed name.
-  // ignore: number-of-parameters
-  List<RequiredFileFact> prepareRequiredFiles(
-    Plan plan,
-    Map<String, ProjectEvidence> evidence,
-    Set<String> conflictedProjects,
-    PackageMembershipEvidence? relation,
-    List<String> conflictedPaths,
-  ) {
-    final rendered =
-        <
-          (PackageDependencyBinding, StructuralPathTemplate),
-          PlacementAddressResult
-        >{};
-    return qualifyRequiredFiles([
-      for (final rule in plan.structure.requiredFiles)
-        RequiredFileFact(
-          rule,
-          _requiredAddress(
-            rule,
-            evidence,
-            conflictedProjects,
-            conflictedPaths,
-            rendered,
-          ),
-          true,
-          nameSource: rule.template?.needsName == true
-              ? evidence[rule.project.id]?.declarations[rule.binding.root]
-              : null,
-        ),
-    ], relation);
-  }
-
-  // Original row and the two factual qualification authorities remain separate.
-  // ignore: number-of-parameters
-  PlacementAddressResult _requiredAddress(
-    RequiredFileObligation rule,
-    Map<String, ProjectEvidence> evidence,
-    Set<String> conflictedProjects,
-    List<String> conflictedPaths,
-    Map<
-      (PackageDependencyBinding, StructuralPathTemplate),
-      PlacementAddressResult
-    >
-    rendered,
-  ) {
-    if (rule.preparedAddress.status != PlacementAddressStatus.pendingName) {
-      return rule.preparedAddress;
-    }
-    final native = evidence[rule.project.id]?.declarations[rule.binding.root];
-    final name = native?.mainFact?.qualifiedName;
-    if (name == null ||
-        !_requiredNameQualified(
-          rule,
-          native,
-          conflictedProjects,
-          conflictedPaths,
-        )) {
-      return const PlacementAddressResult.pendingName();
-    }
-    return rendered.putIfAbsent((
-      rule.binding,
-      rule.template ??
-          (throw StateError('Pending exact address has no template.')),
-    ), () => rule.renderAddress(name));
-  }
-
-  /// One package lookup serves all conditions without per-rule scans of C/roots.
-  List<RequiredFileFact> qualifyRequiredFiles(
-    List<RequiredFileFact> required,
-    PackageMembershipEvidence? relation,
-  ) {
-    final packages = {
-      for (final package in relation?.packages ?? <PackageMembershipFact>[])
-        (package.profile, package.binding): package,
-    };
-    return [
-      for (final fact in required)
-        RequiredFileFact(fact.rule, fact.address, switch (fact.rule.condition) {
-          null => true,
-          final condition =>
-            packages[(condition.profile, fact.rule.binding)]?.hasCurrentOwner(
-              condition.owner,
-            ),
-        }, nameSource: fact.nameSource),
-    ];
-  }
-
-  // Policy, exact facts, source completion and both ledger qualifications are
-  // separate authorities. The transient owner map shares work across row pointers.
+  // Delegate the independent policy, proof, corpus and ledger inputs while
+  // supplying exact C lookups and diagnostic lists inside this boundary.
   // ignore: number-of-parameters
   void assessRequiredFiles(
     Plan plan,
@@ -320,73 +232,19 @@ class InspectionAssessment {
     CanonicalCorpus corpus,
     Set<String> conflictedProjects,
   ) {
-    final owners = <String, Ownership>{};
-    final corpusComplete = _requiredCorpusCoverage(
-      plan,
-      corpus,
-      conflictedPaths,
+    final assessment = RequiredFileAssessment(
+      (path) => _files[path]?.ownership,
+      _files.containsKey,
+      violations,
+      unknowns,
     );
-    for (final fact in required) {
-      if (fact.active == false) continue;
-      final path = fact.address.value;
-      final code =
-          _requiredAddressFailure(fact, conflictedPaths, conflictedProjects) ??
-          (path == null ||
-                  _structuralDependencyConflicted(path, conflictedPaths)
-              ? 'STRUCTURE_UNAVAILABLE'
-              : _requiredPresenceFailure(plan, fact, proofs[path]));
-      if (code != null) {
-        _requiredFinding(fact, code, path);
-        continue;
-      }
-      _assessRequiredFacets(plan, fact, owners, corpusComplete);
-    }
-  }
-
-  // Physical regularity precedes optional facets. C reuses its sole ownership
-  // rows; each other distinct exact target makes one pure Plan owner query.
-  // Keep the independently selected owner/public/C facets on that same proof.
-  // ignore: cyclomatic-complexity
-  void _assessRequiredFacets(
-    Plan plan,
-    RequiredFileFact fact,
-    Map<String, Ownership> owners,
-    bool Function(String path) corpusComplete,
-  ) {
-    final path = fact.address.value;
-    if (path == null) return;
-    final selectedOwner = fact.rule.owner;
-    if (selectedOwner != null) {
-      final ownership =
-          _files[path]?.ownership ??
-          owners.putIfAbsent(path, () => plan.owner(path));
-      if (ownership.ownership != 'owned' ||
-          ownership.ownerId != selectedOwner.id) {
-        _requiredFinding(fact, 'STRUCTURE_REQUIRED_OWNER', path);
-      }
-      if (fact.rule.public && !selectedOwner.public.contains(path)) {
-        _requiredFinding(fact, 'STRUCTURE_REQUIRED_PUBLIC', path);
-      }
-    }
-    if (fact.rule.inCorpus && !_files.containsKey(path)) {
-      final complete = corpusComplete(path);
-      _requiredFinding(
-        fact,
-        complete ? 'STRUCTURE_REQUIRED_CORPUS' : 'STRUCTURE_UNAVAILABLE',
-        path,
-      );
-    }
-  }
-
-  void _requiredFinding(RequiredFileFact fact, String code, String? path) {
-    (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
-      inspectionDiagnostic(
-        code,
-        'Exact required file assertion at ${fact.rule.pointer}.',
-        path: path ?? fact.rule.binding.root,
-        project: fact.rule.project.id,
-        pointer: fact.rule.pointer,
-      ),
+    assessment.assess(
+      plan,
+      required,
+      proofs,
+      conflictedPaths,
+      corpus,
+      conflictedProjects,
     );
   }
 
@@ -680,7 +538,7 @@ class InspectionAssessment {
       );
       final gaps = SourcePathIndex(search.gaps.followedBy(searchConflicts));
       final complete = profile.scope.every(
-        (domain) => _sourceDomainComplete(domain, completed, gaps),
+        (domain) => sourceDomainComplete(domain, completed, gaps),
       );
       final observed = {
         for (final package in search.packages.entries)
@@ -692,7 +550,7 @@ class InspectionAssessment {
         for (final root in expected.difference(observed))
           root:
               !selected.covers(root) ||
-              _sourceDomainComplete(root, completed, gaps),
+              sourceDomainComplete(root, completed, gaps),
       };
       if (!complete && missing.values.every((known) => known)) {
         final gap = search.gaps.firstOrNull;
@@ -765,7 +623,7 @@ class InspectionAssessment {
         final requested = root.key == './' ? package.key : '$prefix${root.key}';
         final disputed =
             fact != null &&
-            _structuralDependencyConflicted(fact.path, conflicts);
+            structuralDependencyConflicted(fact.path, conflicts);
         if (fact == null
             ? expected || !selection.excludes(requested)
             : fact.kind == 'symlink' || disputed) {
@@ -831,7 +689,7 @@ class InspectionAssessment {
         final String? code;
         if (fact == null ||
             fact.documentStatus == 'unknown' ||
-            _structuralDependencyConflicted(path, conflicts)) {
+            structuralDependencyConflicted(path, conflicts)) {
           code = 'STRUCTURE_UNAVAILABLE';
         } else if (fact.documentStatus == 'invalid') {
           code = 'STRUCTURE_PACKAGE_DOCUMENT_INVALID';
@@ -892,8 +750,8 @@ class InspectionAssessment {
     final unavailable =
         directory == null ||
         main == null ||
-        _structuralDependencyConflicted(root, conflicts) ||
-        _structuralDependencyConflicted(path, conflicts);
+        structuralDependencyConflicted(root, conflicts) ||
+        structuralDependencyConflicted(path, conflicts);
     if (unavailable || !identities.add((directory, main))) {
       (unavailable ? unknowns : violations).add(
         inspectionDiagnostic(
@@ -2054,20 +1912,13 @@ final class _PlacementSourceSelection {
   }
 }
 
-// Completion must cover the original domain without an intersecting gap.
-bool _sourceDomainComplete(
-  String domain,
-  SourcePathIndex completed,
-  SourcePathIndex gaps,
-) => completed.covers(domain) && !gaps.hasPhysicalOverlap(domain);
-
 bool _packageCandidate(
   String root,
   DiscoveredPackage package,
   List<String> conflicts,
 ) =>
     package.isCandidate &&
-    !_structuralDependencyConflicted(
+    !structuralDependencyConflicted(
       '${root == './' ? '' : root}$pubMainManifestName',
       conflicts,
     ) &&
@@ -2076,22 +1927,8 @@ bool _packageCandidate(
           fact.inSearch &&
           fact.endpoint &&
           fact.kind != 'absent' &&
-          !_structuralDependencyConflicted(fact.path, conflicts),
+          !structuralDependencyConflicted(fact.path, conflicts),
     );
-
-// A route depends on its own endpoint and admitted prefixes, not on unrelated
-// descendant content. The sole ledger remains the authority for affected routes.
-bool _structuralDependencyConflicted(String path, List<String> conflicts) {
-  final endpoint = path == './' ? path : path.replaceFirst(RegExp(r'/$'), '');
-  return conflicts.any(
-    (conflict) =>
-        conflict == endpoint ||
-        repositoryPathMatches(
-          conflict == './' || conflict.endsWith('/') ? conflict : '$conflict/',
-          endpoint,
-        ),
-  );
-}
 
 bool _discoveryConflictRelevant(
   PackageDiscoveryProfile profile,
@@ -2123,84 +1960,4 @@ Iterable<Object> _placementCollisionKeys(
     if (canonical != null && main != null)
       (canonical, main, row.owner.id, row.special, relative),
   ];
-}
-
-// Identity, native name and each independent ledger dependency form one
-// conjunctive qualification; splitting it would duplicate its terminal guard.
-// ignore: cyclomatic-complexity
-bool _requiredNameQualified(
-  RequiredFileObligation rule,
-  PackageDeclarationRoot? native,
-  Set<String> conflictedProjects,
-  List<String> conflicts,
-) =>
-    native?.mainFact?.qualifiedName != null &&
-    native?.canonicalDirectory != null &&
-    native?.mainManifest != null &&
-    !conflictedProjects.contains(rule.project.id) &&
-    !_structuralDependencyConflicted(rule.binding.root, conflicts) &&
-    switch (native?.mainPath) {
-      null => true,
-      final path => !_structuralDependencyConflicted(path, conflicts),
-    };
-
-String? _requiredAddressFailure(
-  RequiredFileFact fact,
-  List<String> conflicts,
-  Set<String> conflictedProjects,
-) {
-  if (fact.active == null ||
-      fact.nameSource != null &&
-          !_requiredNameQualified(
-            fact.rule,
-            fact.nameSource,
-            conflictedProjects,
-            conflicts,
-          )) {
-    return 'STRUCTURE_UNAVAILABLE';
-  }
-  return fact.address.status == PlacementAddressStatus.invalid
-      ? 'STRUCTURE_REQUIRED_INVALID'
-      : null;
-}
-
-String? _requiredPresenceFailure(
-  Plan plan,
-  RequiredFileFact fact,
-  InputObservation? proof,
-) {
-  if (proof == null) return 'STRUCTURE_UNAVAILABLE';
-  final absent =
-      proof.kind == 'absent' ||
-      proof is NativeRouteRefusal &&
-          {'file', 'absent', 'pipe', 'unix_socket'}.contains(proof.prefix.kind);
-  if (plan
-          .requiredPresence(
-            fact.rule.pointer,
-            present: !absent,
-            namesComplete: true,
-          )
-          .decision ==
-      'denied') {
-    return 'STRUCTURE_REQUIRED_MISSING';
-  }
-  if (proof is NativeRouteRefusal) return 'STRUCTURE_UNAVAILABLE';
-  return proof.kind == fact.rule.kind ? null : 'STRUCTURE_REQUIRED_KIND';
-}
-
-bool Function(String path) _requiredCorpusCoverage(
-  Plan plan,
-  CanonicalCorpus corpus,
-  List<String> conflictedPaths,
-) {
-  late final selected = SourcePathIndex(plan.scope);
-  late final exclusions = SourcePathIndex(
-    sourceExclusions(corpus, plan.exclude, conflictedPaths),
-  );
-  late final completed = SourcePathIndex(corpus.completedScopes);
-  late final gaps = SourcePathIndex(corpus.sourceGaps);
-  return (path) =>
-      selected.covers(path) &&
-      !exclusions.covers(path) &&
-      _sourceDomainComplete(path, completed, gaps);
 }

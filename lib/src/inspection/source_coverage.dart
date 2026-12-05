@@ -13,6 +13,27 @@ bool sourceDomainsOverlap(String left, String right) {
       prefix(right).startsWith(prefix(left));
 }
 
+// Completion must cover the original domain without an intersecting gap.
+bool sourceDomainComplete(
+  String domain,
+  SourcePathIndex completed,
+  SourcePathIndex gaps,
+) => completed.covers(domain) && !gaps.hasPhysicalOverlap(domain);
+
+// A route depends on its own endpoint and admitted prefixes, not on unrelated
+// descendant content. The sole ledger remains the authority for affected routes.
+bool structuralDependencyConflicted(String path, List<String> conflicts) {
+  final endpoint = path == './' ? path : path.replaceFirst(RegExp(r'/$'), '');
+  return conflicts.any(
+    (conflict) =>
+        conflict == endpoint ||
+        repositoryPathMatches(
+          conflict == './' || conflict.endsWith('/') ? conflict : '$conflict/',
+          endpoint,
+        ),
+  );
+}
+
 /// Index of original paths for lexical selection and native coverage queries.
 final class SourcePathIndex {
   final _root = _SourcePathNode();

@@ -547,17 +547,3 @@ bool _equalValues(Object? a, Object? b) {
   }
   return a == b;
 }
-
-/// Exact assertion result references its original row and sole acquired proof.
-class RequiredFileFact {
-  final RequiredFileObligation rule;
-  final PlacementAddressResult address;
-  final bool? active;
-  final PackageDeclarationRoot? nameSource;
-  const RequiredFileFact(
-    this.rule,
-    this.address,
-    this.active, {
-    this.nameSource,
-  });
-}

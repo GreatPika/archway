@@ -20,6 +20,7 @@ import 'observed_inputs.dart';
 import 'physical_paths.dart';
 import 'project_evidence.dart';
 import 'report.dart';
+import 'required_files.dart';
 import 'runtime_process.dart';
 
 export 'report.dart' show Report;
@@ -227,7 +228,7 @@ class Inspection {
               structuralConflicts,
             )
           : null;
-      var required = assessment.prepareRequiredFiles(
+      var required = prepareRequiredFiles(
         plan,
         evidence,
         inputs.conflictedProjects,
@@ -261,10 +262,7 @@ class Inspection {
             inputs.conflictedProjects,
             structuralConflicts,
           );
-          required = assessment.qualifyRequiredFiles(
-            required,
-            preparedMembership,
-          );
+          required = qualifyRequiredFiles(required, preparedMembership);
         }
       }
       assessment.assessRequiredFiles(

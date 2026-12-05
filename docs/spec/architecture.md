@@ -421,6 +421,11 @@ projects containing Dart parts remains supported.
   reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
+  `required_files.dart` prepares exact addresses and qualifies activation before
+  Inspection probes targets. When probes change ledger qualification,
+  Inspection invokes it again to qualify conditional activation. Terminal
+  required-file assessment consumes the existing proofs and accesses C through
+  exact-path ownership and presence lookups.
   `forbidden_paths.dart` owns pure forbidden-path assessment. After file
   placement and before project evidence projection, Assessment passes the
   existing ownership rows and qualified evidence to this library. It checks
