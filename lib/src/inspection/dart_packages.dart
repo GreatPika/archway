@@ -12,6 +12,7 @@ import 'package:pub_semver/pub_semver.dart' as semver;
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
 import '../plan/pub_policy_codec.dart';
+import 'dart_git.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
@@ -263,95 +264,11 @@ class DartPackages {
     return result;
   }
 
-  bool _remote(Object? value, {bool git = false}) {
+  bool _isHostedRemote(Object? value) {
     final uri = value is String ? Uri.tryParse(value) : null;
-    return (uri != null &&
-            [
-              'https',
-              'http',
-              if (git) 'ssh',
-              if (git) 'git',
-            ].contains(uri.scheme) &&
-            uri.host.isNotEmpty) ||
-        (git &&
-            value is String &&
-            RegExp(r'^[^/@:\s]+@[^/:\s]+:[^\s]+$').hasMatch(value));
-  }
-
-  String? _gitOrigin(String configPath) {
-    final text = _read(configPath, ProvenanceOwner.gitMetadata);
-    String? section, origin;
-    for (final line in const LineSplitter().convert(text)) {
-      final value = line.trim();
-      if (value.startsWith('[')) {
-        if (value.toLowerCase().startsWith('[include')) return null;
-        section = value;
-      } else if (section == '[remote "origin"]' && value.startsWith('url')) {
-        final match = RegExp(r'^url\s*=\s*(\S+)$').firstMatch(value);
-        if (match == null || origin != null) return null;
-        origin = match[1];
-      }
-    }
-    return origin;
-  }
-
-  // Checkout, subpath, detached HEAD and origin evidence must agree before a Git target is classified external.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
-  DartProvenance _gitInstance(
-    Map<Object?, Object?> description,
-    String root,
-    String lockPath,
-  ) {
-    DartProvenance conflict(ProvenanceOwner owner, String path) =>
-        DartProvenance.unresolved([
-          ProvenanceCause(owner, ProvenanceFailure.mappingConflict, path),
-        ]);
-    final url = description['url'];
-    final commit = description['resolved-ref'];
-    final path = description['path'];
-    // Pub lock subpaths are portable slash-separated metadata, not native
-    // Windows paths. Apply host path operations only when locating the checkout.
-    if (!_remote(url, git: true) ||
-        commit is! String ||
-        !RegExp(r'^[a-f0-9]{40}$').hasMatch(commit) ||
-        path is! String ||
-        path.contains(r'\') ||
-        p.posix.isAbsolute(path) ||
-        p.windows.rootPrefix(path).isNotEmpty ||
-        p.posix.normalize(path) != path ||
-        p.posix.split(path).contains('..')) {
-      return conflict(ProvenanceOwner.lock, lockPath);
-    }
-    var checkout = root;
-    if (path != '.') {
-      for (final _ in p.posix.split(path)) {
-        checkout = p.dirname(checkout);
-      }
-    }
-    if (_canonicalRoot(
-          p.normalize(p.join(checkout, path)),
-          ProvenanceOwner.gitMetadata,
-        ) !=
-        root) {
-      return conflict(ProvenanceOwner.lock, lockPath);
-    }
-    final git = p.join(checkout, '.git');
-    final headPath = p.join(git, 'HEAD');
-    if (_read(headPath, ProvenanceOwner.gitMetadata).trim() != commit) {
-      return conflict(ProvenanceOwner.gitMetadata, headPath);
-    }
-    final configPath = p.join(git, 'config');
-    final origin = _gitOrigin(configPath);
-    if (origin == url) return const DartProvenance.proven(DartOrigin.external);
-    // Pub's ordinary prepared clone points to its local bare cache. Join that
-    // cache's declared remote without invoking Git or trusting directory names.
-    if (origin == null || !p.isAbsolute(origin)) {
-      return conflict(ProvenanceOwner.gitMetadata, configPath);
-    }
-    final bareConfigPath = p.normalize(p.join(origin, 'config'));
-    return _gitOrigin(bareConfigPath) == url
-        ? const DartProvenance.proven(DartOrigin.external)
-        : conflict(ProvenanceOwner.gitMetadata, bareConfigPath);
+    return uri != null &&
+        ['https', 'http'].contains(uri.scheme) &&
+        uri.host.isNotEmpty;
   }
 
   String _canonicalRoot(String root, ProvenanceOwner owner) =>
@@ -1034,7 +951,7 @@ class DartPackages {
         ),
       ]);
     }
-    return _gitInstance(description, root, lockPath);
+    return gitPackageInstance(description, root, lockPath, _resources);
   }
 
   // Hosted URL/name/hash agreement is the final source proof, retaining paired
@@ -1089,7 +1006,7 @@ class DartPackages {
     if (row['source'] == 'hosted' &&
         description is Map<Object?, Object?> &&
         description['name'] == name &&
-        _remote(description['url']) &&
+        _isHostedRemote(description['url']) &&
         description['sha256'] is String &&
         RegExp(r'^[a-f0-9]{64}$').hasMatch(description['sha256'] as String)) {
       return const DartProvenance.proven(DartOrigin.external);
