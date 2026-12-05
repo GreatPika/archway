@@ -1003,53 +1003,61 @@ String? _validateForbiddenPaths(Map<Object?, Object?> block) {
         }
       }
       if (!branch.containsKey('path')) continue;
-      final path = branch['path'];
-      final nested = _validateFields(path, [], [
-        'exact',
-        'prefix',
-        'immediate_tokens',
-        'immediate_prefix',
-        'filename_prefix',
-        'basename_contains',
-        'suffix',
-      ], '$location/path');
-      if (nested != null) return nested;
-      final fields = path as Map<Object?, Object?>;
-      if (fields.isEmpty) return '$location/path';
-      for (final key in [
-        'exact',
-        'prefix',
-        'filename_prefix',
-        'basename_contains',
-        'suffix',
-      ]) {
-        if (fields.containsKey(key) && !_nonemptyString(fields[key])) {
-          return '$location/path/$key';
-        }
-      }
-      if (fields.containsKey('immediate_tokens')) {
-        if (!fields.containsKey('prefix')) return '$location/path/prefix';
-        final error = _validateArray(
-          fields['immediate_tokens'],
-          (v) =>
-              _nonemptyString(v) &&
-              !(v as String).contains('/') &&
-              !['.', '..'].contains(v),
-          '$location/path/immediate_tokens',
-          nonempty: true,
-        );
-        if (error != null) return error;
-      }
-      if (fields.containsKey('immediate_prefix')) {
-        if (!fields.containsKey('prefix')) return '$location/path/prefix';
-        final prefix = fields['immediate_prefix'];
-        if (prefix is! String ||
-            prefix.isEmpty ||
-            prefix.contains('/') ||
-            prefix.contains(r'\')) {
-          return '$location/path/immediate_prefix';
-        }
-      }
+      final pathError = _validateForbiddenPathSelector(
+        branch['path'],
+        '$location/path',
+      );
+      if (pathError != null) return pathError;
+    }
+  }
+  return null;
+}
+
+String? _validateForbiddenPathSelector(Object? path, String pointer) {
+  final nested = _validateFields(path, [], [
+    'exact',
+    'prefix',
+    'immediate_tokens',
+    'immediate_prefix',
+    'filename_prefix',
+    'basename_contains',
+    'suffix',
+  ], pointer);
+  if (nested != null) return nested;
+  final fields = path as Map<Object?, Object?>;
+  if (fields.isEmpty) return pointer;
+  for (final key in [
+    'exact',
+    'prefix',
+    'filename_prefix',
+    'basename_contains',
+    'suffix',
+  ]) {
+    if (fields.containsKey(key) && !_nonemptyString(fields[key])) {
+      return '$pointer/$key';
+    }
+  }
+  if (fields.containsKey('immediate_tokens')) {
+    if (!fields.containsKey('prefix')) return '$pointer/prefix';
+    final error = _validateArray(
+      fields['immediate_tokens'],
+      (v) =>
+          _nonemptyString(v) &&
+          !(v as String).contains('/') &&
+          !['.', '..'].contains(v),
+      '$pointer/immediate_tokens',
+      nonempty: true,
+    );
+    if (error != null) return error;
+  }
+  if (fields.containsKey('immediate_prefix')) {
+    if (!fields.containsKey('prefix')) return '$pointer/prefix';
+    final prefix = fields['immediate_prefix'];
+    if (prefix is! String ||
+        prefix.isEmpty ||
+        prefix.contains('/') ||
+        prefix.contains(r'\')) {
+      return '$pointer/immediate_prefix';
     }
   }
   return null;
