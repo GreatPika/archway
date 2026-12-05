@@ -15,13 +15,13 @@ import 'package:yaml/yaml.dart';
 // These checks protect implementation ownership, not a public embedding API.
 // The admitted graph is checked against one owning policy in the normal suite.
 void main() {
-  final graph = readProductionGraph(Directory.current);
   _admissionTests();
   _policyTests();
   _capabilityTests();
   _localGraphTests();
   _reachabilityTests();
   test('production graph obeys the closed role and capability policy', () {
+    final graph = readProductionGraph(Directory.current);
     expect(productionFailures(graph), isEmpty);
   });
 }
@@ -748,11 +748,16 @@ String _manifestName(String content) {
   return name;
 }
 
-// Quarantined U1 evidence: ordinary temporary trees, no shipping-source fixtures.
-Directory _fixture() {
+Directory _temporaryCheckout() {
   final root = Directory.systemTemp.createTempSync('archway-source-admission-');
   addTearDown(() => root.deleteSync(recursive: true));
   _write(root, 'pubspec.yaml', 'name: archway\n');
+  return root;
+}
+
+// Quarantined U1 evidence: ordinary temporary trees, no shipping-source fixtures.
+Directory _fixture() {
+  final root = _temporaryCheckout();
   _write(root, 'bin/archway.dart', "import '../lib/src/cli/cli.dart';");
   _write(root, 'lib/src/cli/cli.dart', "import '../plan/plan.dart';");
   _write(root, 'lib/src/plan/plan.dart', 'class Plan {}');
@@ -1214,9 +1219,10 @@ class _UnavailableKind extends _ObservedAccess {
 
 // Policy controls are physical temporary sources admitted by the same AST scanner.
 Directory _policyFixture() {
-  final root = _fixture();
-  for (final name in readProductionGraph(Directory.current).edges.keys) {
-    _write(root, name, 'library;');
+  final root = _temporaryCheckout();
+  _write(root, 'bin/archway.dart', 'library;');
+  for (final seam in _requiredSeams) {
+    _write(root, 'lib/src/$seam', 'library;');
   }
   return root;
 }
@@ -1407,6 +1413,7 @@ void _capabilityTests() {
     const uri = 'package:analyzer/dart/ast/ast.dart';
     final root = _policyFixture();
     const source = 'lib/src/inspection/dart_context.dart';
+    _write(root, 'lib/src/inspection/dart_adapter.dart', 'library;');
     _edge(root, source, uri);
     expect(_verdict(root), ['capability: $source -> $uri']);
     _attach(root, source);
@@ -1458,9 +1465,11 @@ void _localGraphTests() {
   test('executable admits only the exact CLI composition entry', () {
     final root = _policyFixture();
     const executable = 'bin/archway.dart';
+    const cli = 'lib/src/cli/cli.dart';
     const lookalike = 'lib/src/cli/nested/cli.dart';
+    _write(root, cli, 'library;');
     _write(root, lookalike, 'library;');
-    _edge(root, executable, 'lib/src/cli/cli.dart');
+    _edge(root, executable, cli);
     expect(_verdict(root), isEmpty);
     _edge(root, executable, lookalike);
     final graph = readProductionGraph(root);
@@ -1479,6 +1488,8 @@ void _localGraphTests() {
   ]) {
     test('same-owner callback is refused $source -> $target', () {
       final root = _policyFixture();
+      _write(root, target, 'library;');
+      _write(root, 'lib/src/plan/policy_definition.dart', 'library;');
       _edge(root, source, 'lib/src/plan/policy_definition.dart');
       expect(_verdict(root), isEmpty);
       _edge(root, source, target);
@@ -1519,6 +1530,7 @@ void _localGraphTests() {
   ]) {
     test('required seam survives deletion of its last reference $seam', () {
       final root = _policyFixture();
+      _write(root, 'lib/src/$seam', 'library;');
       expect(_verdict(root), isEmpty);
       File(p.join(root.path, 'lib/src/$seam')).deleteSync();
       expect(_verdict(root), contains('seam: lib/src/$seam'));
@@ -1565,6 +1577,7 @@ void _reachabilityTests() {
       const syntax = 'lib/src/plan/policy_yaml.dart';
       const yaml = 'package:yaml/yaml.dart';
       _edge(root, syntax, yaml);
+      _write(root, 'lib/src/plan/policy_definition.dart', 'library;');
       _edge(root, query, 'lib/src/plan/policy_definition.dart');
       expect(_verdict(root), isEmpty);
       _edge(root, query, syntax);
@@ -1598,6 +1611,7 @@ void _reachabilityTests() {
       const bridge = 'lib/src/inspection/ordinary.dart';
       _edge(root, source, bridge);
       _write(root, bridge, 'library;');
+      _write(root, 'lib/src/$target', 'library;');
       expect(_verdict(root), isEmpty);
       _edge(root, bridge, 'lib/src/$target');
       _expectReach(root, 'assessment', source, 'lib/src/$target');
@@ -1635,6 +1649,9 @@ void _reachabilityTests() {
           final source = rooted
               ? 'lib/src/inspection/ordinary.dart'
               : 'lib/src/inspection/dart_helper.dart';
+          _write(root, target, 'library;');
+          _write(root, 'lib/src/plan/policy_definition.dart', 'library;');
+          _write(root, 'lib/src/inspection/dart_adapter.dart', 'library;');
           _edge(root, source, 'lib/src/plan/policy_definition.dart');
           if (rooted) _attach(root, source);
           expect(_verdict(root), isEmpty);
@@ -1652,11 +1669,13 @@ void _reachabilityTests() {
   ]) {
     test('exact rooted pure value source retains Dart direction $source', () {
       final root = _policyFixture();
-      _attach(root, source);
-      _edge(root, 'lib/src/inspection/assessment.dart', source);
-      _edge(root, source, 'lib/src/plan/repository_path.dart');
-      expect(_verdict(root), isEmpty);
       const target = 'lib/src/plan/policy_loader.dart';
+      _write(root, target, 'library;');
+      _write(root, 'lib/src/plan/repository_path.dart', 'library;');
+      _edge(root, source, 'lib/src/plan/repository_path.dart');
+      _edge(root, 'lib/src/inspection/assessment.dart', source);
+      _attach(root, source);
+      expect(_verdict(root), isEmpty);
       _edge(root, source, target);
       expect(
         _adapterClosure(readProductionGraph(root).edges),
@@ -1678,6 +1697,8 @@ void _reachabilityTests() {
     test('real detached provenance remains constrained against $target', () {
       final root = _policyFixture();
       const source = 'lib/src/inspection/dart_provenance.dart';
+      _write(root, target, 'library;');
+      _write(root, 'lib/src/inspection/dart_adapter.dart', 'library;');
       _edge(root, source, target);
       expect(readProductionGraph(root).edges, contains(source));
       expect(
@@ -1697,6 +1718,7 @@ void _reachabilityTests() {
       const bridge = 'lib/src/inspection/ordinary.dart';
       _edge(root, source, bridge);
       _write(root, bridge, 'library;');
+      _write(root, target, 'library;');
       expect(_verdict(root), isEmpty);
       _edge(root, bridge, target);
       _expectReach(root, 'context-preparation', source, target);
@@ -1718,6 +1740,7 @@ void _reachabilityTests() {
   );
   test('pure values encoding policy lexical and adapter runtime neighbors stay usable', () {
     final root = _policyFixture();
+    _write(root, 'lib/src/plan/repository_path.dart', 'library;');
     _edge(
       root,
       'lib/src/inspection/project_evidence.dart',
