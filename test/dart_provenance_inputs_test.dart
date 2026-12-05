@@ -6,7 +6,7 @@ import 'package:archway/src/inspection/dart_provenance_inputs.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/dart_runtime.dart';
 import 'package:archway/src/inspection/runtime_process.dart';
-import 'package:archway/src/inspection/observations.dart';
+import 'package:archway/src/inspection/observed_inputs.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

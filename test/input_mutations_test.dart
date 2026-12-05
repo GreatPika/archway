@@ -1178,31 +1178,102 @@ nodes:
     }
   }, skip: !Platform.isLinux);
 
-  for (final mutation in [
-    'bytes',
-    'absent probe',
-    'corpus inventory',
-    'config inventory',
-    'alias mapping',
-    'disappearance',
-    'manifest bytes',
-    'manifest disappearance',
-    'manifest absent probe',
-    'manifest invalid YAML',
+  final inputMutations = <(String, String, void Function(Directory))>[
+    (
+      'bytes',
+      'lib/core/private.dart',
+      (root) =>
+          File('${root.path}/lib/core/private.dart')
+              .writeAsStringSync('class Changed {}\n'),
+    ),
+    (
+      'absent probe',
+      'lib/app/missing.dart',
+      (root) =>
+          File('${root.path}/lib/app/missing.dart')
+              .writeAsStringSync('class Added {}'),
+    ),
+    (
+      'corpus inventory',
+      'lib/app',
+      (root) =>
+          File('${root.path}/lib/app/new.dart')
+              .writeAsStringSync('class Added {}'),
+    ),
+    (
+      'config inventory',
+      './',
+      (root) => File('${root.path}/extra_options.yaml').writeAsStringSync('{}'),
+    ),
+    (
+      'alias mapping',
+      'analysis_options.yaml',
+      (root) =>
+          Link('${root.path}/analysis_options.yaml').updateSync('second.yaml'),
+    ),
+    (
+      'disappearance',
+      'lib/core/private.dart',
+      (root) => File('${root.path}/lib/core/private.dart').deleteSync(),
+    ),
+  ];
+  for (final (mutation, changedPath, change) in inputMutations) {
+    test(
+      'CLI preserves baseline findings after $mutation changes at final recheck',
+      () async {
+        final initiallyAbsent = mutation == 'absent probe';
+        final root = await dartFixture(
+          policy: layeredPolicy,
+          main:
+              "import '../core/private.dart';\n${initiallyAbsent ? "import './missing.dart';\n" : ''}",
+        );
+        for (final name in ['first.yaml', 'second.yaml']) {
+          await File('${root.path}/$name').writeAsString('{}');
+        }
+        await Link('${root.path}/analysis_options.yaml').create('first.yaml');
+        final report = await runZoned(
+          () => checkPhysical(root, 2),
+          zoneValues: {#archwayBeforeInputRecheck: () => change(root)},
+        );
+        final payload = _expectChangedInputReport(
+          report,
+          schema: schema,
+          changedPath: changedPath,
+          expectedEdges: initiallyAbsent ? 2 : 1,
+          initiallyAbsent: initiallyAbsent,
+        );
+        if (mutation == 'alias mapping') {
+          expect(
+            jsonObject(payload['input_identity'])['aliases'],
+            contains(
+              equals({
+                'observed_file_uri': File('${root.path}/analysis_options.yaml')
+                    .uri
+                    .toString(),
+                'canonical_file_uri': File('${root.path}/first.yaml').uri
+                    .toString(),
+              }),
+            ),
+          );
+        }
+        expect(payload['violations'], hasLength(1));
+      },
+    );
+  }
+
+  const validManifest = 'dependencies: {selected_blocked: any}\n';
+  for (final (mutation, initialContents, removeManifest) in [
+    ('bytes', validManifest, false),
+    ('disappearance', validManifest, true),
+    ('absent probe', null, false),
+    ('invalid YAML', 'dependencies: {untrusted: any}\nbroken: [\n', false),
   ]) {
-    test('CLI preserves baseline findings after $mutation changes at final recheck', () async {
-      final root = await dartFixture(
-        policy: layeredPolicy,
-        main:
-            "import '../core/private.dart';\n${mutation == 'absent probe' ? "import './missing.dart';\n" : ''}",
-      );
-      for (final name in ['first.yaml', 'second.yaml']) {
-        await File('${root.path}/$name').writeAsString('{}');
-      }
-      await Link('${root.path}/analysis_options.yaml').create('first.yaml');
-      final manifestCase = mutation.startsWith('manifest ');
-      final selected = File(p.join(root.path, 'selected', 'pubspec.yaml'));
-      if (manifestCase) {
+    test(
+      'CLI preserves baseline findings after manifest $mutation changes at final recheck',
+      () async {
+        const changedPath = 'selected/pubspec.yaml';
+        final root = await dartFixture(policy: layeredPolicy);
+        final selected = File(p.join(root.path, 'selected', 'pubspec.yaml'));
         await selected.parent.create();
         final independent = File(p.join(root.path, 'pubspec.yaml'));
         await independent.writeAsString(
@@ -1214,194 +1285,142 @@ nodes:
           '    - {project: app, root: ./, dependencies: {allow: []}}\n'
           '    - {project: app, root: selected/, dependencies: {allow: []}}\n',
         );
-      }
-      if (manifestCase && mutation != 'manifest absent probe') {
-        await selected.writeAsString(
-          mutation == 'manifest invalid YAML'
-              ? 'dependencies: {untrusted: any}\nbroken: [\n'
-              : 'dependencies: {selected_blocked: any}\n',
-        );
-      }
-      final changedPath = switch (mutation) {
-        'bytes' || 'disappearance' => 'lib/core/private.dart',
-        'absent probe' => 'lib/app/missing.dart',
-        'corpus inventory' => 'lib/app',
-        'config inventory' => './',
-        'manifest bytes' ||
-        'manifest disappearance' ||
-        'manifest absent probe' ||
-        'manifest invalid YAML' => 'selected/pubspec.yaml',
-        _ => 'analysis_options.yaml',
-      };
-      var rechecking = false;
-      final attempts = <bool>[];
-      final native = _NativeFiles();
-      final report = await runZoned(
-        () => IOOverrides.runZoned(
-          () => checkPhysical(root, 2),
-          createFile: (path) {
-            final file = native.createFile(path);
-            return p.equals(path, selected.path)
-                ? _SourceReadFile(
-                    file,
-                    null,
-                    attempt: () => attempts.add(rechecking),
-                  )
-                : file;
-          },
-        ),
-        zoneValues: {
-          #archwayBeforeInputRecheck: () {
-            rechecking = true;
-            switch (mutation) {
-              case 'bytes':
-                File('${root.path}/lib/core/private.dart')
-                    .writeAsStringSync('class Changed {}\n');
-              case 'absent probe':
-                File('${root.path}/lib/app/missing.dart')
-                    .writeAsStringSync('class Added {}');
-              case 'corpus inventory':
-                File('${root.path}/lib/app/new.dart')
-                    .writeAsStringSync('class Added {}');
-              case 'config inventory':
-                File('${root.path}/extra_options.yaml').writeAsStringSync('{}');
-              case 'alias mapping':
-                Link('${root.path}/analysis_options.yaml')
-                    .updateSync('second.yaml');
-              case 'disappearance':
-                File('${root.path}/lib/core/private.dart').deleteSync();
-              case 'manifest bytes':
-              case 'manifest absent probe':
-              case 'manifest invalid YAML':
-                selected.writeAsStringSync('dependencies: {late: any}\n');
-              case 'manifest disappearance':
+        if (initialContents != null) {
+          await selected.writeAsString(initialContents);
+        }
+        final initiallyAbsent = initialContents == null;
+        final declarationFailed = initiallyAbsent || mutation == 'invalid YAML';
+        var rechecking = false;
+        final attempts = <bool>[];
+        final native = _NativeFiles();
+        final report = await runZoned(
+          () => IOOverrides.runZoned(
+            () => checkPhysical(root, 2),
+            createFile: (path) {
+              final file = native.createFile(path);
+              return p.equals(path, selected.path)
+                  ? _SourceReadFile(
+                      file,
+                      null,
+                      attempt: () => attempts.add(rechecking),
+                    )
+                  : file;
+            },
+          ),
+          zoneValues: {
+            #archwayBeforeInputRecheck: () {
+              rechecking = true;
+              if (removeManifest) {
                 selected.deleteSync();
-            }
+              } else {
+                selected.writeAsStringSync('dependencies: {late: any}\n');
+              }
+            },
           },
-        },
-      );
-      expect(report['status'], 'incomplete');
-      expect(schema.errors(report), isEmpty);
-      expect(
-        jsonObject(report['tool_versions'])['dart_sdk'],
-        Platform.version.split(' ').first,
-      );
-      final payload = jsonObject(report['payload']);
-      expect(payload['analysis_complete'], false);
-      expect(payload['tool_errors'], isEmpty);
-      expect(jsonObject(payload['input_identity'])['rechecked'], true);
-      expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
-      expect(
-        jsonObject(payload['input_identity'])['changed_inputs'],
-        contains(equals({'kind': 'repository', 'path': changedPath})),
-      );
-      expect(
-        jsonObjects(payload['unknowns']).map((d) => d['code']),
-        contains('INPUT_CHANGED'),
-      );
-      expect(payload['observed'], {
-        'files': 2,
-        'analyzed_files': 2,
-        'edges': mutation == 'absent probe' ? 2 : 1,
-      });
-      final source = jsonObjects(payload['violations'])
-          .singleWhere((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED');
-      expect(source['code'], 'LAYER_DEPENDENCY_NOT_ALLOWED');
-      expect(source['rule_pointer'], '/subsystems/1/layers');
-      if (mutation == 'absent probe') {
-        expect(
-          jsonObject(payload['input_identity'])['inputs'],
-          contains(
-            allOf(
-              containsPair('location', {
-                'kind': 'repository',
-                'path': changedPath,
-              }),
-              containsPair('presence', 'absent'),
-              containsPair('hash', null),
-            ),
-          ),
         );
-      }
-      if (mutation == 'alias mapping') {
-        expect(
-          jsonObject(payload['input_identity'])['aliases'],
-          contains(
-            equals({
-              'observed_file_uri': File('${root.path}/analysis_options.yaml')
-                  .uri
-                  .toString(),
-              'canonical_file_uri': File('${root.path}/first.yaml').uri
-                  .toString(),
-            }),
-          ),
+        final payload = _expectChangedInputReport(
+          report,
+          schema: schema,
+          changedPath: changedPath,
+          expectedEdges: 1,
+          initiallyAbsent: initiallyAbsent,
         );
-      }
-      expectConservation(payload);
-      if (!manifestCase) {
-        expect(payload['violations'], hasLength(1));
-        return;
-      }
-      final declarations = jsonObjects(payload['violations'])
-          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
-      expect(
-        declarations.map(
-          (row) => [row['path'], row['rule_pointer'], row['message']],
-        ),
-        [
+        final declarations = jsonObjects(payload['violations'])
+            .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
+        expect(
+          declarations.map(
+            (row) => [row['path'], row['rule_pointer'], row['message']],
+          ),
           [
-            'pubspec.yaml',
-            '/external_dependencies/packages/0/dependencies/allow',
-            'Dependency kept in dependencies at ./ is denied.',
-          ],
-          if (mutation == 'manifest bytes' ||
-              mutation == 'manifest disappearance')
             [
-              'selected/pubspec.yaml',
-              '/external_dependencies/packages/1/dependencies/allow',
-              'Dependency selected_blocked in dependencies at selected/ is denied.',
+              'pubspec.yaml',
+              '/external_dependencies/packages/0/dependencies/allow',
+              'Dependency kept in dependencies at ./ is denied.',
             ],
-        ],
-      );
-      for (final row in declarations) {
-        expect(row['project_id'], 'app');
-        expect(row['source_range'], isNull);
-      }
-      expect(attempts, contains(mutation == 'manifest absent probe'));
-      if (mutation == 'manifest bytes' || mutation == 'manifest invalid YAML') {
-        expect(attempts, containsAllInOrder([false, true]));
-      }
-      if (mutation == 'manifest absent probe') {
-        expect(
-          jsonObject(payload['input_identity'])['inputs'],
-          contains(
-            allOf(
-              containsPair('location', {
-                'kind': 'repository',
-                'path': changedPath,
-              }),
-              containsPair('presence', 'absent'),
-              containsPair('hash', null),
-            ),
-          ),
+            if (!declarationFailed)
+              [
+                'selected/pubspec.yaml',
+                '/external_dependencies/packages/1/dependencies/allow',
+                'Dependency selected_blocked in dependencies at selected/ is denied.',
+              ],
+          ],
         );
-      }
-      final failed = jsonObjects(payload['unknowns'])
-          .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
-      if (mutation == 'manifest absent probe' ||
-          mutation == 'manifest invalid YAML') {
-        expect(failed, hasLength(1));
-        expect(failed.single['path'], changedPath);
-        expect(failed.single['project_id'], 'app');
-        expect(
-          failed.single['rule_pointer'],
-          '/external_dependencies/packages/1/dependencies',
-        );
-      } else {
-        expect(failed, isEmpty);
-      }
-    });
+        for (final row in declarations) {
+          expect(row['project_id'], 'app');
+          expect(row['source_range'], isNull);
+        }
+        expect(attempts, contains(initiallyAbsent));
+        if (!initiallyAbsent && !removeManifest) {
+          expect(attempts, containsAllInOrder([false, true]));
+        }
+        final failed = jsonObjects(
+          payload['unknowns'],
+        ).where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+        if (declarationFailed) {
+          expect(failed, hasLength(1));
+          expect(failed.single['path'], changedPath);
+          expect(failed.single['project_id'], 'app');
+          expect(
+            failed.single['rule_pointer'],
+            '/external_dependencies/packages/1/dependencies',
+          );
+        } else {
+          expect(failed, isEmpty);
+        }
+      },
+    );
   }
+}
+
+Map<String, Object?> _expectChangedInputReport(
+  Map<String, Object?> report, {
+  required ContractSchema schema,
+  required String changedPath,
+  required int expectedEdges,
+  required bool initiallyAbsent,
+}) {
+  expect(report['status'], 'incomplete');
+  expect(schema.errors(report), isEmpty);
+  expect(
+    jsonObject(report['tool_versions'])['dart_sdk'],
+    Platform.version.split(' ').first,
+  );
+  final payload = jsonObject(report['payload']);
+  expect(payload['analysis_complete'], false);
+  expect(payload['tool_errors'], isEmpty);
+  expect(jsonObject(payload['input_identity'])['rechecked'], true);
+  expect(jsonObject(payload['input_identity'])['atomic_snapshot'], false);
+  expect(
+    jsonObject(payload['input_identity'])['changed_inputs'],
+    contains(equals({'kind': 'repository', 'path': changedPath})),
+  );
+  expect(
+    jsonObjects(payload['unknowns']).map((d) => d['code']),
+    contains('INPUT_CHANGED'),
+  );
+  expect(payload['observed'], {
+    'files': 2,
+    'analyzed_files': 2,
+    'edges': expectedEdges,
+  });
+  final source = jsonObjects(payload['violations'])
+      .singleWhere((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED');
+  expect(source['code'], 'LAYER_DEPENDENCY_NOT_ALLOWED');
+  expect(source['rule_pointer'], '/subsystems/1/layers');
+  if (initiallyAbsent) {
+    expect(
+      jsonObject(payload['input_identity'])['inputs'],
+      contains(
+        allOf(
+          containsPair('location', {'kind': 'repository', 'path': changedPath}),
+          containsPair('presence', 'absent'),
+          containsPair('hash', null),
+        ),
+      ),
+    );
+  }
+  expectConservation(payload);
+  return payload;
 }
 
 Future<Report> checkBetweenProjects(

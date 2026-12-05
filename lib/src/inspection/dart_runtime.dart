@@ -76,13 +76,7 @@ class DartRuntime {
       // A Flutter bin/dart entry is a launcher. Select its prepared embedded
       // binary directly: never run Flutter CLI or let it populate the cache.
       final embedded = resources.getFile(
-        p.join(
-          p.dirname(canonical),
-          'cache',
-          'dart-sdk',
-          'bin',
-          Platform.isWindows ? 'dart.exe' : 'dart',
-        ),
+        FlutterSdk.embeddedDartExecutable(canonical),
       );
       final selected = embedded.exists
           ? embedded.resolveSymbolicLinksSync().path

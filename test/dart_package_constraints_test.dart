@@ -12,6 +12,7 @@ import '../tool/ci/fixture_pins.dart';
 import 'support/dart_package_fixtures.dart'
     show hostedFixture, prepare, verifyHostedCollection;
 import 'support/json_values.dart';
+import 'support/yaml_scalar.dart' show replaceYamlScalar;
 
 // Effective ordinary, workspace and override constraints must agree with the
 // genuinely installed instance. Compatible ranges and real local overrides
@@ -132,8 +133,9 @@ void main() {
       () async {
         final root = await hostedFixture();
         final manifest = File('${root.path}/pubspec.yaml');
-        await _replaceConstraint(
+        await replaceYamlScalar(
           manifest,
+          _collectionDependencyPath,
           fixtureCollectionVersion,
           constraint,
         );
@@ -166,8 +168,9 @@ void main() {
       () async {
         final root = await hostedFixture();
         final manifest = File('${root.path}/pubspec.yaml');
-        await _replaceConstraint(
+        await replaceYamlScalar(
           manifest,
+          _collectionDependencyPath,
           fixtureCollectionVersion,
           _nextMajor,
         );
@@ -221,7 +224,12 @@ void main() {
     _expectRange(member, 'dependencies', _caret, true);
     await prepare(root);
     await verifyHostedCollection(root);
-    await _replaceConstraint(member, _caret, '^$_nextMajor');
+    await replaceYamlScalar(
+      member,
+      _collectionDependencyPath,
+      _caret,
+      '^$_nextMajor',
+    );
     _expectRange(member, 'dependencies', '^$_nextMajor', false);
     final report = await Inspection().check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
@@ -237,8 +245,9 @@ void main() {
       () async {
         final root = await hostedFixture();
         final manifest = File('${root.path}/pubspec.yaml');
-        await _replaceConstraint(
+        await replaceYamlScalar(
           manifest,
+          _collectionDependencyPath,
           fixtureCollectionVersion,
           _nextMajor,
         );
@@ -276,6 +285,7 @@ void main() {
 final _installed = Version.parse(fixtureCollectionVersion);
 final _nextMajor = '${_installed.major + 1}.0.0';
 const _caret = '^$fixtureCollectionVersion';
+const _collectionDependencyPath = ['dependencies', 'collection'];
 
 YamlMap _settings(File file) => loadYaml(file.readAsStringSync()) as YamlMap;
 
@@ -288,24 +298,4 @@ void _expectRange(File file, String section, String expected, bool allows) {
   final written = _constraint(file, section);
   expect(written, expected);
   expect(VersionConstraint.parse(written).allows(_installed), allows);
-}
-
-Future<void> _replaceConstraint(
-  File manifest,
-  String original,
-  String next,
-) async {
-  final text = await manifest.readAsString();
-  final dependencies = (loadYaml(text) as Map)['dependencies'] as YamlMap;
-  final row = dependencies.nodes['collection']!;
-  expect(row.value, original);
-  expect(next, isNot(original));
-  await manifest.writeAsString(
-    text.replaceRange(
-      row.span.start.offset,
-      row.span.end.offset,
-      jsonEncode(next),
-    ),
-  );
-  expect(_constraint(manifest, 'dependencies'), next);
 }

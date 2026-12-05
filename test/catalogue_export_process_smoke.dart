@@ -24,6 +24,8 @@ Future<void> main(List<String> arguments) async {
   );
   try {
     await probe.checkEmptyPlan();
+    // Prepare one graph for pagination and diagram export.
+    probe.prepareCatalogueGraph();
     await probe.checkCataloguePages();
     final diagram = await probe.checkDiagram();
     await _checkFileOutputs(probe, diagram);
@@ -146,9 +148,7 @@ class _CatalogueProbe {
     );
   }
 
-  // One independently written graph binds sorted catalogue identity, exact policy hash and every pagination boundary.
-  // ignore: source-lines-of-code, halstead-volume
-  Future<void> checkCataloguePages() async {
+  void prepareCatalogueGraph() {
     String nodeId(int index) => 'n${index.toString().padLeft(4, '0')}';
     final nodes = [
       for (var i = 0; i < 1001; i++)
@@ -169,6 +169,11 @@ class _CatalogueProbe {
         'nodes': nodes.reversed.toList(),
       }),
     );
+  }
+
+  // Catalogue identity, policy hash and page boundaries use the same written policy.
+  // ignore: source-lines-of-code, halstead-volume
+  Future<void> checkCataloguePages() async {
     final catalogue = _decoded((await invoke(['node'], 0)).stdout);
     _check(
       jsonObjects(jsonObject(catalogue['payload'])['nodes']).length == 1001 &&

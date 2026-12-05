@@ -4,6 +4,7 @@ import 'package:archway/src/inspection/input_observation.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
+import 'package:archway/src/inspection/observed_inputs.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -127,15 +128,14 @@ void main() {
     },
   );
   test(
-    'native absence requires a readable traced parent inventory',
+    'native absence follows the original route to its readable parent',
     () async {
       final temporary = await Directory.systemTemp.createTemp(
         'archway-absence-',
       );
       final root = Directory(await temporary.resolveSymbolicLinks());
       addTearDown(() => root.delete(recursive: true));
-      final actual = await Directory('${root.path}/actual/child')
-          .create(recursive: true);
+      await Directory('${root.path}/actual/child').create(recursive: true);
       await Link('${root.path}/alias').create('actual/child');
       final valid = '${root.path}/alias/../missing';
       expect(FileSystemEntity.typeSync(valid), FileSystemEntityType.notFound);
@@ -170,7 +170,21 @@ void main() {
         observeInput('${root.path}/dangling', 'config'),
         throwsA(isA<FileSystemException>()),
       );
-      final denied = Directory('${actual.path}/denied')..createSync();
+    },
+    skip: Platform.isWindows
+        ? 'Requires POSIX symlink and dot-segment resolution order.'
+        : false,
+  );
+
+  test(
+    'native absence is unconfirmed when the parent cannot be searched',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-absence-permissions-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final denied = Directory('${root.path}/denied')..createSync();
       addTearDown(() => Process.runSync('/bin/chmod', ['700', denied.path]));
       for (final permissions in ['000', '400']) {
         final mode = await Process.run('/bin/chmod', [

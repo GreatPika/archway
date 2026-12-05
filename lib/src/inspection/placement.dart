@@ -1,7 +1,80 @@
 import '../plan/repository_path.dart';
 import '../plan/policy_definition.dart';
 import '../plan/pub_policy_codec.dart';
+import 'membership.dart';
 import 'project_evidence.dart';
+
+/// Sole rendered declaration authority, retaining original immutable policy rows.
+class RenderedFilePlacement {
+  final PackageMembershipFact? package;
+  final PackageDiscoveryProfile profile;
+  final FilePlacementGroup group;
+  final FilePlacementRule original;
+  final PlacementAddressResult address;
+  String? get effectiveAddress => address.value;
+  const RenderedFilePlacement(
+    this.profile,
+    this.package,
+    this.group,
+    this.original,
+    this.address,
+  );
+}
+
+class FilePlacementEvidence {
+  final List<RenderedFilePlacement> declarations;
+  final List<FilePlacementFact> files;
+
+  /// Selected rows whose current candidates lack unique native membership.
+  /// References reuse this invocation's declarations and never prove presence.
+  final Set<RenderedFilePlacement> occupancyBlockers;
+  FilePlacementEvidence(
+    List<RenderedFilePlacement> declarations,
+    List<FilePlacementFact> files, {
+    Set<RenderedFilePlacement> occupancyBlockers = const {},
+  }) : declarations = List.unmodifiable(declarations),
+       files = List.unmodifiable(files),
+       occupancyBlockers = Set.unmodifiable(occupancyBlockers);
+}
+
+/// Current files reference the rendered authority and the sole membership row.
+class FilePlacementFact {
+  final FilePlacementGroup group;
+  final MembershipFileFact file;
+  final MembershipRootFact root;
+  final List<RenderedFilePlacement> renderedMatches;
+
+  /// Pending rows that can be the unique owner-correct selection for some name.
+  final List<RenderedFilePlacement> unavailable;
+  final RenderedFilePlacement? nameDependency;
+  List<FilePlacementRule> get matches =>
+      List.unmodifiable(renderedMatches.map((row) => row.original));
+
+  bool get _knownOwnerMatch =>
+      renderedMatches.length == 1 &&
+      renderedMatches.single.original.owner.id == file.ownership.ownerId;
+
+  bool get unique => nameDependency == null && _knownOwnerMatch;
+
+  bool get dependsOnName => nameDependency != null;
+
+  /// Rows that can be selected with the available placement and name evidence.
+  Iterable<RenderedFilePlacement> get possibleMatches sync* {
+    if (_knownOwnerMatch) yield renderedMatches.single;
+    yield* unavailable;
+  }
+
+  bool get special => unique && renderedMatches.single.original.special;
+  FilePlacementFact(
+    this.group,
+    this.file,
+    this.root,
+    List<RenderedFilePlacement> matches,
+    List<RenderedFilePlacement> unavailable, {
+    this.nameDependency,
+  }) : renderedMatches = List.unmodifiable(matches),
+       unavailable = List.unmodifiable(unavailable);
+}
 
 /// Pure invocation join. The transient dispatch stores original rule references;
 /// published facts retain the sole membership/ownership and root qualification.

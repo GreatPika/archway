@@ -2,6 +2,38 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart'
     show CanonicalCorpus, PackageSearchEvidence, sourceLanguage;
 
+// An observed inventory/route can qualify every descendant of its native path.
+// Scope and owns retain exact/prefix semantics in their own admission checks.
+bool sourceDomainsOverlap(String left, String right) {
+  String prefix(String path) => path.endsWith('/') ? path : '$path/';
+  return left == './' ||
+      right == './' ||
+      left == right ||
+      prefix(left).startsWith(prefix(right)) ||
+      prefix(right).startsWith(prefix(left));
+}
+
+// Completion must cover the original domain without an intersecting gap.
+bool sourceDomainComplete(
+  String domain,
+  SourcePathIndex completed,
+  SourcePathIndex gaps,
+) => completed.covers(domain) && !gaps.hasPhysicalOverlap(domain);
+
+// A route depends on its own endpoint and admitted prefixes, not on unrelated
+// descendant content. The sole ledger remains the authority for affected routes.
+bool structuralDependencyConflicted(String path, List<String> conflicts) {
+  final endpoint = path == './' ? path : path.replaceFirst(RegExp(r'/$'), '');
+  return conflicts.any(
+    (conflict) =>
+        conflict == endpoint ||
+        repositoryPathMatches(
+          conflict == './' || conflict.endsWith('/') ? conflict : '$conflict/',
+          endpoint,
+        ),
+  );
+}
+
 /// Index of original paths for lexical selection and native coverage queries.
 final class SourcePathIndex {
   final _root = _SourcePathNode();
@@ -170,9 +202,8 @@ final class SourceCoverage {
       conflicts,
     );
     // A pruned directory proves its exact endpoint cannot hold a source file.
-    final exactEndpoints = directoryPruneCoverage(prunedDirectories).where(
-      (path) => repositoryPathKind(path) == RepositoryPathKind.exact,
-    );
+    final exactEndpoints = directoryPruneCoverage(prunedDirectories)
+        .where((path) => repositoryPathKind(path) == RepositoryPathKind.exact);
     return SourceCoverage(
       completed: corpus.completedScopes.followedBy(exactEndpoints),
       policyExclusions: literalExclusions.followedBy(prunedDirectories),

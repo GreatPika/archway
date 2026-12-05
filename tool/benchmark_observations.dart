@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:archway/src/inspection/input_observation.dart';
-import 'package:archway/src/inspection/observations.dart';
+import 'package:archway/src/inspection/observed_inputs.dart';
 
 // Isolates add cost for unrelated inputs; construction and output are untimed.
 // Usage: dart run tool/benchmark_observations.dart [1000,2000,4000,8000] [5] [2]

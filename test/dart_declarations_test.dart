@@ -475,10 +475,22 @@ structure:
         ]),
       );
     }
+  });
+  test('projects sharing one MAIN keep separate permissions and reject unavailable or changed evidence', () async {
+    final root = await _prepared(sources: false);
+    await Directory(p.join(root.path, 'packages')).create();
+    await _manifest(
+      root,
+      'packages/first',
+      'name: shared\ndependencies: {blocked: any}\n',
+    );
+    final first = p.join(root.path, 'packages', 'first');
+    await Directory(p.join(first, 'lib')).create();
     await _policy(root, '''  packages:
     - {project: app, root: packages/first/, dependencies: {deny: [blocked]}}
     - {project: overlapping, root: packages/first/, dependencies: {allow: [blocked]}}
 ''', overlapping: true);
+    final policy = File(p.join(root.path, 'architecture.yaml'));
     await policy.writeAsString('''${await policy.readAsString()}
 structure:
   discovery:
@@ -530,18 +542,26 @@ structure:
       true,
     );
     expect(jsonObject(changed.payload['input_identity'])['rechecked'], true);
+  });
+  test('path declarations use their own grants when discovery selects a root alias', () async {
+    final root = await _prepared(sources: false);
     await _manifest(
       root,
       'selected',
       'name: selected\ndependencies: {target: {path: ../packages/first}}\n',
     );
-    await File(p.join(first, 'pubspec.yaml')).writeAsString('name: target\n');
+    await Directory(p.join(root.path, 'packages')).create();
+    await _manifest(root, 'packages/first', 'name: target\n');
+    final first = p.join(root.path, 'packages', 'first');
+    await Directory(p.join(first, 'lib')).create();
     await File(p.join(first, 'lib', 'core.api')).writeAsString('');
+    await Link(p.join(root.path, 'packages', 'second')).create(first);
     await _policy(root, '''  packages:
     - {project: app, root: selected/, owner: core, dependencies: {constraints: {target: {source: path, roots: [{project: app, root: packages/first/}], entrypoint: lib/core.api}}}}
     - {project: app, root: packages/first/, owner: core}
     - {project: app, root: packages/second/, owner: app}
 ''');
+    final policy = File(p.join(root.path, 'architecture.yaml'));
     await policy.writeAsString(
       '''${(await policy.readAsString()).replaceFirst('scope: [lib/]', 'scope: [lib/, packages/first/lib/]').replaceFirst('owns: [lib/core/]', 'owns: [lib/core/, packages/first/lib/]')}
 structure:
@@ -1216,7 +1236,8 @@ structure:
         true,
       );
     }
-    // Invalid continuations outside corpus retain their actual failed prefix.
+  });
+  test('raw routes outside the corpus retain and recheck their failed prefix', () async {
     for (final mutation in [
       'none',
       'directory',
@@ -1342,56 +1363,60 @@ structure:
         expect(await File(prefix).readAsString(), 'not a directory');
       }
     }
-    // A file-only manifest alias must not replace the native declaration base.
-    final root = await _prepared(sources: false);
-    await Directory(p.join(root.path, 'shared')).create();
-    await _manifest(
-      root,
-      'shared/metadata',
-      'name: consumer\ndependencies: {core: {path: ../target}}\n',
-    );
-    await Directory(p.join(root.path, 'logical', 'src'))
-        .create(recursive: true);
-    await Link(p.join(root.path, 'logical', 'src', 'pubspec.yaml'))
-        .create(p.join(root.path, 'shared', 'metadata', 'pubspec.yaml'));
-    await _manifest(root, 'logical/target', 'name: core\n');
-    await _manifest(root, 'shared/target', 'name: decoy\n');
-    await Directory(p.join(root.path, 'logical', 'target', 'lib')).create();
-    await File(p.join(root.path, 'logical', 'target', 'lib', 'core.api'))
-        .writeAsString('entry');
-    await _policy(root, """  packages:
+  });
+  test(
+    'file-only MAIN aliases preserve the base of relative path declarations',
+    () async {
+      final root = await _prepared(sources: false);
+      await Directory(p.join(root.path, 'shared')).create();
+      await _manifest(
+        root,
+        'shared/metadata',
+        'name: consumer\ndependencies: {core: {path: ../target}}\n',
+      );
+      await Directory(p.join(root.path, 'logical', 'src'))
+          .create(recursive: true);
+      await Link(p.join(root.path, 'logical', 'src', 'pubspec.yaml'))
+          .create(p.join(root.path, 'shared', 'metadata', 'pubspec.yaml'));
+      await _manifest(root, 'logical/target', 'name: core\n');
+      await _manifest(root, 'shared/target', 'name: decoy\n');
+      await Directory(p.join(root.path, 'logical', 'target', 'lib')).create();
+      await File(p.join(root.path, 'logical', 'target', 'lib', 'core.api'))
+          .writeAsString('entry');
+      await _policy(root, """  packages:
     - {project: app, root: logical/src/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: logical/target/}], entrypoint: lib/core.api}}}}
     - {project: app, root: logical/target/, owner: core}
 """);
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'negative');
-    expect(report.payload['unknowns'], isEmpty);
-    expect(
-      jsonObjects(report.payload['violations']).single['code'],
-      'LOCAL_TARGET_OUTSIDE_SCOPE',
-    );
-    expect(
-      jsonObjects(report.payload['violations']).single['path'],
-      'logical/src/pubspec.yaml',
-    );
-    final identity = jsonObject(report.payload['input_identity']);
-    final paths = jsonObjects(identity['inputs'])
-        .map((row) => jsonObject(row['location'])['path']);
-    expect(paths, contains('logical/target/pubspec.yaml'));
-    expect(paths, isNot(contains('shared/target/pubspec.yaml')));
-    expect(
-      jsonObjects(identity['aliases']).any(
-        (row) =>
-            (row['observed_file_uri'] as String).endsWith(
-              '/logical/src/pubspec.yaml',
-            ) &&
-            (row['canonical_file_uri'] as String).endsWith(
-              '/shared/metadata/pubspec.yaml',
-            ),
-      ),
-      true,
-    );
-  });
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative');
+      expect(report.payload['unknowns'], isEmpty);
+      expect(
+        jsonObjects(report.payload['violations']).single['code'],
+        'LOCAL_TARGET_OUTSIDE_SCOPE',
+      );
+      expect(
+        jsonObjects(report.payload['violations']).single['path'],
+        'logical/src/pubspec.yaml',
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      final paths = jsonObjects(identity['inputs'])
+          .map((row) => jsonObject(row['location'])['path']);
+      expect(paths, contains('logical/target/pubspec.yaml'));
+      expect(paths, isNot(contains('shared/target/pubspec.yaml')));
+      expect(
+        jsonObjects(identity['aliases']).any(
+          (row) =>
+              (row['observed_file_uri'] as String).endsWith(
+                '/logical/src/pubspec.yaml',
+              ) &&
+              (row['canonical_file_uri'] as String).endsWith(
+                '/shared/metadata/pubspec.yaml',
+              ),
+        ),
+        true,
+      );
+    },
+  );
   test(
     'special demanded targets refuse content and replay original native kind',
     () async {

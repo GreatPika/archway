@@ -48,8 +48,21 @@ typedef _SelectedBuiltin = ({
 // embedder proof through the same observed resource provider.
 // ignore: coupling-between-object-classes, number-of-methods, weighted-methods-per-class
 class FlutterSdk {
+  static const _binDirectory = 'bin';
+  static const _cacheDirectory = 'cache';
+  static const _dartSdkDirectory = 'dart-sdk';
+
   final String _root;
   FlutterSdk._(this._root);
+
+  /// Locate the embedded Dart candidate relative to the actual launcher directory.
+  static String embeddedDartExecutable(String canonicalLauncher) => p.join(
+    p.dirname(canonicalLauncher),
+    _cacheDirectory,
+    _dartSdkDirectory,
+    _binDirectory,
+    Platform.isWindows ? 'dart.exe' : 'dart',
+  );
 
   // The metadata checks jointly establish one selected prepared Flutter installation before it can be trusted.
   // ignore: cyclomatic-complexity, halstead-volume
@@ -58,15 +71,22 @@ class FlutterSdk {
     String sdkVersion,
     DartResources resources,
   ) {
-    if (p.basename(dartSdk) != 'dart-sdk' ||
-        p.basename(p.dirname(dartSdk)) != 'cache' ||
-        p.basename(p.dirname(p.dirname(dartSdk))) != 'bin') {
+    if (p.basename(dartSdk) != _dartSdkDirectory ||
+        p.basename(p.dirname(dartSdk)) != _cacheDirectory ||
+        p.basename(p.dirname(p.dirname(dartSdk))) != _binDirectory) {
       return null;
     }
     final root = p.dirname(p.dirname(p.dirname(dartSdk)));
     final metadata = jsonDecode(
       resources
-          .getFile(p.join(root, 'bin', 'cache', 'flutter.version.json'))
+          .getFile(
+            p.join(
+              root,
+              _binDirectory,
+              _cacheDirectory,
+              'flutter.version.json',
+            ),
+          )
           .readAsStringSync(),
     );
     if (metadata is! Map<Object?, Object?> ||
@@ -83,7 +103,7 @@ class FlutterSdk {
       );
     }
     final engine = resources
-        .getFile(p.join(root, 'bin', 'cache', 'engine.stamp'))
+        .getFile(p.join(root, _binDirectory, _cacheDirectory, 'engine.stamp'))
         .readAsStringSync()
         .trim();
     if (engine != metadata['engineRevision']) {
@@ -155,7 +175,7 @@ class FlutterSdk {
   String? _candidateName(String target) {
     for (final base in [
       p.join(_root, 'packages'),
-      p.join(_root, 'bin', 'cache', 'pkg'),
+      p.join(_root, _binDirectory, _cacheDirectory, 'pkg'),
     ]) {
       if (!p.isWithin(base, target)) continue;
       final segments = p.split(p.relative(target, from: base));
@@ -365,7 +385,7 @@ class FlutterSdk {
     );
     final trusted = [
       p.join(_root, 'packages', name),
-      p.join(_root, 'bin', 'cache', 'pkg', name),
+      p.join(_root, _binDirectory, _cacheDirectory, 'pkg', name),
     ];
     if (!trusted.contains(packageRoot)) {
       return _refusal(
