@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: 603767245ebc1bbf9a70a312670a7a146645e7b7
+  CANDIDATE_SHA: b5041c84da3ca91927c978a934e6ed5805e49ef7
   FORMAT_BASE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
   FOCUSED_TESTS: |
     test/plan_test.dart
@@ -53,6 +53,8 @@ env:
     lib/src/inspection/assessment.dart
     lib/src/inspection/corpus.dart
     lib/src/inspection/dart_flutter.dart
+    lib/src/inspection/dart_git.dart
+    lib/src/inspection/dart_packages.dart
     lib/src/inspection/dart_runtime.dart
     lib/src/inspection/forbidden_paths.dart
     lib/src/inspection/inspection.dart
@@ -62,6 +64,7 @@ env:
     lib/src/inspection/physical_paths.dart
     lib/src/inspection/placement.dart
     lib/src/inspection/project_evidence.dart
+    lib/src/inspection/required_files.dart
     lib/src/inspection/source_coverage.dart
     lib/src/plan/plan.dart
     lib/src/plan/policy_admission.dart
