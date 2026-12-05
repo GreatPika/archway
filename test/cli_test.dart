@@ -14,7 +14,7 @@ import 'support/dart_package_fixtures.dart' show hostedFixture, addPackageDeny;
 // refusal and partial init outcomes at the same command boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
-  final schema = ContractSchema(
+  late final schema = ContractSchema(
     jsonObject(
       jsonDecode(
         File('contracts/json/public-result.schema.json').readAsStringSync(),
