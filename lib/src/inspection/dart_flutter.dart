@@ -80,7 +80,12 @@ class FlutterSdk {
     final metadata = jsonDecode(
       resources
           .getFile(
-            p.join(root, _binDirectory, _cacheDirectory, 'flutter.version.json'),
+            p.join(
+              root,
+              _binDirectory,
+              _cacheDirectory,
+              'flutter.version.json',
+            ),
           )
           .readAsStringSync(),
     );
