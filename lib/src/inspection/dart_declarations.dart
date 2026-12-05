@@ -40,6 +40,7 @@ acquireDeclarations(
   for (final root in {
     ...request.structuralPackageRoots,
     ...request.mainPresenceRoots,
+    ...request.mainNameRoots,
   }) {
     work.putIfAbsent(
       root,

@@ -153,8 +153,16 @@ class NativeRouteRefusal extends InputObservation {
 /// The original kind distinguishes regular presence, non-file and absence proof;
 /// document validity and compiler admission cannot replace that observation.
 class SelectedPackageMain {
+  // Preserve the native relative spelling for selection; a nonportable name
+  // cannot acquire an owner or be rewritten into a public logical path.
   final String path;
+  final String? publicPath;
   final String root;
   final InputObservation original;
-  const SelectedPackageMain(this.path, this.root, this.original);
+  const SelectedPackageMain(
+    this.path,
+    this.root,
+    this.original, {
+    required this.publicPath,
+  });
 }

@@ -55,22 +55,24 @@ void main() {
         () async {
           final fixture = await createSharedClaimFixture(version);
           expect((await fixture.admit()).status, 'ok');
-          for (final coordinates in [
-            {'area': 'a_b'},
-            {'area': 'a_b', 'slot': 'core'},
+          for (final (coordinates, pointers) in [
+            ({'area': 'a_b'}, [secondRowPointer]),
+            (
+              {'area': 'a_b', 'slot': 'core'},
+              [firstRowPointer, secondRowPointer],
+            ),
           ]) {
             fixture.rows.last['coordinates'] = coordinates;
             final shared = await fixture.admit();
             expect(shared.status, 'invalid_policy');
             expect(
-              shared.diagnostics.every(
-                (finding) => finding.code == 'STRUCTURE_OWNER_LEAF_INVALID',
+              shared.diagnostics.map(
+                (finding) => (finding.code, finding.rulePointer),
               ),
-              isTrue,
-            );
-            expect(
-              shared.diagnostics.map((finding) => finding.rulePointer),
-              contains(secondRowPointer),
+              unorderedEquals([
+                for (final pointer in pointers)
+                  ('STRUCTURE_OWNER_LEAF_INVALID', pointer),
+              ]),
             );
           }
         },

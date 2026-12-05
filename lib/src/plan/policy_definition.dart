@@ -634,6 +634,8 @@ class FilePlacementRule {
   final PlanNode owner;
   final StructuralRoute route;
   final String? sourceRoot;
+
+  /// Checked exact suffix, including a name-independent special template.
   final String? specialPath;
   final String? shape;
   final Map<String, String> coordinates;
@@ -675,9 +677,7 @@ class FilePlacementRule {
     final directory = directoryTemplate == null
         ? route.path
         : directoryTemplate.render(coordinates, name);
-    final exact = fileTemplate == null
-        ? specialPath
-        : fileTemplate.render(coordinates, name);
+    final exact = specialPath ?? fileTemplate?.render(coordinates, name);
     if (directory == null || (specialTemplate != null && exact == null)) {
       return null;
     }
