@@ -600,7 +600,27 @@
                     }
                   }
                 },
-                "additionalProperties": false
+                "additionalProperties": false,
+                "if": {
+                  "required": [
+                    "non_role"
+                  ],
+                  "properties": {
+                    "non_role": {
+                      "minItems": 1
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "singular"
+                  ],
+                  "properties": {
+                    "singular": {
+                      "const": true
+                    }
+                  }
+                }
               }
             },
             "additionalProperties": false
@@ -631,7 +651,10 @@
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
-                  "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+                  "not": {
+                    "const": "package.name"
+                  }
                 },
                 "additionalProperties": {
                   "type": "object",
@@ -985,7 +1008,29 @@
                       }
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "not": {
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "main"
+                      }
+                    },
+                    "anyOf": [
+                      {
+                        "required": [
+                          "route"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "placement"
+                        ]
+                      }
+                    ]
+                  }
                 }
               },
               "comparison": {
@@ -1008,7 +1053,42 @@
                 }
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "select": {
+                  "contains": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "root"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "package_name"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "route"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "placement"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "profile"
+              ]
+            }
           }
         }
       },
@@ -1034,7 +1114,10 @@
         "$ref": "#/$defs/path",
         "pattern": "^[^/\\\\]+(?![\\s\\S])",
         "not": {
-          "enum": [".", ".."]
+          "enum": [
+            ".",
+            ".."
+          ]
         }
       }
     },

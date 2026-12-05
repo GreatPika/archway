@@ -61,7 +61,8 @@ class DartAdapter {
     final declarations =
         request.selectedDependencies.isEmpty &&
             request.structuralPackageRoots.isEmpty &&
-            request.mainPresenceRoots.isEmpty
+            request.mainPresenceRoots.isEmpty &&
+            request.mainNameRoots.isEmpty
         ? (
             index: const <String, PackageDeclarationRoot>{},
             issues: const <Map<String, Object?>>[],

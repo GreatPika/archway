@@ -17,6 +17,72 @@ import '../support/json_values.dart';
 void main() {
   _testDirectoryBasenameExclusions();
 
+  test(
+    'a broad source refusal qualifies the normalized occupancy domain',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-source-nfc-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      const raw = 'cafe\u0301';
+      await File('${root.path}/$raw/actual.dart').create(recursive: true);
+      await Directory('${root.path}/empty').create();
+      if (!root.listSync().any((entry) => p.basename(entry.path) == raw)) {
+        markTestSkipped(
+          'Host does not expose the planted decomposed spelling.',
+        );
+        return;
+      }
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'projects': <Object?>[],
+          'scope': ['./'],
+          'exclude': <Object?>[],
+          'nodes': [
+            for (final id in ['café', 'empty'])
+              {
+                'id': id == 'café' ? 'app' : id,
+                'responsibility': id,
+                'owns': ['$id/'],
+                'public': <Object?>[],
+                'allows': <Object?>[],
+              },
+          ],
+          'structure': {
+            'occupancy': {
+              'nodes': ['app', 'empty'],
+              'owns': ['app', 'empty'],
+            },
+          },
+        }),
+      );
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.diagnostics, isEmpty);
+      expect(
+        jsonObjects(report.payload['violations'])
+            .map((row) => (row['code'], row['rule_pointer'])),
+        unorderedEquals([
+          ('STRUCTURE_NODE_EMPTY', '/structure/occupancy/nodes/1'),
+          ('STRUCTURE_OWNS_EMPTY', '/nodes/1/owns/0'),
+        ]),
+      );
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['code'] == 'STRUCTURE_UNAVAILABLE')
+            .map((row) => row['rule_pointer']),
+        unorderedEquals(['/structure/occupancy/nodes/0', '/nodes/0/owns/0']),
+      );
+      final refusal = jsonObjects(report.payload['unknowns'])
+          .singleWhere((row) => row['code'] == 'CORPUS_ENUMERATION_FAILED');
+      expect(refusal['path'], isNull);
+      expect(refusal['message'], contains(raw));
+      expect((report.payload['observed'] as Map)['files'], 0);
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    },
+  );
+
   test('source failures retain original admission scopes and actual descendant paths', () async {
     final temporary = await Directory.systemTemp.createTemp(
       'archway-source-boundaries-',

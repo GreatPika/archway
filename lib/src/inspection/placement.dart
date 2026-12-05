@@ -81,25 +81,404 @@ FilePlacementEvidence joinFilePlacements(
 
 typedef _PlacementMatch = ({RenderedFilePlacement row, String? name});
 
+/// Pure qualification of a demanded unread endpoint against every declaration
+/// in its original group. This reuses file selection without asserting presence.
+class FilePlacementQuery {
+  final _PlacementIndex _index;
+  FilePlacementQuery(
+    FilePlacementGroup group,
+    Iterable<RenderedFilePlacement> declarations,
+  ) : _index = _PlacementIndex.prepared(group) {
+    for (final declaration in declarations) {
+      _index.add(declaration);
+    }
+  }
+
+  bool normalMayBeUnique(
+    FilePlacementRule selected,
+    String directory,
+    String sourceRoot, {
+    required bool direct,
+    String? name,
+  }) =>
+      ![
+        ...?_index._normal[null]?.select(
+          directory,
+          selected.owner.id,
+          exact: true,
+        ),
+        ...?_index._normal[sourceRoot]?.select(
+          directory,
+          selected.owner.id,
+          exact: true,
+        ),
+        if (name != null) ...[
+          ...?_index._pendingNormal[null]
+              ?.select(directory, selected.owner.id, exact: true)
+              .where((match) => match.name == name),
+          ...?_index._pendingNormal[sourceRoot]
+              ?.select(directory, selected.owner.id, exact: true)
+              .where((match) => match.name == name),
+        ],
+        if (name == null) ...[
+          ...?_symbolic.normal[null]?.select(
+            selected.symbolicAddress(_index.group.binding.root),
+            selected.owner.id,
+            exact: true,
+          ),
+          ...?_symbolic.normal[sourceRoot]?.select(
+            selected.symbolicAddress(_index.group.binding.root),
+            selected.owner.id,
+            exact: true,
+          ),
+        ],
+      ].any(
+        (match) =>
+            match.row.original != selected &&
+            (direct || match.row.original.route.match == 'subtree'),
+      );
+
+  late final _symbolic = _symbolicIndex();
+
+  bool specialMayBeUnique(FilePlacementRule selected, String sourceRoot) {
+    final address = selected.symbolicAddress(_index.group.binding.root);
+    return ![
+      ...?_symbolic.special[(address, null)],
+      ...?_symbolic.special[(address, sourceRoot)],
+    ].any((row) => row != selected);
+  }
+
+  late final _foldedSpecials = _foldedSpecialAddresses();
+  late final _foldedNormal = _foldedNormalDirectories();
+
+  Map<(String, String?), Set<String>> _foldedSpecialAddresses() {
+    final result = <(String, String?), Set<String>>{};
+    for (final key in _index._special.keys) {
+      result.putIfAbsent((key.$1.toLowerCase(), key.$2), () => {}).add(key.$1);
+    }
+    return result;
+  }
+
+  Map<String?, _PlacementDispatch> _foldedNormalDirectories() {
+    final result = <String?, _PlacementDispatch>{};
+    for (final declaration in _index.declarations) {
+      final row = declaration.original;
+      final address = declaration.effectiveAddress;
+      if (row.special ||
+          declaration.address.status == PlacementAddressStatus.pendingName ||
+          address == null) {
+        continue;
+      }
+      final node = result
+          .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
+          .at(address.toLowerCase(), literal: true);
+      (row.route.match == 'parent' ? node.parents : node.subtrees)
+          .putIfAbsent(row.owner.id, () => [])
+          .add(declaration);
+    }
+    return result;
+  }
+
+  Iterable<String> _caseBlockingDomains(
+    FilePlacementRule selected,
+    String sourceRoot,
+    String endpoint,
+    Iterable<String> excluded,
+  ) sync* {
+    final view = endpoint.toLowerCase();
+    yield* _foldedSpecials[(view, null)] ?? const <String>{};
+    yield* _foldedSpecials[(view, sourceRoot)] ?? const <String>{};
+    if (!selected.special) {
+      for (final key in [null, sourceRoot]) {
+        for (final match
+            in _foldedNormal[key]?.select(view, selected.owner.id) ??
+                const <_PlacementMatch>[]) {
+          if (match.row.original != selected) {
+            yield match.row.effectiveAddress!;
+          }
+        }
+      }
+    }
+    yield* excluded;
+  }
+
+  /// Subtract known original domains from the finite comparison class of an
+  /// exact source path. Only existing blocker prefixes are traversed; missing
+  /// originals establish possibility without enumerating their combinations.
+  bool foldedEndpointCovered(
+    FilePlacementRule selected,
+    String sourceRoot,
+    String directory,
+    String endpoint,
+    Iterable<String> excluded,
+  ) {
+    final prefix = directory == './' ? '' : directory;
+    final view = endpoint.toLowerCase();
+    if (!view.startsWith(prefix.toLowerCase())) return false;
+    final cases = _PlacementCasePaths.sourceCases(
+      view.substring(prefix.length),
+    );
+    if (cases == null) return false;
+    final paths = _PlacementCasePaths();
+    for (final domain in _caseBlockingDomains(
+      selected,
+      sourceRoot,
+      endpoint,
+      excluded,
+    )) {
+      paths.addDomain(domain, prefix);
+    }
+    return paths.covers(cases);
+  }
+
+  /// Count distinct blocked originals within one finite name-prefix class.
+  /// The last native character is fixed before NFC; repeated name atoms are
+  /// checked by the same original component dispatch as actual placements.
+  bool caseFamilyCovered(
+    PendingPlacementPossibility pending,
+    String sourceRoot,
+    String endpoint,
+    Iterable<String> excluded,
+  ) {
+    final family = pending.caseName;
+    if (family == null) return false;
+    final row = pending.row;
+    final index = (row.special
+        ? _index._pendingSpecial
+        : _index._pendingNormal)[row.sourceRoot];
+    if (index == null) return false;
+    final cases = row.special
+        ? const [
+            <String>[''],
+          ]
+        : _PlacementCasePaths.sourceCases(
+            endpoint.substring(pending.address.length).toLowerCase(),
+          );
+    if (cases == null) return false;
+    final blocked = <String, _PlacementCasePaths>{};
+    for (final domain in _caseBlockingDomains(
+      row,
+      sourceRoot,
+      endpoint,
+      excluded,
+    )) {
+      final directory = repositoryPathKind(domain) != RepositoryPathKind.exact;
+      for (final match in index.select(
+        domain,
+        row.special ? '*' : row.owner.id,
+        exact: row.special,
+        descendants: directory,
+      )) {
+        final name = match.name;
+        if (match.row.original != row ||
+            name == null ||
+            name.length != family.prefix.length + family.last.length ||
+            !name.endsWith(family.last) ||
+            name.substring(0, family.prefix.length).toLowerCase() !=
+                family.prefix) {
+          continue;
+        }
+        final rendered = row.renderAddress(_index.group.binding.root, name);
+        final address = rendered.value;
+        if (address == null) continue;
+        if (row.special) {
+          if (repositoryPathMatches(domain, address)) {
+            blocked.putIfAbsent(name, _PlacementCasePaths.new).add('');
+          }
+        } else {
+          blocked
+              .putIfAbsent(name, _PlacementCasePaths.new)
+              .addDomain(domain, address);
+        }
+      }
+    }
+    final complete = blocked.values
+        .where((paths) => paths.covers(cases))
+        .length;
+    // Saturate at observed blockers + 1. Neither 2^N originals nor an
+    // overflowing native integer is constructed for a long ASCII name.
+    var required = 1;
+    for (final unit in family.prefix.codeUnits) {
+      if (unit >= 97 && unit <= 122) {
+        if (required > complete ~/ 2) return false;
+        required *= 2;
+      }
+    }
+    return complete == required;
+  }
+
+  ({
+    Map<String?, _PlacementDispatch> normal,
+    Map<(String, String?), List<FilePlacementRule>> special,
+  })
+  _symbolicIndex() {
+    final normal = <String?, _PlacementDispatch>{};
+    final special = <(String, String?), List<FilePlacementRule>>{};
+    for (final declaration in _index.declarations) {
+      if (declaration.address.status != PlacementAddressStatus.pendingName) {
+        continue;
+      }
+      final row = declaration.original;
+      final address = row.symbolicAddress(_index.group.binding.root);
+      if (row.special) {
+        // Special precedence counts every applicable original row, including
+        // a different owner. Equal symbolic addresses coincide for every name.
+        special.putIfAbsent((address, row.sourceRoot), () => []).add(row);
+      } else {
+        final node = normal
+            .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
+            .at(address, literal: true);
+        (row.route.match == 'parent' ? node.parents : node.subtrees)
+            .putIfAbsent(row.owner.id, () => [])
+            .add(declaration);
+      }
+    }
+    return (normal: normal, special: special);
+  }
+
+  Iterable<FilePlacementRule> possible(
+    Ownership ownership,
+    String sourceRoot, {
+    String? name,
+  }) sync* {
+    final selected = _index.select(ownership, sourceRoot, requiredName: name);
+    if (selected.matches.length == 1 &&
+        selected.matches.single.original.owner.id == ownership.ownerId) {
+      yield selected.matches.single.original;
+    }
+    yield* selected.unavailable.map((row) => row.original);
+  }
+}
+
+/// A transient union of actual blocking originals, never generated candidates.
+class _PlacementCasePaths {
+  final children = <int, _PlacementCasePaths>{};
+  bool complete = false;
+
+  void addDomain(String domain, String directory) {
+    if (repositoryPathMatches(domain, directory)) {
+      add('');
+    } else if (domain.startsWith(directory)) {
+      add(domain.substring(directory.length));
+    }
+  }
+
+  void add(String path) {
+    var node = this;
+    for (final rune in path.runes) {
+      if (node.complete) return;
+      node = node.children.putIfAbsent(rune, _PlacementCasePaths.new);
+    }
+    node.complete = true;
+    node.children.clear();
+  }
+
+  bool covers(List<List<String>> cases) {
+    if (cases.any((alternatives) => alternatives.isEmpty)) return true;
+    var nodes = [this];
+    for (final alternatives in cases) {
+      final next = <_PlacementCasePaths>[];
+      for (final node in nodes) {
+        if (node.complete) continue;
+        for (final value in alternatives) {
+          _PlacementCasePaths? child = node;
+          for (final rune in value.runes) {
+            if (child == null || child.complete) break;
+            child = child.children[rune];
+          }
+          if (child == null) return false;
+          if (!child.complete) next.add(child);
+        }
+      }
+      if (next.isEmpty) return true;
+      nodes = next;
+    }
+    return nodes.every((node) => node.complete);
+  }
+
+  static const _extraOriginals = {
+    'i': 'İ',
+    'ǆ': 'ǅ',
+    'ǉ': 'ǈ',
+    'ǌ': 'ǋ',
+    'ǳ': 'ǲ',
+    'θ': 'ϴ',
+    'ß': 'ẞ',
+  };
+
+  static List<String> _originals(String value) =>
+      {value, value.toUpperCase(), ?_extraOriginals[value]}
+          .where(
+            (candidate) =>
+                candidate.toLowerCase() == value &&
+                hasRepositoryNfcSpelling(candidate),
+          )
+          .toList();
+
+  static List<List<String>>? sourceCases(String folded) {
+    if (sourceLanguage(folded) == null) return null;
+    final extension = sourceFileExtensions.firstWhere(folded.endsWith);
+    final stem = folded.substring(0, folded.length - extension.length);
+    final blocks = <List<String>>[];
+    var heads = [''];
+    final fixed = StringBuffer();
+    void finish() {
+      final tail = fixed.toString();
+      blocks.add([
+        for (final head in heads)
+          if (hasRepositoryNfcSpelling('$head$tail')) '$head$tail',
+      ]);
+      fixed.clear();
+    }
+
+    // Every ambiguous scalar inverse begins an independent normalization
+    // segment. Keep its fixed following text with it: J + caron is an NFC
+    // original, whereas j + caron is not. The runtime inverse classes are
+    // checked independently against all Unicode scalars in the test suite.
+    for (final rune in stem.runes) {
+      final originals = _originals(String.fromCharCode(rune));
+      if (originals.length != 1) {
+        finish();
+        heads = originals;
+      } else {
+        fixed.write(originals.single);
+      }
+    }
+    // Source grammar is case sensitive even when the selector is folded.
+    fixed.write(extension);
+    finish();
+    return blocks;
+  }
+}
+
 class _PlacementDispatch {
   final children = <String, _PlacementDispatch>{};
-  final names = <(String, String), _PlacementDispatch>{};
+  _PlacementNames? _names;
   final parents = <String, List<RenderedFilePlacement>>{};
   final subtrees = <String, List<RenderedFilePlacement>>{};
+  late final _foldedChildren = _indexFoldedChildren();
+
+  Map<String, List<_PlacementDispatch>> _indexFoldedChildren() {
+    final result = <String, List<_PlacementDispatch>>{};
+    for (final entry in children.entries) {
+      result.putIfAbsent(entry.key.toLowerCase(), () => []).add(entry.value);
+    }
+    return result;
+  }
 
   _PlacementDispatch at(
     String directory, {
     Map<(String, String), (String, String)> nameComparisons = const {},
+    bool literal = false,
   }) {
     var node = this;
     for (final segment in _segments(directory)) {
       final pieces = segment.split('{package.name}');
-      node = pieces.length == 1
+      node = literal || pieces.length == 1
           ? node.children.putIfAbsent(segment, _PlacementDispatch.new)
-          : node.names.putIfAbsent(
+          : (node._names ??= _PlacementNames()).at(
               nameComparisons[(pieces.first, pieces.last)] ??
                   (pieces.first, pieces.last),
-              _PlacementDispatch.new,
             );
     }
     return node;
@@ -109,18 +488,21 @@ class _PlacementDispatch {
   // ignore: cyclomatic-complexity, halstead-volume
   Iterable<_PlacementMatch> select(
     String file,
-    String owner, {
+    String? owner, {
     bool exact = false,
+    bool descendants = false,
+    List<String> literalPrefix = const [],
   }) sync* {
     var nodes = <(_PlacementDispatch, String?)>[(this, null)];
-    for (final row in subtrees[owner] ?? const []) {
+    for (final row in _rows(subtrees, owner)) {
       yield (row: row, name: null);
     }
     final segments = _segments(file).toList();
     for (final segment in segments.take(
-      exact ? segments.length : segments.length - 1,
+      exact || descendants ? segments.length : segments.length - 1,
     )) {
-      final comparison = nodes.any((state) => state.$1.names.isNotEmpty)
+      final comparison =
+          nodes.any((state) => state.$1._names?.isNotEmpty == true)
           ? repositoryComponentComparison(segment)
           : null;
       nodes = [
@@ -129,16 +511,94 @@ class _PlacementDispatch {
       ];
       if (nodes.isEmpty) return;
       for (final (node, name) in nodes) {
-        for (final row in node.subtrees[owner] ?? const []) {
+        for (final row in _rows(node.subtrees, owner)) {
           yield (row: row, name: name);
         }
       }
     }
     for (final (node, name) in nodes) {
-      for (final row in node.parents[owner] ?? const []) {
-        yield (row: row, name: name);
+      if (!descendants || !exact) {
+        for (final row in _rows(node.parents, owner)) {
+          yield (row: row, name: name);
+        }
+      }
+      if (descendants) {
+        yield* node._descendants(
+          owner,
+          name,
+          literalPrefix: literalPrefix,
+          depth: segments.length,
+        );
       }
     }
+  }
+
+  static Iterable<RenderedFilePlacement> _rows(
+    Map<String, List<RenderedFilePlacement>> rows,
+    String? owner,
+  ) => owner == null
+      ? rows.values.expand((rows) => rows)
+      : rows[owner] ?? const [];
+
+  Iterable<_PlacementMatch> _descendants(
+    String? owner,
+    String? name, {
+    List<String> literalPrefix = const [],
+    int depth = 0,
+  }) sync* {
+    // Fixed literals and stable NFC affixes bound folded traversal without
+    // changing an already known original name. Full NFC and shared-name
+    // feasibility remain in the finite conjunction after candidate dispatch.
+    final target = depth < literalPrefix.length ? literalPrefix[depth] : null;
+    final literals = target != null
+        ? _foldedChildren[target] ?? const <_PlacementDispatch>[]
+        : children.values;
+    for (final child in literals) {
+      yield* child._all(
+        owner,
+        name,
+        literalPrefix: literalPrefix,
+        depth: depth + 1,
+      );
+    }
+    final names = target == null
+        ? _names?.entries
+        : _names?.matching(target, folded: true);
+    for (final branch in names ?? const <_PlacementNameBranch>[]) {
+      if (name != null) {
+        try {
+          normalizeRepositoryPath(
+            '${branch.prefix}$name${branch.suffix}',
+            file: true,
+          );
+        } on FormatException {
+          continue;
+        }
+      }
+      yield* branch.node._all(
+        owner,
+        name,
+        literalPrefix: literalPrefix,
+        depth: depth + 1,
+      );
+    }
+  }
+
+  Iterable<_PlacementMatch> _all(
+    String? owner,
+    String? name, {
+    List<String> literalPrefix = const [],
+    int depth = 0,
+  }) sync* {
+    for (final row in [..._rows(parents, owner), ..._rows(subtrees, owner)]) {
+      yield (row: row, name: name);
+    }
+    yield* _descendants(
+      owner,
+      name,
+      literalPrefix: literalPrefix,
+      depth: depth,
+    );
   }
 
   // One transient candidate enforces repeated occurrences of the sole name atom.
@@ -148,29 +608,739 @@ class _PlacementDispatch {
     String? comparison,
     String? candidate,
   ) sync* {
-    final literal = children[segment];
-    if (literal != null) yield (literal, candidate);
+    if (children[segment] case final literal?) yield (literal, candidate);
     if (comparison == null) return;
-    for (final entry in names.entries) {
-      final (prefix, suffix) = entry.key;
-      if (!comparison.startsWith(prefix) ||
-          !comparison.endsWith(suffix) ||
-          comparison.length <= prefix.length + suffix.length) {
+    for (final branch
+        in _names?.matching(comparison) ?? const <_PlacementNameBranch>[]) {
+      final prefix = branch.prefix;
+      final suffix = branch.suffix;
+      if (comparison.length <= prefix.length + suffix.length) continue;
+      final possible = comparison.substring(
+        prefix.length,
+        comparison.length - suffix.length,
+      );
+      if (!isPubDependencyName(possible) ||
+          candidate != null && candidate != possible) {
         continue;
       }
-      final possible = comparison
-          .replaceRange(
-            comparison.length - suffix.length,
-            comparison.length,
-            '',
-          )
-          .replaceRange(0, prefix.length, '');
-      if (isPubDependencyName(possible) &&
-          (candidate == null || candidate == possible)) {
-        yield (entry.value, possible);
+      yield (branch.node, possible);
+    }
+  }
+}
+
+typedef _PlacementNameBranch = ({
+  String prefix,
+  String suffix,
+  _PlacementDispatch node,
+});
+
+class _PlacementNames {
+  final _exact = _PlacementNameIndex();
+  late final _folded = _indexFolded();
+  bool get isNotEmpty => _exact._branches.isNotEmpty;
+
+  _PlacementDispatch at((String, String) affixes) {
+    final existing = _exact._branches[affixes];
+    if (existing != null) return existing.single.node;
+    final branch = (
+      prefix: affixes.$1,
+      suffix: affixes.$2,
+      node: _PlacementDispatch(),
+    );
+    _exact.add(affixes, branch);
+    return branch.node;
+  }
+
+  Iterable<_PlacementNameBranch> get entries =>
+      _exact._branches.values.expand((branches) => branches);
+
+  Iterable<_PlacementNameBranch> matching(
+    String value, {
+    bool folded = false,
+  }) => (folded ? _folded : _exact).matching(value);
+
+  _PlacementNameIndex _indexFolded() {
+    final result = _PlacementNameIndex();
+    final prefixes = <String, String>{};
+    final suffixes = <String, String>{};
+    for (final branch in entries) {
+      result.add((
+        prefixes.putIfAbsent(branch.prefix, () => _foldedPrefix(branch.prefix)),
+        suffixes.putIfAbsent(branch.suffix, () => _foldedSuffix(branch.suffix)),
+      ), branch);
+    }
+    return result;
+  }
+
+  // The name starts with an ASCII starter, so the whole leading affix has
+  // its final NFC spelling before the name is substituted and case is folded.
+  static String _foldedPrefix(String value) =>
+      normalizeRepositoryPathAffix(value, beforeToken: true).toLowerCase();
+
+  // Only the last name unit can compose with the following affix. The common
+  // suffix of every possible normalized/folded tail is therefore a necessary
+  // bound for all original names. Each distinct affix is prepared only once.
+  static String _foldedSuffix(String value) {
+    String? suffix;
+    for (final unit in PendingFilePlacementIndex._nameEndings.codeUnits) {
+      final tail = normalizeRepositoryPathAffix(
+        '${String.fromCharCode(unit)}$value',
+        beforeToken: false,
+      ).toLowerCase();
+      if (suffix == null) {
+        suffix = tail;
+        continue;
+      }
+      var common = 0;
+      while (common < suffix.length &&
+          common < tail.length &&
+          suffix.codeUnitAt(suffix.length - common - 1) ==
+              tail.codeUnitAt(tail.length - common - 1)) {
+        common++;
+      }
+      suffix = suffix.substring(suffix.length - common);
+      if (suffix.isEmpty) return suffix;
+    }
+    return suffix ?? '';
+  }
+}
+
+/// Each affix index visits the component once. Only matched prefix/suffix pairs
+/// are joined, so different prefixes never repeat an unrelated suffix walk.
+class _PlacementNameIndex {
+  final _prefixes = _PlacementAffixes();
+  final _suffixes = _PlacementAffixes();
+  final _branches = <(String, String), List<_PlacementNameBranch>>{};
+
+  void add((String, String) affixes, _PlacementNameBranch branch) {
+    _branches
+        .putIfAbsent(affixes, () {
+          _prefixes.add(affixes.$1.codeUnits, affixes.$1);
+          _suffixes.add(affixes.$2.codeUnits.reversed, affixes.$2);
+          return [];
+        })
+        .add(branch);
+  }
+
+  Iterable<_PlacementNameBranch> matching(String value) sync* {
+    final suffixes = _suffixes.matching(value.codeUnits.reversed).toList();
+    if (suffixes.isEmpty) return;
+    for (final prefix in _prefixes.matching(value.codeUnits)) {
+      for (final suffix in suffixes) {
+        yield* _branches[(prefix, suffix)] ?? const [];
       }
     }
   }
+}
+
+class _PlacementAffixes {
+  final children = <int, _PlacementAffixes>{};
+  String? affix;
+
+  void add(Iterable<int> units, String value) {
+    var node = this;
+    for (final unit in units) {
+      node = node.children.putIfAbsent(unit, _PlacementAffixes.new);
+    }
+    node.affix = value;
+  }
+
+  Iterable<String> matching(Iterable<int> units) sync* {
+    var node = this;
+    if (node.affix case final value?) yield value;
+    for (final unit in units) {
+      final child = node.children[unit];
+      if (child == null) return;
+      node = child;
+      if (node.affix case final value?) yield value;
+    }
+  }
+}
+
+/// The same symbolic component dispatch bounds unread domains and actual files.
+/// It retains original declaration references, never a guessed native name.
+class PendingFilePlacementIndex {
+  final _normal = _PlacementDispatch();
+  final _special = _PlacementDispatch();
+  final _sourceNames = <RenderedFilePlacement, Set<String>>{};
+  final _components = <RenderedFilePlacement, List<String>>{};
+
+  void add(RenderedFilePlacement declaration) {
+    final row = declaration.original;
+    final address = row.symbolicAddress(declaration.group.binding.root);
+    final parts = _segments(address).toList();
+    if (row.special) {
+      final names = _sourceNamesForSpecial(parts.last);
+      if (names != null) {
+        names.removeWhere(
+          (name) =>
+              row.renderAddress(declaration.group.binding.root, name).status !=
+              PlacementAddressStatus.resolved,
+        );
+        if (names.isEmpty) return;
+        _sourceNames[declaration] = names;
+      }
+    }
+    _components[declaration] = parts;
+    final node = (row.special ? _special : _normal).at(
+      address,
+      nameComparisons: {
+        ...?row.route.template?.nameComparisons,
+        ...?row.specialTemplate?.nameComparisons,
+      },
+    );
+    (row.special || row.route.match == 'parent' ? node.parents : node.subtrees)
+        .putIfAbsent(row.owner.id, () => [])
+        .add(declaration);
+  }
+
+  Iterable<PendingPlacementPossibility> possible(
+    String original,
+    ForbiddenPathPredicate? predicate, {
+    String? owner,
+    bool lowercase = false,
+    String? name,
+  }) sync* {
+    // A folded lexical suffix must not be pushed through a decomposed symbolic
+    // component: NFC and lowercase do not commute at the name boundary. The
+    // shared index first bounds actual physical reach; the finite conjunction
+    // below applies every lexical component to that same name possibility.
+    final prefixes =
+        predicate?.exact == null &&
+            predicate?.immediateTokens.isNotEmpty == true
+        ? [
+            for (final token in predicate!.immediateTokens)
+              if (predicate.matchesImmediateDirectory(token))
+                '${predicate.prefix == './' ? '' : predicate.prefix}$token/',
+          ]
+        : <String?>[null];
+    for (final prefix in prefixes) {
+      final selected = _pendingConstraint(
+        original,
+        predicate,
+        lowercase,
+        prefix: prefix,
+      );
+      if (selected == null) continue;
+      final matches = _normal
+          .select(
+            selected.path,
+            owner,
+            descendants: !selected.exact,
+            literalPrefix: selected.literalPrefix,
+          )
+          .followedBy(
+            _special.select(
+              selected.path,
+              owner,
+              exact: true,
+              descendants: !selected.exact,
+              literalPrefix: selected.literalPrefix,
+            ),
+          );
+      for (final match in matches) {
+        yield* _possibilities(
+          match,
+          predicate,
+          lowercase: lowercase,
+          name: name,
+        );
+      }
+    }
+  }
+
+  Iterable<PendingPlacementPossibility> _possibilities(
+    _PlacementMatch match,
+    ForbiddenPathPredicate? predicate, {
+    required bool lowercase,
+    String? name,
+  }) sync* {
+    final candidate = match.name;
+    final sourceNames = _sourceNames[match.row];
+    final names = name != null
+        ? <String?>[name]
+        : sourceNames != null
+        ? sourceNames.toList()
+        : <String?>[candidate];
+    final parts = _components[match.row]!;
+    final fixedParts = parts
+        .takeWhile((part) => !part.contains('{package.name}'))
+        .toList();
+    final fixedDirectory = fixedParts.isEmpty
+        ? './'
+        : '${fixedParts.join('/')}/';
+    for (final originalName in names) {
+      if (originalName != null &&
+          (sourceNames != null && !sourceNames.contains(originalName) ||
+              candidate != null && originalName != candidate)) {
+        continue;
+      }
+      if (originalName != null) {
+        final rendered = match.row.original.renderAddress(
+          match.row.group.binding.root,
+          originalName,
+        );
+        if (rendered.value case final address?
+            when _renderedConditions(
+              match.row.original,
+              address,
+              predicate,
+              lowercase: lowercase,
+            )) {
+          yield (
+            row: match.row.original,
+            address: address,
+            name: originalName,
+            caseName: null,
+            comparisonExact: true,
+            fixedDirectory: fixedDirectory,
+          );
+        }
+        continue;
+      }
+      // Pub names are ASCII. Only the final name character can compose with
+      // the following fixed affix. Fix it once for all components, normalize
+      // that tail, and then apply lowercase. A one-character name is separate;
+      // longer names retain one shared, nonempty Pub-name prefix variable.
+      for (final unit in _nameEndings.codeUnits) {
+        final last = String.fromCharCode(unit);
+        if (isPubDependencyName(last)) {
+          final rendered = match.row.original.renderAddress(
+            match.row.group.binding.root,
+            last,
+          );
+          if (rendered.value case final address?
+              when _renderedConditions(
+                match.row.original,
+                address,
+                predicate,
+                lowercase: lowercase,
+              )) {
+            yield (
+              row: match.row.original,
+              address: address,
+              name: last,
+              caseName: null,
+              comparisonExact: true,
+              fixedDirectory: fixedDirectory,
+            );
+          }
+        }
+        final patterns = [
+          for (final part in parts)
+            _namePrefixPattern(part, last, lowercase: lowercase),
+        ];
+        for (final bound in _nameConditions(
+          match.row.original,
+          patterns,
+          predicate,
+        )) {
+          final possible = '${bound.example}$last';
+          final rendered = match.row.original.renderAddress(
+            match.row.group.binding.root,
+            possible,
+          );
+          if (rendered.value case final address?
+              when _renderedConditions(
+                match.row.original,
+                address,
+                predicate,
+                lowercase: lowercase,
+              )) {
+            final fixed = bound.exact;
+            final originalExact =
+                fixed != null && (!lowercase || !_asciiLetters.hasMatch(fixed));
+            yield (
+              row: match.row.original,
+              address: address,
+              name: originalExact ? possible : null,
+              caseName: fixed != null && !originalExact
+                  ? (prefix: fixed, last: last)
+                  : null,
+              comparisonExact: fixed != null,
+              fixedDirectory: fixedDirectory,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  static const _nameEndings =
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789';
+  static final _asciiLetters = RegExp('[A-Za-z]');
+
+  String _namePrefixPattern(
+    String component,
+    String last, {
+    required bool lowercase,
+  }) {
+    final parts = component.split('{package.name}');
+    if (parts.length == 1) {
+      return lowercase ? component.toLowerCase() : component;
+    }
+    final before = parts.first;
+    final after = normalizeRepositoryPathAffix(
+      '$last${parts.last}',
+      beforeToken: false,
+    );
+    return '${lowercase ? before.toLowerCase() : before}{package.name}${lowercase ? after.toLowerCase() : after}';
+  }
+
+  Iterable<_NameBounds> _nameConditions(
+    FilePlacementRule row,
+    List<String> parts,
+    ForbiddenPathPredicate? predicate,
+  ) {
+    var bounds = <_NameBounds>[const _NameBounds()];
+    final directories = parts.length - (row.special ? 1 : 0);
+    void constrain(int index, String kind, String? value) {
+      if (value == null) return;
+      bounds = [
+        for (final bound in bounds)
+          ...bound.constrain(parts[index], kind, value),
+      ];
+    }
+
+    final literal = predicate?.exact ?? predicate?.prefix;
+    final lexical = literal == null
+        ? const <String>[]
+        : _segments(literal).toList();
+    if (predicate?.exact != null) {
+      if (row.special
+          ? lexical.length != parts.length
+          : lexical.length <= directories ||
+                row.route.match == 'parent' &&
+                    lexical.length != directories + 1) {
+        return const [];
+      }
+    } else if (row.special
+        ? lexical.length >= parts.length
+        : row.route.match == 'parent' && lexical.length > directories) {
+      return const [];
+    }
+    for (
+      var index = 0;
+      index < lexical.length && index < parts.length;
+      index++
+    ) {
+      constrain(index, 'exact', lexical[index]);
+    }
+    final depth = predicate?.prefixDepth ?? 0;
+    if (predicate?.selectsImmediateDirectory == true) {
+      if (depth >= directories) {
+        if (row.special || row.route.match == 'parent') return const [];
+      } else {
+        final tokens = predicate!.immediateTokens;
+        if (tokens.isNotEmpty) {
+          bounds = [
+            for (final bound in bounds)
+              for (final token in tokens)
+                if (predicate.matchesImmediateDirectory(token))
+                  ...bound.constrain(parts[depth], 'exact', token),
+          ];
+        }
+        constrain(depth, 'prefix', predicate.immediatePrefix);
+      }
+    }
+    if (row.special) {
+      constrain(parts.length - 1, 'prefix', predicate?.filenamePrefix);
+      constrain(parts.length - 1, 'contains', predicate?.basenameContains);
+      constrain(parts.length - 1, 'suffix', predicate?.suffix);
+    }
+    return bounds;
+  }
+
+  bool _renderedConditions(
+    FilePlacementRule row,
+    String address,
+    ForbiddenPathPredicate? predicate, {
+    required bool lowercase,
+  }) {
+    if (predicate == null) return true;
+    final view = lowercase ? address.toLowerCase() : address;
+    final parts = _segments(view).toList();
+    final directories = parts.length - (row.special ? 1 : 0);
+    final target = predicate.exact;
+    if (target != null &&
+        (row.special
+            ? view != target
+            : !repositoryPathMatches(view, target) ||
+                  row.route.match == 'parent' &&
+                      _segments(target).length != directories + 1)) {
+      return false;
+    }
+    final prefix = predicate.prefix;
+    if (prefix != null &&
+        !repositoryPathMatches(prefix, view) &&
+        (row.special ||
+            row.route.match == 'parent' ||
+            !repositoryPathMatches(view, prefix))) {
+      return false;
+    }
+    if (predicate.selectsImmediateDirectory) {
+      if (predicate.prefixDepth < directories) {
+        if (!predicate.matchesImmediateDirectory(
+          parts[predicate.prefixDepth],
+        )) {
+          return false;
+        }
+      } else if (row.special || row.route.match == 'parent') {
+        return false;
+      }
+    }
+    if (!row.special) return true;
+    final basename = parts.last;
+    return (predicate.filenamePrefix == null ||
+            basename.startsWith(predicate.filenamePrefix!)) &&
+        (predicate.basenameContains == null ||
+            basename.contains(predicate.basenameContains!)) &&
+        (predicate.suffix == null || basename.endsWith(predicate.suffix!));
+  }
+}
+
+/// A temporary existential possibility, never a native identity or file fact.
+/// [name] is present only when original casing is fixed. A fixed comparison
+/// address alone cannot justify excluding all original case alternatives.
+typedef PendingPlacementPossibility = ({
+  FilePlacementRule row,
+  String address,
+  String? name,
+  ({String prefix, String last})? caseName,
+  bool comparisonExact,
+  String fixedDirectory,
+});
+
+// These finite constraints concern the one Pub-name atom, shared across all
+// components. Each alternative is an exact value or compatible prefix/suffix
+// and substring obligations; no policy callback or general expression language.
+class _NameBounds {
+  final String? exact;
+  final String prefix;
+  final String suffix;
+  final Set<String> contains;
+  const _NameBounds({
+    this.exact,
+    this.prefix = '',
+    this.suffix = '',
+    this.contains = const {},
+  });
+
+  String get example =>
+      exact ?? '${prefix.isEmpty ? 'a' : prefix}_${contains.join('_')}_$suffix';
+
+  Iterable<_NameBounds> constrain(
+    String pattern,
+    String kind,
+    String wanted,
+  ) sync* {
+    final parts = pattern.split('{package.name}');
+    if (parts.length == 1 || exact != null) {
+      final value = pattern.replaceAll('{package.name}', exact ?? '');
+      if (_matches(value, kind, wanted)) yield this;
+      return;
+    }
+    final before = parts.first;
+    final after = parts.last;
+    final alternatives = switch (kind) {
+      'exact' => [
+        if (wanted.startsWith(before) &&
+            wanted.endsWith(after) &&
+            wanted.length > before.length + after.length)
+          _NameBounds(
+            exact: wanted.substring(
+              before.length,
+              wanted.length - after.length,
+            ),
+          ),
+      ],
+      'prefix' => _starts(before, after, wanted),
+      'suffix' => _ends(before, after, wanted),
+      _ => _contains(before, after, wanted),
+    };
+    for (final alternative in alternatives) {
+      final merged = _merge(alternative);
+      if (merged != null) yield merged;
+    }
+  }
+
+  _NameBounds? _merge(_NameBounds other) {
+    if (exact != null && other.exact != null && exact != other.exact) {
+      return null;
+    }
+    final beginning = prefix.startsWith(other.prefix)
+        ? prefix
+        : other.prefix.startsWith(prefix)
+        ? other.prefix
+        : null;
+    final ending = suffix.endsWith(other.suffix)
+        ? suffix
+        : other.suffix.endsWith(suffix)
+        ? other.suffix
+        : null;
+    if (beginning == null ||
+        ending == null ||
+        beginning.isNotEmpty && !isPubDependencyName(beginning)) {
+      return null;
+    }
+    final required = {...contains, ...other.contains};
+    if (![
+      ending,
+      ...required,
+    ].every((value) => isPubDependencyName('a$value'))) {
+      return null;
+    }
+    final value = exact ?? other.exact;
+    if (value != null &&
+        (!isPubDependencyName(value) ||
+            !value.startsWith(beginning) ||
+            !value.endsWith(ending) ||
+            !required.every(value.contains))) {
+      return null;
+    }
+    return _NameBounds(
+      exact: value,
+      prefix: beginning,
+      suffix: ending,
+      contains: required,
+    );
+  }
+
+  static bool _matches(String value, String kind, String wanted) =>
+      switch (kind) {
+        'exact' => value == wanted,
+        'prefix' => value.startsWith(wanted),
+        'suffix' => value.endsWith(wanted),
+        _ => value.contains(wanted),
+      };
+
+  static Iterable<_NameBounds> _starts(
+    String before,
+    String after,
+    String wanted,
+  ) sync* {
+    if (before.startsWith(wanted)) {
+      yield const _NameBounds();
+    } else if (wanted.startsWith(before)) {
+      final rest = wanted.substring(before.length);
+      yield _NameBounds(prefix: rest);
+      for (var length = 1; length < rest.length; length++) {
+        if (after.startsWith(rest.substring(length))) {
+          yield _NameBounds(exact: rest.substring(0, length));
+        }
+      }
+    }
+  }
+
+  static Iterable<_NameBounds> _ends(
+    String before,
+    String after,
+    String wanted,
+  ) sync* {
+    if (after.endsWith(wanted)) {
+      yield const _NameBounds();
+    } else if (wanted.endsWith(after)) {
+      final rest = wanted.substring(0, wanted.length - after.length);
+      yield _NameBounds(suffix: rest);
+      for (var length = 1; length < rest.length; length++) {
+        if (before.endsWith(rest.substring(0, rest.length - length))) {
+          yield _NameBounds(exact: rest.substring(rest.length - length));
+        }
+      }
+    }
+  }
+
+  static Iterable<_NameBounds> _contains(
+    String before,
+    String after,
+    String wanted,
+  ) sync* {
+    if (before.contains(wanted) || after.contains(wanted)) {
+      yield const _NameBounds();
+    }
+    yield _NameBounds(contains: {wanted});
+    for (var split = 1; split < wanted.length; split++) {
+      if (before.endsWith(wanted.substring(0, split))) {
+        yield* _starts('', after, wanted.substring(split));
+      }
+      if (after.startsWith(wanted.substring(split))) {
+        yield* _ends(before, '', wanted.substring(0, split));
+      }
+    }
+  }
+}
+
+// Native names contain no dots. A final suffix either fixes the extension or
+// the recognized extension supplies a finite possible name at the same atom.
+Set<String>? _sourceNamesForSpecial(String basename) {
+  final parts = basename.split('{package.name}');
+  if (parts.length == 1) return sourceLanguage(basename) != null ? null : {};
+  final prefix = parts.first;
+  final suffix = parts.last;
+  if (suffix.contains('.')) {
+    return sourceLanguage('${prefix}a$suffix') != null ? null : {};
+  }
+  final dot = prefix.lastIndexOf('.');
+  if (dot <= 0) return {};
+  final beginning = prefix.substring(dot);
+  return {
+    for (final extension in sourceFileExtensions)
+      if (extension.startsWith(beginning) &&
+          extension.endsWith(suffix) &&
+          extension.length > beginning.length + suffix.length)
+        extension.substring(beginning.length, extension.length - suffix.length),
+  }..removeWhere((name) => !isPubDependencyName(name));
+}
+
+/// Merge exact lexical bounds, or keep physical reach with a folded literal
+/// prefix for fixed components and stable NFC affixes around the name atom.
+({String path, bool exact, List<String> literalPrefix})? _pendingConstraint(
+  String original,
+  ForbiddenPathPredicate? predicate,
+  bool lowercase, {
+  String? prefix,
+}) {
+  final literal = predicate?.exact ?? prefix ?? predicate?.prefix;
+  final physical = _segments(original).toList();
+  final lexical = literal == null
+      ? const <String>[]
+      : _segments(literal).toList();
+  final originalExact =
+      repositoryPathKind(original) == RepositoryPathKind.exact;
+  final selectedExact = predicate?.exact != null;
+  if (originalExact && physical.length < lexical.length ||
+      selectedExact && physical.length > lexical.length ||
+      originalExact &&
+          !selectedExact &&
+          literal != null &&
+          physical.length == lexical.length ||
+      selectedExact && !originalExact && physical.length == lexical.length) {
+    return null;
+  }
+  final parts = <String>[];
+  for (
+    var index = 0;
+    index < physical.length || index < lexical.length;
+    index++
+  ) {
+    final raw = index < physical.length ? physical[index] : null;
+    final target = index < lexical.length ? lexical[index] : null;
+    if (raw != null &&
+        target != null &&
+        (lowercase ? raw.toLowerCase() : raw) != target) {
+      return null;
+    }
+    parts.add(raw ?? target!);
+  }
+  if (lowercase) {
+    return (path: original, exact: originalExact, literalPrefix: lexical);
+  }
+  final exact = originalExact || selectedExact;
+  return (
+    path: parts.isEmpty ? './' : '${parts.join('/')}${exact ? '' : '/'}',
+    exact: exact,
+    literalPrefix: const [],
+  );
 }
 
 Iterable<String> _segments(String path) => path == './'
@@ -189,6 +1359,7 @@ class _PlacementIndex {
   bool hasOccupied = false;
   final _pendingNormal = <String?, _PlacementDispatch>{};
   final _pendingSpecial = <String?, _PlacementDispatch>{};
+  _PlacementIndex.prepared(this.group);
   _PlacementIndex(
     PackageDiscoveryProfile profile,
     this.group,
@@ -209,9 +1380,14 @@ class _PlacementIndex {
         row,
         address,
       );
-      declarations.add(rendered);
-      _index(rendered);
+      add(rendered);
     }
+  }
+
+  void add(RenderedFilePlacement rendered) {
+    hasOccupied = hasOccupied || rendered.original.occupied;
+    declarations.add(rendered);
+    _index(rendered);
   }
 
   void _index(RenderedFilePlacement rendered) {
@@ -271,7 +1447,7 @@ class _PlacementIndex {
     List<RenderedFilePlacement> unavailable,
     RenderedFilePlacement? nameDependency,
   })
-  select(Ownership ownership, String key) {
+  select(Ownership ownership, String key, {String? requiredName}) {
     final path = ownership.path;
     final specials = [...?_special[(path, null)], ...?_special[(path, key)]];
     final owner = ownership.ownerId;
@@ -284,6 +1460,21 @@ class _PlacementIndex {
             ...?_normal[null]?.select(path, owner).map((match) => match.row),
             ...?_normal[key]?.select(path, owner).map((match) => match.row),
           ];
+    if (requiredName != null) {
+      final pending = _pending(path, owner, key, specials.isNotEmpty)
+          .where((match) => match.name == requiredName)
+          .map((match) => match.row)
+          .toList();
+      final exact = [
+        ...specials,
+        ...pending.where((row) => row.original.special),
+      ];
+      return (
+        matches: exact.isNotEmpty ? exact : [...matches, ...pending],
+        unavailable: const [],
+        nameDependency: null,
+      );
+    }
     final pending = _possibleSelections(
       _pending(path, owner, key, specials.isNotEmpty),
       matches,

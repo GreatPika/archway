@@ -132,11 +132,15 @@ class _CorpusTraversal {
     Object message,
   ) {
     final path = gap == './' ? gap : gap.replaceFirst(RegExp(r'/$'), '');
+    // A refused physical spelling cannot certify the corresponding normalized
+    // policy domain. Only coverage uses NFC; diagnostics retain the actual route
+    // and no refused source, owner, or native identity is admitted.
+    final logicalGap = unicode.nfc(gap);
     final selected = purposes.toSet();
     final sourceLocations = <String>{};
     for (final purpose in selected) {
       if (purpose.source) {
-        _gaps.add(gap);
+        _gaps.add(logicalGap);
         sourceLocations.add(
           path == purpose.scope ||
                   repositoryPathMatches(_directoryPath(path), purpose.scope)
@@ -144,7 +148,7 @@ class _CorpusTraversal {
               : path,
         );
       }
-      if (purpose.descend) purpose.search?.gaps.add(gap);
+      if (purpose.descend) purpose.search?.gaps.add(logicalGap);
     }
     for (final location in sourceLocations) {
       unknowns.add(
@@ -343,25 +347,30 @@ class _CorpusTraversal {
           boundary ??= _Boundary();
           final entries = acquired.entries.toList()
             ..sort((a, b) => comparePlanText(a.path, b.path));
-          final byName = <String, List<ObservedInventoryEntry>>{};
-          for (final entry in entries) {
-            byName
-                .putIfAbsent(unicode.nfc(p.basename(entry.path)), () => [])
-                .add(entry);
-          }
           if (search.isNotEmpty &&
-              (byName[pubMainManifestName] ?? const <ObservedInventoryEntry>[])
-                  .any(
-                    (entry) =>
-                        p.basename(entry.path) == pubMainManifestName &&
-                        entry.type == FileSystemEntityType.file,
-                  )) {
+              entries.any(
+                (entry) =>
+                    p.basename(entry.path) == pubMainManifestName &&
+                    entry.type == FileSystemEntityType.file,
+              )) {
             _preparePackages(
               relative,
               search,
               boundary,
               acquired.observation.canonical,
             );
+          }
+          // Broad traversal and MAIN presence use actual entries directly.
+          // Only exact boundaries, including newly discovered package endpoints,
+          // require the normalized spelling index.
+          var byName = const <String, List<ObservedInventoryEntry>>{};
+          if (boundary.children.isNotEmpty) {
+            byName = {};
+            for (final entry in entries) {
+              byName
+                  .putIfAbsent(unicode.nfc(p.basename(entry.path)), () => [])
+                  .add(entry);
+            }
           }
           final refused = <String>{};
           for (final entry in boundary.children.entries) {

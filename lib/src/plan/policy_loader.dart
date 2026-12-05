@@ -28,9 +28,9 @@ Future<PlanLoad> loadPlan(
   }
 }
 
-// Pure validation and construction are separate phases. The residual type, byte
-// and reference waits stay together so cancellation and path failures preserve
-// their precedence between node definitions without adding yield boundaries.
+// Finish pure validation and construction before any local contract probes.
+// Keep native policy and reference waits in the same cancellation transaction,
+// without adding yield boundaries inside semantic admission.
 // ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
@@ -68,6 +68,7 @@ Future<PlanLoad> _loadPlan(
     final templates = <String, StructuralPathTemplate>{};
     final policy = _checkedPolicy(bytes, templates);
     final occupiedNodes = _occupiedNodes(policy);
+    final originalOwnsNodes = _occupancySelection(policy, 'owns').toSet();
     final routes = _structuralRoutes(policy, templates);
     final projects = {
       for (final project in _policyProjects(
@@ -82,7 +83,11 @@ Future<PlanLoad> _loadPlan(
     final localContracts = <({String value, String pointer})>[];
     for (var i = 0; i < nodeDefinitions.length; i++) {
       final definition = nodeDefinitions[i] as Map<Object?, Object?>;
-      final owns = _nodeOwnership(definition, i);
+      final owns = _nodeOwnership(
+        definition,
+        i,
+        preserveOriginal: originalOwnsNodes.contains(definition['id']),
+      );
       final contracts = <String>{};
       final references =
           (definition['contracts'] ?? <Object?>[]) as List<Object?>;
@@ -277,18 +282,20 @@ List<PlanProject> _policyProjects(List<Object?> definitions) {
 // Node construction normalizes exact public paths before existence probes.
 ({List<String> minimal, List<OriginalOwnsOccurrence> original}) _nodeOwnership(
   Map<Object?, Object?> definition,
-  int index,
-) {
+  int index, {
+  required bool preserveOriginal,
+}) {
   _validatePublicFileIntent(definition, index);
   final original = <OriginalOwnsOccurrence>[];
+  final normalized = <String>[];
   final values = definition['owns'] as List<Object?>;
   for (final (position, value) in values.indexed) {
     final pointer = '/nodes/$index/owns/$position';
-    original.add(
-      OriginalOwnsOccurrence(_policyPath(value as String, pointer), pointer),
-    );
+    final path = _policyPath(value as String, pointer);
+    normalized.add(path);
+    if (preserveOriginal) original.add(OriginalOwnsOccurrence(path, pointer));
   }
-  final sorted = _strings(original.map((own) => own.path).toList());
+  final sorted = _strings(normalized);
   // Root covers even valid '..foo/' paths which sort before './'. Otherwise a
   // kept directory subsumes one contiguous sorted run; exact files never do.
   if (sorted.contains('./')) return (minimal: ['./'], original: original);
@@ -1240,13 +1247,17 @@ List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
     ),
 ];
 
+List<Object?> _occupancySelection(Map<Object?, Object?> policy, String field) {
+  final structure = policy['structure'] as Map<Object?, Object?>?;
+  final occupancy = structure?['occupancy'] as Map<Object?, Object?>?;
+  return occupancy?[field] as List<Object?>? ?? const [];
+}
+
 Map<String, String> _occupiedNodes(
   Map<Object?, Object?> policy, [
   String field = 'nodes',
 ]) {
-  final structure = policy['structure'] as Map<Object?, Object?>?;
-  final occupancy = structure?['occupancy'] as Map<Object?, Object?>?;
-  final selection = occupancy?[field] as List<Object?>? ?? const [];
+  final selection = _occupancySelection(policy, field);
   if (selection.isEmpty) return const {};
   final ids = (policy['nodes'] as List<Object?>)
       .cast<Map<Object?, Object?>>()
@@ -1981,10 +1992,11 @@ FilePlacementRule _filePlacementRow(
           file: true,
         );
   final values = _placementCoordinates(row, route, location);
-  final specialTemplate = _specialFileTemplate(
-    row['special_template'] == null
-        ? null
-        : templates[row['special_template']]!,
+  final specialTemplate = row['special_template'] == null
+      ? null
+      : templates[row['special_template']]!;
+  final specialTemplatePath = _specialTemplatePath(
+    specialTemplate,
     route,
     values,
     location,
@@ -1994,7 +2006,7 @@ FilePlacementRule _filePlacementRow(
     node,
     route,
     source,
-    special,
+    special ?? specialTemplatePath,
     shape: row['shape'] as String?,
     coordinates: values,
     specialTemplate: specialTemplate,
@@ -2079,7 +2091,7 @@ Never _placementCollision(Set<FilePlacementRule> rows) =>
       ],
     );
 
-StructuralPathTemplate? _specialFileTemplate(
+String? _specialTemplatePath(
   StructuralPathTemplate? specialTemplate,
   StructuralRoute route,
   Map<String, String> values,
@@ -2095,13 +2107,13 @@ StructuralPathTemplate? _specialFileTemplate(
     }
   }
   if (!specialTemplate.needsName) {
-    _policyPath(
+    return _policyPath(
       specialTemplate.render(values, null) ?? '',
       '$location/special_template',
       file: true,
     );
   }
-  return specialTemplate;
+  return null;
 }
 
 String _placementAssignmentKey(FilePlacementRule row) {

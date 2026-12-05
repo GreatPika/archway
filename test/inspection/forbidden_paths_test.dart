@@ -1463,6 +1463,196 @@ void main() {
     },
   );
 
+  test(
+    'pending placement gaps retain affixes tails and repeated names',
+    () async {
+      final (root, policyFile, policy) = await _boundedPathFixture();
+      await Directory('${root.path}/lib').create();
+      await Link('${root.path}/lib/other').create('../outside');
+      await Link('${root.path}/lib/feature_right').create('../outside');
+      await Link('${root.path}/lib/feature_dart').create('../outside');
+      await File('${root.path}/pubspec.yaml')
+          .writeAsString('description: unnamed');
+      policy['scope'] = ['lib/'];
+      policy['projects'] = [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ];
+      policy['nodes'] = [
+        {
+          'id': 'a',
+          'responsibility': 'A',
+          'owns': ['lib/'],
+          'public': <String>[],
+          'allows': <String>[],
+          'routes': ['area'],
+        },
+      ];
+      policy['external_dependencies'] = {
+        'packages': [
+          {'project': 'app', 'root': './'},
+        ],
+      };
+      for (final (template, possible, impossible, folded, special, expected)
+          in [
+            (
+              'feature_{package.name}/',
+              'lib/feature_right/',
+              'lib/other/',
+              false,
+              null,
+              [0, 2],
+            ),
+            (
+              'feature_{package.name}/fixed/',
+              'lib/feature_right/fixed/',
+              'lib/feature_right/other/',
+              false,
+              null,
+              [0, 2],
+            ),
+            (
+              'feature_{package.name}/{package.name}/',
+              'lib/feature_right/right/',
+              'lib/feature_right/wrong/',
+              false,
+              null,
+              [0, 2],
+            ),
+            (
+              'feature_{package.name}/{package.name}/',
+              'lib/feature_right/right/',
+              'lib/feature_right/wrong/',
+              true,
+              null,
+              [0, 2],
+            ),
+            (
+              'feature_{package.name}/',
+              'lib/feature_right/',
+              'lib/other/',
+              true,
+              'fixed.txt',
+              <int>[],
+            ),
+            (
+              'feature_{package.name}/',
+              'lib/feature_right/',
+              'lib/other/',
+              true,
+              '{package.name}.yaml',
+              <int>[],
+            ),
+            (
+              'feature_{package.name}/',
+              'lib/feature_right/',
+              'lib/other/',
+              true,
+              'entry.{package.name}',
+              <int>[],
+            ),
+            (
+              'feature_{package.name}/',
+              'lib/feature_dart/',
+              'lib/other/',
+              true,
+              'entry.{package.name}',
+              [2],
+            ),
+            (
+              'feature_{package.name}/',
+              'lib/feature_right/',
+              'lib/other/',
+              true,
+              '{package.name}.dart',
+              [2],
+            ),
+          ]) {
+        if (folded && await Link('${root.path}/lib/feature_right').exists()) {
+          await Link('${root.path}/lib/feature_right').delete();
+          await Link('${root.path}/lib/feature_Right').create('../outside');
+        }
+        policy['structure'] = {
+          'routes': {
+            'area': {
+              'template': template,
+              'match': 'subtree',
+              'coordinates': <String, Object?>{},
+              'shapes': {
+                'none': {
+                  'required': <String>[],
+                  'optional': <String>[],
+                  'absent': <String>[],
+                },
+              },
+            },
+          },
+          'discovery': {
+            'workspace': {
+              'project': 'app',
+              'bindings': ['./'],
+              'scope': ['./'],
+              'exclude': <String>[],
+              'source_roots': ['lib/'],
+              'membership': {
+                'placements': [
+                  {
+                    'root': './',
+                    'rows': [
+                      {
+                        'owner': 'a',
+                        'route': 'area',
+                        'source_root': 'lib/',
+                        'shape': 'none',
+                        'special_template': ?special,
+                        'coordinates': <String, String>{},
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          'forbidden_paths': [
+            for (final predicate in [
+              {'exact': '${possible}file.dart'},
+              {'exact': '${impossible}file.dart'},
+              {'prefix': possible},
+              {'prefix': impossible},
+            ])
+              {
+                'profile': 'workspace',
+                if (folded) 'comparison': 'unicode_lowercase',
+                'select': [
+                  {'kind': 'source', 'route': 'area', 'path': predicate},
+                ],
+              },
+          ],
+        };
+        await policyFile.writeAsString(jsonEncode(policy));
+        final report = await Inspection(
+          startProcess:
+              (
+                command,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async =>
+                  throw ProcessException(command, arguments, 'Unavailable SDK'),
+        ).check(RepositorySelection(root.path));
+        expect(report.diagnostics, isEmpty);
+        expect(_forbiddenRuleRows(report.payload['violations']), isEmpty);
+        expect(_forbiddenRuleRows(report.payload['unknowns']), [
+          for (final row in expected)
+            ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/$row'),
+        ], reason: template);
+      }
+    },
+  );
+
   for (final secondRootAvailable in [false, true]) {
     test(
       'explicit source roots qualify names despite competing roots: ${secondRootAvailable ? 'two qualify' : 'one qualifies'}',
@@ -1734,6 +1924,31 @@ void main() {
         ),
       ],
     );
+  });
+
+  test('source gaps exclude suffixes no recognized source can have', () async {
+    final (root, policyFile, policy) = await _boundedPathFixture();
+    await Link('${root.path}/src').create('outside');
+    (policy['structure'] as Map)['forbidden_paths'] = [
+      for (final suffix in ['.yaml', '.dart', '.g.dart', 'art', '.dart.yaml'])
+        {
+          'select': [
+            {
+              'kind': 'source',
+              'path': {'prefix': 'src/', 'suffix': suffix},
+            },
+          ],
+        },
+    ];
+    await policyFile.writeAsString(jsonEncode(policy));
+    final report = await Inspection().check(RepositorySelection(root.path));
+    expect(report.diagnostics, isEmpty);
+    expect(report.status, 'incomplete');
+    expect(_forbiddenRuleRows(report.payload['unknowns']), [
+      for (final row in [1, 2, 3])
+        ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/$row'),
+    ]);
+    expect(_forbiddenRuleRows(report.payload['violations']), isEmpty);
   });
 
   test('missing MAIN leaves only present profiled sources unknown', () async {
@@ -2063,14 +2278,6 @@ void main() {
             null,
             null,
           ),
-          if (selected == 'SRC/')
-            (
-              'STRUCTURE_UNAVAILABLE',
-              '/structure/forbidden_paths/8',
-              selected,
-              null,
-              null,
-            ),
         },
       );
       foldedReports.add(foldedOwner);
@@ -2980,11 +3187,11 @@ void _testPrunedPathCoverage() {
       );
       expect(report.diagnostics, isEmpty);
       expect(report.status, 'incomplete');
-      expect(_prunedPathRuleRows(report.payload['violations']), [
+      expect(_forbiddenRuleRows(report.payload['violations']), [
         ('STRUCTURE_PATH_FORBIDDEN', '/structure/forbidden_paths/0'),
         ('STRUCTURE_PATH_FORBIDDEN', '/structure/forbidden_paths/1'),
       ]);
-      expect(_prunedPathRuleRows(report.payload['unknowns']), [
+      expect(_forbiddenRuleRows(report.payload['unknowns']), [
         ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/4'),
         ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/5'),
       ]);
@@ -3031,7 +3238,7 @@ Future<Report> _inspectPrunedPaths(
   return report;
 }
 
-Iterable<(Object?, Object?)> _prunedPathRuleRows(Object? rows) =>
+Iterable<(Object?, Object?)> _forbiddenRuleRows(Object? rows) =>
     jsonObjects(rows)
         .where(
           (row) =>

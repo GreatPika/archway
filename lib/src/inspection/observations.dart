@@ -658,16 +658,21 @@ class ObservedInputs {
   bool rechecked = false;
   ObservedInputs(String root) : root = _nativeSeparators(root);
 
+  /// Query the acquired route even when its public change location is the
+  /// prefix that originally refused continuation, rather than the endpoint.
+  bool originalChanged(String observed) {
+    if (changed.contains(observed)) return true;
+    final original = _observed[observed]?.first;
+    return original is NativeRouteRefusal &&
+        changed.contains(original.prefix.observed);
+  }
+
   /// Project affected original routes directly from this sole ledger, including
   /// structural observations without a compiler project. Output aliases are not
   /// a replacement for the route on which a dependent claim was acquired.
   Iterable<String> get affectedOriginalPaths sync* {
     for (final item in _observations) {
-      if (!changed.contains(item.observed) &&
-          !(item is NativeRouteRefusal &&
-              changed.contains(item.prefix.observed))) {
-        continue;
-      }
+      if (!originalChanged(item.observed)) continue;
       final relative = repositoryRelativePath(root, item.native);
       if (relative != null) yield relative;
     }
