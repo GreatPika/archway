@@ -1001,14 +1001,7 @@ void main() {
     const target = '$prefix/entrypoints/package:river/targets';
     const literal = '$prefix/entrypoints/package:river/specifiers';
     for (final version in [1, 2]) {
-      final policy = layerPolicy();
-      if (version == 1) {
-        policy['version'] = 1;
-        policy.remove('subsystems');
-        for (final node in policy['nodes'] as List<Map<String, Object?>>) {
-          node.remove('parent');
-        }
-      }
+      final policy = _flatPolicy(version, ['a', 'b']);
       for (final (files, file, spelling, expected, pointer, unknown)
           in <(Map<String, Object?>, String?, String, String, String?, bool)>[
             (
@@ -1220,14 +1213,9 @@ void main() {
       const prefix = '/external_dependencies/modules/a';
       const literals = '$prefix/entrypoints/package:river/specifiers';
       for (final version in [1, 2]) {
-        final policy = layerPolicy();
-        if (version == 1) {
-          policy['version'] = 1;
-          policy.remove('subsystems');
-          for (final node in policy['nodes'] as List<Map<String, Object?>>) {
-            node.remove('parent');
-          }
-        }
+        final policy = version == 1
+            ? _flatPolicy(version, ['a', 'b', 'grandchild'])
+            : layerPolicy();
         for (final (rule, owner, key, literal, pointer)
             in <(Map<String, Object?>, String?, String, String, String?)>[
               (
@@ -1411,7 +1399,7 @@ void main() {
     }
   });
   test(
-    'nonlocal generations survive real file and caller container mutation',
+    'rewriting the policy file preserves nonlocal rules in an earlier Plan',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-rule-generation-',
@@ -1456,6 +1444,11 @@ void main() {
         fresh.nonlocalUse('a', 'package:river').rulePointer,
         '/external_dependencies/owners/package:river',
       );
+    },
+  );
+  test(
+    'Plan.validated isolates dependency rules from caller collection mutations',
+    () {
       final allow = ['package:river', 'package:river'];
       final deny = ['dart:io', 'dart:io'];
       final rules = DependencyUseRules(
@@ -3223,6 +3216,24 @@ class _RecordingHttpClient implements HttpClient {
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+Map<String, Object?> _flatPolicy(int version, List<String> moduleIds) => {
+  'version': version,
+  'projects': <Object?>[],
+  'scope': <Object?>[],
+  'exclude': <Object?>[],
+  'nodes': [
+    for (final id in moduleIds)
+      {
+        'id': id,
+        'responsibility': id,
+        'owns': <Object?>[],
+        'public': <Object?>[],
+        'allows': <Object?>[],
+      },
+  ],
+  if (version == 2) 'subsystems': <Object?>[],
+};
 
 Map<String, Object?> layerPolicy() => {
   'version': 2,

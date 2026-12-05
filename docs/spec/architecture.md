@@ -352,8 +352,13 @@ projects containing Dart parts remains supported.
 - **Plan:** `plan.dart` is the immutable query model. `policy_definition.dart`
   owns policy values/configuration; `repository_path.dart` owns lexical paths and
   deterministic text ordering. `policy_loader.dart` owns exact-byte reading,
-  hash, semantic validation and load diagnostics; `policy_yaml.dart` and
-  `policy_schema.dart` own syntax and closed shape validation.
+  hashing, cancellation, local contract probes and load diagnostics.
+  `policy_admission.dart` validates the accepted bytes synchronously and returns
+  the immutable Plan and ordered local contract references. `policy_yaml.dart`
+  and `policy_schema.dart` own syntax and closed shape validation. After
+  admission the loader probes local contracts, appends cycle warnings and
+  applies the final cancellation check before publishing the result with any
+  empty-plan warning.
   `pub_policy_codec.dart` is the concrete pure Pub codec for native collection IDs,
   declaration/selector token admission, closed allow/deny/required and source:path constraint grammar and normalized
   rule values. It performs no acquisition or permission evaluation. The
@@ -363,8 +368,9 @@ projects containing Dart parts remains supported.
   source only on explicit regeneration. Plan does not read the schema or call
   that tool at runtime. `Plan.validated`
   is an internal constructor whose caller must supply validated normalized
-  values; the loader is its production caller. The model never imports its loader,
-  filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
+  values; policy admission is its production caller. The model never imports
+  policy admission, its loader, filesystem I/O, YAML, Inspection or an analyzer.
+  Plan also owns the sole
   nonlocal-use predicate and one immutable nullable allow index plus deny index
   per exact-name rule role. One primary immutable module-to-use-rules map composes
   name rules with one exact qualified-key entry map composing targets and specifiers; it reuses the same list
@@ -397,9 +403,10 @@ projects containing Dart parts remains supported.
   package-owner permission. Each active root projects a small immutable ordered
   section-to-original-pointer map, containing acquisition configuration only.
   Native declaration values compose name rules with a first-pointer required map;
-  module-use rules gain no required capability. The loader resolves the optional
-  explicit/inferred manifest module with the same pure Plan-owned classifier used
-  by path queries, over normalized nodes/scope/exclude before publishing one Plan.
+  module-use rules gain no required capability. Policy admission resolves the
+  optional explicit/inferred manifest module with the same pure Plan-owned
+  classifier used by path queries, over normalized nodes/scope/exclude, before
+  the loader publishes the Plan.
   Transient staging bindings are replaced with resolved bindings sharing their
   frozen rule maps; no manifest or SDK is acquired. A once-per-generation O(R)
   required evaluation view references those same primary required maps, without a
@@ -414,6 +421,16 @@ projects containing Dart parts remains supported.
   reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
+  `required_files.dart` prepares exact addresses and qualifies activation before
+  Inspection probes targets. When probes change ledger qualification,
+  Inspection invokes it again to qualify conditional activation. Terminal
+  required-file assessment consumes the existing proofs and accesses C through
+  exact-path ownership and presence lookups.
+  `forbidden_paths.dart` owns pure forbidden-path assessment. After file
+  placement and before project evidence projection, Assessment passes the
+  existing ownership rows and qualified evidence to this library. It checks
+  sources, MAIN documents and coverage in that order, using the same
+  temporary indexes until the call returns.
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` jointly inventories independent source and bounded discovery
   purposes with local prefix admission. `observations.dart` owns the effect-free physical
   admission decisions, decoded inventory validation and complete observation
@@ -423,16 +440,26 @@ projects containing Dart parts remains supported.
   resolver bracket; there is no shared I/O driver. The existing I/O raw-route
   trace remains independent of these Inspection decisions. Compiler aliases
   retain actual separate observation rows, not promoted outer hop metadata.
-  The same observation owner rechecks every original ledger row and its ordered
-  dedicated hop witnesses independently, even after an earlier failure;
-  `input_observation.dart` holds its immutable factual value without
-  filesystem operations. A private native-kind refusal subtype shares that same
-  ledger, conflict indexes, warm-copy and replay lifetime; only truthful parent
-  inventories and native aliases project publicly, never fabricated leaf content.
-  `project_evidence.dart` owns request/evidence values
-  and source-kind classification. Named facts carry immutable proof-derived
-  dependency keys with their unchanged public URI identities for the invocation's
-  existing evidence lifetime. Repeated semantic endpoint admission includes the
+  `observations.dart` supplies the physical acquisition and per-original
+  revalidation used by the invocation-wide `ObservedInputs` ledger.
+  `observed_inputs.dart` owns that ledger, its conflict indexes, exact
+  required-target proof reuse and public input identity projection. It rechecks
+  every original row and its ordered hop witnesses independently, even after an
+  earlier failure. Corpus and Inspection use the ledger directly. Dart acquisition
+  can use the shared physical observation library, and the import policy keeps the
+  ledger outside Dart acquisition and Assessment. `input_observation.dart` holds
+  immutable facts without filesystem operations. Private native-kind refusals
+  retain their original route through warm copies and ledger replay. Their truthful
+  parent inventories and native aliases project publicly.
+  `project_evidence.dart` owns request/evidence values and source-kind
+  classification used by adapters. Assessment imports the terminal membership
+  relation from `membership.dart`, rendered declarations and current placement
+  results from `placement.dart`, and physical source-domain overlap from
+  `source_coverage.dart`. These owners consume acquired facts from
+  `project_evidence.dart`.
+  Named facts carry immutable proof-derived dependency keys with their unchanged
+  public URI identities for the invocation's existing evidence lifetime.
+  Repeated semantic endpoint admission includes the
   key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
   parses URIs nor repeats origin acquisition. It passes the already decoded
   factual directive specifier to Plan only for admitted named targets; literal
@@ -492,6 +519,10 @@ projects containing Dart parts remains supported.
   `dart_package_config_shape.dart` shares only pure raw
   map/list and Dart numeric-v2 recognition; Context, Pub and Flutter retain
   independent reads, decoders and failure policy, and Flutter has no version gate.
+  `dart_packages.dart` joins the effective Git declaration to its selected Pub
+  lock entry. `dart_git.dart` checks that entry against the canonical package
+  root, detached HEAD and the prepared checkout's origin, including the local
+  bare cache when needed. It uses the same attributed provenance inputs.
   Every adapter-reachable Inspection library and detached
   `dart_` implementation library can use policy configuration and lexical path
   values, but cannot reach policy evaluation/loading, Assessment or Report.

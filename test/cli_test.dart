@@ -7,14 +7,14 @@ import 'package:test/test.dart';
 
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
-import 'support/dart_package_fixtures.dart' show hostedFixture, addPackageDeny;
+import 'support/dart_package_fixtures.dart' show hostedFixture;
 
 // Each disposable fixture owns its root, buffers and teardown. Direct CLI
 // assertions cover public envelopes, streams and write effects, including usage
 // refusal and partial init outcomes at the same command boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
-  final schema = ContractSchema(
+  late final schema = ContractSchema(
     jsonObject(
       jsonDecode(
         File('contracts/json/public-result.schema.json').readAsStringSync(),
@@ -161,42 +161,42 @@ void main() {
   });
   test('CLI package deny preserves exact JSON2 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
-    await addPackageDeny(root, ['package:collection', 'package:collection']);
-    for (final outcome in [
-      'denied',
-      'empty-allow',
-      'overlap',
-      'incomplete',
-      'unowned',
-    ]) {
-      final incomplete = outcome == 'incomplete';
-      if (outcome == 'empty-allow' || outcome == 'overlap') {
-        final policy = File('${root.path}/architecture.yaml');
-        final original = (await policy.readAsString())
-            .split('\nexternal_dependencies:')
-            .first;
-        final rule = outcome == 'empty-allow'
-            ? {'allow': <String>[]}
-            : {
-                'allow': ['package:collection'],
-                'deny': ['package:collection', 'package:collection'],
-              };
-        await policy.writeAsString(
-          '$original\nexternal_dependencies: ${jsonEncode({
-            'modules': {'app': rule},
+    final policy = File('${root.path}/architecture.yaml');
+    final original = await policy.readAsString();
+    const collection = 'package:collection';
+    const deny = [collection, collection];
+    final overlap =
+        'external_dependencies: ${jsonEncode({
+          'modules': {
+            'app': {
+              'allow': [collection],
+              'deny': deny,
+            },
+          },
+        })}\n';
+    final externalDependencies = {
+      'denied':
+          'external_dependencies:\n  modules:\n    app:\n'
+          '      deny: ${jsonEncode(deny)}\n',
+      'empty-allow':
+          'external_dependencies: ${jsonEncode({
+            'modules': {
+              'app': {'allow': <String>[]},
+            },
           })}\n',
-        );
-      }
-
-      if (outcome == 'unowned') {
-        final policy = File('${root.path}/architecture.yaml');
-        await policy.writeAsString(
-          (await policy.readAsString()).replaceFirst(
-            'owns: [lib/app/]',
-            'owns: [lib/ordinary/]',
-          ),
-        );
-      }
+      'overlap': overlap,
+      'incomplete': overlap,
+      'unowned': overlap,
+    };
+    for (final MapEntry(key: outcome, value: section)
+        in externalDependencies.entries) {
+      final incomplete = outcome == 'incomplete';
+      final content = '$original\n$section';
+      await policy.writeAsString(
+        outcome == 'unowned'
+            ? content.replaceFirst('owns: [lib/app/]', 'owns: [lib/ordinary/]')
+            : content,
+      );
       await File('${root.path}/lib/app/main.dart').writeAsString(
         "import 'package:collection/collection.dart';\n"
         "export 'package:collection/collection.dart';\n"
@@ -256,6 +256,36 @@ void main() {
       expect(jsonObjects(payload['unknowns']).isNotEmpty, incomplete);
     }
   });
+  test(
+    'CLI check emits its complete report and status on stdout only',
+    () async {
+      final root = await Directory.systemTemp.createTemp('archway-check-cli-');
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      );
+      final stdout = StringBuffer(), stderr = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(stdout, stderr));
+      expect(exit, 0);
+      expect(stderr.toString(), '');
+      expect(stdout.toString().split('\n'), hasLength(2));
+      final output = jsonObject(jsonDecode(stdout.toString()));
+      expect(output['command'], 'check');
+      expect(output['status'], 'ok');
+      expect(output['exit_code'], 0);
+      expect(output['payload'], containsPair('analysis_complete', true));
+      expect(
+        jsonObjects(
+          jsonObject(jsonObject(output['payload'])['input_identity'])['inputs'],
+        ).single['kind'],
+        'policy',
+      );
+    },
+  );
   test(
     'CLI init emits one complete JSON result and creates its two files',
     () async {
