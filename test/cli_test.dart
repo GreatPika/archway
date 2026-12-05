@@ -165,22 +165,25 @@ void main() {
     final original = await policy.readAsString();
     const collection = 'package:collection';
     const deny = [collection, collection];
-    final overlap = 'external_dependencies: ${jsonEncode({
-      'modules': {
-        'app': {
-          'allow': [collection],
-          'deny': deny,
-        },
-      },
-    })}\n';
+    final overlap =
+        'external_dependencies: ${jsonEncode({
+          'modules': {
+            'app': {
+              'allow': [collection],
+              'deny': deny,
+            },
+          },
+        })}\n';
     final externalDependencies = {
-      'denied': 'external_dependencies:\n  modules:\n    app:\n'
+      'denied':
+          'external_dependencies:\n  modules:\n    app:\n'
           '      deny: ${jsonEncode(deny)}\n',
-      'empty-allow': 'external_dependencies: ${jsonEncode({
-        'modules': {
-          'app': {'allow': <String>[]},
-        },
-      })}\n',
+      'empty-allow':
+          'external_dependencies: ${jsonEncode({
+            'modules': {
+              'app': {'allow': <String>[]},
+            },
+          })}\n',
       'overlap': overlap,
       'incomplete': overlap,
       'unowned': overlap,
