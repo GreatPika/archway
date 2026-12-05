@@ -12,11 +12,20 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: 0032f4b71fa8fbec4275dd5a649bb1098bcaf489
+  CANDIDATE_SHA: 4a33e0465b40dc17312ee874a13ea7777ee77e38
   FOCUSED_TESTS: |
+    test/inspection/placement_test.dart
+    test/inspection/membership_test.dart
+    test/cli_test.dart
+    test/release_consistency_test.dart
+  FORMAT_FILES: |
     test/inspection/required_files_test.dart
     test/observations_test.dart
     test/module_structure_test.dart
+    test/inspection/placement_test.dart
+    test/inspection/membership_test.dart
+    test/cli_test.dart
+    test/release_consistency_test.dart
   RUN_INSTALLATION: 'false'
   CI: 'true'
   DASH__SUPPRESS_ANALYTICS: 'true'
@@ -86,7 +95,21 @@ jobs:
           dart --suppress-analytics pub get --enforce-lockfile
           git diff --exit-code -- pubspec.lock
 
+      - name: Check changed Dart formatting
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          format_files=()
+          while IFS= read -r source_path; do
+            if [[ -n "$source_path" ]]; then
+              test -f "$source_path"
+              format_files+=("$source_path")
+            fi
+          done <<< "$FORMAT_FILES"
+          test "${#format_files[@]}" -gt 0
+          dart --suppress-analytics format --output=none --set-exit-if-changed "${format_files[@]}"
+
       - name: Analyze package
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: dart --suppress-analytics analyze
 
       - name: Prepare genuine pinned Git package fixture
