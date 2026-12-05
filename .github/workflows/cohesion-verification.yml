@@ -1,0 +1,133 @@
+name: Cohesion verification
+
+on:
+  push:
+    branches: [verify/cohesion-b8c188e]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cohesion-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CANDIDATE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
+  FOCUSED_TESTS: |
+    test/inspection/required_files_test.dart
+    test/observations_test.dart
+    test/module_structure_test.dart
+  RUN_INSTALLATION: 'false'
+  CI: 'true'
+  DASH__SUPPRESS_ANALYTICS: 'true'
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout the exact candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify candidate identity
+        run: |
+          actual_sha=$(git rev-parse HEAD)
+          test "$actual_sha" = "$CANDIDATE_SHA"
+          printf 'Verified candidate SHA: %s\n' "$actual_sha"
+
+      - name: Prepare official Dart 3.13.3
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: '3.13.3'
+
+      - name: Prepare canonical SDK, cache, and temporary roots
+        run: |
+          owned_root=$(realpath -e "$(mktemp -d "$RUNNER_TEMP/archway-cohesion.XXXXXX")")
+          mkdir "$owned_root/temp" "$owned_root/pub-cache"
+          temp=$(realpath -e "$owned_root/temp")
+          cache=$(realpath -e "$owned_root/pub-cache")
+          sdk=$(realpath -e "$DART_HOME")
+          test "$(realpath -e "$(command -v dart)")" = "$sdk/bin/dart"
+          probe="$owned_root/verify-temp.dart"
+          cat > "$probe" <<'DART'
+          import 'dart:io';
+
+          void main(List<String> args) {
+            final observed = Directory.systemTemp.absolute;
+            final canonical = Directory(observed.resolveSymbolicLinksSync());
+            if (observed.uri != canonical.uri ||
+                canonical.path != args.single ||
+                FileSystemEntity.typeSync(canonical.path, followLinks: false) !=
+                    FileSystemEntityType.directory) {
+              throw StateError('Unexpected temporary root: ${observed.path}');
+            }
+            stdout.writeln('Verified fixture temp root: ${canonical.path}');
+          }
+          DART
+          TEMP="$temp" TMP="$temp" TMPDIR="$temp" dart --disable-dart-dev "$probe" "$temp"
+          rm "$probe"
+          {
+            printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\n' "$temp" "$temp" "$temp"
+            printf 'DART_SDK=%s\nPUB_CACHE=%s\n' "$sdk" "$cache"
+            printf 'ARCHWAY_FIXTURE_ROOT=%s\n' "$owned_root"
+          } >> "$GITHUB_ENV"
+          printf 'Selected SDK root: %s\nIsolated Pub cache: %s\n' "$sdk" "$cache"
+          dart --version
+
+      - name: Prepare locked dependencies
+        id: dependencies
+        run: |
+          dart --suppress-analytics pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+
+      - name: Analyze package
+        run: dart --suppress-analytics analyze
+
+      - name: Prepare genuine pinned Git package fixture
+        id: git_fixture
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          fixture="$ARCHWAY_FIXTURE_ROOT/git-fixture"
+          dart --suppress-analytics run tool/ci/prepare_package_process_pub.dart --git "$fixture" "$DART_SDK/bin/dart"
+          printf 'ARCHWAY_PUB_GIT_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+
+      - name: Verify contract manifest
+        id: manifest
+        if: ${{ !cancelled() && steps.git_fixture.outcome == 'success' }}
+        run: dart --suppress-analytics run contracts/run_tests.dart --manifest-only
+
+      - name: Run focused owning tests
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' }}
+        run: |
+          focused_tests=()
+          while IFS= read -r test_path; do
+            if [[ -n "$test_path" ]]; then
+              test -f "$test_path"
+              focused_tests+=("$test_path")
+            fi
+          done <<< "$FOCUSED_TESTS"
+          test "${#focused_tests[@]}" -gt 0
+          printf 'Focused test path: %s\n' "${focused_tests[@]}"
+          dart --suppress-analytics test --concurrency=2 -r expanded "${focused_tests[@]}"
+
+      - name: Run full source suite
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' }}
+        run: dart --suppress-analytics test --concurrency=2 -r expanded
+
+      - name: Run aggregate contracts
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' }}
+        run: dart --suppress-analytics run contracts/run_tests.dart
+
+      - name: Check the real installed command
+        if: ${{ env.RUN_INSTALLATION == 'true' }}
+        run: dart --suppress-analytics run tool/installed_package_smoke.dart --install-git . --ref "$CANDIDATE_SHA" --expected-commit "$CANDIDATE_SHA"
+
+      - name: Verify SDK update and reinstall with source unavailable
+        if: ${{ env.RUN_INSTALLATION == 'true' }}
+        run: dart --suppress-analytics run tool/installation_lifecycle.dart
