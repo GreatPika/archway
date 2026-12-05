@@ -4,6 +4,103 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'source_coverage.dart';
 
+/// Invocation-local immutable relation; compiler context membership stays separate.
+class PackageMembershipEvidence {
+  final List<MembershipFileFact> files;
+  final List<PackageMembershipFact> packages;
+  PackageMembershipEvidence(
+    List<MembershipFileFact> files,
+    List<PackageMembershipFact> packages,
+  ) : files = List.unmodifiable(files),
+      packages = List.unmodifiable(packages);
+}
+
+class MembershipRootFact {
+  final PackageDiscoveryProfile profile;
+  final PackageDependencyBinding binding;
+  final String sourceRoot;
+  final SourceRootFact? source;
+  final PackageDeclarationRoot? nativePackage;
+  final String path;
+  final bool available;
+  const MembershipRootFact(
+    this.profile,
+    this.binding,
+    this.sourceRoot,
+    this.source,
+    this.nativePackage,
+    this.path,
+    this.available,
+  );
+}
+
+class MembershipFileFact {
+  final PackageDiscoveryProfile profile;
+  final Ownership ownership;
+  final List<MembershipRootFact> roots;
+  final List<MembershipRootFact> unfinishedRoots;
+  final bool sourceAvailable;
+  bool get unique =>
+      sourceAvailable && roots.length == 1 && unfinishedRoots.isEmpty;
+  MembershipFileFact(
+    this.profile,
+    this.ownership,
+    List<MembershipRootFact> roots,
+    List<MembershipRootFact> unfinishedRoots,
+    this.sourceAvailable,
+  ) : roots = List.unmodifiable(roots),
+      unfinishedRoots = List.unmodifiable(unfinishedRoots);
+}
+
+/// Qualified native identity, independent of manifest syntax or compiler contexts.
+/// This compact immutable projection is built once per package for rendering;
+/// native syntax facets remain separate on the original root facts.
+class PackageIdentityFact {
+  final String canonicalDirectory;
+  final String? name;
+  final String? canonicalManifest;
+  final String nameStatus;
+  const PackageIdentityFact(
+    this.canonicalDirectory,
+    this.name,
+    this.nameStatus, {
+    this.canonicalManifest,
+  });
+  String? get qualifiedName => nameStatus == 'valid' ? name : null;
+}
+
+class PackageMembershipFact {
+  final PackageDiscoveryProfile profile;
+  final PackageDependencyBinding binding;
+  final List<MembershipRootFact> roots;
+  final List<MembershipFileFact> files;
+  final bool complete;
+  final Set<String> owners;
+  final PackageIdentityFact? identity;
+
+  /// A unique actual member proves presence even when another domain is unfinished.
+  bool? hasCurrentOwner(String owner) => owners.contains(owner)
+      ? true
+      : complete
+      ? false
+      : null;
+
+  PackageMembershipFact(
+    this.profile,
+    this.binding,
+    List<MembershipRootFact> roots,
+    List<MembershipFileFact> files,
+    bool complete, {
+    this.identity,
+  }) : roots = List.unmodifiable(roots),
+       files = List.unmodifiable(files),
+       complete = complete && files.every((file) => file.unique),
+       owners = Set.unmodifiable({
+         for (final file in files)
+           if (file.ownership.ownerId case final owner? when file.unique) owner,
+       });
+}
+
 // One transient prefix dispatch serves all selected profiles. Backreferences in
 // the frozen relation reuse the sole file/ownership rows, never a second corpus.
 class _MembershipDispatch {

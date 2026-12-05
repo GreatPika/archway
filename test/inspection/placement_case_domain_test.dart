@@ -1,5 +1,5 @@
+import 'package:archway/src/inspection/membership.dart';
 import 'package:archway/src/inspection/placement.dart';
-import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;

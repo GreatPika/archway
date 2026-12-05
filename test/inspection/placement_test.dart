@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/membership.dart';
 import 'package:archway/src/inspection/placement.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/plan.dart';
