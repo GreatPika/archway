@@ -4,6 +4,7 @@ import 'package:archway/src/inspection/input_observation.dart';
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
+import 'package:archway/src/inspection/observed_inputs.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
