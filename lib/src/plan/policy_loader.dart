@@ -2268,6 +2268,16 @@ void _validateOwnerLeaves(Iterable<PackageDiscoveryProfile> profiles) {
   }
 }
 
+// Each used profile indexes its original binding refs once during admission.
+Map<String, PackageDependencyBinding> _bindingIndex(
+  Map<PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>
+  selectedBindings,
+  PackageDiscoveryProfile profile,
+) => selectedBindings.putIfAbsent(
+  profile,
+  () => {for (final binding in profile.bindings) binding.root: binding},
+);
+
 // Resolve original project/binding/owner refs before any native acquisition.
 // Admission resolves all original refs and prepares exact addresses atomically.
 // ignore: number-of-parameters, halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
@@ -2285,8 +2295,6 @@ List<RequiredFileObligation> _requiredFiles(
   final rows = structure?['required_files'] as List<Object?>? ?? const [];
   if (rows.isEmpty) return const [];
   final result = <RequiredFileObligation>[];
-  // Each used profile indexes its original binding refs once during admission.
-  // This local lookup expires before Plan publication; profiles remain authoritative.
   // Admission-local sharing ends here; original rows retain only immutable refs.
   final addresses =
       <
@@ -2344,14 +2352,7 @@ List<RequiredFileObligation> _requiredFiles(
       if (profile == null ||
           profile.membership == null ||
           profile.project != project ||
-          selectedBindings.putIfAbsent(
-                profile,
-                () => {
-                  for (final selected in profile.bindings)
-                    selected.root: selected,
-                },
-              )[binding.root] !=
-              binding) {
+          _bindingIndex(selectedBindings, profile)[binding.root] != binding) {
         _invalidRoute(
           '$conditionAt/profile',
           'Condition requires membership of this original project and binding.',
@@ -2442,10 +2443,7 @@ List<ForbiddenPathRule> _forbiddenPaths(
         if (profile == null) {
           _invalidRoute('$at/root', 'Root requires an explicit profile.');
         }
-        final index = selectedBindings.putIfAbsent(
-          profile,
-          () => {for (final binding in profile.bindings) binding.root: binding},
-        );
+        final index = _bindingIndex(selectedBindings, profile);
         root = _membershipBinding(branch['root'], '$at/root', index);
       }
       StructuralRoute? route;
