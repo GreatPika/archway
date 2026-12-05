@@ -16,310 +16,112 @@ import '../tool/validation/json_schema.dart';
 void main() {
   test(
     'external dependency block and module lists have closed shapes',
-    () => _expectExternalDependencyShapes(
-      <(Object?, String?)>[
-        (<String, Object?>{}, null),
-        ({'modules': <String, Object?>{}}, null),
+    () => _expectExternalDependencyShapes(<(Object?, String?)>[
+      (<String, Object?>{}, null),
+      ({'modules': <String, Object?>{}}, null),
+      (
+        {
+          'modules': {'client': <String, Object?>{}},
+        },
+        null,
+      ),
+      (
+        {
+          'modules': {
+            'client': {'deny': <String>[]},
+          },
+        },
+        null,
+      ),
+      (
+        {
+          'modules': {
+            'client': {
+              'deny': [
+                'package:river',
+                'package:_Z9',
+                'dart:io',
+                'dart:_Ordinary7',
+              ],
+            },
+          },
+        },
+        null,
+      ),
+      for (final invalid in <Object?>[null, 'package:river', 3])
         (
           {
-            'modules': {'client': <String, Object?>{}},
+            'modules': {
+              'client': {'allow': invalid},
+            },
           },
+          '/external_dependencies/modules/client/allow',
+        ),
+      (null, '/external_dependencies'),
+      ({'extra': <String, Object?>{}}, '/external_dependencies/extra'),
+      ({'modules': null}, '/external_dependencies/modules'),
+      (
+        {
+          'modules': {'client': null},
+        },
+        '/external_dependencies/modules/client',
+      ),
+      (
+        {
+          'modules': {
+            'client': {'deny': null},
+          },
+        },
+        '/external_dependencies/modules/client/deny',
+      ),
+      (
+        {
+          'modules': {
+            'client': {'deny': 'package:river'},
+          },
+        },
+        '/external_dependencies/modules/client/deny',
+      ),
+      (
+        {
+          'modules': {
+            'client': {'denny': <Object?>[]},
+          },
+        },
+        '/external_dependencies/modules/client/denny',
+      ),
+      (
+        {
+          'modules': {
+            'client': {'allow': <Object?>[]},
+          },
+        },
+        null,
+      ),
+      (
+        {
+          'modules': {
+            'client': {
+              'required': ['package:river'],
+            },
+          },
+        },
+        '/external_dependencies/modules/client/required',
+      ),
+      for (final field in ['allow', 'deny'])
+        for (final token in <Object?>[
           null,
-        ),
-        (
-          {
-            'modules': {
-              'client': {'deny': <String>[]},
-            },
-          },
-          null,
-        ),
-        (
-          {
-            'modules': {
-              'client': {
-                'deny': [
-                  'package:river',
-                  'package:_Z9',
-                  'dart:io',
-                  'dart:_Ordinary7',
-                ],
-              },
-            },
-          },
-          null,
-        ),
-        for (final invalid in <Object?>[null, 'package:river', 3])
-          (
-            {
-              'modules': {
-                'client': {'allow': invalid},
-              },
-            },
-            '/external_dependencies/modules/client/allow',
-          ),
-        (null, '/external_dependencies'),
-        ({'extra': <String, Object?>{}}, '/external_dependencies/extra'),
-        ({'modules': null}, '/external_dependencies/modules'),
-        (
-          {
-            'modules': {'client': null},
-          },
-          '/external_dependencies/modules/client',
-        ),
-        (
-          {
-            'modules': {
-              'client': {'deny': null},
-            },
-          },
-          '/external_dependencies/modules/client/deny',
-        ),
-        (
-          {
-            'modules': {
-              'client': {'deny': 'package:river'},
-            },
-          },
-          '/external_dependencies/modules/client/deny',
-        ),
-        (
-          {
-            'modules': {
-              'client': {'denny': <Object?>[]},
-            },
-          },
-          '/external_dependencies/modules/client/denny',
-        ),
-        (
-          {
-            'modules': {
-              'client': {'allow': <Object?>[]},
-            },
-          },
-          null,
-        ),
-        (
-          {
-            'modules': {
-              'client': {
-                'required': ['package:river'],
-              },
-            },
-          },
-          '/external_dependencies/modules/client/required',
-        ),
-        for (final field in ['allow', 'deny'])
-          for (final token in <Object?>[
-            null,
-            3,
-            'river',
-            'dart:',
-            'dart:1bad',
-            ' dart:io',
-            'dart:io/io.dart',
-            'dart:io?x',
-            'dart:i%6f',
-            'dart:io#x',
-            'dart:*',
-            'dart:io\n',
-            'package:1bad',
-            ' package:river',
-            'package:river/',
-            'package:river?x',
-            'package:r%69ver',
-            'package:river#x',
-            'package:*',
-            'package:river\n',
-          ])
-            (
-              {
-                'modules': {
-                  'client': {
-                    field: [token],
-                  },
-                },
-              },
-              '/external_dependencies/modules/client/$field/0',
-            ),
-      ],
-    ),
-  );
-  test(
-    'qualified entrypoints, targets and specifiers have closed shapes',
-    () => _expectExternalDependencyShapes(
-      <(Object?, String?)>[
-        for (final entries in <Map<String, Object?>>[
-          {},
-          {'package:river': <String, Object?>{}},
-          {
-            'package:river': {'targets': <String, Object?>{}},
-          },
-          {
-            'package:river': {
-              'targets': {'allow': <String>[]},
-            },
-          },
-          {
-            'package:river': {
-              'targets': {
-                'deny': [
-                  r'a\..\api.dart',
-                  'é.dart',
-                  'e\u0301.dart',
-                  'A%#.dart',
-                ],
-              },
-            },
-          },
-          for (final key in ['dart:io', 'dart:ui'])
-            {
-              key: {
-                'targets': {
-                  'allow': ['lib/../lib/io/io.dart', 'ui/ui.dart'],
-                  'deny': <String>[],
-                },
-              },
-            },
-          {
-            'dart:io': {'specifiers': <String, Object?>{}},
-          },
-          {
-            'package:river': {
-              'specifiers': {
-                'allow': <String>[],
-                'deny': [' ', r'..\a', 'e\u0301', 'a/../b', '%61', '~/#'],
-              },
-            },
-          },
-        ])
-          (
-            {
-              'modules': {
-                'client': {'entrypoints': entries},
-              },
-            },
-            null,
-          ),
-        for (final (entries, suffix) in <(Object?, String)>[
-          (null, ''),
-          (<Object?>[], ''),
-          ({'npm:@scope/river': <String, Object?>{}}, '/npm:@scope~1river'),
-          (
-            {'package:river/file.dart': <String, Object?>{}},
-            '/package:river~1file.dart',
-          ),
-          ({'dart:io': null}, '/dart:io'),
-          (
-            {
-              'package:river': {'targets': null},
-            },
-            '/package:river/targets',
-          ),
-          (
-            {
-              'package:river': {
-                'targets': {'required': <String>[]},
-              },
-            },
-            '/package:river/targets/required',
-          ),
-          for (final path in ['', '/api.dart', '*.dart'])
-            (
-              {
-                'package:river': {
-                  'targets': {
-                    'allow': [path],
-                  },
-                },
-              },
-              '/package:river/targets/allow/0',
-            ),
-
-          (
-            {
-              'dart:io': {'targets': null},
-            },
-            '/dart:io/targets',
-          ),
-          (
-            {
-              'dart:io': {'specifiers': null},
-            },
-            '/dart:io/specifiers',
-          ),
-          (
-            {
-              'dart:io': {
-                'specifiers': {'required': <String>[]},
-              },
-            },
-            '/dart:io/specifiers/required',
-          ),
-          (
-            {
-              'dart:io': {
-                'specifiers': {'deny': ''},
-              },
-            },
-            '/dart:io/specifiers/deny',
-          ),
-          (
-            {
-              'dart:io': {
-                'specifiers': {
-                  'allow': [''],
-                },
-              },
-            },
-            '/dart:io/specifiers/allow/0',
-          ),
-          (
-            {
-              'dart:io': {
-                'specifiers': {
-                  'deny': [7],
-                },
-              },
-            },
-            '/dart:io/specifiers/deny/0',
-          ),
-        ])
-          (
-            {
-              'modules': {
-                'client': {'entrypoints': entries},
-              },
-            },
-            '/external_dependencies/modules/client/entrypoints$suffix',
-          ),
-      ],
-    ),
-  );
-  test(
-    'package owner selectors and module IDs have closed shapes',
-    () => _expectExternalDependencyShapes(
-      <(Object?, String?)>[
-        ({'owners': <String, Object?>{}}, null),
-        (
-          {
-            'owners': {'package:river': 'client', 'package:_Z9': 'store'},
-          },
-          null,
-        ),
-        for (final invalid in <Object?>[null, [], 'client', 3])
-          ({'owners': invalid}, '/external_dependencies/owners'),
-        for (final owner in <Object?>[null, 3, [], {}, '', 'client/other'])
-          (
-            {
-              'owners': {'package:river': owner},
-            },
-            '/external_dependencies/owners/package:river',
-          ),
-        for (final selector in [
-          'dart:io',
+          3,
           'river',
-          'package:',
+          'dart:',
+          'dart:1bad',
+          ' dart:io',
+          'dart:io/io.dart',
+          'dart:io?x',
+          'dart:i%6f',
+          'dart:io#x',
+          'dart:*',
+          'dart:io\n',
           'package:1bad',
           ' package:river',
           'package:river/',
@@ -328,328 +130,508 @@ void main() {
           'package:river#x',
           'package:*',
           'package:river\n',
-          'package:~bad/key',
         ])
           (
             {
-              'owners': {selector: 'client'},
+              'modules': {
+                'client': {
+                  field: [token],
+                },
+              },
             },
-            '/external_dependencies/owners/${selector.replaceAll('~', '~0').replaceAll('/', '~1')}',
+            '/external_dependencies/modules/client/$field/0',
           ),
-      ],
-    ),
+    ]),
+  );
+  test(
+    'qualified entrypoints, targets and specifiers have closed shapes',
+    () => _expectExternalDependencyShapes(<(Object?, String?)>[
+      for (final entries in <Map<String, Object?>>[
+        {},
+        {'package:river': <String, Object?>{}},
+        {
+          'package:river': {'targets': <String, Object?>{}},
+        },
+        {
+          'package:river': {
+            'targets': {'allow': <String>[]},
+          },
+        },
+        {
+          'package:river': {
+            'targets': {
+              'deny': [r'a\..\api.dart', 'é.dart', 'e\u0301.dart', 'A%#.dart'],
+            },
+          },
+        },
+        for (final key in ['dart:io', 'dart:ui'])
+          {
+            key: {
+              'targets': {
+                'allow': ['lib/../lib/io/io.dart', 'ui/ui.dart'],
+                'deny': <String>[],
+              },
+            },
+          },
+        {
+          'dart:io': {'specifiers': <String, Object?>{}},
+        },
+        {
+          'package:river': {
+            'specifiers': {
+              'allow': <String>[],
+              'deny': [' ', r'..\a', 'e\u0301', 'a/../b', '%61', '~/#'],
+            },
+          },
+        },
+      ])
+        (
+          {
+            'modules': {
+              'client': {'entrypoints': entries},
+            },
+          },
+          null,
+        ),
+      for (final (entries, suffix) in <(Object?, String)>[
+        (null, ''),
+        (<Object?>[], ''),
+        ({'npm:@scope/river': <String, Object?>{}}, '/npm:@scope~1river'),
+        (
+          {'package:river/file.dart': <String, Object?>{}},
+          '/package:river~1file.dart',
+        ),
+        ({'dart:io': null}, '/dart:io'),
+        (
+          {
+            'package:river': {'targets': null},
+          },
+          '/package:river/targets',
+        ),
+        (
+          {
+            'package:river': {
+              'targets': {'required': <String>[]},
+            },
+          },
+          '/package:river/targets/required',
+        ),
+        for (final path in ['', '/api.dart', '*.dart'])
+          (
+            {
+              'package:river': {
+                'targets': {
+                  'allow': [path],
+                },
+              },
+            },
+            '/package:river/targets/allow/0',
+          ),
+
+        (
+          {
+            'dart:io': {'targets': null},
+          },
+          '/dart:io/targets',
+        ),
+        (
+          {
+            'dart:io': {'specifiers': null},
+          },
+          '/dart:io/specifiers',
+        ),
+        (
+          {
+            'dart:io': {
+              'specifiers': {'required': <String>[]},
+            },
+          },
+          '/dart:io/specifiers/required',
+        ),
+        (
+          {
+            'dart:io': {
+              'specifiers': {'deny': ''},
+            },
+          },
+          '/dart:io/specifiers/deny',
+        ),
+        (
+          {
+            'dart:io': {
+              'specifiers': {
+                'allow': [''],
+              },
+            },
+          },
+          '/dart:io/specifiers/allow/0',
+        ),
+        (
+          {
+            'dart:io': {
+              'specifiers': {
+                'deny': [7],
+              },
+            },
+          },
+          '/dart:io/specifiers/deny/0',
+        ),
+      ])
+        (
+          {
+            'modules': {
+              'client': {'entrypoints': entries},
+            },
+          },
+          '/external_dependencies/modules/client/entrypoints$suffix',
+        ),
+    ]),
+  );
+  test(
+    'package owner selectors and module IDs have closed shapes',
+    () => _expectExternalDependencyShapes(<(Object?, String?)>[
+      ({'owners': <String, Object?>{}}, null),
+      (
+        {
+          'owners': {'package:river': 'client', 'package:_Z9': 'store'},
+        },
+        null,
+      ),
+      for (final invalid in <Object?>[null, [], 'client', 3])
+        ({'owners': invalid}, '/external_dependencies/owners'),
+      for (final owner in <Object?>[null, 3, [], {}, '', 'client/other'])
+        (
+          {
+            'owners': {'package:river': owner},
+          },
+          '/external_dependencies/owners/package:river',
+        ),
+      for (final selector in [
+        'dart:io',
+        'river',
+        'package:',
+        'package:1bad',
+        ' package:river',
+        'package:river/',
+        'package:river?x',
+        'package:r%69ver',
+        'package:river#x',
+        'package:*',
+        'package:river\n',
+        'package:~bad/key',
+      ])
+        (
+          {
+            'owners': {selector: 'client'},
+          },
+          '/external_dependencies/owners/${selector.replaceAll('~', '~0').replaceAll('/', '~1')}',
+        ),
+    ]),
   );
   test(
     'central declarations and root references have closed shapes',
-    () => _expectExternalDependencyShapes(
-      <(Object?, String?)>[
-        ({'declarations': <String, Object?>{}}, null),
+    () => _expectExternalDependencyShapes(<(Object?, String?)>[
+      ({'declarations': <String, Object?>{}}, null),
+      (
+        {
+          'declarations': {'package:http': <Object?>[]},
+        },
+        null,
+      ),
+      (
+        {
+          'declarations': {
+            'package:http': [
+              {'project': 'fixture', 'root': './'},
+            ],
+          },
+          'packages': [
+            {'project': 'fixture', 'root': './', 'owner': 'client'},
+          ],
+        },
+        null,
+      ),
+      for (final key in ['http', 'dart:io', 'npm:http', 'package:@scope/x'])
         (
           {
-            'declarations': {'package:http': <Object?>[]},
+            'declarations': {key: <Object?>[]},
           },
-          null,
+          '/external_dependencies/declarations/${key.replaceAll('/', '~1')}',
         ),
+      ({'declarations': null}, '/external_dependencies/declarations'),
+      (
+        {
+          'declarations': {'package:http': <String, Object?>{}},
+        },
+        '/external_dependencies/declarations/package:http',
+      ),
+      for (final (reference, pointer) in <(Object?, String)>[
+        (null, ''),
+        ({'project': 'fixture'}, '/root'),
+        ({'project': 7, 'root': './'}, '/project'),
+        ({'project': 'fixture', 'root': '/outside'}, '/root'),
+        ({'project': 'fixture', 'root': './', 'owner': 'client'}, '/owner'),
+      ])
         (
           {
             'declarations': {
-              'package:http': [
-                {'project': 'fixture', 'root': './'},
-              ],
+              'package:http': [reference],
             },
-            'packages': [
-              {'project': 'fixture', 'root': './', 'owner': 'client'},
-            ],
           },
-          null,
+          '/external_dependencies/declarations/package:http/0$pointer',
         ),
-        for (final key in ['http', 'dart:io', 'npm:http', 'package:@scope/x'])
-          (
-            {
-              'declarations': {key: <Object?>[]},
-            },
-            '/external_dependencies/declarations/${key.replaceAll('/', '~1')}',
-          ),
-        ({'declarations': null}, '/external_dependencies/declarations'),
-        (
-          {
-            'declarations': {'package:http': <String, Object?>{}},
-          },
-          '/external_dependencies/declarations/package:http',
-        ),
-        for (final (reference, pointer) in <(Object?, String)>[
-          (null, ''),
-          ({'project': 'fixture'}, '/root'),
-          ({'project': 7, 'root': './'}, '/project'),
-          ({'project': 'fixture', 'root': '/outside'}, '/root'),
-          ({'project': 'fixture', 'root': './', 'owner': 'client'}, '/owner'),
-        ])
-          (
-            {
-              'declarations': {
-                'package:http': [reference],
-              },
-            },
-            '/external_dependencies/declarations/package:http/0$pointer',
-          ),
-      ],
-    ),
+    ]),
   );
   test(
     'bare package sections and path constraints have closed shapes',
-    () => _expectExternalDependencyShapes(
-      <(Object?, String?)>[
-        ({'packages': <Object?>[]}, null),
+    () => _expectExternalDependencyShapes(<(Object?, String?)>[
+      ({'packages': <Object?>[]}, null),
+      (
+        {
+          'packages': [
+            {
+              'project': 'fixture',
+              'root': 'nested/',
+              'dependencies': {
+                'allow': ['_Z9'],
+                'deny': ['unused'],
+              },
+            },
+          ],
+        },
+        null,
+      ),
+      for (final sections in [
+        <String, Object?>{},
+        {'dev_dependencies': <String, Object?>{}},
+        {
+          'owner': 'client',
+          'dependencies': {
+            'constraints': {
+              'core': {
+                'source': 'path',
+                'roots': [
+                  {'project': 'fixture', 'root': './'},
+                ],
+                'entrypoint': 'lib/store/api.dart',
+              },
+            },
+          },
+        },
+        {'dependency_overrides': <String, Object?>{}, 'owner': 'client'},
+        {
+          'dependencies': {'required': <String>[]},
+        },
+        {
+          'dev_dependencies': {'required': <String>[]},
+        },
+        for (final section in ['dependencies', 'dev_dependencies'])
+          {
+            'owner': 'client',
+            section: {
+              'required': ['_Z9', '_Z9'],
+            },
+          },
+        {
+          'dependency_overrides': {
+            'allow': <String>[],
+            'deny': ['_Z9', '_Z9'],
+          },
+        },
+        {
+          'dependencies': <String, Object?>{},
+          'dev_dependencies': {'allow': <String>[]},
+        },
+      ])
         (
           {
             'packages': [
-              {
-                'project': 'fixture',
-                'root': 'nested/',
-                'dependencies': {
-                  'allow': ['_Z9'],
-                  'deny': ['unused'],
-                },
-              },
+              {'project': 'fixture', 'root': './', ...sections},
             ],
           },
           null,
         ),
-        for (final sections in [
-          <String, Object?>{},
-          {'dev_dependencies': <String, Object?>{}},
+      for (final (fields, pointer) in <(Map<String, Object?>, String)>[
+        for (final (constraint, suffix) in <(Map<String, Object?>, String)>[
+          (
+            {
+              'source': 'npm',
+              'roots': [
+                {'project': 'fixture', 'root': './'},
+              ],
+              'entrypoint': 'lib/api.dart',
+            },
+            'core/source',
+          ),
+          (
+            {
+              'source': 'path',
+              'roots': <Object?>[],
+              'entrypoint': 'lib/api.dart',
+            },
+            'core/roots',
+          ),
+          (
+            {
+              'source': 'path',
+              'roots': [
+                {'project': 'fixture', 'root': './'},
+              ],
+              'entrypoint': null,
+            },
+            'core/entrypoint',
+          ),
+          (
+            {
+              'source': 'path',
+              'roots': [
+                {'project': 'fixture', 'root': './'},
+              ],
+              'entrypoint': 'lib/api.dart',
+              'extra': null,
+            },
+            'core/extra',
+          ),
+        ])
+          (
+            {
+              'dependency_overrides': {
+                'constraints': {'core': constraint},
+              },
+            },
+            'dependency_overrides/constraints/$suffix',
+          ),
+        (
           {
-            'owner': 'client',
             'dependencies': {
               'constraints': {
-                'core': {
+                '@scope/core': {
                   'source': 'path',
                   'roots': [
                     {'project': 'fixture', 'root': './'},
                   ],
-                  'entrypoint': 'lib/store/api.dart',
+                  'entrypoint': 'lib/api.dart',
                 },
               },
             },
           },
-          {'dependency_overrides': <String, Object?>{}, 'owner': 'client'},
-          {
-            'dependencies': {'required': <String>[]},
-          },
-          {
-            'dev_dependencies': {'required': <String>[]},
-          },
-          for (final section in ['dependencies', 'dev_dependencies'])
-            {
-              'owner': 'client',
-              section: {
-                'required': ['_Z9', '_Z9'],
-              },
-            },
+          'dependencies/constraints/@scope~1core',
+        ),
+
+        ({'dependency_overrides': null}, 'dependency_overrides'),
+        (
           {
             'dependency_overrides': {
-              'allow': <String>[],
-              'deny': ['_Z9', '_Z9'],
+              'required': ['needed'],
             },
           },
+          'dependency_overrides/required',
+        ),
+        (
           {
-            'dependencies': <String, Object?>{},
-            'dev_dependencies': {'allow': <String>[]},
+            'dependency_overrides': {'constraints': null},
           },
+          'dependency_overrides/constraints',
+        ),
+        (
+          {
+            'dependency_overrides': {
+              'deny': ['npm:river'],
+            },
+          },
+          'dependency_overrides/deny/0',
+        ),
+        (
+          {
+            'dependency_overrides': {
+              'deny': ['@scope/river'],
+            },
+          },
+          'dependency_overrides/deny/0',
+        ),
+        (
+          {
+            'dependency_overrides': {
+              'allow': ['bad-name'],
+            },
+          },
+          'dependency_overrides/allow/0',
+        ),
+        for (final owner in <Object?>[null, 7, [], {}, '', 'bad/name'])
+          ({'dependencies': <String, Object?>{}, 'owner': owner}, 'owner'),
+        for (final section in ['dependencies', 'dev_dependencies'])
+          for (final invalid in <Object?>[null, 'http', 7, {}])
+            (
+              {
+                section: {'required': invalid},
+              },
+              '$section/required',
+            ),
+        (
+          {
+            'dependency_overrides': <String, Object?>{},
+            'roles': <String, Object?>{},
+          },
+          'roles',
+        ),
+
+        ({'dev_dependencies': null}, 'dev_dependencies'),
+        ({'dependencies': null}, 'dependencies'),
+        ({'dev_dependencies': []}, 'dev_dependencies'),
+        ({'dependencies': {}, 'other_dependencies': {}}, 'other_dependencies'),
+        (
+          {
+            'dependencies': {},
+            'dev_dependencies': {'allow': null},
+          },
+          'dev_dependencies/allow',
+        ),
+        (
+          {
+            'dev_dependencies': {
+              'deny': ['bad-name'],
+            },
+          },
+          'dev_dependencies/deny/0',
+        ),
+      ])
+        (
+          {
+            'packages': [
+              {'project': 'fixture', 'root': './', ...fields},
+            ],
+          },
+          '/external_dependencies/packages/0/$pointer',
+        ),
+      for (final field in ['allow', 'deny', 'required'])
+        for (final token in <Object?>[
+          null,
+          7,
+          '',
+          'package:river',
+          'dart:io',
+          '@scope/pkg',
+          '1bad',
+          'bad-name',
+          'river/x',
+          'river\n',
+          'réseau',
         ])
           (
             {
               'packages': [
-                {'project': 'fixture', 'root': './', ...sections},
-              ],
-            },
-            null,
-          ),
-        for (final (fields, pointer) in <(Map<String, Object?>, String)>[
-          for (final (constraint, suffix) in <(Map<String, Object?>, String)>[
-            (
-              {
-                'source': 'npm',
-                'roots': [
-                  {'project': 'fixture', 'root': './'},
-                ],
-                'entrypoint': 'lib/api.dart',
-              },
-              'core/source',
-            ),
-            (
-              {
-                'source': 'path',
-                'roots': <Object?>[],
-                'entrypoint': 'lib/api.dart',
-              },
-              'core/roots',
-            ),
-            (
-              {
-                'source': 'path',
-                'roots': [
-                  {'project': 'fixture', 'root': './'},
-                ],
-                'entrypoint': null,
-              },
-              'core/entrypoint',
-            ),
-            (
-              {
-                'source': 'path',
-                'roots': [
-                  {'project': 'fixture', 'root': './'},
-                ],
-                'entrypoint': 'lib/api.dart',
-                'extra': null,
-              },
-              'core/extra',
-            ),
-          ])
-            (
-              {
-                'dependency_overrides': {
-                  'constraints': {'core': constraint},
-                },
-              },
-              'dependency_overrides/constraints/$suffix',
-            ),
-          (
-            {
-              'dependencies': {
-                'constraints': {
-                  '@scope/core': {
-                    'source': 'path',
-                    'roots': [
-                      {'project': 'fixture', 'root': './'},
-                    ],
-                    'entrypoint': 'lib/api.dart',
-                  },
-                },
-              },
-            },
-            'dependencies/constraints/@scope~1core',
-          ),
-
-          ({'dependency_overrides': null}, 'dependency_overrides'),
-          (
-            {
-              'dependency_overrides': {
-                'required': ['needed'],
-              },
-            },
-            'dependency_overrides/required',
-          ),
-          (
-            {
-              'dependency_overrides': {'constraints': null},
-            },
-            'dependency_overrides/constraints',
-          ),
-          (
-            {
-              'dependency_overrides': {
-                'deny': ['npm:river'],
-              },
-            },
-            'dependency_overrides/deny/0',
-          ),
-          (
-            {
-              'dependency_overrides': {
-                'deny': ['@scope/river'],
-              },
-            },
-            'dependency_overrides/deny/0',
-          ),
-          (
-            {
-              'dependency_overrides': {
-                'allow': ['bad-name'],
-              },
-            },
-            'dependency_overrides/allow/0',
-          ),
-          for (final owner in <Object?>[null, 7, [], {}, '', 'bad/name'])
-            ({'dependencies': <String, Object?>{}, 'owner': owner}, 'owner'),
-          for (final section in ['dependencies', 'dev_dependencies'])
-            for (final invalid in <Object?>[null, 'http', 7, {}])
-              (
                 {
-                  section: {'required': invalid},
+                  'project': 'fixture',
+                  'root': './',
+                  'dependencies': {
+                    field: [token],
+                  },
                 },
-                '$section/required',
-              ),
-          (
-            {
-              'dependency_overrides': <String, Object?>{},
-              'roles': <String, Object?>{},
-            },
-            'roles',
-          ),
-
-          ({'dev_dependencies': null}, 'dev_dependencies'),
-          ({'dependencies': null}, 'dependencies'),
-          ({'dev_dependencies': []}, 'dev_dependencies'),
-          (
-            {'dependencies': {}, 'other_dependencies': {}},
-            'other_dependencies',
-          ),
-          (
-            {
-              'dependencies': {},
-              'dev_dependencies': {'allow': null},
-            },
-            'dev_dependencies/allow',
-          ),
-          (
-            {
-              'dev_dependencies': {
-                'deny': ['bad-name'],
-              },
-            },
-            'dev_dependencies/deny/0',
-          ),
-        ])
-          (
-            {
-              'packages': [
-                {'project': 'fixture', 'root': './', ...fields},
               ],
             },
-            '/external_dependencies/packages/0/$pointer',
+            '/external_dependencies/packages/0/dependencies/$field/0',
           ),
-        for (final field in ['allow', 'deny', 'required'])
-          for (final token in <Object?>[
-            null,
-            7,
-            '',
-            'package:river',
-            'dart:io',
-            '@scope/pkg',
-            '1bad',
-            'bad-name',
-            'river/x',
-            'river\n',
-            'réseau',
-          ])
-            (
-              {
-                'packages': [
-                  {
-                    'project': 'fixture',
-                    'root': './',
-                    'dependencies': {
-                      field: [token],
-                    },
-                  },
-                ],
-              },
-              '/external_dependencies/packages/0/dependencies/$field/0',
-            ),
-      ],
-    ),
+    ]),
   );
   _pathShapeConformance();
   _pathOrderConformance();
@@ -1229,10 +1211,7 @@ Future<void> _expectExternalDependencyShapes(
     expect(absent.status, 'ok');
     final original = absent.plan ?? fail('Expected absent-key Plan.');
     for (final (block, pointer) in cases) {
-      final policy = <String, Object?>{
-        ...base,
-        'external_dependencies': block,
-      };
+      final policy = <String, Object?>{...base, 'external_dependencies': block};
       await file.writeAsString(jsonEncode(policy));
       final loaded = await loadPlan(selection);
       expect(schema.errors(policy).isEmpty, pointer == null, reason: '$block');
@@ -1318,21 +1297,14 @@ void _expectSamePlanQueries(Plan plan, Plan original) {
       originalDeclared.rulePointer,
     ),
   );
-  final paths = plan.allowsPaths(
-    'lib/client/main.dart',
-    'lib/store/api.dart',
-  );
+  final paths = plan.allowsPaths('lib/client/main.dart', 'lib/store/api.dart');
   final originalPaths = original.allowsPaths(
     'lib/client/main.dart',
     'lib/store/api.dart',
   );
   expect(
     (paths.decision, paths.reason, paths.rulePointer),
-    (
-      originalPaths.decision,
-      originalPaths.reason,
-      originalPaths.rulePointer,
-    ),
+    (originalPaths.decision, originalPaths.reason, originalPaths.rulePointer),
   );
 }
 
