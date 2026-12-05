@@ -403,6 +403,7 @@ _Reach? _targetFamily(String target) {
     'plan/plan.dart' => _Reach.query,
     'inspection/assessment.dart' => _Reach.assessment,
     'inspection/forbidden_paths.dart' => _Reach.assessment,
+    'inspection/required_files.dart' => _Reach.assessment,
     'inspection/report.dart' => _Reach.report,
     'io/file_output.dart' || 'io/physical_paths.dart' => _Reach.filesystem,
     'inspection/corpus.dart' => _Reach.corpus,
