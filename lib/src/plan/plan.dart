@@ -42,8 +42,8 @@ class Plan {
   final Map<String, List<RequiredDependencySelection>> _requiredDeclarations;
 
   /// Internal construction seam for normalized, schema-checked policy values.
-  /// The loader alone constructs production plans; it completes cross-node
-  /// validation before exposing the plan. All collections are copied immutably.
+  /// Synchronous policy admission constructs and validates each production plan.
+  /// The loader publishes the result. All collections are copied immutably.
   // Prepare primary immutable indexes and their one shared capture view together.
   // ignore: cyclomatic-complexity
   Plan.validated(

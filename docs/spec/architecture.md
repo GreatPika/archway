@@ -352,8 +352,13 @@ projects containing Dart parts remains supported.
 - **Plan:** `plan.dart` is the immutable query model. `policy_definition.dart`
   owns policy values/configuration; `repository_path.dart` owns lexical paths and
   deterministic text ordering. `policy_loader.dart` owns exact-byte reading,
-  hash, semantic validation and load diagnostics; `policy_yaml.dart` and
-  `policy_schema.dart` own syntax and closed shape validation.
+  hashing, cancellation, local contract probes and load diagnostics.
+  `policy_admission.dart` validates the accepted bytes synchronously and returns
+  the immutable Plan and ordered local contract references. `policy_yaml.dart`
+  and `policy_schema.dart` own syntax and closed shape validation. After
+  admission the loader probes local contracts, appends cycle warnings and
+  applies the final cancellation check before publishing the result with any
+  empty-plan warning.
   `pub_policy_codec.dart` is the concrete pure Pub codec for native collection IDs,
   declaration/selector token admission, closed allow/deny/required and source:path constraint grammar and normalized
   rule values. It performs no acquisition or permission evaluation. The
@@ -363,8 +368,9 @@ projects containing Dart parts remains supported.
   source only on explicit regeneration. Plan does not read the schema or call
   that tool at runtime. `Plan.validated`
   is an internal constructor whose caller must supply validated normalized
-  values; the loader is its production caller. The model never imports its loader,
-  filesystem I/O, YAML, Inspection or an analyzer. Plan also owns the sole
+  values; policy admission is its production caller. The model never imports
+  policy admission, its loader, filesystem I/O, YAML, Inspection or an analyzer.
+  Plan also owns the sole
   nonlocal-use predicate and one immutable nullable allow index plus deny index
   per exact-name rule role. One primary immutable module-to-use-rules map composes
   name rules with one exact qualified-key entry map composing targets and specifiers; it reuses the same list
@@ -397,9 +403,10 @@ projects containing Dart parts remains supported.
   package-owner permission. Each active root projects a small immutable ordered
   section-to-original-pointer map, containing acquisition configuration only.
   Native declaration values compose name rules with a first-pointer required map;
-  module-use rules gain no required capability. The loader resolves the optional
-  explicit/inferred manifest module with the same pure Plan-owned classifier used
-  by path queries, over normalized nodes/scope/exclude before publishing one Plan.
+  module-use rules gain no required capability. Policy admission resolves the
+  optional explicit/inferred manifest module with the same pure Plan-owned
+  classifier used by path queries, over normalized nodes/scope/exclude, before
+  the loader publishes the Plan.
   Transient staging bindings are replaced with resolved bindings sharing their
   frozen rule maps; no manifest or SDK is acquired. A once-per-generation O(R)
   required evaluation view references those same primary required maps, without a
