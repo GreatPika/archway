@@ -126,7 +126,8 @@ void _testCompiledIdentity() {
 
 void _testReleaseIdentity() {
   test('package and executable declare the same release version', () async {
-    final package = loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+    final package =
+        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
     final version = package['version'] as String;
     expect(archwayVersion, version);
     expect(package['publish_to'], 'none');
