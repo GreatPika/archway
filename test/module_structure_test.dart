@@ -174,7 +174,7 @@ const _externalGrants = <String, Set<String>>{
   },
   'dart:convert': {
     'cli/cli_output.dart',
-    'plan/policy_loader.dart',
+    'plan/policy_admission.dart',
     'io/file_output.dart',
     'inspection/dart_adapter.dart',
     'inspection/dart_context.dart',
@@ -397,7 +397,7 @@ _Reach? _targetFamily(String target) {
   if (_analyzer(target)) return _Reach.analyzer;
   if (target.startsWith('package:yaml/')) return _Reach.yaml;
   return switch (_role(target)) {
-    'plan/policy_loader.dart' => _Reach.loader,
+    'plan/policy_loader.dart' || 'plan/policy_admission.dart' => _Reach.loader,
     'plan/plan.dart' => _Reach.query,
     'inspection/assessment.dart' => _Reach.assessment,
     'inspection/forbidden_paths.dart' => _Reach.assessment,
