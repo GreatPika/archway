@@ -9,9 +9,8 @@ import 'policy_yaml.dart';
 import 'repository_path.dart';
 
 // Publish only the validated plan and the ordered local contract references.
-({Plan plan, List<({String value, String pointer})> localContracts}) admitPolicy(
-  List<int> bytes,
-) {
+({Plan plan, List<({String value, String pointer})> localContracts})
+admitPolicy(List<int> bytes) {
   // Shape checks parse every template field in order. Keep one parsed value
   // per original text for semantic admission, then release the lookup.
   final templates = <String, StructuralPathTemplate>{};
@@ -20,9 +19,7 @@ import 'repository_path.dart';
   final originalOwnsNodes = _occupancySelection(policy, 'owns').toSet();
   final routes = _structuralRoutes(policy, templates);
   final projects = {
-    for (final project in _policyProjects(
-      policy['projects'] as List<Object?>,
-    ))
+    for (final project in _policyProjects(policy['projects'] as List<Object?>))
       project.id: project,
   };
   final bindings = _packageBindings(policy, projects);
@@ -2015,10 +2012,7 @@ void _validateOwnerLeaves(Iterable<PackageDiscoveryProfile> profiles) {
   }
   final diagnostics = [for (final group in groups.values) ...group.validate()];
   if (diagnostics.isNotEmpty) {
-    throw PolicyAdmissionError(
-      diagnostics.first,
-      diagnostics.skip(1).toList(),
-    );
+    throw PolicyAdmissionError(diagnostics.first, diagnostics.skip(1).toList());
   }
 }
 
