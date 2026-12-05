@@ -190,7 +190,7 @@ Future<void> _mainOwner() async {
     final manifest = File('${root.path}/pkg/pubspec.yaml');
     await manifest.create(recursive: true);
     await manifest.writeAsString('name: actual');
-    final failure = File('${root.path}/pkg/entry.txt');
+    final failure = File.fromUri(root.uri.resolve('pkg/entry.txt'));
     await failure.create();
     for (final (mask, unavailable) in [
       (false, true),
@@ -246,11 +246,13 @@ Future<void> _mainOwner() async {
       };
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(policy));
+      var refused = false;
       final report = await runZoned(
         () => _inspect(root),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
             if (unavailable && path == failure.path) {
+              refused = true;
               throw FileSystemException(
                 'Cannot list controlled directory',
                 path,
@@ -260,6 +262,7 @@ Future<void> _mainOwner() async {
         },
       );
       expect(report.diagnostics, isEmpty);
+      expect(refused, unavailable);
       expect(_rows(report, unavailable ? 'unknowns' : 'violations'), [
         (
           unavailable ? 'STRUCTURE_UNAVAILABLE' : 'STRUCTURE_PATH_FORBIDDEN',
@@ -707,6 +710,8 @@ Future<void> _completedOwner() async {
     'archway-completed-owner-gap-',
   );
   try {
+    final cancellationBoundary = Directory.fromUri(root.uri.resolve('b')).path;
+    final completedSource = File.fromUri(root.uri.resolve('a/other.dart')).path;
     await Directory('${root.path}/a').create();
     await Directory('${root.path}/b').create();
     await File('${root.path}/a/other.dart').writeAsString('class Other {}');
@@ -755,7 +760,7 @@ Future<void> _completedOwner() async {
           #archwayBeforeObservationCanonical: (String path) {
             if (rechecking) return;
             visits.add(path);
-            if (cancel && path == '${root.path}/b' && !latch.isCompleted) {
+            if (cancel && path == cancellationBoundary && !latch.isCompleted) {
               latch.complete();
             }
           },
@@ -764,7 +769,7 @@ Future<void> _completedOwner() async {
       );
       expect(report.diagnostics, isEmpty);
       expect(latch.isCompleted, cancel);
-      expect(visits, contains('${root.path}/a/other.dart'));
+      expect(visits, contains(completedSource));
       expect(_rows(report, cancel ? 'unknowns' : 'violations'), [
         for (final pointer in [1, 2])
           (
