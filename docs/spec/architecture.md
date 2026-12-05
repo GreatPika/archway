@@ -429,10 +429,15 @@ projects containing Dart parts remains supported.
   filesystem operations. A private native-kind refusal subtype shares that same
   ledger, conflict indexes, warm-copy and replay lifetime; only truthful parent
   inventories and native aliases project publicly, never fabricated leaf content.
-  `project_evidence.dart` owns request/evidence values
-  and source-kind classification. Named facts carry immutable proof-derived
-  dependency keys with their unchanged public URI identities for the invocation's
-  existing evidence lifetime. Repeated semantic endpoint admission includes the
+  `project_evidence.dart` owns request/evidence values and source-kind
+  classification used by adapters. Assessment imports the terminal membership
+  relation from `membership.dart`, rendered declarations and current placement
+  results from `placement.dart`, and physical source-domain overlap from
+  `source_coverage.dart`. These owners consume acquired facts from
+  `project_evidence.dart`.
+  Named facts carry immutable proof-derived dependency keys with their unchanged
+  public URI identities for the invocation's existing evidence lifetime.
+  Repeated semantic endpoint admission includes the
   key before Assessment asks Plan for a nonlocal-use decision; Assessment neither
   parses URIs nor repeats origin acquisition. It passes the already decoded
   factual directive specifier to Plan only for admitted named targets; literal

@@ -2,6 +2,17 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart'
     show CanonicalCorpus, PackageSearchEvidence, sourceLanguage;
 
+// An observed inventory/route can qualify every descendant of its native path.
+// Scope and owns retain exact/prefix semantics in their own admission checks.
+bool sourceDomainsOverlap(String left, String right) {
+  String prefix(String path) => path.endsWith('/') ? path : '$path/';
+  return left == './' ||
+      right == './' ||
+      left == right ||
+      prefix(left).startsWith(prefix(right)) ||
+      prefix(right).startsWith(prefix(left));
+}
+
 /// Index of original paths for lexical selection and native coverage queries.
 final class SourcePathIndex {
   final _root = _SourcePathNode();
