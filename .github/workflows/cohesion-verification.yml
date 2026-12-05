@@ -12,12 +12,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: 4a33e0465b40dc17312ee874a13ea7777ee77e38
+  CANDIDATE_SHA: 8a866a7bd4c24e4da15f3e73831e177c4cc071c5
   FOCUSED_TESTS: |
-    test/inspection/placement_test.dart
-    test/inspection/membership_test.dart
-    test/cli_test.dart
-    test/release_consistency_test.dart
+    test/inspection/forbidden_paths_test.dart
+    test/inspection/forbidden_acquisition_test.dart
+    test/dart_declarations_test.dart
   FORMAT_FILES: |
     test/inspection/required_files_test.dart
     test/observations_test.dart
@@ -26,6 +25,9 @@ env:
     test/inspection/membership_test.dart
     test/cli_test.dart
     test/release_consistency_test.dart
+    test/inspection/forbidden_paths_test.dart
+    test/inspection/forbidden_acquisition_test.dart
+    test/dart_declarations_test.dart
   RUN_INSTALLATION: 'false'
   CI: 'true'
   DASH__SUPPRESS_ANALYTICS: 'true'
@@ -154,3 +156,47 @@ jobs:
       - name: Verify SDK update and reinstall with source unavailable
         if: ${{ env.RUN_INSTALLATION == 'true' }}
         run: dart --suppress-analytics run tool/installation_lifecycle.dart
+
+  formatting_diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact candidate for isolated formatting diagnosis
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare official Dart for formatting
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: '3.13.3'
+      - name: Prepare locked formatter language configuration
+        run: dart --suppress-analytics pub get --enforce-lockfile
+      - name: Compare baseline formatting without changing baseline files
+        shell: bash
+        run: |
+          baseline_root=$(mktemp -d "$RUNNER_TEMP/archway-format-base.XXXXXX")
+          git worktree add --detach "$baseline_root" b8c188e645c65a912524f687c7836ec5556472e7
+          mkdir -p "$baseline_root/.dart_tool"
+          cp .dart_tool/package_config.json "$baseline_root/.dart_tool/package_config.json"
+          format_files=()
+          while IFS= read -r source_path; do
+            if [[ -n "$source_path" ]]; then
+              format_files+=("$source_path")
+            fi
+          done <<< "$FORMAT_FILES"
+          cd "$baseline_root"
+          dart --suppress-analytics format --output=none --set-exit-if-changed "${format_files[@]}" || baseline_format_exit=$?
+          printf 'Baseline formatter exit: %s\n' "${baseline_format_exit:-0}"
+      - name: Print exact formatter patch in this diagnostic checkout only
+        shell: bash
+        run: |
+          format_files=()
+          while IFS= read -r source_path; do
+            if [[ -n "$source_path" ]]; then
+              format_files+=("$source_path")
+            fi
+          done <<< "$FORMAT_FILES"
+          dart --suppress-analytics format "${format_files[@]}"
+          git diff -- "${format_files[@]}"
