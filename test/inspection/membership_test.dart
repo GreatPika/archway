@@ -548,7 +548,7 @@ void main() {
   );
 
   test(
-    'membership preserves every actual overlapping root and the current corpus',
+    'native package membership reports nested ambiguity and preserves coverage',
     () async {
       for (final nested in [false, true]) {
         final temporary = await Directory.systemTemp.createTemp(
@@ -654,8 +654,12 @@ void main() {
           isTrue,
         );
       }
-      // These independent compact facts exercise pure assessment only; native
-      // admission is established by the real trees above, not by this fixture.
+    },
+  );
+
+  test(
+    'pure package membership preserves the corpus and assignments across evidence scenarios',
+    () {
       for (final scenario in [
         'unfinished',
         'unproved',
