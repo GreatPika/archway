@@ -475,10 +475,22 @@ structure:
         ]),
       );
     }
+  });
+  test('projects sharing one MAIN keep separate permissions and reject unavailable or changed evidence', () async {
+    final root = await _prepared(sources: false);
+    await Directory(p.join(root.path, 'packages')).create();
+    await _manifest(
+      root,
+      'packages/first',
+      'name: shared\ndependencies: {blocked: any}\n',
+    );
+    final first = p.join(root.path, 'packages', 'first');
+    await Directory(p.join(first, 'lib')).create();
     await _policy(root, '''  packages:
     - {project: app, root: packages/first/, dependencies: {deny: [blocked]}}
     - {project: overlapping, root: packages/first/, dependencies: {allow: [blocked]}}
 ''', overlapping: true);
+    final policy = File(p.join(root.path, 'architecture.yaml'));
     await policy.writeAsString('''${await policy.readAsString()}
 structure:
   discovery:
@@ -530,18 +542,26 @@ structure:
       true,
     );
     expect(jsonObject(changed.payload['input_identity'])['rechecked'], true);
+  });
+  test('path declarations use their own grants when discovery selects a root alias', () async {
+    final root = await _prepared(sources: false);
     await _manifest(
       root,
       'selected',
       'name: selected\ndependencies: {target: {path: ../packages/first}}\n',
     );
-    await File(p.join(first, 'pubspec.yaml')).writeAsString('name: target\n');
+    await Directory(p.join(root.path, 'packages')).create();
+    await _manifest(root, 'packages/first', 'name: target\n');
+    final first = p.join(root.path, 'packages', 'first');
+    await Directory(p.join(first, 'lib')).create();
     await File(p.join(first, 'lib', 'core.api')).writeAsString('');
+    await Link(p.join(root.path, 'packages', 'second')).create(first);
     await _policy(root, '''  packages:
     - {project: app, root: selected/, owner: core, dependencies: {constraints: {target: {source: path, roots: [{project: app, root: packages/first/}], entrypoint: lib/core.api}}}}
     - {project: app, root: packages/first/, owner: core}
     - {project: app, root: packages/second/, owner: app}
 ''');
+    final policy = File(p.join(root.path, 'architecture.yaml'));
     await policy.writeAsString(
       '''${(await policy.readAsString()).replaceFirst('scope: [lib/]', 'scope: [lib/, packages/first/lib/]').replaceFirst('owns: [lib/core/]', 'owns: [lib/core/, packages/first/lib/]')}
 structure:
@@ -1216,7 +1236,8 @@ structure:
         true,
       );
     }
-    // Invalid continuations outside corpus retain their actual failed prefix.
+  });
+  test('raw routes outside the corpus retain and recheck their failed prefix', () async {
     for (final mutation in [
       'none',
       'directory',
@@ -1342,7 +1363,8 @@ structure:
         expect(await File(prefix).readAsString(), 'not a directory');
       }
     }
-    // A file-only manifest alias must not replace the native declaration base.
+  });
+  test('file-only MAIN aliases preserve the base of relative path declarations', () async {
     final root = await _prepared(sources: false);
     await Directory(p.join(root.path, 'shared')).create();
     await _manifest(
