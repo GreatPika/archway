@@ -514,6 +514,10 @@ projects containing Dart parts remains supported.
   `dart_package_config_shape.dart` shares only pure raw
   map/list and Dart numeric-v2 recognition; Context, Pub and Flutter retain
   independent reads, decoders and failure policy, and Flutter has no version gate.
+  `dart_packages.dart` joins the effective Git declaration to its selected Pub
+  lock entry. `dart_git.dart` checks that entry against the canonical package
+  root, detached HEAD and the prepared checkout's origin, including the local
+  bare cache when needed. It uses the same attributed provenance inputs.
   Every adapter-reachable Inspection library and detached
   `dart_` implementation library can use policy configuration and lexical path
   values, but cannot reach policy evaluation/loading, Assessment or Report.
