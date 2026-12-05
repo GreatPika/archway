@@ -181,9 +181,8 @@ final class SourceCoverage {
       conflicts,
     );
     // A pruned directory proves its exact endpoint cannot hold a source file.
-    final exactEndpoints = directoryPruneCoverage(prunedDirectories).where(
-      (path) => repositoryPathKind(path) == RepositoryPathKind.exact,
-    );
+    final exactEndpoints = directoryPruneCoverage(prunedDirectories)
+        .where((path) => repositoryPathKind(path) == RepositoryPathKind.exact);
     return SourceCoverage(
       completed: corpus.completedScopes.followedBy(exactEndpoints),
       policyExclusions: literalExclusions.followedBy(prunedDirectories),
