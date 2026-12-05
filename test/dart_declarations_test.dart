@@ -1364,56 +1364,59 @@ structure:
       }
     }
   });
-  test('file-only MAIN aliases preserve the base of relative path declarations', () async {
-    final root = await _prepared(sources: false);
-    await Directory(p.join(root.path, 'shared')).create();
-    await _manifest(
-      root,
-      'shared/metadata',
-      'name: consumer\ndependencies: {core: {path: ../target}}\n',
-    );
-    await Directory(p.join(root.path, 'logical', 'src'))
-        .create(recursive: true);
-    await Link(p.join(root.path, 'logical', 'src', 'pubspec.yaml'))
-        .create(p.join(root.path, 'shared', 'metadata', 'pubspec.yaml'));
-    await _manifest(root, 'logical/target', 'name: core\n');
-    await _manifest(root, 'shared/target', 'name: decoy\n');
-    await Directory(p.join(root.path, 'logical', 'target', 'lib')).create();
-    await File(p.join(root.path, 'logical', 'target', 'lib', 'core.api'))
-        .writeAsString('entry');
-    await _policy(root, """  packages:
+  test(
+    'file-only MAIN aliases preserve the base of relative path declarations',
+    () async {
+      final root = await _prepared(sources: false);
+      await Directory(p.join(root.path, 'shared')).create();
+      await _manifest(
+        root,
+        'shared/metadata',
+        'name: consumer\ndependencies: {core: {path: ../target}}\n',
+      );
+      await Directory(p.join(root.path, 'logical', 'src'))
+          .create(recursive: true);
+      await Link(p.join(root.path, 'logical', 'src', 'pubspec.yaml'))
+          .create(p.join(root.path, 'shared', 'metadata', 'pubspec.yaml'));
+      await _manifest(root, 'logical/target', 'name: core\n');
+      await _manifest(root, 'shared/target', 'name: decoy\n');
+      await Directory(p.join(root.path, 'logical', 'target', 'lib')).create();
+      await File(p.join(root.path, 'logical', 'target', 'lib', 'core.api'))
+          .writeAsString('entry');
+      await _policy(root, """  packages:
     - {project: app, root: logical/src/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: logical/target/}], entrypoint: lib/core.api}}}}
     - {project: app, root: logical/target/, owner: core}
 """);
-    final report = await Inspection().check(RepositorySelection(root.path));
-    expect(report.status, 'negative');
-    expect(report.payload['unknowns'], isEmpty);
-    expect(
-      jsonObjects(report.payload['violations']).single['code'],
-      'LOCAL_TARGET_OUTSIDE_SCOPE',
-    );
-    expect(
-      jsonObjects(report.payload['violations']).single['path'],
-      'logical/src/pubspec.yaml',
-    );
-    final identity = jsonObject(report.payload['input_identity']);
-    final paths = jsonObjects(identity['inputs'])
-        .map((row) => jsonObject(row['location'])['path']);
-    expect(paths, contains('logical/target/pubspec.yaml'));
-    expect(paths, isNot(contains('shared/target/pubspec.yaml')));
-    expect(
-      jsonObjects(identity['aliases']).any(
-        (row) =>
-            (row['observed_file_uri'] as String).endsWith(
-              '/logical/src/pubspec.yaml',
-            ) &&
-            (row['canonical_file_uri'] as String).endsWith(
-              '/shared/metadata/pubspec.yaml',
-            ),
-      ),
-      true,
-    );
-  });
+      final report = await Inspection().check(RepositorySelection(root.path));
+      expect(report.status, 'negative');
+      expect(report.payload['unknowns'], isEmpty);
+      expect(
+        jsonObjects(report.payload['violations']).single['code'],
+        'LOCAL_TARGET_OUTSIDE_SCOPE',
+      );
+      expect(
+        jsonObjects(report.payload['violations']).single['path'],
+        'logical/src/pubspec.yaml',
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      final paths = jsonObjects(identity['inputs'])
+          .map((row) => jsonObject(row['location'])['path']);
+      expect(paths, contains('logical/target/pubspec.yaml'));
+      expect(paths, isNot(contains('shared/target/pubspec.yaml')));
+      expect(
+        jsonObjects(identity['aliases']).any(
+          (row) =>
+              (row['observed_file_uri'] as String).endsWith(
+                '/logical/src/pubspec.yaml',
+              ) &&
+              (row['canonical_file_uri'] as String).endsWith(
+                '/shared/metadata/pubspec.yaml',
+              ),
+        ),
+        true,
+      );
+    },
+  );
   test(
     'special demanded targets refuse content and replay original native kind',
     () async {
