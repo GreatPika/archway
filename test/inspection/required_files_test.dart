@@ -663,13 +663,13 @@ void main() {
     },
   );
 
-  test('required current corpus distinguishes completed non-source and unavailable facade evidence', () async {
-    for (final scenario in [
-      'non-source',
-      'hidden',
-      'missing-hidden',
-      if (!Platform.isWindows) 'unreadable',
-    ]) {
+  for (final scenario in [
+    'non-source',
+    'hidden',
+    'missing-hidden',
+    if (!Platform.isWindows) 'unreadable',
+  ]) {
+    test('required current corpus reports $scenario target evidence', () async {
       final temporary = await Directory.systemTemp.createTemp(
         'archway-required-corpus-',
       );
@@ -805,8 +805,8 @@ void main() {
         1,
         reason: scenario,
       );
-    }
-  });
+    });
+  }
 }
 
 void _testPrunedSourceCoverage() {
