@@ -280,7 +280,7 @@ nodes:
     passed('baseline', 1);
     final originalPolicy = at('architecture.yaml').readAsStringSync();
     final originalMain = at('lib/app/main.dart').readAsStringSync();
-    for (final (rule, pointers) in <(String, List<String>)>[
+    for (final (rule, pointers, scenario) in <(String, List<String>, String)>[
       (
         '{entrypoints: {package:flutter: {targets: {deny: [foundation.dart]}}, package:flutter_test: {targets: {allow: []}}, dart:ui: {targets: {deny: [ui/../ui/ui.dart, ui/ui.dart]}}, dart:nativewrappers: {targets: {allow: []}}}}',
         [
@@ -289,14 +289,17 @@ nodes:
           'entrypoints/dart:ui/targets/deny/0',
           'entrypoints/dart:nativewrappers/targets/allow',
         ],
+        'entrypoint deny and closed misses',
       ),
       (
         '{allow: [package:flutter, package:flutter_test, dart:ui, dart:nativewrappers]}',
         [],
+        'matching allow',
       ),
       (
         '{allow: [package:flutter], deny: [package:flutter]}',
         ['deny/0', 'allow', 'allow', 'allow'],
+        'module deny and closed misses',
       ),
     ]) {
       at('architecture.yaml').writeAsStringSync(
@@ -386,7 +389,7 @@ nodes:
           'Flutter permission changed public identities',
         );
         passed(
-          'SDK package/embedder ${pointers.isEmpty ? 'matching allow' : 'deny and closed misses'} incomplete=$incomplete',
+          'SDK package/embedder $scenario incomplete=$incomplete',
           incomplete ? 2 : 1,
         );
       }
