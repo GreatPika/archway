@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: c35b8d1f8afc3feb99b7e41a5f7841853fb9b157
+  CANDIDATE_SHA: 143be15d0b711e99cf1f2c8f1aa243d0418b0596
   FORMAT_BASE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
   FOCUSED_TESTS: |
     test/plan_test.dart
@@ -32,21 +32,52 @@ env:
     test/dart_declarations_test.dart
     test/release_consistency_test.dart
     test/cli_test.dart
+    test/inspection/placement_case_domain_test.dart
+    test/inspection/assignment_test.dart
+    test/module_structure_test.dart
+    test/runtime_failure_test.dart
+    test/dart_flutter_test.dart
+    test/flutter_sdk_copy_test.dart
+    test/observations_test.dart
+    test/inspection/required_files_test.dart
+    test/dart_provenance_inputs_test.dart
+    test/dart_package_adversarial_test.dart
+    test/dart_package_constraints_test.dart
   FORMAT_FILES: |
+    lib/src/inspection/corpus.dart
+    lib/src/inspection/dart_flutter.dart
+    lib/src/inspection/dart_runtime.dart
+    lib/src/inspection/inspection.dart
+    lib/src/inspection/membership.dart
+    lib/src/inspection/observations.dart
+    lib/src/inspection/observed_inputs.dart
+    lib/src/inspection/physical_paths.dart
+    lib/src/inspection/placement.dart
+    lib/src/inspection/project_evidence.dart
+    lib/src/inspection/source_coverage.dart
     lib/src/plan/policy_loader.dart
     lib/src/plan/policy_schema.dart
     test/cli_test.dart
     test/dart_declarations_test.dart
+    test/dart_flutter_process_smoke.dart
+    test/dart_package_adversarial_test.dart
+    test/dart_package_constraints_test.dart
+    test/dart_provenance_inputs_test.dart
     test/input_mutations_test.dart
     test/inspection/forbidden_acquisition_test.dart
     test/inspection/forbidden_paths_test.dart
     test/inspection/membership_test.dart
+    test/inspection/placement_case_domain_test.dart
     test/inspection/placement_test.dart
     test/inspection/required_files_test.dart
     test/module_structure_test.dart
     test/observations_test.dart
+    test/package_provenance_process_smoke.dart
     test/plan_conformance_test.dart
+    test/plan_test.dart
     test/release_consistency_test.dart
+    test/support/yaml_scalar.dart
+    tool/benchmark_observations.dart
   RUN_INSTALLATION: 'true'
   CI: 'true'
   DASH__SUPPRESS_ANALYTICS: 'true'
@@ -169,11 +200,11 @@ jobs:
         run: dart --suppress-analytics run contracts/run_tests.dart
 
       - name: Check the real installed command
-        if: ${{ env.RUN_INSTALLATION == 'true' }}
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' && env.RUN_INSTALLATION == 'true' }}
         run: dart --suppress-analytics run tool/installed_package_smoke.dart --install-git . --ref "$CANDIDATE_SHA" --expected-commit "$CANDIDATE_SHA"
 
       - name: Verify SDK update and reinstall with source unavailable
-        if: ${{ env.RUN_INSTALLATION == 'true' }}
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' && env.RUN_INSTALLATION == 'true' }}
         run: dart --suppress-analytics run tool/installation_lifecycle.dart
 
 
