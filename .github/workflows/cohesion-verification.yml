@@ -8,27 +8,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: cohesion-verification-${{ github.ref }}
+  group: cohesion-verification-${{ github.sha }}
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: 8a866a7bd4c24e4da15f3e73831e177c4cc071c5
+  CANDIDATE_SHA: c35b8d1f8afc3feb99b7e41a5f7841853fb9b157
+  FORMAT_BASE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
   FOCUSED_TESTS: |
+    test/plan_test.dart
+    test/plan_loader_order_test.dart
+    test/plan/structure/leaf_exceptions_test.dart
+    test/plan/structure/owner_leaf_claims_test.dart
+    test/plan/structure/placement_collisions_test.dart
+    test/plan/structure/route_admission_test.dart
+    test/plan/structure/route_shapes_test.dart
+    test/plan/structure/static_leaf_admission_test.dart
+    test/contracts/policy_structure_schema_test.dart
+    test/plan_conformance_test.dart
+    test/input_mutations_test.dart
     test/inspection/forbidden_paths_test.dart
-    test/inspection/forbidden_acquisition_test.dart
-    test/dart_declarations_test.dart
-  FORMAT_FILES: |
-    test/inspection/required_files_test.dart
-    test/observations_test.dart
-    test/module_structure_test.dart
     test/inspection/placement_test.dart
     test/inspection/membership_test.dart
-    test/cli_test.dart
-    test/release_consistency_test.dart
-    test/inspection/forbidden_paths_test.dart
-    test/inspection/forbidden_acquisition_test.dart
     test/dart_declarations_test.dart
-  RUN_INSTALLATION: 'false'
+    test/release_consistency_test.dart
+    test/cli_test.dart
+  FORMAT_FILES: |
+    lib/src/plan/policy_loader.dart
+    lib/src/plan/policy_schema.dart
+    test/cli_test.dart
+    test/dart_declarations_test.dart
+    test/input_mutations_test.dart
+    test/inspection/forbidden_acquisition_test.dart
+    test/inspection/forbidden_paths_test.dart
+    test/inspection/membership_test.dart
+    test/inspection/placement_test.dart
+    test/inspection/required_files_test.dart
+    test/module_structure_test.dart
+    test/observations_test.dart
+    test/plan_conformance_test.dart
+    test/release_consistency_test.dart
+  RUN_INSTALLATION: 'true'
   CI: 'true'
   DASH__SUPPRESS_ANALYTICS: 'true'
 
@@ -157,9 +176,13 @@ jobs:
         if: ${{ env.RUN_INSTALLATION == 'true' }}
         run: dart --suppress-analytics run tool/installation_lifecycle.dart
 
+
   formatting_diagnostic:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout exact candidate for isolated formatting diagnosis
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -171,32 +194,252 @@ jobs:
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: '3.13.3'
-      - name: Prepare locked formatter language configuration
-        run: dart --suppress-analytics pub get --enforce-lockfile
-      - name: Compare baseline formatting without changing baseline files
-        shell: bash
+      - name: Verify formatting inputs and prepare locked formatter configuration
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          diff -u \
+            <(git diff --name-only --no-renames --diff-filter=AMT "$FORMAT_BASE_SHA" "$CANDIDATE_SHA" -- '*.dart') \
+            <(printf '%s\n' "$FORMAT_FILES" | sed '/^$/d')
+          dart --suppress-analytics pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+
+      - name: Compare formatting of files present in the committed baseline
         run: |
           baseline_root=$(mktemp -d "$RUNNER_TEMP/archway-format-base.XXXXXX")
-          git worktree add --detach "$baseline_root" b8c188e645c65a912524f687c7836ec5556472e7
-          mkdir -p "$baseline_root/.dart_tool"
-          cp .dart_tool/package_config.json "$baseline_root/.dart_tool/package_config.json"
-          format_files=()
-          while IFS= read -r source_path; do
-            if [[ -n "$source_path" ]]; then
-              format_files+=("$source_path")
+          git worktree add --detach "$baseline_root" "$FORMAT_BASE_SHA"
+          trap 'cd "$GITHUB_WORKSPACE"; git worktree remove "$baseline_root"' EXIT
+          baseline_files=()
+          while IFS= read -r path; do
+            if [[ -n "$path" && -f "$baseline_root/$path" ]]; then
+              baseline_files+=("$path")
             fi
           done <<< "$FORMAT_FILES"
+          printf 'Baseline format files: %s\n' "${#baseline_files[@]}"
+          if (( ${#baseline_files[@]} == 0 )); then
+            exit 0
+          fi
           cd "$baseline_root"
-          dart --suppress-analytics format --output=none --set-exit-if-changed "${format_files[@]}" || baseline_format_exit=$?
-          printf 'Baseline formatter exit: %s\n' "${baseline_format_exit:-0}"
+          dart --suppress-analytics pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+          baseline_format_exit=0
+          dart --suppress-analytics format --output=none --set-exit-if-changed "${baseline_files[@]}" || baseline_format_exit=$?
+          printf 'Baseline formatter exit: %s\n' "$baseline_format_exit"
+
       - name: Print exact formatter patch in this diagnostic checkout only
-        shell: bash
         run: |
-          format_files=()
-          while IFS= read -r source_path; do
-            if [[ -n "$source_path" ]]; then
-              format_files+=("$source_path")
-            fi
-          done <<< "$FORMAT_FILES"
+          mapfile -t format_files < <(printf '%s\n' "$FORMAT_FILES" | sed '/^$/d')
+          test "${#format_files[@]}" -gt 0
           dart --suppress-analytics format "${format_files[@]}"
           git diff -- "${format_files[@]}"
+
+  genuine_flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout the exact candidate for genuine fixtures
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Prepare official stable driver Dart 3.13.3
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: '3.13.3'
+
+      - name: Create the disposable candidate snapshot and private driver roots
+        run: |
+          root=$(realpath -e "$(mktemp -d "$RUNNER_TEMP/archway-flutter.XXXXXX")")
+          printf 'ARCHWAY_EVIDENCE_ROOT=%s\n' "$root" >> "$GITHUB_ENV"
+          driver=$(realpath -e "$(command -v dart)")
+          test "$driver" = "$(realpath -e "$DART_HOME")/bin/dart"
+          mkdir -p "$root/temp" "$root/driver-pub-cache" \
+            "$root/home/.cache" "$root/home/.config" \
+            "$root/home/.local/share" "$root/home/.local/state"
+          git clone --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$root/snapshot"
+          git -C "$root/snapshot" checkout --detach "$CANDIDATE_SHA"
+          test "$(git -C "$root/snapshot" rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git -C "$root/snapshot" rev-parse HEAD 'HEAD^{tree}'
+          test -z "$(git -C "$root/snapshot" status --porcelain --untracked-files=all)"
+          "$driver" --version
+          df -h "$root"
+          {
+            printf 'DRIVER_DART=%s\nPUB_CACHE=%s\n' "$driver" "$root/driver-pub-cache"
+            printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\n' "$root/temp" "$root/temp" "$root/temp"
+            printf 'HOME=%s\nUSERPROFILE=%s\n' "$root/home" "$root/home"
+            printf 'XDG_CACHE_HOME=%s\nXDG_CONFIG_HOME=%s\n' "$root/home/.cache" "$root/home/.config"
+            printf 'XDG_DATA_HOME=%s\nXDG_STATE_HOME=%s\n' "$root/home/.local/share" "$root/home/.local/state"
+          } >> "$GITHUB_ENV"
+
+      - name: Prepare locked driver dependencies and official linux-x64 fixtures
+        id: prepare
+        run: |
+          cd "$ARCHWAY_EVIDENCE_ROOT/snapshot"
+          "$DRIVER_DART" --suppress-analytics pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+          fixtures="$ARCHWAY_EVIDENCE_ROOT/fixtures"
+          test ! -e "$fixtures"
+          test ! -L "$fixtures"
+          printf 'Preparation: %s --suppress-analytics run tool/ci/prepare_fixtures.dart --target linux-x64 --output %s\n' "$DRIVER_DART" "$fixtures"
+          status=0
+          "$DRIVER_DART" --suppress-analytics run tool/ci/prepare_fixtures.dart \
+            --target linux-x64 --output "$fixtures" || status=$?
+          printf 'Fixture preparation exit: %s\n' "$status"
+          if (( status != 0 )) && [[ -d "$fixtures/logs" ]]; then
+            find "$fixtures/logs" -maxdepth 1 -type f -name '*.log' \
+              -exec sh -c 'printf "\n%s\n" "$1"; tail -n 40 "$1"' sh {} \;
+          fi
+          test "$status" -eq 0
+          test -f "$fixtures/acceptance-fixtures.json"
+
+      - name: Run the unmodified Flutter evidence recorder from the candidate
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          cd "$ARCHWAY_EVIDENCE_ROOT/snapshot"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          readme = Path("tool/ci/README.md").read_bytes()
+          section = readme.split(b"\n### Genuine Flutter segment\n", 1)[1]
+          section = section.split(b"\n### ", 1)[0]
+          fence = bytes([96]) * 3
+          blocks = re.findall(rb"^" + fence + rb"dart\n(.*?)^" + fence + rb"$",
+                              section, re.MULTILINE | re.DOTALL)
+          if len(blocks) != 1:
+              raise SystemExit("Expected one Dart recorder in the genuine Flutter section")
+          Path(".dart_tool/local_flutter_evidence.dart").write_bytes(blocks[0])
+          PY
+          status=0
+          "$DRIVER_DART" --suppress-analytics run .dart_tool/local_flutter_evidence.dart \
+            "$ARCHWAY_EVIDENCE_ROOT/fixtures" "$CANDIDATE_SHA" linux-x64 || status=$?
+          printf 'Genuine Flutter recorder exit: %s\n' "$status"
+          exit "$status"
+
+      - name: Run installed package provenance using the same receipt
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          cd "$ARCHWAY_EVIDENCE_ROOT/snapshot"
+          cat > .dart_tool/local_package_provenance.dart <<'DART'
+          import 'dart:convert';
+          import 'dart:io';
+
+          import 'package:path/path.dart' as p;
+          import 'package:yaml/yaml.dart';
+
+          import '../test/support/json_values.dart';
+          import '../test/support/process_support.dart';
+          import '../tool/ci/prepare_fixtures.dart';
+          import '../tool/ci/source_identity.dart';
+          import '../tool/installed_package_smoke.dart';
+          import '../tool/validation/json_values.dart' show sameJson;
+
+          Future<void> main(List<String> args) async {
+            final fixtures = Directory(args[0]).resolveSymbolicLinksSync();
+            final candidate = args[1];
+            final repo = Directory(Directory.current.resolveSymbolicLinksSync());
+            final receipt = File(p.join(fixtures, 'acceptance-fixtures.json'));
+            final data = jsonObject(jsonDecode(receipt.readAsStringSync()));
+            final source = await sourceIdentity(repo);
+            final fixtureEnv = jsonObject(data['environment']).cast<String, String>();
+            final pub = p.join(fixtures, 'pub');
+            final git = p.join(fixtures, 'git-fixture');
+            final cache = p.join(fixtures, 'pub-cache');
+            if (data['schema_version'] != 1 ||
+                data['target'] != 'linux-x64' ||
+                source['commit'] != candidate ||
+                !sameJson(source, data['source']) ||
+                !sameJson(await fixtureReadiness(Directory(fixtures)), data['readiness']) ||
+                data['pub_fixture'] != pub ||
+                data['git_fixture'] != git ||
+                fixtureEnv['ARCHWAY_PUB_GIT_FIXTURE'] != git ||
+                fixtureEnv['PUB_CACHE'] != cache ||
+                Platform.environment['PUB_CACHE'] == cache) {
+              throw StateError('Candidate, prepared roots, or receipt mismatch');
+            }
+            stdout.writeln(jsonEncode({
+              'candidate': candidate,
+              'source': source,
+              'receipt_sha256': await fixtureSha(receipt),
+              'pub_fixture': pub,
+              'git_fixture': git,
+            }));
+
+            final version = (loadYaml(File(p.join(repo.path, 'pubspec.yaml'))
+                .readAsStringSync()) as YamlMap)['version'] as String;
+            final install = InstallationSandbox('archway-provenance-baseline-');
+            try {
+              await install.prepare(repo.path, candidate);
+              final executable = await install.install(
+                url: install.fixture.path,
+                ref: candidate,
+                commit: candidate,
+                version: version,
+              );
+              verifyVersionOutput(await runProcess(
+                [executable, '--version'],
+                workingDirectory: install.base.path,
+                environment: install.environment,
+                timeout: const Duration(seconds: 30),
+              ), version);
+              final command = [
+                Platform.resolvedExecutable,
+                '--packages=${p.join(repo.path, '.dart_tool', 'package_config.json')}',
+                p.join(repo.path, 'test', 'package_provenance_process_smoke.dart'),
+                executable, repo.path, pub, git, p.join(install.base.path, 'output'),
+              ];
+              stdout.writeln(jsonEncode({'command': command, 'cwd': install.base.path}));
+              final result = await runProcess(
+                command,
+                workingDirectory: install.base.path,
+                environment: {
+                  ...install.environment,
+                  'PUB_CACHE': cache,
+                  'PUB_HOSTED_URL': fixtureEnv['PUB_HOSTED_URL']!,
+                  'PATH': fixtureEnv['PATH']!,
+                },
+                timeout: const Duration(minutes: 8),
+              );
+              stdout.add(result.stdout);
+              stderr.add(result.stderr);
+              stdout.writeln('Installed provenance process exit: ${result.exitCode}');
+              if (result.exitCode != 0) throw StateError('Installed provenance failed');
+              final lines = const LineSplitter().convert(utf8.decode(result.stdout))
+                  .map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+              final summary = RegExp(
+                r'^([0-9]+) package provenance AOT process checks passed; host-only evidence\.$',
+              );
+              final completions = lines.where(summary.hasMatch).toList();
+              final passes = lines.where((line) => line.startsWith('PASS '))
+                  .map((line) => line.split(':').first).toList();
+              if (completions.length != 1 || completions.single != lines.last ||
+                  passes.isEmpty || passes.toSet().length != passes.length ||
+                  int.parse(summary.firstMatch(completions.single)!.group(1)!) != passes.length) {
+                throw StateError('Missing, unexpected or duplicate installed provenance cases');
+              }
+            } finally {
+              await install.dispose();
+            }
+            if (FileSystemEntity.typeSync(install.base.path, followLinks: false) !=
+                FileSystemEntityType.notFound) {
+              throw StateError('Provenance installation was not disposed');
+            }
+            stdout.writeln('Provenance installation removed: ${install.base.path}');
+          }
+          DART
+          "$DRIVER_DART" --suppress-analytics run .dart_tool/local_package_provenance.dart \
+            "$ARCHWAY_EVIDENCE_ROOT/fixtures" "$CANDIDATE_SHA"
+
+      - name: Remove the disposable candidate, SDK, fixtures, and driver state
+        if: ${{ always() }}
+        run: |
+          if [[ -n "${ARCHWAY_EVIDENCE_ROOT:-}" ]]; then
+            runner_temp=$(realpath -e "$RUNNER_TEMP")
+            [[ "$ARCHWAY_EVIDENCE_ROOT" == "$runner_temp"/archway-flutter.* ]]
+            rm -rf -- "$ARCHWAY_EVIDENCE_ROOT"
+            test ! -e "$ARCHWAY_EVIDENCE_ROOT"
+            printf 'Disposed genuine fixture root: %s\n' "$ARCHWAY_EVIDENCE_ROOT"
+          fi
