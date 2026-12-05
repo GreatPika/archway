@@ -414,6 +414,11 @@ projects containing Dart parts remains supported.
   reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
+  `forbidden_paths.dart` owns pure forbidden-path assessment. After file
+  placement and before project evidence projection, Assessment passes the
+  existing ownership rows and qualified evidence to this library. It checks
+  sources, MAIN documents and coverage in that order, using the same
+  temporary indexes until the call returns.
   `report.dart` owns results, diagnostics and ordering. `corpus.dart` jointly inventories independent source and bounded discovery
   purposes with local prefix admission. `observations.dart` owns the effect-free physical
   admission decisions, decoded inventory validation and complete observation
