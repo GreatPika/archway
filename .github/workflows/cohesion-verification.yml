@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
+  CANDIDATE_SHA: 0032f4b71fa8fbec4275dd5a649bb1098bcaf489
   FOCUSED_TESTS: |
     test/inspection/required_files_test.dart
     test/observations_test.dart
