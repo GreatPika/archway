@@ -110,8 +110,7 @@ final class RequiredFileAssessment {
       final path = fact.address.value;
       final code =
           _requiredAddressFailure(fact, conflictedPaths, conflictedProjects) ??
-          (path == null ||
-                  structuralDependencyConflicted(path, conflictedPaths)
+          (path == null || structuralDependencyConflicted(path, conflictedPaths)
               ? 'STRUCTURE_UNAVAILABLE'
               : _requiredPresenceFailure(plan, fact, proofs[path]));
       if (code != null) {
