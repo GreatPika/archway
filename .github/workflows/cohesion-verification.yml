@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CANDIDATE_SHA: 143be15d0b711e99cf1f2c8f1aa243d0418b0596
+  CANDIDATE_SHA: 3413f7bd7469f80fd75bb771c85b9f6a55bd0d41
   FORMAT_BASE_SHA: b8c188e645c65a912524f687c7836ec5556472e7
   FOCUSED_TESTS: |
     test/plan_test.dart
@@ -43,10 +43,18 @@ env:
     test/dart_provenance_inputs_test.dart
     test/dart_package_adversarial_test.dart
     test/dart_package_constraints_test.dart
+    test/inspection/forbidden_path_gaps_test.dart
+    test/inspection/forbidden_acquisition_test.dart
+    test/policy_loading_cancellation_test.dart
+    test/inspection/structure_integration_test.dart
+    test/dart_package_mutations_test.dart
+    test/dart_package_origins_test.dart
   FORMAT_FILES: |
+    lib/src/inspection/assessment.dart
     lib/src/inspection/corpus.dart
     lib/src/inspection/dart_flutter.dart
     lib/src/inspection/dart_runtime.dart
+    lib/src/inspection/forbidden_paths.dart
     lib/src/inspection/inspection.dart
     lib/src/inspection/membership.dart
     lib/src/inspection/observations.dart
@@ -57,6 +65,7 @@ env:
     lib/src/inspection/source_coverage.dart
     lib/src/plan/policy_loader.dart
     lib/src/plan/policy_schema.dart
+    test/catalogue_export_process_smoke.dart
     test/cli_test.dart
     test/dart_declarations_test.dart
     test/dart_flutter_process_smoke.dart
