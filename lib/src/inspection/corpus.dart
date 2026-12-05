@@ -13,6 +13,7 @@ import '../plan/policy_definition.dart';
 import '../plan/pub_policy_codec.dart';
 import '../plan/repository_path.dart';
 import 'observations.dart';
+import 'observed_inputs.dart';
 import 'input_observation.dart';
 import 'physical_paths.dart';
 import 'project_evidence.dart';

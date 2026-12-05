@@ -423,12 +423,17 @@ projects containing Dart parts remains supported.
   resolver bracket; there is no shared I/O driver. The existing I/O raw-route
   trace remains independent of these Inspection decisions. Compiler aliases
   retain actual separate observation rows, not promoted outer hop metadata.
-  The same observation owner rechecks every original ledger row and its ordered
-  dedicated hop witnesses independently, even after an earlier failure;
-  `input_observation.dart` holds its immutable factual value without
-  filesystem operations. A private native-kind refusal subtype shares that same
-  ledger, conflict indexes, warm-copy and replay lifetime; only truthful parent
-  inventories and native aliases project publicly, never fabricated leaf content.
+  `observations.dart` supplies the physical acquisition and per-original
+  revalidation used by the invocation-wide `ObservedInputs` ledger.
+  `observed_inputs.dart` owns that ledger, its conflict indexes, exact
+  required-target proof reuse and public input identity projection. It rechecks
+  every original row and its ordered hop witnesses independently, even after an
+  earlier failure. Corpus and Inspection use the ledger directly. Dart acquisition
+  can use the shared physical observation library, and the import policy keeps the
+  ledger outside Dart acquisition and Assessment. `input_observation.dart` holds
+  immutable facts without filesystem operations. Private native-kind refusals
+  retain their original route through warm copies and ledger replay. Their truthful
+  parent inventories and native aliases project publicly.
   `project_evidence.dart` owns request/evidence values and source-kind
   classification used by adapters. Assessment imports the terminal membership
   relation from `membership.dart`, rendered declarations and current placement

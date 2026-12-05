@@ -16,6 +16,7 @@ import 'corpus.dart';
 import 'dart_adapter.dart';
 import 'input_observation.dart';
 import 'observations.dart';
+import 'observed_inputs.dart';
 import 'physical_paths.dart';
 import 'project_evidence.dart';
 import 'report.dart';

@@ -39,6 +39,11 @@ String absoluteObservationPath(String native) => p.isAbsolute(native)
     ? native
     : '${Directory.current.path}${p.separator}$native';
 
+// A lexical route key equates Windows separator spellings only. Case, dots,
+// Unicode spelling and POSIX backslashes continue to identify original routes.
+String nativePathSeparators(String native) =>
+    Platform.isWindows ? native.replaceAll('/', r'\') : native;
+
 bool hasNativeDotSegments(String native) =>
     p.split(native).any((segment) => segment == '.' || segment == '..');
 
