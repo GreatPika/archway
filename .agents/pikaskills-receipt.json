@@ -2,7 +2,7 @@
   "files": {
     ".agents/rules/naming.md": "6e9417808858eaa26e5a7e795d9c1d4f408cad732b0d90610388756353534fd3",
     ".agents/rules/readme.md": "31a2f7397e5ccfc00d994fd35ff66ef25b02722fbdca03d8f4ab203d5cb86170",
-    ".agents/rules/repository-inspection.md": "73959582b48a9bc08b661ad50d010e69476cae27cca403928e4b87ae70b39703",
+    ".agents/rules/repository-inspection.md": "19e825a41e27190de8741370db322dea5cf18acf52a819789b9e85a0a955c3b8",
     ".agents/rules/static-analysis.md": "50f7377b948d1a3549dff0598b0453eeb8767f04ef6c20f0ec14c482a40819dc",
     ".agents/rules/testing.md": "05c5aea6cbf808691cb60389dc50d674250dd965a0a6bae29fbd15be3b8217bb",
     ".agents/scripts/verify_artifacts.py": "17e3f63b64ab9de121b6762161d37b53c466ce097c756a4c2272aada6a1a0286",
@@ -110,7 +110,7 @@
     ".codex/hooks/.gitignore": "d454f8d41f875850acf919f7ca10c93716c38ece57800661d8c2ef5e3214bef5",
     ".codex/hooks/compaction_history.py": "ee85347138fa4386e313dfdbc4fcbadb83cbd0a2b26db80182a33f12a21c2913",
     ".codex/hooks/review_subagent_stop.py": "47d2c74fd666f37a24cb64f28fcff3cca6b3a6b2e54a9ac83bd3563b9a412442",
-    ".codex/hooks/user_prompt_context.py": "fa7891997953b3b8922001ce69a0656a29d31eb9f865a32944fdf162ca096dc3"
+    ".codex/hooks/user_prompt_context.py": "eabcf27aee368d943925b71bd8d153d430543f6474b21bec430770fc75077138"
   },
   "hooks": {
     "SessionStart": [
@@ -124,6 +124,15 @@
           }
         ],
         "matcher": "^compact$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "statusMessage": "Loading repository inspection guidance",
+            "type": "command"
+          }
+        ]
       }
     ],
     "SubagentStart": [
@@ -176,6 +185,6 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "a2ad013025103c09f700f7fcd030d1f9beb01aa5",
-  "version": "0.11.0"
+  "selected_sha": "e864f0f102b85cab131086e7e6511f0375aab256",
+  "version": "0.11.3"
 }

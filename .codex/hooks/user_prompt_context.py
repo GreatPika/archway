@@ -1,22 +1,39 @@
 #!/usr/bin/env python3
-"""Provide repository guidance for user prompts and subagent starts."""
+"""Provide project context for user prompts and lifecycle starts."""
 
 import json
 import sys
 from pathlib import Path
 
 
-REPOSITORY_INSPECTION = Path(__file__).resolve().parents[2] / ".agents/rules/repository-inspection.md"
 POLICY = (
-    "Before answering a repository question, identify the facts needed for a "
-    "reliable answer. Verify missing facts with one or more focused "
-    "`codebase_researcher` agents; investigate independent gaps in parallel "
-    "and follow up if needed. Never ask the user for facts you can find "
-    "yourself. If material facts remain unverified, state the gap instead of "
-    "guessing. Ask the user only for decisions or information you cannot "
-    "obtain. When the task needs user decisions, use `$grilling` to map the "
-    "decision tree and ask all currently answerable questions in one round."
+    "Before answering a repository question, resolve the facts needed for the "
+    "agreed task and stage with focused `codebase_researcher` agents; "
+    "investigate independent gaps in parallel. State the supported conclusion, "
+    "then only evidence that determines it. Add a limitation only for a "
+    "specific failed requirement, contradiction, or missing fact necessary to "
+    "that conclusion. Investigate it within scope; if blocked, state its "
+    "effect, obstacle, and next action. Continue other authorized work. "
+    "Generic fallibility, absent exhaustive proof, and future-stage checks "
+    "are not current defects: omit those disclaimers. Report actual checks "
+    "truthfully. When challenged, retain a supported conclusion; revise it "
+    "for new evidence, changed requirements, or a specific reasoning error, "
+    "explaining the correction. Ask the user only for decisions or "
+    "information you cannot obtain; use `$grilling` to ask all currently "
+    "answerable decision questions together."
 )
+# Keep the checkout path when .codex/hooks points at the packaged sources.
+REPOSITORY_INSPECTION = Path(__file__).absolute().parents[2] / ".agents/rules/repository-inspection.md"
+
+
+def navigation_context() -> str:
+    try:
+        rule = REPOSITORY_INSPECTION.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return ""
+    # The opening paragraph is the tool selection guidance for startup hooks.
+    _, _, body = rule.partition("\n\n")
+    return body.partition("\n\n")[0].strip()
 
 
 def main() -> None:
@@ -26,16 +43,12 @@ def main() -> None:
         print("{}")
         return
     event_name = event.get("hook_event_name") if isinstance(event, dict) else None
-    if event_name not in ("UserPromptSubmit", "SubagentStart"):
-        print("{}")
-        return
-
-    try:
-        context = REPOSITORY_INSPECTION.read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeError):
-        context = ""
     if event_name == "UserPromptSubmit":
-        context = f"{context}\n\n{POLICY}" if context else POLICY
+        context = POLICY
+    elif event_name in ("SessionStart", "SubagentStart"):
+        context = navigation_context()
+    else:
+        context = ""
     if not context:
         print("{}")
         return
