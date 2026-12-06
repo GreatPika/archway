@@ -7,10 +7,18 @@ from typing import Mapping
 
 
 @dataclass(frozen=True)
+class Replacement:
+    line_text: str
+    input_lines: frozenset[int]
+    blocking_codes: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class Finding:
     line: int
     code: str
     message: str
+    replacement: Replacement | None = None
 
 
 @dataclass(frozen=True)

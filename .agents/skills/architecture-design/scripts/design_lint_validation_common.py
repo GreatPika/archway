@@ -159,6 +159,21 @@ def _is_meaningful(value: str, schema: DesignSchema) -> bool:
     return normalized not in set(placeholders)
 
 
+def _unfilled_meaningful_fields(record: Record, schema: DesignSchema) -> list[str]:
+    configured = cast(
+        Mapping[str, object],
+        _schema_object(schema, "forbidden_tokens")["meaningful_fields"],
+    )
+    fields = configured.get(record.kind)
+    if not isinstance(fields, list):
+        return []
+    return [
+        field_name
+        for field_name in cast(list[str], fields)
+        if not _is_meaningful(record.fields.get(field_name, ""), schema)
+    ]
+
+
 def _normalize_semantic(value: str) -> str:
     return " ".join(_strip_code(value).casefold().split()).strip(" .,:;!?()[]{}")
 

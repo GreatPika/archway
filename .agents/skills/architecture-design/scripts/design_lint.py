@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 # CLI validation must not leave generated files in the skill directory.
@@ -42,7 +45,22 @@ def _collect_findings(
         return parse_findings
     findings = list(parse_findings)
     if parsed is not None:
-        findings.extend(validate(parsed))
+        semantic_findings = validate(parsed)
+        # An unused record still has a defined value to project. Its graph-use
+        # error remains reported; it does not invalidate an independent index.
+        invalid_input_lines = {
+            finding.line for finding in semantic_findings
+            if finding.code != "orphan-record"
+        }
+        validation_codes = {finding.code for finding in semantic_findings}
+        for finding in semantic_findings:
+            if finding.replacement is not None and (
+                parse_findings
+                or not finding.replacement.input_lines.isdisjoint(invalid_input_lines)
+                or not finding.replacement.blocking_codes.isdisjoint(validation_codes)
+            ):
+                finding = replace(finding, replacement=None)
+            findings.append(finding)
     if parsed is None or parse_findings:
         coverage = (
             "semantic checks did not run because no parsed design is available"
@@ -137,9 +155,56 @@ def lint_checkpoint_file(
     )
 
 
+def _publish_normalized(path: Path, original: bytes, updated: bytes) -> None:
+    target = path.resolve(strict=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=f".{target.name}.", delete=False) as output:
+            temporary = Path(output.name)
+            output.write(updated)
+            output.flush()
+            os.fchmod(output.fileno(), target.stat().st_mode & 0o7777)
+        if target.read_bytes() != original:
+            raise OSError("artifact changed during index normalization; rerun lint")
+        os.replace(temporary, target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _normalize_file(path: Path, *, template: bool, checkpoint: str | None) -> list[Finding]:
+    def validate(raw: bytes) -> list[Finding]:
+        text = raw.decode("utf-8")
+        if checkpoint is not None:
+            return lint_checkpoint_text(text, checkpoint=checkpoint, schema_path=SCHEMA_PATH, target_path=path)
+        return lint_text(text, template, schema_path=SCHEMA_PATH,
+                         target_path=Path.cwd() if template else path)
+
+    original = path.read_bytes()
+    while True:
+        findings = validate(original)
+        corrections = {finding.line: finding for finding in findings if finding.replacement is not None}
+        if not corrections:
+            return findings
+        lines = original.decode("utf-8").splitlines(keepends=True)
+        for number, finding in corrections.items():
+            assert finding.replacement is not None
+            line = lines[number - 1]
+            ending = line[len(line.splitlines()[0]):]
+            lines[number - 1] = finding.replacement.line_text + ending
+        updated = "".join(lines).encode("utf-8")
+        if updated == original:
+            raise ValueError("index normalization made no progress")
+        _publish_normalized(path, original, updated)
+        for number, finding in corrections.items():
+            assert finding.replacement is not None
+            print(f"{path}:{number}: normalized-{finding.code}: {finding.replacement.line_text}", file=sys.stderr)
+        original = path.read_bytes()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Lint an active architecture-design/v5 artifact.",
+        description="Normalize derived indexes and lint an active architecture-design/v5 artifact.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             f"Schema: {SCHEMA_PATH}\nContract vocabulary: JSON key 'vocabulary' "
@@ -162,18 +227,9 @@ def main(argv: list[str] | None = None) -> int:
     path = arguments.template if arguments.template is not None else arguments.design
     assert path is not None
     try:
-        if arguments.checkpoint is None:
-            findings = lint_file(
-                path,
-                arguments.template is not None,
-                schema_path=SCHEMA_PATH,
-            )
-        else:
-            findings = lint_checkpoint_file(
-                path,
-                checkpoint=arguments.checkpoint,
-                schema_path=SCHEMA_PATH,
-            )
+        findings = _normalize_file(
+            path, template=arguments.template is not None, checkpoint=arguments.checkpoint,
+        )
     except (
         OSError,
         UnicodeDecodeError,
@@ -185,8 +241,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     for finding in findings:
+        message = finding.message
+        if finding.replacement is not None:
+            message += f"; replace with `{finding.replacement.line_text}`"
         print(
-            f"{path}:{finding.line}: {finding.code}: {finding.message}",
+            f"{path}:{finding.line}: {finding.code}: {message}",
             file=sys.stderr,
         )
     return 1 if findings else 0

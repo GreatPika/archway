@@ -36,8 +36,9 @@ new choice exists. This is readiness evidence, never implementation/completion e
 
 `design-artifact-schema.json` solely owns v5 grammar, shape, profiles, fields, reference
 types, cardinality, order, mappings, projections and deterministic closure declarations.
-`design_lint.py` only verifies them mechanically. These shared rules own truth and
-sufficiency: required lint success cannot establish true evidence,
+The `design_lint.py` CLI mechanically verifies them and normalizes eligible Source Coverage and
+Contract Interface index lines when linting an artifact. These shared rules own truth
+and sufficiency: required lint success cannot establish true evidence,
 direct oracles or consumable handoff.
 
 Use exactly one schema disposition:
@@ -76,7 +77,9 @@ no architecture ownership or proof of consumability. §7 owns exact interface pr
 
 Never paraphrase one norm into multiple canonical records. Role-specific causality
 (observed E fact, D.Rationale) may explain without creating another editable norm.
-Duplicate/contradictory ownership blocks.
+Use concise, plain English with complete conditions, units and scopes. Reference
+the owner's ID and exact property; retain each field's own action, reason or proof
+boundary. Duplicate/contradictory ownership blocks.
 
 Every non-empty artifact line belongs to schema grammar: no architecture in free
 prose, unknown headings, diagrams, projections or field suffixes. Bare placeholders,
@@ -204,11 +207,15 @@ schema-valid R-NNN, D-NNN/concern or I-NNN; bare D never proves concern. Every a
 outcome, assurance-required observable/lifecycle D/concern and observable durable I
 has exact coverage, and every A participates in its appropriate Gate Closure row.
 
-Check whether the Oracle can report success when the stated Failure occurs within
-declared coverage. If so, it does not verify the Claim. A proxy suffices only when
-it is the Claim. Evidence constraints state admissible classes, coverage boundaries
-and proxy risks without
-choosing non-architectural test implementation. Name seams only when themselves
+Oracle states its whole guard/outcome/state domain once, directly or by exact
+canonical reference, and specifies the operation, observation interval and
+independently expected result. For a retry guarantee, include unchanged
+prerequisites. Observe each relevant event/state for throughout-operation invariants,
+including transient violations restored before return. Read Claim, Failure, Oracle
+and Evidence constraints together; repair any trace where Failure occurs while
+all required observations pass. A proxy suffices only when it is the Claim.
+Evidence constraints map admitted classes to coverage, independence, limits and
+proxy risks without choosing non-architectural test implementation. Name seams only when themselves
 architectural. No private identifiers, helper calls, selectors, fixture implementation,
 regex, AST visitor shape, test layout, copied inventories or prose parsing as locked
 oracle unless architectural. Organization proof avoids incidental private shape.
@@ -235,9 +242,10 @@ Non-applicability needs evidenced view status, never bare assertion:
 
 ## 7. Impacts, assurance, stops, interface
 
-Ready canonical causality: D -> top-level Impact Register I -> Assurance Register A
-(every exact I assurance) -> top-level Stop Conditions H -> Contract Interface.
-Later stages consume finished records, never create/alter earlier meaning.
+Canonical causality follows each record's dependencies: finish the requiring R/D
+before I and each verification target before A. Reconcile earlier recording errors
+or unresolved choices through authoring §4 and their affected dependents;
+final section order remains schema-owned.
 
 Impact Register alone owns each future durable documentation, diagram, registry,
 contract, generated output, roadmap, schema, guardrail, ADR, source or other normative
@@ -253,8 +261,8 @@ durable decision. Never infer lifecycle transitions, replace retired rationale s
 or conflict with accepted ADR without explicit supersession. Every observable durable
 transition has exact A.Verifies=I-NNN.
 
-Assurance Register alone owns A; create it only after complete Impact Register, with
-exact coverage for every observable I. Stop Conditions alone owns H; every ready design
+Assurance Register alone owns A; complete exact coverage for every observable I
+before handoff. Stop Conditions alone owns H; every ready design
 has at least one meaningful H: future evidence/conditions invalidate specified D/A/I
 and require architecture resolution. This prevents contract redesign around
 contradiction; H is not a current blocker.

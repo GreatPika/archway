@@ -9,7 +9,9 @@ from design_lint_model import (
     Finding,
     ParsedDesign,
     Record,
+    Replacement,
 )
+from design_lint_validation_basis import _has_meaningful_statement
 
 from design_lint_validation_common import (
     _code_values,
@@ -20,6 +22,7 @@ from design_lint_validation_common import (
     _reference_type,
     _rows_by_key,
     _table_row_line,
+    _unfilled_meaningful_fields,
 )
 
 
@@ -28,6 +31,7 @@ class _ContractProjection:
     field: str
     kind: str
     section: str
+    prerequisite_kinds: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,10 +72,13 @@ _CONTRACT_PROJECTIONS = (
     _ContractProjection("Sources", "S", "Basis"),
     _ContractProjection("Requirements", "R", "Basis"),
     _ContractProjection("Commitments", "D", "Decision Register"),
-    _ContractProjection("Assurance", "A", "Assurance Register"),
-    _ContractProjection("Impacts", "I", "Impact Register"),
+    _ContractProjection("Assurance", "A", "Assurance Register", ("R", "D", "I")),
+    _ContractProjection("Impacts", "I", "Impact Register", ("D",)),
     _ContractProjection("Stops", "H", "Stop Conditions"),
 )
+# These existing diagnostics concern an entire canonical set and can be
+# reported at a section heading rather than an individual input record.
+_SET_ERROR_CODES = {"R": ("outcome",), "D": ("decision-owner",)}
 _ADR_ACTIONS = frozenset({"create", "supersede", "retire"})
 _ADR_TOKEN_PATTERN = re.compile(r"(?<![A-Za-z0-9_-])ADR-[0-9]{4}(?![A-Za-z0-9_-])")
 _ADR_TOKEN_PATTERN_CASELESS = re.compile(
@@ -176,19 +183,41 @@ def _obligation_findings(
     return findings
 
 
-def _projection_findings(parsed: ParsedDesign, contract: Record) -> list[Finding]:
+def _projection_input_lines(
+    parsed: ParsedDesign,
+    projection: _ContractProjection,
+    records: list[Record],
+    contract: Record,
+) -> frozenset[int]:
+    # Completeness can fail at an owner requiring a missing A/I, even when the
+    # existing projected records are valid. Reuse the validators' diagnostics.
+    inputs = records + [
+        record for record in parsed.records.values()
+        if record.kind in projection.prerequisite_kinds
+    ]
+    lines = {
+        line
+        for record in inputs
+        for line in (record.line, *record.field_lines.values())
+    }
+    if projection.field == "Impacts":
+        lines.add(contract.field_lines.get("ADR Impact", contract.line))
+    return frozenset(lines)
+
+
+def _projection_findings(
+    parsed: ParsedDesign,
+    schema: DesignSchema,
+    contract: Record,
+    *,
+    ready: bool,
+) -> list[Finding]:
     findings: list[Finding] = []
     for projection in _CONTRACT_PROJECTIONS:
         value = contract.fields.get(projection.field, "")
         actual = [] if value == "none" else _csv_tokens(value)
-        expected = [
-            record.identifier
-            for record in _ordered_records(
-                parsed,
-                projection.kind,
-                projection.section,
-            )
-        ]
+        records = _ordered_records(parsed, projection.kind, projection.section)
+        expected = [record.identifier for record in records]
         line = contract.field_lines.get(projection.field, contract.line)
         for duplicate in _duplicates(actual):
             findings.append(
@@ -211,12 +240,35 @@ def _projection_findings(parsed: ParsedDesign, contract: Record) -> list[Finding
                 )
             )
         if actual != expected:
+            can_replace = (
+                ready
+                and projection.field in contract.field_lines
+                and (expected or projection.field == "Impacts")
+                and all(
+                    not _unfilled_meaningful_fields(record, schema)
+                    and (record.kind != "R" or _has_meaningful_statement(record, schema))
+                    for record in records
+                )
+            )
             findings.append(
                 Finding(
                     line,
                     "contract-projection",
                     f"Contract Interface {projection.field} must equal canonical "
                     "record order",
+                    replacement=(
+                        Replacement(
+                            f"- {projection.field}: {', '.join(expected) or 'none'}",
+                            _projection_input_lines(parsed, projection, records, contract),
+                            frozenset(
+                                code
+                                for kind in (projection.kind, *projection.prerequisite_kinds)
+                                for code in _SET_ERROR_CODES.get(kind, ())
+                            ),
+                        )
+                        if can_replace
+                        else None
+                    ),
                 )
             )
     return findings
@@ -400,7 +452,6 @@ def validate_contract_interface(
     *,
     template: bool = False,
 ) -> list[Finding]:
-    del schema
     if template:
         return []
 
@@ -421,7 +472,7 @@ def validate_contract_interface(
 
     findings = _profile_findings(contract, vocabulary)
     findings.extend(_obligation_findings(contract, vocabulary))
-    findings.extend(_projection_findings(parsed, contract))
+    findings.extend(_projection_findings(parsed, schema, contract, ready=ready))
     findings.extend(_adr_findings(parsed, contract))
     findings.extend(_stop_condition_findings(parsed, contract, ready=ready))
     findings.extend(_handoff_findings(parsed))

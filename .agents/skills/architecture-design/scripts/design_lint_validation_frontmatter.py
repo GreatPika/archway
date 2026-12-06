@@ -13,9 +13,9 @@ from design_lint_model import (
 
 from design_lint_validation_common import (
     _SYNTHETIC_KINDS,
-    _is_meaningful,
     _ordered_records,
     _schema_object,
+    _unfilled_meaningful_fields,
 )
 
 
@@ -123,25 +123,15 @@ def _meaningful_field_findings(
     parsed: ParsedDesign,
     schema: DesignSchema,
 ) -> list[Finding]:
-    configured = cast(
-        Mapping[str, object],
-        _schema_object(schema, "forbidden_tokens")["meaningful_fields"],
-    )
-    findings: list[Finding] = []
-    for record in parsed.records.values():
-        raw_fields = configured.get(record.kind)
-        if not isinstance(raw_fields, list):
-            continue
-        for field_name in cast(list[str], raw_fields):
-            if not _is_meaningful(record.fields.get(field_name, ""), schema):
-                findings.append(
-                    Finding(
-                        record.field_lines.get(field_name, record.line),
-                        "meaningful-field",
-                        f"{record.identifier}.{field_name} must be meaningful",
-                    )
-                )
-    return findings
+    return [
+        Finding(
+            record.field_lines.get(field_name, record.line),
+            "meaningful-field",
+            f"{record.identifier}.{field_name} must be meaningful",
+        )
+        for record in parsed.records.values()
+        for field_name in _unfilled_meaningful_fields(record, schema)
+    ]
 
 
 def _record_profile_findings(

@@ -4,19 +4,22 @@
 
 Audit one complete active design through the lint-first gates and, after successful
 full lint, the full semantic audit below. Return only the validation report specified in §4.
-No writes, brainstorming, subagents or
-downstream contract work. Use supplied path exactly; absent path infer only if exactly
-one relevant active design exists, otherwise request it. Never infer historical targets.
+No manual artifact edits, brainstorming, subagents, or downstream contract work; do
+not repair substantive findings. Use supplied path exactly; absent
+path infer only if exactly one relevant active design exists, otherwise request it. Never
+infer historical targets.
 
 Before lint, require the target to be a direct child of `docs/planning/designs/`: directory
 membership registers it as active. Invalid placement: return only
 INVALID_DESIGN_ARTIFACT findings in the §4 report and stop before semantic audit.
 
 Then run full `python3 .agents/skills/architecture-design/scripts/design_lint.py <artifact>`,
-never --checkpoint. Failure: only INVALID_DESIGN_ARTIFACT findings, stop before semantics.
-Never duplicate lint with prose parser. Success: read all of `design-rules.md`;
-independently read entire artifact, every declared S, current durable owners/direct
-consumers and surfaces verifying every E/R. Re-check locators, facts, decisions,
+never --checkpoint. Exit 1: report remaining INVALID_DESIGN_ARTIFACT findings. Exit 2:
+report BLOCKED/NEEDS_RESEARCH with the CLI error; artifact validity is unverified.
+Either failure stops semantics. Never duplicate lint with prose parser. Success: read all of
+`design-rules.md`; independently read the saved artifact, every declared S,
+current durable owners/direct consumers and surfaces verifying every E/R. Re-check
+locators, facts, decisions,
 exclusions and mirrors. Never request/consume prior terminal verdicts,
 re-review diffs or admissions. Claims, copied inventories and parity validators are not authority.
 
