@@ -24,9 +24,12 @@ and section scopes that procedure specifies:
 
 ## Runtime boundary
 
-Only `authoring.md` permits artifact writes. Otherwise use read-only source queries
-and only `scripts/design_lint.py`: no implementation tests, builds, formatters,
-generators, migrations, installation, or completion checks. Read
+Only `authoring.md` permits manual or content-changing artifact edits. In every
+runtime mode, `scripts/design_lint.py` may normalize eligible Source Coverage and
+Contract Interface index lines. No other artifact writes are allowed.
+Otherwise use read-only source queries and only `scripts/design_lint.py`: no
+implementation tests, builds, formatters, generators, migrations, installation, or
+completion checks. Read
 the relevant `references/design-artifact-schema.json` entry when a field's form is unclear.
 
 Use Serena LSP for code discovery and tracing under the

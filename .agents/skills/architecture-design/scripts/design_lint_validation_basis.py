@@ -13,6 +13,7 @@ from design_lint_model import (
     Finding,
     ParsedDesign,
     Record,
+    Replacement,
     Table,
 )
 
@@ -25,6 +26,7 @@ from design_lint_validation_common import (
     _schema_object,
     _single_reference,
     _strip_code,
+    _unfilled_meaningful_fields,
 )
 
 
@@ -152,12 +154,12 @@ def _resolve_sources(
 def _canonical_sources_by_kind(
     source_records: list[Record],
     source_kinds: list[str],
-) -> dict[str, list[str]]:
+) -> dict[str, list[Record]]:
     canonical = {kind: [] for kind in source_kinds}
     for record in source_records:
         kind = record.fields.get("Kind")
         if kind in canonical:
-            canonical[kind].append(record.identifier)
+            canonical[kind].append(record)
     return canonical
 
 
@@ -165,7 +167,9 @@ def _source_coverage_row_findings(
     kind: str,
     value: str,
     line: int,
-    expected: list[str],
+    sources: list[Record],
+    *,
+    complete_kind_rows: bool,
 ) -> list[Finding]:
     tokens = _csv_tokens(value)
     findings = [
@@ -177,12 +181,21 @@ def _source_coverage_row_findings(
         for duplicate in _duplicates(tokens)
     ]
     projected = [] if tokens == ["none"] else tokens
+    expected = [source.identifier for source in sources]
     if projected != expected:
         findings.append(
             Finding(
                 line,
                 "source-coverage",
                 f"Source Coverage {kind} must equal canonical source order",
+                replacement=(
+                    Replacement(
+                        f"| {kind} | {', '.join(expected) or 'none'} |",
+                        frozenset(source.field_lines.get("Locator", source.line) for source in sources),
+                    )
+                    if complete_kind_rows
+                    else None
+                ),
             )
         )
     return findings
@@ -200,6 +213,10 @@ def _source_coverage_findings(
 
     findings: list[Finding] = []
     observed_kinds = [row[0] for row in coverage.rows if len(row) >= 2]
+    complete_kind_rows = (
+        len(observed_kinds) == len(source_kinds)
+        and set(observed_kinds) == set(source_kinds)
+    )
     if observed_kinds != source_kinds:
         findings.append(
             Finding(
@@ -221,6 +238,7 @@ def _source_coverage_findings(
                 value,
                 line,
                 canonical_by_kind[kind],
+                complete_kind_rows=complete_kind_rows,
             )
         )
     return findings
@@ -366,6 +384,10 @@ def _evidence_locator_findings(
     return findings
 
 
+def _has_meaningful_statement(requirement: Record, schema: DesignSchema) -> bool:
+    return _is_meaningful(requirement.fields.get("Statement", ""), schema)
+
+
 def _requirement_source_index(
     requirements: list[Record],
     evidence_records: list[Record],
@@ -379,17 +401,6 @@ def _requirement_source_index(
     meaningful_requirements: dict[str, bool] = {}
     findings: list[Finding] = []
 
-    meaningful = cast(
-        Mapping[str, object],
-        _schema_object(schema, "forbidden_tokens")["meaningful_fields"],
-    )
-    raw_requirement_fields = meaningful.get("R")
-    requirement_fields = (
-        cast(list[str], raw_requirement_fields)
-        if isinstance(raw_requirement_fields, list)
-        else []
-    )
-
     for requirement in requirements:
         sources: set[str] = set()
         for reference in _csv_tokens(requirement.fields.get("Basis", "")):
@@ -399,10 +410,7 @@ def _requirement_source_index(
                 sources.add(cast(str, evidence_sources[reference]))
         requirement_sources[requirement.identifier] = sources
 
-        statement_is_meaningful = _is_meaningful(
-            requirement.fields.get("Statement", ""), schema
-        )
-        if not statement_is_meaningful:
+        if not _has_meaningful_statement(requirement, schema):
             findings.append(
                 Finding(
                     requirement.field_lines.get("Statement", requirement.line),
@@ -410,9 +418,8 @@ def _requirement_source_index(
                     f"{requirement.identifier}.Statement must be meaningful",
                 )
             )
-        meaningful_requirements[requirement.identifier] = all(
-            _is_meaningful(requirement.fields.get(field_name, ""), schema)
-            for field_name in requirement_fields
+        meaningful_requirements[requirement.identifier] = not _unfilled_meaningful_fields(
+            requirement, schema
         )
 
     return requirement_sources, meaningful_requirements, findings

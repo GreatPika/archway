@@ -42,23 +42,29 @@ unresolved decision. Preserve the write boundary; do not commit.
 
 ## 4. Author and hand off
 
-Complete the design in template section order, keeping only disposition-allowed sections.
+Keep disposition-allowed sections in template order; work by each obligation's dependencies.
 Retain loaded criteria and follow `design-rules.md`'s reading map for reached records.
 Derive uniquely forced consequences of accepted norms and the selected architecture;
 fix recording/projection errors locally. A new material choice, conflict or changed
 material cost returns only the affected branch to §3, retaining settled decisions
-and the same griller when continuing its interview. For review findings, apply §5
-admission first; solving supplies no authority to change approved decisions, expand
-scope or bypass `NEEDS_RESEARCH`/`NEEDS_USER_DECISION`.
-Before any optional partial Readiness Matrix, load §§5–6 if not already loaded. Use concise,
-plain English with complete conditions, units and scopes. Reference existing norms while preserving each field's claim, failure and oracle. No vertical
-`D/I/A/H` packages, telegraphic slash lists or extra compaction pass.
+and the same griller for its interview. Apply §5 admission before repairing review findings.
+Before any optional partial Readiness Matrix, load §§5–6 if not already loaded.
 
-Optionally check a completed prefix with `scripts/design_lint.py <artifact> --checkpoint <section>`;
-repair and rerun that check. The suffix is unchecked.
+For each obligation:
+1. Complete exact prerequisites and edit the canonical owner under `design-rules.md` §2.
+2. Create required dependents when ready, including unwritten sections; reconcile
+   affected records and views. After completing an R, D/concern or I target, record
+   its required A before unrelated work. Defer only dependents with a named
+   unfinished prerequisite.
+3. Construct and reconcile each A under `design-rules.md` §6 before moving on.
+
+Optionally check a completed prefix with `python3 scripts/design_lint.py <artifact> --checkpoint <section>`;
+the CLI normalizes eligible indexes in that prefix. Fix remaining errors; the suffix
+remains unchecked.
 
 After complete authoring:
-1. Run full `scripts/design_lint.py <artifact>`.
+1. Run full `python3 scripts/design_lint.py <artifact>`; the CLI normalizes eligible
+   indexes. Fix remaining errors.
 2. Apply the entire `design-rules.md` §10 Final Consistency Check.
 3. Dispatch a fresh independent terminal reviewer.
 
