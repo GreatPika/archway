@@ -237,22 +237,5 @@ DependencyPathConstraint _pathConstraint(
   );
 }
 
-/// Only constrained occurrences demand native details; raw path text is retained.
-String? pubPathSource(Object? value) {
-  if (value is! Map<Object?, Object?> ||
-      value.keys.any((key) => key != 'path' && key != 'version')) {
-    return null;
-  }
-  final path = value['path'];
-  if (path is! String ||
-      path.trim().isEmpty ||
-      RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(path)) {
-    return null;
-  }
-  final version = value['version'];
-  if (version != null && version is! String) return null;
-  return path;
-}
-
 String _pointerKey(String key) =>
     key.replaceAll('~', '~0').replaceAll('/', '~1');

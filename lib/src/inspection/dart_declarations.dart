@@ -376,6 +376,23 @@ bool _knownTargetInvalid(Object error) =>
     error is InvalidIntermediate ||
     error is ProvenanceDataFailure;
 
+/// Only constrained occurrences demand native details; raw path text is retained.
+String? _parsePathSource(Object? value) {
+  if (value is! Map<Object?, Object?> ||
+      value.keys.any((key) => key != 'path' && key != 'version')) {
+    return null;
+  }
+  final path = value['path'];
+  if (path is! String ||
+      path.trim().isEmpty ||
+      RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(path)) {
+    return null;
+  }
+  final version = value['version'];
+  if (version != null && version is! String) return null;
+  return path;
+}
+
 // The read/decode/admit transaction must finish synchronously before its caller
 // yields, so text, YAML and lazy iterators cannot enter the outer async frame.
 // Whole-document admission and independent eager section transactions stay together
@@ -508,7 +525,7 @@ _readBinding(
         final constraint = selection.constraints[sectionName]?[name];
         final source = constraint == null
             ? null
-            : pubPathSource((section as Map<Object?, Object?>)[name]);
+            : _parsePathSource((section as Map<Object?, Object?>)[name]);
         final permittedSpelling =
             source != null && isConstrainedNativePath(source);
         final occurrences = names.putIfAbsent(name as String, () => []);
