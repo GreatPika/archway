@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'dependency_cycles.dart';
 import 'plan.dart';
 import 'project_format.dart';
 import 'policy_admission.dart';
@@ -184,74 +185,27 @@ class _LoadCancellation {
   void close() => _wake = null;
 }
 
-// Tarjan indices, lowlinks and both stacks belong to one deterministic warning
-// pass. Each frame consumes its edges once, without graph-depth call recursion.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 List<PolicyDiagnostic> _cycleWarnings(List<PlanNode> nodes) {
-  final byId = {for (final n in nodes) n.id: n};
-  final index = <String, int>{};
-  final low = <String, int>{};
-  final stack = <String>[];
-  final active = <String>{};
-  final frames = <_CycleFrame>[];
+  final byId = {for (final node in nodes) node.id: node};
+  PlanNode node(String id) => byId[id] ?? (throw StateError('Unknown module.'));
+  String pointer(String id) => '/nodes/${node(id).policyIndex}/allows';
   final warnings = <PolicyDiagnostic>[];
-  var next = 0;
-  void enter(PlanNode node) {
-    index[node.id] = next;
-    low[node.id] = next++;
-    stack.add(node.id);
-    active.add(node.id);
-    frames.add(_CycleFrame(node));
-  }
-
-  for (final node in nodes) {
-    if (index.containsKey(node.id)) continue;
-    enter(node);
-    while (frames.isNotEmpty) {
-      final frame = frames.last;
-      final id = frame.node.id;
-      if (frame.nextTarget < frame.node.allows.length) {
-        final target = frame.node.allows[frame.nextTarget++];
-        if (!index.containsKey(target)) {
-          enter(byId[target]!);
-        } else if (active.contains(target) && index[target]! < low[id]!) {
-          low[id] = index[target]!;
-        }
-        continue;
-      }
-      frames.removeLast();
-      if (low[id] == index[id]) {
-        final component = <String>[];
-        String current;
-        do {
-          current = stack.removeLast();
-          active.remove(current);
-          component.add(current);
-        } while (current != id);
-        if (component.length > 1) {
-          component.sort();
-          warnings.add(
-            PolicyDiagnostic(
-              'POLICY_CYCLE',
-              'warning',
-              'Declared dependency cycle: ${component.join(', ')}.',
-              '/nodes/${byId[component.first]!.policyIndex}/allows',
-            ),
-          );
-        }
-      }
-      if (frames.isNotEmpty) {
-        final parent = frames.last.node.id;
-        if (low[id]! < low[parent]!) low[parent] = low[id]!;
-      }
-    }
+  for (final cycle in findDependencyCycles(
+    byId.keys,
+    (id) => node(id).allows,
+  )) {
+    final evidence = [
+      for (var i = 0; i < cycle.length - 1; i++)
+        '${cycle[i]} (${pointer(cycle[i])}) → ${cycle[i + 1]}',
+    ];
+    warnings.add(
+      PolicyDiagnostic(
+        'POLICY_CYCLE',
+        'warning',
+        'Declared dependency cycle: ${cycle.join(' → ')}. Evidence: ${evidence.join('; ')}.',
+        pointer(cycle.first),
+      ),
+    );
   }
   return warnings;
-}
-
-class _CycleFrame {
-  final PlanNode node;
-  int nextTarget = 0;
-
-  _CycleFrame(this.node);
 }
