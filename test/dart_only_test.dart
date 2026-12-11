@@ -82,7 +82,8 @@ void main() {
       expect(jsonObjects(coverage['files']).map((f) => f['path']), [
         'src/main.dart',
       ]);
-      expect(report.toolVersions, {'dart_adapter': null, 'dart_sdk': null});
+      expect(report.adapterVersion, isNull);
+      expect(report.analysisRuntimeVersion, isNull);
     },
   );
 

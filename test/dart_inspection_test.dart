@@ -511,7 +511,7 @@ void main() {
           contains('DART_ANALYSIS_FAILED'),
         );
         expect(
-          report.toolVersions['dart_sdk'],
+          report.analysisRuntimeVersion,
           Platform.version.split(' ').first,
         );
       },

@@ -71,7 +71,8 @@ class Inspection {
     final projects = <Map<String, Object?>>[];
     final facts = <Map<String, Object?>>[];
     final inputs = ObservedInputs(selection.root);
-    final versions = <String, Object?>{'dart_adapter': null, 'dart_sdk': null};
+    String? adapterVersion;
+    String? analysisRuntimeVersion;
     final runtime = plan == null
         ? null
         : RuntimeProcesses(startProcess, cancelled);
@@ -204,8 +205,8 @@ class Inspection {
         _recordProjectDiagnostics(project.id, result, unknowns, errors);
       }
       if (orderedProjects.any((p) => p.adapter == 'dart')) {
-        versions['dart_adapter'] = '0.1.0';
-        versions['dart_sdk'] = dartAdapter.sdkVersion;
+        adapterVersion = '0.1.0';
+        analysisRuntimeVersion = dartAdapter.sdkVersion;
       }
       // All original native inputs are joined; pure consumers share this one
       // immutable qualification view until the later independent replay.
@@ -375,7 +376,8 @@ class Inspection {
         'nodes': plan?.nodeCount ?? 0,
       },
       diagnostics,
-      versions,
+      adapterVersion: adapterVersion,
+      analysisRuntimeVersion: analysisRuntimeVersion,
     );
   }
 }
