@@ -390,14 +390,15 @@ Future<void> _physicalDomains() async {
     'other/actual.meta',
     'unread/hidden.unit',
   ]) {
-    final file = File('${root.path}/$path');
+    final file = File(p.joinAll([root.path, ...path.split('/')]));
     await file.parent.create(recursive: true);
     await file.writeAsString('fixture');
   }
-  await Directory('${root.path}/decoy/lib').create();
-  await Link('${root.path}/linked.unit').create('real.unit');
-  await Link('${root.path}/alias').create('pkg');
-  await Link('${root.path}/pkg/explicit.meta').create('../other/actual.meta');
+  await Directory(p.join(root.path, 'decoy', 'lib')).create();
+  await Link(p.join(root.path, 'linked.unit')).create('real.unit');
+  await Link(p.join(root.path, 'alias')).create('pkg');
+  final explicitMainAlias = p.join(root.path, 'pkg', 'explicit.meta');
+  await Link(explicitMainAlias).create(p.join('..', 'other', 'actual.meta'));
   final loaded = await loadPlan(
     RepositorySelection(root.path),
     format: _alternate,
@@ -435,15 +436,11 @@ Future<void> _physicalDomains() async {
   expect(plan.format.sourceSuffixMayMatch('nit'), true);
   expect(plan.format.isSourcePath('incomplete.nit'), false);
   expect(plan.format.sourceSuffixMayMatch('.dart'), false);
-  final original = await observeInput(
-    '${root.path}/pkg/explicit.meta',
-    'manifest',
-    'app',
-  );
-  expect(original.native, '${root.path}/pkg/explicit.meta');
+  final original = await observeInput(explicitMainAlias, 'manifest', 'app');
+  expect(original.native, explicitMainAlias);
   expect(
     original.canonical,
-    Uri.file('${root.path}/other/actual.meta').toString(),
+    Uri.file(p.join(root.path, 'other', 'actual.meta')).toString(),
   );
   expect(original.symlinkHops, isNotEmpty);
   final request = ProjectRequest(
