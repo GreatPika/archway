@@ -1,5 +1,7 @@
 import '../../../tool/validation/json_values.dart' show sameJson;
 import 'declarations.dart' show declarationDiagnostics, requiredDiagnostics;
+import 'dependency_cycles.dart'
+    show moduleCycleDiagnostics, verifyCycleDiagnostics, verifyCycleInventory;
 import 'edges.dart' show expectedEdgeDiagnostics, indexNamedFiles;
 import 'policy.dart'
     show
@@ -19,6 +21,7 @@ void verifyLinked(
   List<Map<String, Object?>> namedFiles = const [],
   List<Map<String, Object?>> declarations = const [],
   List<Map<String, Object?>> declarationScans = const [],
+  List<Map<String, Object?>>? expectedCycleEdges,
 }) {
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
@@ -48,6 +51,7 @@ void verifyLinked(
       policy,
       (keys: namedKeys, files: indexNamedFiles(namedFiles)),
       (declarations: declarations, scans: declarationScans),
+      expectedCycleEdges,
     );
   }
 }
@@ -178,16 +182,22 @@ void _verifyEndpointOwnership(
 
 // Compare principal violations and independent target unknowns in one finite contract.
 // Same-pass declaration outcomes and owned pointer scopes avoid reevaluation.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// Independent cycle inventory and findings remain explicit beside the existing
+// access/declaration comparison; splitting this orchestration obscures its scope.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, number-of-parameters
 void _verifyCheckDiagnostics(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
   ({Map<String, String> keys, Map<Object, String?> files}) named,
   ({List<Map<String, Object?>> declarations, List<Map<String, Object?>> scans})
   declarationEvidence,
+  List<Map<String, Object?>>? expectedCycleEdges,
 ) {
   final facts = payload['facts'] as Map<String, Object?>;
   final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
+  if (expectedCycleEdges != null) {
+    verifyCycleInventory(expectedCycleEdges, edges);
+  }
   // This finite fixture oracle covers owned sources only. File-level discovery
   // and compiler diagnostics are outside this linked-fixture comparison.
   require(
@@ -196,6 +206,14 @@ void _verifyCheckDiagnostics(
     ),
     'linked fixture requires owned sources',
   );
+  if (expectedCycleEdges != null) {
+    verifyCycleDiagnostics(moduleCycleDiagnostics(policy, expectedCycleEdges), [
+      for (final diagnostic
+          in (payload['violations'] as List<Object?>)
+              .cast<Map<String, Object?>>())
+        if (diagnostic['code'] == 'MODULE_DEPENDENCY_CYCLE') diagnostic,
+    ]);
+  }
   final edgeDiagnostics = expectedEdgeDiagnostics(policy, edges, named);
   final declarations = declarationDiagnostics(
     policy,
@@ -214,14 +232,16 @@ void _verifyCheckDiagnostics(
     for (final diagnostic
         in (payload['violations'] as List<Object?>)
             .cast<Map<String, Object?>>())
-      [
-        diagnostic['code'],
-        diagnostic['rule_pointer'],
-        diagnostic['path'],
-        diagnostic['source_range'],
-        diagnostic['project_id'],
-        diagnostic['message'],
-      ],
+      if (expectedCycleEdges == null ||
+          diagnostic['code'] != 'MODULE_DEPENDENCY_CYCLE')
+        [
+          diagnostic['code'],
+          diagnostic['rule_pointer'],
+          diagnostic['path'],
+          diagnostic['source_range'],
+          diagnostic['project_id'],
+          diagnostic['message'],
+        ],
   ];
   _compareDiagnosticMultisets(expected, actual);
   // The builder renders every owned constraint scope at the same structural
