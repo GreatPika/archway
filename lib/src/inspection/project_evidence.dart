@@ -318,7 +318,11 @@ final class DirectUnresolvedTarget extends DirectTarget {
   const DirectUnresolvedTarget();
 }
 
-typedef DartOperand = ({int locus, int ordinal, DirectDependencyFact fact});
+typedef DirectiveOperand = ({
+  int locus,
+  int ordinal,
+  DirectDependencyFact fact,
+});
 
 enum WorkCoverage { notAttempted, failed, partial, complete }
 
@@ -328,13 +332,13 @@ class SourceCell {
   final String file;
   final String contextId;
   WorkCoverage coverage = WorkCoverage.notAttempted;
-  List<DartOperand>? _operands;
+  List<DirectiveOperand>? _operands;
   // Ordinary cells have no recorder, so attribution is a no-op. Repeated
   // recorders are consumed only at terminal F, after extraction and retirement.
   void recordOperand(DirectDependencyFact fact, int locus, int ordinal) =>
       _operands?.add((fact: fact, locus: locus, ordinal: ordinal));
-  List<DartOperand> takeOperands() {
-    final result = _operands ?? const <DartOperand>[];
+  List<DirectiveOperand> takeOperands() {
+    final result = _operands ?? const <DirectiveOperand>[];
     _operands = null;
     return result;
   }
@@ -364,6 +368,28 @@ class ContextAdmission {
       nonmembers = List.unmodifiable(nonmembers);
 }
 
+/// Factual evidence with native work bound to one original project session.
+/// Terminal entry detaches both operations before awaiting native retirement.
+final class ProjectSession {
+  final ProjectEvidence evidence;
+  ({Future<void> Function() acquire, Future<void> Function() retire})?
+  _operations;
+
+  ProjectSession(
+    this.evidence, {
+    required Future<void> Function() acquire,
+    required Future<void> Function() retire,
+  }) : _operations = (acquire: acquire, retire: retire);
+
+  Future<void> acquire() => _operations?.acquire() ?? Future<void>.value();
+
+  Future<void> retire() {
+    final operations = _operations;
+    _operations = null;
+    return operations?.retire() ?? Future<void>.value();
+  }
+}
+
 /// Frozen factual admission, followed by independently recorded acquisition.
 // Admission reconciliation, immutable membership indexes and repeated-cell
 // attribution share one lifetime and retain the same original eligible cells.
@@ -380,7 +406,7 @@ class ProjectEvidence {
   final List<DirectDependencyFact> facts = [];
   final PackageDeclarationIndex declarations;
   final List<InputObservation> observations;
-  // Native B/E owns this read-only live projection until handles retire. F
+  // Native B/E owns this read-only live projection until sessions retire. F
   // consumes only eager original-route facts; later acquisition is not lost.
   final Iterable<SelectedPackageMain> selectedMains;
   final List<Map<String, Object?>> unknowns = [];

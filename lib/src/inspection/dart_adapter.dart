@@ -1,6 +1,7 @@
 // Compiler acquisition intentionally joins analyzer interfaces, SDK verification and evidence owners in this adapter.
 // ignore_for_file: number-of-external-imports, number-of-imports
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -28,28 +29,27 @@ import 'runtime_process.dart';
 // The adapter is the integration boundary for compiler contexts, SDK selection and evidence acquisition.
 // Admission and acquisition reuse this same SDK preparation and original contexts.
 // Their integrated response and complexity avoid a second compiler-state authority.
-// The returned handle retains the terminal retirement operation.
+// Neutral project operations retain the private session until terminal retirement.
 // ignore: coupling-between-object-classes, response-for-class, weighted-methods-per-class
 class DartAdapter {
   final RuntimeProcesses _runtime;
   final DartRuntime _dartRuntime;
   final Object? _partCandidateLimitOverride;
   final String? _selectedMainRepositoryRoot;
-  DartAdapter(
-    this._runtime, {
-    this._partCandidateLimitOverride,
-    this._selectedMainRepositoryRoot,
-  }) : _dartRuntime = DartRuntime(_runtime);
+  DartAdapter(this._runtime, {this._selectedMainRepositoryRoot})
+    : _partCandidateLimitOverride =
+          Zone.current[#archwayDartPartCandidateLimit],
+      _dartRuntime = DartRuntime(_runtime);
   String? get sdkVersion => _dartRuntime.sdkVersion;
 
   /// Admission owns the original collection until terminal retirement. No
   /// dependency collector is run until Inspection has frozen every project.
-  // Preflight, one collection creation, sibling admission recovery and handle
+  // Preflight, one collection creation, sibling admission recovery and session
   // handoff share one failure bracket and must retain the returned collection.
   // Context staging and listing-failure accumulation have independent owners below.
   // The independent native demand reasons belong in this same preflight bracket.
   // ignore: source-lines-of-code, halstead-volume, maintainability-index
-  Future<DartProjectHandle> admit(ProjectRequest request) async {
+  Future<ProjectSession> admit(ProjectRequest request) async {
     final resources = DartResources(
       request.project.id,
       repositoryRoot: _selectedMainRepositoryRoot,
@@ -58,19 +58,15 @@ class DartAdapter {
     final originals = <DriverBasedAnalysisContext>[];
     final failures = _AdmissionFailures(resources, _dartRuntime);
     AnalysisContextCollection? collection;
-    final declarations =
-        request.selectedDependencies.isEmpty &&
-            request.structuralPackageRoots.isEmpty &&
-            request.mainPresenceRoots.isEmpty &&
-            request.mainNameRoots.isEmpty
-        ? (
-            index: const <String, PackageDeclarationRoot>{},
-            issues: const <Map<String, Object?>>[],
-          )
-        : await acquireDeclarations(
+    final declarations = _needsDeclarations(request)
+        ? await acquireDeclarations(
             request,
             resources,
             () => _runtime.cancelled,
+          )
+        : (
+            index: const <String, PackageDeclarationRoot>{},
+            issues: const <Map<String, Object?>>[],
           );
 
     try {
@@ -114,7 +110,7 @@ class DartAdapter {
       failures.record(error);
     }
     failures.reportListing();
-    return DartProjectHandle._(
+    final session = _DartProjectSession(
       ProjectEvidence(
         request,
         admitted,
@@ -128,7 +124,18 @@ class DartAdapter {
       collection,
       originals,
     );
+    return ProjectSession(
+      session.evidence,
+      acquire: () => _acquire(session),
+      retire: session.retire,
+    );
   }
+
+  bool _needsDeclarations(ProjectRequest request) =>
+      request.selectedDependencies.isNotEmpty ||
+      request.structuralPackageRoots.isNotEmpty ||
+      request.mainPresenceRoots.isNotEmpty ||
+      request.mainNameRoots.isNotEmpty;
 
   // The descriptor, observed inventory and all memberships form one private atom.
   // The caller publishes it only after the complete resource-failure delta check.
@@ -174,17 +181,17 @@ class DartAdapter {
   // ledgers are finalized even when parsing returns no physical unit. Remaining
   // branches are the ordered cancellation, eligibility and recovery dispositions.
   // ignore: halstead-volume, cyclomatic-complexity
-  Future<void> acquire(DartProjectHandle handle) async {
-    final result = handle.evidence;
-    final collection = handle._collection;
+  Future<void> _acquire(_DartProjectSession session) async {
+    final result = session.evidence;
+    final collection = session._collection;
     if (collection == null || _runtime.cancelled) return;
-    final directives = _directivesFor(handle, collection);
+    final directives = _directivesFor(session, collection);
     for (var index = 0; index < result.admission.length; index++) {
       if (!result.isEligible(result.admission[index])) continue;
-      final context = handle._contexts[index];
+      final context = session._contexts[index];
       for (final cell in result.admission[index].cells) {
         if (_runtime.cancelled) return;
-        final beforeFailures = handle._resources.failures.length;
+        final beforeFailures = session._resources.failures.length;
         final beforeFacts = result.facts.length;
         cell.coverage = WorkCoverage.complete;
         try {
@@ -195,12 +202,12 @@ class DartAdapter {
         } on Object catch (error) {
           _recordCellFailure(cell, result, beforeFacts, error);
         } finally {
-          if (handle._resources.failures.length != beforeFailures) {
+          if (session._resources.failures.length != beforeFailures) {
             _recordCellFailure(
               cell,
               result,
               beforeFacts,
-              handle._resources.failures.skip(beforeFailures).join('; '),
+              session._resources.failures.skip(beforeFailures).join('; '),
             );
           }
         }
@@ -224,19 +231,19 @@ class DartAdapter {
   }
 
   DartDirectives _directivesFor(
-    DartProjectHandle handle,
+    _DartProjectSession session,
     AnalysisContextCollection collection,
   ) {
-    final result = handle.evidence;
+    final result = session.evidence;
     final sdkPath = _dartRuntime.sdkPath;
     if (sdkPath == null) throw StateError('Dart SDK has not been prepared.');
     return DartDirectives(
       result.request,
-      handle._resources,
+      session._resources,
       sdkPath,
       FolderBasedDartSdk(
-        handle._resources,
-        handle._resources.getFolder(sdkPath),
+        session._resources,
+        session._resources.getFolder(sdkPath),
       ),
       _dartRuntime.flutterSdk,
       collection,
@@ -337,14 +344,13 @@ class _AdmissionFailures {
   }
 }
 
-/// Opaque package-internal lifetime. Only this adapter sees analyzer objects.
-/// Evidence retained by Inspection has no reference back to this handle.
-class DartProjectHandle {
+/// Original compiler objects stay private until their awaited terminal close.
+class _DartProjectSession {
   final ProjectEvidence evidence;
   final DartResources _resources;
   AnalysisContextCollection? _collection;
   final List<DriverBasedAnalysisContext> _contexts;
-  DartProjectHandle._(
+  _DartProjectSession(
     this.evidence,
     this._resources,
     this._collection,
@@ -355,7 +361,7 @@ class DartProjectHandle {
     final collection = _collection;
     if (collection == null) return;
     try {
-      await close(collection.dispose);
+      await collection.dispose();
     } on Object catch (error) {
       String message;
       try {
@@ -373,7 +379,4 @@ class DartProjectHandle {
       _collection = null;
     }
   }
-
-  /// The ordinary close operation is awaited by the same recovery disposition.
-  Future<void> close(Future<void> Function() operation) => operation();
 }

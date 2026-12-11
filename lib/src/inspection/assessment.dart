@@ -1673,12 +1673,12 @@ _reconcile(
   );
 }
 
-({Map<(int, int), List<DartOperand>> slots, bool disagreement})
+({Map<(int, int), List<DirectiveOperand>> slots, bool disagreement})
 _collectRepeatedOperands(
   List<SourceCell> group,
   Set<DirectDependencyFact> withheld,
 ) {
-  final slots = <(int, int), List<DartOperand>>{};
+  final slots = <(int, int), List<DirectiveOperand>>{};
   Set<Object>? completeInventory;
   var disagreement = false;
   for (final cell in group) {
@@ -1708,7 +1708,7 @@ _collectRepeatedOperands(
 // Base compatibility, every positive facet and wire dedup form one transaction.
 // ignore: halstead-volume, cyclomatic-complexity
 bool _reconcileSlot(
-  List<DartOperand> operands,
+  List<DirectiveOperand> operands,
   Set<DirectDependencyFact> withheld,
   Set<DirectDependencyFact> disputedFileFacets,
 ) {

@@ -43,13 +43,10 @@ class Inspection {
 
   // Keep the acquire-assess-revalidate lifetime together so late input changes
   // cannot erase independently retained violations or bypass completeness checks.
-  // All returned handles retire in finally before raw observation merge and F.
+  // All returned sessions retire in finally before raw observation merge and F.
   // Only the independent G recheck permits the final completeness decision.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<Report> check(RepositorySelection selection) async {
-    // Private invocation-local witness; DartParts owns limit admission.
-    final partCandidateLimitOverride =
-        Zone.current[#archwayDartPartCandidateLimit];
     final loaded = await loadPlan(selection, cancelled: cancelled);
     final plan = loaded.plan;
     final diagnostics = loaded.diagnostics
@@ -92,7 +89,6 @@ class Inspection {
       );
       final dartAdapter = DartAdapter(
         runtime,
-        partCandidateLimitOverride: partCandidateLimitOverride,
         selectedMainRepositoryRoot:
             plan.structure.forbiddenPaths.any(
               (rule) => rule.select.any((branch) => branch.selectsMain),
@@ -103,7 +99,7 @@ class Inspection {
       final evidence = <String, ProjectEvidence>{};
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
-      final handles = <DartProjectHandle>[];
+      final sessions = <ProjectSession>[];
       final structuralRoots = <String, Set<String>>{};
       final mainPresenceRoots = <String, Set<String>>{};
       // Additional noncandidate MAINs need names, not package-directory identity.
@@ -179,23 +175,23 @@ class Inspection {
             (Zone.current[#archwayBeforeProjectInspection]
                     as void Function(String)?)
                 ?.call(project.id);
-            final handle = await dartAdapter.admit(request);
-            handles.add(handle);
-            evidence[project.id] = handle.evidence;
+            final session = await dartAdapter.admit(request);
+            sessions.add(session);
+            evidence[project.id] = session.evidence;
           }
         }
         // C/D: all factual admissions are frozen before pure semantic assignment.
         assessment = assignEvidence(plan, corpus.files, evidence);
-        for (final handle in handles) {
-          await dartAdapter.acquire(handle);
+        for (final session in sessions) {
+          await session.acquire();
         }
       } finally {
         // Terminal retirement begins only when no B/E unit remains. Every
-        // returned handle detaches before observations and conflicts reach F.
-        for (final handle in handles) {
-          await handle.retire();
+        // returned session detaches before observations and conflicts reach F.
+        for (final session in sessions) {
+          await session.retire();
         }
-        handles.clear();
+        sessions.clear();
       }
       for (final project in orderedProjects) {
         final result = evidence[project.id]!;
