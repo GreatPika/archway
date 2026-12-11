@@ -19,6 +19,7 @@ import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:archway/src/plan/project_format.dart';
 import 'package:test/test.dart';
+import 'package:path/path.dart' as p;
 
 import '../support/json_values.dart';
 
@@ -289,6 +290,38 @@ Future<void> _policyCapture() async {
     );
     expect(plan.format.isSourcePath('x.unit'), true);
     expect(plan.format.sourceExtensions, {'.unit'});
+    final foreignNamespacePolicy = <String, Object?>{
+      'version': version,
+      'projects': <Object?>[],
+      'scope': ['lib/'],
+      'exclude': <String>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['lib/'],
+          'allows': <String>[],
+          'public': <String>[],
+        },
+      ],
+      if (version == 2) 'subsystems': <Object?>[],
+      'external_dependencies': {
+        'modules': {
+          'app': {
+            'allow': ['dart:a'],
+          },
+        },
+      },
+    };
+    await _writePolicy(root, foreignNamespacePolicy);
+    final rejected = await loadPlan(selection, format: format);
+    expect(rejected.status, 'invalid_policy');
+    expect(rejected.plan, isNull);
+    expect(rejected.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+    expect(
+      rejected.diagnostics.single.rulePointer,
+      '/external_dependencies/modules/app/allow/0',
+    );
   }
 }
 
@@ -378,9 +411,11 @@ Future<void> _physicalDomains() async {
   final inputs = ObservedInputs(root.path);
   final unknowns = <Map<String, Object?>>[];
   final nativeZone = Zone.current;
+  // Match the native I/O route while preserving the raw path passed to the refused operation.
+  final unreadPath = p.join(root.path, 'unread');
   final corpus = await IOOverrides.runZoned(
     () => enumerateCorpus(plan, inputs, unknowns, [], isCancelled: () => false),
-    createDirectory: (path) => path == '${root.path}/unread'
+    createDirectory: (path) => p.equals(path, unreadPath)
         ? _UnreadDirectory(path)
         : nativeZone.run(() => Directory(path)),
   );
