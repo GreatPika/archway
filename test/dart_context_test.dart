@@ -1,3 +1,6 @@
+// The context tests exercise the real adapter, CLI and identity trace at their own seams.
+// ignore_for_file: number-of-imports
+
 import 'package:archway/src/inspection/dart_adapter.dart';
 
 import 'dart:convert';
@@ -9,6 +12,7 @@ import 'package:archway/src/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
+import 'support/dart_context_trace.dart';
 import 'support/dart_fixture.dart' show dartFixture;
 import 'support/json_values.dart';
 
@@ -36,8 +40,15 @@ void main() {
       'languageVersion': '3.13',
     });
     await configFile.writeAsString(jsonEncode(config));
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final trace = DartContextTrace(root.path);
+    final report = await trace.observe(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+    );
+    trace.expectContexts({
+      ('app', '.'): ['lib/app/main.dart', 'lib/core/private.dart'],
+    });
     expect(
       report.status,
       'negative',

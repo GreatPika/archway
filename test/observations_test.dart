@@ -15,6 +15,35 @@ import 'package:test/test.dart';
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test(
+    'native read roles recognize Dart suffixes including a bare extension',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp('archway-role-');
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final resources = DartResources('app');
+      for (final name in [
+        '.dart',
+        'ordinary.dart',
+        'backup.dart.bak',
+        'upper.DART',
+      ]) {
+        final file = File(p.join(root.path, name))
+          ..writeAsStringSync('fixture');
+        resources.record(file.path);
+      }
+      expect(
+        resources.observations.map((row) => (p.basename(row.native), row.role)),
+        unorderedEquals([
+          ('.dart', 'source'),
+          ('ordinary.dart', 'source'),
+          ('backup.dart.bak', 'config'),
+          ('upper.DART', 'config'),
+        ]),
+      );
+    },
+  );
+
+  test(
     'cancelled exact probes reuse only corpus-admitted original routes',
     () async {
       final temporary = await Directory.systemTemp.createTemp('archway-exact-');

@@ -1,5 +1,5 @@
-// The tracing provider implements analyzer filesystem interfaces and records physical identity and hashes.
-// ignore_for_file: number-of-external-imports
+// The tracing provider joins analyzer filesystem interfaces, physical identity and Dart source vocabulary.
+// ignore_for_file: number-of-external-imports, number-of-imports
 
 import 'dart:convert';
 import 'dart:io';
@@ -10,6 +10,7 @@ import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/file_system/physical_file_system.dart';
 
 import '../io/physical_paths.dart';
+import 'dart_project_format.dart';
 import 'input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
@@ -502,7 +503,7 @@ class DartResources implements afs.ResourceProvider {
         native: path,
         kind: kind,
         canonical: canonical,
-        role: path.endsWith('.dart') ? 'source' : 'config',
+        role: hasDartSourceSuffix(path) ? 'source' : 'config',
         project: project,
         hops: hops,
         bytes: bytes,
