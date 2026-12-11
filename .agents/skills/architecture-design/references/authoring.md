@@ -35,8 +35,9 @@ decision authority and §1 write boundary. Its griller interview is mandatory.
 Its Deliver returns here for recording the selected architecture in `D/I/A/H`
 and relevant pressures in `P`; it does not start implementation, a Change Contract
 or another architecture-design run. Use the accessible result and evidence directly;
-no separate solution artifact or comparison record is required. Record resolved
-in-scope decisions without requesting approval. When user input is required, ask
+no separate solution artifact or comparison record is required. Before writing D/A,
+obtain the user's one confirmation of the selected solution with every material decision
+resolved, including those settled under delegated authority. When user input is required, ask
 one question at a time; retain exact `B.Kind=user_decision` and `BLOCKED` for an
 unresolved decision. Preserve the write boundary; do not commit.
 
@@ -73,7 +74,7 @@ all declared sources/current owners; prefix checks neither supply evidence nor r
 
 ## 5. Terminal review and finding admission
 
-Every terminal cycle dispatches one fresh `design_reviewer`, `fork_turns: none`,
+Every full terminal review dispatches one fresh `design_reviewer`, `fork_turns: none`,
 for one complete audit, then retires it regardless of verdict. Reuse no reviewer and
 pass no prior findings, verdicts, diffs, or admissions. Supply the absolute artifact
 path and only original user-source inputs represented in S. Map each input to its S ID
@@ -97,7 +98,10 @@ Treat findings as hypotheses: independently verify evidence, changed-surface
 applicability and repair authority before editing; reject unsupported/inapplicable
 ones. Uncertain applicability/prerequisites use `NEEDS_RESEARCH`; a smallest valid
 resolution changing an approved decision or materially expanding approved scope uses
-`NEEDS_USER_DECISION`. Applicable pre-existing problems are prerequisites, not repair scope.
+`NEEDS_USER_DECISION`; reject it only as unsupported, never by your own preference.
+A supported unmade material choice returns to §3, never a local patch. Extend each
+supported finding to every artifact instance of its violated rule and admit the class.
+Applicable pre-existing problems are prerequisites, not repair scope.
 
 Before any edit record each independently repairable obligation; split different
 admissions, preserve reviewer wording, never silently narrow proposals/collapse routes.
@@ -123,10 +127,15 @@ authority. Current authority conflicting with a recorded decision requires
 Review-and-repair starts with the same full audit as review-only. Apply the
 `reviewing.md` §1 active-placement gate before audit or any edit. After §5 admission,
 use §4's local-correction/affected-branch distinction within each admitted repair.
-Batch all admitted minimum in-scope repairs. After each repair batch, run full lint,
-apply the entire `design-rules.md` §10 Final Consistency Check, then dispatch a fresh independent
-terminal reviewer under §5. Repeat without numeric limit until fresh PASS or the
-terminal state below.
+Batch all admitted minimum in-scope repairs. Edit only what an admission requires, at its
+canonical owner; reference, never copy, text into other records; reconcile the records
+`design_lint.py <artifact> --impact <changed IDs>` lists. After each batch run full lint
+and the entire `design-rules.md` §10 check, then dispatch a fresh `consistency-only`
+`design_reviewer` with the absolute artifact path, batch diff and admitted findings:
+each finding closed, no new contradiction, duplicate or unmade choice. Repair its
+findings likewise; after its PASS run a full terminal review under §5. After three full
+reviews without fresh PASS, stop editing and report remaining findings and repair
+history; the user decides to continue, restructure or split.
 
 Fresh PASS confirms stored `READY_FOR_CONTRACT` or `DESIGN_NOT_REQUIRED`.
 After repairing every ADMIT and discarding every REJECT, if unresolved findings remain

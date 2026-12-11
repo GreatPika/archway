@@ -5,6 +5,12 @@ import json
 import sys
 
 
+POST_AUDIT_RESPONSE = (
+    "If the recipient has the previous report, reply in one line when it is "
+    "unchanged or give only corrections. Otherwise, or on request, return the "
+    "full report."
+)
+
 REVIEW_CHECK = (
     "Before finalizing, check what you actually inspected: every line of the "
     "assigned review scope, every "
@@ -15,7 +21,8 @@ REVIEW_CHECK = (
     "Ground every material finding and the final verdict in artifact, source, "
     "or repository evidence you actually inspected. If you cannot identify "
     "that evidence, check it before responding. Do the work before responding; "
-    "do not merely confirm that you checked."
+    "do not merely confirm that you checked. "
+    + POST_AUDIT_RESPONSE
 )
 
 CODE_REVIEW_CHECK = (
@@ -30,9 +37,8 @@ CODE_REVIEW_CHECK = (
     "- Report: follow the skill's Synthesis and completion, including Finding "
     "admission. Preserve each pass's coverage, required records and unresolved "
     "checks.\n"
-    "Perform missing or affected checks and update the report. If coverage is "
-    "incomplete or a decisive question remains unresolved, return INCOMPLETE "
-    "with established findings and the gaps."
+    "Perform missing or affected checks before responding. "
+    + POST_AUDIT_RESPONSE
 )
 
 

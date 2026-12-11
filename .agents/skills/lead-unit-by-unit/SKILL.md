@@ -45,9 +45,9 @@ verified findings before reporting to the lead agent. Route accepted blocking
 findings to the responsible unit workers.
 
 Repeat review for incomplete zones, zones with blocking findings and zones
-affected by fixes or new evidence. Reuse only COMPLETE results whose code,
-dependencies and decisive evidence remain current. Preserve zone boundaries,
-reviewed states, completion status, unresolved checks, findings and dispositions.
+affected by fixes or new evidence. Reuse only results with current full coverage
+whose code, dependencies and decisive evidence remain current. Preserve zone boundaries,
+reviewed states, full or partial coverage, unresolved checks, findings and dispositions.
 Rejected or advisory findings alone do not require another pass.
 
 Analyze every review finding through $receiving-code-review before
@@ -66,7 +66,7 @@ practically appropriate complexity for the expected data size; an O(n) pass is
 acceptable when processing all n items is necessary.
 
 Complete only after every unit is separately committed with current
-verification, every zone of the full committed range has current COMPLETE final
+verification, every zone of the full committed range has current full final
 review coverage, every finding is dispositioned, terminal change-verification
 passes, and the plan is moved to history.
 
@@ -149,12 +149,12 @@ missing decision.
 
 ## Incomplete Review
 
-Track each zone's completion status and unresolved checks alongside findings.
+Track each zone's full or partial coverage and unresolved checks alongside findings.
 An unresolved check is not a finding and receives no finding disposition.
 Obtain its missing evidence from the responsible worker or its decision from the
 owning caller, then return the affected zone to review. If it cannot be resolved,
 report the exact blocker; do not commit the unit or close the contract. Reuse
-unaffected COMPLETE results only while their decisive sources remain current.
+unaffected results only while their full coverage and decisive sources remain current.
 
 ## Review Finding Protocol
 
@@ -243,12 +243,12 @@ verification commands and results, and residual risks or blockers.
    implementation changes, identify zones requiring another pass under the Goal,
    remeasure their diffs, and spawn fresh zone reviewers with the prior findings
    and dispositions. Retain unaffected zones' results. Repeat until all zones
-   have current COMPLETE coverage and no unresolved `ACCEPTED_BLOCKING` finding remains.
+   have current full coverage and no unresolved `ACCEPTED_BLOCKING` finding remains.
    If a fix would cross another active unit's boundary, stop concurrent work at
    that boundary and serialize the affected units.
 6. Commit units that completed steps 3–5 one at a time, using only explicit
    unit-owned paths, after required verification passes on the latest code and
-   every zone is COMPLETE and no accepted blocker remains. Use repository commit rules. Record each unit's
+   every zone has current full coverage and no accepted blocker remains. Use repository commit rules. Record each unit's
    first implementation commit and latest commit.
 
 After every fix or commit, recompute the ready independent set from the DAG and
@@ -265,7 +265,7 @@ After all units are committed:
    Include the Goal's sizing, delegation, and repeat-review rules explicitly.
    The review range is `START_COMMIT^..END_COMMIT`. Require
    verified, deduplicated findings and each zone's boundary, reviewed revision,
-   completion status, unresolved checks and result, including zones with no findings. Keep this coordination state
+   full or partial coverage, unresolved checks and result, including zones with no findings. Keep this coordination state
    in the task; do not create a permanent review ledger.
 2. Apply `Incomplete Review` and `Review Finding Protocol`. Route a unit-attributable blocker to that
    unit's active worker, using worker recovery when required. Handle a genuinely
@@ -274,7 +274,7 @@ After all units are committed:
 3. After implementation or decisive evidence changes, keep `START_COMMIT` fixed, advance `END_COMMIT`
    through every fix commit, and spawn a fresh `lead_code_reviewer` with the
    updated range, prior zone results, finding dispositions, and fix commits.
-   Apply the Goal's repeat-review rules until every zone has current COMPLETE coverage
+   Apply the Goal's repeat-review rules until every zone has current full coverage
    and no unresolved `ACCEPTED_BLOCKING` finding remains.
 4. Only after the latest final review and all required evidence pass, mark all
    implemented units complete and move the plan with the same filename from

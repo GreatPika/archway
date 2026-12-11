@@ -123,10 +123,10 @@ is required for ordinary review.
 
 ### Completion
 
-Use `COMPLETE` when all assigned tests and obligations are assessed, decisive
-questions are resolved and evidence is current; otherwise use `INCOMPLETE`,
-retaining established findings. Completion describes the review: findings may
-await repair. A complete review without findings says `No test issues found in scope.`
+Coverage is full when all assigned tests and obligations are assessed, decisive
+questions are resolved and evidence is current. Otherwise list the remaining
+checks, retaining established findings. Findings may await repair.
+With full coverage and no findings, say so.
 
 ## Explicit subsystem cleanup
 

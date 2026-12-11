@@ -119,8 +119,7 @@ ledger artifact is required.
 
 ### Completion
 
-Use `COMPLETE` when every scoped unit is assessed, decisive questions are resolved
-and evidence is current; otherwise use `INCOMPLETE`, retaining established findings.
+Coverage is full when every scoped unit is assessed, decisive questions are resolved
+and evidence is current. Otherwise list the remaining checks, retaining established findings.
 Completion describes the review, not a defect-free implementation: a supported
-finding may await repair. A complete review without findings says
-`No correctness issues found in scope.`
+finding may await repair. With full coverage and no findings, say so.
