@@ -1,6 +1,6 @@
 import '../plan/repository_path.dart';
 import '../plan/policy_definition.dart';
-import '../plan/pub_policy_codec.dart';
+import '../plan/project_format.dart';
 import 'membership.dart';
 import 'project_evidence.dart';
 
@@ -84,8 +84,9 @@ class FilePlacementFact {
 // ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume, maintainability-index
 FilePlacementEvidence joinFilePlacements(
   Iterable<PackageDiscoveryProfile> profiles,
-  PackageMembershipEvidence membership,
-) {
+  PackageMembershipEvidence membership, {
+  required NativeNameAlphabet alphabet,
+}) {
   final groups =
       <
         PackageDiscoveryProfile,
@@ -104,6 +105,7 @@ FilePlacementEvidence joinFilePlacements(
           profile,
           group,
           identities[(profile, group.binding)],
+          alphabet,
         ),
     };
   }
@@ -156,12 +158,16 @@ typedef _PlacementMatch = ({RenderedFilePlacement row, String? name});
 
 /// Pure qualification of a demanded unread endpoint against every declaration
 /// in its original group. This reuses file selection without asserting presence.
+// One query borrows the declaration index and its grammar; separating them
+// would duplicate original-row and native-name qualification.
+// ignore: coupling-between-object-classes
 class FilePlacementQuery {
   final _PlacementIndex _index;
   FilePlacementQuery(
     FilePlacementGroup group,
-    Iterable<RenderedFilePlacement> declarations,
-  ) : _index = _PlacementIndex.prepared(group) {
+    Iterable<RenderedFilePlacement> declarations, {
+    required NativeNameAlphabet alphabet,
+  }) : _index = _PlacementIndex.prepared(group, alphabet) {
     for (final declaration in declarations) {
       _index.add(declaration);
     }
@@ -243,7 +249,10 @@ class FilePlacementQuery {
         continue;
       }
       final node = result
-          .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
+          .putIfAbsent(
+            row.sourceRoot,
+            () => _PlacementDispatch(_index.alphabet),
+          )
           .at(address.toLowerCase(), literal: true);
       (row.route.match == 'parent' ? node.parents : node.subtrees)
           .putIfAbsent(row.owner.id, () => [])
@@ -380,6 +389,8 @@ class FilePlacementQuery {
     return complete == required;
   }
 
+  // Keep source-root grouping and original symbolic row attribution together.
+  // ignore: halstead-volume
   ({
     Map<String?, _PlacementDispatch> normal,
     Map<(String, String?), List<FilePlacementRule>> special,
@@ -399,7 +410,10 @@ class FilePlacementQuery {
         special.putIfAbsent((address, row.sourceRoot), () => []).add(row);
       } else {
         final node = normal
-            .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
+            .putIfAbsent(
+              row.sourceRoot,
+              () => _PlacementDispatch(_index.alphabet),
+            )
             .at(address, literal: true);
         (row.route.match == 'parent' ? node.parents : node.subtrees)
             .putIfAbsent(row.owner.id, () => [])
@@ -525,6 +539,8 @@ class _PlacementCasePaths {
 }
 
 class _PlacementDispatch {
+  final NativeNameAlphabet alphabet;
+  _PlacementDispatch(this.alphabet);
   final children = <String, _PlacementDispatch>{};
   _PlacementNames? _names;
   final parents = <String, List<RenderedFilePlacement>>{};
@@ -548,8 +564,11 @@ class _PlacementDispatch {
     for (final segment in _segments(directory)) {
       final pieces = segment.split('{package.name}');
       node = literal || pieces.length == 1
-          ? node.children.putIfAbsent(segment, _PlacementDispatch.new)
-          : (node._names ??= _PlacementNames()).at(
+          ? node.children.putIfAbsent(
+              segment,
+              () => _PlacementDispatch(alphabet),
+            )
+          : (node._names ??= _PlacementNames(alphabet)).at(
               nameComparisons[(pieces.first, pieces.last)] ??
                   (pieces.first, pieces.last),
             );
@@ -692,7 +711,7 @@ class _PlacementDispatch {
         prefix.length,
         comparison.length - suffix.length,
       );
-      if (!isPubDependencyName(possible) ||
+      if (!alphabet.admits(possible) ||
           candidate != null && candidate != possible) {
         continue;
       }
@@ -708,6 +727,8 @@ typedef _PlacementNameBranch = ({
 });
 
 class _PlacementNames {
+  final NativeNameAlphabet alphabet;
+  _PlacementNames(this.alphabet);
   final _exact = _PlacementNameIndex();
   late final _folded = _indexFolded();
   bool get isNotEmpty => _exact._branches.isNotEmpty;
@@ -718,7 +739,7 @@ class _PlacementNames {
     final branch = (
       prefix: affixes.$1,
       suffix: affixes.$2,
-      node: _PlacementDispatch(),
+      node: _PlacementDispatch(alphabet),
     );
     _exact.add(affixes, branch);
     return branch.node;
@@ -753,11 +774,11 @@ class _PlacementNames {
   // Only the last name unit can compose with the following affix. The common
   // suffix of every possible normalized/folded tail is therefore a necessary
   // bound for all original names. Each distinct affix is prepared only once.
-  static String _foldedSuffix(String value) {
+  String _foldedSuffix(String value) {
     String? suffix;
-    for (final unit in PendingFilePlacementIndex._nameEndings.codeUnits) {
+    for (final last in alphabet.continuations) {
       final tail = normalizeRepositoryPathAffix(
-        '${String.fromCharCode(unit)}$value',
+        '$last$value',
         beforeToken: false,
       ).toLowerCase();
       if (suffix == null) {
@@ -832,9 +853,14 @@ class _PlacementAffixes {
 
 /// The same symbolic component dispatch bounds unread domains and actual files.
 /// It retains original declaration references, never a guessed native name.
+// The admitted grammar and the same transient dispatch jointly bound each
+// original declaration; neither is a separate native evidence source.
+// ignore: coupling-between-object-classes
 class PendingFilePlacementIndex {
-  final _normal = _PlacementDispatch();
-  final _special = _PlacementDispatch();
+  final NativeNameAlphabet alphabet;
+  late final _normal = _PlacementDispatch(alphabet);
+  late final _special = _PlacementDispatch(alphabet);
+  PendingFilePlacementIndex(this.alphabet);
   final _sourceNames = <RenderedFilePlacement, Set<String>>{};
   final _components = <RenderedFilePlacement, List<String>>{};
 
@@ -843,7 +869,7 @@ class PendingFilePlacementIndex {
     final address = row.symbolicAddress(declaration.group.binding.root);
     final parts = _segments(address).toList();
     if (row.special) {
-      final names = _sourceNamesForSpecial(parts.last);
+      final names = _sourceNamesForSpecial(parts.last, alphabet);
       if (names != null) {
         names.removeWhere(
           (name) =>
@@ -944,7 +970,8 @@ class PendingFilePlacementIndex {
         : '${fixedParts.join('/')}/';
     for (final originalName in names) {
       if (originalName != null &&
-          (sourceNames != null && !sourceNames.contains(originalName) ||
+          (!alphabet.admits(originalName) ||
+              sourceNames != null && !sourceNames.contains(originalName) ||
               candidate != null && originalName != candidate)) {
         continue;
       }
@@ -971,13 +998,11 @@ class PendingFilePlacementIndex {
         }
         continue;
       }
-      // Pub names are ASCII. Only the final name character can compose with
-      // the following fixed affix. Fix it once for all components, normalize
-      // that tail, and then apply lowercase. A one-character name is separate;
-      // longer names retain one shared, nonempty Pub-name prefix variable.
-      for (final unit in _nameEndings.codeUnits) {
-        final last = String.fromCharCode(unit);
-        if (isPubDependencyName(last)) {
+      // The admitted alphabet is ASCII. Fix each original final character
+      // before composing its following affix and folding the normalized tail.
+      // Longer names share one nonempty prefix variable across components.
+      for (final last in alphabet.continuations) {
+        if (alphabet.admits(last)) {
           final rendered = match.row.original.renderAddress(
             match.row.group.binding.root,
             last,
@@ -1008,7 +1033,7 @@ class PendingFilePlacementIndex {
           patterns,
           predicate,
         )) {
-          final possible = '${bound.example}$last';
+          final possible = '${bound.example(alphabet)}$last';
           final rendered = match.row.original.renderAddress(
             match.row.group.binding.root,
             possible,
@@ -1039,8 +1064,6 @@ class PendingFilePlacementIndex {
     }
   }
 
-  static const _nameEndings =
-      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789';
   static final _asciiLetters = RegExp('[A-Za-z]');
 
   String _namePrefixPattern(
@@ -1071,7 +1094,7 @@ class PendingFilePlacementIndex {
       if (value == null) return;
       bounds = [
         for (final bound in bounds)
-          ...bound.constrain(parts[index], kind, value),
+          ...bound.constrain(parts[index], kind, value, alphabet),
       ];
     }
 
@@ -1110,7 +1133,7 @@ class PendingFilePlacementIndex {
             for (final bound in bounds)
               for (final token in tokens)
                 if (predicate.matchesImmediateDirectory(token))
-                  ...bound.constrain(parts[depth], 'exact', token),
+                  ...bound.constrain(parts[depth], 'exact', token, alphabet),
           ];
         }
         constrain(depth, 'prefix', predicate.immediatePrefix);
@@ -1199,13 +1222,21 @@ class _NameBounds {
     this.contains = const {},
   });
 
-  String get example =>
-      exact ?? '${prefix.isEmpty ? 'a' : prefix}_${contains.join('_')}_$suffix';
+  String example(NativeNameAlphabet alphabet) {
+    final separator = alphabet.continuations.first;
+    // Five admitted continuation units outgrow every current portable device
+    // stem (at most four units). Padding precedes any fixed suffix; the sole
+    // portable renderer still rejects exact or name-independent invalid paths.
+    final padding = List.filled(5, separator).join();
+    return exact ??
+        '${prefix.isEmpty ? alphabet.starters.first : prefix}$separator${contains.join(separator)}$padding$suffix';
+  }
 
   Iterable<_NameBounds> constrain(
     String pattern,
     String kind,
     String wanted,
+    NativeNameAlphabet alphabet,
   ) sync* {
     final parts = pattern.split('{package.name}');
     if (parts.length == 1 || exact != null) {
@@ -1232,12 +1263,12 @@ class _NameBounds {
       _ => _contains(before, after, wanted),
     };
     for (final alternative in alternatives) {
-      final merged = _merge(alternative);
+      final merged = _merge(alternative, alphabet);
       if (merged != null) yield merged;
     }
   }
 
-  _NameBounds? _merge(_NameBounds other) {
+  _NameBounds? _merge(_NameBounds other, NativeNameAlphabet alphabet) {
     if (exact != null && other.exact != null && exact != other.exact) {
       return null;
     }
@@ -1253,19 +1284,19 @@ class _NameBounds {
         : null;
     if (beginning == null ||
         ending == null ||
-        beginning.isNotEmpty && !isPubDependencyName(beginning)) {
+        beginning.isNotEmpty && !alphabet.admits(beginning)) {
       return null;
     }
     final required = {...contains, ...other.contains};
     if (![
       ending,
       ...required,
-    ].every((value) => isPubDependencyName('a$value'))) {
+    ].every((value) => alphabet.admitsContinuation(value))) {
       return null;
     }
     final value = exact ?? other.exact;
     if (value != null &&
-        (!isPubDependencyName(value) ||
+        (!alphabet.admits(value) ||
             !value.startsWith(beginning) ||
             !value.endsWith(ending) ||
             !required.every(value.contains))) {
@@ -1345,13 +1376,18 @@ class _NameBounds {
 
 // Native names contain no dots. A final suffix either fixes the extension or
 // the recognized extension supplies a finite possible name at the same atom.
-Set<String>? _sourceNamesForSpecial(String basename) {
+Set<String>? _sourceNamesForSpecial(
+  String basename,
+  NativeNameAlphabet alphabet,
+) {
   final parts = basename.split('{package.name}');
   if (parts.length == 1) return sourceLanguage(basename) != null ? null : {};
   final prefix = parts.first;
   final suffix = parts.last;
   if (suffix.contains('.')) {
-    return sourceLanguage('${prefix}a$suffix') != null ? null : {};
+    return sourceLanguage('$prefix${alphabet.starters.first}$suffix') != null
+        ? null
+        : {};
   }
   final dot = prefix.lastIndexOf('.');
   if (dot <= 0) return {};
@@ -1362,7 +1398,7 @@ Set<String>? _sourceNamesForSpecial(String basename) {
           extension.endsWith(suffix) &&
           extension.length > beginning.length + suffix.length)
         extension.substring(beginning.length, extension.length - suffix.length),
-  }..removeWhere((name) => !isPubDependencyName(name));
+  }..removeWhere((name) => !alphabet.admits(name));
 }
 
 /// Merge exact lexical bounds, or keep physical reach with a folded literal
@@ -1426,17 +1462,19 @@ Iterable<String> _segments(String path) => path == './'
 // ignore: coupling-between-object-classes, weighted-methods-per-class
 class _PlacementIndex {
   final FilePlacementGroup group;
+  final NativeNameAlphabet alphabet;
   final _normal = <String?, _PlacementDispatch>{};
   final _special = <(String, String?), List<RenderedFilePlacement>>{};
   final declarations = <RenderedFilePlacement>[];
   bool hasOccupied = false;
   final _pendingNormal = <String?, _PlacementDispatch>{};
   final _pendingSpecial = <String?, _PlacementDispatch>{};
-  _PlacementIndex.prepared(this.group);
+  _PlacementIndex.prepared(this.group, this.alphabet);
   _PlacementIndex(
     PackageDiscoveryProfile profile,
     this.group,
     PackageMembershipFact? package,
+    this.alphabet,
   ) {
     final name = package?.identity?.qualifiedName;
     for (final row in group.rows) {
@@ -1476,7 +1514,7 @@ class _PlacementIndex {
       return;
     }
     final node = _normal
-        .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
+        .putIfAbsent(row.sourceRoot, () => _PlacementDispatch(alphabet))
         .at(address);
     (row.route.match == 'parent' ? node.parents : node.subtrees)
         .putIfAbsent(row.owner.id, () => [])
@@ -1486,7 +1524,7 @@ class _PlacementIndex {
   void _indexPending(RenderedFilePlacement rendered) {
     final row = rendered.original;
     final node = (row.special ? _pendingSpecial : _pendingNormal)
-        .putIfAbsent(row.sourceRoot, _PlacementDispatch.new)
+        .putIfAbsent(row.sourceRoot, () => _PlacementDispatch(alphabet))
         .at(
           row.symbolicAddress(group.binding.root),
           nameComparisons: {

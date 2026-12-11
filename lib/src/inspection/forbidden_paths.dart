@@ -1,6 +1,10 @@
+// Source, MAIN and placement share one forbidden-path assessment transaction.
+// Its explicit pure alphabet joins the existing policy and evidence boundaries.
+// ignore_for_file: number-of-imports
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
 import '../plan/pub_policy_codec.dart';
+import '../plan/project_format.dart';
 import '../plan/repository_path.dart';
 import 'input_observation.dart';
 import 'membership.dart';
@@ -330,11 +334,13 @@ class _ForbiddenPaths {
         for (final selector in [row, row.route]) {
           if (placementSelectors.contains((profile, selector))) {
             _placementDeclarations
-                .putIfAbsent((
-                  profile,
-                  declaration.group.binding,
-                  selector,
-                ), () => _ForbiddenPlacementDeclarations(row.route))
+                .putIfAbsent(
+                  (profile, declaration.group.binding, selector),
+                  () => _ForbiddenPlacementDeclarations(
+                    row.route,
+                    dartNameAlphabet,
+                  ),
+                )
                 .add(declaration);
           }
         }
@@ -1277,7 +1283,11 @@ class _ForbiddenPaths {
     if (declarations == null || declarations.isEmpty) return null;
     return _placementQueries.putIfAbsent(
       key,
-      () => FilePlacementQuery(declarations.first.group, declarations),
+      () => FilePlacementQuery(
+        declarations.first.group,
+        declarations,
+        alphabet: dartNameAlphabet,
+      ),
     );
   }
 
@@ -1854,6 +1864,7 @@ class _ForbiddenSource {
 
 class _ForbiddenPlacementDeclarations {
   final StructuralRoute _route;
+  final NativeNameAlphabet _alphabet;
   final owners = <PlanNode>{};
   final _byAddress = <String, List<FilePlacementRule>>{};
   final _pending = <String?, PendingFilePlacementIndex>{};
@@ -1862,7 +1873,7 @@ class _ForbiddenPlacementDeclarations {
   // Build the address index only after preparation, on the first gap query.
   late final _addresses = SourcePathIndex(_byAddress.keys);
 
-  _ForbiddenPlacementDeclarations(this._route);
+  _ForbiddenPlacementDeclarations(this._route, this._alphabet);
 
   void add(RenderedFilePlacement declaration) {
     final row = declaration.original;
@@ -1891,7 +1902,7 @@ class _ForbiddenPlacementDeclarations {
       final declarations = _pendingDeclarations[key];
       if (declarations == null) continue;
       final index = _pending.putIfAbsent(key, () {
-        final result = PendingFilePlacementIndex();
+        final result = PendingFilePlacementIndex(_alphabet);
         for (final declaration in declarations) {
           result.add(declaration);
         }

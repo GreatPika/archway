@@ -1,4 +1,5 @@
 import 'policy_definition.dart';
+import 'project_format.dart';
 import 'repository_path.dart';
 import 'policy_path_pattern.g.dart';
 
@@ -10,10 +11,15 @@ const pubDependencyCollections = [
   'dependency_overrides',
 ];
 const pubMainManifestName = 'pubspec.yaml';
-final _name = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+final dartNameAlphabet = NativeNameAlphabet(
+  starters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_'.split(''),
+  continuations:
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789'.split(
+        '',
+      ),
+);
 
-bool isPubDependencyName(Object? value) =>
-    value is String && _name.hasMatch(value);
+bool isPubDependencyName(Object? value) => dartNameAlphabet.admits(value);
 
 bool isPubDependencySelector(Object? value) {
   if (value is! String) return false;

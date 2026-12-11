@@ -1,9 +1,16 @@
 import 'package:archway/src/inspection/membership.dart';
 import 'package:archway/src/inspection/placement.dart';
 import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/plan/project_format.dart';
+import 'package:archway/src/plan/pub_policy_codec.dart';
+import 'package:archway/src/plan/repository_path.dart';
 import 'package:test/test.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
+// Original-name admission, portable rendering and original-case coverage are
+// one finite placement proof. Keep its public-boundary controls with the
+// existing runtime inverse cases rather than splitting fixture transactions.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   final context = _placementContext();
   late Map<String, Set<String>> inverseClasses;
@@ -11,6 +18,168 @@ void main() {
   setUpAll(() {
     inverseClasses = _runtimeInverseClasses();
   });
+
+  test('alternate alphabet rules out excluded exact original names', () {
+    // This fixture admits only b/B starters and continuations. The lexical
+    // endpoint requires a, so unavailable native evidence cannot make it real.
+    final alphabet = NativeNameAlphabet(
+      starters: ['b', 'B'],
+      continuations: ['b', 'B'],
+    );
+    final named = _placementContext(
+      template: '{package.name}',
+      alphabet: alphabet,
+    );
+    final pending = PendingFilePlacementIndex(alphabet);
+    for (final declaration in named.declarations) {
+      pending.add(declaration);
+    }
+    expect(
+      pending.possible(
+        'lib/',
+        ForbiddenPathPredicate(exact: 'lib/a/file.dart'),
+      ),
+      isEmpty,
+    );
+  });
+
+  test(
+    'alternate original witnesses preserve portable stems and case coverage',
+    () {
+      final alphabet = NativeNameAlphabet(
+        starters: ['n', 'N'],
+        continuations: ['n', 'N'],
+      );
+      final reserved = _placementContext(
+        template: './',
+        special: 'CO{package.name}.dart',
+        alphabet: alphabet,
+      );
+      final pending = _pending(reserved, alphabet);
+      final free = pending
+          .possible('lib/', ForbiddenPathPredicate(filenamePrefix: 'CON'))
+          .toList();
+      expect(free, isNotEmpty);
+      for (final possibility in free) {
+        // The fixture admits n/N only. A witness may extend CON, but may not
+        // invent a native name, use Dart's a/_ padding or claim physical evidence.
+        expect(possibility.address, matches(r'^lib/CO[Nn]+\.dart$'));
+        expect(possibility.name, isNull);
+        expect(
+          normalizeRepositoryPath(possibility.address, file: true),
+          possibility.address,
+        );
+      }
+      expect(
+        pending.possible('lib/', ForbiddenPathPredicate(exact: 'lib/CON.dart')),
+        isEmpty,
+      );
+      final m = NativeNameAlphabet(
+        starters: ['m', 'M'],
+        continuations: ['m', 'M'],
+      );
+      final device = _placementContext(
+        template: './',
+        special: 'CO{package.name}1.dart',
+        alphabet: m,
+      );
+      expect(
+        _pending(
+          device,
+          m,
+        ).possible('lib/', ForbiddenPathPredicate(exact: 'lib/COM1.dart')),
+        isEmpty,
+      );
+
+      final j = NativeNameAlphabet(
+        starters: ['j', 'J'],
+        continuations: ['j', 'J'],
+      );
+      final nfc = _placementContext(
+        template: '{package.name}\u030c',
+        alphabet: j,
+      );
+      final upper = _pending(nfc, j)
+          .possible(
+            'lib/',
+            ForbiddenPathPredicate(exact: 'lib/j\u030c/file.dart'),
+            lowercase: true,
+          )
+          .toList();
+      expect(upper, hasLength(1));
+      expect(upper.single.name, 'J');
+      expect(upper.single.address, 'lib/J\u030c/');
+      final lower = _pending(nfc, j)
+          .possible(
+            'lib/',
+            ForbiddenPathPredicate(exact: 'lib/\u01f0/file.dart'),
+            lowercase: true,
+          )
+          .toList();
+      expect(lower, hasLength(1));
+      expect(lower.single.name, 'j');
+      expect(lower.single.address, 'lib/\u01f0/');
+
+      final source = _placementContext(
+        template: './',
+        special: 'file.d{package.name}',
+        alphabet: alphabet,
+      );
+      expect(_pending(source, alphabet).possible('lib/', null), isEmpty);
+      final dartSource = _placementContext(
+        template: './',
+        special: 'file.d{package.name}',
+      );
+      final candidates = _pending(
+        dartSource,
+        dartNameAlphabet,
+      ).possible('lib/', null).toList();
+      expect(candidates, hasLength(1));
+      expect(candidates.single.name, 'art');
+      expect(candidates.single.address, 'lib/file.dart');
+
+      final named = _placementContext(
+        template: '{package.name}',
+        alphabet: alphabet,
+      );
+      final families = _pending(named, alphabet)
+          .possible(
+            'lib/',
+            ForbiddenPathPredicate(exact: 'lib/nnn/file.dart'),
+            lowercase: true,
+          )
+          .toList();
+      expect(families, hasLength(2));
+      expect(families.map((family) => family.caseName?.last).toSet(), {
+        'n',
+        'N',
+      });
+      for (final family in families) {
+        final last = family.caseName?.last;
+        final originals = [
+          for (final prefix in ['nn', 'nN', 'Nn', 'NN']) 'lib/$prefix$last/',
+        ];
+        expect(
+          named.query.caseFamilyCovered(
+            family,
+            'lib/',
+            '${family.address}file.dart',
+            originals,
+          ),
+          isTrue,
+        );
+        expect(
+          named.query.caseFamilyCovered(
+            family,
+            'lib/',
+            '${family.address}file.dart',
+            originals.take(3),
+          ),
+          isFalse,
+        );
+      }
+    },
+  );
 
   test('folded endpoints cover every runtime scalar inverse and require each original', () {
     // The runtime supplies the expected classes. Do not repeat the production
@@ -88,19 +257,36 @@ Map<String, Set<String>> _runtimeInverseClasses() {
 typedef _PlacementContext = ({
   FilePlacementQuery query,
   FilePlacementRule selected,
+  List<RenderedFilePlacement> declarations,
 });
 
-_PlacementContext _placementContext() {
+// One real group/profile join keeps declaration and query references from the
+// same fixture; dividing construction would obscure that public-boundary setup.
+// ignore: halstead-volume, source-lines-of-code
+_PlacementContext _placementContext({
+  String? template,
+  String? special,
+  NativeNameAlphabet? alphabet,
+}) {
+  alphabet ??= dartNameAlphabet;
   final project = PlanProject('p', 'dart', ['./'], 0);
   final binding = PackageDependencyBinding('./', '/bindings/0', {});
   final owner = PlanNode('a', 'A', ['lib/'], [], [], [], 0);
-  final route = StructuralRoute('/routes/files', 'gap/', 'parent');
+  final route = StructuralRoute(
+    '/routes/files',
+    'gap/',
+    'parent',
+    template: template == null ? null : StructuralPathTemplate.parse(template),
+  );
   final selected = FilePlacementRule(
     '/placements/0/a',
     owner,
     route,
     'lib/',
     null,
+    specialTemplate: special == null
+        ? null
+        : StructuralPathTemplate.parse(special),
   );
   final group = FilePlacementGroup('/placements/0', binding, [selected]);
   final profile = PackageDiscoveryProfile(
@@ -116,13 +302,31 @@ _PlacementContext _placementContext() {
       placements: [group],
     ),
   );
-  final placements = joinFilePlacements([
-    profile,
-  ], PackageMembershipEvidence([], []));
-  return (
-    query: FilePlacementQuery(group, placements.declarations),
-    selected: selected,
+  final placements = joinFilePlacements(
+    [profile],
+    PackageMembershipEvidence([], []),
+    alphabet: alphabet,
   );
+  return (
+    query: FilePlacementQuery(
+      group,
+      placements.declarations,
+      alphabet: alphabet,
+    ),
+    selected: selected,
+    declarations: placements.declarations,
+  );
+}
+
+PendingFilePlacementIndex _pending(
+  _PlacementContext context,
+  NativeNameAlphabet alphabet,
+) {
+  final pending = PendingFilePlacementIndex(alphabet);
+  for (final declaration in context.declarations) {
+    pending.add(declaration);
+  }
+  return pending;
 }
 
 void _expectExactCoverage(
