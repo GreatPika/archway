@@ -168,6 +168,7 @@ const _externalGrants = <String, Set<String>>{
     'bin/archway.dart',
     'bootstrap/bootstrap.dart',
     'plan/policy_loader.dart',
+    'inspection/dart_adapter.dart',
     'inspection/inspection.dart',
     'inspection/observations.dart',
     'inspection/runtime_process.dart',

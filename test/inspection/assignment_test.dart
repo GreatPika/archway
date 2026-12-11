@@ -923,7 +923,11 @@ Map<String, Object?> _literalEdge(
   'type_only': false,
   'resolution': target,
 };
-void _append(ProjectEvidence evidence, SourceCell cell, DartOperand operand) {
+void _append(
+  ProjectEvidence evidence,
+  SourceCell cell,
+  DirectiveOperand operand,
+) {
   evidence.facts.add(operand.fact);
   cell.recordOperand(operand.fact, operand.locus, operand.ordinal);
 }
