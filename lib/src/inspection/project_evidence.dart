@@ -104,6 +104,8 @@ class SourceRootFact {
 
 /// Owned by Inspection; adapters receive the complete relevant corpus.
 class ProjectRequest {
+  final String adapterLabel;
+  final String repeatedEvidenceCode;
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
@@ -116,6 +118,8 @@ class ProjectRequest {
     this.selection,
     this.project,
     CanonicalCorpus corpus, {
+    required this.adapterLabel,
+    required this.repeatedEvidenceCode,
     List<PackageDependencySelection> selectedDependencies = const [],
     Set<String> structuralPackageRoots = const {},
     Set<String> mainPresenceRoots = const {},
@@ -452,8 +456,8 @@ class ProjectEvidence {
       unknowns.add({
         'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'message': collisions.contains(id)
-            ? 'Dart context $id has conflicting admitted descriptors.'
-            : 'Dart context $id has inconsistent admitted membership.',
+            ? '${request.adapterLabel} context $id has conflicting admitted descriptors.'
+            : '${request.adapterLabel} context $id has inconsistent admitted membership.',
       });
     }
     _contexts = _contextRows(unique.values.where(isEligible));
@@ -534,18 +538,6 @@ List<Map<String, Object?>> _contextRows(Iterable<ContextAdmission> contexts) {
     ),
   );
 }
-
-const _sourceLanguages = {'.dart': 'dart'};
-
-Iterable<String> get sourceFileExtensions => _sourceLanguages.keys;
-
-String? sourceLanguage(String file) => _sourceLanguages[p.extension(file)];
-
-/// A suffix and a recognized extension must agree over their common ending.
-/// This is a possibility check for unread source domains, not file admission.
-bool sourceSuffixMayMatch(String suffix) => _sourceLanguages.keys.any(
-  (extension) => suffix.endsWith(extension) || extension.endsWith(suffix),
-);
 
 // Frozen canonical descriptor fields and ordered corpus projections contain
 // only scalar values, lists and maps, never a compiler or provider capability.

@@ -1,4 +1,5 @@
-import 'pub_policy_codec.dart';
+import 'dependency_rule_admission.dart';
+import 'project_format.dart';
 import 'policy_definition.dart';
 import 'policy_path_pattern.g.dart';
 
@@ -7,6 +8,7 @@ import 'policy_path_pattern.g.dart';
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 PolicyDiagnostic? validatePolicySchema(
   Object? policy, {
+  required ProjectFormat format,
   void Function(String text, StructuralPathTemplate template)? onTemplate,
 }) {
   final v2 = policy is Map<Object?, Object?> && policy['version'] == 2;
@@ -64,6 +66,7 @@ PolicyDiagnostic? validatePolicySchema(
   }
   final shapeError = _validateShape(
     policy,
+    format,
     (value) => _admitTemplate(value, onTemplate),
   );
   if (shapeError != null) {
@@ -99,6 +102,7 @@ bool _schemaPath(Object? value) =>
 // ignore: halstead-volume, cyclomatic-complexity
 String? _validateShape(
   Map<Object?, Object?> policy,
+  ProjectFormat format,
   bool Function(Object?) admitsTemplate,
 ) {
   for (final key in ['scope', 'exclude']) {
@@ -107,7 +111,7 @@ String? _validateShape(
   }
   final projects = policy['projects'] as List<Object?>;
   for (var i = 0; i < projects.length; i++) {
-    final error = _validateProject(projects[i], '/projects/$i');
+    final error = _validateProject(projects[i], '/projects/$i', format);
     if (error != null) return error;
   }
   final nodes = policy['nodes'] as List<Object?>;
@@ -125,8 +129,8 @@ String? _validateShape(
     if (error != null) return error;
   }
   return _validateDirectoryBasenames(policy, '') ??
-      _validateExternal(policy) ??
-      _validateStructure(policy, admitsTemplate);
+      _validateExternal(policy, format) ??
+      _validateStructure(policy, format, admitsTemplate);
 }
 
 String? _validateDirectoryBasenames(
@@ -150,7 +154,7 @@ bool _schemaBasename(Object? value) =>
 // Admit the closed external block atomically, retaining module-before-owner
 // shape precedence and the existing selector grammar at each original entry.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-String? _validateExternal(Map<Object?, Object?> policy) {
+String? _validateExternal(Map<Object?, Object?> policy, ProjectFormat format) {
   if (!policy.containsKey('external_dependencies')) return null;
   final value = policy['external_dependencies'];
   const pointer = '/external_dependencies';
@@ -167,7 +171,7 @@ String? _validateExternal(Map<Object?, Object?> policy) {
     if (modules is! Map<Object?, Object?>) return '$pointer/modules';
     for (final entry in modules.entries) {
       final location = '$pointer/modules/${_pointerKey(entry.key as String)}';
-      final ruleError = validatePubDependencyRules(entry.value, location);
+      final ruleError = validateDependencyRules(entry.value, location, format);
       if (ruleError != null) return ruleError;
     }
   }
@@ -176,9 +180,7 @@ String? _validateExternal(Map<Object?, Object?> policy) {
     if (owners is! Map<Object?, Object?>) return '$pointer/owners';
     for (final entry in owners.entries) {
       final key = entry.key as String;
-      if (!key.startsWith('package:') ||
-          !isPubDependencySelector(key) ||
-          !_identifier(entry.value)) {
+      if (!format.admitsPackageSelector(key) || !_identifier(entry.value)) {
         return '$pointer/owners/${_pointerKey(key)}';
       }
     }
@@ -190,16 +192,21 @@ String? _validateExternal(Map<Object?, Object?> policy) {
       final error = _validatePackageBinding(
         packages[i],
         '$pointer/packages/$i',
+        format,
       );
       if (error != null) return error;
     }
   }
-  return _validatePlacements(block, pointer);
+  return _validatePlacements(block, pointer, format);
 }
 
 // Closed selector/reference shape retains original field precedence as one unit.
-// ignore: halstead-volume, cyclomatic-complexity
-String? _validatePlacements(Map<Object?, Object?> block, String pointer) {
+// ignore: halstead-volume
+String? _validatePlacements(
+  Map<Object?, Object?> block,
+  String pointer,
+  ProjectFormat format,
+) {
   if (!block.containsKey('declarations')) return null;
   final declarations = block['declarations'];
   final prefix = '$pointer/declarations';
@@ -207,7 +214,7 @@ String? _validatePlacements(Map<Object?, Object?> block, String pointer) {
   for (final entry in declarations.entries) {
     final key = entry.key as String;
     final location = '$prefix/${_pointerKey(key)}';
-    if (!key.startsWith('package:') || !isPubDependencySelector(key)) {
+    if (!format.admitsPackageSelector(key)) {
       return location;
     }
     final references = entry.value;
@@ -230,12 +237,15 @@ String? _validatePlacements(Map<Object?, Object?> block, String pointer) {
 }
 
 // Native collection capabilities and original field precedence are one transaction.
-// ignore: cyclomatic-complexity
-String? _validatePackageBinding(Object? value, String pointer) {
+String? _validatePackageBinding(
+  Object? value,
+  String pointer,
+  ProjectFormat format,
+) {
   final error = _validateFields(
     value,
     ['project', 'root'],
-    [...pubDependencyCollections, 'owner'],
+    [...format.declarationSections.keys, 'owner'],
     pointer,
   );
   if (error != null) return error;
@@ -245,13 +255,14 @@ String? _validatePackageBinding(Object? value, String pointer) {
   if (binding.containsKey('owner') && !_identifier(binding['owner'])) {
     return '$pointer/owner';
   }
-  for (final section in pubDependencyCollections) {
+  for (final section in format.declarationSections.keys) {
     if (!binding.containsKey(section)) continue;
-    final error = validatePubDependencyRules(
+    final error = validateDependencyRules(
       binding[section],
       '$pointer/$section',
+      format,
       bare: true,
-      requiredNames: section != 'dependency_overrides',
+      requiredNames: format.declarationSections[section]!,
     );
     if (error != null) return error;
   }
@@ -290,9 +301,9 @@ String? _validateArray(
   return null;
 }
 
-String? _validateProject(Object? value, String pointer) {
+String? _validateProject(Object? value, String pointer, ProjectFormat format) {
   if (value is! Map<Object?, Object?>) return pointer;
-  if (value['adapter'] != 'dart') return '$pointer/adapter';
+  if (value['adapter'] != format.adapterId) return '$pointer/adapter';
   final error = _validateFields(
     value,
     ['id', 'adapter', 'package_roots'],
@@ -396,6 +407,7 @@ String? _validateParent(Map<Object?, Object?> entity, String pointer) =>
 
 String? _validateStructure(
   Map<Object?, Object?> policy,
+  ProjectFormat format,
   bool Function(Object?) admitsTemplate,
 ) {
   if (!policy.containsKey('structure')) return null;
@@ -412,7 +424,7 @@ String? _validateStructure(
   final block = structure as Map<Object?, Object?>;
   final routeError = _validateRoutes(block, admitsTemplate);
   if (routeError != null) return routeError;
-  final discoveryError = _validateDiscovery(block, admitsTemplate);
+  final discoveryError = _validateDiscovery(block, format, admitsTemplate);
   if (discoveryError != null) return discoveryError;
   return _validateOccupancy(block) ??
       _validateRequiredFiles(block, admitsTemplate) ??
@@ -444,6 +456,7 @@ String? _validateOccupancy(Map<Object?, Object?> block) {
 // Each profile is a finite closed selection with no inferred native roots.
 String? _validateDiscovery(
   Map<Object?, Object?> structure,
+  ProjectFormat format,
   bool Function(Object?) admitsTemplate,
 ) {
   if (!structure.containsKey('discovery')) return null;
@@ -456,6 +469,7 @@ String? _validateDiscovery(
     final error = _validateDiscoveryProfile(
       entry.value,
       pointer,
+      format,
       admitsTemplate,
     );
     if (error != null) return error;
@@ -468,6 +482,7 @@ String? _validateDiscovery(
 String? _validateDiscoveryProfile(
   Object? value,
   String pointer,
+  ProjectFormat format,
   bool Function(Object?) admitsTemplate,
 ) {
   final error = _validateFields(
@@ -497,6 +512,7 @@ String? _validateDiscoveryProfile(
     final error = _validateMembership(
       profile['membership'],
       '$pointer/membership',
+      format,
       admitsTemplate,
     );
     if (error != null) return error;
@@ -566,6 +582,7 @@ String? _validateNameFormat(
 String? _validateMembership(
   Object? value,
   String pointer,
+  ProjectFormat format,
   bool Function(Object?) admitsTemplate,
 ) {
   final error = _validateFields(value, const [], [
@@ -589,7 +606,11 @@ String? _validateMembership(
     return '$pointer/singular';
   }
   for (final (key, validate) in [
-    ('declaration_presence', _validateDeclarationPresence),
+    (
+      'declaration_presence',
+      (Object? rows, String at) =>
+          _validateDeclarationPresence(rows, at, format),
+    ),
     (
       'placements',
       (Object? rows, String at) =>
@@ -617,7 +638,11 @@ String? _validateContainsOwners(Object? owners, String pointer) {
   return null;
 }
 
-String? _validateDeclarationPresence(Object? value, String pointer) {
+String? _validateDeclarationPresence(
+  Object? value,
+  String pointer,
+  ProjectFormat format,
+) {
   if (value is! List<Object?>) return pointer;
   for (final (index, raw) in value.indexed) {
     final location = '$pointer/$index';
@@ -633,7 +658,7 @@ String? _validateDeclarationPresence(Object? value, String pointer) {
     if (!_identifier(fields['owner'])) return '$location/owner';
     final namesError = _validateArray(
       fields['main_required'],
-      isPubDependencyName,
+      format.nativeNames.admits,
       '$location/main_required',
     );
     if (namesError != null) return namesError;
@@ -1013,6 +1038,8 @@ String? _validateForbiddenPaths(Map<Object?, Object?> block) {
   return null;
 }
 
+// Closed selector grammar preserves the first original field failure across exclusive exact and affix forms.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 String? _validateForbiddenPathSelector(Object? path, String pointer) {
   final nested = _validateFields(path, [], [
     'exact',

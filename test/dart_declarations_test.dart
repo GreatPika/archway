@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
 // CLI envelopes, native read faults and portable path tracing share this
 // integration boundary with prepared Inspection fixtures and JSON assertions.
 // ignore_for_file: number-of-imports, number-of-external-imports
@@ -154,6 +155,7 @@ structure:
                       arguments,
                       'Unavailable SDK',
                     ),
+                adapter: dartAdapterBinding,
               ).check(RepositorySelection(root.path)),
               zoneValues: {
                 #archwayBeforeProjectInspection: (String id) {
@@ -273,7 +275,8 @@ structure:
       ('name: first\n', 'STRUCTURE_PACKAGE_NAME_DUPLICATE'),
     ]) {
       await main.writeAsString(text);
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, code == null ? 'ok' : 'negative', reason: text);
       expect(jsonObjects(report.payload['unknowns']), isEmpty, reason: text);
       final rows = jsonObjects(report.payload['violations']);
@@ -324,7 +327,8 @@ structure:
       ),
     ]) {
       await main.writeAsString('name: $name\n');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, code == null ? 'ok' : 'negative', reason: name);
       expect(jsonObjects(report.payload['unknowns']), isEmpty);
       final rows = jsonObjects(report.payload['violations']);
@@ -352,7 +356,8 @@ structure:
   discovery:
     invalid: {project: app, bindings: [selected/], scope: [], exclude: [], source_roots: [lib/], name_format: $configuration}
 ''');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'invalid_policy');
       expect(
         report.diagnostics.single['rule_pointer'],
@@ -409,7 +414,9 @@ structure:
       // Exercise the Windows directory-alias restriction on every host.
       // The actual link, its target and all other probes still use dart:io.
       final report = await IOOverrides.runZoned(
-        () => Inspection().check(RepositorySelection(root.path)),
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
         fseGetTypeSync: (path, followLinks) {
           if (mode == 'root-alias' &&
               p.normalize(path) == second &&
@@ -497,17 +504,23 @@ structure:
     one: {project: app, bindings: [packages/first/], scope: [packages/first/], exclude: [], source_roots: [lib/]}
     two: {project: overlapping, bindings: [packages/first/], scope: [packages/first/], exclude: [], source_roots: [lib/]}
 ''');
-    final compatible = await Inspection().check(RepositorySelection(root.path));
+    final compatible = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     final compatibleRows = jsonObjects(compatible.payload['violations']);
     expect(compatibleRows, hasLength(1));
     expect(compatibleRows.single['code'], 'PACKAGE_DEPENDENCY_NOT_ALLOWED');
     expect(compatibleRows.single['project_id'], 'app');
     expect(jsonObjects(compatible.payload['unknowns']), isEmpty);
-    final unavailable = await _FileTrace(
-      {p.join(first, 'pubspec.yaml')},
-      [],
-      refused: p.join(first, 'pubspec.yaml'),
-    ).run(() => Inspection().check(RepositorySelection(root.path)));
+    final unavailable =
+        await _FileTrace(
+          {p.join(first, 'pubspec.yaml')},
+          [],
+          refused: p.join(first, 'pubspec.yaml'),
+        ).run(
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path)),
+        );
     expect(unavailable.status, 'incomplete');
     expect(jsonObjects(unavailable.payload['violations']), isEmpty);
     final gaps = jsonObjects(unavailable.payload['unknowns'])
@@ -523,7 +536,9 @@ structure:
       true,
     );
     final changed = await runZoned(
-      () => Inspection().check(RepositorySelection(root.path)),
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeProjectInspection: (String id) {
           if (id == 'overlapping') {
@@ -569,9 +584,8 @@ structure:
     manifests: {project: app, bindings: [packages/second/], scope: [], exclude: [], source_roots: [lib/]}
 ''',
     );
-    final factualOnly = await Inspection().check(
-      RepositorySelection(root.path),
-    );
+    final factualOnly = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(
       jsonObjects(factualOnly.payload['unknowns'])
           .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED'),
@@ -608,7 +622,8 @@ structure:
     ]) {
       await File(p.join(root.path, 'selected', 'pubspec.yaml'))
           .writeAsString('dependencies: {core: $form}\n');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: form);
       expect(jsonObjects(report.payload['unknowns']), isEmpty, reason: form);
       final row = jsonObjects(report.payload['violations']).single;
@@ -670,7 +685,8 @@ structure:
       await File(
         p.join(root.path, 'selected', 'pubspec.yaml'),
       ).writeAsString('dependencies: {core: {path: $path, version: null}}\n');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: '$path $text');
       expect(jsonObjects(report.payload['unknowns']), isEmpty);
       final row = jsonObjects(report.payload['violations']).single;
@@ -735,7 +751,8 @@ structure:
         if (await odd.exists()) await odd.delete();
         await File(entry).writeAsString('');
       }
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(
         report.status,
         state == 'regular' ? 'ok' : 'negative',
@@ -860,7 +877,8 @@ structure:
           },
         }),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(
         report.status,
         code == null ? 'ok' : 'negative',
@@ -916,11 +934,11 @@ structure:
             : 'dependencies: {core: {path: ../target}}\n',
       );
       final events = <String>[];
-      final report = await _FileTrace(
-        {target},
-        events,
-        refused: target,
-      ).run(() => Inspection().check(RepositorySelection(root.path)));
+      final report = await _FileTrace({target}, events, refused: target).run(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+      );
       final dependent = jsonObjects(report.payload['unknowns']).where(
         (row) =>
             row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED' &&
@@ -984,11 +1002,16 @@ structure:
     for (final name in ['wrong', 'core']) {
       await File(target).writeAsString('name: $name\n');
       final events = <String>[];
-      final report = await _FileTrace(
-        {target, uncertain},
-        events,
-        refusedType: uncertain,
-      ).run(() => Inspection().check(RepositorySelection(root.path)));
+      final report =
+          await _FileTrace(
+            {target, uncertain},
+            events,
+            refusedType: uncertain,
+          ).run(
+            () =>
+                Inspection(adapter: dartAdapterBinding)
+                    .check(RepositorySelection(root.path)),
+          );
       final findings = jsonObjects(report.payload['violations'])
           .where((row) => row['path'] == 'selected/pubspec.yaml');
       final unknowns = jsonObjects(report.payload['unknowns'])
@@ -1055,7 +1078,8 @@ structure:
     ]) {
       await File(p.join(root.path, 'target', 'pubspec.yaml'))
           .writeAsString(text);
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       final constraints = jsonObjects(report.payload['violations']);
       expect(constraints, hasLength(1), reason: text);
@@ -1105,7 +1129,8 @@ structure:
               'public: [physical/lib/core.api]\n\nexternal_dependencies:',
             ),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(
         report.status,
         expected,
@@ -1193,6 +1218,7 @@ structure:
                 environment: environment,
               );
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(changed, true);
       expect(report.status, 'incomplete', reason: mutation);
@@ -1280,7 +1306,9 @@ structure:
     - {project: app, root: hidden/target/, owner: core}
 """);
       final report = await runZoned(
-        () => Inspection().check(RepositorySelection(root.path)),
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
             if (mutation == 'none') return;
@@ -1387,7 +1415,8 @@ structure:
     - {project: app, root: logical/src/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: logical/target/}], entrypoint: lib/core.api}}}}
     - {project: app, root: logical/target/, owner: core}
 """);
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(report.payload['unknowns'], isEmpty);
       expect(
@@ -1520,6 +1549,7 @@ structure:
                         environment: environment,
                       );
                     },
+                adapter: dartAdapterBinding,
               ).check(RepositorySelection(root.path)),
             );
         await socket?.close();
@@ -1638,10 +1668,11 @@ structure:
         for (final file in ['pubspec.yaml', 'pubspec_overrides.yaml'])
           p.join(root.path, name, file),
     };
-    final report = await _FileTrace(
-      watched,
-      events,
-    ).run(() => Inspection().check(RepositorySelection(root.path)));
+    final report = await _FileTrace(watched, events).run(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+    );
     expect(report.status, 'negative');
     final rows = jsonObjects(report.payload['violations']);
     expect(rows, hasLength(10));
@@ -1698,7 +1729,8 @@ structure:
     }
     await File(p.join(root.path, 'infra', 'pubspec.yaml'))
         .writeAsString('{}\n');
-    final missing = await Inspection().check(RepositorySelection(root.path));
+    final missing = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(
       jsonObjects(missing.payload['violations'])
           .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'),
@@ -1782,7 +1814,8 @@ structure:
             },
           }),
         );
-        final report = await Inspection().check(RepositorySelection(root.path));
+        final report = await Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path));
         final reason =
             '$lexical → $canonical ${report.payload['unknowns']} ${report.payload['tool_errors']}';
         final roleUnknowns = jsonObjects(
@@ -1870,6 +1903,7 @@ structure:
                     includeParentEnvironment: false,
                   );
                 },
+            adapter: dartAdapterBinding,
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeProjectInspection: (String id) {
@@ -2103,7 +2137,8 @@ structure:
         await File(p.join(root.path, 'selected', 'pubspec.yaml')).writeAsString(
           malformed ? 'dependencies: [\n' : 'dependencies: {blocked: any}\n',
         );
-        final report = await Inspection().check(RepositorySelection(root.path));
+        final report = await Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path));
         final roleUnknowns = jsonObjects(report.payload['unknowns']).where(
           (row) => (row['message'] as String).startsWith('Manifest role'),
         );
@@ -2176,7 +2211,8 @@ structure:
   packages:
     - {project: app, root: logical/, owner: app, dependencies: {deny: [blocked]${active ? ', required: [needed]' : ''}}}
 ''');
-        final report = await Inspection().check(RepositorySelection(root.path));
+        final report = await Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path));
         final unavailable = name != 'percent%hash#';
         expect(
           report.status,
@@ -2247,7 +2283,8 @@ structure:
       } else {
         await manifest.writeAsString(text);
       }
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(
         report.status,
         unknowns > 0
@@ -2332,7 +2369,8 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
         root,
         '  owners: {package:shared: app}\n  modules: {app: {allow: [package:shared, package:lint]}}\n  packages: [{project: app, root: selected/, $rules}]\n',
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       final rows = jsonObjects(report.payload['violations']);
       final occurrences = [
@@ -2411,7 +2449,8 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
         await File(
           p.join(root.path, 'selected', 'pubspec.yaml'),
         ).writeAsString('${text}dependency_overrides: {replacement: null}\n');
-        final report = await Inspection().check(RepositorySelection(root.path));
+        final report = await Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(report.payload['analysis_complete'], false);
         final rows = jsonObjects(report.payload['violations']);
@@ -2462,7 +2501,8 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
       await File(
         p.join(root.path, 'selected', 'pubspec.yaml'),
       ).writeAsString('dependencies: [bad]\ndev_dependencies: {lint: any}\n');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(
         jsonObjects(report.payload['violations']).single['rule_pointer'],
@@ -2496,7 +2536,8 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
 ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: [unused_sdk]}}\n'}''',
           overlapping: !sources,
         );
-        final report = await Inspection().check(RepositorySelection(root.path));
+        final report = await Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path));
         final declarations = jsonObjects(report.payload['violations'])
             .where((item) => item['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED')
             .toList();
@@ -2564,10 +2605,11 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
       ]) {
         await File(path).writeAsString(text);
         final events = <String>[];
-        final report = await _FileTrace(
-          {path},
-          events,
-        ).run(() => Inspection().check(RepositorySelection(root.path)));
+        final report = await _FileTrace({path}, events).run(
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path)),
+        );
         expect(report.status, 'ok');
         expect(report.payload['violations'], isEmpty);
         expect(report.payload['unknowns'], isEmpty);
@@ -2626,11 +2668,16 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     - {project: app, root: good/, dependencies: {deny: [kept]}}
 ''');
         final events = <String>[];
-        final report = await _FileTrace(
-          {broken, companion, p.join(root.path, 'broken', 'pubspec.yaml')},
-          events,
-          refused: fault == 'unreadable' ? broken : null,
-        ).run(() => Inspection().check(RepositorySelection(root.path)));
+        final report =
+            await _FileTrace(
+              {broken, companion, p.join(root.path, 'broken', 'pubspec.yaml')},
+              events,
+              refused: fault == 'unreadable' ? broken : null,
+            ).run(
+              () =>
+                  Inspection(adapter: dartAdapterBinding)
+                      .check(RepositorySelection(root.path)),
+            );
         final absentOptional =
             fileName == 'pubspec_overrides.yaml' && fault == 'missing';
         expect(
@@ -2866,6 +2913,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
                 includeParentEnvironment: false,
               );
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeProjectInspection: (String id) {
@@ -2937,6 +2985,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
               );
               throw StateError('Selected SDK preflight failed.');
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path)),
     );
     expect(report.status, 'incomplete');
@@ -3041,6 +3090,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
                           includeParentEnvironment: false,
                         );
                       },
+                  adapter: dartAdapterBinding,
                 ).check(RepositorySelection(root.path)),
                 zoneValues: {
                   #archwayBeforeProjectInspection: (String id) {
@@ -3285,6 +3335,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
                       includeParentEnvironment: false,
                     );
                   },
+              adapter: dartAdapterBinding,
             ).check(RepositorySelection(root.path)),
             zoneValues: {
               #archwayBeforeProjectInspection: (String id) {
@@ -3424,7 +3475,8 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     final selected = p.join(root.path, 'selected', 'pubspec.yaml');
     final alias = p.join(root.path, 'alias', 'pubspec.yaml');
     final inactive = p.join(root.path, 'inactive', 'pubspec.yaml');
-    final baseline = await Inspection().check(RepositorySelection(root.path));
+    final baseline = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     final baselineQuery = await _query(root);
     for (final block in [
       '',
@@ -3435,9 +3487,11 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
         '$original\nexternal_dependencies:\n${block.isEmpty ? '  {}\n' : block}',
       );
       final events = <String>[];
-      final report = await _FileTrace({
-        inactive,
-      }, events).run(() => Inspection().check(RepositorySelection(root.path)));
+      final report = await _FileTrace({inactive}, events).run(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+      );
       expect(events, isEmpty);
       expect(report.status, baseline.status);
       for (final key in [
@@ -3479,6 +3533,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
                     includeParentEnvironment: false,
                   );
                 },
+            adapter: dartAdapterBinding,
           ).check(RepositorySelection(root.path)),
           zoneValues: {#archwayBeforeInputRecheck: () => events.add('recheck')},
         ),

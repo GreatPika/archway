@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'support/json_values.dart';
 
 import 'dart:async';
@@ -36,6 +38,7 @@ void main() {
               );
               return stuck;
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
@@ -71,6 +74,7 @@ void main() {
             launches++;
             throw StateError('must not launch');
           },
+      adapter: dartAdapterBinding,
     );
     for (var i = 0; i < 2; i++) {
       final report = await inspection.check(RepositorySelection(root.path));
@@ -94,8 +98,10 @@ void main() {
       final root = await dartFixture(
         policy: 'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
-      final report = await Inspection(cancelled: Future.value())
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        cancelled: Future.value(),
+        adapter: dartAdapterBinding,
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'error');
       expect(report.policyHash, isNull);
       expect(report.payload['analysis_complete'], false);
@@ -113,9 +119,10 @@ void main() {
     final root = await dartFixture(policy: layeredPolicy);
     final cancelled = Completer<void>();
     final report = await runZoned(
-      () =>
-          Inspection(cancelled: cancelled.future)
-              .check(RepositorySelection(root.path)),
+      () => Inspection(
+        cancelled: cancelled.future,
+        adapter: dartAdapterBinding,
+      ).check(RepositorySelection(root.path)),
       zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
     );
     expect(report.status, 'incomplete');
@@ -189,6 +196,7 @@ void main() {
                 });
                 return failed;
               },
+          adapter: dartAdapterBinding,
         );
         final report = await inspection.check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
@@ -243,6 +251,7 @@ void main() {
               );
               return failed;
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(launches, 1);
@@ -282,6 +291,7 @@ void main() {
                 includeParentEnvironment: false,
               );
             },
+        adapter: dartAdapterBinding,
       );
       final failed = await inspection.check(RepositorySelection(root.path));
       expect(failed.status, 'incomplete');
@@ -326,6 +336,7 @@ void main() {
             scheduleMicrotask(() => failed.errors.add(List.filled(65537, 0)));
             return failed;
           },
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(launches, 1);
@@ -359,6 +370,7 @@ void main() {
               scheduleMicrotask(cancelled.complete);
               return pending.future;
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));

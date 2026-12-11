@@ -1,3 +1,8 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -40,7 +45,8 @@ void main() {
           ],
         }),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
       expect(jsonObject(report.payload['coverage'])['files'], hasLength(2));
@@ -52,7 +58,8 @@ void main() {
     await policy.writeAsString(
       '${await policy.readAsString()}\nexternal_dependencies: {owners: {package:core: core}}\n',
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'negative', reason: jsonEncode(report.payload));
     expect(
       jsonObjects(report.payload['violations']).single['code'],
@@ -107,7 +114,8 @@ void main() {
         'workspace: [packages/app, $member]',
       ),
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'negative', reason: jsonEncode(report.payload));
     expect(report.payload['analysis_complete'], true);
     expect(
@@ -140,7 +148,8 @@ void main() {
       jsonObjects(content['packages'])
           .removeWhere((entry) => entry['name'] == 'core');
       await config.writeAsString(jsonEncode(content));
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
     },
@@ -155,7 +164,8 @@ void main() {
         '  - {id: duplicate, adapter: dart, package_roots: [packages/app]}\nscope:',
       ),
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
     expect(rows.first['assignment'], 'ambiguous');
@@ -179,7 +189,8 @@ void main() {
         '  - {id: broken, adapter: dart, package_roots: [broken]}\nscope:',
       ),
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
     expect(rows, hasLength(2));

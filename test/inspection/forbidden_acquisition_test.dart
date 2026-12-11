@@ -1,3 +1,8 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +16,8 @@ import '../support/dart_fixture.dart' show dartFixture;
 import '../support/json_values.dart';
 import '../../tool/validation/json_schema.dart';
 
+// This owning suite compares physical MAIN admission and replay faults through the same observation seam.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 void main() {
   for (final nativeSegment in [r'native\root', 'cafe\u0301']) {
     test(
@@ -77,6 +84,7 @@ structure:
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root));
         expect(report.diagnostics, isEmpty);
         expect(
@@ -181,6 +189,7 @@ structure:
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root)),
         zoneValues: {
           #archwayBeforeProjectInspection: (String _) {
@@ -332,6 +341,7 @@ structure:
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(targetRoot.path));
     expect(targetSelected.diagnostics, isEmpty);
     expect(
@@ -432,9 +442,8 @@ structure:
           },
         }),
       );
-      final selected = await Inspection().check(
-        RepositorySelection(ordinary.path),
-      );
+      final selected = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(ordinary.path));
       expect(selected.diagnostics, isEmpty);
       expect(
         jsonObjects(selected.payload['violations'])
@@ -560,6 +569,7 @@ Future<Report> _inspect(String root, File discoveredMain, List<String> reads) {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root)),
     createFile: (path) => path == discoveredMain.path
         ? _ReadTraceFile(discoveredMain, reads)

@@ -2,7 +2,7 @@ import 'package:archway/src/inspection/membership.dart';
 import 'package:archway/src/inspection/placement.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/project_format.dart';
-import 'package:archway/src/plan/pub_policy_codec.dart';
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:archway/src/plan/repository_path.dart';
 import 'package:test/test.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
@@ -12,7 +12,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 // existing runtime inverse cases rather than splitting fixture transactions.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
-  final context = _placementContext();
+  final context = _placementContext(format: dartProjectFormat);
   late Map<String, Set<String>> inverseClasses;
 
   setUpAll(() {
@@ -28,9 +28,9 @@ void main() {
     );
     final named = _placementContext(
       template: '{package.name}',
-      alphabet: alphabet,
+      format: _placementFormat(alphabet),
     );
-    final pending = PendingFilePlacementIndex(alphabet);
+    final pending = PendingFilePlacementIndex(_placementFormat(alphabet));
     for (final declaration in named.declarations) {
       pending.add(declaration);
     }
@@ -53,7 +53,7 @@ void main() {
       final reserved = _placementContext(
         template: './',
         special: 'CO{package.name}.dart',
-        alphabet: alphabet,
+        format: _placementFormat(alphabet),
       );
       final pending = _pending(reserved, alphabet);
       final free = pending
@@ -81,7 +81,7 @@ void main() {
       final device = _placementContext(
         template: './',
         special: 'CO{package.name}1.dart',
-        alphabet: m,
+        format: _placementFormat(m),
       );
       expect(
         _pending(
@@ -97,7 +97,7 @@ void main() {
       );
       final nfc = _placementContext(
         template: '{package.name}\u030c',
-        alphabet: j,
+        format: _placementFormat(j),
       );
       final upper = _pending(nfc, j)
           .possible(
@@ -123,16 +123,17 @@ void main() {
       final source = _placementContext(
         template: './',
         special: 'file.d{package.name}',
-        alphabet: alphabet,
+        format: _placementFormat(alphabet),
       );
       expect(_pending(source, alphabet).possible('lib/', null), isEmpty);
       final dartSource = _placementContext(
         template: './',
         special: 'file.d{package.name}',
+        format: dartProjectFormat,
       );
       final candidates = _pending(
         dartSource,
-        dartNameAlphabet,
+        dartProjectFormat.nativeNames,
       ).possible('lib/', null).toList();
       expect(candidates, hasLength(1));
       expect(candidates.single.name, 'art');
@@ -140,7 +141,7 @@ void main() {
 
       final named = _placementContext(
         template: '{package.name}',
-        alphabet: alphabet,
+        format: _placementFormat(alphabet),
       );
       final families = _pending(named, alphabet)
           .possible(
@@ -264,11 +265,11 @@ typedef _PlacementContext = ({
 // same fixture; dividing construction would obscure that public-boundary setup.
 // ignore: halstead-volume, source-lines-of-code
 _PlacementContext _placementContext({
+  required ProjectFormat format,
   String? template,
   String? special,
-  NativeNameAlphabet? alphabet,
 }) {
-  alphabet ??= dartNameAlphabet;
+  final alphabet = format.nativeNames;
   final project = PlanProject('p', 'dart', ['./'], 0);
   final binding = PackageDependencyBinding('./', '/bindings/0', {});
   final owner = PlanNode('a', 'A', ['lib/'], [], [], [], 0);
@@ -308,11 +309,7 @@ _PlacementContext _placementContext({
     alphabet: alphabet,
   );
   return (
-    query: FilePlacementQuery(
-      group,
-      placements.declarations,
-      alphabet: alphabet,
-    ),
+    query: FilePlacementQuery(group, placements.declarations, format: format),
     selected: selected,
     declarations: placements.declarations,
   );
@@ -322,7 +319,7 @@ PendingFilePlacementIndex _pending(
   _PlacementContext context,
   NativeNameAlphabet alphabet,
 ) {
-  final pending = PendingFilePlacementIndex(alphabet);
+  final pending = PendingFilePlacementIndex(_placementFormat(alphabet));
   for (final declaration in context.declarations) {
     pending.add(declaration);
   }
@@ -371,3 +368,14 @@ String _codePoints(String value) => value.runes
       (scalar) => 'U+${scalar.toRadixString(16).toUpperCase().padLeft(4, '0')}',
     )
     .join(' ');
+
+ProjectFormat _placementFormat(NativeNameAlphabet alphabet) => ProjectFormat(
+  adapterId: 'fixture',
+  adapterLabel: 'Fixture',
+  sourceExtensions: {'.dart'},
+  mainManifestBasename: 'fixture.meta',
+  declarationSections: {'imports': true},
+  nativeNames: alphabet,
+  packageNamespace: 'unit',
+  additionalUseNamespaces: const {},
+);

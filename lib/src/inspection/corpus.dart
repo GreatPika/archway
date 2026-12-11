@@ -1,4 +1,4 @@
-// Source admission composes portable policy, concrete Pub metadata and the sole
+// Source admission composes captured project vocabulary, portable policy and the sole
 // native observation/evidence owners in one streaming transaction.
 // ignore_for_file: number-of-imports
 
@@ -10,7 +10,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../plan/plan.dart';
 import '../io/physical_paths.dart';
 import '../plan/policy_definition.dart';
-import '../plan/pub_policy_codec.dart';
+import '../plan/project_format.dart';
 import '../plan/repository_path.dart';
 import 'observations.dart';
 import 'observed_inputs.dart';
@@ -99,7 +99,7 @@ class _CorpusTraversal {
         _PackageProgress.new,
       );
       final prefix = binding.root == './' ? '' : binding.root;
-      final main = '$prefix$pubMainManifestName';
+      final main = '$prefix${plan.format.mainManifestBasename}';
       _boundaries.add(
         main,
         _Purpose.probe(main, progress, probe, main: true, expected: true),
@@ -238,10 +238,10 @@ class _CorpusTraversal {
       }
       if (admittedType != null) requireCorpusKind(native, admittedType, type);
       active = active
-          .where((purpose) => purpose.selects(relative, type))
+          .where((purpose) => purpose.selects(relative, type, plan.format))
           .toList();
       pending = pending
-          .where((purpose) => purpose.selects(relative, type))
+          .where((purpose) => purpose.selects(relative, type, plan.format))
           .toList();
       if (active.isEmpty && pending.isEmpty) return;
       final source = active.where((purpose) => purpose.source).toList();
@@ -351,7 +351,8 @@ class _CorpusTraversal {
           if (search.isNotEmpty &&
               entries.any(
                 (entry) =>
-                    p.basename(entry.path) == pubMainManifestName &&
+                    p.basename(entry.path) ==
+                        plan.format.mainManifestBasename &&
                     entry.type == FileSystemEntityType.file,
               )) {
             _preparePackages(
@@ -392,7 +393,8 @@ class _CorpusTraversal {
                     (purpose) =>
                         purpose.descend &&
                         matches.any(
-                          (match) => purpose.selects(child, match.type),
+                          (match) =>
+                              purpose.selects(child, match.type, plan.format),
                         ),
                   ),
                 ],
@@ -431,7 +433,7 @@ class _CorpusTraversal {
       } else if (type == FileSystemEntityType.file) {
         if (isCancelled()) return;
         final recognized =
-            source.isNotEmpty && sourceLanguage(relative) != null;
+            source.isNotEmpty && plan.format.isSourcePath(relative);
         if (!recognized && source.any((purpose) => !purpose.descend)) {
           warnings.add(
             inspectionDiagnostic(
@@ -688,7 +690,6 @@ class _CorpusTraversal {
   // Inspect the current listing before child order, then add exact endpoint
   // purposes into this same continuation. No raw inventory leaves the visit.
   // MAIN detection and exact endpoint scheduling must precede child ordering.
-  // ignore: halstead-volume
   void _preparePackages(
     String relative,
     Set<_SearchProgress> searching,
@@ -703,8 +704,13 @@ class _CorpusTraversal {
       if (progress.packages.containsKey(root)) continue;
       final probe = progress.packages.putIfAbsent(root, _PackageProgress.new);
       boundary.add(
-        pubMainManifestName,
-        _Purpose.probe(pubMainManifestName, progress, probe, main: true),
+        plan.format.mainManifestBasename,
+        _Purpose.probe(
+          plan.format.mainManifestBasename,
+          progress,
+          probe,
+          main: true,
+        ),
       );
       for (final sourceRoot in profile.sourceRoots.keys) {
         if (sourceRoot == './') {
@@ -794,13 +800,13 @@ class _Purpose {
         repositoryPathKind(pattern) != RepositoryPathKind.exact &&
         repositoryPathMatches(pattern, path == './' ? path : '$path/'),
   );
-  bool selects(String path, FileSystemEntityType type) {
+  bool selects(String path, FileSystemEntityType type, ProjectFormat format) {
     if (type == FileSystemEntityType.directory) return !excludesDirectory(path);
     if (type == FileSystemEntityType.link) {
       return source
           ? !(excludesDirectory(path) &&
                 (excludes(path) ||
-                    (sourceLanguage(path) == null && scope != path)))
+                    (!format.isSourcePath(path) && scope != path)))
           : !excludesDirectory(path) && !excludes(path);
     }
     return !excludes(path);

@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -63,7 +65,8 @@ void main() {
         await Directory('${root.path}/a/b').delete(recursive: true);
         await Link('${root.path}/a/b').create('../missing');
       }
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       final empty = jsonObjects(report.payload['violations'])
           .where((row) => (row['code'] as String).startsWith('STRUCTURE_'));
       expect(
@@ -141,7 +144,9 @@ void main() {
       );
       final refused = <String>{};
       final report = await runZoned(
-        () => Inspection().check(RepositorySelection(root.path)),
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
             if (path == entry.path) {
@@ -233,7 +238,8 @@ void main() {
         },
       }),
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     final structural = jsonObjects(report.payload['violations'])
         .where((d) => d['code'] == 'STRUCTURE_NODE_EMPTY')
         .toList();
@@ -331,9 +337,10 @@ void main() {
 
     final report = await IOOverrides.runZoned(
       () => runZoned(
-        () =>
-            Inspection(cancelled: cancellation.future)
-                .check(RepositorySelection(root.path)),
+        () => Inspection(
+          cancelled: cancellation.future,
+          adapter: dartAdapterBinding,
+        ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {
             if (!replay && path == p.join(root.path, 'lib', 'b')) {

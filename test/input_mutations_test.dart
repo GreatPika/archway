@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 // Native IOOverrides/byte operations and physical paths, JSON schema validation,
 // and shared physical fixtures jointly prove cancellation and recheck conservation.
 // ignore_for_file: number-of-imports, number-of-external-imports
@@ -47,7 +49,9 @@ void main() {
         final raw = p.join(root.path, route);
         expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
         final report = await runZoned(
-          () => Inspection().check(RepositorySelection(root.path, route)),
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path, route)),
           zoneValues: {
             #archwayBeforeInputRecheck: () {
               baseline.writeAsStringSync('$policy# changed\n');
@@ -110,7 +114,9 @@ void main() {
         expect(original.existsSync(), false);
         final attempts = <String>[];
         final report = await runZoned(
-          () => Inspection().check(RepositorySelection(root.path, route)),
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path, route)),
           zoneValues: {
             #archwayBeforeObservationCanonical: (String path) {
               attempts.add(path);
@@ -229,6 +235,7 @@ void main() {
                   includeParentEnvironment: false,
                 );
               },
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -442,7 +449,9 @@ void main() {
 
       final report = await IOOverrides.runZoned(
         () => runZoned(
-          () => Inspection().check(RepositorySelection(root.path)),
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeProjectInspection: (String id) {
               current = id;
@@ -679,6 +688,7 @@ void main() {
                     expect(attempts, present ? [false] : isEmpty);
                     throw StateError('Selected SDK preflight failed.');
                   },
+              adapter: dartAdapterBinding,
             ).check(RepositorySelection(root.path)),
             zoneValues: {
               #archwayBeforeInputRecheck: () {
@@ -777,7 +787,9 @@ void main() {
         final attempts = <String>[];
         final native = _NativeFiles();
         final report = await IOOverrides.runZoned(
-          () => Inspection().check(RepositorySelection(root.path)),
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path)),
           createFile: (path) {
             final file = native.createFile(path);
             return p.basename(path) == 'pubspec.yaml'
@@ -834,9 +846,10 @@ nodes:
       final native = _NativeFiles();
       final helper = p.join(root.path, 'a', 'lib', 'helper.dart');
       final report = await IOOverrides.runZoned(
-        () =>
-            Inspection(cancelled: signal.future)
-                .check(RepositorySelection(root.path)),
+        () => Inspection(
+          cancelled: signal.future,
+          adapter: dartAdapterBinding,
+        ).check(RepositorySelection(root.path)),
         createFile: (path) {
           final file = native.createFile(path);
           if (!p.equals(path, helper)) return file;
@@ -943,6 +956,7 @@ nodes:
               includeParentEnvironment: false,
             );
           },
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     final payload = report.payload;
     expect(report.status, 'incomplete');
@@ -1372,6 +1386,8 @@ nodes:
   }
 }
 
+// The result assertion checks status, schema, changed route and preserved independent findings together.
+// ignore: halstead-volume, number-of-parameters, source-lines-of-code
 Map<String, Object?> _expectChangedInputReport(
   Map<String, Object?> report, {
   required ContractSchema schema,
@@ -1430,7 +1446,9 @@ Future<Report> checkBetweenProjects(
 }) async {
   final inspected = <String>[];
   final report = await runZoned(
-    () => Inspection().check(RepositorySelection(root.path)),
+    () =>
+        Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path)),
     zoneValues: {
       #archwayBeforeProjectInspection: (String id) {
         inspected.add(id);

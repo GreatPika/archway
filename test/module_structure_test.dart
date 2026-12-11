@@ -23,6 +23,10 @@ void main() {
   test('production graph obeys the closed role and capability policy', () {
     final graph = readProductionGraph(Directory.current);
     expect(productionFailures(graph), isEmpty);
+    expect(
+      graph.edges['lib/src/cli/cli.dart'],
+      contains('lib/src/inspection/dart_adapter.dart'),
+    );
   });
 }
 
@@ -218,6 +222,7 @@ const _externalGrants = <String, Set<String>>{
     'inspection/runtime_process.dart',
   },
   'package:path/path.dart': {
+    'plan/project_format.dart',
     'inspection/dart_declarations.dart',
     'bootstrap/bootstrap.dart',
     'cli/export_file.dart',
@@ -390,6 +395,8 @@ enum _Reach {
   resolver,
   runtime,
   process,
+  nativeFormat,
+  native,
 }
 
 // One closed classification owns the canonical reach-family spelling. Splitting
@@ -411,6 +418,7 @@ _Reach? _targetFamily(String target) {
     'inspection/observations.dart' => _Reach.observations,
     'inspection/observed_inputs.dart' => _Reach.inputLedger,
     'inspection/physical_paths.dart' => _Reach.physicalPaths,
+    'inspection/dart_project_format.dart' => _Reach.nativeFormat,
     'inspection/dart_adapter.dart' => _Reach.adapter,
     'inspection/dart_context.dart' => _Reach.context,
     'inspection/dart_compatibility.dart' => _Reach.compatibility,
@@ -424,7 +432,7 @@ _Reach? _targetFamily(String target) {
     'inspection/dart_target_resolver.dart' => _Reach.resolver,
     'inspection/dart_runtime.dart' => _Reach.runtime,
     'inspection/runtime_process.dart' => _Reach.process,
-    _ => null,
+    _ => target.startsWith('lib/src/inspection/dart_') ? _Reach.native : null,
   };
 }
 
@@ -451,6 +459,8 @@ const _assessmentAcquisition = {
   _Reach.resolver,
   _Reach.runtime,
   _Reach.process,
+  _Reach.nativeFormat,
+  _Reach.native,
 };
 const _dartEvaluation = {
   _Reach.inputLedger,
@@ -493,12 +503,36 @@ List<String> _reachFailures(
 
 // These five restrictions apply independently; retain every applicable verdict
 // while keeping their finite reachability policy in one place.
-// ignore: cyclomatic-complexity
+// Keep independent finite reachability restrictions in one policy so mediated paths retain every applicable verdict.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 Iterable<String> _reachRestrictions(
   String source,
   _Reach family,
   Set<String> rooted,
 ) sync* {
+  if ((_owner(source) == 'plan' ||
+          _owner(source) == 'cli' && source != 'lib/src/cli/cli.dart' ||
+          _owner(source) == 'inspection' &&
+              !source.split('/').last.startsWith('dart_')) &&
+      const {
+        _Reach.adapter,
+        _Reach.context,
+        _Reach.compatibility,
+        _Reach.directives,
+        _Reach.flutter,
+        _Reach.packages,
+        _Reach.packageConfigShape,
+        _Reach.provenanceInputs,
+        _Reach.parts,
+        _Reach.resources,
+        _Reach.resolver,
+        _Reach.runtime,
+        _Reach.nativeFormat,
+        _Reach.native,
+        _Reach.analyzer,
+      }.contains(family)) {
+    yield 'common-direction';
+  }
   if (source == 'lib/src/plan/plan.dart' && family == _Reach.yaml) {
     yield 'plan-query';
   }
@@ -1569,7 +1603,8 @@ void _expectReach(Directory root, String stage, String source, String target) {
           !failure.startsWith('dart-direction:') &&
           !failure.startsWith('plan-query:') &&
           !failure.startsWith('context-preparation:') &&
-          !failure.startsWith('process-analyzer:'),
+          !failure.startsWith('process-analyzer:') &&
+          !failure.startsWith('common-direction:'),
     ),
     isEmpty,
     reason:
@@ -1581,6 +1616,71 @@ void _expectReach(Directory root, String stage, String source, String target) {
 // DCM aggregates these independent callbacks, including the admitted control.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void _reachabilityTests() {
+  for (final target in [
+    'lib/src/inspection/dart_adapter.dart',
+    'lib/src/inspection/dart_project_format.dart',
+  ]) {
+    for (final mediated in [false, true]) {
+      test(
+        'common rejects ${mediated ? 'mediated' : 'direct'} concrete $target',
+        () {
+          final root = _policyFixture();
+          const source = 'lib/src/inspection/inspection.dart';
+          const bridge = 'lib/src/inspection/inspection_adapter_binding.dart';
+          _write(root, target, 'library;');
+          _write(root, bridge, 'library;');
+          _edge(root, source, bridge);
+          expect(_verdict(root), isEmpty);
+          _edge(root, mediated ? bridge : source, target);
+          _expectReach(root, 'common-direction', source, target);
+        },
+      );
+    }
+  }
+  test(
+    'sole CLI composition may reach concrete and neutral pure neighbors',
+    () {
+      final root = _policyFixture();
+      _write(
+        root,
+        'lib/src/inspection/dart_adapter.dart',
+        "import 'dart_project_format.dart'; import 'inspection_adapter_binding.dart';",
+      );
+      _write(
+        root,
+        'lib/src/inspection/dart_project_format.dart',
+        "import '../plan/project_format.dart';",
+      );
+      _write(
+        root,
+        'lib/src/inspection/inspection_adapter_binding.dart',
+        "import '../plan/project_format.dart'; import 'project_evidence.dart'; import 'runtime_process.dart';",
+      );
+      _write(root, 'lib/src/plan/project_format.dart', 'library;');
+      _write(
+        root,
+        'lib/src/inspection/project_evidence.dart',
+        "import '../plan/policy_definition.dart';",
+      );
+      _write(
+        root,
+        'lib/src/inspection/runtime_process.dart',
+        "import 'dart:io';",
+      );
+      _edge(
+        root,
+        'lib/src/cli/cli.dart',
+        'lib/src/inspection/dart_adapter.dart',
+      );
+      _edge(
+        root,
+        'lib/src/inspection/inspection.dart',
+        'lib/src/inspection/inspection_adapter_binding.dart',
+      );
+      expect(_verdict(root), isEmpty);
+    },
+  );
+
   test(
     'Plan query cannot reach authorized YAML syntax over admitted Plan edges',
     () {

@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -82,7 +84,10 @@ structure:
       root: './'
       template: "lib/pre$separator{package.name}${separator}post.dart"
 ''');
-        final loaded = await loadPlan(RepositorySelection(root.path));
+        final loaded = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(
           loaded.status,
           'ok',
@@ -134,7 +139,10 @@ Future<List<Object?>> _directoryBasenameResult(
   Map<String, Object?> policy,
 ) async {
   await file.writeAsString(jsonEncode(policy));
-  final loaded = await loadPlan(RepositorySelection(file.parent.path));
+  final loaded = await loadPlan(
+    RepositorySelection(file.parent.path),
+    format: dartProjectFormat,
+  );
   return [
     schema.errors(policy).isEmpty,
     loaded.status,

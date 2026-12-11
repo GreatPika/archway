@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
@@ -18,7 +20,8 @@ void main() {
     await File('${root.path}/architecture.yaml').writeAsString(
       'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: [{id: loop, responsibility: Loop, parent: loop}]\n',
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'invalid_policy');
     expect(report.diagnostics.single['code'], 'SUBSYSTEM_PARENT_CYCLE');
     expect(report.payload['policy_valid'], false);
@@ -46,7 +49,8 @@ void main() {
           'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]',
         ),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['observed'], {
         'files': 2,
@@ -87,7 +91,8 @@ void main() {
         '  - id: other\n    adapter: dart\n    package_roots: [./]\nscope:',
       ),
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
     expect(
@@ -121,7 +126,8 @@ void main() {
           .writeAsString('class Ignored {}');
       await File('${root.path}/lib/app/known.dart')
           .writeAsString("import '../core/private.dart';");
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(
         jsonObjects(report.payload['violations']).map((d) => d['code']).toSet(),
@@ -146,7 +152,8 @@ void main() {
         ),
       );
       await Link('${root.path}/lib/alias').create('${root.path}/lib/core');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(
         jsonObjects(report.payload['violations']).map((d) => d['code']),
@@ -162,7 +169,8 @@ void main() {
           .replaceFirst('allows: []', 'allows: [core]')
           .replaceFirst('nodes:\n  - id: app', 'nodes:\n  - id: z_app');
       final root = await dartFixture(policy: privatePolicy);
-      final denied = await Inspection().check(RepositorySelection(root.path));
+      final denied = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       final violation = jsonObjects(denied.payload['violations']).single;
       expect(violation['code'], 'TARGET_NOT_PUBLIC');
       expect(violation['rule_pointer'], '/nodes/1/public');
@@ -172,7 +180,8 @@ void main() {
           'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]',
         ),
       );
-      final allowed = await Inspection().check(RepositorySelection(root.path));
+      final allowed = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(allowed.status, 'ok');
       expect(allowed.payload['violations'], isEmpty);
     },

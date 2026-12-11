@@ -11,7 +11,7 @@ import 'package:pub_semver/pub_semver.dart' as semver;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
-import '../plan/pub_policy_codec.dart';
+import 'dart_project_format.dart';
 import 'dart_git.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
@@ -114,7 +114,7 @@ class DartPackages {
     ProvenanceOwner owner,
   ) {
     if (seen.containsKey(root)) return seen[root];
-    final path = p.join(root, pubMainManifestName);
+    final path = p.join(root, dartProjectFormat.mainManifestBasename);
     final file = _resources.getFile(path);
     try {
       if (!file.exists) return seen[root] = null;
@@ -151,7 +151,7 @@ class DartPackages {
     if (spec == null) return null;
     Map<Object?, Object?>? result;
     final overriddenKeys = <String>{};
-    final manifestPath = p.join(root, pubMainManifestName);
+    final manifestPath = p.join(root, dartProjectFormat.mainManifestBasename);
     final path = p.join(root, 'pubspec_overrides.yaml');
     final file = _resources.getFile(path);
     bool exists;
@@ -180,7 +180,7 @@ class DartPackages {
           ),
         );
       }
-      for (final key in ['workspace', 'resolution', 'dependency_overrides']) {
+      for (final key in ['workspace', 'resolution', dartOverrideSection]) {
         if (overrides.containsKey(key)) {
           (result ??= Map.of(spec))[key] = overrides[key];
           overriddenKeys.add(key);
@@ -246,7 +246,7 @@ class DartPackages {
             ProvenanceOwner.workspaceManifest,
             ProvenanceFailure.mappingConflict,
             manifest?.inputFor('resolution') ??
-                p.join(root, pubMainManifestName),
+                p.join(root, dartProjectFormat.mainManifestBasename),
           ),
         );
       }
@@ -330,8 +330,10 @@ class DartPackages {
       return result.origin == DartOrigin.external
           ? DartProvenance.proven(
               DartOrigin.external,
-              'package:${instance.name}',
-              _entryFileKeys.contains('package:${instance.name}')
+              dartProjectFormat.packageKey('${instance.name}'),
+              _entryFileKeys.contains(
+                    dartProjectFormat.packageKey('${instance.name}'),
+                  )
                   ? entryPhysicalFile(instance.lib, target)
                   : null,
             )
@@ -399,7 +401,10 @@ class DartPackages {
         return _refusal(
           ProvenanceOwner.targetManifest,
           ProvenanceFailure.mappingConflict,
-          p.join(solePhysicalCandidate.root, pubMainManifestName),
+          p.join(
+            solePhysicalCandidate.root,
+            dartProjectFormat.mainManifestBasename,
+          ),
         );
       }
       return _refusal(
@@ -424,7 +429,7 @@ class DartPackages {
       return _refusal(
         ProvenanceOwner.targetManifest,
         ProvenanceFailure.mappingConflict,
-        p.join(root, pubMainManifestName),
+        p.join(root, dartProjectFormat.mainManifestBasename),
       );
     }
     return _Evidence((
@@ -572,7 +577,7 @@ class DartPackages {
     final configRoot = join.configRoot;
     final members = _workspace(configRoot, seen);
     final overrides = _memberDeclarations(members, name, [
-      'dependency_overrides',
+      dartOverrideSection,
     ], ProvenanceOwner.sourceOverrides).toList();
     if (overrides.length > 1) {
       return _Decision(
@@ -602,16 +607,16 @@ class DartPackages {
           value: null,
           root: effectiveRoot,
           inputPath:
-              sourceSpec?.inputFor('dependencies') ??
-              p.join(effectiveRoot, pubMainManifestName),
+              sourceSpec?.inputFor(dartDependencySection) ??
+              p.join(effectiveRoot, dartProjectFormat.mainManifestBasename),
           owner: ProvenanceOwner.sourceManifest,
         );
     final declarations = <_Declaration>[
       ?selectedDeclaration,
       if (overrides.isEmpty)
         ..._memberDeclarations(members, name, [
-          'dependencies',
-          'dev_dependencies',
+          dartDependencySection,
+          dartDevelopmentSection,
         ], ProvenanceOwner.workspaceManifest),
     ];
     final conflict = _constraintConflict(instance, declarations);
@@ -656,14 +661,16 @@ class DartPackages {
     String sourceRoot,
     Object? name,
   ) {
-    final dependencies = sourceSpec?['dependencies'];
-    final devDependencies = sourceSpec?['dev_dependencies'];
+    final dependencies = sourceSpec?[dartDependencySection];
+    final devDependencies = sourceSpec?[dartDevelopmentSection];
     if (dependencies is Map<Object?, Object?> &&
         dependencies.containsKey(name)) {
       return (
         value: dependencies[name],
         root: sourceRoot,
-        inputPath: (sourceSpec as _EffectiveManifest).inputFor('dependencies'),
+        inputPath: (sourceSpec as _EffectiveManifest).inputFor(
+          dartDependencySection,
+        ),
         owner: ProvenanceOwner.sourceManifest,
       );
     } else if (devDependencies is Map<Object?, Object?> &&
@@ -672,7 +679,7 @@ class DartPackages {
         value: devDependencies[name],
         root: sourceRoot,
         inputPath: (sourceSpec as _EffectiveManifest).inputFor(
-          'dev_dependencies',
+          dartDevelopmentSection,
         ),
         owner: ProvenanceOwner.sourceManifest,
       );
@@ -685,7 +692,10 @@ class DartPackages {
     _InstalledPackage instance,
     List<_Declaration> declarations,
   ) {
-    final versionPath = p.join(instance.root, pubMainManifestName);
+    final versionPath = p.join(
+      instance.root,
+      dartProjectFormat.mainManifestBasename,
+    );
     final semver.Version installedVersion;
     try {
       installedVersion = semver.Version.parse(
@@ -799,7 +809,7 @@ class DartPackages {
     final declaredSource = dependency.sources;
     final declaredOwner = dependency.declaration.owner;
     final declaredInput = dependency.declaration.inputPath;
-    final versionPath = p.join(root, pubMainManifestName);
+    final versionPath = p.join(root, dartProjectFormat.mainManifestBasename);
     final lockPath = p.join(configRoot, 'pubspec.lock');
     final lock = _resources.getFile(lockPath);
     bool lockExists;

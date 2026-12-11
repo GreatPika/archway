@@ -1,7 +1,10 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
 import 'input_observation.dart';
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
-import '../plan/pub_policy_codec.dart';
+import '../plan/project_format.dart';
 import '../plan/repository_path.dart';
 import 'forbidden_paths.dart' as forbidden;
 import 'project_evidence.dart';
@@ -251,7 +254,7 @@ class InspectionAssessment {
         : joinFilePlacements(
             plan.structure.discovery.values,
             relation,
-            alphabet: dartNameAlphabet,
+            alphabet: plan.format.nativeNames,
           );
     placements = evidence.files;
     placementDeclarations = evidence.declarations;
@@ -542,7 +545,12 @@ class InspectionAssessment {
       );
       final observed = {
         for (final package in search.packages.entries)
-          if (_packageCandidate(package.key, package.value, conflicts))
+          if (_packageCandidate(
+            package.key,
+            package.value,
+            conflicts,
+            plan.format,
+          ))
             package.key,
       };
       final expected = {for (final binding in profile.bindings) binding.root};
@@ -567,14 +575,20 @@ class InspectionAssessment {
           ),
         );
       }
-      _assessSourceRootKinds(profile, search, (
-        expected: expected,
-        excludes: (path) =>
-            prunedIndex?.covers(path) == true ||
-            profile.exclude.any(
-              (exclude) => repositoryPathMatches(exclude, path),
-            ),
-      ), conflicts);
+      _assessSourceRootKinds(
+        profile,
+        search,
+        (
+          expected: expected,
+          excludes: (path) =>
+              prunedIndex?.covers(path) == true ||
+              profile.exclude.any(
+                (exclude) => repositoryPathMatches(exclude, path),
+              ),
+        ),
+        conflicts,
+        plan.format,
+      );
       for (final root in missing.entries) {
         (root.value ? violations : unknowns).add(
           inspectionDiagnostic(
@@ -604,17 +618,19 @@ class InspectionAssessment {
 
   // Unknown proof and independently known invalid kinds share one original
   // root obligation; splitting the classification could discard either result.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // One original root obligation joins expected membership, physical kind and conflict evidence without dropping independent outcomes.
+  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters
   void _assessSourceRootKinds(
     PackageDiscoveryProfile profile,
     PackageSearchEvidence search,
     ({Set<String> expected, bool Function(String) excludes}) selection,
     List<String> conflicts,
+    ProjectFormat format,
   ) {
     for (final package in search.packages.entries) {
       final expected = selection.expected.contains(package.key);
       if (!expected &&
-          !_packageCandidate(package.key, package.value, conflicts)) {
+          !_packageCandidate(package.key, package.value, conflicts, format)) {
         continue;
       }
       final prefix = package.key == './' ? '' : package.key;
@@ -676,7 +692,8 @@ class InspectionAssessment {
       final names = <String>{};
       final identities = <(String, String)>{};
       for (final root in roots) {
-        final path = '${root == './' ? '' : root}$pubMainManifestName';
+        final path =
+            '${root == './' ? '' : root}${plan.format.mainManifestBasename}';
         final declaration = evidence[profile.project.id]?.declarations[root];
         _assessPackageIdentity(
           profile,
@@ -684,6 +701,7 @@ class InspectionAssessment {
           declaration,
           identities,
           conflicts,
+          plan.format,
         );
         final fact = declaration?.mainFact;
         final String? code;
@@ -743,10 +761,11 @@ class InspectionAssessment {
     PackageDeclarationRoot? declaration,
     Set<(String, String)> identities,
     List<String> conflicts,
+    ProjectFormat format,
   ) {
     final directory = declaration?.canonicalDirectory;
     final main = declaration?.mainManifest?.canonical;
-    final path = '${root == './' ? '' : root}$pubMainManifestName';
+    final path = '${root == './' ? '' : root}${format.mainManifestBasename}';
     final unavailable =
         directory == null ||
         main == null ||
@@ -781,7 +800,12 @@ class InspectionAssessment {
       return;
     }
     final conflicts = conflictedPaths;
-    final coverage = SourceCoverage.forCorpus(corpus, plan.exclude, conflicts);
+    final coverage = SourceCoverage.forCorpus(
+      corpus,
+      plan.exclude,
+      conflicts,
+      plan.format,
+    );
     _assessPlacementOccupancy(coverage);
     if (plan.occupiedNodes.isEmpty && plan.structure.occupiedOwns.isEmpty) {
       return;
@@ -1005,8 +1029,8 @@ class InspectionAssessment {
         if (verdict.disagreement) {
           unknowns.add(
             inspectionDiagnostic(
-              'DART_ANALYSIS_FAILED',
-              'Dart context ${group.first.contextId} has inconsistent repeated evidence.',
+              entry.value.request.repeatedEvidenceCode,
+              '${entry.value.request.adapterLabel} context ${group.first.contextId} has inconsistent repeated evidence.',
               project: entry.key,
               path: group.first.file,
             ),
@@ -1119,7 +1143,9 @@ class InspectionAssessment {
       }
       final physical = manifest?.path;
       final prefix = binding.root == './' ? '' : binding.root;
-      final lexical = plan.owner('$prefix$pubMainManifestName').ownerId;
+      final lexical = plan
+          .owner('$prefix${plan.format.mainManifestBasename}')
+          .ownerId;
       final owner = physical == null ? null : plan.owner(physical);
       final admitted =
           owner != null &&
@@ -1178,7 +1204,7 @@ class InspectionAssessment {
           'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
           'Manifest role at ${binding.root} has unavailable or ambiguous physical owner evidence.',
           project: project,
-          path: '$prefix$pubMainManifestName',
+          path: '$prefix${plan.format.mainManifestBasename}',
           pointer: binding.pointer,
         ),
       );
@@ -1386,7 +1412,7 @@ class InspectionAssessment {
             'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
             'Dependency $name in ${selection.collection} at ${selection.root} is required but missing.',
             project: project,
-            path: '$prefix$pubMainManifestName',
+            path: '$prefix${plan.format.mainManifestBasename}',
             pointer: decision.rulePointer,
           ),
         );
@@ -1878,7 +1904,13 @@ final class _PlacementSourceSelection {
     final row = declaration.original;
     final direct = !row.special && row.route.match == 'parent';
     for (final root in package.roots) {
-      final domains = _rootDomains(root, address, row.sourceRoot, direct);
+      final domains = _rootDomains(
+        root,
+        address,
+        row.sourceRoot,
+        direct,
+        coverage.format,
+      );
       if (domains.any(
         (path) =>
             !_exclusions.covers(path) &&
@@ -1895,11 +1927,14 @@ final class _PlacementSourceSelection {
     return true;
   }
 
+  // Row address, selected root, source-root key and directness are qualified together by the captured format.
+  // ignore: number-of-parameters
   Iterable<String> _rootDomains(
     MembershipRootFact root,
     String address,
     String? sourceRoot,
     bool direct,
+    ProjectFormat format,
   ) {
     if (sourceRoot != null && sourceRoot != root.sourceRoot) return const [];
     final rootCoversAddress = repositoryPathMatches(root.path, address);
@@ -1908,7 +1943,11 @@ final class _PlacementSourceSelection {
       return const [];
     }
     final domain = rootCoversAddress ? address : root.path;
-    return _scopes?.intersections(domain, direct: direct) ?? [domain];
+    return _scopes?.intersections(
+          domain,
+          directFormat: direct ? format : null,
+        ) ??
+        [domain];
   }
 }
 
@@ -1916,10 +1955,11 @@ bool _packageCandidate(
   String root,
   DiscoveredPackage package,
   List<String> conflicts,
+  ProjectFormat format,
 ) =>
     package.isCandidate &&
     !structuralDependencyConflicted(
-      '${root == './' ? '' : root}$pubMainManifestName',
+      '${root == './' ? '' : root}${format.mainManifestBasename}',
       conflicts,
     ) &&
     package.sourceRoots.values.any(

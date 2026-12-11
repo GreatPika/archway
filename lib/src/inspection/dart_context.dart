@@ -16,7 +16,7 @@ import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
 
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
-import '../plan/pub_policy_codec.dart';
+import 'dart_project_format.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_compatibility.dart';
@@ -186,7 +186,9 @@ void _validateManifestMappings(
   ]) {
     var folder = path;
     while (checkedFolders.add(folder)) {
-      final manifest = resources.getFile(p.join(folder, pubMainManifestName));
+      final manifest = resources.getFile(
+        p.join(folder, dartProjectFormat.mainManifestBasename),
+      );
       if (manifest.exists) {
         final pubspec = yaml.loadYaml(
           resources.readTextInput(manifest.path, packageMain: true).text,

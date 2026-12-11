@@ -172,7 +172,12 @@ class PackageMembershipJoin {
     this.evidence,
     this.conflictedProjects,
     Iterable<String> conflicts,
-  ) : _coverage = SourceCoverage.forCorpus(corpus, plan.exclude, conflicts),
+  ) : _coverage = SourceCoverage.forCorpus(
+        corpus,
+        plan.exclude,
+        conflicts,
+        plan.format,
+      ),
       _conflicts = {
         for (final path in conflicts) path.replaceFirst(RegExp(r'/$'), ''),
       };

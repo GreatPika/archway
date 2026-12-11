@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +16,8 @@ import '../tool/validation/json_schema.dart';
 // competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'external dependency block and module lists have closed shapes',
     () => _expectExternalDependencyShapes(<(Object?, String?)>[
@@ -143,6 +147,8 @@ void main() {
           ),
     ]),
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'qualified entrypoints, targets and specifiers have closed shapes',
     () => _expectExternalDependencyShapes(<(Object?, String?)>[
@@ -287,6 +293,8 @@ void main() {
         ),
     ]),
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'package owner selectors and module IDs have closed shapes',
     () => _expectExternalDependencyShapes(<(Object?, String?)>[
@@ -328,6 +336,8 @@ void main() {
         ),
     ]),
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'central declarations and root references have closed shapes',
     () => _expectExternalDependencyShapes(<(Object?, String?)>[
@@ -382,6 +392,8 @@ void main() {
         ),
     ]),
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'bare package sections and path constraints have closed shapes',
     () => _expectExternalDependencyShapes(<(Object?, String?)>[
@@ -724,7 +736,10 @@ void main() {
         };
         await File('${root.path}/architecture.yaml')
             .writeAsString(jsonEncode(policy));
-        final result = await loadPlan(RepositorySelection(root.path));
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(schema.errors(policy).isEmpty, pointer == null);
         expect(result.status, pointer == null ? 'ok' : 'invalid_policy');
         if (pointer == null) {
@@ -769,7 +784,10 @@ void main() {
         '%TAG !e! tag:example.test,2026:\n---\n$empty',
       ]) {
         await File('${root.path}/architecture.yaml').writeAsString(source);
-        final result = await loadPlan(RepositorySelection(root.path));
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(result.status, 'invalid_policy', reason: source);
         expect(result.plan, isNull);
         expect(result.policyHash, isNotNull);
@@ -780,7 +798,10 @@ void main() {
         );
       }
       await File('${root.path}/architecture.yaml').writeAsBytes([0xff, 0xfe]);
-      final invalidUtf8 = await loadPlan(RepositorySelection(root.path));
+      final invalidUtf8 = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(invalidUtf8.diagnostics.single.code, 'POLICY_PARSE_ERROR');
     },
   );
@@ -918,7 +939,10 @@ void main() {
           ...changes,
         }),
       );
-      final result = await loadPlan(RepositorySelection(root.path));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(result.status, 'invalid_policy', reason: changes.toString());
       expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
       expect(result.diagnostics.single.rulePointer, pointer);
@@ -948,7 +972,10 @@ void main() {
       };
       await file.writeAsString(jsonEncode(policy));
       final plan =
-          (await loadPlan(RepositorySelection(root.path))).plan ??
+          (await loadPlan(
+            RepositorySelection(root.path),
+            format: dartProjectFormat,
+          )).plan ??
           fail('Expected a loaded Plan.');
       for (final entry in {
         r'src\a.ts': 'src/a.ts',
@@ -1014,7 +1041,10 @@ void main() {
         '%YAML 1.2\n---\nversion: 1 # comment\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n'
         '  - id: yes\n    responsibility: |\n      Keep exact text.\n    owns: ["src/"]\n    public: [\'src/future\']\n    allows: []\n',
       );
-      final result = await loadPlan(RepositorySelection(root.path));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(result.status, 'ok');
       expect(
         ((result.plan ?? fail('Expected a loaded Plan.')).node('yes') ??
@@ -1090,7 +1120,10 @@ void main() {
             '${empty.replaceFirst('version: $version', 'version: !core!int $version')}',
       ]) {
         await file.writeAsString(source);
-        final result = await loadPlan(RepositorySelection(root.path));
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(result.status, 'invalid_policy', reason: source);
         expect(result.plan, isNull, reason: source);
         expect(
@@ -1127,7 +1160,10 @@ void main() {
             '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
             '${version == 2 ? 'subsystems: []\n' : ''}';
         await File('${root.path}/architecture.yaml').writeAsString(source);
-        final result = await loadPlan(RepositorySelection(root.path));
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(result.status, 'ok', reason: source);
         expect(
           result.policyHash,
@@ -1153,7 +1189,10 @@ void main() {
       await File('${root.path}/architecture.yaml').writeAsString(
         '%TAG $handle tag:yaml.org,2002:$suffix\n---\nversion: $tag 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
-      final result = await loadPlan(RepositorySelection(root.path));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(result.status, 'invalid_policy', reason: tag);
       expect(result.diagnostics.single.code, 'POLICY_PARSE_ERROR');
     }
@@ -1182,7 +1221,10 @@ void main() {
         await File('${root.path}/architecture.yaml').writeAsString(
           'version: $value\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
         );
-        final result = await loadPlan(RepositorySelection(root.path));
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(result.status, 'invalid_policy', reason: value);
         expect(result.plan, isNull);
         expect(
@@ -1196,6 +1238,8 @@ void main() {
   );
 }
 
+// Literal cases compare public schema admission with real loader pointers and resulting Plan behavior.
+// ignore: halstead-volume
 Future<void> _expectExternalDependencyShapes(
   List<(Object?, String?)> cases,
 ) async {
@@ -1207,13 +1251,13 @@ Future<void> _expectExternalDependencyShapes(
   for (final version in [1, 2]) {
     final base = _externalDependencyPolicy(version);
     await file.writeAsString(jsonEncode(base));
-    final absent = await loadPlan(selection);
+    final absent = await loadPlan(selection, format: dartProjectFormat);
     expect(absent.status, 'ok');
     final original = absent.plan ?? fail('Expected absent-key Plan.');
     for (final (block, pointer) in cases) {
       final policy = <String, Object?>{...base, 'external_dependencies': block};
       await file.writeAsString(jsonEncode(policy));
-      final loaded = await loadPlan(selection);
+      final loaded = await loadPlan(selection, format: dartProjectFormat);
       expect(schema.errors(policy).isEmpty, pointer == null, reason: '$block');
       expect(
         loaded.status,
@@ -1266,6 +1310,8 @@ Map<String, Object?> _externalDependencyPolicy(int version) => {
     ],
 };
 
+// Compare the published generation across existing public queries with independent original values.
+// ignore: halstead-volume
 void _expectSamePlanQueries(Plan plan, Plan original) {
   expect(plan.node('client'), original.node('client'));
   expect(plan.catalogue(), original.catalogue());
@@ -1341,7 +1387,10 @@ void _pathShapeConformance() {
           ]) {
             final policy = _pathPolicy(version, field, value);
             await file.writeAsString(_asPolicyYaml(policy));
-            final loaded = await loadPlan(RepositorySelection(root.path));
+            final loaded = await loadPlan(
+              RepositorySelection(root.path),
+              format: dartProjectFormat,
+            );
             final reason = '$pointer: ${jsonEncode(value)} (policy $version)';
             expect(
               loaded.status,
@@ -1404,7 +1453,8 @@ Map<String, Object?> _pathPolicy(int version, String field, Object? value) => {
 
 // These competing scope, owns and public defects test the first original pointer.
 // Literal competing policies keep the ordering oracle independent.
-// ignore: halstead-volume
+// Competing literal scope, ownership and public defects preserve the first original policy pointer.
+// ignore: halstead-volume, source-lines-of-code
 void _pathOrderConformance() {
   test('competing path defects retain the first original pointer', () async {
     final root = await Directory.systemTemp.createTemp('archway-path-order-');
@@ -1438,7 +1488,10 @@ void _pathOrderConformance() {
     ]) {
       await file.writeAsString(_asPolicyYaml(policy));
       expect(schema.errors(policy).isEmpty, pointer == null);
-      final loaded = await loadPlan(RepositorySelection(root.path));
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(loaded.status, pointer == null ? 'ok' : 'invalid_policy');
       if (pointer != null) {
         expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
@@ -1479,7 +1532,10 @@ void _pathBoundaryConformance() {
       final source = _asPolicyYaml(policy);
       expect(schema.errors(jsonDecode(source)), isEmpty);
       await file.writeAsString(source);
-      final loaded = await loadPlan(RepositorySelection(root.path));
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(loaded.status, code == null ? 'ok' : 'invalid_policy');
       if (code != null) {
         expect(loaded.diagnostics.single.code, code);

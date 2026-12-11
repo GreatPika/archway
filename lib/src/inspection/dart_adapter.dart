@@ -16,6 +16,8 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import 'project_evidence.dart';
+import 'dart_project_format.dart';
+import 'inspection_adapter_binding.dart';
 import 'dart_resources.dart';
 import 'dart_declarations.dart';
 import 'dart_runtime.dart';
@@ -23,6 +25,22 @@ import 'dart_context.dart';
 import 'dart_compatibility.dart';
 import 'dart_directives.dart';
 import 'runtime_process.dart';
+
+final dartAdapterBinding = InspectionAdapterBinding(
+  format: dartProjectFormat,
+  adapterVersion: '0.1.0',
+  repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+  open: (runtime, selectedMainRepositoryRoot) {
+    final adapter = DartAdapter(
+      runtime,
+      selectedMainRepositoryRoot: selectedMainRepositoryRoot,
+    );
+    return InspectionAdapter(
+      admit: adapter.admit,
+      analysisRuntimeVersion: () => adapter.sdkVersion,
+    );
+  },
+);
 
 /// Pinned analyzer implementation seams are intentional: see Dart feasibility
 /// evidence. Upgrading analyzer requires re-verifying these source contracts.

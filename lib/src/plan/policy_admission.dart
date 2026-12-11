@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'plan.dart';
-import 'pub_policy_codec.dart';
+import 'dependency_rule_admission.dart';
+import 'project_format.dart';
 import 'policy_definition.dart';
 import 'policy_forest.dart';
 import 'policy_schema.dart';
@@ -9,12 +10,14 @@ import 'policy_yaml.dart';
 import 'repository_path.dart';
 
 // Publish only the validated plan and the ordered local contract references.
+// Stage normalized values and ordered original references together before publishing the single immutable Plan.
+// ignore: halstead-volume, source-lines-of-code
 ({Plan plan, List<({String value, String pointer})> localContracts})
-admitPolicy(List<int> bytes) {
+admitPolicy(List<int> bytes, {required ProjectFormat format}) {
   // Shape checks parse every template field in order. Keep one parsed value
   // per original text for semantic admission, then release the lookup.
   final templates = <String, StructuralPathTemplate>{};
-  final policy = _checkedPolicy(bytes, templates);
+  final policy = _checkedPolicy(bytes, templates, format);
   final occupiedNodes = _occupiedNodes(policy);
   final originalOwnsNodes = _occupancySelection(policy, 'owns').toSet();
   final routes = _structuralRoutes(policy, templates);
@@ -22,7 +25,7 @@ admitPolicy(List<int> bytes) {
     for (final project in _policyProjects(policy['projects'] as List<Object?>))
       project.id: project,
   };
-  final bindings = _packageBindings(policy, projects);
+  final bindings = _packageBindings(policy, projects, format);
   final nodeDefinitions = policy['nodes'] as List<Object?>;
   final nodes = <PlanNode>[];
   final localContracts = <({String value, String pointer})>[];
@@ -45,6 +48,7 @@ admitPolicy(List<int> bytes) {
     nodes.add(_policyNode(definition, i, owns, contracts, routes));
   }
   final plan = _validatedPlan(
+    format,
     policy,
     projects,
     nodes,
@@ -60,6 +64,7 @@ admitPolicy(List<int> bytes) {
 Map<Object?, Object?> _checkedPolicy(
   List<int> bytes,
   Map<String, StructuralPathTemplate> templates,
+  ProjectFormat format,
 ) {
   final Object? parsed;
   try {
@@ -74,6 +79,7 @@ Map<Object?, Object?> _checkedPolicy(
   }
   final schemaError = validatePolicySchema(
     parsed,
+    format: format,
     onTemplate: (text, template) => templates[text] = template,
   );
   if (schemaError != null) throw PolicyAdmissionError(schemaError);
@@ -265,6 +271,7 @@ PlanNode _policyNode(
 // or hide the distinct admission inputs in a parameter-only holder.
 // ignore: halstead-volume, number-of-parameters, source-lines-of-code
 Plan _validatedPlan(
+  ProjectFormat format,
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
   List<PlanNode> nodes,
@@ -283,9 +290,9 @@ Plan _validatedPlan(
   nodes.sort((a, b) => a.id.compareTo(b.id));
   final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
-  _resolveBindingRoles(bindings, nodes, scope, exclude);
+  _resolveBindingRoles(bindings, nodes, scope, exclude, format);
   _validatePathReferences(bindings, projects);
-  final placements = _declarationPlacements(policy, bindings, projects);
+  final placements = _declarationPlacements(policy, bindings, projects, format);
   final discovery = _discoveryProfiles(
     policy,
     projects,
@@ -301,6 +308,7 @@ Plan _validatedPlan(
     scope,
     exclude,
     nodes,
+    format: format,
     policyVersion: policy['version'] as int,
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
@@ -338,11 +346,14 @@ Plan _validatedPlan(
 
 // Staging values are unpublished. Resolve each role once, preserving the same
 // frozen native rule maps, before constructing the single immutable Plan.
+// Captured MAIN vocabulary participates in the same lexical, explicit and required manifest-role admission.
+// ignore: number-of-parameters
 void _resolveBindingRoles(
   Map<String, Map<String, PackageDependencyBinding>> projects,
   List<PlanNode> nodes,
   List<String> scope,
   List<String> exclude,
+  ProjectFormat format,
 ) {
   final ids = {for (final node in nodes) node.id};
   for (final bindings in projects.values) {
@@ -362,7 +373,7 @@ void _resolveBindingRoles(
       }
       final prefix = binding.root == './' ? '' : binding.root;
       final lexical = classifyPlanPath(
-        '$prefix$pubMainManifestName',
+        '$prefix${format.mainManifestBasename}',
         scope,
         exclude,
         nodes,
@@ -472,6 +483,7 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
   Map<Object?, Object?> policy,
   Map<String, Map<String, PackageDependencyBinding>> projects,
   Map<String, PlanProject> configuredProjects,
+  ProjectFormat format,
 ) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final definitions = external?['declarations'] as Map<Object?, Object?>?;
@@ -519,7 +531,7 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
     for (final binding in project.value.values) {
       for (final rules in binding.collections.values) {
         for (final required in rules.required.entries) {
-          final placement = result['package:${required.key}'];
+          final placement = result[format.packageKey(required.key)];
           if (placement == null ||
               placement.bindings.containsKey((project.key, binding.root))) {
             continue;
@@ -544,6 +556,7 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
 Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
+  ProjectFormat format,
 ) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final definitions = external?['packages'] as List<Object?>? ?? const [];
@@ -553,12 +566,12 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
     final pointer = '/external_dependencies/packages/$i';
     final id = definition['project'] as String;
     final project = projects[id];
-    if (project == null || project.adapter != 'dart') {
+    if (project == null || project.adapter != format.adapterId) {
       throw PolicyAdmissionError(
         PolicyDiagnostic(
           'UNKNOWN_PROJECT_ID',
           'error',
-          'Expected a configured Dart project.',
+          'Expected a configured ${format.adapterLabel} project.',
           '$pointer/project',
         ),
       );
@@ -608,7 +621,7 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
     bindings[root] = PackageDependencyBinding(
       root,
       pointer,
-      pubDeclarationRules(definition, pointer),
+      decodeDeclarationRules(definition, pointer, format),
       owner: definition['owner'] as String?,
     );
   }
@@ -1686,7 +1699,8 @@ List<FilePlacementGroup> _filePlacementGroups(
 
 // Row admission joins node metadata, route catalogue and selected source bounds.
 // These independent references must not be copied into a parameter-only mirror.
-// ignore: number-of-parameters, halstead-volume, source-lines-of-code
+// Node, route and selected source bounds are admitted together before publishing a placement row.
+// ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code
 FilePlacementRule _filePlacementRow(
   Map<Object?, Object?> row,
   String location,

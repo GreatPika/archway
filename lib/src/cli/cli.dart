@@ -1,7 +1,11 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
 import 'dart:io';
 
 import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
+import '../inspection/dart_adapter.dart';
 import '../io/physical_paths.dart';
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
@@ -19,7 +23,8 @@ class CLI {
 
   // Admission must finish before routes acquire policy or write output.
   // keeping its failure precedence here makes the public run seam auditable.
-  // ignore: halstead-volume
+  // Argument admission and command dispatch retain one public exit/stream precedence transaction.
+  // ignore: halstead-volume, source-lines-of-code
   Future<int> run(List<String> args, CliStreams streams) async {
     if (_writeInformation(args, streams)) return 0;
     final invocation = Invocation();
@@ -52,7 +57,10 @@ class CLI {
       invocation.options['--policy'] ?? 'architecture.yaml',
     );
     if (invocation.command == 'check') {
-      final report = await Inspection(cancelled: cancelled).check(selection);
+      final report = await Inspection(
+        adapter: dartAdapterBinding,
+        cancelled: cancelled,
+      ).check(selection);
       return renderer.write(
         CliOutcome.inspection(
           CliIdentity('check', root, selection.policyPath, report.policyHash),
@@ -106,7 +114,11 @@ Future<int> _runPolicy(
   CliRenderer renderer,
   Future<void>? cancelled,
 ) async {
-  final loaded = await loadPlan(selection, cancelled: cancelled);
+  final loaded = await loadPlan(
+    selection,
+    format: dartAdapterBinding.format,
+    cancelled: cancelled,
+  );
   final identity = CliIdentity(
     invocation.command,
     selection.root,

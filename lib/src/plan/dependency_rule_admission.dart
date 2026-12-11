@@ -3,38 +3,14 @@ import 'project_format.dart';
 import 'repository_path.dart';
 import 'policy_path_pattern.g.dart';
 
-/// The current concrete Pub profile. This codec performs no acquisition and
-/// supplies syntax and immutable values, never permission decisions.
-const pubDependencyCollections = [
-  'dependencies',
-  'dev_dependencies',
-  'dependency_overrides',
-];
-const pubMainManifestName = 'pubspec.yaml';
-final dartNameAlphabet = NativeNameAlphabet(
-  starters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_'.split(''),
-  continuations:
-      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789'.split(
-        '',
-      ),
-);
-
-bool isPubDependencyName(Object? value) => dartNameAlphabet.admits(value);
-
-bool isPubDependencySelector(Object? value) {
-  if (value is! String) return false;
-  final parts = value.split(':');
-  return parts.length == 2 &&
-      const ['package', 'dart'].contains(parts.first) &&
-      isPubDependencyName(parts.last);
-}
-
 /// Closed allow/deny and main-only required syntax at original caller pointers.
 // Field, list and token failures retain one ordered admission transaction.
-// ignore: cyclomatic-complexity, halstead-volume
-String? validatePubDependencyRules(
+// Closed fields, lists, token grammar and original pointers form one rule admission transaction.
+// ignore: cyclomatic-complexity, halstead-volume, number-of-parameters
+String? validateDependencyRules(
   Object? value,
-  String pointer, {
+  String pointer,
+  ProjectFormat format, {
   bool bare = false,
   bool requiredNames = false,
 }) {
@@ -57,17 +33,25 @@ String? validatePubDependencyRules(
     if (names is! List<Object?>) return '$pointer/$field';
     for (var i = 0; i < names.length; i++) {
       if (!(bare
-          ? isPubDependencyName(names[i])
-          : isPubDependencySelector(names[i]))) {
+          ? format.nativeNames.admits(names[i])
+          : format.admitsUseSelector(names[i]))) {
         return '$pointer/$field/$i';
       }
     }
   }
   if (!bare && value.containsKey('entrypoints')) {
-    return _validateEntrypoints(value['entrypoints'], '$pointer/entrypoints');
+    return _validateEntrypoints(
+      value['entrypoints'],
+      '$pointer/entrypoints',
+      format,
+    );
   }
   if (bare && value.containsKey('constraints')) {
-    return _validateConstraints(value['constraints'], '$pointer/constraints');
+    return _validateConstraints(
+      value['constraints'],
+      '$pointer/constraints',
+      format,
+    );
   }
   return null;
 }
@@ -75,12 +59,16 @@ String? validatePubDependencyRules(
 // Literal lists are decoded strings, never paths or URI selectors.
 // Closed role admission retains one ordered original-pointer transaction.
 // ignore: halstead-volume, cyclomatic-complexity
-String? _validateEntrypoints(Object? value, String pointer) {
+String? _validateEntrypoints(
+  Object? value,
+  String pointer,
+  ProjectFormat format,
+) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
     if (entry.key is! String) return pointer;
     final location = '$pointer/${_pointerKey(entry.key as String)}';
-    if (!isPubDependencySelector(entry.key)) return location;
+    if (!format.admitsUseSelector(entry.key)) return location;
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
@@ -144,12 +132,16 @@ String? _validateSpecifiers(
 // Closed source/root-ref/exact-file grammar retains original ordered failures
 // in one codec transaction; no acquisition or permission predicate enters here.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-String? _validateConstraints(Object? value, String pointer) {
+String? _validateConstraints(
+  Object? value,
+  String pointer,
+  ProjectFormat format,
+) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
     if (entry.key is! String) return pointer;
     final location = '$pointer/${_pointerKey(entry.key as String)}';
-    if (!isPubDependencyName(entry.key)) return location;
+    if (!format.nativeNames.admits(entry.key)) return location;
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
@@ -200,11 +192,12 @@ String? _validateConstraints(Object? value, String pointer) {
   return null;
 }
 
-Map<String, DependencyDeclarationRules> pubDeclarationRules(
+Map<String, DependencyDeclarationRules> decodeDeclarationRules(
   Map<Object?, Object?> binding,
   String pointer,
+  ProjectFormat format,
 ) => {
-  for (final collection in pubDependencyCollections)
+  for (final collection in format.declarationSections.keys)
     if (binding[collection] case final Map<Object?, Object?> rule)
       collection: DependencyDeclarationRules(
         pointer: '$pointer/$collection',

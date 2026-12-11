@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -75,6 +77,7 @@ void main() {
               }
               throw ProcessException(command, arguments, 'Unavailable SDK');
             },
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       const pointer = '/structure/required_files/0';
@@ -201,6 +204,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(
@@ -349,6 +353,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
         const pointer = '/structure/required_files/0';
@@ -454,6 +459,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
         const pointer = '/structure/required_files/0';
@@ -568,6 +574,7 @@ void main() {
                   }
                   throw ProcessException(command, arguments, 'Unavailable SDK');
                 },
+            adapter: dartAdapterBinding,
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInputRecheck: () {
@@ -766,6 +773,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty, reason: scenario);
       const pointer = '/structure/required_files/0';
@@ -827,6 +835,7 @@ void _testPrunedSourceCoverage() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     expect(report.diagnostics, isEmpty);
     _expectPrunedSourceObligations(report.payload);

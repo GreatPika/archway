@@ -1,3 +1,6 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -45,6 +48,7 @@ void main() {
                     'Delivered SDK cancellation',
                   );
                 },
+            adapter: dartAdapterBinding,
           ).check(fixture.selection);
           expect(sdkStarts, 1);
           expect(cancelledReport.status, 'incomplete');
@@ -74,7 +78,7 @@ void main() {
         fixture.rows.clear();
         await _writePackageManifests(fixture.root);
 
-        final noRows = await fixture.admit();
+        final noRows = await fixture.admit(format: dartProjectFormat);
         expect(
           noRows.diagnostics.single.rulePointer,
           firstLeafExceptionPointer,
@@ -100,6 +104,7 @@ void main() {
                   sdkStarts++;
                   throw ProcessException(command, arguments, 'Must not start');
                 },
+            adapter: dartAdapterBinding,
           ).check(fixture.selection),
           createFile: (path) {
             if (path.endsWith('/pubspec.yaml') || path.endsWith('.dart')) {

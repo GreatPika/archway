@@ -4,16 +4,18 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'plan.dart';
+import 'project_format.dart';
 import 'policy_admission.dart';
 import 'policy_definition.dart';
 
 Future<PlanLoad> loadPlan(
   RepositorySelection selection, {
+  required ProjectFormat format,
   Future<void>? cancelled,
 }) async {
   final cancellation = _LoadCancellation(cancelled);
   try {
-    return await _loadPlan(selection, cancellation);
+    return await _loadPlan(selection, cancellation, format);
   } finally {
     cancellation.close();
   }
@@ -22,10 +24,11 @@ Future<PlanLoad> loadPlan(
 // Finish pure validation and construction before any local contract probes.
 // Keep native policy and reference waits in the same cancellation transaction,
 // without adding yield boundaries inside semantic admission.
-// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
+// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
+  ProjectFormat format,
 ) async {
   String? hash;
   // Give an already-completed signal its delivery turn before starting I/O.
@@ -54,7 +57,7 @@ Future<PlanLoad> _loadPlan(
     ]);
   }
   try {
-    final (:plan, :localContracts) = admitPolicy(bytes);
+    final (:plan, :localContracts) = admitPolicy(bytes, format: format);
     final warnings = <PolicyDiagnostic>[];
     for (final reference in localContracts) {
       if (cancellation.cancelled) return _cancelledLoad(hash);

@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -89,7 +91,8 @@ void main() {
       };
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(policy));
-      final result = await Inspection().check(RepositorySelection(root.path));
+      final result = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(
         result.payload['analysis_complete'],
         true,

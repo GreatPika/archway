@@ -1,3 +1,6 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -62,7 +65,10 @@ void main() {
           {'id': 'web', 'adapter': 'typescript', 'tsconfig': 'tsconfig.json'},
         ],
       );
-      final result = await loadPlan(RepositorySelection(root.path));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.rulePointer, '/projects/0/adapter');
     },
@@ -76,7 +82,8 @@ void main() {
       for (final file in ['main.dart', 'build.js', 'tools.ts']) {
         await File('${root.path}/src/$file').writeAsString('');
       }
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(jsonObject(report.payload['observed'])['files'], 1);
       final coverage = jsonObject(report.payload['coverage']);
       expect(jsonObjects(coverage['files']).map((f) => f['path']), [
@@ -92,7 +99,8 @@ void main() {
     () async {
       final root = await fixture(scope: ['tools.ts']);
       await File('${root.path}/tools.ts').writeAsString('');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(jsonObject(report.payload['observed'])['files'], 0);
       expect(
         jsonObjects(report.payload['warnings']).map((w) => w['code']),

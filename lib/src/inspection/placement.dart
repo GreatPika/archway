@@ -2,7 +2,6 @@ import '../plan/repository_path.dart';
 import '../plan/policy_definition.dart';
 import '../plan/project_format.dart';
 import 'membership.dart';
-import 'project_evidence.dart';
 
 /// Sole rendered declaration authority, retaining original immutable policy rows.
 class RenderedFilePlacement {
@@ -160,19 +159,23 @@ typedef _PlacementMatch = ({RenderedFilePlacement row, String? name});
 /// in its original group. This reuses file selection without asserting presence.
 // One query borrows the declaration index and its grammar; separating them
 // would duplicate original-row and native-name qualification.
-// ignore: coupling-between-object-classes
+// All queries borrow one declaration index and original-name grammar; splitting them would duplicate qualification state.
+// ignore: coupling-between-object-classes, response-for-class, weighted-methods-per-class
 class FilePlacementQuery {
   final _PlacementIndex _index;
+  final ProjectFormat format;
   FilePlacementQuery(
     FilePlacementGroup group,
     Iterable<RenderedFilePlacement> declarations, {
-    required NativeNameAlphabet alphabet,
-  }) : _index = _PlacementIndex.prepared(group, alphabet) {
+    required this.format,
+  }) : _index = _PlacementIndex.prepared(group, format.nativeNames) {
     for (final declaration in declarations) {
       _index.add(declaration);
     }
   }
 
+  // Uniqueness compares concrete and symbolic competitors under the same source-root and directness bounds.
+  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters
   bool normalMayBeUnique(
     FilePlacementRule selected,
     String directory,
@@ -275,8 +278,9 @@ class FilePlacementQuery {
         for (final match
             in _foldedNormal[key]?.select(view, selected.owner.id) ??
                 const <_PlacementMatch>[]) {
-          if (match.row.original != selected) {
-            yield match.row.effectiveAddress!;
+          final address = match.row.effectiveAddress;
+          if (match.row.original != selected && address != null) {
+            yield address;
           }
         }
       }
@@ -287,6 +291,8 @@ class FilePlacementQuery {
   /// Subtract known original domains from the finite comparison class of an
   /// exact source path. Only existing blocker prefixes are traversed; missing
   /// originals establish possibility without enumerating their combinations.
+  // The original-case family, selected row and source root jointly bound one endpoint coverage proof.
+  // ignore: number-of-parameters
   bool foldedEndpointCovered(
     FilePlacementRule selected,
     String sourceRoot,
@@ -298,7 +304,10 @@ class FilePlacementQuery {
     final view = endpoint.toLowerCase();
     if (!view.startsWith(prefix.toLowerCase())) return false;
     final cases = _PlacementCasePaths.sourceCases(
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       view.substring(prefix.length),
+      format,
     );
     if (cases == null) return false;
     final paths = _PlacementCasePaths();
@@ -316,6 +325,8 @@ class FilePlacementQuery {
   /// Count distinct blocked originals within one finite name-prefix class.
   /// The last native character is fixed before NFC; repeated name atoms are
   /// checked by the same original component dispatch as actual placements.
+  // Count blocked originals within one correlated finite prefix family; independent component proofs would overstate coverage.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   bool caseFamilyCovered(
     PendingPlacementPossibility pending,
     String sourceRoot,
@@ -334,7 +345,10 @@ class FilePlacementQuery {
             <String>[''],
           ]
         : _PlacementCasePaths.sourceCases(
+            // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+            // ignore: avoid-substring
             endpoint.substring(pending.address.length).toLowerCase(),
+            format,
           );
     if (cases == null) return false;
     final blocked = <String, _PlacementCasePaths>{};
@@ -356,6 +370,8 @@ class FilePlacementQuery {
             name == null ||
             name.length != family.prefix.length + family.last.length ||
             !name.endsWith(family.last) ||
+            // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+            // ignore: avoid-substring
             name.substring(0, family.prefix.length).toLowerCase() !=
                 family.prefix) {
           continue;
@@ -446,6 +462,8 @@ class _PlacementCasePaths {
     if (repositoryPathMatches(domain, directory)) {
       add('');
     } else if (domain.startsWith(directory)) {
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       add(domain.substring(directory.length));
     }
   }
@@ -460,6 +478,8 @@ class _PlacementCasePaths {
     node.children.clear();
   }
 
+  // Collective original-case coverage uses one trie frontier across alternatives; partial branches cannot close the family.
+  // ignore: cyclomatic-complexity
   bool covers(List<List<String>> cases) {
     if (cases.any((alternatives) => alternatives.isEmpty)) return true;
     var nodes = [this];
@@ -502,9 +522,11 @@ class _PlacementCasePaths {
           )
           .toList();
 
-  static List<List<String>>? sourceCases(String folded) {
-    if (sourceLanguage(folded) == null) return null;
-    final extension = sourceFileExtensions.firstWhere(folded.endsWith);
+  static List<List<String>>? sourceCases(String folded, ProjectFormat format) {
+    if (!format.isSourcePath(folded)) return null;
+    final extension = format.sourceExtensions.firstWhere(folded.endsWith);
+    // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+    // ignore: avoid-substring
     final stem = folded.substring(0, folded.length - extension.length);
     final blocks = <List<String>>[];
     var heads = [''];
@@ -577,7 +599,8 @@ class _PlacementDispatch {
   }
 
   // Keep traversal and the single repeated-name candidate in one bounded join.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // Traversal and the single repeated-name candidate share the original path and alphabet in one bounded join.
+  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters
   Iterable<_PlacementMatch> select(
     String file,
     String? owner, {
@@ -632,6 +655,8 @@ class _PlacementDispatch {
       ? rows.values.expand((rows) => rows)
       : rows[owner] ?? const [];
 
+  // Descendant traversal retains the same original-name candidate and literal-prefix qualification across trie branches.
+  // ignore: cyclomatic-complexity
   Iterable<_PlacementMatch> _descendants(
     String? owner,
     String? name, {
@@ -707,6 +732,8 @@ class _PlacementDispatch {
       final prefix = branch.prefix;
       final suffix = branch.suffix;
       if (comparison.length <= prefix.length + suffix.length) continue;
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       final possible = comparison.substring(
         prefix.length,
         comparison.length - suffix.length,
@@ -792,6 +819,8 @@ class _PlacementNames {
               tail.codeUnitAt(tail.length - common - 1)) {
         common++;
       }
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       suffix = suffix.substring(suffix.length - common);
       if (suffix.isEmpty) return suffix;
     }
@@ -855,21 +884,25 @@ class _PlacementAffixes {
 /// It retains original declaration references, never a guessed native name.
 // The admitted grammar and the same transient dispatch jointly bound each
 // original declaration; neither is a separate native evidence source.
-// ignore: coupling-between-object-classes
+// One transient index owns the grammar and correlated original declaration possibilities; it is not native evidence.
+// ignore: coupling-between-object-classes, weighted-methods-per-class
 class PendingFilePlacementIndex {
-  final NativeNameAlphabet alphabet;
+  final ProjectFormat format;
+  NativeNameAlphabet get alphabet => format.nativeNames;
   late final _normal = _PlacementDispatch(alphabet);
   late final _special = _PlacementDispatch(alphabet);
-  PendingFilePlacementIndex(this.alphabet);
+  PendingFilePlacementIndex(this.format);
   final _sourceNames = <RenderedFilePlacement, Set<String>>{};
   final _components = <RenderedFilePlacement, List<String>>{};
 
+  // A declaration enters the source-name filter and template dispatch atomically under the same format.
+  // ignore: cyclomatic-complexity, halstead-volume
   void add(RenderedFilePlacement declaration) {
     final row = declaration.original;
     final address = row.symbolicAddress(declaration.group.binding.root);
     final parts = _segments(address).toList();
     if (row.special) {
-      final names = _sourceNamesForSpecial(parts.last, alphabet);
+      final names = _sourceNamesForSpecial(parts.last, format);
       if (names != null) {
         names.removeWhere(
           (name) =>
@@ -893,6 +926,8 @@ class PendingFilePlacementIndex {
         .add(declaration);
   }
 
+  // One pending candidate must satisfy folded lexical and physical bounds before any original-name possibility is yielded.
+  // ignore: number-of-parameters, source-lines-of-code
   Iterable<PendingPlacementPossibility> possible(
     String original,
     ForbiddenPathPredicate? predicate, {
@@ -905,10 +940,11 @@ class PendingFilePlacementIndex {
     // shared index first bounds actual physical reach; the finite conjunction
     // below applies every lexical component to that same name possibility.
     final prefixes =
-        predicate?.exact == null &&
-            predicate?.immediateTokens.isNotEmpty == true
+        predicate != null &&
+            predicate.exact == null &&
+            predicate.immediateTokens.isNotEmpty
         ? [
-            for (final token in predicate!.immediateTokens)
+            for (final token in predicate.immediateTokens)
               if (predicate.matchesImmediateDirectory(token))
                 '${predicate.prefix == './' ? '' : predicate.prefix}$token/',
           ]
@@ -948,6 +984,8 @@ class PendingFilePlacementIndex {
     }
   }
 
+  // Choose the final original ASCII character before normalization and folding, then check all bounds on that same witness.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Iterable<PendingPlacementPossibility> _possibilities(
     _PlacementMatch match,
     ForbiddenPathPredicate? predicate, {
@@ -1083,6 +1121,8 @@ class PendingFilePlacementIndex {
     return '${lowercase ? before.toLowerCase() : before}{package.name}${lowercase ? after.toLowerCase() : after}';
   }
 
+  // Conjoin every component against one native-name atom; separate alternatives would lose repeated-name correlation.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Iterable<_NameBounds> _nameConditions(
     FilePlacementRule row,
     List<String> parts,
@@ -1123,11 +1163,11 @@ class PendingFilePlacementIndex {
       constrain(index, 'exact', lexical[index]);
     }
     final depth = predicate?.prefixDepth ?? 0;
-    if (predicate?.selectsImmediateDirectory == true) {
+    if (predicate != null && predicate.selectsImmediateDirectory) {
       if (depth >= directories) {
         if (row.special || row.route.match == 'parent') return const [];
       } else {
-        final tokens = predicate!.immediateTokens;
+        final tokens = predicate.immediateTokens;
         if (tokens.isNotEmpty) {
           bounds = [
             for (final bound in bounds)
@@ -1147,6 +1187,8 @@ class PendingFilePlacementIndex {
     return bounds;
   }
 
+  // The same rendered witness must meet every physical and lexical predicate, including parent versus subtree semantics.
+  // ignore: cyclomatic-complexity, halstead-volume
   bool _renderedConditions(
     FilePlacementRule row,
     String address,
@@ -1187,11 +1229,12 @@ class PendingFilePlacementIndex {
     }
     if (!row.special) return true;
     final basename = parts.last;
-    return (predicate.filenamePrefix == null ||
-            basename.startsWith(predicate.filenamePrefix!)) &&
-        (predicate.basenameContains == null ||
-            basename.contains(predicate.basenameContains!)) &&
-        (predicate.suffix == null || basename.endsWith(predicate.suffix!));
+    final filenamePrefix = predicate.filenamePrefix;
+    final contains = predicate.basenameContains;
+    final suffix = predicate.suffix;
+    return (filenamePrefix == null || basename.startsWith(filenamePrefix)) &&
+        (contains == null || basename.contains(contains)) &&
+        (suffix == null || basename.endsWith(suffix));
   }
 }
 
@@ -1210,6 +1253,8 @@ typedef PendingPlacementPossibility = ({
 // These finite constraints concern the one Pub-name atom, shared across all
 // components. Each alternative is an exact value or compatible prefix/suffix
 // and substring obligations; no policy callback or general expression language.
+// Exact, prefix, suffix and contains constraints are one finite native-name algebra, not independent solver services.
+// ignore: weighted-methods-per-class
 class _NameBounds {
   final String? exact;
   final String prefix;
@@ -1232,6 +1277,8 @@ class _NameBounds {
         '${prefix.isEmpty ? alphabet.starters.first : prefix}$separator${contains.join(separator)}$padding$suffix';
   }
 
+  // Closed constraint alternatives preserve original-name admission and repeated template correlation in one algebra step.
+  // ignore: cyclomatic-complexity, halstead-volume
   Iterable<_NameBounds> constrain(
     String pattern,
     String kind,
@@ -1252,6 +1299,8 @@ class _NameBounds {
             wanted.endsWith(after) &&
             wanted.length > before.length + after.length)
           _NameBounds(
+            // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+            // ignore: avoid-substring
             exact: wanted.substring(
               before.length,
               wanted.length - after.length,
@@ -1268,6 +1317,8 @@ class _NameBounds {
     }
   }
 
+  // One merge checks exact, prefix, suffix and substring compatibility before publishing an admissible name witness.
+  // ignore: cyclomatic-complexity, halstead-volume
   _NameBounds? _merge(_NameBounds other, NativeNameAlphabet alphabet) {
     if (exact != null && other.exact != null && exact != other.exact) {
       return null;
@@ -1326,10 +1377,16 @@ class _NameBounds {
     if (before.startsWith(wanted)) {
       yield const _NameBounds();
     } else if (wanted.startsWith(before)) {
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       final rest = wanted.substring(before.length);
       yield _NameBounds(prefix: rest);
       for (var length = 1; length < rest.length; length++) {
+        // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+        // ignore: avoid-substring
         if (after.startsWith(rest.substring(length))) {
+          // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+          // ignore: avoid-substring
           yield _NameBounds(exact: rest.substring(0, length));
         }
       }
@@ -1344,10 +1401,16 @@ class _NameBounds {
     if (after.endsWith(wanted)) {
       yield const _NameBounds();
     } else if (wanted.endsWith(after)) {
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       final rest = wanted.substring(0, wanted.length - after.length);
       yield _NameBounds(suffix: rest);
       for (var length = 1; length < rest.length; length++) {
+        // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+        // ignore: avoid-substring
         if (before.endsWith(rest.substring(0, rest.length - length))) {
+          // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+          // ignore: avoid-substring
           yield _NameBounds(exact: rest.substring(rest.length - length));
         }
       }
@@ -1364,10 +1427,18 @@ class _NameBounds {
     }
     yield _NameBounds(contains: {wanted});
     for (var split = 1; split < wanted.length; split++) {
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       if (before.endsWith(wanted.substring(0, split))) {
+        // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+        // ignore: avoid-substring
         yield* _starts('', after, wanted.substring(split));
       }
+      // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+      // ignore: avoid-substring
       if (after.startsWith(wanted.substring(split))) {
+        // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+        // ignore: avoid-substring
         yield* _ends(before, '', wanted.substring(0, split));
       }
     }
@@ -1376,33 +1447,39 @@ class _NameBounds {
 
 // Native names contain no dots. A final suffix either fixes the extension or
 // the recognized extension supplies a finite possible name at the same atom.
-Set<String>? _sourceNamesForSpecial(
-  String basename,
-  NativeNameAlphabet alphabet,
-) {
+// The final extension and single native-name atom jointly determine the finite source-name candidate set.
+// ignore: halstead-volume
+Set<String>? _sourceNamesForSpecial(String basename, ProjectFormat format) {
+  final alphabet = format.nativeNames;
   final parts = basename.split('{package.name}');
-  if (parts.length == 1) return sourceLanguage(basename) != null ? null : {};
+  if (parts.length == 1) return format.isSourcePath(basename) ? null : {};
   final prefix = parts.first;
   final suffix = parts.last;
   if (suffix.contains('.')) {
-    return sourceLanguage('$prefix${alphabet.starters.first}$suffix') != null
+    return format.isSourcePath('$prefix${alphabet.starters.first}$suffix')
         ? null
         : {};
   }
   final dot = prefix.lastIndexOf('.');
   if (dot <= 0) return {};
+  // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+  // ignore: avoid-substring
   final beginning = prefix.substring(dot);
   return {
-    for (final extension in sourceFileExtensions)
+    for (final extension in format.sourceExtensions)
       if (extension.startsWith(beginning) &&
           extension.endsWith(suffix) &&
           extension.length > beginning.length + suffix.length)
+        // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+        // ignore: avoid-substring
         extension.substring(beginning.length, extension.length - suffix.length),
   }..removeWhere((name) => !alphabet.admits(name));
 }
 
 /// Merge exact lexical bounds, or keep physical reach with a folded literal
 /// prefix for fixed components and stable NFC affixes around the name atom.
+// Physical and folded lexical components form one constraint with the same prefix boundary.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 ({String path, bool exact, List<String> literalPrefix})? _pendingConstraint(
   String original,
   ForbiddenPathPredicate? predicate,
@@ -1439,7 +1516,9 @@ Set<String>? _sourceNamesForSpecial(
         (lowercase ? raw.toLowerCase() : raw) != target) {
       return null;
     }
-    parts.add(raw ?? target!);
+    final part = raw ?? target;
+    if (part == null) return null;
+    parts.add(part);
   }
   if (lowercase) {
     return (path: original, exact: originalExact, literalPrefix: lexical);
@@ -1553,6 +1632,8 @@ class _PlacementIndex {
     ];
   }
 
+  // Traversal and the single repeated-name candidate share the original path and alphabet in one bounded join.
+  // ignore: cyclomatic-complexity, halstead-volume
   ({
     List<RenderedFilePlacement> matches,
     List<RenderedFilePlacement> unavailable,

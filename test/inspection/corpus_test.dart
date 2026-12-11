@@ -1,3 +1,9 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -13,7 +19,8 @@ import '../support/json_values.dart';
 
 // Compare on-disk source selections and aliases with the corresponding lexical
 // Plan results and the resulting Inspection coverage.
-// ignore: halstead-volume, source-lines-of-code, maintainability-index
+// This owning suite compares filesystem selections, aliases and lexical Plan coverage as one fixture family.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 void main() {
   _testDirectoryBasenameExclusions();
 
@@ -58,7 +65,8 @@ void main() {
           },
         }),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(
         jsonObjects(report.payload['violations'])
@@ -108,7 +116,8 @@ void main() {
           'nodes': <Object?>[],
         }),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(
         jsonObjects(report.payload['unknowns']).map(
           (row) => (
@@ -136,7 +145,8 @@ void main() {
         ),
       );
       await Link('${root.path}/lib/ignored').create('${root.path}/lib/core');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(report.payload['unknowns'], isEmpty);
       expect(report.payload['observed'], {
@@ -161,7 +171,7 @@ void main() {
       await Directory('${root.path}/lib').create();
       await File('${root.path}/lib/main.dart').writeAsString('class Main {}');
       final selection = RepositorySelection(root.path);
-      final loaded = await loadPlan(selection);
+      final loaded = await loadPlan(selection, format: dartProjectFormat);
       final plan = loaded.plan ?? fail('Expected a loaded Plan.');
       expect(plan.owner('lib/main.dart').ownership, ownership);
       expect(
@@ -172,7 +182,8 @@ void main() {
         plan.allowsPaths('lib/main.dart', 'lib/main.dart').reason,
         'ownership_unknown',
       );
-      final report = await Inspection().check(selection);
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(selection);
       expect(
         jsonObjects(jsonObject(report.payload['coverage'])['files'])
             .map((f) => f['path']),
@@ -202,7 +213,8 @@ void main() {
           .replaceFirst('owns: [lib/app/]', 'owns: []')
           .replaceFirst('owns: [lib/core/]', 'owns: []'),
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'ok');
     expect(report.payload['observed'], {
       'files': 0,
@@ -227,7 +239,8 @@ void main() {
       final root = await dartFixture(
         policy: 'version: 1\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [lib]\nexclude: []\nnodes: []\n',
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.payload['observed'], {
         'files': 0,
         'analyzed_files': 0,
@@ -242,7 +255,8 @@ void main() {
       final root = await dartFixture(
         policy: dartPolicy.replaceFirst('scope: [lib/]', 'scope: [lib, lib/]'),
       );
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.payload['observed'], {
         'files': 2,
         'analyzed_files': 2,
@@ -256,7 +270,8 @@ void main() {
       policy:
           'version: 1\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(report.payload['observed'], {
       'files': 2,
@@ -291,13 +306,14 @@ void _testDirectoryBasenameExclusions() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(selection),
         zoneValues: {#archwayBeforeObservationCanonical: visited.add},
       );
       expect(report.diagnostics, isEmpty);
       _expectSourceBasenameCoverage(report.payload);
       expect(visited, isNot(contains(p.join(root.path, 'tree', 'skip.dart'))));
-      final loaded = await loadPlan(selection);
+      final loaded = await loadPlan(selection, format: dartProjectFormat);
       expect(
         loaded.plan?.owner('tree/a/skip.dart/exact.dart').ownerId,
         'module',
