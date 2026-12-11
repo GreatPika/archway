@@ -1,8 +1,8 @@
 # Dart package delivery contract
 
 Archway is a Dart executable package distributed as a preview through Git,
-not pub.dev (`publish_to: none`). Current source accepts policy1 and policy2
-with local layers and emits public JSON schema version 2, independently of
+not pub.dev (`publish_to: none`). Current source accepts version 2 policies with
+local layers and emits public JSON schema version 2 independently of
 the package release version.
 
 ## One installation route
@@ -49,26 +49,22 @@ These checks assume an ordinary working copy. They do not guarantee protection
 against concurrent path replacement, handle-relative no-follow writes, exact raw
 OS link-byte interpretation or an atomic filesystem snapshot. The previous
 private ABI/assets are removed, with no replacement public API or asset override.
-Parsed policy1 retains its permission semantics; initialization still creates
-policy1. Current unreleased sources require tag-free YAML for both policy1 and
-policy2: tag-bearing input requires manual syntax conversion under the
-[parser rules](../json/decision.md#policy-shape-and-parser-rules), independently
-of any dialect conversion. The immutable published release is unchanged.
-Optional conversion from policy1 to policy2 changes version to 2 and adds
-subsystems: []; optional parents express containment without changing ownership
-or permissions.
+Initialization creates a version 2 policy with an empty subsystem list. Current
+sources require tag-free YAML under the
+[parser rules](../json/decision.md#policy-shape-and-parser-rules). Optional parents
+express containment. Ownership and permissions come from module declarations.
 Node details expose actual ancestry. Optional layers partition immediate children
 with local ordered groups: first-to-later/equal branch rank at the LCA constrains,
 but never grants, direct permission; file access also needs exact public.
 Layer denial precedes private-target denial, after missing direct grants. Layer
 names are local, with no inheritance or transitive expansion. The subsystem
 command returns the complete sorted catalogue or immediate ID context, with
-typed children and local layer groups; policy1 has an empty catalogue.
-Policy2 Mermaid remains flat and labels declared allows before layer restrictions,
-including an empty subsystem list. Source/finite checks do not establish installed
-policy2 acceptance; the actual installed workflow must qualify the candidate.
+typed children and local layer groups. A flat policy has an empty catalogue.
+Mermaid remains flat and labels declared allows before layer restrictions,
+including an empty subsystem list. The installed-command workflow qualifies the
+candidate on the actual installation route.
 The current CLI emits JSON schema_version 2 for ordinary results, including
-early failures and init, and for export diagnostics, even for policy1 input.
+early failures and init, and for export diagnostics.
 Strict JSON consumers must update version handling and field validation to the
 [public JSON contract](../json/decision.md#transport-and-versioning) before
 upgrading, or stay on the pinned preview for JSON1. Public schema and package

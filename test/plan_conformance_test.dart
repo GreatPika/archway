@@ -681,7 +681,7 @@ void main() {
           null,
         ),
         ({'subsystems': <Object?>[]}, null),
-        ({'version': 1}, '/subsystems'),
+        ({'version': 1}, '/version'),
         ({'subsystems': null}, '/subsystems'),
         (
           {
@@ -747,70 +747,71 @@ void main() {
           expect(result.diagnostics.single.code, 'EMPTY_PLAN');
         } else {
           expect(result.plan, isNull);
-          expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+          expect(
+            result.diagnostics.single.code,
+            pointer == '/version'
+                ? 'POLICY_VERSION_UNSUPPORTED'
+                : 'POLICY_SCHEMA_INVALID',
+          );
           expect(result.diagnostics.single.rulePointer, pointer);
         }
       }
     },
   );
-  test(
-    'restricted YAML rejects syntax constructs before shape validation',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-yaml-');
-      addTearDown(() => root.delete(recursive: true));
-      const empty =
-          'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
-      for (final source in [
-        '$empty---\n$empty',
-        '${empty}version: 1\n',
-        'version: 1\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
-        '${empty}1: ignored\n',
-        '${empty}extra: {false: ignored}\n',
-        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
-        '${empty}extra: {<<: ignored}\n',
-        '${empty}extra: .nan\n',
-        '${empty}extra: .inf\n',
-        '${empty}extra: -.Inf\n',
-        'version: 1\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
-        '${empty}extra: &value plain\n',
-        '${empty}extra: &value []\n',
-        '${empty}extra: &value {}\n',
-        '${empty}extra: *missing\n',
-        '${empty}extra: !example hello\n',
-        '%YAML 1.1\n---\n$empty',
-        '%TAG !c! \n---\n$empty',
-        '%TAG !! tag:yaml.org,2002:\n$empty',
-        '%TAG !! tag:yaml.org,2002:\n%TAG !! tag:yaml.org,2002:\n---\n$empty',
-        '%TAG !e! tag:example.test,2026:\n---\n$empty',
-      ]) {
-        await File('${root.path}/architecture.yaml').writeAsString(source);
-        final result = await loadPlan(
-          RepositorySelection(root.path),
-          format: dartProjectFormat,
-        );
-        expect(result.status, 'invalid_policy', reason: source);
-        expect(result.plan, isNull);
-        expect(result.policyHash, isNotNull);
-        expect(
-          result.diagnostics.single.code,
-          'POLICY_PARSE_ERROR',
-          reason: source,
-        );
-      }
-      await File('${root.path}/architecture.yaml').writeAsBytes([0xff, 0xfe]);
-      final invalidUtf8 = await loadPlan(
+  test('restricted YAML rejects syntax constructs before shape validation', () async {
+    final root = await Directory.systemTemp.createTemp('archway-yaml-');
+    addTearDown(() => root.delete(recursive: true));
+    const empty =
+        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+    for (final source in [
+      '$empty---\n$empty',
+      '${empty}version: 2\n',
+      'version: 2\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
+      '${empty}1: ignored\n',
+      '${empty}extra: {false: ignored}\n',
+      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
+      '${empty}extra: {<<: ignored}\n',
+      '${empty}extra: .nan\n',
+      '${empty}extra: .inf\n',
+      '${empty}extra: -.Inf\n',
+      'version: 2\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
+      '${empty}extra: &value plain\n',
+      '${empty}extra: &value []\n',
+      '${empty}extra: &value {}\n',
+      '${empty}extra: *missing\n',
+      '${empty}extra: !example hello\n',
+      '%YAML 1.1\n---\n$empty',
+      '%TAG !c! \n---\n$empty',
+      '%TAG !! tag:yaml.org,2002:\n$empty',
+      '%TAG !! tag:yaml.org,2002:\n%TAG !! tag:yaml.org,2002:\n---\n$empty',
+      '%TAG !e! tag:example.test,2026:\n---\n$empty',
+    ]) {
+      await File('${root.path}/architecture.yaml').writeAsString(source);
+      final result = await loadPlan(
         RepositorySelection(root.path),
         format: dartProjectFormat,
       );
-      expect(invalidUtf8.diagnostics.single.code, 'POLICY_PARSE_ERROR');
-    },
-  );
+      expect(result.status, 'invalid_policy', reason: source);
+      expect(result.plan, isNull);
+      expect(result.policyHash, isNotNull);
+      expect(
+        result.diagnostics.single.code,
+        'POLICY_PARSE_ERROR',
+        reason: source,
+      );
+    }
+    await File('${root.path}/architecture.yaml').writeAsBytes([0xff, 0xfe]);
+    final invalidUtf8 = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(invalidUtf8.diagnostics.single.code, 'POLICY_PARSE_ERROR');
+  });
   test('closed policy shapes never coerce scalar types', () async {
     final root = await Directory.systemTemp.createTemp('archway-shape-');
     addTearDown(() => root.delete(recursive: true));
     final cases = <(Map<String, Object?>, String)>[
-      ({'version': '1'}, '/version'),
-      ({'version': 1.0}, '/version'),
+      ({'version': '2'}, '/version'),
       ({'version': 2.0, 'subsystems': <Object?>[]}, '/version'),
       ({'scope': 'src/'}, '/scope'),
       (
@@ -830,7 +831,7 @@ void main() {
               'owns': <Object?>[],
               'allows': <Object?>[],
               'public': <Object?>[],
-              'parent': 'group',
+              'parent': 42,
             },
           ],
         },
@@ -931,7 +932,8 @@ void main() {
     for (final (changes, pointer) in cases) {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': <Object?>[],
           'exclude': <Object?>[],
@@ -956,7 +958,8 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/architecture.yaml');
       final policy = <String, Object?>{
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['./'],
         'exclude': <Object?>[],
@@ -1038,7 +1041,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-yaml-valid-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        '%YAML 1.2\n---\nversion: 1 # comment\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n'
+        '%YAML 1.2\n---\nversion: 2 # comment\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n'
         '  - id: yes\n    responsibility: |\n      Keep exact text.\n    owns: ["src/"]\n    public: [\'src/future\']\n    allows: []\n',
       );
       final result = await loadPlan(
@@ -1059,122 +1062,112 @@ void main() {
       expect(await root.list().length, 1);
     },
   );
-  test('explicit YAML tags and directives reject both policy dialects', () async {
+  test('policy parser rejects explicit YAML tags and directives', () async {
     final root = await Directory.systemTemp.createTemp('archway-core-tags-');
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
-    for (final version in [1, 2]) {
-      final empty =
-          'version: $version\nprojects: []\nscope: []\nexclude: []\nnodes: []\n'
-          '${version == 2 ? 'subsystems: []\n' : ''}';
-      for (final source in [
-        '!!map\n$empty',
-        '!\n$empty',
-        empty.replaceFirst('projects: []', 'projects: !!seq []'),
-        empty.replaceFirst('projects: []', 'projects: ! []'),
-        empty.replaceFirst('projects: []', 'projects: !!map {}'),
-        for (final tag in [
-          '!',
-          '!!int',
-          '!!str',
-          '!!bool',
-          '!!null',
-          '!example',
-          '!<tag:yaml.org,2002:int>',
-          '!<tag:example.test,2026:value>',
-        ])
-          empty.replaceFirst('version: $version', 'version: $tag $version'),
-        for (final value in [
-          '$version',
-          '"$version"',
-          "'$version'",
-          '|-\n  $version',
-          '>-\n  $version',
-        ])
-          empty.replaceFirst('version: $version', 'version: ! $value'),
-        for (final value in [
-          '1',
-          '0',
-          '-1',
-          '01',
-          '1.0',
-          '1e3',
-          '"1"',
-          "'0'",
-          '|-\n  1',
-          '>-\n  0',
-          '~',
-          '""',
-          '.nan',
-        ])
-          empty.replaceFirst('version: $version', 'version: !!float $value'),
-        for (final directive in [
-          '%TAG !! tag:yaml.org,2002:',
-          '%TAG !core! tag:yaml.org,2002:',
-          '%TAG ! tag:yaml.org,2002:',
-          '%TAG !core! tag:yaml.org,2002:i',
-          '%TAG !unused! tag:example.test,2026:',
-        ])
-          '$directive\n---\n$empty',
-        '%TAG !core! tag:yaml.org,2002:\n---\n'
-            '${empty.replaceFirst('version: $version', 'version: !core!int $version')}',
-      ]) {
-        await file.writeAsString(source);
-        final result = await loadPlan(
-          RepositorySelection(root.path),
-          format: dartProjectFormat,
-        );
-        expect(result.status, 'invalid_policy', reason: source);
-        expect(result.plan, isNull, reason: source);
-        expect(
-          result.policyHash,
-          'sha256:${sha256.convert(utf8.encode(source))}',
-        );
-        expect(
-          result.diagnostics.single.code,
-          'POLICY_PARSE_ERROR',
-          reason: source,
-        );
-      }
+    final empty =
+        'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\n'
+        'subsystems: []\n';
+    for (final source in [
+      '!!map\n$empty',
+      '!\n$empty',
+      empty.replaceFirst('projects: []', 'projects: !!seq []'),
+      empty.replaceFirst('projects: []', 'projects: ! []'),
+      empty.replaceFirst('projects: []', 'projects: !!map {}'),
+      for (final tag in [
+        '!',
+        '!!int',
+        '!!str',
+        '!!bool',
+        '!!null',
+        '!example',
+        '!<tag:yaml.org,2002:int>',
+        '!<tag:example.test,2026:value>',
+      ])
+        empty.replaceFirst('version: 2', 'version: $tag 2'),
+      for (final value in ['2', '"2"', "'2'", '|-\n  2', '>-\n  2'])
+        empty.replaceFirst('version: 2', 'version: ! $value'),
+      for (final value in [
+        '1',
+        '0',
+        '-1',
+        '01',
+        '1.0',
+        '1e3',
+        '"1"',
+        "'0'",
+        '|-\n  1',
+        '>-\n  0',
+        '~',
+        '""',
+        '.nan',
+      ])
+        empty.replaceFirst('version: 2', 'version: !!float $value'),
+      for (final directive in [
+        '%TAG !! tag:yaml.org,2002:',
+        '%TAG !core! tag:yaml.org,2002:',
+        '%TAG ! tag:yaml.org,2002:',
+        '%TAG !core! tag:yaml.org,2002:i',
+        '%TAG !unused! tag:example.test,2026:',
+      ])
+        '$directive\n---\n$empty',
+      '%TAG !core! tag:yaml.org,2002:\n---\n'
+          '${empty.replaceFirst('version: 2', 'version: !core!int 2')}',
+    ]) {
+      await file.writeAsString(source);
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(result.status, 'invalid_policy', reason: source);
+      expect(result.plan, isNull, reason: source);
+      expect(
+        result.policyHash,
+        'sha256:${sha256.convert(utf8.encode(source))}',
+      );
+      expect(
+        result.diagnostics.single.code,
+        'POLICY_PARSE_ERROR',
+        reason: source,
+      );
     }
   });
   test('tag-looking quoted and block text and comments remain literal', () async {
     final root = await Directory.systemTemp.createTemp('archway-tag-text-');
     addTearDown(() => root.delete(recursive: true));
-    for (final version in [1, 2]) {
-      for (final (scalar, expected) in [
-        (
-          '"!<tag:yaml.org,2002:str> stays literal"',
-          '!<tag:yaml.org,2002:str> stays literal',
-        ),
-        ("'!!str stays literal'", '!!str stays literal'),
-        (
-          '|-\n      ! stays literal\n      %TAG !core! tag:yaml.org,2002:',
-          '! stays literal\n%TAG !core! tag:yaml.org,2002:',
-        ),
-        ('>-\n      !example stays literal', '!example stays literal'),
-      ]) {
-        final source =
-            '# !<tag:yaml.org,2002:int> malformed comment text\n'
-            '%YAML 1.2\n---\nversion: $version\nprojects: []\nscope: []\nexclude: []\nnodes:\n'
-            '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
-            '${version == 2 ? 'subsystems: []\n' : ''}';
-        await File('${root.path}/architecture.yaml').writeAsString(source);
-        final result = await loadPlan(
-          RepositorySelection(root.path),
-          format: dartProjectFormat,
-        );
-        expect(result.status, 'ok', reason: source);
-        expect(
-          result.policyHash,
-          'sha256:${sha256.convert(utf8.encode(source))}',
-        );
-        expect(
-          ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
-              fail('Expected a declared node.'))['responsibility'],
-          expected,
-        );
-      }
+    for (final (scalar, expected) in [
+      (
+        '"!<tag:yaml.org,2002:str> stays literal"',
+        '!<tag:yaml.org,2002:str> stays literal',
+      ),
+      ("'!!str stays literal'", '!!str stays literal'),
+      (
+        '|-\n      ! stays literal\n      %TAG !core! tag:yaml.org,2002:',
+        '! stays literal\n%TAG !core! tag:yaml.org,2002:',
+      ),
+      ('>-\n      !example stays literal', '!example stays literal'),
+    ]) {
+      final source =
+          '# !<tag:yaml.org,2002:int> malformed comment text\n'
+          '%YAML 1.2\n---\nversion: 2\nprojects: []\nscope: []\nexclude: []\nnodes:\n'
+          '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
+          'subsystems: []\n';
+      await File('${root.path}/architecture.yaml').writeAsString(source);
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(result.status, 'ok', reason: source);
+      expect(
+        result.policyHash,
+        'sha256:${sha256.convert(utf8.encode(source))}',
+      );
+      expect(
+        ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
+            fail('Expected a declared node.'))['responsibility'],
+        expected,
+      );
     }
   });
   test('tag-free YAML rejects empty shorthand suffixes and invalid handles', () async {
@@ -1248,8 +1241,8 @@ Future<void> _expectExternalDependencyShapes(
   final file = File('${root.path}/architecture.yaml');
   final selection = RepositorySelection(root.path);
   final schema = _policyContract();
-  for (final version in [1, 2]) {
-    final base = _externalDependencyPolicy(version);
+  for (final hierarchical in [false, true]) {
+    final base = _externalDependencyPolicy(hierarchical: hierarchical);
     await file.writeAsString(jsonEncode(base));
     final absent = await loadPlan(selection, format: dartProjectFormat);
     expect(absent.status, 'ok');
@@ -1275,40 +1268,40 @@ Future<void> _expectExternalDependencyShapes(
   }
 }
 
-Map<String, Object?> _externalDependencyPolicy(int version) => {
-  'version': version,
-  'projects': [
+Map<String, Object?> _externalDependencyPolicy({required bool hierarchical}) =>
     {
-      'id': 'fixture',
-      'adapter': 'dart',
-      'package_roots': ['./'],
-    },
-  ],
-  'scope': ['lib/'],
-  'exclude': <Object?>[],
-  'nodes': [
-    {
-      'id': 'client',
-      'responsibility': 'Client',
-      'owns': ['lib/client/'],
-      'public': <Object?>[],
-      'allows': ['store'],
-      if (version == 2) 'parent': 'feature',
-    },
-    {
-      'id': 'store',
-      'responsibility': 'Storage',
-      'owns': ['lib/store/'],
-      'public': ['lib/store/api.dart'],
-      'allows': <Object?>[],
-      if (version == 2) 'parent': 'feature',
-    },
-  ],
-  if (version == 2)
-    'subsystems': [
-      {'id': 'feature', 'responsibility': 'Feature'},
-    ],
-};
+      'version': 2,
+      'projects': [
+        {
+          'id': 'fixture',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
+      'scope': ['lib/'],
+      'exclude': <Object?>[],
+      'nodes': [
+        {
+          'id': 'client',
+          'responsibility': 'Client',
+          'owns': ['lib/client/'],
+          'public': <Object?>[],
+          'allows': ['store'],
+          if (hierarchical) 'parent': 'feature',
+        },
+        {
+          'id': 'store',
+          'responsibility': 'Storage',
+          'owns': ['lib/store/'],
+          'public': ['lib/store/api.dart'],
+          'allows': <Object?>[],
+          if (hierarchical) 'parent': 'feature',
+        },
+      ],
+      'subsystems': [
+        if (hierarchical) {'id': 'feature', 'responsibility': 'Feature'},
+      ],
+    };
 
 // Compare the published generation across existing public queries with independent original values.
 // ignore: halstead-volume
@@ -1354,59 +1347,53 @@ void _expectSamePlanQueries(Plan plan, Plan original) {
   );
 }
 
-// The full version × field × input matrix compares loader admission and the
+// The full field × input matrix compares loader admission and the
 // independent schema with original diagnostic pointers for each rejected input.
 // Keep the explicit cross-product and literal edge cases as one parity oracle.
-// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level
+// ignore: source-lines-of-code, halstead-volume
 void _pathShapeConformance() {
-  test(
-    'portable path shape agrees across policy versions and fields',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-path-shape-');
-      addTearDown(() => root.delete(recursive: true));
-      final file = File('${root.path}/architecture.yaml');
-      final schema = _policyContract();
-      for (final version in [1, 2]) {
-        for (final MapEntry(key: field, value: pointer)
-            in _pathFields.entries) {
-          for (final (value, accepted) in <(Object?, bool)>[
-            ('a\u2028b', true),
-            ('a\u2028', true),
-            ('a\u2029b', true),
-            ('a\u2029', true),
-            ('a b', true),
-            ('a\u001f', false),
-            ('a\n', false),
-            ('a\r', false),
-            ('a\u0000', false),
-            for (final marker in '*?[]{}'.split('')) ('a$marker', false),
-            ('/a', false),
-            ('a:b', false),
-            ('', false),
-            (1, false),
-          ]) {
-            final policy = _pathPolicy(version, field, value);
-            await file.writeAsString(_asPolicyYaml(policy));
-            final loaded = await loadPlan(
-              RepositorySelection(root.path),
-              format: dartProjectFormat,
-            );
-            final reason = '$pointer: ${jsonEncode(value)} (policy $version)';
-            expect(
-              loaded.status,
-              accepted ? 'ok' : 'invalid_policy',
-              reason: reason,
-            );
-            if (!accepted) {
-              expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
-              expect(loaded.diagnostics.single.rulePointer, pointer);
-            }
-            expect(schema.errors(policy).isEmpty, accepted, reason: reason);
-          }
+  test('portable path shape agrees across policy fields', () async {
+    final root = await Directory.systemTemp.createTemp('archway-path-shape-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/architecture.yaml');
+    final schema = _policyContract();
+    for (final MapEntry(key: field, value: pointer) in _pathFields.entries) {
+      for (final (value, accepted) in <(Object?, bool)>[
+        ('a\u2028b', true),
+        ('a\u2028', true),
+        ('a\u2029b', true),
+        ('a\u2029', true),
+        ('a b', true),
+        ('a\u001f', false),
+        ('a\n', false),
+        ('a\r', false),
+        ('a\u0000', false),
+        for (final marker in '*?[]{}'.split('')) ('a$marker', false),
+        ('/a', false),
+        ('a:b', false),
+        ('', false),
+        (1, false),
+      ]) {
+        final policy = _pathPolicy(field, value);
+        await file.writeAsString(_asPolicyYaml(policy));
+        final loaded = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
+        final reason = '$pointer: ${jsonEncode(value)}';
+        expect(
+          loaded.status,
+          accepted ? 'ok' : 'invalid_policy',
+          reason: reason,
+        );
+        if (!accepted) {
+          expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+          expect(loaded.diagnostics.single.rulePointer, pointer);
         }
+        expect(schema.errors(policy).isEmpty, accepted, reason: reason);
       }
-    },
-  );
+    }
+  });
 }
 
 const _pathFields = {
@@ -1426,8 +1413,8 @@ String _asPolicyYaml(Map<String, Object?> policy) =>
         .replaceAll('\u2028', r'\u2028')
         .replaceAll('\u2029', r'\u2029');
 
-Map<String, Object?> _pathPolicy(int version, String field, Object? value) => {
-  'version': version,
+Map<String, Object?> _pathPolicy(String field, Object? value) => {
+  'version': 2,
   'scope': field == 'scope' ? [value] : ['./'],
   'exclude': field == 'exclude' ? [value] : <Object?>[],
   'projects': [
@@ -1448,7 +1435,7 @@ Map<String, Object?> _pathPolicy(int version, String field, Object? value) => {
         'allows': <Object?>[],
       },
   ],
-  if (version == 2) 'subsystems': <Object?>[],
+  'subsystems': <Object?>[],
 };
 
 // These competing scope, owns and public defects test the first original pointer.
@@ -1461,7 +1448,7 @@ void _pathOrderConformance() {
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
     final schema = _policyContract();
-    final baseline = _pathPolicy(2, 'public', 'src/api.dart');
+    final baseline = _pathPolicy('public', 'src/api.dart');
     final node = (baseline['nodes'] as List<Map<String, Object?>>).single;
     for (final (policy, pointer) in [
       (baseline, null),
@@ -1512,19 +1499,19 @@ void _pathBoundaryConformance() {
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
     final schema = _policyContract();
-    final baseline = _pathPolicy(2, 'scope', './');
+    final baseline = _pathPolicy('scope', './');
     for (final (policy, code, pointer) in [
       (baseline, null, null),
       ({...baseline, 'version': 2.0}, 'POLICY_SCHEMA_INVALID', '/version'),
-      (_pathPolicy(2, 'public', 'src/api.dart'), null, null),
+      (_pathPolicy('public', 'src/api.dart'), null, null),
       (
-        _pathPolicy(2, 'public', 'src/a/..'),
+        _pathPolicy('public', 'src/a/..'),
         'PUBLIC_PATH_NOT_FILE',
         '/nodes/0/public/0',
       ),
-      (_pathPolicy(2, 'package_roots', 'src/'), null, null),
+      (_pathPolicy('package_roots', 'src/'), null, null),
       (
-        _pathPolicy(2, 'package_roots', 'a/../../'),
+        _pathPolicy('package_roots', 'a/../../'),
         'POLICY_PATH_INVALID',
         '/projects/0/package_roots/0',
       ),

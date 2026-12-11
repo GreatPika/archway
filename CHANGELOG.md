@@ -2,16 +2,16 @@
 
 ## Unreleased
 
-- Accept version 2 policies with subsystems and optional local layers. Use
+- Require policy version 2 with a subsystem list. `archway init` generates
+  a flat version 2 policy with `subsystems: []`. Use
   `archway subsystem` for the catalogue and `archway subsystem ID` for a
   subsystem's ancestry, immediate children and local layers. The published
   v0.2.0 preview does not have these commands.
 - Emit JSON schema 2 for ordinary responses, including early failures and init,
-  and for export diagnostics, even when reading a version 1 policy. The
+  and for export diagnostics. The
   response schema version is independent of the policy and package versions.
   Update strict consumers to handle JSON2 before upgrading, or stay pinned to
-  v0.2.0 for JSON1. See the [side-by-side example](README.md#the-same-policy-a-new-json-response).
-  Initialization still creates version 1 policies.
+  v0.2.0 for JSON1. See [policy and JSON response versions](README.md#policy-and-json-response-versions).
 - Finalize the initial unpublished JSON2 version metadata by omitting dormant
   Node/TypeScript placeholders. Published v0.2.0 JSON1 remains unchanged; future
   incompatible published shapes still require a response schema increment.
@@ -22,7 +22,7 @@
   remains incomplete through the existing failure paths. This does not certify
   future SDKs or unexecuted platforms; published tags retain their historical
   compatibility.
-- Require tag-free YAML for both policy1 and policy2. Every explicit tag,
+- Require tag-free YAML. Every explicit tag,
   including nonspecific `!`, core/custom/verbatim tags, and every `%TAG`
   directive now returns `POLICY_PARSE_ERROR` / `invalid_policy` / exit 2.
   Ordinary quoted/block strings containing tag-looking text, comments and

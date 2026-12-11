@@ -29,7 +29,8 @@ void main() {
       await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': [
             {
               'id': 'app',
@@ -151,7 +152,8 @@ void main() {
       ];
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': [
             {
               'id': 'app',
@@ -279,7 +281,8 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 1,
+            'version': 2,
+            'subsystems': <Object?>[],
             'projects': [
               {
                 'id': 'app',
@@ -423,7 +426,8 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 1,
+            'version': 2,
+            'subsystems': <Object?>[],
             'projects': [
               {
                 'id': 'app',
@@ -519,7 +523,8 @@ void main() {
         await main.writeAsString('name: $name');
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 1,
+            'version': 2,
+            'subsystems': <Object?>[],
             'projects': [
               {
                 'id': 'app',
@@ -709,7 +714,8 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': [
             {
               'id': 'app',
@@ -876,7 +882,8 @@ void _expectPrunedSourceObligations(Map<String, Object?> payload) {
 }
 
 const _prunedSourceCoveragePolicy = '''
-version: 1
+version: 2
+subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [pkg/, empty/]
 exclude: []

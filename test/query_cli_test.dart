@@ -118,12 +118,12 @@ void main() {
   test(
     'subsystem catalogue is complete policy-only context with strict admission',
     () async {
-      for (final version in [1, 2]) {
+      for (final hierarchical in [false, true]) {
         final root = await queryRoot();
         final file = File('${root.path}/architecture.yaml');
-        if (version == 2) {
+        if (hierarchical) {
           final policy = jsonObject(jsonDecode(await file.readAsString()));
-          policy['version'] = 2;
+
           policy['subsystems'] = [
             {'id': 'root', 'responsibility': 'Empty root-level subsystem'},
             {'id': 'outer', 'responsibility': 'Outer'},
@@ -151,7 +151,7 @@ void main() {
         );
         expect(value['payload'], {
           'mode': 'catalogue',
-          'subsystems': version == 1
+          'subsystems': !hierarchical
               ? <Object?>[]
               : [
                   {
@@ -166,7 +166,7 @@ void main() {
                     'parent_id': null,
                   },
                 ],
-          'total': version == 1 ? 0 : 3,
+          'total': !hierarchical ? 0 : 3,
         });
         expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
         expect(await Directory('${root.path}/src').exists(), isFalse);
@@ -207,7 +207,7 @@ void main() {
     final root = await queryRoot();
     final file = File('${root.path}/architecture.yaml');
     final policy = jsonObject(jsonDecode(await file.readAsString()));
-    policy['version'] = 2;
+
     policy['subsystems'] = [
       {'id': 'root', 'responsibility': 'Declared root'},
       {'id': 'z', 'responsibility': 'Outer'},
@@ -298,8 +298,8 @@ void main() {
     }
     expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
     expect(await Directory('${root.path}/src').exists(), isFalse);
-    final v1root = await queryRoot();
-    final implicit = await invoke(v1root, ['subsystem', 'root']);
+    final flatRoot = await queryRoot();
+    final implicit = await invoke(flatRoot, ['subsystem', 'root']);
     expect(implicit['exit_code'], 2);
     expect(
       jsonObjects(implicit['diagnostics']).last['code'],
@@ -308,12 +308,12 @@ void main() {
   });
 
   test('node details identify direct neighbors by id and owned path', () async {
-    for (final version in [1, 2]) {
+    for (final hierarchical in [false, true]) {
       final root = await queryRoot();
-      if (version == 2) {
+      if (hierarchical) {
         final file = File('${root.path}/architecture.yaml');
         final policy = jsonObject(jsonDecode(await file.readAsString()));
-        policy['version'] = 2;
+
         policy['subsystems'] = [
           {'id': 'inner', 'responsibility': 'Inner', 'parent': 'outer'},
           {'id': 'outer', 'responsibility': 'Outer'},
@@ -391,8 +391,8 @@ void main() {
         'node': {
           'id': 'core',
           'responsibility': 'Core',
-          'parent_id': version == 2 ? 'inner' : null,
-          'ancestor_ids': version == 2 ? ['outer', 'inner'] : <String>[],
+          'parent_id': hierarchical ? 'inner' : null,
+          'ancestor_ids': hierarchical ? ['outer', 'inner'] : <String>[],
           'owns': ['src/core/'],
           'public': ['src/core/api'],
           'contracts': <Object?>[],
@@ -628,7 +628,8 @@ Future<Directory> queryRoot() async {
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': ['src/'],
       'exclude': ['src/generated/'],

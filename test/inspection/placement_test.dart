@@ -929,7 +929,8 @@ void main() {
         }
       }
       final policy = <String, Object?>{
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',
@@ -1174,7 +1175,8 @@ void main() {
         );
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 1,
+            'version': 2,
+            'subsystems': <Object?>[],
             'projects': [
               {
                 'id': 'p',
@@ -1334,7 +1336,8 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'p',
@@ -1515,7 +1518,8 @@ void main() {
         ];
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 1,
+            'version': 2,
+            'subsystems': <Object?>[],
             'projects': [
               {
                 'id': 'app',
@@ -1673,7 +1677,8 @@ Future<Directory> _createTemplatePlacementTree({
 // This literal nested policy independently sets up template route, root and placement controls.
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 String _templatePlacementPolicy() => jsonEncode({
-  'version': 1,
+  'version': 2,
+  'subsystems': <Object?>[],
   'projects': [
     {
       'id': 'app',

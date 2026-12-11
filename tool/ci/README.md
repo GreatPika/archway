@@ -391,9 +391,8 @@ or local-path rehearsal is a separate observation, not a passed transition. The 
 dependencies; it must acquire the canonical Git sources itself. The version
 and query run from a foreign working directory using the absolute SDK bundle
 executable verified at each stage, never a PATH lookup. The old and new JSON
-contracts permit the same policy1 module grant but require distinct envelope
-versions; only the listed common observables are compared to independent
-expectations.
+contracts permit the same module grant expressed in their respective policy
+formats. Check each policy hash and envelope version independently.
 
 ```dart
 import 'dart:convert';
@@ -450,16 +449,14 @@ Future<void> main(List<String> args) async {
     await install.prepare(repo.path, candidate);
     require(!Directory(p.join(install.cache.path, 'git')).existsSync(),
         'Git cache was seeded before public acquisition');
-    final sample = RegExp(r'^\x60{3}yaml\r?\n(version: 1\r?\n[\s\S]*?)^\x60{3}\r?$',
+    final sample = RegExp(r'^\x60{3}yaml\r?\n(version: 2\r?\n[\s\S]*?)^\x60{3}\r?$',
       multiLine: true).allMatches(File(p.join(repo.path, 'README.md'))
           .readAsStringSync()).single.group(1)!;
+    final previewPolicy = sample.replaceFirst('version: 2', 'version: 1')
+        .replaceFirst(RegExp(r'^subsystems: \[\]\r?\n', multiLine: true), '');
     final project = Directory(p.join(install.base.path, 'policy'))..createSync();
     final foreign = Directory(p.join(install.base.path, 'foreign'))..createSync();
-    final input = File(p.join(project.path, 'architecture.yaml'))
-      ..writeAsBytesSync(utf8.encode(sample), flush: true);
-    final policyHash = digest(input);
-    bool samePolicy() => p.equals(input.resolveSymbolicLinksSync(), input.path) &&
-      digest(input) == policyHash;
+    final input = File(p.join(project.path, 'architecture.yaml'));
 
     Future<CapturedProcess> run(List<String> command, Map<String, String> env) async {
       stdout.writeln(jsonEncode({'command': command, 'cwd': foreign.path}));
@@ -489,7 +486,13 @@ Future<void> main(List<String> args) async {
         'ref': preview, 'resolved_ref': previewCommit}));
     }
 
-    Future<String> observe(String ref, String commit, String expected, int schema) async {
+    Future<String> observe(String ref, String commit, String expected, int schema,
+        String policy) async {
+      final policyBytes = utf8.encode(policy);
+      final policyHash = sha256.convert(policyBytes).toString();
+      input.writeAsBytesSync(policyBytes, flush: true);
+      bool samePolicy() => p.equals(input.resolveSymbolicLinksSync(), input.path) &&
+          digest(input) == policyHash;
       stdout.writeln(jsonEncode({'sdk_install': driver, 'url': url,
         'ref': ref, 'commit': commit, 'home': install.home.path}));
       final exe = await install.install(url: url, ref: ref,
@@ -525,9 +528,9 @@ Future<void> main(List<String> args) async {
 
     await checkCandidateBranch('before transition');
     await checkTag('before preview install');
-    final previous = await observe(preview, previewCommit, preview.substring(1), 1);
+    final previous = await observe(preview, previewCommit, preview.substring(1), 1, previewPolicy);
     await checkTag('after preview acquisition');
-    final exe = await observe(candidate, candidate, version, 2);
+    final exe = await observe(candidate, candidate, version, 2, sample);
     require(!p.equals(previous, exe), 'The preview bundle was not replaced');
     final output = p.join(install.base.path, 'provenance-output');
     require(!Directory(output).existsSync(), 'Provenance output is not fresh');

@@ -11,15 +11,7 @@ PolicyDiagnostic? validatePolicySchema(
   required ProjectFormat format,
   void Function(String text, StructuralPathTemplate template)? onTemplate,
 }) {
-  final v2 = policy is Map<Object?, Object?> && policy['version'] == 2;
-  final required = [
-    'version',
-    'projects',
-    'scope',
-    'exclude',
-    'nodes',
-    if (v2) 'subsystems',
-  ];
+  const required = ['version', 'projects', 'scope', 'exclude', 'nodes'];
   if (policy is! Map<Object?, Object?>) {
     return const PolicyDiagnostic(
       'POLICY_SCHEMA_INVALID',
@@ -31,6 +23,7 @@ PolicyDiagnostic? validatePolicySchema(
   for (final key in policy.keys) {
     if (![
       ...required,
+      'subsystems',
       'exclude_directory_basenames',
       'external_dependencies',
       'structure',
@@ -56,12 +49,20 @@ PolicyDiagnostic? validatePolicySchema(
       );
     }
   }
-  if (policy['version'] != 1 && policy['version'] != 2) {
+  if (policy['version'] != 2) {
     return const PolicyDiagnostic(
       'POLICY_VERSION_UNSUPPORTED',
       'error',
-      'Only policy versions 1 and 2 are supported.',
+      'Only policy version 2 is supported.',
       '/version',
+    );
+  }
+  if (policy['subsystems'] is! List<Object?>) {
+    return const PolicyDiagnostic(
+      'POLICY_SCHEMA_INVALID',
+      'error',
+      'Missing or incorrectly typed subsystems.',
+      '/subsystems',
     );
   }
   final shapeError = _validateShape(
@@ -116,14 +117,10 @@ String? _validateShape(
   }
   final nodes = policy['nodes'] as List<Object?>;
   for (var i = 0; i < nodes.length; i++) {
-    final error = _validateNode(
-      nodes[i],
-      '/nodes/$i',
-      v2: policy['version'] == 2,
-    );
+    final error = _validateNode(nodes[i], '/nodes/$i');
     if (error != null) return error;
   }
-  final subsystems = (policy['subsystems'] ?? <Object?>[]) as List<Object?>;
+  final subsystems = policy['subsystems'] as List<Object?>;
   for (var i = 0; i < subsystems.length; i++) {
     final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
     if (error != null) return error;
@@ -320,13 +317,11 @@ String? _validateProject(Object? value, String pointer, ProjectFormat format) {
   );
 }
 
-// One closed node row keeps its existing field-error precedence.
-// ignore: cyclomatic-complexity
-String? _validateNode(Object? value, String pointer, {required bool v2}) {
+String? _validateNode(Object? value, String pointer) {
   final error = _validateFields(
     value,
     ['id', 'responsibility', 'owns', 'allows', 'public'],
-    ['contracts', 'routes', if (v2) 'parent'],
+    ['contracts', 'routes', 'parent'],
     pointer,
   );
   if (error != null) return error;

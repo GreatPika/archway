@@ -60,7 +60,8 @@ Future<void> main(List<String> arguments) async {
         ],
       }),
     );
-    at('architecture.yaml').writeAsStringSync('''version: 1
+    at('architecture.yaml').writeAsStringSync('''version: 2
+subsystems: []
 projects: [{id: dart, adapter: dart, package_roots: [./]}]
 scope: [lib/]
 exclude: []

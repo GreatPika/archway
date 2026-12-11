@@ -3,11 +3,9 @@ import '../plan/plan.dart';
 String formatMermaid(Plan plan, String hash) {
   final nodes = plan.declaredProjection();
   final ids = {for (var i = 0; i < nodes.length; i++) nodes[i].id: 'n$i'};
-  final caption = plan.policyVersion == 2
-      ? 'Declared allows before layer restrictions'
-      : 'Declared policy permissions';
   final text = StringBuffer(
-    '%% $caption\n%% Policy hash: $hash\nflowchart LR\n',
+    '%% Declared allows before layer restrictions\n'
+    '%% Policy hash: $hash\nflowchart LR\n',
   );
   for (final node in nodes) {
     text.writeln(

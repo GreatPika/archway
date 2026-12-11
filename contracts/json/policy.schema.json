@@ -5,10 +5,7 @@
   "properties": {
     "version": {
       "type": "integer",
-      "enum": [
-        1,
-        2
-      ]
+      "const": 2
     },
     "projects": {
       "type": "array",
@@ -1100,7 +1097,8 @@
     "projects",
     "scope",
     "exclude",
-    "nodes"
+    "nodes",
+    "subsystems"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -1296,38 +1294,5 @@
       ],
       "additionalProperties": false
     }
-  },
-  "oneOf": [
-    {
-      "properties": {
-        "version": {
-          "const": 1
-        },
-        "nodes": {
-          "items": {
-            "not": {
-              "required": [
-                "parent"
-              ]
-            }
-          }
-        }
-      },
-      "not": {
-        "required": [
-          "subsystems"
-        ]
-      }
-    },
-    {
-      "properties": {
-        "version": {
-          "const": 2
-        }
-      },
-      "required": [
-        "subsystems"
-      ]
-    }
-  ]
+  }
 }

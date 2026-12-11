@@ -43,7 +43,8 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': ['./'],
           'exclude': <Object?>[],
@@ -109,7 +110,8 @@ void main() {
     ]) {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': scope,
           'exclude': <Object?>[],
@@ -165,7 +167,7 @@ void main() {
     test('corpus agrees with lexical selection for scope $scope exclude $exclude', () async {
       final root = await dartFixture(
         policy:
-            'version: 1\nprojects: []\nscope: [$scope]\nexclude: [$exclude]\nnodes: []\n',
+            'version: 2\nsubsystems: []\nprojects: []\nscope: [$scope]\nexclude: [$exclude]\nnodes: []\n',
       );
       await Directory('${root.path}/lib').delete(recursive: true);
       await Directory('${root.path}/lib').create();
@@ -237,7 +239,7 @@ void main() {
     'an exact-file scope operand does not become a directory prefix',
     () async {
       final root = await dartFixture(
-        policy: 'version: 1\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [lib]\nexclude: []\nnodes: []\n',
+        policy: 'version: 2\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [lib]\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(adapter: dartAdapterBinding)
           .check(RepositorySelection(root.path));
@@ -267,8 +269,7 @@ void main() {
 
   test('empty projects and nodes cannot hide existing scoped code', () async {
     final root = await dartFixture(
-      policy:
-          'version: 1\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+      policy: 'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
     );
     final report = await Inspection(adapter: dartAdapterBinding)
         .check(RepositorySelection(root.path));
@@ -375,7 +376,8 @@ void _expectSourceBasenameCoverage(Map<String, Object?> payload) {
 }
 
 const _sourceBasenamePolicy = '''
-version: 1
+version: 2
+subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [tree/, tree/a/skip.dart/exact.dart]
 exclude: []

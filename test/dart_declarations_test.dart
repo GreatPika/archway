@@ -799,7 +799,7 @@ structure:
     ]) {
       await File(p.join(root.path, 'architecture.yaml')).writeAsString(
         jsonEncode({
-          'version': state == 'layer' ? 2 : 1,
+          'version': 2,
           'projects': [
             {
               'id': 'app',
@@ -837,8 +837,8 @@ structure:
               if (state == 'layer') 'parent': 'system',
             },
           ],
-          if (state == 'layer')
-            'subsystems': [
+          'subsystems': [
+            if (state == 'layer')
               {
                 'id': 'system',
                 'responsibility': 'System',
@@ -853,7 +853,7 @@ structure:
                   },
                 ],
               },
-            ],
+          ],
           'external_dependencies': {
             'packages': [
               {
@@ -1773,7 +1773,8 @@ structure:
         ];
         await File(p.join(root.path, 'architecture.yaml')).writeAsString(
           jsonEncode({
-            'version': 1,
+            'version': 2,
+            'subsystems': <Object?>[],
             'projects': [
               {
                 'id': 'app',
@@ -2834,7 +2835,8 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     }
     await File(p.join(root.path, 'architecture.yaml')).writeAsString(
       jsonEncode({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           for (final id in ['a', 'b', 'c'])
             {
@@ -3885,7 +3887,8 @@ Future<Directory> _terminalFixture() async {
   }
   await File(p.join(root.path, 'architecture.yaml')).writeAsString(
     jsonEncode({
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': [
         for (final id in ['a', 'b', 'c'])
           {

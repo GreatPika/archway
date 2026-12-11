@@ -22,7 +22,6 @@ class Plan {
   final List<String> exclude;
   final Set<String> excludeDirectoryBasenames;
   final List<PlanNode> nodes;
-  final int policyVersion;
   final ProjectFormat format;
 
   /// Selected owner IDs with their original first occupancy selection pointer.
@@ -53,7 +52,6 @@ class Plan {
     List<String> exclude,
     List<PlanNode> nodes, {
     required this.format,
-    this.policyVersion = 1,
     Iterable<String> excludeDirectoryBasenames = const [],
     Map<String, String> occupiedNodes = const {},
     StructuralConfiguration? structure,

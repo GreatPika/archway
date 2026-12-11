@@ -39,7 +39,7 @@ void main() {
         await Link('${root.path}/alias')
             .create(Platform.isWindows ? actual : p.join(actual, 'child'));
         const policy =
-            'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+            'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
         final baseline = File(p.join(actual, 'architecture.yaml'))
           ..writeAsStringSync(policy);
         File('${root.path}/architecture.yaml').writeAsStringSync(policy);
@@ -822,7 +822,8 @@ void main() {
         .writeAsString("library shared; part 'helper.dart';\n");
     await File('${root.path}/a/lib/helper.dart')
         .writeAsString('part of shared; const offset = 10;\n');
-    await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 2
+subsystems: []
 projects:
   - id: p
     adapter: dart
@@ -1505,7 +1506,8 @@ Future<Directory> projectsFixture({
       '$package/analysis_options.yaml',
     ).writeAsString(id == 'c' ? '{}' : 'include: ../../configs/shared.yaml\n');
   }
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 2
+subsystems: []
 projects:
 ${includeIndependentPackage ? '  - {id: d, adapter: dart, package_roots: [lib/]}' : ''}
   - {id: c, adapter: dart, package_roots: [packages/c/]}

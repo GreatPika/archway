@@ -26,7 +26,8 @@ void main() {
       'owns': ['app', 'app'],
     };
     final policy = {
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': ['a/'],
       'exclude': <Object?>[],
@@ -117,7 +118,8 @@ void main() {
       await Link(p.join(root.path, 'lib', 'b.dart')).create('missing');
       await File(p.join(root.path, 'architecture.yaml')).writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': ['lib/'],
           'exclude': <Object?>[],
@@ -203,7 +205,8 @@ void main() {
     await File('${root.path}/lib/b.dart').writeAsString('void main() {}');
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['lib/'],
         'exclude': ['lib/a'],
@@ -286,7 +289,8 @@ void main() {
     await File('${root.path}/lib/a.dart/inner.dart').create(recursive: true);
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['lib/'],
         'exclude': <Object?>[],

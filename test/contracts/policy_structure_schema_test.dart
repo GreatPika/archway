@@ -19,33 +19,33 @@ void main() {
 
   _testDirectoryBasenames(schema);
   _testStructureCases(
-    'both policy dialects validate the top-level structure shape',
+    'policies validate the top-level structure shape',
     schema,
     _structureCases,
   );
   _testStructureCases(
-    'both policy dialects validate forbidden paths',
+    'policies validate forbidden paths',
     schema,
     () => [..._forbiddenPathCases(), ..._immediatePrefixCases()],
   );
   _testRequiredFiles(schema);
   _testStructureCases(
-    'both policy dialects validate literal and template routes',
+    'policies validate literal and template routes',
     schema,
     () => _routeCases(leafRoute),
   );
   _testStructureCases(
-    'both policy dialects validate discovery workspaces',
+    'policies validate discovery workspaces',
     schema,
     _discoveryCases,
   );
   _testStructureCases(
-    'both policy dialects validate discovery membership and placements',
+    'policies validate discovery membership and placements',
     schema,
     () => _membershipCases(leafRoute),
   );
   _testStructureCases(
-    'both policy dialects accept only the bounded optional occupancy shape',
+    'policies accept only the bounded optional occupancy shape',
     schema,
     _occupancyCases,
   );
@@ -53,7 +53,7 @@ void main() {
 
 void _testRequiredFiles(ContractSchema schema) {
   _testStructureCases(
-    'both policy dialects validate required files',
+    'policies validate required files',
     schema,
     _requiredFileCases,
   );
@@ -61,21 +61,20 @@ void _testRequiredFiles(ContractSchema schema) {
 }
 
 void _testUnicodeTemplateAffixes() {
-  test('both policy dialects load templates with Unicode line separators', () async {
+  test('policies load templates with Unicode line separators', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-template-policy-',
     );
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
-    for (final version in [1, 2]) {
-      for (final separator in [r'\u2028', r'\u2029']) {
-        await file.writeAsString('''
-version: $version
+    for (final separator in [r'\u2028', r'\u2029']) {
+      await file.writeAsString('''
+version: 2
 projects: [{id: app, adapter: dart, package_roots: ['./']}]
 scope: []
 exclude: []
 nodes: []
-${version == 2 ? 'subsystems: []' : ''}
+subsystems: []
 external_dependencies:
   packages: [{project: app, root: './'}]
 structure:
@@ -84,17 +83,16 @@ structure:
       root: './'
       template: "lib/pre$separator{package.name}${separator}post.dart"
 ''');
-        final loaded = await loadPlan(
-          RepositorySelection(root.path),
-          format: dartProjectFormat,
-        );
-        expect(
-          loaded.status,
-          'ok',
-          reason:
-              'Policy $version with $separator: ${loaded.diagnostics.map((diagnostic) => (diagnostic.code, diagnostic.rulePointer))}',
-        );
-      }
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(
+        loaded.status,
+        'ok',
+        reason:
+            'Policy with $separator: ${loaded.diagnostics.map((diagnostic) => (diagnostic.code, diagnostic.rulePointer))}',
+      );
     }
   });
 }
@@ -110,23 +108,17 @@ void _testDirectoryBasenames(ContractSchema schema) {
       );
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/architecture.yaml');
-      for (final version in [1, 2]) {
-        for (final profile in [false, true]) {
-          final pointer = profile
-              ? '/structure/discovery/workspace/$_directoryBasenamesKey'
-              : '/$_directoryBasenamesKey';
-          for (final (value, failure) in _directoryBasenameCases(pointer)) {
-            final policy = _directoryBasenamePolicy(
-              version,
-              value,
-              profile: profile,
-            );
-            expect(
-              await _directoryBasenameResult(schema, file, policy),
-              _expectedBasenameResult(failure),
-              reason: 'Policy $policy',
-            );
-          }
+      for (final profile in [false, true]) {
+        final pointer = profile
+            ? '/structure/discovery/workspace/$_directoryBasenamesKey'
+            : '/$_directoryBasenamesKey';
+        for (final (value, failure) in _directoryBasenameCases(pointer)) {
+          final policy = _directoryBasenamePolicy(value, profile: profile);
+          expect(
+            await _directoryBasenameResult(schema, file, policy),
+            _expectedBasenameResult(failure),
+            reason: 'Policy $policy',
+          );
         }
       }
     },
@@ -173,11 +165,10 @@ List<(Object?, (String, String)?)> _directoryBasenameCases(String pointer) => [
 ];
 
 Map<String, Object?> _directoryBasenamePolicy(
-  int version,
   Object? value, {
   required bool profile,
 }) => {
-  'version': version,
+  'version': 2,
   'projects': [
     {
       'id': 'app',
@@ -189,7 +180,7 @@ Map<String, Object?> _directoryBasenamePolicy(
   'exclude': <String>[],
   if (!profile) _directoryBasenamesKey: value,
   'nodes': <Object?>[],
-  if (version == 2) 'subsystems': <Object?>[],
+  'subsystems': <Object?>[],
   if (profile)
     'structure': {
       'discovery': {
@@ -211,32 +202,30 @@ void _testStructureCases(
   List<(Object?, bool)> Function() cases,
 ) {
   test(description, () {
-    for (final version in [1, 2]) {
-      for (final (structure, valid) in cases()) {
-        final policy = {
-          'version': version,
-          'projects': <Object?>[],
-          'scope': <Object?>[],
-          'exclude': <Object?>[],
-          'nodes': [
-            {
-              'id': 'app',
-              'responsibility': 'App',
-              'owns': <Object?>[],
-              'allows': <Object?>[],
-              'public': <Object?>[],
-              'routes': ['entry'],
-            },
-          ],
-          if (version == 2) 'subsystems': <Object?>[],
-          'structure': structure,
-        };
-        expect(
-          schema.errors(policy),
-          valid ? isEmpty : isNotEmpty,
-          reason: '$version: $structure',
-        );
-      }
+    for (final (structure, valid) in cases()) {
+      final policy = {
+        'version': 2,
+        'projects': <Object?>[],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': <Object?>[],
+            'allows': <Object?>[],
+            'public': <Object?>[],
+            'routes': ['entry'],
+          },
+        ],
+        'subsystems': <Object?>[],
+        'structure': structure,
+      };
+      expect(
+        schema.errors(policy),
+        valid ? isEmpty : isNotEmpty,
+        reason: '$structure',
+      );
     }
   });
 }

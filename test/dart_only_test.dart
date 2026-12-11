@@ -118,7 +118,8 @@ Future<Directory> fixture({
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': projects,
       'scope': scope,
       'exclude': <String>[],

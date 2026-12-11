@@ -50,10 +50,7 @@ ProjectFormat _format(
 void main() {
   // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
   // ignore: missing-test-assertion
-  test(
-    'captured alternate format governs both policy dialects',
-    _policyCapture,
-  );
+  test('captured alternate format governs policy admission', _policyCapture);
   // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
   // ignore: missing-test-assertion
   test(
@@ -76,10 +73,10 @@ Future<Directory> _root() async {
 
 // Literal alternate policy data keeps expected namespaces, section capabilities and original pointers visible together.
 // ignore: halstead-volume, source-lines-of-code
-Map<String, Object?> _policy(int version) => jsonObject(
+Map<String, Object?> _policy() => jsonObject(
   jsonDecode(
     jsonEncode({
-      'version': version,
+      'version': 2,
       'projects': [
         {
           'id': 'app',
@@ -105,7 +102,7 @@ Map<String, Object?> _policy(int version) => jsonObject(
           'public': <String>[],
         },
       ],
-      if (version == 2) 'subsystems': <Object?>[],
+      'subsystems': <Object?>[],
       'external_dependencies': {
         'modules': {
           'app': {
@@ -144,185 +141,175 @@ Future<void> _writePolicy(Directory root, Map<String, Object?> policy) async {
 // The same loaded generation is compared before and after caller-container and real policy-byte mutation.
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _policyCapture() async {
-  for (final version in [1, 2]) {
-    final root = await _root();
-    final sections = {'imports': true, 'patches': false};
-    final extensions = {'.unit'};
-    final namespaces = {'sys'};
-    final format = _format(sections, extensions, namespaces);
-    final policy = _policy(version);
-    await _writePolicy(root, policy);
-    final selection = RepositorySelection(root.path);
-    final loaded = await loadPlan(selection, format: format);
-    expect(loaded.status, 'ok');
-    final plan = loaded.plan as Plan;
-    expect(identical(plan.format, format), true);
-    sections.clear();
-    extensions.clear();
-    namespaces.clear();
-    expect(
-      plan
-          .selectedDependencies('app')
-          .map((row) => [row.root, row.sections.keys.toList()]),
+  final root = await _root();
+  final sections = {'imports': true, 'patches': false};
+  final extensions = {'.unit'};
+  final namespaces = {'sys'};
+  final format = _format(sections, extensions, namespaces);
+  final policy = _policy();
+  await _writePolicy(root, policy);
+  final selection = RepositorySelection(root.path);
+  final loaded = await loadPlan(selection, format: format);
+  expect(loaded.status, 'ok');
+  final plan = loaded.plan as Plan;
+  expect(identical(plan.format, format), true);
+  sections.clear();
+  extensions.clear();
+  namespaces.clear();
+  expect(
+    plan
+        .selectedDependencies('app')
+        .map((row) => [row.root, row.sections.keys.toList()]),
+    [
       [
-        [
+        './',
+        ['imports', 'patches'],
+      ],
+      [
+        'other/',
+        ['imports', 'patches'],
+      ],
+    ],
+  );
+  expect(plan.nonlocalUse('app', 'unit:alpha').decision, 'allowed');
+  expect(plan.nonlocalUse('app', 'sys:core').decision, 'allowed');
+  expect(
+    plan.nonlocalUse('app', 'unit:missing').rulePointer,
+    '/external_dependencies/modules/app/allow',
+  );
+  expect(
+    plan.nonlocalUse('other', 'unit:owned').rulePointer,
+    '/external_dependencies/owners/unit:owned',
+  );
+  expect(
+    plan.declarationPermission('app', 'other/', 'imports', 'alpha').rulePointer,
+    '/external_dependencies/declarations/unit:alpha',
+  );
+  expect(
+    plan.declarationPermission('app', './', 'imports', 'alpha').decision,
+    'allowed',
+  );
+  expect(
+    plan.declarationPermission('app', './', 'imports', 'beta').decision,
+    'denied',
+  );
+  const required = '/external_dependencies/packages/0/imports/required/0';
+  expect(
+    plan
+        .requiredDeclarationPermission(
+          'app',
           './',
-          ['imports', 'patches'],
-        ],
-        [
-          'other/',
-          ['imports', 'patches'],
-        ],
-      ],
-    );
-    expect(plan.nonlocalUse('app', 'unit:alpha').decision, 'allowed');
-    expect(plan.nonlocalUse('app', 'sys:core').decision, 'allowed');
-    expect(
-      plan.nonlocalUse('app', 'unit:missing').rulePointer,
-      '/external_dependencies/modules/app/allow',
-    );
-    expect(
-      plan.nonlocalUse('other', 'unit:owned').rulePointer,
-      '/external_dependencies/owners/unit:owned',
-    );
-    expect(
-      plan
-          .declarationPermission('app', 'other/', 'imports', 'alpha')
-          .rulePointer,
-      '/external_dependencies/declarations/unit:alpha',
-    );
-    expect(
-      plan.declarationPermission('app', './', 'imports', 'alpha').decision,
-      'allowed',
-    );
-    expect(
-      plan.declarationPermission('app', './', 'imports', 'beta').decision,
-      'denied',
-    );
-    const required = '/external_dependencies/packages/0/imports/required/0';
-    expect(
-      plan
-          .requiredDeclarationPermission(
-            'app',
-            './',
-            'imports',
-            'alpha',
-            present: false,
-            namesComplete: true,
-          )
-          .rulePointer,
-      required,
-    );
-    expect(
-      plan
-          .requiredDeclarationPermission(
-            'app',
-            './',
-            'imports',
-            'alpha',
-            present: true,
-            namesComplete: true,
-          )
-          .decision,
-      'allowed',
-    );
-    expect(
-      plan
-          .requiredDeclarationPermission(
-            'app',
-            './',
-            'imports',
-            'alpha',
-            present: false,
-            namesComplete: false,
-          )
-          .decision,
-      'undetermined',
-    );
-    final external = policy['external_dependencies']! as Map<String, Object?>;
-    final packages = (external['packages']! as List<Object?>)
-        .cast<Map<String, Object?>>();
-    packages[1]['imports'] = {
-      'required': ['alpha'],
-    };
-    await _writePolicy(root, policy);
-    final impossible = await loadPlan(selection, format: format);
-    expect(impossible.diagnostics.single.code, 'REQUIRED_DEPENDENCY_CONFLICT');
-    expect(
-      impossible.diagnostics.single.rulePointer,
-      '/external_dependencies/packages/1/imports/required/0',
-    );
-    packages[1].remove('imports');
-    packages[0]['patches'] = {
-      'required': ['alpha'],
-    };
-    await _writePolicy(root, policy);
-    expect(
-      (await loadPlan(
-        selection,
-        format: format,
-      )).diagnostics.single.rulePointer,
-      '/external_dependencies/packages/0/patches/required',
-    );
-    packages[0].remove('patches');
-    packages[0]['imports'] = {
-      'required': ['alpha2'],
-    };
-    await _writePolicy(root, policy);
-    expect(
-      (await loadPlan(
-        selection,
-        format: format,
-      )).diagnostics.single.rulePointer,
-      required,
-    );
-    packages[0]['imports'] = {
-      'required': ['beta'],
-    };
-    await _writePolicy(root, policy);
-    final reloaded = await loadPlan(selection, format: format);
-    expect(reloaded.status, 'ok');
-    expect(reloaded.policyHash, isNot(loaded.policyHash));
-    expect(plan.requiredDependencies('app').single.names.keys, ['alpha']);
-    expect(
-      (reloaded.plan as Plan).requiredDependencies('app').single.names.keys,
-      ['beta'],
-    );
-    expect(plan.format.isSourcePath('x.unit'), true);
-    expect(plan.format.sourceExtensions, {'.unit'});
-    final foreignNamespacePolicy = <String, Object?>{
-      'version': version,
-      'projects': <Object?>[],
-      'scope': ['lib/'],
-      'exclude': <String>[],
-      'nodes': [
-        {
-          'id': 'app',
-          'responsibility': 'App',
-          'owns': ['lib/'],
-          'allows': <String>[],
-          'public': <String>[],
-        },
-      ],
-      if (version == 2) 'subsystems': <Object?>[],
-      'external_dependencies': {
-        'modules': {
-          'app': {
-            'allow': ['dart:a'],
-          },
+          'imports',
+          'alpha',
+          present: false,
+          namesComplete: true,
+        )
+        .rulePointer,
+    required,
+  );
+  expect(
+    plan
+        .requiredDeclarationPermission(
+          'app',
+          './',
+          'imports',
+          'alpha',
+          present: true,
+          namesComplete: true,
+        )
+        .decision,
+    'allowed',
+  );
+  expect(
+    plan
+        .requiredDeclarationPermission(
+          'app',
+          './',
+          'imports',
+          'alpha',
+          present: false,
+          namesComplete: false,
+        )
+        .decision,
+    'undetermined',
+  );
+  final external = policy['external_dependencies']! as Map<String, Object?>;
+  final packages = (external['packages']! as List<Object?>)
+      .cast<Map<String, Object?>>();
+  packages[1]['imports'] = {
+    'required': ['alpha'],
+  };
+  await _writePolicy(root, policy);
+  final impossible = await loadPlan(selection, format: format);
+  expect(impossible.diagnostics.single.code, 'REQUIRED_DEPENDENCY_CONFLICT');
+  expect(
+    impossible.diagnostics.single.rulePointer,
+    '/external_dependencies/packages/1/imports/required/0',
+  );
+  packages[1].remove('imports');
+  packages[0]['patches'] = {
+    'required': ['alpha'],
+  };
+  await _writePolicy(root, policy);
+  expect(
+    (await loadPlan(selection, format: format)).diagnostics.single.rulePointer,
+    '/external_dependencies/packages/0/patches/required',
+  );
+  packages[0].remove('patches');
+  packages[0]['imports'] = {
+    'required': ['alpha2'],
+  };
+  await _writePolicy(root, policy);
+  expect(
+    (await loadPlan(selection, format: format)).diagnostics.single.rulePointer,
+    required,
+  );
+  packages[0]['imports'] = {
+    'required': ['beta'],
+  };
+  await _writePolicy(root, policy);
+  final reloaded = await loadPlan(selection, format: format);
+  expect(reloaded.status, 'ok');
+  expect(reloaded.policyHash, isNot(loaded.policyHash));
+  expect(plan.requiredDependencies('app').single.names.keys, ['alpha']);
+  expect(
+    (reloaded.plan as Plan).requiredDependencies('app').single.names.keys,
+    ['beta'],
+  );
+  expect(plan.format.isSourcePath('x.unit'), true);
+  expect(plan.format.sourceExtensions, {'.unit'});
+  final foreignNamespacePolicy = <String, Object?>{
+    'version': 2,
+    'projects': <Object?>[],
+    'scope': ['lib/'],
+    'exclude': <String>[],
+    'nodes': [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': ['lib/'],
+        'allows': <String>[],
+        'public': <String>[],
+      },
+    ],
+    'subsystems': <Object?>[],
+    'external_dependencies': {
+      'modules': {
+        'app': {
+          'allow': ['dart:a'],
         },
       },
-    };
-    await _writePolicy(root, foreignNamespacePolicy);
-    final rejected = await loadPlan(selection, format: format);
-    expect(rejected.status, 'invalid_policy');
-    expect(rejected.plan, isNull);
-    expect(rejected.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
-    expect(
-      rejected.diagnostics.single.rulePointer,
-      '/external_dependencies/modules/app/allow/0',
-    );
-  }
+    },
+  };
+  await _writePolicy(root, foreignNamespacePolicy);
+  final rejected = await loadPlan(selection, format: format);
+  expect(rejected.status, 'invalid_policy');
+  expect(rejected.plan, isNull);
+  expect(rejected.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+  expect(
+    rejected.diagnostics.single.rulePointer,
+    '/external_dependencies/modules/app/allow/0',
+  );
 }
 
 // The exact admitted source set and independent package inventory come from real
@@ -331,7 +318,7 @@ Future<void> _policyCapture() async {
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _physicalDomains() async {
   final root = await _root();
-  final policy = _policy(1)..['exclude'] = ['drop/'];
+  final policy = _policy()..['exclude'] = ['drop/'];
   final external = policy['external_dependencies']! as Map<String, Object?>;
   ((external['packages']! as List<Object?>).cast<Map<String, Object?>>()).add({
     'project': 'app',
@@ -513,7 +500,7 @@ Future<void> _physicalDomains() async {
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _alternateCheck() async {
   final root = await _root();
-  final policy = _policy(2);
+  final policy = _policy();
   policy['projects'] = [
     {
       'id': 'b',

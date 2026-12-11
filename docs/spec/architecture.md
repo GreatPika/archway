@@ -579,7 +579,7 @@ one physical MAIN has conflicting module assignments. Independent declaration
 names, required presence and central placement still evaluate. Manifest roles
 remain distinct from source use-owner restrictions and confer no target privilege.
 
-Plan retains the actual policy dialect, immutable module/subsystem declarations and
+Plan retains immutable module/subsystem declarations and
 original policy indexes. Sparse ID and immediate-child views derive once from
 those declarations and share the Plan lifetime. Parent lookup uses the same
 indexed declarations; ancestry walks parents in O(H), without ancestor tables,

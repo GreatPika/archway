@@ -130,11 +130,7 @@ void _validateExternalReferences(Map<Object?, Object?> policy) {
 
 void _validateUniqueIds(Map<Object?, Object?> policy) {
   final architectureIds = <String>{};
-  for (final kind in [
-    'projects',
-    'nodes',
-    if (policy['version'] == 2) 'subsystems',
-  ]) {
+  for (final kind in ['projects', 'nodes', 'subsystems']) {
     final ids = kind == 'projects' ? <String>{} : architectureIds;
     final values = (policy[kind] as List<Object?>)
         .cast<Map<Object?, Object?>>();
@@ -309,7 +305,6 @@ Plan _validatedPlan(
     exclude,
     nodes,
     format: format,
-    policyVersion: policy['version'] as int,
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
@@ -992,8 +987,7 @@ List<String> _strings(List<Object?> values) =>
     (values.cast<String>().toSet().toList()..sort(comparePlanText));
 
 List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
-  for (final (i, value)
-      in ((policy['subsystems'] ?? <Object?>[]) as List<Object?>).indexed)
+  for (final (i, value) in (policy['subsystems'] as List<Object?>).indexed)
     PlanSubsystem(
       (value as Map<Object?, Object?>)['id'] as String,
       value['responsibility'] as String,

@@ -16,7 +16,7 @@ void main() {
   // expectInvalid asserts the loaded status, exact bytes hash and diagnostic fields.
   // ignore: missing-test-assertion
   test(
-    'closed root errors precede version, shape and semantic errors',
+    'closed root and version errors precede shape and semantic errors',
     () async {
       await expectInvalid(
         {
@@ -37,7 +37,25 @@ void main() {
         },
         'POLICY_VERSION_UNSUPPORTED',
         '/version',
-        'Only policy versions 1 and 2 are supported.',
+        'Only policy version 2 is supported.',
+      );
+      await expectInvalid(
+        policy()..remove('subsystems'),
+        'POLICY_SCHEMA_INVALID',
+        '/subsystems',
+        'Missing or incorrectly typed subsystems.',
+      );
+      await expectInvalid(
+        {
+          'version': 1,
+          'projects': <Object?>[],
+          'scope': ['./'],
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
+        },
+        'POLICY_VERSION_UNSUPPORTED',
+        '/version',
+        'Only policy version 2 is supported.',
       );
     },
   );
@@ -134,7 +152,8 @@ void main() {
 }
 
 Map<String, Object?> policy() => {
-  'version': 1,
+  'version': 2,
+  'subsystems': <Object?>[],
   'projects': <Object?>[],
   'scope': ['./'],
   'exclude': <Object?>[],

@@ -126,7 +126,7 @@ void main() {
       expect(result.$3, '');
       expect(
         result.$2,
-        '%% Declared policy permissions\n'
+        '%% Declared allows before layer restrictions\n'
         '%% Policy hash: $hash\n'
         'flowchart LR\n'
         '  n0["app: App"]\n'
@@ -144,18 +144,13 @@ void main() {
           {'id': 'group', 'responsibility': 'Group'},
         ],
       ]) {
-        policy.addAll({'version': 2, 'subsystems': subsystems});
+        policy['subsystems'] = subsystems;
         await file.writeAsString(jsonEncode(policy));
-        final v2hash = (await loadPlan(
+        final variantHash = (await loadPlan(
           RepositorySelection(root.path),
           format: dartProjectFormat,
         )).policyHash;
-        final expected = result.$2
-            .replaceFirst(
-              'Declared policy permissions',
-              'Declared allows before layer restrictions',
-            )
-            .replaceFirst('$hash', '$v2hash');
+        final expected = result.$2.replaceFirst('$hash', '$variantHash');
         expect(await run(root, ['export', '--format=mermaid']), (
           0,
           expected,
@@ -196,12 +191,7 @@ void main() {
       expect(layered.plan?.allows('app', 'core').reason, 'layer_not_allowed');
       expect(await run(root, ['export', '--format=mermaid']), (
         0,
-        result.$2
-            .replaceFirst(
-              'Declared policy permissions',
-              'Declared allows before layer restrictions',
-            )
-            .replaceFirst('$hash', '${layered.policyHash}'),
+        result.$2.replaceFirst('$hash', '${layered.policyHash}'),
         '',
       ));
       policy['subsystems'] = [
@@ -709,42 +699,44 @@ void main() {
   );
 }
 
+const _graphPolicy = {
+  'version': 2,
+  'subsystems': <Object?>[],
+  'projects': <Object?>[],
+  'scope': ['src/'],
+  'exclude': <Object?>[],
+  'nodes': [
+    {
+      'id': 'leaf',
+      'responsibility': 'Leaf',
+      'owns': <Object?>[],
+      'public': <Object?>[],
+      'allows': <Object?>[],
+    },
+    {
+      'id': 'core',
+      'responsibility': 'Core',
+      'owns': ['src/core/'],
+      'public': <Object?>[],
+      'allows': ['leaf'],
+    },
+    {
+      'id': 'app',
+      'responsibility': 'App',
+      'owns': ['src/app/', 'src/app/'],
+      'public': <Object?>[],
+      'allows': ['core', 'core', 'app'],
+    },
+  ],
+};
+
 Future<Directory> graphRoot({Directory? base}) async {
   final root = await (base ?? Directory.systemTemp).createTemp(
     'archway-export-',
   );
   addTearDown(() => root.delete(recursive: true));
-  await File('${root.path}/architecture.yaml').writeAsString(
-    jsonEncode({
-      'version': 1,
-      'projects': <Object?>[],
-      'scope': ['src/'],
-      'exclude': <Object?>[],
-      'nodes': [
-        {
-          'id': 'leaf',
-          'responsibility': 'Leaf',
-          'owns': <Object?>[],
-          'public': <Object?>[],
-          'allows': <Object?>[],
-        },
-        {
-          'id': 'core',
-          'responsibility': 'Core',
-          'owns': ['src/core/'],
-          'public': <Object?>[],
-          'allows': ['leaf'],
-        },
-        {
-          'id': 'app',
-          'responsibility': 'App',
-          'owns': ['src/app/', 'src/app/'],
-          'public': <Object?>[],
-          'allows': ['core', 'core', 'app'],
-        },
-      ],
-    }),
-  );
+  await File('${root.path}/architecture.yaml')
+      .writeAsString(jsonEncode(_graphPolicy));
   return root;
 }
 

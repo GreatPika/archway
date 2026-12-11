@@ -1,5 +1,6 @@
 {
-  "version": 3,
+  "version": 1,
+  "subsystems": [],
   "projects": [
     {
       "id": "web",
