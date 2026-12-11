@@ -248,7 +248,11 @@ class InspectionAssessment {
     final relation = membership;
     final evidence = relation == null
         ? FilePlacementEvidence(const [], const [])
-        : joinFilePlacements(plan.structure.discovery.values, relation);
+        : joinFilePlacements(
+            plan.structure.discovery.values,
+            relation,
+            alphabet: dartNameAlphabet,
+          );
     placements = evidence.files;
     placementDeclarations = evidence.declarations;
     _uncertainPlacements.addAll(evidence.occupancyBlockers);

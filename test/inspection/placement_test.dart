@@ -12,6 +12,7 @@ import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
+import 'package:archway/src/plan/pub_policy_codec.dart';
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
@@ -109,9 +110,11 @@ void main() {
         true,
         identity: PackageIdentityFact('/native/pkg', 'observed', status),
       );
-      final result = joinFilePlacements([
-        profile,
-      ], PackageMembershipEvidence(files, [package]));
+      final result = joinFilePlacements(
+        [profile],
+        PackageMembershipEvidence(files, [package]),
+        alphabet: dartNameAlphabet,
+      );
       expect(result.declarations.map((row) => row.effectiveAddress), [
         expected,
         expected,
@@ -170,6 +173,7 @@ void main() {
             identity: package.identity,
           ),
         ]),
+        alphabet: dartNameAlphabet,
       );
       expect(empty.files, isEmpty);
       expect(empty.declarations.map((row) => row.effectiveAddress), [
