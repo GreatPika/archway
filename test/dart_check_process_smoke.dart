@@ -250,6 +250,56 @@ nodes:
     final originalPolicy = policy.readAsStringSync();
     final originalMain = at('lib/app/main.dart').readAsStringSync();
     final originalSpec = at('pubspec.yaml').readAsStringSync();
+    // Real delimiter-bearing filenames bind decoded proof to compiler spans.
+    at('lib/app/left → right.dart').writeAsStringSync("export 'main.dart';\n");
+    at('lib/app/main.dart')
+        .writeAsStringSync("import 'left%20%E2%86%92%20right.dart';\n");
+    for (final enabled in [false, true]) {
+      policy.writeAsStringSync(
+        '$originalPolicy\nintra_module_file_cycles: $enabled\n',
+      );
+      final fileReport = await invoke(
+        enabled ? 1 : 0,
+        realPath,
+        expectedSdk: selectedSdkVersion,
+      );
+      final payload = jsonObject(fileReport['payload']);
+      final findings = jsonObjects(payload['violations']);
+      check(
+        payload['analysis_complete'] == true,
+        'Incomplete file-cycle evidence',
+      );
+      check(
+        fileReport['status'] == (enabled ? 'negative' : 'ok'),
+        'File-cycle status mismatch',
+      );
+      if (enabled) {
+        check(
+          sameJson(findings, [
+            {
+              'code': 'INTRA_MODULE_FILE_CYCLE',
+              'severity': 'error',
+              'message': 'Intra-module file cycle: "lib/app/left → right.dart" → "lib/app/main.dart" → "lib/app/left → right.dart". Edges: "lib/app/left → right.dart":1:1-1:20; "lib/app/main.dart":1:1-1:40.',
+              'rule_pointer': '/intra_module_file_cycles',
+              'path': 'lib/app/left → right.dart',
+              'project_id': 'dart',
+              'source_range': {
+                'path': 'lib/app/left → right.dart',
+                'start': {'line': 1, 'column': 1},
+                'end': {'line': 1, 'column': 20},
+              },
+              'recovery_hints': <String>[],
+            },
+          ]),
+          'File-cycle quoted proof or anchor differs: $findings',
+        );
+      } else {
+        check(findings.isEmpty, 'Disabled file rule produced findings');
+      }
+    }
+    at('lib/app/left → right.dart').deleteSync();
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
+    policy.writeAsStringSync(originalPolicy);
     // Mandatory module cycles use actual imports, including when another target is unresolved.
     policy.writeAsStringSync(
       originalPolicy

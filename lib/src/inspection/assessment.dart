@@ -1412,7 +1412,9 @@ class InspectionAssessment {
     Set<String> conflictedProjects,
     _RepeatedAdmission repeated,
   ) {
-    final cycles = CodeDependencyCycles();
+    final cycles = CodeDependencyCycles(
+      intraModuleFileCycles: plan.intraModuleFileCycles,
+    );
     for (final entry in evidence.entries) {
       if (conflictedProjects.contains(entry.key)) continue;
       final unknownFiles = _admitProjectFacts(

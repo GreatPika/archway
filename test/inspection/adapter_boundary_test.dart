@@ -52,7 +52,7 @@ void main() {
   // ignore: missing-test-assertion
   test(
     'qualified module cycles cross alternate projects and retain access decisions',
-    _moduleCycles,
+    _codeCycles,
   );
   // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
   // ignore: missing-test-assertion
@@ -75,7 +75,7 @@ void main() {
 // Keep the literal policy, independent ranked facts and two observed orientations
 // together: all controls judge this same cross-project check and production refusal.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-Future<void> _moduleCycles() async {
+Future<void> _codeCycles() async {
   final root = await _root();
   final names = ['a', 'b', 'c', 'd', 'e', 'f'];
   final policy = <String, Object?>{
@@ -126,6 +126,7 @@ Future<void> _moduleCycles() async {
     int endLine = 1,
     int endColumn = 17,
     String basename = 'one.unit',
+    String targetBasename = 'one.unit',
     bool typeOnly = false,
   }) => DirectDependencyFact(
     source: '$source/$basename',
@@ -140,12 +141,14 @@ Future<void> _moduleCycles() async {
     specifier: target,
     typeOnly: typeOnly,
     target: DirectLocalTarget(
-      path: '$target/one.unit',
-      canonicalFileUri: 'file:///native/$target/one.unit',
+      path: '$target/$targetBasename',
+      canonicalFileUri: 'file:///native/$target/$targetBasename',
       viaPath: null,
     ),
   );
   final supplied = [
+    edge('a', 'a', basename: 'z.unit'),
+    edge('a', 'a', targetBasename: 'z.unit'),
     edge('a', 'b', basename: 'z.unit'),
     edge('a', 'b', line: 10, endLine: 10),
     edge('a', 'b', column: 2),
@@ -293,62 +296,104 @@ Future<void> _moduleCycles() async {
       },
     ),
   );
-  for (final reverse in [false, true]) {
-    if (reverse) {
-      final ordered = supplied.reversed.toList();
-      supplied
-        ..clear()
-        ..addAll(ordered);
-    }
+  for (final invalid in <Object?>[null, 'true', 1]) {
+    policy['intra_module_file_cycles'] = invalid;
+    await _writePolicy(root, policy);
     events.clear();
-    final report = await Inspection(adapter: binding)
+    final rejected = await Inspection(adapter: binding)
         .check(RepositorySelection(root.path));
+    expect(rejected.status, 'invalid_policy');
     expect(
-      report.payload['policy_valid'],
-      true,
-      reason: jsonEncode(report.payload) + report.diagnostics.toString(),
+      rejected.diagnostics.single['rule_pointer'],
+      '/intra_module_file_cycles',
     );
-    final findings = jsonObjects(report.payload['violations']);
-    final cycles = findings
-        .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
-        .toList();
-    expect(cycles.map((row) => row['message']), [
-      'Module dependency cycle: a → b → a. Edges: "a/one.unit":1:1-1:17; "b/one.unit":2:1-2:17.',
-      'Module dependency cycle: c → d → c. Edges: "c/one.unit":1:1-1:17; "d/one.unit":1:1-1:17.',
-    ]);
-    expect(cycles.first, containsPair('project_id', 'left'));
-    expect(cycles.first, containsPair('path', 'a/one.unit'));
-    expect(cycles.first['source_range'], {
-      'path': 'a/one.unit',
-      'start': {'line': 1, 'column': 1},
-      'end': {'line': 1, 'column': 17},
-    });
-    expect(
-      cycles.every(
-        (row) => row['rule_pointer'] == null && row['severity'] == 'error',
-      ),
-      true,
-    );
-    expect(
-      findings.any(
-        (row) =>
-            row['code'] == 'DEPENDENCY_NOT_ALLOWED' &&
-            row['path'] == 'b/one.unit',
-      ),
-      true,
-    );
-    expect(
-      jsonObjects(jsonObject(report.payload['facts'])['edges']),
-      hasLength(19),
-    );
-    expect(events, [
-      'admit:left',
-      'admit:right',
-      'acquire:left',
-      'acquire:right',
-      'retire:left',
-      'retire:right',
-    ]);
+    expect(events, isEmpty);
+  }
+  for (final setting in ['', 'false', 'true']) {
+    policy.remove('intra_module_file_cycles');
+    if (setting.isNotEmpty) {
+      policy['intra_module_file_cycles'] = setting == 'true';
+    }
+    await _writePolicy(root, policy);
+    for (final reverse in [false, true]) {
+      if (reverse) {
+        final ordered = supplied.reversed.toList();
+        supplied
+          ..clear()
+          ..addAll(ordered);
+      }
+      events.clear();
+      final report = await Inspection(adapter: binding)
+          .check(RepositorySelection(root.path));
+      expect(
+        report.payload['policy_valid'],
+        true,
+        reason: jsonEncode(report.payload) + report.diagnostics.toString(),
+      );
+      final findings = jsonObjects(report.payload['violations']);
+      final cycles = findings
+          .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
+          .toList();
+      expect(cycles.map((row) => row['message']), [
+        'Module dependency cycle: a → b → a. Edges: "a/one.unit":1:1-1:17; "b/one.unit":2:1-2:17.',
+        'Module dependency cycle: c → d → c. Edges: "c/one.unit":1:1-1:17; "d/one.unit":1:1-1:17.',
+      ]);
+      final fileCycles = findings.where(
+        (row) => row['code'] == 'INTRA_MODULE_FILE_CYCLE',
+      );
+      if (setting != 'true') {
+        expect(fileCycles, isEmpty);
+      } else {
+        expect(fileCycles, hasLength(1));
+        expect(fileCycles.single, {
+          'code': 'INTRA_MODULE_FILE_CYCLE',
+          'severity': 'error',
+          'message': 'Intra-module file cycle: "a/one.unit" → "a/z.unit" → "a/one.unit". Edges: "a/one.unit":1:1-1:17; "a/z.unit":1:1-1:17.',
+          'rule_pointer': '/intra_module_file_cycles',
+          'path': 'a/one.unit',
+          'project_id': 'left',
+          'source_range': {
+            'path': 'a/one.unit',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 17},
+          },
+          'recovery_hints': <String>[],
+        });
+      }
+      expect(cycles.first, containsPair('project_id', 'left'));
+      expect(cycles.first, containsPair('path', 'a/one.unit'));
+      expect(cycles.first['source_range'], {
+        'path': 'a/one.unit',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 17},
+      });
+      expect(
+        cycles.every(
+          (row) => row['rule_pointer'] == null && row['severity'] == 'error',
+        ),
+        true,
+      );
+      expect(
+        findings.any(
+          (row) =>
+              row['code'] == 'DEPENDENCY_NOT_ALLOWED' &&
+              row['path'] == 'b/one.unit',
+        ),
+        true,
+      );
+      expect(
+        jsonObjects(jsonObject(report.payload['facts'])['edges']),
+        hasLength(21),
+      );
+      expect(events, [
+        'admit:left',
+        'admit:right',
+        'acquire:left',
+        'acquire:right',
+        'retire:left',
+        'retire:right',
+      ]);
+    }
   }
   final stdout = StringBuffer(), stderr = StringBuffer();
   expect(

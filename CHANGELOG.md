@@ -6,6 +6,9 @@
   when every access is allowed. Each cyclic component reports a real closed
   module chain and all original edge locations. Declared `allows` cycles remain
   warnings; incomplete analysis retains known cycle findings and exits 2.
+  Opt into same-module file cycles with the version 2 root Boolean
+  `intra_module_file_cycles: true`; omission and false keep this rule off.
+  Upgrade the executable before adding the key; older loaders reject it.
 
 - Require policy version 2 with a subsystem list. `archway init` generates
   a flat version 2 policy with `subsystems: []`. Use

@@ -203,6 +203,95 @@ void main() {
       );
     },
   );
+  test('compiler file cycles require opt in and quote every original edge', () async {
+    final root = await dartFixture(
+      main: "import 'left%20%E2%86%92%20right.dart';\npart 'piece.dart';\n",
+    );
+    await File('${root.path}/lib/app/left → right.dart')
+        .writeAsString("export 'main.dart';\n");
+    await File('${root.path}/lib/app/piece.dart')
+        .writeAsString("part of 'main.dart';\n");
+    for (final setting in ['', 'false', 'true']) {
+      await File('${root.path}/architecture.yaml').writeAsString(
+        '$dartPolicy${setting.isEmpty ? '' : 'intra_module_file_cycles: $setting\n'}',
+      );
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(
+        report.payload['analysis_complete'],
+        true,
+        reason: jsonEncode(report.payload),
+      );
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges, hasLength(4));
+      expect(edges.where((edge) => edge['kind'] == 'part_of'), hasLength(1));
+      final findings = jsonObjects(report.payload['violations']);
+      if (setting != 'true') {
+        expect(report.status, 'ok');
+        expect(findings, isEmpty);
+      } else {
+        expect(report.status, 'negative');
+        expect(findings, [
+          {
+            'code': 'INTRA_MODULE_FILE_CYCLE',
+            'recovery_hints': <String>[],
+            'severity': 'error',
+            'message': 'Intra-module file cycle: "lib/app/left → right.dart" → "lib/app/main.dart" → "lib/app/left → right.dart". Edges: "lib/app/left → right.dart":1:1-1:20; "lib/app/main.dart":1:1-1:40.',
+            'rule_pointer': '/intra_module_file_cycles',
+            'path': 'lib/app/left → right.dart',
+            'project_id': 'app',
+            'source_range': {
+              'path': 'lib/app/left → right.dart',
+              'start': {'line': 1, 'column': 1},
+              'end': {'line': 1, 'column': 20},
+            },
+          },
+        ]);
+      }
+    }
+    // The real loop is now open, so reverse membership cannot hide inside it.
+    await File('${root.path}/lib/app/left → right.dart')
+        .writeAsString('class Leaf {}\n');
+    final open = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(open.payload['analysis_complete'], true);
+    final membership = jsonObjects(jsonObject(open.payload['facts'])['edges'])
+        .where((edge) => ['part', 'part_of'].contains(edge['kind']));
+    expect(
+      membership.map(
+        (edge) => {
+          'kind': edge['kind'],
+          'source': edge['source'],
+          'target': jsonObject(edge['resolution'])['path'],
+          'range': edge['source_range'],
+        },
+      ),
+      [
+        {
+          'kind': 'part',
+          'source': 'lib/app/main.dart',
+          'target': 'lib/app/piece.dart',
+          'range': {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 2, 'column': 1},
+            'end': {'line': 2, 'column': 19},
+          },
+        },
+        {
+          'kind': 'part_of',
+          'source': 'lib/app/piece.dart',
+          'target': 'lib/app/main.dart',
+          'range': {
+            'path': 'lib/app/piece.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 21},
+          },
+        },
+      ],
+    );
+    expect(open.status, 'ok');
+    expect(open.payload['violations'], isEmpty);
+  });
   test('compiler module cycles preserve aliases conditional spans and forward part evidence', () async {
     for (final mode in ['conditional', 'part', 'open']) {
       final main = mode == 'conditional'

@@ -26,6 +26,24 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test(
+    'parsed policy file cycle setting has the strict optional Boolean domain',
+    () {
+      final policy = _cyclePolicy();
+      expect(validators['policy']!.errors(policy), isEmpty);
+      for (final value in <Object?>[false, true, null, 'true', 1]) {
+        policy['intra_module_file_cycles'] = value;
+        expect(
+          validators['policy']!.errors(policy),
+          value is bool ? isEmpty : isNotEmpty,
+          reason: '$value',
+        );
+      }
+      policy.remove('intra_module_file_cycles');
+      policy['file_cycles'] = true;
+      expect(validators['policy']!.errors(policy), isNotEmpty);
+    },
+  );
   test('standalone export versions match canonical public versions', () {
     for (final name in ['public-result', 'export-diagnostics']) {
       expect(jsonObject(schemas[name]!['properties'])['tool_versions'], {
@@ -90,6 +108,137 @@ void main() {
         expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
       }
     }
+  });
+  test('finite file cycles require enabled rule independent facts and exact quoted evidence', () {
+    final policy = _cyclePolicy();
+    policy['nodes'] = [
+      {
+        'id': 'files',
+        'responsibility': 'One owner',
+        'owns': ['lib/'],
+        'allows': <String>[],
+        'public': <String>[],
+      },
+    ];
+    final edges = jsonObjects(
+      jsonDecode(
+        jsonEncode(_cycleEdges()).replaceAll('lib/a.dart', 'lib/a → x.dart'),
+      ),
+    );
+    final report = _cycleReport(directory, edges);
+    final payload = jsonObject(report['payload']);
+    payload['nodes'] = 1;
+    final expected = <Map<String, Object?>>[
+      {
+        'code': 'INTRA_MODULE_FILE_CYCLE',
+        'severity': 'error',
+        'message': 'Intra-module file cycle: "lib/a → x.dart" → "lib/c.dart" → "lib/b.dart" → "lib/a → x.dart". Edges: "lib/a → x.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+        'path': 'lib/a → x.dart',
+        'source_range': _cycleSpan('lib/a → x.dart', 2, 3, 19),
+        'project_id': 'web',
+        'rule_pointer': '/intra_module_file_cycles',
+        'recovery_hints': <String>[],
+      },
+      {
+        'code': 'INTRA_MODULE_FILE_CYCLE',
+        'severity': 'error',
+        'message': 'Intra-module file cycle: "lib/d.dart" → "lib/e.dart" → "lib/d.dart". Edges: "lib/d.dart":5:1-5:21; "lib/e.dart":6:1-6:22.',
+        'path': 'lib/d.dart',
+        'source_range': _cycleSpan('lib/d.dart', 5, 1, 21),
+        'project_id': 'web',
+        'rule_pointer': '/intra_module_file_cycles',
+        'recovery_hints': <String>[],
+      },
+    ];
+    payload['violations'] = expected;
+    policy['intra_module_file_cycles'] = true;
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(validators['public-result']!.errors(report), isEmpty);
+    expect(() => invariants(report), returnsNormally);
+    expect(
+      () => verifyLinked(report, policy, expectedCycleEdges: edges),
+      returnsNormally,
+    );
+    final first = expected.first;
+    for (final (key, wrong) in <(String, Object?)>[
+      (
+        'message',
+        'Intra-module file cycle: lib/a → x.dart → lib/c.dart → lib/b.dart → lib/a → x.dart.',
+      ),
+      (
+        'message',
+        'Intra-module file cycle: "lib/a → x.dart" → "lib/b.dart" → "lib/c.dart" → "lib/a → x.dart". Edges: "lib/a → x.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+      ),
+      (
+        'message',
+        'Intra-module file cycle: "lib/a → x.dart" → "lib/c.dart" → "lib/b.dart" → "lib/a → x.dart". Edges: "lib/a → x.dart":2:3-2:20; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+      ),
+      ('source_range', _cycleSpan('lib/a → x.dart', 2, 4, 19)),
+      ('path', 'lib/b.dart'),
+      ('project_id', 'wrong'),
+      ('rule_pointer', null),
+    ]) {
+      final saved = first[key];
+      first[key] = wrong;
+      expect(
+        () => verifyLinked(report, policy, expectedCycleEdges: edges),
+        throwsFormatException,
+        reason: key,
+      );
+      first[key] = saved;
+    }
+    for (final setting in [null, false]) {
+      policy.remove('intra_module_file_cycles');
+      if (setting != null) policy['intra_module_file_cycles'] = setting;
+      expect(
+        () => verifyLinked(report, policy, expectedCycleEdges: edges),
+        throwsFormatException,
+      );
+      payload['violations'] = <Object?>[];
+      report['status'] = 'ok';
+      report['exit_code'] = 0;
+      expect(validators['public-result']!.errors(report), isEmpty);
+      expect(() => invariants(report), returnsNormally);
+      expect(
+        () => verifyLinked(report, policy, expectedCycleEdges: edges),
+        returnsNormally,
+      );
+      payload['violations'] = expected;
+      report['status'] = 'negative';
+      report['exit_code'] = 1;
+    }
+    policy['intra_module_file_cycles'] = true;
+    final supplied = jsonObjects(jsonObject(payload['facts'])['edges']);
+    final removed = supplied.removeAt(2);
+    payload['violations'] = [expected.last];
+    jsonObject(payload['observed'])['edges'] = supplied.length;
+    expect(validators['public-result']!.errors(report), isEmpty);
+    expect(() => invariants(report), returnsNormally);
+    expect(
+      () => verifyLinked(report, policy, expectedCycleEdges: edges),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'reason',
+          contains('cycle fact inventory'),
+        ),
+      ),
+    );
+    supplied.insert(2, removed);
+    jsonObject(payload['observed'])['edges'] = supplied.length;
+    payload['violations'] = expected;
+    for (final edge in supplied) {
+      final span = jsonObject(edge['source_range']);
+      for (final endpoint in ['start', 'end']) {
+        final position = jsonObject(span[endpoint]);
+        position['line'] = (position['line'] as num).toDouble();
+        position['column'] = (position['column'] as num).toDouble();
+      }
+    }
+    expect(
+      () => verifyLinked(report, policy, expectedCycleEdges: supplied),
+      returnsNormally,
+    );
   });
   test(
     'finite module cycles require exact independent witnesses and anchors',

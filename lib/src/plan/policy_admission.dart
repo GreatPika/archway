@@ -305,6 +305,7 @@ Plan _validatedPlan(
     exclude,
     nodes,
     format: format,
+    intraModuleFileCycles: policy['intra_module_file_cycles'] as bool? ?? false,
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,

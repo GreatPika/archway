@@ -53,7 +53,7 @@ facts and access findings are preserved.
 
 Reuse the target-first Plan local permission result, including its already
 resolved source ownership; do not classify again. One terminal local collector
-retains one original fact and project per unique ordered module pair, ranked by
+retains one original fact and project per unique ordered pair, ranked by
 repository-text source path, numeric start line/column and end line/column, then
 repository-text project and context IDs. Equal ranks are indistinguishable.
 Its map keys supply adjacency directly to the shared pure Plan solver. Graph
@@ -64,9 +64,21 @@ when qualified-fact projection returns, before independent G replay; only
 findings survive. Subsequent checks build their own projection. No replay,
 retirement, assignment or compiler-extraction work changes.
 
+When Plan's strict `intra_module_file_cycles` selection is true, the same visit
+also projects same-owner dependencies between distinct canonical `fact.source`
+and direct local target paths. Module and file pairs form disjoint partitions
+of that visit. The collector holds one optional file adjacency indexed by path,
+without per-module copies: a canonical file cannot have two module owners.
+It uses the same representative ranking, pair retention, solver and diagnostic
+construction. Omission and false allocate no file index and perform no file
+graph traversal. No ownership lookup, qualification pass or native read repeats.
+Enabled file state has the same unique-pair and vertex-linear bounds, and is
+released with module state before G. Only emitted findings survive.
+
 Each cyclic component contributes one mandatory `MODULE_DEPENDENCY_CYCLE` error
 through the existing report channel. The [machine contract](../json/decision.md#confirmed-module-dependency-cycles)
-owns its exact chain, per-edge locations, structured anchor and status. Late
+owns its exact chain, per-edge locations, structured anchor and status, plus
+the opt-in `INTRA_MODULE_FILE_CYCLE` error and its option pointer. Late
 input changes or cancellation may make the report incomplete while retaining
 independently established cycles.
 
