@@ -745,6 +745,19 @@ pointer; target classification still precedes policy evaluation. For S layers
 detail to y passes S, and y to detail is denied by S. Moves recalculate the LCA
 and require partition updates; moves inside one outer branch preserve its outer
 comparison. Raw declared cycles still warn, without a layer-conflict warning.
+The normalized raw allows graph excludes self-allows and includes layer-denied
+grants. For each cyclic component Plan emits one `POLICY_CYCLE` warning, retaining
+policy validity, access decisions and the existing command warning channels and
+exit precedence. Its message shows one actual simple closed directed chain,
+starting with the least module ID in repository text order, then the least
+internal successor and a shortest forward return path. Equal-distance return
+predecessors use the least ID at the preceding distance. Components are reported
+in their starting-ID order. The primary `rule_pointer` is the first module's
+original `/nodes/i/allows`. In chain order, the message also identifies every
+source module's original allows-list pointer and target ID, for example
+`Declared dependency cycle: a → c → b → a. Evidence: a (/nodes/2/allows) → c; c (/nodes/1/allows) → b; b (/nodes/4/allows) → a.`
+Policy-only commands obtain these warnings from the loader without acquiring
+source or SDK evidence; declared grants do not prove a code dependency.
 Mermaid and node neighbors retain raw declarations, even edges denied by layers.
 Every Mermaid export labels declared allows before layer restrictions and renders
 flat modules and raw direct edges.

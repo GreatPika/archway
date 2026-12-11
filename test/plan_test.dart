@@ -2936,43 +2936,86 @@ void main() {
       expect(requests, isEmpty, reason: 'Remote contracts remain metadata.');
     },
   );
-  test(
-    'declared dependency cycles warn without invalidating the plan',
-    () async {
-      final result = await loadPolicy({
-        'version': 2,
-        'subsystems': <Object?>[],
-        'projects': <Object?>[],
-        'scope': <Object?>[],
-        'exclude': <Object?>[],
-        'nodes': [
+  test('declared cycles show actual chains and original grants while layers still deny', () async {
+    final result = await loadPolicy({
+      'version': 2,
+      'subsystems': [
+        {
+          'id': 's',
+          'responsibility': 'Layered cycle',
+          'layers': [
+            {
+              'id': 'first',
+              'members': ['a'],
+            },
+            {
+              'id': 'last',
+              'members': ['b', 'c'],
+            },
+          ],
+        },
+      ],
+      'projects': <Object?>[],
+      'scope': ['src/'],
+      'exclude': <Object?>[],
+      'nodes': [
+        for (final (id, targets) in <(String, List<String>)>[
+          ('z', ['y']),
+          ('c', ['tail', 'b']),
+          ('a', ['c']),
+          ('y', ['x']),
+          ('b', ['a']),
+          ('x', ['z']),
+          ('tail', []),
+          ('self', ['self']),
+        ])
           {
-            'id': 'app',
-            'responsibility': 'App',
-            'owns': <Object?>[],
-            'public': <Object?>[],
-            'allows': ['core'],
+            'id': id,
+            'responsibility': id,
+            if (['a', 'b', 'c'].contains(id)) 'parent': 's',
+            'owns': ['src/$id/'],
+            'public': ['src/$id/api'],
+            'allows': targets,
           },
-          {
-            'id': 'core',
-            'responsibility': 'Core',
-            'owns': <Object?>[],
-            'public': <Object?>[],
-            'allows': ['app'],
-          },
-        ],
-      }, format: dartProjectFormat);
-      expect(result.status, 'ok');
-      expect(result.diagnostics.single.code, 'POLICY_CYCLE');
-      expect(result.diagnostics.single.severity, 'warning');
-      expect(
-        (result.plan ?? fail('Expected a loaded Plan.'))
-            .allows('app', 'core')
-            .decision,
-        'allowed',
-      );
-    },
-  );
+      ],
+    }, format: dartProjectFormat);
+    expect(result.status, 'ok');
+    expect(
+      result.diagnostics.map(
+        (d) => (d.code, d.severity, d.rulePointer, d.message),
+      ),
+      [
+        (
+          'POLICY_CYCLE',
+          'warning',
+          '/nodes/2/allows',
+          'Declared dependency cycle: a → c → b → a. Evidence: '
+              'a (/nodes/2/allows) → c; c (/nodes/1/allows) → b; '
+              'b (/nodes/4/allows) → a.',
+        ),
+        (
+          'POLICY_CYCLE',
+          'warning',
+          '/nodes/5/allows',
+          'Declared dependency cycle: x → z → y → x. Evidence: '
+              'x (/nodes/5/allows) → z; z (/nodes/0/allows) → y; '
+              'y (/nodes/3/allows) → x.',
+        ),
+      ],
+    );
+    final plan = result.plan ?? fail('Expected a loaded Plan.');
+    expect(plan.allows('a', 'c').decision, 'allowed');
+    expect(plan.allows('c', 'b').decision, 'allowed');
+    expect(plan.allows('b', 'a').reason, 'layer_not_allowed');
+    expect(plan.allows('b', 'a').rulePointer, '/subsystems/0/layers');
+    expect(
+      plan.allowsPaths('src/b/file', 'src/a/api').reason,
+      'layer_not_allowed',
+    );
+    expect(plan.allows('a', 'b').reason, 'not_allowed');
+    expect(plan.node('self')?['allows'], isEmpty);
+    expect(plan.allows('self', 'self').decision, 'allowed');
+  });
   test(
     'unknown mapping keys identify their RFC6901 escaped property',
     () async {

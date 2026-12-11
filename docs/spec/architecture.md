@@ -359,6 +359,17 @@ projects containing Dart parts remains supported.
   admission the loader probes local contracts, appends cycle warnings and
   applies the final cancellation check before publishing the result with any
   empty-plan warning.
+  `dependency_cycles.dart` is a pure Plan leaf over string vertices and a borrowed
+  outgoing-neighbor callback. It uses iterative low-link DFS, then selects one
+  simple closed witness per cyclic component: least vertex, least internal
+  successor, and a forward breadth-first return path with the least predecessor
+  at the preceding distance on ties, using repository text order. It retains no
+  reverse graph or adjacency copy and uses vertex-linear scratch. The loader
+  supplies normalized raw allows, including layer-denied grants; normalized
+  self-allows are absent. It renders each transition's original allows-list
+  pointer and target through the existing `POLICY_CYCLE` warning channel, with
+  the first vertex's original allows pointer as primary. No code acquisition is
+  involved, and the final cancellation qualification remains after warnings.
   `project_format.dart` owns immutable analyzed-project configuration and its bounded
   native alphabet. One captured format governs schema, admission, ordered native
   demand, qualified package placement and use verdicts throughout the Plan generation.
