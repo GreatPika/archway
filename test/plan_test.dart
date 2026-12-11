@@ -26,6 +26,36 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test('file cycle setting admits only literal optional Booleans', () async {
+    final root = await Directory.systemTemp.createTemp('archway-file-setting-');
+    addTearDown(() => root.delete(recursive: true));
+    for (final (setting, accepted, pointer) in [
+      ('', true, null),
+      ('intra_module_file_cycles: false', true, null),
+      ('intra_module_file_cycles: true', true, null),
+      ('intra_module_file_cycles: null', false, '/intra_module_file_cycles'),
+      ('intra_module_file_cycles: "true"', false, '/intra_module_file_cycles'),
+      ('intra_module_file_cycles: 1', false, '/intra_module_file_cycles'),
+      ('file_cycles: true', false, '/file_cycles'),
+    ]) {
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n$setting\n',
+      );
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(
+        loaded.status,
+        accepted ? 'ok' : 'invalid_policy',
+        reason: setting,
+      );
+      if (!accepted) {
+        expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+        expect(loaded.diagnostics.single.rulePointer, pointer);
+      }
+    }
+  });
   test('bounded discovery references resolve before acquisition', () async {
     final profile = <String, Object?>{
       'project': 'app',

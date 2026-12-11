@@ -6,14 +6,22 @@ import 'policy.dart' show ownership;
 import 'validation.dart' show require;
 
 /// Independent finite model: all-pairs distances, never the production solver.
+List<Map<String, Object?>> codeCycleDiagnostics(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> edges,
+) => [
+  ..._graphDiagnostics(_pairs(policy, edges, files: false), files: false),
+  if (policy['intra_module_file_cycles'] == true)
+    ..._graphDiagnostics(_pairs(policy, edges, files: true), files: true),
+];
+
 // Keep mutual reachability, canonical component selection and witness extraction
 // together so the finite model has one visible derivation from its matrix.
 // ignore: halstead-volume
-List<Map<String, Object?>> moduleCycleDiagnostics(
-  Map<String, Object?> policy,
-  List<Map<String, Object?>> edges,
-) {
-  final pairs = _modulePairs(policy, edges);
+List<Map<String, Object?>> _graphDiagnostics(
+  Map<(String, String), Map<String, Object?>> pairs, {
+  required bool files,
+}) {
   final vertices = {
     for (final pair in pairs.keys) ...[pair.$1, pair.$2],
   }.toList()..sort(compareUnicode);
@@ -44,35 +52,40 @@ List<Map<String, Object?>> moduleCycleDiagnostics(
         distances,
       ),
     ];
-    diagnostics.add(_cycleDiagnostic(chain, pairs));
+    diagnostics.add(_cycleDiagnostic(chain, pairs, files: files));
   }
   return diagnostics;
 }
 
 Map<String, Object?> _cycleDiagnostic(
   List<String> chain,
-  Map<(String, String), Map<String, Object?>> pairs,
-) {
+  Map<(String, String), Map<String, Object?>> pairs, {
+  required bool files,
+}) {
   final evidence = [
     for (var i = 1; i < chain.length; i++) pairs[(chain[i - 1], chain[i])]!,
   ];
   final first = evidence.first;
   return {
-    'code': 'MODULE_DEPENDENCY_CYCLE',
+    'code': files ? 'INTRA_MODULE_FILE_CYCLE' : 'MODULE_DEPENDENCY_CYCLE',
     'severity': 'error',
     'message':
-        'Module dependency cycle: ${chain.join(' → ')}. Edges: ${evidence.map(_edgeSpan).join('; ')}.',
-    'rule_pointer': null,
+        "${files ? 'Intra-module file cycle' : 'Module dependency cycle'}: ${(files ? chain.map(jsonEncode) : chain).join(' → ')}. Edges: ${evidence.map(_edgeSpan).join('; ')}.",
+    'rule_pointer': files ? '/intra_module_file_cycles' : null,
     'path': first['source'],
     'source_range': first['source_range'],
     'project_id': first['project_id'],
   };
 }
 
-Map<(String, String), Map<String, Object?>> _modulePairs(
+// Both finite pair domains use one admission over original facts. Separating
+// these predicates would duplicate ownership and forward-kind qualification.
+// ignore: halstead-volume, cyclomatic-complexity
+Map<(String, String), Map<String, Object?>> _pairs(
   Map<String, Object?> policy,
-  List<Map<String, Object?>> edges,
-) {
+  List<Map<String, Object?>> edges, {
+  required bool files,
+}) {
   final pairs = <(String, String), Map<String, Object?>>{};
   for (final edge in edges) {
     final resolution = edge['resolution'] as Map<String, Object?>;
@@ -83,8 +96,15 @@ Map<(String, String), Map<String, Object?>> _modulePairs(
     }
     final source = ownership(policy, edge['source'] as String).$1;
     final target = ownership(policy, resolution['path'] as String).$1;
-    if (source == null || target == null || source == target) continue;
-    final pair = (source, target);
+    if (source == null ||
+        target == null ||
+        (files ? source != target : source == target)) {
+      continue;
+    }
+    final sourcePath = edge['source'] as String;
+    final targetPath = resolution['path'] as String;
+    if (files && sourcePath == targetPath) continue;
+    final pair = files ? (sourcePath, targetPath) : (source, target);
     final previous = pairs[pair];
     if (previous == null || _compareEvidence(edge, previous) < 0) {
       pairs[pair] = edge;

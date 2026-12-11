@@ -23,6 +23,7 @@ class Plan {
   final Set<String> excludeDirectoryBasenames;
   final List<PlanNode> nodes;
   final ProjectFormat format;
+  final bool intraModuleFileCycles;
 
   /// Selected owner IDs with their original first occupancy selection pointer.
   Map<String, String> get occupiedNodes => structure.occupiedNodes;
@@ -52,6 +53,7 @@ class Plan {
     List<String> exclude,
     List<PlanNode> nodes, {
     required this.format,
+    this.intraModuleFileCycles = false,
     Iterable<String> excludeDirectoryBasenames = const [],
     Map<String, String> occupiedNodes = const {},
     StructuralConfiguration? structure,

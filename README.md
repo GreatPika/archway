@@ -105,6 +105,23 @@ preview. Use a stable Dart SDK satisfying the
 [package's execution constraint](pubspec.yaml).
 The preview does not have the `subsystem` command.
 
+### Dependency cycles
+
+Current-source `check` fails on confirmed dependency cycles between modules,
+even when every access is permitted. This also applies to existing policies;
+declared `allows` cycles remain policy warnings.
+
+To additionally reject cycles between files inside one module, add this root
+setting to the version 2 policy:
+
+```yaml
+intra_module_file_cycles: true
+```
+
+Omission or `false` disables file-cycle checking. Use a real Boolean; null and
+strings are invalid. Upgrade the executable before adding the key: older
+loaders reject it. See the [cycle rules and exact diagnostics](contracts/json/decision.md#intra-module-file-dependency-cycles).
+
 ### Policy and JSON response versions
 
 The current source accepts policy version 2 and `archway init` creates a flat

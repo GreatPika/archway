@@ -7,6 +7,9 @@
       "type": "integer",
       "const": 2
     },
+    "intra_module_file_cycles": {
+      "type": "boolean"
+    },
     "projects": {
       "type": "array",
       "items": {

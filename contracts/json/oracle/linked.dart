@@ -1,7 +1,7 @@
 import '../../../tool/validation/json_values.dart' show sameJson;
 import 'declarations.dart' show declarationDiagnostics, requiredDiagnostics;
 import 'dependency_cycles.dart'
-    show moduleCycleDiagnostics, verifyCycleDiagnostics, verifyCycleInventory;
+    show codeCycleDiagnostics, verifyCycleDiagnostics, verifyCycleInventory;
 import 'edges.dart' show expectedEdgeDiagnostics, indexNamedFiles;
 import 'policy.dart'
     show
@@ -207,11 +207,15 @@ void _verifyCheckDiagnostics(
     'linked fixture requires owned sources',
   );
   if (expectedCycleEdges != null) {
-    verifyCycleDiagnostics(moduleCycleDiagnostics(policy, expectedCycleEdges), [
+    verifyCycleDiagnostics(codeCycleDiagnostics(policy, expectedCycleEdges), [
       for (final diagnostic
           in (payload['violations'] as List<Object?>)
               .cast<Map<String, Object?>>())
-        if (diagnostic['code'] == 'MODULE_DEPENDENCY_CYCLE') diagnostic,
+        if ([
+          'MODULE_DEPENDENCY_CYCLE',
+          'INTRA_MODULE_FILE_CYCLE',
+        ].contains(diagnostic['code']))
+          diagnostic,
     ]);
   }
   final edgeDiagnostics = expectedEdgeDiagnostics(policy, edges, named);
@@ -233,7 +237,10 @@ void _verifyCheckDiagnostics(
         in (payload['violations'] as List<Object?>)
             .cast<Map<String, Object?>>())
       if (expectedCycleEdges == null ||
-          diagnostic['code'] != 'MODULE_DEPENDENCY_CYCLE')
+          ![
+            'MODULE_DEPENDENCY_CYCLE',
+            'INTRA_MODULE_FILE_CYCLE',
+          ].contains(diagnostic['code']))
         [
           diagnostic['code'],
           diagnostic['rule_pointer'],

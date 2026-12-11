@@ -792,7 +792,30 @@ The closed chain repeats its start. Module IDs remain plain tokens; every source
 path is JSON-encoded, including embedded delimiters. Each transition carries
 its full 1-based start and end position in witness order.
 
-### Finite module-cycle conformance
+### Intra-module file dependency cycles
+
+Version 2 admits the optional root Boolean `intra_module_file_cycles`.
+Omission and `false` disable this projection; only `true` enables it. Null,
+strings, numbers and other types fail `POLICY_SCHEMA_INVALID` at
+`/intra_module_file_cycles` before Plan publication or adapter admission.
+The root remains closed, the required fields and policy/public schema versions
+remain unchanged. Upgrade the executable before using the key: older loaders
+reject it.
+
+The [same qualified Stage F visit](../assignment/design.md#qualified-module-dependency-projection)
+projects confirmed forward local dependencies between distinct canonical file
+paths with the same known module owner. A same-file dependency, reverse
+`part_of` or cross-owner dependency cannot supply a file edge. The module rule
+remains mandatory. Each file cyclic component emits `INTRA_MODULE_FILE_CYCLE`
+with severity `error`, pointer `/intra_module_file_cycles`, and the first
+transition's original source path, complete range and project as its anchor.
+Selection and representative ranking follow the module rule using file paths
+as vertices. Every vertex and per-edge source token is JSON-quoted:
+`Intra-module file cycle: "lib/x.dart" → "lib/y.dart" → "lib/x.dart". Edges: "lib/x.dart":1:1-1:17; "lib/y.dart":2:1-2:17.`
+A complete finding makes check `negative`/1; independent incompleteness retains
+it under `incomplete`/2. Access permission remains independent.
+
+### Finite code-cycle conformance
 
 Cycle-specific linked checks supply `expectedCycleEdges` separately from the
 report. Null preserves the existing linked scope, which rejects unexpected cycle
@@ -803,7 +826,11 @@ fact and its finding together cannot establish conformance.
 The finite oracle independently computes all-pairs shortest distances and mutual
 reachability over eligible local facts, without importing the production solver.
 It checks the canonical witness, representative ranking and exact diagnostic
-proof defined [above](#confirmed-module-dependency-cycles). Findings are compared
+proof defined for [modules](#confirmed-module-dependency-cycles) and
+[files](#intra-module-file-dependency-cycles). File expectations exist only when
+the parsed Boolean is true; a file finding while disabled is rejected. Both
+dedicated codes are compared without trusting the report's fact inventory.
+Findings are compared
 as an exact multiset independently of existing access/declaration diagnostic
 comparison, rejecting duplicate, missing, unclosed, fabricated or omitted proofs
 and incorrect locations or pointers.

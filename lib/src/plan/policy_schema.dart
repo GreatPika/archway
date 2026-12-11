@@ -23,6 +23,7 @@ PolicyDiagnostic? validatePolicySchema(
   for (final key in policy.keys) {
     if (![
       ...required,
+      'intra_module_file_cycles',
       'subsystems',
       'exclude_directory_basenames',
       'external_dependencies',
@@ -106,6 +107,10 @@ String? _validateShape(
   ProjectFormat format,
   bool Function(Object?) admitsTemplate,
 ) {
+  if (policy.containsKey('intra_module_file_cycles') &&
+      policy['intra_module_file_cycles'] is! bool) {
+    return '/intra_module_file_cycles';
+  }
   for (final key in ['scope', 'exclude']) {
     final error = _validateArray(policy[key], _schemaPath, '/$key');
     if (error != null) return error;
