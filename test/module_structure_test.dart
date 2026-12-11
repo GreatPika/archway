@@ -192,6 +192,7 @@ const _externalGrants = <String, Set<String>>{
     'inspection/observations.dart',
     'inspection/observed_inputs.dart',
     'inspection/report.dart',
+    'inspection/code_dependency_cycles.dart',
   },
   'dart:typed_data': {
     'inspection/dart_resources.dart',
@@ -410,6 +411,7 @@ _Reach? _targetFamily(String target) {
     'plan/policy_loader.dart' || 'plan/policy_admission.dart' => _Reach.loader,
     'plan/plan.dart' => _Reach.query,
     'inspection/assessment.dart' => _Reach.assessment,
+    'inspection/code_dependency_cycles.dart' => _Reach.assessment,
     'inspection/forbidden_paths.dart' => _Reach.assessment,
     'inspection/required_files.dart' => _Reach.assessment,
     'inspection/report.dart' => _Reach.report,
@@ -1406,6 +1408,7 @@ void _capabilityTests() {
     ('lib/src/io/file_output.dart', 'dart:io'),
     ('lib/src/io/physical_paths.dart', 'dart:io'),
     ('lib/src/inspection/project_evidence.dart', 'dart:collection'),
+    ('lib/src/inspection/code_dependency_cycles.dart', 'dart:convert'),
   ]) {
     test('exact file privilege $source $uri does not extend to helpers', () {
       final root = _policyFixture();
@@ -1696,61 +1699,65 @@ void _reachabilityTests() {
       _expectReach(root, 'plan-query', query, yaml);
     },
   );
-  for (final target in [
-    'plan/policy_loader.dart',
-    'io/file_output.dart',
-    'io/physical_paths.dart',
-    'inspection/corpus.dart',
-    'inspection/observations.dart',
-    'inspection/physical_paths.dart',
-    'inspection/dart_adapter.dart',
-    'inspection/dart_context.dart',
-    'inspection/dart_compatibility.dart',
-    'inspection/dart_directives.dart',
-    'inspection/dart_flutter.dart',
-    'inspection/dart_packages.dart',
-    'inspection/dart_package_config_shape.dart',
-    'inspection/dart_provenance_inputs.dart',
-    'inspection/dart_parts.dart',
-    'inspection/dart_resources.dart',
-    'inspection/dart_target_resolver.dart',
-    'inspection/dart_runtime.dart',
-    'inspection/runtime_process.dart',
+  for (final source in [
+    'lib/src/inspection/assessment.dart',
+    'lib/src/inspection/code_dependency_cycles.dart',
   ]) {
-    test('Assessment refuses acquired role $target on admitted edges', () {
-      final root = _policyFixture();
-      const source = 'lib/src/inspection/assessment.dart';
-      const bridge = 'lib/src/inspection/ordinary.dart';
-      _edge(root, source, bridge);
-      _write(root, bridge, 'library;');
-      _write(root, 'lib/src/$target', 'library;');
-      expect(_verdict(root), isEmpty);
-      _edge(root, bridge, 'lib/src/$target');
-      _expectReach(root, 'assessment', source, 'lib/src/$target');
-    });
-  }
-  for (final (owner, uri) in [
-    ('lib/src/plan/policy_loader.dart', 'dart:io'),
-    ('lib/src/plan/policy_yaml.dart', 'package:yaml/yaml.dart'),
-    (
-      'lib/src/inspection/dart_context.dart',
-      'package:analyzer/dart/ast/ast.dart',
-    ),
-  ]) {
-    test('Assessment independently refuses reachable external $uri', () {
-      final root = _policyFixture();
-      const source = 'lib/src/inspection/assessment.dart';
-      _edge(root, owner, uri);
-      if (uri.startsWith('package:analyzer/')) _attach(root, owner);
-      expect(_verdict(root), isEmpty);
-      _edge(root, source, owner);
-      _expectReach(root, 'assessment', source, uri);
-    });
+    for (final target in [
+      'plan/policy_loader.dart',
+      'io/file_output.dart',
+      'io/physical_paths.dart',
+      'inspection/corpus.dart',
+      'inspection/observations.dart',
+      'inspection/physical_paths.dart',
+      'inspection/dart_adapter.dart',
+      'inspection/dart_context.dart',
+      'inspection/dart_compatibility.dart',
+      'inspection/dart_directives.dart',
+      'inspection/dart_flutter.dart',
+      'inspection/dart_packages.dart',
+      'inspection/dart_package_config_shape.dart',
+      'inspection/dart_provenance_inputs.dart',
+      'inspection/dart_parts.dart',
+      'inspection/dart_resources.dart',
+      'inspection/dart_target_resolver.dart',
+      'inspection/dart_runtime.dart',
+      'inspection/runtime_process.dart',
+    ]) {
+      test('$source refuses acquired role $target on admitted edges', () {
+        final root = _policyFixture();
+        const bridge = 'lib/src/inspection/ordinary.dart';
+        _edge(root, source, bridge);
+        _write(root, bridge, 'library;');
+        _write(root, 'lib/src/$target', 'library;');
+        expect(_verdict(root), isEmpty);
+        _edge(root, bridge, 'lib/src/$target');
+        _expectReach(root, 'assessment', source, 'lib/src/$target');
+      });
+    }
+    for (final (owner, uri) in [
+      ('lib/src/plan/policy_loader.dart', 'dart:io'),
+      ('lib/src/plan/policy_yaml.dart', 'package:yaml/yaml.dart'),
+      (
+        'lib/src/inspection/dart_context.dart',
+        'package:analyzer/dart/ast/ast.dart',
+      ),
+    ]) {
+      test('$source independently refuses reachable external $uri', () {
+        final root = _policyFixture();
+        _edge(root, owner, uri);
+        if (uri.startsWith('package:analyzer/')) _attach(root, owner);
+        expect(_verdict(root), isEmpty);
+        _edge(root, source, owner);
+        _expectReach(root, 'assessment', source, uri);
+      });
+    }
   }
   for (final target in [
     'lib/src/plan/policy_loader.dart',
     'lib/src/plan/plan.dart',
     'lib/src/inspection/assessment.dart',
+    'lib/src/inspection/code_dependency_cycles.dart',
     'lib/src/inspection/report.dart',
   ]) {
     for (final rooted in [false, true]) {

@@ -435,6 +435,19 @@ projects containing Dart parts remains supported.
   reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
+  `code_dependency_cycles.dart` owns the invocation-local terminal module graph
+  and existing-format diagnostics. After raw/repeated qualification, Assessment
+  feeds it during the existing fact/admission loop using both ownership results
+  from Plan's target-first local permission call. No repeat classification or
+  native acquisition is added. One ordered-pair map retains ranked original
+  evidence and lends its keys directly to `plan/dependency_cycles.dart`; no
+  second adjacency or reverse graph is retained. A local projection helper owns
+  allocation, admission and diagnostic integration, then releases the collector
+  before G replay. Access decisions, physical facts, adapter boundaries and CLI
+  publication remain with their existing owners. The module-structure verifier
+  assigns this library Assessment's reach restrictions and its exact standard
+  encoding capability, with no native/IO grant.
+
   `required_files.dart` prepares exact addresses and qualifies activation before
   Inspection probes targets. When probes change ledger qualification,
   Inspection invokes it again to qualify conditional activation. Terminal

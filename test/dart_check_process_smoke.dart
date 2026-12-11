@@ -250,6 +250,74 @@ nodes:
     final originalPolicy = policy.readAsStringSync();
     final originalMain = at('lib/app/main.dart').readAsStringSync();
     final originalSpec = at('pubspec.yaml').readAsStringSync();
+    // Mandatory module cycles use actual imports, including when another target is unresolved.
+    policy.writeAsStringSync(
+      originalPolicy
+          .replaceFirst(
+            'allows: [], public: []}',
+            'allows: [core], public: [lib/app/main.dart]}',
+          )
+          .replaceFirst(
+            'allows: [], public: []}',
+            'allows: [app], public: [lib/core/private.dart]}',
+          ),
+    );
+    at('lib/core/private.dart')
+        .writeAsStringSync("import '../app/main.dart';\n");
+    for (final incomplete in [false, true]) {
+      at('lib/app/main.dart').writeAsStringSync(
+        '$originalMain${incomplete ? "import 'missing.dart';\n" : ''}',
+      );
+      final cycleReport = await invoke(
+        incomplete ? 2 : 1,
+        realPath,
+        expectedSdk: selectedSdkVersion,
+      );
+      check(
+        cycleReport['status'] == (incomplete ? 'incomplete' : 'negative'),
+        'Module cycle status mismatch',
+      );
+      final payload = jsonObject(cycleReport['payload']);
+      final cycles = jsonObjects(payload['violations'])
+          .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
+          .toList();
+      check(
+        cycles.length == 1 && jsonObjects(payload['violations']).length == 1,
+        'Expected exactly one mandatory module cycle: $cycles',
+      );
+      check(
+        sameJson(cycles.single, {
+          'code': 'MODULE_DEPENDENCY_CYCLE',
+          'severity': 'error',
+          'message': 'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:31; "lib/core/private.dart":1:1-1:27.',
+          'rule_pointer': null,
+          'path': 'lib/app/main.dart',
+          'project_id': 'dart',
+          'source_range': {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 31},
+          },
+          'recovery_hints': <String>[],
+        }),
+        'Module cycle proof or first-edge anchor mismatch: $cycles',
+      );
+      check(
+        payload['analysis_complete'] == !incomplete,
+        'Module cycle completeness mismatch',
+      );
+      if (incomplete) {
+        check(
+          jsonObjects(payload['unknowns'])
+              .any((row) => row['code'] == 'UNRESOLVED_IMPORT'),
+          'Missing unresolved control',
+        );
+      }
+    }
+    at('lib/core/private.dart').writeAsStringSync('class Thing {}\n');
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
+    policy.writeAsStringSync(originalPolicy);
+
     at('pubspec.yaml').writeAsStringSync(
       '$originalSpec'
       'dependencies:\n  collection: $fixtureCollectionVersion\n',

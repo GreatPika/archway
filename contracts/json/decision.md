@@ -768,6 +768,30 @@ Diagnostics always carry code/severity/message/rule_pointer/source_range/project
 
 JSON Schema validates shape, enums and expressible implications. Cross-field arithmetic, sortedness, uniqueness by key, range ordering, candidate identity, residual subsets and direct policy predicates additionally require semantic conformance checks; the schema alone cannot certify them. `test/contracts/public_contract_test.dart` exercises `validate_contract.dart` with illustrative semantic checks and adversarial fixtures, not a complete validator for Archway implementations. The actual implementation acceptance suite must enforce every normative requirement here, the assignment/path matrix. Passing these contract fixtures closes a design-consistency gate only; it is not evidence that Dart, paths or process handling work on real platforms.
 
+### Confirmed module dependency cycles
+
+`check` always evaluates confirmed module dependencies after the
+[qualified Stage F projection](../assignment/design.md#qualified-module-dependency-projection).
+Declared allows alone do not supply code edges. Graph eligibility, qualification
+and work lifetime belong to that projection; access decisions and reported facts
+retain their existing meaning. Each cyclic component produces one
+`MODULE_DEPENDENCY_CYCLE` violation independently of permissions and project
+boundaries. A complete report with this error is `negative`/1; independently
+incomplete evidence retains the finding under `incomplete`/2. Policy and public
+schema versions remain 2, with the existing diagnostic fields.
+
+The shared solver selects the least module ID, least internal successor and a
+shortest forward return path with the least preceding-level predecessor on ties,
+using repository text order. Each pair uses the original representative ranked
+by source path, numeric start line/column and end line/column, project ID and
+context ID. The finding has severity `error`, a null `rule_pointer`, and the first
+transition's original path, full source range and project ID as structured
+anchor. Its message grammar is:
+`Module dependency cycle: a → b → a. Edges: "lib/a.dart":1:1-1:17; "lib/b.dart":2:1-2:17.`
+The closed chain repeats its start. Module IDs remain plain tokens; every source
+path is JSON-encoded, including embedded delimiters. Each transition carries
+its full 1-based start and end position in witness order.
+
 ### Finite module-cycle conformance
 
 Cycle-specific linked checks supply `expectedCycleEdges` separately from the
@@ -777,24 +801,12 @@ multiset before projection, including parallel and non-witness facts; removing a
 fact and its finding together cannot establish conformance.
 
 The finite oracle independently computes all-pairs shortest distances and mutual
-reachability over local `import`, `export` and forward `part` facts whose source
-and target have distinct module owners. `type_only` and permission verdicts do
-not exclude these pairs. Reverse `part_of`, same-owner and nonlocal facts do not
-supply module transitions. Each cyclic component selects its least module ID,
-least internal successor and shortest forward return path; equal-distance return
-predecessors use the least preceding-level ID. Text comparisons use Unicode
-scalar order. Each pair selects the least source path, then numeric start line,
-start column, end line and end column, then project ID and context ID.
-
-The matched `MODULE_DEPENDENCY_CYCLE` finding must have severity `error`, a null
-`rule_pointer`, and the first transition's structured path, full source range and
-project ID. Its exact message is, for example,
-`Module dependency cycle: a → b → a. Edges: "lib/a.dart":1:1-1:17; "lib/b.dart":2:1-2:17.`
-Module IDs remain plain tokens; every source path is JSON-encoded, including
-embedded delimiters. Each transition has its full 1-based start and end position
-in witness order. Findings are compared as an exact multiset independently of
-existing access/declaration diagnostic comparison, rejecting duplicate, missing,
-unclosed, fabricated or omitted proofs and incorrect locations or pointers.
+reachability over eligible local facts, without importing the production solver.
+It checks the canonical witness, representative ranking and exact diagnostic
+proof defined [above](#confirmed-module-dependency-cycles). Findings are compared
+as an exact multiset independently of existing access/declaration diagnostic
+comparison, rejecting duplicate, missing, unclosed, fabricated or omitted proofs
+and incorrect locations or pointers.
 
 This authored JSON2 route certifies finite result coherence only. It does not
 establish production cycle evaluation, compiler provenance, qualification,

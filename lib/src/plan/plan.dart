@@ -411,17 +411,23 @@ class Plan {
 
   /// Evidence can name non-file paths. Skip the source for an unowned target,
   /// and admit the original file spellings only after finding both owners.
-  ({Ownership target, PolicyDecision? decision}) localPathPermission(
-    String from,
-    String to,
-  ) {
+  ({Ownership? source, Ownership target, PolicyDecision? decision})
+  localPathPermission(String from, String to) {
     final target = owner(to);
-    if (target.ownerId == null) return (target: target, decision: null);
+    if (target.ownerId == null) {
+      return (source: null, target: target, decision: null);
+    }
     final source = owner(from);
-    if (source.ownerId == null) return (target: target, decision: null);
+    if (source.ownerId == null) {
+      return (source: source, target: target, decision: null);
+    }
     normalizeRepositoryPath(from, file: true);
     normalizeRepositoryPath(to, file: true);
-    return (target: target, decision: _filePermission(source.ownerId, target));
+    return (
+      source: source,
+      target: target,
+      decision: _filePermission(source.ownerId, target),
+    );
   }
 
   /// A resolved manifest role is an owner ID, never fabricated file ownership.
