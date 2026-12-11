@@ -91,6 +91,152 @@ void main() {
       }
     }
   });
+  test(
+    'finite module cycles require exact independent witnesses and anchors',
+    () {
+      final policy = _cyclePolicy();
+      final edges = _cycleEdges();
+      final correct = _cycleReport(directory, edges);
+      void admitted(Map<String, Object?> value) {
+        expect(validators['public-result']!.errors(value), isEmpty);
+        expect(() => invariants(value), returnsNormally);
+      }
+
+      admitted(correct);
+      expect(validators['policy']!.errors(policy), isEmpty);
+      expect(
+        () => verifyLinked(correct, policy, expectedCycleEdges: edges),
+        returnsNormally,
+      );
+      // JSON2 integer-valued decimals retain the same independently authored
+      // witness, including numeric representative ranking over parallel facts.
+      for (final keepParallel in [true, false]) {
+        final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
+        if (!keepParallel) decimals.removeAt(0);
+        for (final edge in decimals) {
+          final range = jsonObject(edge['source_range']);
+          for (final endpoint in ['start', 'end']) {
+            final position = jsonObject(range[endpoint]);
+            position['line'] = (position['line'] as num).toDouble();
+            position['column'] = (position['column'] as num).toDouble();
+          }
+        }
+        final value = _cycleReport(directory, decimals);
+        admitted(value);
+        expect(
+          () => verifyLinked(value, policy, expectedCycleEdges: decimals),
+          returnsNormally,
+          reason: 'integral decimals with parallel facts: $keepParallel',
+        );
+      }
+      // The historical scope still rejects extra cycle findings without facts.
+      expect(() => verifyLinked(correct, policy), throwsFormatException);
+      final first = jsonObjects(jsonObject(correct['payload'])['violations'])
+          .first;
+      for (final (field, wrong) in <(String, Object?)>[
+        (
+          'message',
+          'Module dependency cycle: a → c → b. Edges: "lib/a.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+        ),
+        (
+          'message',
+          'Module dependency cycle: a → c → b → a. Edges: "lib/a.dart":2:3-2:19; "lib/b.dart":3:1-3:18.',
+        ),
+        (
+          'message',
+          'Module dependency cycle: a → b → c → a. Edges: "lib/a.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+        ),
+        (
+          'message',
+          'Module dependency cycle: a → c → b → a. Edges: "lib/a.dart":10:3-10:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+        ),
+        ('message', (first['message'] as String).replaceFirst('2:19', '2:18')),
+        ('path', 'lib/b.dart'),
+        ('project_id', 'other'),
+        ('rule_pointer', '/nodes/0/allows'),
+        ('severity', 'warning'),
+        ('source_range', _cycleSpan('lib/a.dart', 2, 4, 19)),
+      ]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        jsonObjects(jsonObject(value['payload'])['violations']).first[field] =
+            wrong;
+        if (field != 'severity') admitted(value);
+        expect(
+          () => verifyLinked(value, policy, expectedCycleEdges: edges),
+          throwsFormatException,
+          reason: '$field: $wrong',
+        );
+      }
+      for (final duplicate in [false, true]) {
+        final value = jsonObject(jsonDecode(jsonEncode(correct)));
+        final findings =
+            jsonObject(value['payload'])['violations'] as List<Object?>;
+        if (duplicate) {
+          findings.add(jsonDecode(jsonEncode(first)));
+        } else {
+          findings.removeAt(0);
+        }
+        admitted(value);
+        expect(
+          () => verifyLinked(value, policy, expectedCycleEdges: edges),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+  test('finite cycle inventory rejects coherent edge and finding omissions', () {
+    final policy = _cyclePolicy();
+    final edges = _cycleEdges();
+    for (final change in [
+      'parallel',
+      'closing-and-finding',
+      'fabricated',
+      'coordinate',
+      'duplicate',
+    ]) {
+      final value = _cycleReport(directory, edges);
+      final payload = jsonObject(value['payload']);
+      final reported = jsonObject(payload['facts'])['edges'] as List<Object?>;
+      switch (change) {
+        case 'parallel':
+          reported.removeAt(0);
+        case 'closing-and-finding':
+          reported.removeAt(3);
+          (payload['violations'] as List<Object?>).removeAt(0);
+        case 'fabricated':
+          jsonObject(reported.first)['specifier'] = './fabricated.dart';
+        case 'coordinate':
+          jsonObject(
+            jsonObject(jsonObject(reported.first)['source_range'])['end'],
+          )['column'] = 18;
+        case 'duplicate':
+          reported.add(jsonDecode(jsonEncode(reported.first)));
+      }
+      jsonObject(payload['observed'])['edges'] = reported.length;
+      // A duplicate fact has its own uniqueness gate; every other corruption
+      // remains a valid standalone JSON2 report and reaches linked comparison.
+      expect(validators['public-result']!.errors(value), isEmpty);
+      if (change != 'duplicate') {
+        expect(() => invariants(value), returnsNormally);
+      }
+      expect(
+        () => verifyLinked(value, policy, expectedCycleEdges: edges),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'inventory guard',
+            contains('cycle fact inventory'),
+          ),
+        ),
+        reason: change,
+      );
+    }
+    final reordered = _cycleReport(directory, edges.reversed.toList());
+    expect(
+      () => verifyLinked(reordered, policy, expectedCycleEdges: edges),
+      returnsNormally,
+    );
+  });
   test('JSON2 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
@@ -904,3 +1050,128 @@ const _absolutePathCase = {
     ],
   },
 };
+
+Map<String, Object?> _cyclePolicy() => {
+  'version': 2,
+  'subsystems': <Object?>[],
+  'projects': <Object?>[],
+  'scope': ['lib/'],
+  'exclude': <Object?>[],
+  'nodes': [
+    for (final id in ['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+      {
+        'id': id,
+        'responsibility': 'Finite module $id',
+        'owns': ['lib/$id.dart'],
+        'public': ['lib/$id.dart'],
+        'allows': [
+          'a',
+          'b',
+          'c',
+          'd',
+          'e',
+          'f',
+          'g',
+        ].where((x) => x != id).toList(),
+      },
+  ],
+};
+
+Map<String, Object?> _cycleSpan(String source, int line, int column, int end) =>
+    {
+      'path': source,
+      'start': {'line': line, 'column': column},
+      'end': {'line': line, 'column': end},
+    };
+
+// Keep the independently authored edge table visible as one finite inventory.
+// ignore: halstead-volume
+List<Map<String, Object?>> _cycleEdges() {
+  const context =
+      'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
+  return [
+    for (final (source, target, kind, line, column, end) in [
+      ('a', 'c', 'import', 10, 3, 19),
+      ('a', 'c', 'import', 2, 3, 19),
+      ('b', 'a', 'export', 3, 1, 18),
+      ('c', 'b', 'part', 4, 1, 20),
+      ('d', 'e', 'import', 5, 1, 21),
+      ('e', 'd', 'export', 6, 1, 22),
+      ('f', 'g', 'import', 7, 1, 23),
+      ('g', 'f', 'part_of', 8, 1, 24),
+      ('g', 'g', 'import', 9, 1, 25),
+    ])
+      {
+        'project_id': 'web',
+        'context_id': context,
+        'source': 'lib/$source.dart',
+        'source_range': _cycleSpan('lib/$source.dart', line, column, end),
+        'kind': kind,
+        'specifier': './$target.dart',
+        'type_only': source == 'a',
+        'resolution': {
+          'kind': 'local',
+          'path': 'lib/$target.dart',
+          'canonical_file_uri': 'file:///repo/lib/$target.dart',
+          'via_path': null,
+        },
+      },
+  ];
+}
+
+// Keep the literal expected messages beside the complete authored JSON2 frame.
+// Generating expected messages would remove their independent proof value.
+// ignore: source-lines-of-code, halstead-volume
+Map<String, Object?> _cycleReport(
+  Directory directory,
+  List<Map<String, Object?>> edges,
+) {
+  final result = readContractJson(
+    directory,
+    'fixtures/check-complete-fact.json',
+  );
+  result['status'] = 'negative';
+  result['exit_code'] = 1;
+  final payload = jsonObject(result['payload']);
+  payload['scope'] = ['lib/'];
+  payload['nodes'] = 7;
+  payload['facts'] = {'edges': jsonDecode(jsonEncode(edges))};
+  final coverage = jsonObject(payload['coverage']);
+  final template = jsonObjects(coverage['files']).single;
+  final sources = edges.map((edge) => edge['source'] as String).toSet().toList()
+    ..sort();
+  coverage['files'] = [
+    for (final source in sources) {...template, 'path': source},
+  ];
+  final project = jsonObjects(coverage['projects']).single;
+  project['files'] = sources.length;
+  project['analyzed_files'] = sources.length;
+  payload['observed'] = {
+    'files': sources.length,
+    'analyzed_files': sources.length,
+    'edges': edges.length,
+  };
+  payload['violations'] = [
+    {
+      'code': 'MODULE_DEPENDENCY_CYCLE',
+      'severity': 'error',
+      'message': 'Module dependency cycle: a → c → b → a. Edges: "lib/a.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
+      'path': 'lib/a.dart',
+      'source_range': _cycleSpan('lib/a.dart', 2, 3, 19),
+      'project_id': 'web',
+      'rule_pointer': null,
+      'recovery_hints': <String>[],
+    },
+    {
+      'code': 'MODULE_DEPENDENCY_CYCLE',
+      'severity': 'error',
+      'message': 'Module dependency cycle: d → e → d. Edges: "lib/d.dart":5:1-5:21; "lib/e.dart":6:1-6:22.',
+      'path': 'lib/d.dart',
+      'source_range': _cycleSpan('lib/d.dart', 5, 1, 21),
+      'project_id': 'web',
+      'rule_pointer': null,
+      'recovery_hints': <String>[],
+    },
+  ];
+  return result;
+}

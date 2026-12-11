@@ -768,6 +768,39 @@ Diagnostics always carry code/severity/message/rule_pointer/source_range/project
 
 JSON Schema validates shape, enums and expressible implications. Cross-field arithmetic, sortedness, uniqueness by key, range ordering, candidate identity, residual subsets and direct policy predicates additionally require semantic conformance checks; the schema alone cannot certify them. `test/contracts/public_contract_test.dart` exercises `validate_contract.dart` with illustrative semantic checks and adversarial fixtures, not a complete validator for Archway implementations. The actual implementation acceptance suite must enforce every normative requirement here, the assignment/path matrix. Passing these contract fixtures closes a design-consistency gate only; it is not evidence that Dart, paths or process handling work on real platforms.
 
+### Finite module-cycle conformance
+
+Cycle-specific linked checks supply `expectedCycleEdges` separately from the
+report. Null preserves the existing linked scope, which rejects unexpected cycle
+findings. An explicit inventory must deeply match the complete reported edge
+multiset before projection, including parallel and non-witness facts; removing a
+fact and its finding together cannot establish conformance.
+
+The finite oracle independently computes all-pairs shortest distances and mutual
+reachability over local `import`, `export` and forward `part` facts whose source
+and target have distinct module owners. `type_only` and permission verdicts do
+not exclude these pairs. Reverse `part_of`, same-owner and nonlocal facts do not
+supply module transitions. Each cyclic component selects its least module ID,
+least internal successor and shortest forward return path; equal-distance return
+predecessors use the least preceding-level ID. Text comparisons use Unicode
+scalar order. Each pair selects the least source path, then numeric start line,
+start column, end line and end column, then project ID and context ID.
+
+The matched `MODULE_DEPENDENCY_CYCLE` finding must have severity `error`, a null
+`rule_pointer`, and the first transition's structured path, full source range and
+project ID. Its exact message is, for example,
+`Module dependency cycle: a → b → a. Edges: "lib/a.dart":1:1-1:17; "lib/b.dart":2:1-2:17.`
+Module IDs remain plain tokens; every source path is JSON-encoded, including
+embedded delimiters. Each transition has its full 1-based start and end position
+in witness order. Findings are compared as an exact multiset independently of
+existing access/declaration diagnostic comparison, rejecting duplicate, missing,
+unclosed, fabricated or omitted proofs and incorrect locations or pointers.
+
+This authored JSON2 route certifies finite result coherence only. It does not
+establish production cycle evaluation, compiler provenance, qualification,
+replay, executable framing, OS exit or installation acceptance. Those require
+their separate owning routes in [acceptance](../../docs/spec/acceptance.md).
+
 ## CLI grammar
 
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
