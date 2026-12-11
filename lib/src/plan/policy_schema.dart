@@ -1038,7 +1038,7 @@ String? _validateForbiddenPaths(Map<Object?, Object?> block) {
   return null;
 }
 
-// Closed selector grammar preserves the first original field failure across exclusive exact and affix forms.
+// Closed selector conjunction preserves the first original field failure across all supplied axes.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 String? _validateForbiddenPathSelector(Object? path, String pointer) {
   final nested = _validateFields(path, [], [
