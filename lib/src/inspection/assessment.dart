@@ -31,11 +31,9 @@ class _FileAssessment {
     String file,
     Map<String, ProjectEvidence> evidence,
   ) {
-    final language = sourceLanguage(file);
-    final relevant = plan.projects.where((p) => p.adapter == language);
     final candidates = <_FileCandidate>[];
     final unresolved = <String>[];
-    for (final project in relevant) {
+    for (final project in plan.projects) {
       final result = evidence[project.id];
       if (result == null || !result.discoveryComplete) {
         unresolved.add(project.id);
@@ -96,10 +94,8 @@ class _FileAssessment {
   void _applyDiscoveryConflicts(Plan plan, Set<String> conflictedProjects) {
     final unresolvedProjects = unresolved.toSet();
     if (conflictedProjects.isNotEmpty && plan.projects.isNotEmpty) {
-      final language = sourceLanguage(path);
       for (final project in plan.projects) {
-        if (project.adapter == language &&
-            conflictedProjects.contains(project.id)) {
+        if (conflictedProjects.contains(project.id)) {
           unresolvedProjects.add(project.id);
         }
       }
