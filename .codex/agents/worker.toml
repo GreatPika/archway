@@ -1,7 +1,7 @@
 name = "worker"
 description = "Write-enabled worker for bounded repository tasks, with or without a plan or Change Contract."
-model = "gpt-6.2-sol"
-model_reasoning_effort = "medium"
+model = "gpt-6.1-sol"
+model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 nickname_candidates = ["Worker"]
 

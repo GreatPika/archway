@@ -67,13 +67,13 @@ does not justify a shared abstraction.
 
 ## Output
 
-Report mode, scope, comparison for Changes, reviewed state, completion status
+Report mode, scope, comparison for Changes, reviewed state, coverage
 and findings.
 Audit lists each resolved unit, its responsibility and reason to retain or
 restructure it; group only units sharing the same demonstrated decision. Identify
 unresolved units, missing evidence or caller decisions separately.
 
-Use `COMPLETE` only when every scoped unit has an evidence-backed cohesion
-decision and reviewed material matches its recorded state; otherwise use `INCOMPLETE`,
-retaining completed results. A complete review without recommendations says
-`No cohesion changes recommended.`
+Coverage is full only when every scoped unit has an evidence-backed cohesion
+decision and reviewed material matches its recorded state. Otherwise list the
+remaining checks, retaining established results. With full coverage and no
+recommendations, say so.

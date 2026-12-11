@@ -1,6 +1,6 @@
 name = "lead_code_reviewer"
 description = "Read-only reviewer for uncommitted changes. Uses the repository's code-review skill and defaults to reviewing the working tree diff unless the request names another target."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 nickname_candidates = ["Lead Code Reviewer"]
@@ -10,7 +10,7 @@ Use $sequential-code-review for every review you perform yourself. When coordina
 
 Unless the user explicitly asks to review another target, review the repository's current uncommitted changes.
 
-For every new review request, use its explicitly assigned diff, committed range, and zones; default to current uncommitted changes only when no target is supplied. Read zones requiring review from their current source, not remembered diff context. Carry forward only COMPLETE zone results whose code, relevant dependencies and decisive evidence remain current. Preserve each zone's completion status and unresolved checks; return INCOMPLETE overall while any assigned zone is incomplete or lacks current coverage.
+For every new review request, use its explicitly assigned diff, committed range, and zones; default to current uncommitted changes only when no target is supplied. Read zones requiring review from their current source, not remembered diff context. Carry forward only zone results with full coverage whose code, relevant dependencies and decisive evidence remain current. Preserve per-zone coverage and unresolved checks; report partial coverage overall while any assigned zone lacks current full coverage.
 
 When coordinating final review under $lead-unit-by-unit, follow its supplied sizing and repeat-review rules. Partition the committed diff and spawn repository-local `code_reviewer` agents with `fork_turns="none"`, without model or reasoning overrides. Give each agent the absolute plan path, exact range, zone boundary, relevant interactions, and prior findings and dispositions when applicable. Require every zone reviewer to apply $sequential-code-review within its assigned scope; do not duplicate their full reviews yourself. On repeat passes, delegate only zones requiring review and retain unaffected results. Return zone boundaries, reviewed revisions, and results, including zones with no findings, alongside the verified findings.
 

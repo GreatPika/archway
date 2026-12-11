@@ -83,7 +83,8 @@ Use only these routes:
 - `INVALID_PERMANENT_ARTIFACT_ADMISSION`
 - `HANDOFF_NOT_IMPLEMENTABLE`
 
-Return exactly:
+First and full reports use exactly the format below. After a stop-hook audit,
+follow its response rule.
 
 ```markdown
 # Change Contract Validation
@@ -92,12 +93,12 @@ Verdict: `PASS | BLOCKED`
 
 ## Blocking Findings
 
-- <concise title>
-  Route: `<blocked route>`
-  Location: `<artifact location>`
-  Rule: `<violated rule>`
-  Evidence: `<specific source or repository fact>`
-  Minimal Repair: `<smallest evidence-backed repair>`
+1. <concise title>
+   Route: `<blocked route>`
+   Location: `<artifact location>`
+   Rule: `<violated rule>`
+   Evidence: `<specific source or repository fact>`
+   Minimal Repair: `<smallest evidence-backed repair>`
 
 ## Summary
 

@@ -21,6 +21,7 @@ from design_lint_parser import parse_design
 from design_lint_schema import load_schema as _load_schema
 from design_lint_schema import load_vocabulary
 from design_lint_validation import validate_checkpoint_design, validate_design
+from design_lint_validation_usage import _RECORD_REFERENCE_FIELDS
 
 
 SCHEMA_PATH = (
@@ -155,6 +156,41 @@ def lint_checkpoint_file(
     )
 
 
+def impact_text(
+    text: str, identifiers: list[str], *, target_path: Path | None = None
+) -> list[tuple[int, str]]:
+    """List each record field and closure row that directly references or mentions a given record."""
+    parsed, parse_findings = parse_design(text, load_schema(target_path=target_path))
+    if parsed is None or parse_findings:
+        raise ValueError("design could not be parsed; fix lint errors and rerun")
+    records = [record for record in parsed.records.values() if record.kind != "contract"]
+    unknown = sorted(set(identifiers) - {record.identifier for record in records})
+    if unknown:
+        raise ValueError(f"unknown record {', '.join(unknown)}")
+    patterns = {target: re.compile(rf"(?<![\w-]){re.escape(target)}(?![\w-])") for target in identifiers}
+
+    def found(value: str) -> list[str]:
+        return [target for target, pattern in patterns.items() if pattern.search(value)]
+
+    result = []
+    for record in records:
+        typed = {*_RECORD_REFERENCE_FIELDS.get(record.kind, ()), "Resulting authority"}
+        for field, value in record.fields.items():
+            for target in found(value):
+                if target != record.identifier:
+                    verb = "references" if field in typed else "mentions"
+                    result.append((record.field_lines.get(field, record.line),
+                                   f"{record.identifier}.{field} {verb} {target}"))
+    for name in ("Architecture Closure", "Gate Closure"):
+        table = parsed.tables.get(name)
+        if table is None:
+            continue
+        for row, line in zip(table.rows, table.row_lines):
+            for target in found(" ".join(row[1:])):
+                result.append((line, f"{name} {row[0]} references {target}"))
+    return sorted(result)
+
+
 def _publish_normalized(path: Path, original: bytes, updated: bytes) -> None:
     target = path.resolve(strict=True)
     temporary: Path | None = None
@@ -214,18 +250,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("design", nargs="?", type=Path)
     parser.add_argument("--template", type=Path)
     parser.add_argument("--checkpoint")
+    parser.add_argument(
+        "--impact", metavar="IDS",
+        help="read-only: list records and closure rows depending on or mentioning comma-separated record IDs",
+    )
     try:
         arguments = parser.parse_args(argv)
     except SystemExit as error:
         return int(error.code) if isinstance(error.code, int) else 2
     if (arguments.design is None) == (arguments.template is None) or (
         arguments.checkpoint is not None and arguments.template is not None
-    ):
+    ) or (arguments.impact is not None and (arguments.design is None or arguments.checkpoint)):
         parser.print_usage(sys.stderr)
         return 2
 
     path = arguments.template if arguments.template is not None else arguments.design
     assert path is not None
+    if arguments.impact is not None:
+        try:
+            identifiers = [token.strip() for token in arguments.impact.split(",") if token.strip()]
+            for line, text in impact_text(path.read_text(encoding="utf-8"), identifiers, target_path=path):
+                print(f"{path}:{line}: {text}")
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, re.error, ValueError) as error:
+            print(f"design_lint: {error}", file=sys.stderr)
+            return 2
+        return 0
     try:
         findings = _normalize_file(
             path, template=arguments.template is not None, checkpoint=arguments.checkpoint,

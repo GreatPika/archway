@@ -88,7 +88,7 @@ remains unresolved rather than becoming a finding or a clean verdict.
 Use descriptive finding titles without severity labels.
 Report mode, scope, comparison for Changes, reviewed state, coverage, findings
 and unresolved checks with the evidence needed to resolve them. Group units only
-when their reviewed checks and conclusions match. Use `COMPLETE` when every
+when their reviewed checks and conclusions match. Coverage is full when every
 scoped unit has been checked, decisive questions are resolved and evidence is
-unchanged; otherwise use `INCOMPLETE`, retaining established findings.
-A complete review without findings says `No performance issues found in scope.`
+unchanged. Otherwise list the remaining checks, retaining established findings.
+With full coverage and no findings, say so.

@@ -43,7 +43,7 @@ comparison inputs.
 ## Output
 
 Report mode, scope, comparison for Changes, reviewed revision or working-tree
-state, and `COMPLETE` or `INCOMPLETE`. Use `COMPLETE` only when every scoped
+state, and coverage. Coverage is full only when every scoped
 position has an evidence-backed naming decision and the reviewed state remains
 unchanged. Otherwise identify unresolved positions, missing evidence or caller
 decisions, retaining completed results.
@@ -53,7 +53,7 @@ C-rule and concrete rationale. Mark optional improvements as such. Identify
 filename-only issues by path or rename entry.
 
 - **Changes:** list naming violations and optional improvements with a proposed
-  name or fix direction; omit the KEEP inventory. A complete review without
-  recommendations says `No naming changes recommended.`
+  name or fix direction; omit the KEEP inventory. With full coverage and no
+  recommendations, say so.
 - **Audit:** return C8's full inventory, using `KEEP`/`RENAME` for resolved
   positions and a proposed name for each rename.

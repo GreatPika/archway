@@ -138,8 +138,7 @@ Changes summarizes covered obligations and claims; Audit lists each and its
 resulting implementation/evidence trace. Group only obligations or claims sharing the same
 basis and conclusion.
 
-Use `COMPLETE` when every scoped obligation and verification claim is assessed,
-decisive questions are resolved and reviewed evidence is current; otherwise use
-`INCOMPLETE`, retaining established findings. Completion describes the review,
-not compliance. A complete
-review without findings says `No requirements or verification-claim issues found in scope.`
+Coverage is full when every scoped obligation and verification claim is assessed,
+decisive questions are resolved and reviewed evidence is current. Otherwise list
+the remaining checks, retaining established findings. Completion describes the
+review, not compliance. With full coverage and no findings, say so.

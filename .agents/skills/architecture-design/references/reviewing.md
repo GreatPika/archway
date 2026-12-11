@@ -20,15 +20,17 @@ Either failure stops semantics. Never duplicate lint with prose parser. Success:
 `design-rules.md`; independently read the saved artifact, every declared S,
 current durable owners/direct consumers and surfaces verifying every E/R. Re-check
 locators, facts, decisions,
-exclusions and mirrors. Never request/consume prior terminal verdicts,
-re-review diffs or admissions. Claims, copied inventories and parity validators are not authority.
+exclusions and mirrors. Never request/consume re-review diffs or admissions.
+Consult prior reports only for stop-hook presentation comparison after independently
+assessing current primary evidence. Claims, copied inventories and parity validators
+are not authority.
 
 ## 2. Ordered semantic audit
 
 Enforce every applicable loaded rule and whole-graph consistency in this order.
 Continue after blockers to report all independent blocking obligations.
-Report independently repairable obligations as separate findings; group only
-obligations with the same minimal repair.
+Report each violated rule once, listing every artifact instance; separate only
+independently repairable obligations.
 
 1. **Disposition and basis:** check actual disposition; correctly typed B per unresolved
    fact/decision. Apply shared rules §3 to S/E/Coverage/R. Reject omissions, stale facts,
@@ -58,14 +60,13 @@ obligations with the same minimal repair.
    prose parsers prove only their observation unless it is the claimed outcome.
 6. **Stops, diagrams and consistency:** after assurance apply shared rules §7 H/§9 DG rules and
    §8 BLOCKED/partial-matrix rules, then the complete §10 Final Consistency Check.
-7. **Interface and handoff simulation:** verify every shared rules §7 interface rule,
-   canonical vocabulary, exact sets/targets/ADR impacts and top-level-only I/H.
+7. **Interface and handoff simulation:** verify every shared rules §7 interface rule.
    Mentally author the next contract: classify work; assign owners/scope/boundaries;
    preserve compatibility/order; carry state/lifecycle/temporal/atomicity/recognition;
    define direct acceptance/evidence; derive a complete route per A; preserve every
    applicable work budget/cost-displacement constraint; sequence durable transitions;
-   identify stops, all without inventing architecture. CONTRACT alone proves nothing;
-   remaining material choice -> HANDOFF_NOT_CONSUMABLE.
+   identify stops, all without inventing architecture. Remaining material choice ->
+   HANDOFF_NOT_CONSUMABLE.
 
 ## 3. Finding routes
 
@@ -90,7 +91,8 @@ not an artifact error for correctly recording the blocker.
 Return only validation artifact, actual blocking violations and unresolved current blockers;
 no passed-section lists,
 optional improvements/preferences/non-blocking advice. Decisions Minimal Repair must
-preserve belong in repair, never separate protective findings. Exact shape:
+preserve belong in repair, never separate protective findings. First and full reports
+use the exact shape below. After a stop-hook audit, follow its response rule.
 
 ```markdown
 # Architecture Design Validation
@@ -99,12 +101,12 @@ Verdict: `PASS | BLOCKED`
 
 ## Blocking Findings
 
-- `<short issue title>`
-  Route: `<one blocked route>`
-  Location: `<frontmatter field, section, field, table row, diagram, or source>`
-  Rule: `<violated rule>`
-  Evidence: `<artifact text or repository evidence>`
-  Minimal Repair: `<smallest evidence-backed repair>`
+1. `<short issue title>`
+   Route: `<one blocked route>`
+   Location: `<frontmatter field, section, field, table row, diagram, or source>`
+   Rule: `<violated rule>`
+   Evidence: `<artifact text or repository evidence>`
+   Minimal Repair: `<smallest evidence-backed repair>`
 
 ## Contract Readiness
 

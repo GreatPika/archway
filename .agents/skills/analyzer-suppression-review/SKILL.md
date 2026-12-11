@@ -53,8 +53,7 @@ and scope, stated reason, supporting or contradicting evidence, and one decision
   or overbroad exception; name the violated rule and correction direction.
 - **UNRESOLVED:** identify missing evidence or the required caller decision.
 
-Use `COMPLETE` when the scoped inventory is complete, every suppression has a
+Coverage is full when the scoped inventory is complete, every suppression has a
 resolved decision against unchanged evidence, and removed controls are recorded
-for Changes. Unjustified suppressions can remain. Otherwise use `INCOMPLETE`
-and retain completed decisions.
-A complete review with no suppressions says `No analyzer suppressions in scope.`
+for Changes. Unjustified suppressions can remain. Otherwise list the remaining
+checks and retain established decisions. With full coverage and no suppressions, say so.

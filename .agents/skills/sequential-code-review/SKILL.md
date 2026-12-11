@@ -71,11 +71,10 @@ Run every pass in this order, including when no matching file extension changed:
 
 Pass the same resolved mode, scope, comparison, governing sources and source state
 to every procedure. Use its checks, coverage, evidence and completion rules;
-defer its final-response step to the combined report. An individual procedure's
-COMPLETE is not completion of this review.
+defer its final-response step to the combined report.
 
 After each pass, emit a brief progress checkpoint before loading the next:
-`Pass N/9: SKILL — COMPLETE|INCOMPLETE; coverage/evidence; findings; unresolved.`
+`Pass N/9: SKILL — checked: <scope>; findings: <count>; unresolved: <checks or none>.`
 Retain its findings, required inventories, decision records and coverage evidence
 in both modes, including justified suppressions and removed controls in Changes.
 If there are no applicable objects, establish that under the current procedure
@@ -85,8 +84,8 @@ remain unresolved. Do not finalize after an individual pass.
 
 ## Synthesis and completion
 
-After all nine passes, verify candidate findings against current primary sources
-and their originating criteria.
+After all nine passes, reread Combined report. Verify candidate findings against
+current primary sources and their originating criteria.
 
 Recheck earlier assessments affected by evidence from later passes, including
 no-issue decisions and completion status. Update the affected records and keep
@@ -113,8 +112,9 @@ conclusions with decisive unknowns unresolved, even when source state is unchang
 Preserve required contract/admission references and other finding evidence from
 the originating procedure. Return correction directions rather than patches. Combine
 findings with one root cause without dropping distinct defects in the same file.
-Separate optional naming/cohesion improvements from defects. Use descriptive
-titles; leave severity and blocking dispositions to the governing caller.
+Separate optional naming/cohesion improvements from defects. Give each finding a
+descriptive title and one concise, self-contained paragraph; leave severity and
+blocking dispositions to the governing caller.
 
 Confirm source/evidence freshness. If something changed, identify affected passes
 and conclusions and resume from the earliest affected pass in order, retaining
@@ -122,13 +122,21 @@ only results whose decisive sources are still current. Already loaded unchanged
 procedures may be reused; a new pass is not permission to preload later bodies.
 Finish with current coverage across the same assigned scope.
 
-Report mode, scope, comparison, governing sources and reviewed state; all nine
-pass results with coverage; deduplicated findings under originating skill headings;
-optional improvements; and unresolved checks with the evidence/action needed.
-Preserve procedure-required inventories and decision records in both modes,
-grouping only matching bases and conclusions.
+Return exactly this form in English:
 
-Use COMPLETE only when every pass has current full coverage and no decisive
-question remains unresolved; otherwise use INCOMPLETE with established findings
-and remaining work. A supported defect may await repair. A complete review
-without defects says `No review defects found in scope.`
+```text
+Findings: <count or none>
+
+1. [<short path:line>](<absolute-path:line>) — <problem, condition and consequence>. <correction>.
+
+Reviewed: <scope summary and revision/range>, <file count> files — <full/partial coverage>.
+```
+
+For unresolved checks, insert `Unchecked: <check; missing evidence and next
+action>` before the reviewed scope. With no inspected scope, say the review was
+not performed and why.
+Full coverage requires all nine passes with current evidence and no decisive
+unresolved questions; finding count does not establish coverage or acceptance.
+
+Keep file inventories and pass records internal; include them with decision
+records in a detailed report on request.

@@ -129,9 +129,7 @@ group documents only when they share the same basis and result.
 A missing source or unperformed check needed to support a conclusion remains
 unresolved; read-only authority does not waive that check.
 
-Use `COMPLETE` when the scoped inventory is complete, applicable checks have
+Coverage is full when the scoped inventory is complete, applicable checks have
 supported conclusions, decisive questions are resolved and evidence is current;
-otherwise use `INCOMPLETE`, retaining established findings. Completion describes
-the review: `COMPLETE` may include findings awaiting repair. A complete review
-without findings says
-`No documentation issues found in scope.`
+otherwise list the remaining checks, retaining established findings. Findings may
+await repair. With full coverage and no findings, say so.

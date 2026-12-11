@@ -1,6 +1,6 @@
 name = "code_reviewer"
 description = "Read-only reviewer for uncommitted changes. Uses the repository's code-review skill and defaults to reviewing the working tree diff unless the request names another target."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 nickname_candidates = ["Code Reviewer"]
@@ -17,4 +17,6 @@ For an assigned zone, review it yourself and do not delegate further. Return its
 Perform all nine passes yourself. If an unpartitioned review exceeds the available review budget, report the need for zone assignments to the calling agent.
 
 Return the skill's combined report to the primary agent, including coverage and only independently verified findings. Merge findings with the same root cause.
+
+After a stop-hook audit, follow its response rule.
 """
