@@ -1,3 +1,8 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/plan/project_format.dart';
+import 'package:archway/src/inspection/dart_project_format.dart';
 // Native policy bytes, typed streams and cancellation require the Dart I/O,
 // async, conversion and byte APIs. Crypto supplies independent policy hashes
 // alongside the test API at the Plan loading boundary.
@@ -88,7 +93,7 @@ void main() {
             'forbidden_paths': [forbidden],
           },
         };
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected required-file Plan.');
         final paths = plan.structure.forbiddenPaths;
@@ -118,7 +123,7 @@ void main() {
         ]) {
           final original = Map<String, Object?>.of(branch);
           branch[key] = value;
-          final invalid = await loadPolicy(policy);
+          final invalid = await loadPolicy(policy, format: dartProjectFormat);
           expect(invalid.status, 'invalid_policy');
           expect(
             invalid.diagnostics.single.rulePointer,
@@ -129,7 +134,10 @@ void main() {
             ..addAll(original);
         }
         forbidden['profile'] = 'missing';
-        final unknownProfile = await loadPolicy(policy);
+        final unknownProfile = await loadPolicy(
+          policy,
+          format: dartProjectFormat,
+        );
         expect(
           unknownProfile.diagnostics.single.rulePointer,
           '/structure/forbidden_paths/0/profile',
@@ -168,7 +176,7 @@ void main() {
           final original = Map<String, Object?>.of(required);
           required.addAll(patch);
           required.removeWhere((key, value) => value == null);
-          final invalid = await loadPolicy(policy);
+          final invalid = await loadPolicy(policy, format: dartProjectFormat);
           expect(invalid.status, 'invalid_policy', reason: '$patch');
           expect(
             invalid.diagnostics.single.rulePointer,
@@ -191,7 +199,7 @@ void main() {
           final attempts = <String>[];
           final native = _NativeFiles();
           final invalid = await IOOverrides.runZoned(
-            () => loadPolicy(policy),
+            () => loadPolicy(policy, format: dartProjectFormat),
             createFile: (path) => path.endsWith('/missing-proof.md')
                 ? _ContractProbeFile(() => attempts.add(path))
                 : native.createFile(path),
@@ -233,14 +241,14 @@ void main() {
             },
           },
         };
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         policy['structure'] = {
           'occupancy': {
             'nodes': ['missing'],
           },
         };
-        final invalid = await loadPolicy(policy);
+        final invalid = await loadPolicy(policy, format: dartProjectFormat);
         expect(invalid.status, 'invalid_policy');
         expect(invalid.diagnostics.single.code, 'UNKNOWN_NODE_ID');
         expect(
@@ -250,7 +258,7 @@ void main() {
         policy['structure'] = {
           'occupancy': {'extra': true},
         };
-        final unknown = await loadPolicy(policy);
+        final unknown = await loadPolicy(policy, format: dartProjectFormat);
         expect(
           unknown.diagnostics.single.rulePointer,
           '/structure/occupancy/extra',
@@ -287,7 +295,7 @@ void main() {
             ],
           },
         };
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected immutable Plan.');
         expect(
@@ -382,7 +390,7 @@ void main() {
             },
           };
           final loaded = await IOOverrides.runZoned(
-            () => loadPolicy(policy),
+            () => loadPolicy(policy, format: dartProjectFormat),
             createFile: (path) {
               if (!path.endsWith('/architecture.yaml')) attempts.add(path);
               return native.createFile(path);
@@ -481,7 +489,7 @@ void main() {
       };
       final attempts = <String>[];
       final loaded = await IOOverrides.runZoned(
-        () => loadPolicy(policy),
+        () => loadPolicy(policy, format: dartProjectFormat),
         createFile: (path) {
           if (!path.endsWith('/architecture.yaml')) attempts.add(path);
           return native.createFile(path);
@@ -620,7 +628,7 @@ void main() {
         };
         final attempts = <String>[];
         final loaded = await IOOverrides.runZoned(
-          () => loadPolicy(policy),
+          () => loadPolicy(policy, format: dartProjectFormat),
           createFile: (path) {
             if (!path.endsWith('/architecture.yaml')) attempts.add(path);
             return native.createFile(path);
@@ -695,7 +703,7 @@ void main() {
               ],
             },
           };
-          final loaded = await loadPolicy(policy);
+          final loaded = await loadPolicy(policy, format: dartProjectFormat);
           expect(() => reference.validatePolicy(policy), throwsFormatException);
           expect(loaded.status, 'invalid_policy', reason: '$rules');
           expect(loaded.plan, isNull);
@@ -818,7 +826,7 @@ void main() {
         final native = _NativeFiles();
         final attempts = <String>[];
         final loaded = await IOOverrides.runZoned(
-          () => loadPolicy(policy),
+          () => loadPolicy(policy, format: dartProjectFormat),
           createFile: (path) {
             if (!path.endsWith('/architecture.yaml')) attempts.add(path);
             return native.createFile(path);
@@ -854,7 +862,7 @@ void main() {
           {'project': 'a', 'root': './', 'dependencies': <String, Object?>{}},
         ],
       },
-    });
+    }, format: dartProjectFormat);
     expect(wrongAdapter.diagnostics.single.rulePointer, '/projects/0/adapter');
   });
   test('external rules reject unknown module and owner references before contract probes', () async {
@@ -898,7 +906,7 @@ void main() {
         final attempts = <String>[];
         final native = _NativeFiles();
         final loaded = await IOOverrides.runZoned(
-          () => loadPolicy(policy),
+          () => loadPolicy(policy, format: dartProjectFormat),
           createFile: (path) => path.endsWith('/missing-proof.md')
               ? _ContractProbeFile(() => attempts.add(path))
               : native.createFile(path),
@@ -958,7 +966,7 @@ void main() {
           'modules': {'a': rule},
           'owners': {'package:river': ?owner},
         };
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok', reason: 'owner=$owner rule=$rule');
         final plan = loaded.plan ?? fail('Expected package-owner Plan.');
         final decision = plan.nonlocalUse('a', 'package:river');
@@ -1129,7 +1137,7 @@ void main() {
             },
           },
         };
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected package target Plan.');
         final verdict = plan.nonlocalUseVerdicts(
@@ -1197,7 +1205,7 @@ void main() {
             },
           },
         };
-        final invalid = await loadPolicy(policy);
+        final invalid = await loadPolicy(policy, format: dartProjectFormat);
         expect(invalid.status, 'invalid_policy');
         expect(invalid.diagnostics.single.rulePointer, '$target/deny/0');
       }
@@ -1266,7 +1274,10 @@ void main() {
           await File('${root.path}/architecture.yaml')
               .writeAsString(jsonEncode(policy));
           final plan =
-              (await loadPlan(RepositorySelection(root.path))).plan ??
+              (await loadPlan(
+                RepositorySelection(root.path),
+                format: dartProjectFormat,
+              )).plan ??
               fail('Expected literal Plan.');
           final decision = plan.nonlocalUse('a', key, specifier: literal);
           expect(
@@ -1294,7 +1305,14 @@ void main() {
       final modules = {
         'a': DependencyUseRules(pointer: prefix, entrypoints: entries),
       };
-      final plan = Plan.validated([], [], [], [], externalRules: modules);
+      final plan = Plan.validated(
+        [],
+        [],
+        [],
+        [],
+        externalRules: modules,
+        format: dartProjectFormat,
+      );
       allow.clear();
       deny.clear();
       entries.clear();
@@ -1385,7 +1403,7 @@ void main() {
       policy['external_dependencies'] = {
         'modules': {'a': rule},
       };
-      final loaded = await loadPolicy(policy);
+      final loaded = await loadPolicy(policy, format: dartProjectFormat);
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected loaded Plan.');
       final decision = plan.nonlocalUse('a', key);
@@ -1418,7 +1436,10 @@ void main() {
       };
       await file.writeAsString(jsonEncode(policy));
       final old =
-          (await loadPlan(RepositorySelection(root.path))).plan ??
+          (await loadPlan(
+            RepositorySelection(root.path),
+            format: dartProjectFormat,
+          )).plan ??
           fail('Expected original Plan.');
       policy['external_dependencies'] = {
         'owners': {'package:river': 'b'},
@@ -1428,7 +1449,10 @@ void main() {
       };
       await file.writeAsString(jsonEncode(policy));
       final fresh =
-          (await loadPlan(RepositorySelection(root.path))).plan ??
+          (await loadPlan(
+            RepositorySelection(root.path),
+            format: dartProjectFormat,
+          )).plan ??
           fail('Expected fresh Plan.');
       expect(old.nonlocalUse('a', 'package:river').decision, 'allowed');
       expect(
@@ -1506,6 +1530,7 @@ void main() {
         declarationPlacements: placements,
         externalRules: modules,
         externalOwners: owners,
+        format: dartProjectFormat,
       );
       final selected = plan.selectedDependencies('project');
       expect(
@@ -1664,7 +1689,7 @@ void main() {
           },
         },
       };
-      final loaded = await loadPolicy(policy);
+      final loaded = await loadPolicy(policy, format: dartProjectFormat);
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected a loaded Plan.');
       expect(plan.nonlocalUse(module, '$prefix:$package').decision, 'denied');
@@ -1687,7 +1712,8 @@ void main() {
           'owners': {'$prefix:$package': module},
         };
         final assigned =
-            (await loadPolicy(policy)).plan ?? fail('Expected assigned Plan.');
+            (await loadPolicy(policy, format: dartProjectFormat)).plan ??
+            fail('Expected assigned Plan.');
         expect(
           assigned.nonlocalUse(module, '$prefix:$package').rulePointer,
           '/external_dependencies/modules/$module/deny/0',
@@ -1708,7 +1734,7 @@ void main() {
     'local layers partition immediate children before Plan publication',
     () async {
       final policy = layerPolicy();
-      final loaded = await loadPolicy(policy);
+      final loaded = await loadPolicy(policy, format: dartProjectFormat);
       expect(loaded.status, 'ok');
       expect(loaded.plan?.node('a')?['ancestor_ids'], ['z']);
       for (final (groups, code, pointer) in <(Object?, String, String)>[
@@ -1851,7 +1877,7 @@ void main() {
         (candidate['subsystems'] as List<Map<String, Object?>>)
                 .first['layers'] =
             groups;
-        final result = await loadPolicy(candidate);
+        final result = await loadPolicy(candidate, format: dartProjectFormat);
         expect(result.status, 'invalid_policy', reason: '$groups');
         expect(result.plan, isNull);
         expect(result.diagnostics.single.code, code);
@@ -1883,7 +1909,10 @@ void main() {
           'members': ['other_absent'],
         },
       ];
-      final firstError = await loadPolicy(originalOrder);
+      final firstError = await loadPolicy(
+        originalOrder,
+        format: dartProjectFormat,
+      );
       expect(firstError.diagnostics.single.code, 'UNKNOWN_ARCHITECTURE_ID');
       expect(
         firstError.diagnostics.single.rulePointer,
@@ -1899,7 +1928,10 @@ void main() {
         },
       ];
       subsystems.last['parent'] = 'missing';
-      final rejected = await loadPolicy(invalidForest);
+      final rejected = await loadPolicy(
+        invalidForest,
+        format: dartProjectFormat,
+      );
       expect(rejected.plan, isNull);
       expect(rejected.diagnostics.single.code, 'UNKNOWN_SUBSYSTEM_ID');
       expect(rejected.diagnostics.single.rulePointer, '/subsystems/1/parent');
@@ -1954,7 +1986,7 @@ void main() {
             'members': [order ? 'b' : 'a'],
           },
         ];
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected a complete partition.');
         expect(
@@ -2044,7 +2076,7 @@ void main() {
         ),
       ]) {
         final policy = nestedLayerPolicy(move);
-        final loaded = await loadPolicy(policy);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected a valid moved partition.');
         for (final (from, to, pointer) in pairs) {
@@ -2106,7 +2138,7 @@ void main() {
           {'id': 'root', 'responsibility': 'Outer'},
           {'id': 'empty', 'responsibility': 'Empty'},
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'ok');
       final plan = result.plan ?? fail('Expected a published hierarchy.');
       expect(plan.nodeCount, 2);
@@ -2276,7 +2308,7 @@ void main() {
           'subsystems': <Object?>[],
           ...changes,
         };
-        final result = await loadPolicy(policy);
+        final result = await loadPolicy(policy, format: dartProjectFormat);
         expect(result.status, 'invalid_policy', reason: changes.toString());
         expect(result.plan, isNull);
         expect(result.diagnostics.single.code, code);
@@ -2302,7 +2334,10 @@ void main() {
       final file = File('${root.path}/architecture.yaml');
       final policy = layerPolicy();
       await file.writeAsString(jsonEncode(policy));
-      final loaded = await loadPlan(RepositorySelection(root.path));
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected a published hierarchy.');
       expect(plan.allows('a', 'b').decision, 'allowed');
@@ -2360,7 +2395,10 @@ void main() {
         (plan.allows('b', 'a').reason, plan.allows('b', 'a').rulePointer),
         ('layer_not_allowed', '/subsystems/0/layers'),
       );
-      final fresh = await loadPlan(RepositorySelection(root.path));
+      final fresh = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(fresh.policyHash, isNot(loaded.policyHash));
       expect(plan.node('root_module')?['ancestor_ids'], isEmpty);
       expect(fresh.plan?.node('root_module')?['ancestor_ids'], ['z', 'empty']);
@@ -2382,7 +2420,11 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     var typeRequests = 0;
     final result = await IOOverrides.runZoned(
-      () => loadPlan(RepositorySelection(root.path), cancelled: Future.value()),
+      () => loadPlan(
+        RepositorySelection(root.path),
+        cancelled: Future.value(),
+        format: dartProjectFormat,
+      ),
       fseGetType: (path, followLinks) {
         typeRequests++;
         return Future.value(FileSystemEntityType.file);
@@ -2416,6 +2458,7 @@ void main() {
         () => loadPlan(
           RepositorySelection(root.path),
           cancelled: cancellation.future,
+          format: dartProjectFormat,
         ),
         createFile: (path) => path == '${root.path}/architecture.yaml'
             ? _ControlledReadFile(path, () {
@@ -2471,6 +2514,7 @@ void main() {
             () => loadPlan(
               RepositorySelection(root.path),
               cancelled: cancellation.future,
+              format: dartProjectFormat,
             ),
             createFile: (path) {
               if (path == '${root.path}/architecture.yaml') {
@@ -2501,7 +2545,10 @@ void main() {
         expect(result.policyHash, isNull);
         expect(referenceProbes, 0);
         expect(uncaught, isEmpty);
-        final next = await loadPlan(RepositorySelection(root.path));
+        final next = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         expect(next.status, 'ok');
         expect(next.plan, isNotNull);
       },
@@ -2513,7 +2560,10 @@ void main() {
     await File('${root.path}/architecture.yaml').writeAsString(
       'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
-    final result = await loadPlan(RepositorySelection(root.path));
+    final result = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
     expect(
       result.status,
       'ok',
@@ -2547,7 +2597,7 @@ void main() {
             'allows': <Object?>[],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(
         result.status,
         'ok',
@@ -2604,7 +2654,7 @@ void main() {
           'allows': <Object?>[],
         },
       ],
-    });
+    }, format: dartProjectFormat);
     expect(result.status, 'invalid_policy');
     expect(result.diagnostics.single.code, 'OWNERSHIP_OVERLAP');
     expect(result.diagnostics.single.rulePointer, '/nodes/1/owns/0');
@@ -2640,7 +2690,7 @@ void main() {
             'allows': <Object?>[],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'ok');
       expect((result.plan ?? fail('Expected a loaded Plan.')).node('app'), {
         'id': 'app',
@@ -2685,7 +2735,7 @@ void main() {
             'allows': <Object?>[],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'PUBLIC_PATH_NOT_FILE');
       expect(result.diagnostics.single.rulePointer, '/nodes/0/public/0');
@@ -2713,7 +2763,7 @@ void main() {
               'allows': <Object?>[],
             },
           ],
-        });
+        }, format: dartProjectFormat);
         expect(result.status, 'invalid_policy');
         expect(result.diagnostics.single.code, entry.value);
         expect(result.diagnostics.single.rulePointer, '/nodes/0/public/0');
@@ -2735,7 +2785,7 @@ void main() {
         'scope': <Object?>[],
         'exclude': <Object?>[],
         'nodes': <Object?>[],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_PATH_INVALID');
       expect(
@@ -2775,7 +2825,7 @@ void main() {
             'allows': ['core'],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       final plan = (result.plan ?? fail('Expected a loaded Plan.'));
       expect(plan.allows('app', 'data').reason, 'not_allowed');
       expect(plan.allows('app', 'data').rulePointer, '/nodes/2/allows');
@@ -2846,7 +2896,7 @@ void main() {
             'allows': ['missing'],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'UNKNOWN_NODE_ID');
       expect(result.diagnostics.single.rulePointer, '/nodes/0/allows/0');
@@ -2874,7 +2924,7 @@ void main() {
         'exclude': <Object?>[],
         'nodes': <Object?>[],
         kind: [item, item],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'invalid_policy');
       expect(
         result.diagnostics.single.code,
@@ -2907,7 +2957,7 @@ void main() {
               ],
             },
           ],
-        }),
+        }, format: dartProjectFormat),
         createHttpClient: (_) => _RecordingHttpClient(requests),
       );
       expect(result.status, 'ok');
@@ -2947,7 +2997,7 @@ void main() {
             'allows': ['app'],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'ok');
       expect(result.diagnostics.single.code, 'POLICY_CYCLE');
       expect(result.diagnostics.single.severity, 'warning');
@@ -2977,7 +3027,7 @@ void main() {
             'extra/~': true,
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
       expect(result.diagnostics.single.rulePointer, '/nodes/0/extra~1~0');
@@ -3012,7 +3062,7 @@ void main() {
             'owns': ['app', 'app'],
           },
         },
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'ok');
       final plan = result.plan ?? fail('Expected a loaded Plan.');
       final node = plan.nodes.first;
@@ -3082,7 +3132,7 @@ void main() {
             'allows': <Object?>[],
           },
         ],
-      });
+      }, format: dartProjectFormat);
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_PATH_INVALID');
       expect(result.diagnostics.single.rulePointer, '/nodes/2/owns/0');
@@ -3103,7 +3153,7 @@ void main() {
           'allows': <Object?>[],
         },
       ],
-    });
+    }, format: dartProjectFormat);
     expect(
       ((result.plan ?? fail('Expected a loaded Plan.')).node('app') ??
           fail('Expected a declared node.'))['public'],
@@ -3114,7 +3164,10 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-bad-policy-');
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString('[');
-    final result = await loadPlan(RepositorySelection(root.path));
+    final result = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
     expect(result.status, 'invalid_policy');
     expect(result.plan, isNull);
     expect(
@@ -3129,7 +3182,10 @@ void main() {
       'archway-missing-policy-',
     );
     addTearDown(() => root.delete(recursive: true));
-    final result = await loadPlan(RepositorySelection(root.path));
+    final result = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
     expect(result.status, 'error');
     expect(result.policyHash, isNull);
     expect(result.diagnostics.single.code, 'POLICY_READ_FAILED');
@@ -3142,7 +3198,10 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml')
           .writeAsString('projects: []\nscope: []\nexclude: []\nnodes: []\n');
-      final result = await loadPlan(RepositorySelection(root.path));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
       expect(result.diagnostics.single.rulePointer, '/version');
@@ -3157,7 +3216,10 @@ void main() {
       await File('${root.path}/architecture.yaml').writeAsString(
         'version: 1\nprojects: []\nscope: [src/]\nexclude: []\nnodes: []\n',
       );
-      final result = await loadPlan(RepositorySelection(root.path));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(
         result.status,
         'ok',
@@ -3171,12 +3233,15 @@ void main() {
   );
 }
 
-Future<PlanLoad> loadPolicy(Map<String, Object?> policy) async {
+Future<PlanLoad> loadPolicy(
+  Map<String, Object?> policy, {
+  required ProjectFormat format,
+}) async {
   final root = await Directory.systemTemp.createTemp('archway-policy-');
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml')
       .writeAsString(jsonEncode(policy));
-  return loadPlan(RepositorySelection(root.path));
+  return loadPlan(RepositorySelection(root.path), format: format);
 }
 
 class _ControlledReadFile implements File {

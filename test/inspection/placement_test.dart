@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 // Pure evidence and real-tree placement tests exercise Plan routes,
 // Assessment facts, and Inspection reports through their direct APIs.
 // ignore_for_file: number-of-imports
@@ -12,7 +14,7 @@ import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
-import 'package:archway/src/plan/pub_policy_codec.dart';
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
@@ -87,6 +89,8 @@ void main() {
         CanonicalCorpus.fromAdmitted({
           for (final file in files) file.ownership.path,
         }),
+        adapterLabel: dartProjectFormat.adapterLabel,
+        repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
       ),
       [
         ContextAdmission('compiler-only', {}, [
@@ -113,7 +117,7 @@ void main() {
       final result = joinFilePlacements(
         [profile],
         PackageMembershipEvidence(files, [package]),
-        alphabet: dartNameAlphabet,
+        alphabet: dartProjectFormat.nativeNames,
       );
       expect(result.declarations.map((row) => row.effectiveAddress), [
         expected,
@@ -173,7 +177,7 @@ void main() {
             identity: package.identity,
           ),
         ]),
-        alphabet: dartNameAlphabet,
+        alphabet: dartProjectFormat.nativeNames,
       );
       expect(empty.files, isEmpty);
       expect(empty.declarations.map((row) => row.effectiveAddress), [
@@ -222,6 +226,7 @@ void main() {
       structure: StructuralConfiguration(
         discovery: {'p': profile, 'alias': aliasProfile},
       ),
+      format: dartProjectFormat,
     );
     for (final (directory, main, count) in [
       ('/native/pkg', '/native/pkg/MAIN', 2),
@@ -292,6 +297,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.payload['policy_valid'], isTrue);
       expect(
@@ -348,6 +354,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     expect(nonportable.payload['policy_valid'], isTrue);
     expect(
@@ -450,6 +457,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     expect(
       jsonObjects(foreignSpecial.payload['violations'])
@@ -508,6 +516,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(
         jsonObjects(pendingForeign.payload['violations'])
@@ -607,6 +616,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.payload['policy_valid'], isTrue, reason: pattern);
       expect(
@@ -664,6 +674,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     expect(
       jsonObjects(precedence.payload['violations']).where(
@@ -738,6 +749,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(
           jsonObjects(composed.payload['violations']).where(
@@ -810,6 +822,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(
         jsonObjects(repeated.payload['violations'])
@@ -865,6 +878,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(collided.payload['policy_valid'], isTrue);
       expect(
@@ -988,6 +1002,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.payload['policy_valid'], isTrue);
       expect(
@@ -1033,6 +1048,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(
         jsonObjects(refused.payload['violations'])
@@ -1259,6 +1275,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(report.payload['policy_valid'], true, reason: state);
         final empties = jsonObjects(report.payload['violations'])
@@ -1380,6 +1397,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path));
     expect(report.payload['policy_valid'], isTrue);
     const groupPointer =
@@ -1568,6 +1586,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(report.payload['policy_valid'], isTrue, reason: scenario);
         final expected = <(String, String)>[
@@ -1609,7 +1628,10 @@ void main() {
           ['removed', 'nonregular'].contains(scenario) ? 2 : 3,
           reason: scenario,
         );
-        final loaded = await loadPlan(RepositorySelection(root.path));
+        final loaded = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
         final plan =
             loaded.plan ?? fail('Expected configured placement policy.');
         final planned = plan.owner('pkg/source/facade.dart');
@@ -1648,6 +1670,8 @@ Future<Directory> _createTemplatePlacementTree({
   return root;
 }
 
+// This literal nested policy independently sets up template route, root and placement controls.
+// ignore: halstead-volume, maintainability-index, source-lines-of-code
 String _templatePlacementPolicy() => jsonEncode({
   'version': 1,
   'projects': [

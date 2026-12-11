@@ -1,9 +1,7 @@
 // Source, MAIN and placement share one forbidden-path assessment transaction.
 // Its explicit pure alphabet joins the existing policy and evidence boundaries.
-// ignore_for_file: number-of-imports
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
-import '../plan/pub_policy_codec.dart';
 import '../plan/project_format.dart';
 import '../plan/repository_path.dart';
 import 'input_observation.dart';
@@ -13,6 +11,8 @@ import 'project_evidence.dart';
 import 'report.dart';
 import 'source_coverage.dart';
 
+// This terminal pure join consumes independent evidence projections; a parameter bundle would duplicate their acquisition lifetimes.
+// ignore: number-of-parameters
 void assessForbiddenPaths(
   Plan plan,
   CanonicalCorpus corpus,
@@ -257,6 +257,7 @@ class _ForbiddenPaths {
         final path = branch.path;
         if (path != null && !path.canMatchImmediateDirectory) continue;
         final target = path?.exact;
+        final suffix = path?.suffix;
         if (target != null &&
             (rule.exempt.contains(target) ||
                 !_ForbiddenPathView(target).matches(path))) {
@@ -265,8 +266,8 @@ class _ForbiddenPaths {
         final literal = target ?? path?.prefix;
         final sourceInert =
             branch.kind != 'main' &&
-            (target != null && sourceLanguage(target) == null ||
-                path?.suffix != null && !sourceSuffixMayMatch(path!.suffix!) ||
+            (target != null && !plan.format.isSourcePath(target) ||
+                suffix != null && !plan.format.sourceSuffixMayMatch(suffix) ||
                 !rule.lowercase &&
                     literal != null &&
                     _excludedCovers(literal, profile: rule.profile));
@@ -336,10 +337,7 @@ class _ForbiddenPaths {
             _placementDeclarations
                 .putIfAbsent(
                   (profile, declaration.group.binding, selector),
-                  () => _ForbiddenPlacementDeclarations(
-                    row.route,
-                    dartNameAlphabet,
-                  ),
+                  () => _ForbiddenPlacementDeclarations(row.route, plan.format),
                 )
                 .add(declaration);
           }
@@ -558,13 +556,13 @@ class _ForbiddenPaths {
         );
         final matches = <ForbiddenPathRule, bool?>{};
         for (final (rule, branch) in entry.value.select(view.parts)) {
+          final owner = branch.owner;
           if (rule.exempt.contains(view.path) ||
               !view.matches(branch.path) ||
               !branch.selectsMain ||
               rule.profile != null && !main.profiles.contains(rule.profile) ||
               branch.root != null && branch.root?.root != main.root ||
-              branch.owner != null &&
-                  !_mainOwnerMayMatch(main, branch.owner!)) {
+              owner != null && !_mainOwnerMayMatch(main, owner)) {
             continue;
           }
           if (rawAvailable &&
@@ -743,7 +741,7 @@ class _ForbiddenPaths {
         profile: profile,
         project: profile.project.id,
         findingDomain: region,
-        fixedBasename: pubMainManifestName,
+        fixedBasename: plan.format.mainManifestBasename,
       );
     }
     final domains = selected.covers(region)
@@ -760,7 +758,7 @@ class _ForbiddenPaths {
         project: profile.project.id,
         includeEndpoint: false,
         completed: excluded,
-        fixedBasename: pubMainManifestName,
+        fixedBasename: plan.format.mainManifestBasename,
       );
     }
   }
@@ -788,7 +786,7 @@ class _ForbiddenPaths {
         project: profile.project.id,
         includeEndpoint: false,
         completed: completed,
-        fixedBasename: pubMainManifestName,
+        fixedBasename: plan.format.mainManifestBasename,
       );
     }
   }
@@ -893,7 +891,7 @@ class _ForbiddenPaths {
     String? fixedBasename,
   }) {
     final exact = repositoryPathKind(domain) == RepositoryPathKind.exact;
-    if (kind == 'source' && exact && sourceLanguage(domain) == null) return;
+    if (kind == 'source' && exact && !plan.format.isSourcePath(domain)) return;
     if (exact &&
         fixedBasename != null &&
         !_hasBasename(domain, fixedBasename)) {
@@ -998,6 +996,8 @@ class _ForbiddenPaths {
     }
   }
 
+  // One original unread region is intersected with source or MAIN selection before any unavailable finding is emitted.
+  // ignore: cyclomatic-complexity, halstead-volume
   bool _domainMaySelectGap(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
@@ -1026,8 +1026,8 @@ class _ForbiddenPaths {
         }
         if (repositoryPathKind(domain) == RepositoryPathKind.exact) {
           if ((kind == 'source'
-                  ? sourceLanguage(domain) != null
-                  : _hasBasename(domain, pubMainManifestName)) &&
+                  ? plan.format.isSourcePath(domain)
+                  : _hasBasename(domain, plan.format.mainManifestBasename)) &&
               _matchesEndpoint(rule, branch, domain)) {
             return true;
           }
@@ -1077,6 +1077,8 @@ class _ForbiddenPaths {
     }
   }
 
+  // One existential source-gap proof intersects owner, membership and placement bounds; splitting could admit witnesses from different domains.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
   bool _sourcePlacementMaySelectGap(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
@@ -1094,7 +1096,8 @@ class _ForbiddenPaths {
     if (target != null) {
       return _exactPlacementMaySelect(rule, branch, root, gap, target);
     }
-    for (final owner in branch.owner == null ? rows.owners : [branch.owner!]) {
+    final selectedOwner = branch.owner;
+    for (final owner in selectedOwner == null ? rows.owners : [selectedOwner]) {
       for (final owned in _ownerIntersections(owner, gap)) {
         for (final domain in _selectorDomains(rule, branch.path, owned)) {
           if (_excludedCovers(domain, profile: rule.profile) ||
@@ -1146,6 +1149,8 @@ class _ForbiddenPaths {
     return false;
   }
 
+  // One pending original must satisfy every name, root, ownership and blocker condition before possibility is published.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, number-of-parameters, source-lines-of-code
   bool _pendingPlacementMaySelect(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
@@ -1264,11 +1269,15 @@ class _ForbiddenPaths {
     final prefix = directory == './' ? '' : directory;
     final comparison = prefix.toLowerCase();
     if (!target.startsWith(comparison)) return null;
+    // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+    // ignore: avoid-substring
     final tail = target.substring(comparison.length);
-    for (final extension in sourceFileExtensions) {
+    for (final extension in plan.format.sourceExtensions) {
       if (tail.endsWith(extension) &&
           (allowCaseVariants ||
               _caseNeutralAscii.hasMatch(
+                // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
+                // ignore: avoid-substring
                 tail.substring(0, tail.length - extension.length),
               ))) {
         return '$prefix$tail';
@@ -1286,11 +1295,13 @@ class _ForbiddenPaths {
       () => FilePlacementQuery(
         declarations.first.group,
         declarations,
-        alphabet: dartNameAlphabet,
+        format: plan.format,
       ),
     );
   }
 
+  // The exact endpoint is qualified against the same gap, membership root and selected declaration before it can witness possibility.
+  // ignore: cyclomatic-complexity, number-of-parameters
   bool _exactPlacementMaySelect(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
@@ -1299,7 +1310,7 @@ class _ForbiddenPaths {
     String target, {
     String? name,
   }) {
-    if (sourceLanguage(target) == null ||
+    if (!plan.format.isSourcePath(target) ||
         !_mayContainEndpoint(gap.path, target, gap.includeEndpoint) ||
         !_matchesEndpoint(rule, branch, target) ||
         _excludedCovers(target, profile: rule.profile) ||
@@ -1318,22 +1329,24 @@ class _ForbiddenPaths {
     return selected.any((row) => row == selector || row.route == selector);
   }
 
+  // Exact and folded selector bounds retain endpoint inclusion and immediate-directory correlation in one domain projection.
+  // ignore: cyclomatic-complexity
   Iterable<String> _selectorDomains(
     ForbiddenPathRule rule,
     ForbiddenPathPredicate? predicate,
     String domain, {
     bool includeEndpoint = false,
   }) sync* {
-    if (!rule.lowercase && predicate?.exact != null) {
-      final target = predicate!.exact!;
+    final target = predicate?.exact;
+    if (!rule.lowercase && target != null) {
       if (_mayContainEndpoint(domain, target, includeEndpoint)) yield target;
       return;
     }
-    if (rule.lowercase || predicate?.prefix == null) {
+    final prefix = predicate?.prefix;
+    if (rule.lowercase || predicate == null || prefix == null) {
       yield domain;
       return;
     }
-    final prefix = predicate!.prefix!;
     final bounds = predicate.immediateTokens.isEmpty
         ? [prefix]
         : [
@@ -1350,6 +1363,8 @@ class _ForbiddenPaths {
     }
   }
 
+  // The same unavailable placement/root pair must pass lexical, membership and owner qualification as one witness.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, number-of-parameters, source-lines-of-code
   bool _placementMaySelectGap(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
@@ -1503,7 +1518,7 @@ class _ForbiddenPaths {
     }
     // The original scope fixes its own spelling. For the remaining components
     // prove only case-neutral ASCII; source recognition fixes the extension.
-    final caseNeutral = kind.source && sourceLanguage(literal) != null
+    final caseNeutral = kind.source && plan.format.isSourcePath(literal)
         ? remainder.replaceFirst(RegExp(r'\.[^./]+$'), '')
         : remainder;
     return _caseNeutralAscii.hasMatch(caseNeutral) &&
@@ -1549,7 +1564,7 @@ class _ForbiddenPaths {
       (domain) =>
           !_ownerExclusions.covers(domain) &&
           (repositoryPathKind(domain) != RepositoryPathKind.exact ||
-              _hasBasename(domain, pubMainManifestName)),
+              _hasBasename(domain, plan.format.mainManifestBasename)),
     );
   }
 
@@ -1864,7 +1879,7 @@ class _ForbiddenSource {
 
 class _ForbiddenPlacementDeclarations {
   final StructuralRoute _route;
-  final NativeNameAlphabet _alphabet;
+  final ProjectFormat _format;
   final owners = <PlanNode>{};
   final _byAddress = <String, List<FilePlacementRule>>{};
   final _pending = <String?, PendingFilePlacementIndex>{};
@@ -1873,7 +1888,7 @@ class _ForbiddenPlacementDeclarations {
   // Build the address index only after preparation, on the first gap query.
   late final _addresses = SourcePathIndex(_byAddress.keys);
 
-  _ForbiddenPlacementDeclarations(this._route, this._alphabet);
+  _ForbiddenPlacementDeclarations(this._route, this._format);
 
   void add(RenderedFilePlacement declaration) {
     final row = declaration.original;
@@ -1902,7 +1917,7 @@ class _ForbiddenPlacementDeclarations {
       final declarations = _pendingDeclarations[key];
       if (declarations == null) continue;
       final index = _pending.putIfAbsent(key, () {
-        final result = PendingFilePlacementIndex(_alphabet);
+        final result = PendingFilePlacementIndex(_format);
         for (final declaration in declarations) {
           result.add(declaration);
         }
@@ -1916,7 +1931,7 @@ class _ForbiddenPlacementDeclarations {
         name: selector.name,
       );
       final endpoint = _placementGapEndpoint(gap);
-      if (endpoint != null && sourceLanguage(endpoint) != null) {
+      if (endpoint != null && _format.isSourcePath(endpoint)) {
         yield* index.possible(
           endpoint,
           selector.path,

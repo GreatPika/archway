@@ -4,7 +4,7 @@ import '../io/physical_paths.dart';
 
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
-import '../plan/pub_policy_codec.dart';
+import 'dart_project_format.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
 import 'dart_resources.dart';
@@ -59,7 +59,7 @@ acquireDeclarations(
       root: selection.root,
       sections: {
         if (builder.presence)
-          for (final section in pubDependencyCollections)
+          for (final section in dartProjectFormat.declarationSections.keys)
             section: selection.sections[section] ?? selection.root,
         ...selection.sections,
       },
@@ -77,10 +77,10 @@ acquireDeclarations(
       }
     }
     final prefix = selection.root == './' ? '' : selection.root;
-    final overrides = selection.sections['dependency_overrides'];
+    final overrides = selection.sections[dartOverrideSection];
     final files = [
       (
-        path: '$prefix$pubMainManifestName',
+        path: '$prefix${dartProjectFormat.mainManifestBasename}',
         selection: mainSelection,
         optional: false,
       ),
@@ -89,10 +89,10 @@ acquireDeclarations(
           path: '${prefix}pubspec_overrides.yaml',
           selection: (
             root: selection.root,
-            sections: {'dependency_overrides': overrides},
+            sections: {dartOverrideSection: overrides},
             constraints: {
-              'dependency_overrides':
-                  selection.constraints['dependency_overrides'] ?? const {},
+              dartOverrideSection:
+                  selection.constraints[dartOverrideSection] ?? const {},
             },
           ),
           optional: true,
@@ -210,7 +210,7 @@ class _DeclarationRootBuilder {
       mainPath: path,
       mainPresence: presence
           ? [
-              for (final section in pubDependencyCollections)
+              for (final section in dartProjectFormat.declarationSections.keys)
                 frozen[section] ??
                     PackageDeclarationCollection(
                       const {},
@@ -252,7 +252,7 @@ _TargetName _targetName(Object? document) {
   final name = document['name'];
   return (
     name: name is String ? name : null,
-    status: isPubDependencyName(name) ? 'valid' : 'invalid',
+    status: dartProjectFormat.nativeNames.admits(name) ? 'valid' : 'invalid',
   );
 }
 
@@ -312,7 +312,7 @@ DeclarationPathDetail _resolveDemand(
     stage = 'name';
     guard();
     final input = resources.readInput(
-      '${demand.native}${p.separator}$pubMainManifestName',
+      '${demand.native}${p.separator}${dartProjectFormat.mainManifestBasename}',
       packageMain: true,
     );
     manifest = (
@@ -511,7 +511,7 @@ _readBinding(
       }
       for (final name
           in (section as Map<Object?, Object?>?)?.keys ?? <Object?>[]) {
-        if (!isPubDependencyName(name)) {
+        if (!dartProjectFormat.nativeNames.admits(name)) {
           sectionIssues.add(
             _unknown(
               entry.value,

@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
-import '../plan/pub_policy_codec.dart';
+import 'dart_project_format.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
@@ -65,7 +65,8 @@ class FlutterSdk {
   );
 
   // The metadata checks jointly establish one selected prepared Flutter installation before it can be trusted.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // The native metadata checks jointly prove the same prepared Flutter installation before it is trusted.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   static FlutterSdk? selected(
     String dartSdk,
     String sdkVersion,
@@ -156,8 +157,8 @@ class FlutterSdk {
           ? _embedder(candidate, package.lib, resources, entryFileKeys)
           : DartProvenance.proven(
               DartOrigin.builtin,
-              'package:$name',
-              entryFileKeys.contains('package:$name')
+              dartProjectFormat.packageKey(name),
+              entryFileKeys.contains(dartProjectFormat.packageKey(name))
                   ? entryPhysicalFile(package.lib, candidate.target)
                   : null,
             );
@@ -322,7 +323,10 @@ class FlutterSdk {
           packageRoot = value;
       }
       final lib = p.join(packageRoot, 'lib');
-      final manifestPath = p.join(packageRoot, pubMainManifestName);
+      final manifestPath = p.join(
+        packageRoot,
+        dartProjectFormat.mainManifestBasename,
+      );
       final pubspec = readProvenanceYaml(
         manifestPath,
         ProvenanceOwner.flutterManifest,

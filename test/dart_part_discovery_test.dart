@@ -1,3 +1,8 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -22,7 +27,8 @@ void main() {
     await File('${root.path}/z/analysis_options.yaml').writeAsString(
       'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n',
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     final forward = edges.singleWhere(
@@ -64,7 +70,8 @@ void main() {
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "library named_app; export '../core/fallback.dart' if (dart.library.html) '${File('${outside.path}/bridge.dart').uri}'; part '../core/private.dart';",
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
@@ -103,7 +110,8 @@ void main() {
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "library named_app; import '../orphan.dart'; export '../core/fallback.dart' if (dart.library.html) '${File('${outside.path}/bridge.dart').uri}'; part '../core/private.dart';",
     );
-    final damaged = await Inspection().check(RepositorySelection(root.path));
+    final damaged = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(damaged.status, 'incomplete');
     final damagedEdges = jsonObjects(
       jsonObject(damaged.payload['facts'])['edges'],
@@ -190,7 +198,8 @@ void main() {
       await File('${root.path}/lib/$name/main.dart')
           .writeAsString("part '${part.uri}';");
     }
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {

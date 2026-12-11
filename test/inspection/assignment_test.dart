@@ -1,3 +1,5 @@
+import 'package:archway/src/plan/project_format.dart';
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/inspection/report.dart';
@@ -17,7 +19,7 @@ void main() {
       final project = PlanProject('app', 'dart', ['./'], 0);
       final plan = Plan.validated([project], ['lib/'], [], [
         PlanNode('app', 'test', ['lib/'], [], [], [], 0),
-      ]);
+      ], format: dartProjectFormat);
       final corpus = CanonicalCorpus.fromAdmitted({'lib/a.dart', 'lib/b.dart'});
       for (final order in [
         [0, 1, 2],
@@ -64,6 +66,8 @@ void main() {
             const RepositorySelection('/not-read'),
             project,
             corpus,
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
           [for (final index in order) atoms[index]],
           [],
@@ -136,7 +140,7 @@ void main() {
     final project = PlanProject('app', 'dart', ['./'], 0);
     final plan = Plan.validated([project], ['lib/'], [], [
       PlanNode('app', 'test', ['lib/'], [], [], [], 0),
-    ]);
+    ], format: dartProjectFormat);
     final changes = <Map<String, Object?>>[
       {'root': 'other'},
       {
@@ -170,6 +174,8 @@ void main() {
             const RepositorySelection('/not-read'),
             project,
             corpus,
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
           [
             ContextAdmission(
@@ -238,7 +244,13 @@ void main() {
     }
     final empty = CanonicalCorpus.fromAdmitted({});
     final equal = ProjectEvidence(
-      ProjectRequest(const RepositorySelection('/not-read'), project, empty),
+      ProjectRequest(
+        const RepositorySelection('/not-read'),
+        project,
+        empty,
+        adapterLabel: dartProjectFormat.adapterLabel,
+        repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+      ),
       [
         for (var i = 0; i < 3; i++)
           ContextAdmission(
@@ -364,6 +376,7 @@ void main() {
                 },
               ),
             },
+            format: dartProjectFormat,
           );
           for (final (i, peer) in peers.indexed) {
             if (peer != null) {
@@ -527,7 +540,9 @@ void main() {
     ];
     for (final (left, right) in endpoints) {
       for (final reverse in [false, true]) {
-        final (plan, evidence, cells) = _repeatFixture();
+        final (plan, evidence, cells) = _repeatFixture(
+          format: dartProjectFormat,
+        );
         final first = _fact(left);
         final second = _fact(right);
         final sibling = _siblingFact();
@@ -589,7 +604,9 @@ void main() {
         ),
         _fact(const DirectUnresolvedTarget(), specifier: 'other'),
       ]) {
-        final (plan, evidence, cells) = _repeatFixture();
+        final (plan, evidence, cells) = _repeatFixture(
+          format: dartProjectFormat,
+        );
         final original = _fact(_localTarget());
         final sibling = _siblingFact();
         _append(evidence, cells[0], (fact: original, locus: 0, ordinal: 0));
@@ -639,7 +656,7 @@ void main() {
 
   test('compatible proof supersedes unresolved without an absence veto or disputed fallback', () {
     for (final reverse in [false, true]) {
-      final (plan, evidence, cells) = _repeatFixture();
+      final (plan, evidence, cells) = _repeatFixture(format: dartProjectFormat);
       final proof = _fact(
         const DirectNamedTarget(
           DirectNamedTargetKind.builtin,
@@ -684,7 +701,7 @@ void main() {
       ]);
       expect(result.files.single['analysis'], 'partial');
     }
-    final (plan, evidence, cells) = _repeatFixture();
+    final (plan, evidence, cells) = _repeatFixture(format: dartProjectFormat);
     for (final cell in cells) {
       cell.coverage = WorkCoverage.partial;
       _append(evidence, cell, (
@@ -734,7 +751,7 @@ void main() {
       'identical-repeat',
       'empty',
     ]) {
-      final (plan, evidence, cells) = _repeatFixture();
+      final (plan, evidence, cells) = _repeatFixture(format: dartProjectFormat);
       final left = variant == 'alias'
           ? _fact(_localTarget('lib/alias/a.dart'))
           : _fact(builtin);
@@ -837,23 +854,32 @@ Map<String, Object?> _descriptor() => {
 
 // One literal policy and two distinct cells with equal logical descriptors
 // establish repeated-evidence admission independently of production rendering.
-// ignore: halstead-volume
+// The literal policy and distinct equal-descriptor cells establish repeated evidence independently of rendering.
+// ignore: halstead-volume, source-lines-of-code
 (Plan, ProjectEvidence, List<SourceCell>) _repeatFixture({
+  required ProjectFormat format,
   Map<String, DependencyUseRules> externalRules = const {},
 }) {
   final project = PlanProject('app', 'dart', ['./'], 0);
-  final plan = Plan.validated([project], ['lib/'], [], [
-    PlanNode('app', 'app', ['lib/app/'], [], [], [], 0),
-    PlanNode(
-      'core',
-      'core',
-      ['lib/core/'],
-      ['lib/core/private.dart'],
-      [],
-      [],
-      1,
-    ),
-  ], externalRules: externalRules);
+  final plan = Plan.validated(
+    [project],
+    ['lib/'],
+    [],
+    [
+      PlanNode('app', 'app', ['lib/app/'], [], [], [], 0),
+      PlanNode(
+        'core',
+        'core',
+        ['lib/core/'],
+        ['lib/core/private.dart'],
+        [],
+        [],
+        1,
+      ),
+    ],
+    externalRules: externalRules,
+    format: format,
+  );
   final cells = [
     for (var i = 0; i < 2; i++)
       SourceCell(
@@ -866,6 +892,8 @@ Map<String, Object?> _descriptor() => {
       const RepositorySelection('/not-read'),
       project,
       CanonicalCorpus.fromAdmitted({'lib/app/main.dart'}),
+      adapterLabel: dartProjectFormat.adapterLabel,
+      repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
     ),
     [
       for (final cell in cells)

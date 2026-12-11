@@ -1,4 +1,4 @@
-// Orchestration depends on its concrete acquisition and policy owners; these
+// Orchestration depends on neutral acquisition and policy owners; these
 // imports keep leaf responsibilities separate instead of introducing a barrel.
 // ignore_for_file: number-of-imports
 
@@ -13,7 +13,7 @@ import '../plan/repository_path.dart';
 import '../io/physical_paths.dart';
 import 'assessment.dart';
 import 'corpus.dart';
-import 'dart_adapter.dart';
+import 'inspection_adapter_binding.dart';
 import 'input_observation.dart';
 import 'observations.dart';
 import 'observed_inputs.dart';
@@ -27,8 +27,8 @@ export 'report.dart' show Report;
 
 // This facade coordinates acquisition, assessment, and revalidation in their
 // required order; the leaf owners supply the work rather than a second pipeline.
-// Concrete policy, corpus, runtime, adapter, evidence and report types are
-// composed here; a facade would duplicate this required acquisition sequence.
+// Policy, corpus, runtime, bound acquisition, evidence and report types are
+// coordinated here; a facade would duplicate this required acquisition sequence.
 // ignore: response-for-class, coupling-between-object-classes
 class Inspection {
   final Future<Process> Function(
@@ -39,15 +39,21 @@ class Inspection {
   })?
   startProcess;
   final Future<void>? cancelled;
-  Inspection({this.startProcess, this.cancelled});
+  final InspectionAdapterBinding adapter;
+  Inspection({required this.adapter, this.startProcess, this.cancelled});
 
   // Keep the acquire-assess-revalidate lifetime together so late input changes
   // cannot erase independently retained violations or bypass completeness checks.
   // All returned sessions retire in finally before raw observation merge and F.
   // Only the independent G recheck permits the final completeness decision.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  // All admissions precede extraction and returned sessions retire before merge and independent replay; keep that failure bracket together.
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
   Future<Report> check(RepositorySelection selection) async {
-    final loaded = await loadPlan(selection, cancelled: cancelled);
+    final loaded = await loadPlan(
+      selection,
+      format: adapter.format,
+      cancelled: cancelled,
+    );
     final plan = loaded.plan;
     final diagnostics = loaded.diagnostics
         .map(
@@ -87,15 +93,16 @@ class Inspection {
         warnings,
         isCancelled: () => runtime.cancelled,
       );
-      final dartAdapter = DartAdapter(
-        runtime,
-        selectedMainRepositoryRoot:
-            plan.structure.forbiddenPaths.any(
-              (rule) => rule.select.any((branch) => branch.selectsMain),
-            )
-            ? selection.root
-            : null,
-      );
+      final openedAdapter = plan.projects.isEmpty
+          ? null
+          : adapter.open(
+              runtime,
+              plan.structure.forbiddenPaths.any(
+                    (rule) => rule.select.any((branch) => branch.selectsMain),
+                  )
+                  ? selection.root
+                  : null,
+            );
       final evidence = <String, ProjectEvidence>{};
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
@@ -156,28 +163,32 @@ class Inspection {
       }
       final InspectionAssessment assessment;
       try {
-        for (final project in orderedProjects) {
-          {
-            final request = ProjectRequest(
-              selection,
-              project,
-              corpus,
-              selectedDependencies: plan.selectedDependencies(project.id),
-              structuralPackageRoots:
-                  structuralRoots.remove(project.id) ?? const {},
-              mainPresenceRoots:
-                  mainPresenceRoots.remove(project.id) ?? const {},
-              mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
-              entryFileKeys: plan.entryFileKeys,
-            );
-            // Private deterministic fault seam for cross-project input changes.
-            // No CLI or environment control; absent in ordinary execution.
-            (Zone.current[#archwayBeforeProjectInspection]
-                    as void Function(String)?)
-                ?.call(project.id);
-            final session = await dartAdapter.admit(request);
-            sessions.add(session);
-            evidence[project.id] = session.evidence;
+        if (openedAdapter != null) {
+          for (final project in orderedProjects) {
+            {
+              final request = ProjectRequest(
+                selection,
+                project,
+                corpus,
+                selectedDependencies: plan.selectedDependencies(project.id),
+                structuralPackageRoots:
+                    structuralRoots.remove(project.id) ?? const {},
+                mainPresenceRoots:
+                    mainPresenceRoots.remove(project.id) ?? const {},
+                mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
+                entryFileKeys: plan.entryFileKeys,
+                adapterLabel: adapter.format.adapterLabel,
+                repeatedEvidenceCode: adapter.repeatedEvidenceCode,
+              );
+              // Private deterministic fault seam for cross-project input changes.
+              // No CLI or environment control; absent in ordinary execution.
+              (Zone.current[#archwayBeforeProjectInspection]
+                      as void Function(String)?)
+                  ?.call(project.id);
+              final session = await openedAdapter.admit(request);
+              sessions.add(session);
+              evidence[project.id] = session.evidence;
+            }
           }
         }
         // C/D: all factual admissions are frozen before pure semantic assignment.
@@ -200,9 +211,9 @@ class Inspection {
         }
         _recordProjectDiagnostics(project.id, result, unknowns, errors);
       }
-      if (orderedProjects.any((p) => p.adapter == 'dart')) {
-        adapterVersion = '0.1.0';
-        analysisRuntimeVersion = dartAdapter.sdkVersion;
+      if (openedAdapter != null) {
+        adapterVersion = adapter.adapterVersion;
+        analysisRuntimeVersion = openedAdapter.analysisRuntimeVersion();
       }
       // All original native inputs are joined; pure consumers share this one
       // immutable qualification view until the later independent replay.

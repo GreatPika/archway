@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -157,7 +159,10 @@ Future<void> expectInvalid(
   addTearDown(() => root.delete(recursive: true));
   final bytes = utf8.encode(jsonEncode(source));
   await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
-  final result = await loadPlan(RepositorySelection(root.path));
+  final result = await loadPlan(
+    RepositorySelection(root.path),
+    format: dartProjectFormat,
+  );
   expect(result.status, 'invalid_policy');
   expect(result.policyHash, 'sha256:${sha256.convert(bytes)}');
   expect(result.plan, isNull);

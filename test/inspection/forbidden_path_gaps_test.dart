@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -9,47 +11,77 @@ import 'package:test/test.dart';
 
 import '../support/json_values.dart';
 
+// Registration keeps the existing public-boundary scenarios together; each callback owns its assertions and setup.
+// ignore: source-lines-of-code
 void main() {
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'unread placement conditions share one owner and path domain',
     _predicates,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test('unread exact paths retain placement qualification', _qualification);
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'completed owner domains cannot hide a new forbidden source',
     _completedOwner,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'unread source domains retain unique membership qualification',
     _membershipQualification,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test('pending names compose before comparison folding', _unicodePending);
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test('pending exact specials retain masks and exemptions', _pendingMasks);
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'pending competitors preserve a shared native name',
     _pendingCompetitors,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'folded exact paths subtract collective original case blockers',
     _caseCoverage,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'folded known normal endpoints retain qualification',
     _knownCaseEndpoint,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'finite case coverage preserves correlation and bounded counts',
     _caseCorrelation,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'directory case masks retain normal parents and special endpoints',
     _directoryCaseCoverage,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'folded exact filenames subtract complete original path families',
     _filenameCaseCoverage,
   );
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test('an unread exact source retains its original owner ban', _exactOwner);
+  // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
+  // ignore: missing-test-assertion
   test(
     'source membership masks do not erase an unavailable owned MAIN',
     _mainOwner,
@@ -81,9 +113,10 @@ Future<Report> _inspect(Directory root, {File? unreadable}) async {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
+      adapter: dartAdapterBinding,
     ).check(RepositorySelection(root.path)),
-    createFile: (path) => fileKey(path) == refusedPath
-        ? refused!
+    createFile: (path) => fileKey(path) == refusedPath && refused != null
+        ? refused
         : nativeZone.run(() => File(path)),
   );
   if (refused != null) expect(refused.attempts, greaterThan(0));
@@ -114,6 +147,8 @@ class _UnreadableFile implements File {
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+// The same unread exact source is checked against independent original owner restrictions.
+// ignore: halstead-volume, source-lines-of-code
 Future<void> _exactOwner() async {
   final root = await Directory.systemTemp.createTemp(
     'archway-exact-owner-gap-',
@@ -182,6 +217,8 @@ Future<void> _exactOwner() async {
   }
 }
 
+// Source membership masks and independent unread owned MAIN obligations share one fixture without conflating domains.
+// ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _mainOwner() async {
   final root = await Directory.systemTemp.createTemp(
     'archway-main-owner-mask-',
@@ -277,6 +314,8 @@ Future<void> _mainOwner() async {
   }
 }
 
+// Independent owner and path predicate variants reuse one unread filesystem fixture and assert every named outcome.
+// ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _predicates() async {
   final root = await Directory.systemTemp.createTemp(
     'archway-assessment-probe-',
@@ -550,6 +589,8 @@ Future<void> _predicates() async {
   }
 }
 
+// Known and unavailable placement controls qualify the same original source and MAIN domains.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _qualification() async {
   final root = await Directory.systemTemp.createTemp(
     'archway-placement-qualification-',
@@ -705,6 +746,8 @@ Future<void> _qualification() async {
   }
 }
 
+// A completed unrelated owner domain must not close the same fixture's unfinished forbidden source.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _completedOwner() async {
   final root = await Directory.systemTemp.createTemp(
     'archway-completed-owner-gap-',
@@ -753,9 +796,10 @@ Future<void> _completedOwner() async {
       final visits = <String>[];
       var rechecking = false;
       final report = await runZoned(
-        () =>
-            Inspection(cancelled: cancel ? latch.future : null)
-                .check(RepositorySelection(root.path)),
+        () => Inspection(
+          cancelled: cancel ? latch.future : null,
+          adapter: dartAdapterBinding,
+        ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {
             if (rechecking) return;
@@ -785,6 +829,8 @@ Future<void> _completedOwner() async {
   }
 }
 
+// Selected roots and membership masks qualify the same unread source independently of unrelated coverage.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _membershipQualification() async {
   final root = await Directory.systemTemp.createTemp('archway-membership-gap-');
   try {
@@ -879,6 +925,8 @@ Future<void> _membershipQualification() async {
   }
 }
 
+// Unicode affixes, original-name case families and normalization controls share one pending-placement fixture.
+// ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _unicodePending() async {
   final root = await Directory.systemTemp.createTemp(
     'archway-pending-unicode-',
@@ -1083,6 +1131,8 @@ Future<void> _unicodePending() async {
   }
 }
 
+// One pending-name fixture compares exact masks and exemptions without changing its admitted name domain.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 Future<void> _pendingMasks() async {
   final root = await Directory.systemTemp.createTemp('archway-pending-masks-');
   try {
@@ -1142,6 +1192,8 @@ Future<void> _pendingMasks() async {
   }
 }
 
+// Literal nested policy builds route, name and blocker controls without deriving production verdicts.
+// ignore: halstead-volume, maintainability-index, number-of-parameters, source-lines-of-code
 Map<String, Object?> _pendingPolicy(
   String template,
   String? special,
@@ -1260,6 +1312,8 @@ Map<String, Object?> _pendingPolicy(
   },
 };
 
+// Competing placements share one native-name atom; compare correlated and independent names explicitly.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
 Future<void> _pendingCompetitors() async {
   for (final (correlated, special) in [
     (false, false),
@@ -1349,6 +1403,8 @@ Future<void> _pendingCompetitors() async {
   }
 }
 
+// Complete and partial original-case blocker families are compared under the same exact endpoint selection.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
 Future<void> _caseCoverage() async {
   for (final special in [true, false]) {
     for (final kind in [
@@ -1434,6 +1490,8 @@ Future<void> _caseCoverage() async {
   }
 }
 
+// The same lexical endpoint is compared with known and unavailable placement evidence.
+// ignore: halstead-volume
 Future<void> _knownCaseEndpoint() async {
   for (final basename in ['1.dart', 'entry.dart']) {
     for (final unavailable in [true, false]) {
@@ -1476,6 +1534,8 @@ Future<void> _knownCaseEndpoint() async {
   }
 }
 
+// Literal case-policy fields preserve exact route, native name and blocker differences as independent inputs.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, number-of-parameters, source-lines-of-code
 Map<String, Object?> _casePolicy({
   required bool special,
   required String basename,
@@ -1603,6 +1663,8 @@ Map<String, Object?> _casePolicy({
   };
 }
 
+// Bounded long-name and repeated-component fixtures distinguish coverage from lost name correlation.
+// ignore: halstead-volume, source-lines-of-code
 Future<void> _caseCorrelation() async {
   final longName = '${'a' * 70}_';
   for (final (label, template, selected, blockers, possible) in [
@@ -1661,6 +1723,8 @@ Future<void> _caseCorrelation() async {
   }
 }
 
+// Parent, subtree and special endpoint variants share the same original directory-case family.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
 Future<void> _directoryCaseCoverage() async {
   for (final match in ['subtree', 'parent', 'special endpoint']) {
     final special = match == 'special endpoint';
@@ -1735,6 +1799,8 @@ Future<void> _directoryCaseCoverage() async {
   }
 }
 
+// Known and pending filenames compare exhaustive and incomplete original families under the same masks.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
 Future<void> _filenameCaseCoverage() async {
   for (final pending in [false, true]) {
     for (final (folded, originals, exhaustive) in [

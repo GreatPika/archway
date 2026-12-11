@@ -1,0 +1,27 @@
+import '../plan/project_format.dart';
+
+const dartDependencySection = 'dependencies';
+const dartDevelopmentSection = 'dev_dependencies';
+const dartOverrideSection = 'dependency_overrides';
+
+/// The sole concrete vocabulary for the shipped Dart composition.
+final dartProjectFormat = ProjectFormat(
+  adapterId: 'dart',
+  adapterLabel: 'Dart',
+  sourceExtensions: {'.dart'},
+  mainManifestBasename: 'pubspec.yaml',
+  declarationSections: {
+    dartDependencySection: true,
+    dartDevelopmentSection: true,
+    dartOverrideSection: false,
+  },
+  nativeNames: NativeNameAlphabet(
+    starters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_'.split(''),
+    continuations:
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789'.split(
+          '',
+        ),
+  ),
+  packageNamespace: 'package',
+  additionalUseNamespaces: {'dart'},
+);

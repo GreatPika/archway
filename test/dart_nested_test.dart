@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -57,7 +59,8 @@ nodes:
         .writeAsString('class Outer {}\n');
     await File('${root.path}/outer/group/nested/lib/nested.dart')
         .writeAsString("import 'dart:io';\n");
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(report.status, 'ok', reason: jsonEncode(report.payload));
     expect(report.payload['analysis_complete'], true);
     expect(report.payload['observed'], {
@@ -159,7 +162,8 @@ nodes:
       0,
       reason: '${prepared.stdout}\n${prepared.stderr}',
     );
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(
       report.status,
       'ok',

@@ -1,6 +1,6 @@
 import '../plan/repository_path.dart';
-import 'project_evidence.dart'
-    show CanonicalCorpus, PackageSearchEvidence, sourceLanguage;
+import '../plan/project_format.dart';
+import 'project_evidence.dart' show CanonicalCorpus, PackageSearchEvidence;
 
 // An observed inventory/route can qualify every descendant of its native path.
 // Scope and owns retain exact/prefix semantics in their own admission checks.
@@ -80,8 +80,11 @@ final class SourcePathIndex {
 
   /// Returns portions of a source domain selected by these paths. A direct
   /// directory domain includes only recognized immediate source endpoints.
-  Iterable<String> intersections(String domain, {bool direct = false}) sync* {
-    for (final path in _overlapping(domain, direct: direct)) {
+  Iterable<String> intersections(
+    String domain, {
+    ProjectFormat? directFormat,
+  }) sync* {
+    for (final path in _overlapping(domain, directFormat: directFormat)) {
       yield repositoryPathMatches(path, domain) ? domain : path;
     }
   }
@@ -94,7 +97,7 @@ final class SourcePathIndex {
   Iterable<String> _overlapping(
     String path, {
     bool physical = false,
-    bool direct = false,
+    ProjectFormat? directFormat,
     bool includeEndpoint = false,
   }) sync* {
     var node = _root;
@@ -111,8 +114,8 @@ final class SourcePathIndex {
     }
     yield* physical || includeEndpoint ? node.paths : node.directories;
     for (final child in node.children.values) {
-      yield* direct
-          ? child.files.where((path) => sourceLanguage(path) != null)
+      yield* directFormat != null
+          ? child.files.where(directFormat.isSourcePath)
           : child.descendants();
     }
   }
@@ -180,11 +183,13 @@ Iterable<String> sourceExclusions(
 /// Native completion and gaps qualify a selected source domain. Policy
 /// exclusions are logical path masks and retain their exact/directory shape.
 final class SourceCoverage {
+  final ProjectFormat format;
   final SourcePathIndex _completed;
   final SourcePathIndex _policyExclusions;
   final SourcePathIndex _physicalGaps;
 
   SourceCoverage({
+    required this.format,
     required Iterable<String> completed,
     required Iterable<String> policyExclusions,
     required Iterable<String> physicalGaps,
@@ -196,6 +201,7 @@ final class SourceCoverage {
     CanonicalCorpus corpus,
     Iterable<String> literalExclusions,
     Iterable<String> conflicts,
+    ProjectFormat format,
   ) {
     final prunedDirectories = qualifiedDirectoryPrunes(
       corpus.prunedSourceDirectories,
@@ -205,6 +211,7 @@ final class SourceCoverage {
     final exactEndpoints = directoryPruneCoverage(prunedDirectories)
         .where((path) => repositoryPathKind(path) == RepositoryPathKind.exact);
     return SourceCoverage(
+      format: format,
       completed: corpus.completedScopes.followedBy(exactEndpoints),
       policyExclusions: literalExclusions.followedBy(prunedDirectories),
       physicalGaps: corpus.sourceGaps.followedBy(conflicts),
@@ -219,10 +226,14 @@ final class SourceCoverage {
       excluded?.covers(domain) == true ||
       _completed.covers(domain) &&
           !_policyExclusions
-              ._overlapping(domain, direct: direct)
+              ._overlapping(domain, directFormat: direct ? format : null)
               .any((path) => excluded?.covers(path) != true) &&
           !_physicalGaps
-              ._overlapping(domain, physical: true, direct: direct)
+              ._overlapping(
+                domain,
+                physical: true,
+                directFormat: direct ? format : null,
+              )
               .any((gap) => !_excludedGap(gap, domain, excluded, direct));
 
   // An untyped failed endpoint may hide both a file and descendants. An

@@ -1,3 +1,5 @@
+import 'package:archway/src/plan/project_format.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -125,12 +127,12 @@ final class PlacementFixture {
         .writeAsString(jsonEncode(policy));
   }
 
-  Future<PlanLoad> admit() async {
+  Future<PlanLoad> admit({required ProjectFormat format}) async {
     await writePolicy();
     final attempts = <String>[];
     final native = NativeFileFactory();
     final loaded = await IOOverrides.runZoned(
-      () => loadPlan(selection),
+      () => loadPlan(selection, format: format),
       createFile: (path) => path.endsWith('/missing-proof.md')
           ? _ContractProbeFile(() => attempts.add(path))
           : native.createFile(path),

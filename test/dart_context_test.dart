@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -34,7 +36,8 @@ void main() {
       'languageVersion': '3.13',
     });
     await configFile.writeAsString(jsonEncode(config));
-    final report = await Inspection().check(RepositorySelection(root.path));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
     expect(
       report.status,
       'negative',
@@ -69,7 +72,8 @@ void main() {
       final root = await dartFixture();
       await File('${root.path}/analysis_options.yaml')
           .writeAsString('analyzer:\n  exclude: [lib/core/private.dart]\n');
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
       expect(rows.map((r) => r['path']), [

@@ -143,7 +143,7 @@ discovery profile. The original parent inventory participates in raw conflict
 qualification and final independent replay. Cancellation retains the cutoffs
 already reached and leaves later purposes unfinished.
 
-The concrete pure Pub capability supplies MAIN's filename. Exact expected MAIN
+The Plan's captured `ProjectFormat` supplies MAIN's exact basename. Exact expected MAIN
 and source-root endpoint purposes are frozen from the selected binding references
 before traversal, even outside or excluded from broad search. They grant only
 prefix/endpoint proof, with no source or discovery descent. Compact facts retain
@@ -241,10 +241,10 @@ nonmaps are raw-empty but native-incomplete. The native owner supplies actual
 logical MAIN provenance even when cancellation prevents its read. Required-file
 rendering and current forbidden-path assessment consume these native facets
 without MAIN filename inference, new source scans or per-rule ownership calls.
-Current Dart package-name and package-identity diagnostics derive their logical
-MAIN address with the canonical Dart codec. They do not reconstruct native
+Common package-name and package-identity diagnostics derive their logical
+MAIN fallback from the Plan's captured format. They do not reconstruct native
 filesystem routes or decode Pub YAML/name grammar in common assessment; another
-concrete codec may require adaptation at that owning diagnostic boundary. Raw bytes/YAML end inside each synchronous transaction before
+native implementation supplies its actual canonical identities and original read routes. Raw bytes/YAML end inside each synchronous transaction before
 its yield; acquisition masks and project-local target-name memo end with
 acquisition, compact facts with assessment/report, and original observations
 with report/replay. Existing terminal compiler handle retirement is unchanged.
@@ -336,11 +336,11 @@ unimplemented language host is presumed.
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
-- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `subsystem`, `allows` and `declaredProjection`. The owner-ID/admitted-target file predicate is shared by path-mode queries, local imports and declaration entry access; declarations never fabricate source manifest ownership. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
-- **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. It loads Plan itself, enumerates the independent corpus, performs project/runtime discovery, runs the Dart analyzer adapter, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
+- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {required format, cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `subsystem`, `allows` and `declaredProjection`. The owner-ID/admitted-target file predicate is shared by path-mode queries, local imports and declaration entry access; declarations never fabricate source manifest ownership. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
+- **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. Its mandatory private adapter binding supplies the same format to Plan loading and source/MAIN recognition. It enumerates the independent corpus, opens the supplied binding once only when projects are declared, drives factual project operations, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
 - **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
-CLI depends on Plan, Inspection and Bootstrap; Inspection depends on Plan and its Dart analyzer adapter. The adapter reports facts and uncertainty; it does not know policy decisions or CLI output shape. Types stay with their owning module. Do not add a shared catch-all models, services or utilities module, or a universal renderer.
+CLI depends on Plan, common Inspection, the concrete Dart binding and Bootstrap. Only `cli.dart` selects `dartAdapterBinding`; policy-only commands pass its same format directly to Plan. Common Inspection depends on Plan and neutral bound acquisition operations, never the concrete Dart implementation or analyzer, directly or transitively. The adapter reports facts and uncertainty; it does not know policy decisions or CLI output shape. Types stay with their owning module. Do not add a shared catch-all models, services or utilities module, or a universal renderer.
 
 ## Internal libraries
 
@@ -359,9 +359,12 @@ projects containing Dart parts remains supported.
   admission the loader probes local contracts, appends cycle warnings and
   applies the final cancellation check before publishing the result with any
   empty-plan warning.
-  `pub_policy_codec.dart` is the concrete pure Pub codec for native collection IDs,
-  declaration/selector token admission, closed allow/deny/required and source:path constraint grammar and normalized
-  rule values. It performs no acquisition or permission evaluation. The
+  `project_format.dart` owns immutable analyzed-project configuration and its bounded
+  native alphabet. One captured format governs schema, admission, ordered native
+  demand, qualified package placement and use verdicts throughout the Plan generation.
+  `dependency_rule_admission.dart` owns closed allow/deny/required, entrypoint and
+  source:path constraint grammar and normalized rule values, parameterized by that
+  format. Neither supplies a concrete default or performs acquisition. The
   [policy schema](../../contracts/json/policy.schema.json) owns coarse path
   string admission; Plan compiles and consumes its checked-in Dart derivative.
   The renderer under `tool/validation/` is a maintainer tool that writes Dart
@@ -451,8 +454,12 @@ projects containing Dart parts remains supported.
   immutable facts without filesystem operations. Private native-kind refusals
   retain their original route through warm copies and ledger replay. Their truthful
   parent inventories and native aliases project publicly.
-  `project_evidence.dart` owns request/evidence values and source-kind
-  classification used by adapters. Assessment imports the terminal membership
+  `inspection_adapter_binding.dart` couples a pure format, inert opener and diagnostic
+  presentation with bound admission operations and runtime-version projection.
+  `project_evidence.dart` owns factual request/evidence values; requests carry
+  display and repeated-evidence presentation, without adapter-selection capability.
+  Source recognition uses the captured format's exact final-extension predicate;
+  incomplete suffix compatibility remains a separate possibility predicate. Assessment imports the terminal membership
   relation from `membership.dart`, rendered declarations and current placement
   results from `placement.dart`, and physical source-domain overlap from
   `source_coverage.dart`. These owners consume acquired facts from
@@ -492,11 +499,15 @@ projects containing Dart parts remains supported.
   rule additionally selects only the override section in pubspec_overrides.yaml.
   Each file transaction retains completed peers and releases text/YAML/bytes
   before its yield; repeated names retain separate actual-file occurrences.
-- **Dart implementation:** `dart_adapter.dart` owns project/context lifecycle;
+- **Dart implementation:** `dart_project_format.dart` is the sole executable Dart
+  adapter ID/label, source extensions, MAIN basename, declaration section/capability,
+  namespace and native alphabet authority. Native Pub variant roles and URI
+  semantics remain native. `dart_adapter.dart` exposes the production binding
+  and owns project/context lifecycle;
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
   `dart_declarations.dart` acquires explicit active manifest sections through the
   same project provider before SDK preparation, using the shared provenance YAML
-  decoder once per selected logical document and retaining only eager names/issues across
+  decoder and private raw path-source parser once per selected logical document and retaining only eager names/issues across
   event-loop yields. The shared DartResources read returns bytes and its admitted
   observation/canonical endpoint; analyzer files and provenance reuse this owner
   without a mutable last-observation cache or another content acquisition. Successful whole-document decode precedes independent active
@@ -551,7 +562,7 @@ library to reach a helper. Names visible between internal libraries are not a
 supported embedding interface. There is no generic services/models bucket,
 command class hierarchy, or hypothetical adapter framework.
 
-Inspection owns the invocation-wide [assignment sequence](../../contracts/assignment/design.md#algorithm-and-evidence): one independent corpus with Stage A's cancelled known-subset qualification, actual completed original project/context admissions under Stage B's cancellation gate, one frozen compiler-neutral candidate view and one pure semantic assignment before extraction. DartAdapter retains opaque original compiler handles for mechanical extraction and one terminal awaited close per returned collection, detaching even on failure before final consolidation. ProjectEvidence derives the immutable logical view from actual frozen admissions while retaining original eligible cells. Dart acquisition attributes only repeated actual appends at their owning emission. Assessment never receives compiler objects or performs I/O. After terminal retirement, the ordered raw observation merge determines affected projects before Assessment discards their repeat groups without adjudication or reconciles each eligible group once. Its later projection consumes the existing decisions and actual progress, applying the [report-owned contradiction downgrade](../../contracts/json/decision.md#cross-project-observation-conflicts) and once-only eligible fact/policy admission with genuine facet uncertainty before coverage, not reassignment. Repeat attribution is consumed before final recheck; the [report contract](../../contracts/json/decision.md#repeated-logical-dart-evidence) owns those result semantics. Final recheck independently reobserves the acquired ledger and original inventories without rebuilding the corpus. Late changes retain independent findings. One runtime guard and SDK preparation cache live for the check; preparation observations are attributed to each project.
+Inspection owns the invocation-wide [assignment sequence](../../contracts/assignment/design.md#algorithm-and-evidence): one independent corpus with Stage A's cancelled known-subset qualification, one inert adapter opening after Stage A and before canonical project dispatch only for accepted checks with declared projects, actual completed original project/context admissions under Stage B's cancellation gate, one frozen compiler-neutral candidate view and one pure semantic assignment before extraction. DartAdapter retains opaque original compiler handles for mechanical extraction and one terminal awaited close per returned collection, detaching even on failure before final consolidation. ProjectEvidence derives the immutable logical view from actual frozen admissions while retaining original eligible cells. Dart acquisition attributes only repeated actual appends at their owning emission. Assessment never receives compiler objects or performs I/O. After terminal retirement, the ordered raw observation merge determines affected projects before Assessment discards their repeat groups without adjudication or reconciles each eligible group once. Its later projection consumes the existing decisions and actual progress, applying the [report-owned contradiction downgrade](../../contracts/json/decision.md#cross-project-observation-conflicts) and once-only eligible fact/policy admission with genuine facet uncertainty before coverage, not reassignment. Repeat attribution is consumed before final recheck; the [report contract](../../contracts/json/decision.md#repeated-logical-dart-evidence) owns those result semantics. Final recheck independently reobserves the acquired ledger and original inventories without rebuilding the corpus. Late changes retain independent findings. One runtime guard and SDK preparation cache live for the check; preparation observations are attributed to each project.
 
 Plan owns one immutable qualified central-placement map with exact normalized
 project/root membership and original pointers, alongside the primary binding

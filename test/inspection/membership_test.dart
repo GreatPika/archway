@@ -1,3 +1,9 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -166,6 +172,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeProjectInspection: (String id) {
@@ -326,6 +333,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty, reason: scenario);
       const pointer = '/structure/discovery/workspace/membership/singular';
@@ -503,6 +511,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
         final negative = [
@@ -616,6 +625,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
+          adapter: dartAdapterBinding,
         ).check(RepositorySelection(root.path));
         expect(
           jsonObjects(report.payload['violations'])
@@ -758,11 +768,18 @@ void main() {
           PlanNode('a', 'A', ['./'], [], [], [], 0),
         ],
         structure: StructuralConfiguration(discovery: profiles),
+        format: dartProjectFormat,
       );
       final evidence = <String, ProjectEvidence>{};
       for (final project in plan.projects) {
         evidence[project.id] = ProjectEvidence(
-          ProjectRequest(const RepositorySelection('/native'), project, corpus),
+          ProjectRequest(
+            const RepositorySelection('/native'),
+            project,
+            corpus,
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          ),
           [
             ContextAdmission(
               project.id,

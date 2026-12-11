@@ -1,3 +1,8 @@
+// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/dart_project_format.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -112,7 +117,10 @@ void main() {
     'export is deterministic pure declared Mermaid with no runtime',
     () async {
       final root = await graphRoot();
-      final hash = (await loadPlan(RepositorySelection(root.path))).policyHash;
+      final hash = (await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      )).policyHash;
       final result = await run(root, ['export', '--format=mermaid']);
       expect(result.$1, 0);
       expect(result.$3, '');
@@ -138,8 +146,10 @@ void main() {
       ]) {
         policy.addAll({'version': 2, 'subsystems': subsystems});
         await file.writeAsString(jsonEncode(policy));
-        final v2hash = (await loadPlan(RepositorySelection(root.path)))
-            .policyHash;
+        final v2hash = (await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        )).policyHash;
         final expected = result.$2
             .replaceFirst(
               'Declared policy permissions',
@@ -179,7 +189,10 @@ void main() {
         },
       ];
       await file.writeAsString(jsonEncode(policy));
-      final layered = await loadPlan(RepositorySelection(root.path));
+      final layered = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
       expect(layered.plan?.allows('app', 'core').reason, 'layer_not_allowed');
       expect(await run(root, ['export', '--format=mermaid']), (
         0,
@@ -423,7 +436,7 @@ void main() {
           root.resolveSymbolicLinksSync(),
           selected,
         );
-        final admitted = await loadPlan(selection);
+        final admitted = await loadPlan(selection, format: dartProjectFormat);
         expect(admitted.plan, isNotNull);
         expect(admitted.diagnostics, isEmpty);
         _expectWriteFailure(
@@ -450,7 +463,7 @@ void main() {
     () async {
       final root = await graphRoot();
       final selection = RepositorySelection(root.resolveSymbolicLinksSync());
-      final admitted = await loadPlan(selection);
+      final admitted = await loadPlan(selection, format: dartProjectFormat);
       expect(admitted.plan, isNotNull);
       expect(admitted.diagnostics, isEmpty);
       final hash =

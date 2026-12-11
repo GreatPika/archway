@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:test/test.dart';
 
 import 'placement_fixture.dart';
@@ -13,7 +14,7 @@ void main() {
         fixture.placement['leaf_exceptions'] = [
           Map<String, Object?>.of(fixture.rows.first),
         ];
-        final unused = await fixture.admit();
+        final unused = await fixture.admit(format: dartProjectFormat);
         expect(unused.status, 'invalid_policy');
         expect(
           unused.diagnostics.single.code,
@@ -34,7 +35,10 @@ void main() {
           ];
           fixture.rows.clear();
           expect(
-            (await fixture.admit()).diagnostics.single.rulePointer,
+            (await fixture.admit(format: dartProjectFormat))
+                .diagnostics
+                .single
+                .rulePointer,
             firstLeafExceptionPointer,
           );
         },
@@ -47,7 +51,7 @@ void main() {
           ..[0] = leaf
           ..add(rowWithLeaf(fixture.row, 'peer'));
         fixture.placement['leaf_exceptions'] = [Map<String, Object?>.of(leaf)];
-        final conflicting = await fixture.admit();
+        final conflicting = await fixture.admit(format: dartProjectFormat);
         const conflictCodes = [
           'STRUCTURE_OWNER_LEAF_CONFLICT',
           'STRUCTURE_OWNER_LEAF_CONFLICT',
@@ -68,7 +72,8 @@ void main() {
           ..['shape'] = 'alias'
           ..['special_path'] = 'entry.dart';
         expect(
-          (await fixture.admit()).diagnostics.map((finding) => finding.code),
+          (await fixture.admit(format: dartProjectFormat)).diagnostics
+              .map((finding) => finding.code),
           conflictCodes,
         );
 
@@ -83,7 +88,7 @@ void main() {
             ],
           },
         };
-        final crossProfile = await fixture.admit();
+        final crossProfile = await fixture.admit(format: dartProjectFormat);
         expect(crossProfile.diagnostics.map((finding) => finding.rulePointer), [
           firstRowPointer,
           '/structure/discovery/second/membership/placements/0/rows/0',
@@ -101,12 +106,13 @@ void main() {
           ];
           fixture.rows[0] = rowWithLeaf(fixture.row, 'peer');
           expect(
-            (await fixture.admit()).diagnostics.map((finding) => finding.code),
+            (await fixture.admit(format: dartProjectFormat)).diagnostics
+                .map((finding) => finding.code),
             ['STRUCTURE_OWNER_LEAF_INVALID', 'STRUCTURE_LEAF_EXCEPTION_UNUSED'],
           );
 
           fixture.rows[0] = leaf;
-          final used = await fixture.admit();
+          final used = await fixture.admit(format: dartProjectFormat);
           expect(used.status, 'ok');
           final immutableExceptions = used
               .plan
@@ -143,7 +149,7 @@ void main() {
             fixture.placement['leaf_exceptions'] = [
               {...leaf, field: value},
             ];
-            final malformed = await fixture.admit();
+            final malformed = await fixture.admit(format: dartProjectFormat);
             expect(malformed.status, 'invalid_policy');
             expect(
               malformed.diagnostics.single.rulePointer,
@@ -160,7 +166,7 @@ void main() {
           ..[0] = leaf
           ..add(Map<String, Object?>.of(leaf));
         fixture.placement['leaf_exceptions'] = [Map<String, Object?>.of(leaf)];
-        final repeatedLeaf = await fixture.admit();
+        final repeatedLeaf = await fixture.admit(format: dartProjectFormat);
         expect(repeatedLeaf.diagnostics.map((finding) => finding.code), [
           'STRUCTURE_PLACEMENT_COLLISION',
           'STRUCTURE_PLACEMENT_COLLISION',
@@ -178,7 +184,10 @@ void main() {
           ];
           fixture.route.remove('leaf');
           expect(
-            (await fixture.admit()).diagnostics.single.rulePointer,
+            (await fixture.admit(format: dartProjectFormat))
+                .diagnostics
+                .single
+                .rulePointer,
             firstLeafExceptionPointer,
           );
         },

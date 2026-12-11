@@ -1,6 +1,10 @@
+import 'package:path/path.dart' as p;
+
+import 'repository_path.dart';
+
 /// Finite, case-closed ASCII grammar for original native dependency names.
 /// Captured sets cannot be changed by the caller after admission.
-class NativeNameAlphabet {
+final class NativeNameAlphabet {
   final Set<String> starters;
   final Set<String> continuations;
 
@@ -47,5 +51,87 @@ class NativeNameAlphabet {
     (value) =>
         values.contains(value.toLowerCase()) &&
         values.contains(value.toUpperCase()),
+  );
+}
+
+/// Captured analyzed-project vocabulary; this value grants no acquisition.
+final class ProjectFormat {
+  final String adapterId;
+  final String adapterLabel;
+  final Set<String> sourceExtensions;
+  final String mainManifestBasename;
+
+  /// Ordered section IDs mapped to whether required native names are permitted.
+  final Map<String, bool> declarationSections;
+  final NativeNameAlphabet nativeNames;
+  final String packageNamespace;
+  final Set<String> useNamespaces;
+
+  // Capture and validate the bounded vocabulary atomically; partially admitted configuration must never escape.
+  // ignore: cyclomatic-complexity
+  ProjectFormat({
+    required this.adapterId,
+    required this.adapterLabel,
+    required Iterable<String> sourceExtensions,
+    required this.mainManifestBasename,
+    required Map<String, bool> declarationSections,
+    required this.nativeNames,
+    required this.packageNamespace,
+    required Iterable<String> additionalUseNamespaces,
+  }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
+       declarationSections = Map.unmodifiable(declarationSections),
+       useNamespaces = Set.unmodifiable([
+         packageNamespace,
+         ...additionalUseNamespaces,
+       ]) {
+    final token = RegExp(r'^[a-z][a-z0-9_]*$');
+    if (!token.hasMatch(adapterId) ||
+        adapterLabel.isEmpty ||
+        !token.hasMatch(packageNamespace) ||
+        !useNamespaces.every(token.hasMatch) ||
+        !this.declarationSections.keys.every(
+          (id) =>
+              token.hasMatch(id) &&
+              !const {'project', 'root', 'owner'}.contains(id),
+        ) ||
+        this.sourceExtensions.isEmpty ||
+        !this.sourceExtensions.every(RegExp(r'^\.[a-z][a-z0-9]*$').hasMatch)) {
+      throw ArgumentError('Expected bounded exact project-format tokens.');
+    }
+    try {
+      if (mainManifestBasename.contains('/') ||
+          mainManifestBasename.contains(r'\') ||
+          normalizeRepositoryPath(mainManifestBasename, file: true) !=
+              mainManifestBasename) {
+        throw const FormatException(
+          'Expected an exact portable MAIN basename.',
+        );
+      }
+    } on FormatException catch (error, stack) {
+      Error.throwWithStackTrace(ArgumentError(error.message), stack);
+    }
+  }
+
+  String packageKey(String name) => '$packageNamespace:$name';
+
+  bool admitsUseSelector(Object? value) {
+    if (value is! String) return false;
+    final parts = value.split(':');
+    return parts.length == 2 &&
+        useNamespaces.contains(parts.first) &&
+        nativeNames.admits(parts.last);
+  }
+
+  bool admitsPackageSelector(Object? value) =>
+      value is String &&
+      value.startsWith('$packageNamespace:') &&
+      admitsUseSelector(value);
+
+  bool isSourcePath(String path) =>
+      sourceExtensions.contains(p.extension(path));
+
+  /// Possibility in an incomplete domain, never actual file admission.
+  bool sourceSuffixMayMatch(String suffix) => sourceExtensions.any(
+    (extension) => suffix.endsWith(extension) || extension.endsWith(suffix),
   );
 }

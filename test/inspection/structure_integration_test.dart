@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_adapter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -648,7 +650,8 @@ void main() {
       }
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(configured));
-      final report = await Inspection().check(RepositorySelection(root.path));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
       if (scenario == 'leaf-split' || scenario == 'shared-leaf-exception') {
         expect(report.diagnostics.map(_findingKey), [
           (code, pointer, path, project, null),

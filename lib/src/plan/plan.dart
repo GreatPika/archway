@@ -1,5 +1,5 @@
 import 'policy_definition.dart';
-import 'pub_policy_codec.dart';
+import 'project_format.dart';
 import 'repository_path.dart';
 
 typedef PathPermission = ({
@@ -23,6 +23,7 @@ class Plan {
   final Set<String> excludeDirectoryBasenames;
   final List<PlanNode> nodes;
   final int policyVersion;
+  final ProjectFormat format;
 
   /// Selected owner IDs with their original first occupancy selection pointer.
   Map<String, String> get occupiedNodes => structure.occupiedNodes;
@@ -51,6 +52,7 @@ class Plan {
     List<String> scope,
     List<String> exclude,
     List<PlanNode> nodes, {
+    required this.format,
     this.policyVersion = 1,
     Iterable<String> excludeDirectoryBasenames = const [],
     Map<String, String> occupiedNodes = const {},
@@ -170,7 +172,7 @@ class Plan {
         in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
       final sections = <String, String>{
         if (_declarationPlacements.isNotEmpty)
-          for (final section in pubDependencyCollections)
+          for (final section in format.declarationSections.keys)
             section: '${binding.pointer}/$section',
       };
       for (final entry in binding.collections.entries) {
@@ -203,7 +205,7 @@ class Plan {
     if (binding == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }
-    final placement = _declarationPlacements['package:$name'];
+    final placement = _declarationPlacements[format.packageKey(name)];
     if (placement != null && !placement.bindings.containsKey((project, root))) {
       return PolicyDecision(
         'denied',

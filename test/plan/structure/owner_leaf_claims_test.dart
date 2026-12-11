@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
+
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -17,7 +19,7 @@ void main() {
           fixture.rows.add(rowWithLeaf(fixture.row, 'core'));
           await _writeLeafSources(fixture.root);
 
-          final inconsistent = await fixture.admit();
+          final inconsistent = await fixture.admit(format: dartProjectFormat);
           expect(inconsistent.status, 'invalid_policy');
           expect(inconsistent.diagnostics.map((finding) => finding.code), [
             'STRUCTURE_OWNER_LEAF_CONFLICT',
@@ -29,7 +31,7 @@ void main() {
           );
 
           fixture.rows.removeAt(0);
-          final singular = await fixture.admit();
+          final singular = await fixture.admit(format: dartProjectFormat);
           expect(singular.status, 'invalid_policy');
           expect(
             singular.diagnostics.single.code,
@@ -45,16 +47,16 @@ void main() {
         fixture.rows[0] = leaf;
         fixture.placement['leaf_exceptions'] = [Map<String, Object?>.of(leaf)];
         await _writeLeafSources(fixture.root);
-        expect((await fixture.admit()).status, 'ok');
+        expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
         await Directory('${fixture.root.path}/pkg').delete(recursive: true);
-        expect((await fixture.admit()).status, 'ok');
+        expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
       });
 
       test(
         'owners sharing a claim group require distinct non-null leaves',
         () async {
           final fixture = await createSharedClaimFixture(version);
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           for (final (coordinates, pointers) in [
             ({'area': 'a_b'}, [secondRowPointer]),
             (
@@ -63,7 +65,7 @@ void main() {
             ),
           ]) {
             fixture.rows.last['coordinates'] = coordinates;
-            final shared = await fixture.admit();
+            final shared = await fixture.admit(format: dartProjectFormat);
             expect(shared.status, 'invalid_policy');
             expect(
               shared.diagnostics.map(
@@ -110,7 +112,11 @@ void main() {
             fixture.rows.add(leaf);
           }
           placement['leaf_exceptions'] = [Map<String, Object?>.of(leaf)];
-          expect((await fixture.admit()).status, 'ok', reason: dimension);
+          expect(
+            (await fixture.admit(format: dartProjectFormat)).status,
+            'ok',
+            reason: dimension,
+          );
         });
       }
 
@@ -132,7 +138,7 @@ void main() {
           fixture.placement['leaf_exceptions'] = [
             Map<String, Object?>.of(leaf),
           ];
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
         },
       );
     });

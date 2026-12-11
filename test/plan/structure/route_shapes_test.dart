@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:test/test.dart';
 
 import 'placement_fixture.dart';
@@ -12,16 +13,16 @@ void main() {
         'finite shapes admit present, optional and absent coordinates',
         () async {
           final fixture = await createPlacementFixture(version);
-          final published = await fixture.admit();
+          final published = await fixture.admit(format: dartProjectFormat);
           final frozen = published.plan?.structure.discovery['workspace'];
           expect(frozen?.nameFormat?.accepts('a_'), isTrue);
           expect(frozen?.nameFormat?.accepts('a__b'), isTrue);
 
           fixture.row['coordinates'] = {'area': 'a_b', 'slot': 'core'};
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           fixture.row['shape'] = 'entry';
           fixture.row['coordinates'] = <String, String>{};
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           expect(
             frozen?.membership?.placements.single.rows.single
                 .renderAddress('pkg/', null)
@@ -36,11 +37,14 @@ void main() {
         () async {
           final fixture = await createPlacementFixture(version);
           fixture.route['leaf'] = 'slot';
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           for (final leaf in ['unknown', 'package.name', '', 1, null]) {
             fixture.route['leaf'] = leaf;
             expect(
-              (await fixture.admit()).diagnostics.single.rulePointer,
+              (await fixture.admit(format: dartProjectFormat))
+                  .diagnostics
+                  .single
+                  .rulePointer,
               '/structure/routes/area/leaf',
             );
           }
@@ -48,15 +52,18 @@ void main() {
             ..['leaf'] = 'slot'
             ..['template'] = 'src/{area}/';
           expect(
-            (await fixture.admit()).diagnostics.single.rulePointer,
+            (await fixture.admit(format: dartProjectFormat))
+                .diagnostics
+                .single
+                .rulePointer,
             '/structure/routes/area/leaf',
           );
           fixture.route['template'] = '{slot}/src/{area}/{slot}/';
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           fixture.route
             ..['template'] = 'src/{area}/{slot}/'
             ..remove('leaf');
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
         },
       );
 
@@ -73,7 +80,7 @@ void main() {
               'coordinates': {'area': 'a_b'},
             },
           ];
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           for (final (values, suffix) in <(Map<String, String>, String)>[
             ({}, '/coordinates/area'),
             ({'area': 'a_'}, '/coordinates/area'),
@@ -85,7 +92,7 @@ void main() {
             ({'area': 'a_b', 'unknown': 'x'}, '/coordinates/unknown'),
           ]) {
             fixture.row['coordinates'] = values;
-            final invalid = await fixture.admit();
+            final invalid = await fixture.admit(format: dartProjectFormat);
             expect(invalid.status, 'invalid_policy', reason: '$values');
             expect(
               invalid.diagnostics.single.rulePointer,
@@ -107,13 +114,13 @@ void main() {
             ..['shape'] = 'one'
             ..['coordinates'] = {'choice': 'YES-7'};
           fixture.placement['leaf_exceptions'] = [Map<String, Object?>.of(row)];
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           for (final value in ['YES-', 'YES--7', 'yes-7', 'NO', 'OTHER-7']) {
             row['coordinates'] = {'choice': value};
             fixture.placement['leaf_exceptions'] = [
               Map<String, Object?>.of(row),
             ];
-            final invalid = await fixture.admit();
+            final invalid = await fixture.admit(format: dartProjectFormat);
             expect(invalid.status, 'invalid_policy', reason: value);
             expect(
               invalid.diagnostics.single.rulePointer,

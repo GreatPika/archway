@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:test/test.dart';
 
 import 'placement_fixture.dart';
@@ -13,13 +14,13 @@ void main() {
         () async {
           final fixture = await createPlacementFixture(version);
           fixture.rows.add({...fixture.row, 'special_path': 'null'});
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
           fixture.rows[1] = Map<String, Object?>.of(fixture.row);
           fixture.rows.add(Map<String, Object?>.of(fixture.row));
           fixture.routes['alias'] = {'path': 'src/a_b/', 'match': 'subtree'};
           fixture.ownerRoutes.add('alias');
           fixture.rows.add({'owner': 'app', 'route': 'alias'});
-          final duplicate = await fixture.admit();
+          final duplicate = await fixture.admit(format: dartProjectFormat);
           expect(duplicate.status, 'invalid_policy');
           expect(
             duplicate.diagnostics.map(
@@ -48,7 +49,7 @@ void main() {
           ...fixture.row,
           'special_template': 'e\u0301{package.name}.dart',
         });
-        final duplicate = await fixture.admit();
+        final duplicate = await fixture.admit(format: dartProjectFormat);
         expect(duplicate.status, 'invalid_policy');
         expect(
           duplicate.diagnostics.map(
@@ -60,7 +61,7 @@ void main() {
           ],
         );
         fixture.rows.last['special_template'] = 'other{package.name}.dart';
-        expect((await fixture.admit()).status, 'ok');
+        expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
       });
 
       test(
@@ -79,7 +80,7 @@ void main() {
             'source_root': 'src/',
           });
 
-          final duplicate = await fixture.admit();
+          final duplicate = await fixture.admit(format: dartProjectFormat);
           expect(duplicate.status, 'invalid_policy');
           expect(
             duplicate.diagnostics.map(
@@ -92,7 +93,7 @@ void main() {
           );
 
           fixture.routes['alias']!['template'] = 'a_b/actual/';
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
         },
       );
 
@@ -104,9 +105,8 @@ void main() {
           fixture.ownerRoutes.add('fixed');
           fixture.rows.add({'owner': 'app', 'route': 'fixed'});
           expect(
-            (await fixture.admit()).diagnostics.map(
-              (finding) => finding.rulePointer,
-            ),
+            (await fixture.admit(format: dartProjectFormat)).diagnostics
+                .map((finding) => finding.rulePointer),
             [firstRowPointer, secondRowPointer],
           );
         },
@@ -145,7 +145,7 @@ void main() {
                 'coordinates': {'choice': 'b'},
               },
             ]);
-          final collision = await fixture.admit();
+          final collision = await fixture.admit(format: dartProjectFormat);
           expect(collision.status, 'invalid_policy');
           expect(
             collision.diagnostics.map(
@@ -158,7 +158,7 @@ void main() {
           );
 
           fixture.rows.removeLast();
-          expect((await fixture.admit()).status, 'ok');
+          expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
         },
       );
     });

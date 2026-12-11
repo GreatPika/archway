@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/plan.dart';
@@ -40,6 +41,7 @@ void main() {
           ),
         },
       },
+      format: dartProjectFormat,
     );
     final evidence = <String, ProjectEvidence>{
       for (final project in projects)
@@ -48,6 +50,8 @@ void main() {
             const RepositorySelection('/admitted'),
             project,
             CanonicalCorpus.fromAdmitted({}),
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
           [],
           [],
@@ -126,6 +130,7 @@ void main() {
           ),
         },
       },
+      format: dartProjectFormat,
     );
     for (final state in ['absent', 'failed', 'conflicted', 'eligible']) {
       final rows = <String, ProjectEvidence>{
@@ -134,6 +139,8 @@ void main() {
             const RepositorySelection('/admitted'),
             projects[0],
             CanonicalCorpus.fromAdmitted({}),
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
           [],
           [],
@@ -173,6 +180,8 @@ void main() {
               const RepositorySelection('/admitted'),
               projects[1],
               CanonicalCorpus.fromAdmitted({}),
+              adapterLabel: dartProjectFormat.adapterLabel,
+              repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
             ),
             [],
             [],
@@ -259,6 +268,7 @@ void main() {
             ),
           },
         },
+        format: dartProjectFormat,
       );
       final rows = {
         'a': ProjectEvidence(
@@ -266,6 +276,8 @@ void main() {
             const RepositorySelection('/admitted'),
             projects[0],
             CanonicalCorpus.fromAdmitted({}),
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
           [],
           [],
