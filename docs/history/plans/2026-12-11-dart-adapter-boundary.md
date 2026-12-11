@@ -8,7 +8,7 @@ Archway's common Plan and Inspection use one explicit, immutable analyzed-projec
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `adapter-boundary` | docs/planning/designs/2026-12-11-dart-adapter-boundary.md |
+| Design | `adapter-boundary` | docs/history/designs/2026-12-11-dart-adapter-boundary.md |
 | Design | `structural-semantics` | docs/planning/designs/2026-12-02-packages-placement-and-occupancy.md |
 | Design | `dependency-identities` | docs/history/designs/2026-12-02-dependency-entries-and-declarations.md |
 | Research | none | none |
@@ -134,7 +134,7 @@ Work Budget And Cost Displacement: Construction admits one format and Plan gener
 
 ## Execution Units
 
-### [ ] Unit 1: Share the admitted corpus through requests and assessment
+### [x] Unit 1: Share the admitted corpus through requests and assessment
 
 Owner: Inspection
 Boundary: Stage A to project requests, assignment and late project-conflict qualification.
@@ -149,7 +149,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Project current version metadata in the CLI
+### [x] Unit 2: Project current version metadata in the CLI
 
 Owner: CLI transport and Inspection report
 Boundary: Typed version values from the existing Dart provider and Inspection result to the single current JSON2 envelope.
@@ -164,7 +164,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 3: Keep native project sessions behind bound operations
+### [x] Unit 3: Keep native project sessions behind bound operations
 
 Owner: Inspection and its Dart acquisition provider
 Boundary: A returned native collection through B to terminal retirement and final recheck.
@@ -181,7 +181,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 4: Decode Pub path sources at the native declaration owner
+### [x] Unit 4: Decode Pub path sources at the native declaration owner
 
 Owner: Dart declaration acquisition
 Boundary: A selected constraint's raw Pub occurrence to its original native path evidence.
@@ -196,7 +196,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 5: Prove pending placement with the admitted native alphabet
+### [x] Unit 5: Prove pending placement with the admitted native alphabet
 
 Owner: Inspection placement with pure native-name grammar
 Boundary: Actual and unavailable name alternatives, original case families and portable free-name witnesses for the existing placement path.
@@ -211,7 +211,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 6: Switch the analyzed-project format and its consumers together
+### [x] Unit 6: Switch the analyzed-project format and its consumers together
 
 Owner: CLI composition, pure Plan, common Inspection and native Dart producers
 Boundary: One composed analyzed-project format from current CLI entry through actual admission, physical and symbolic structure, the ordered check and its documented/import-enforced owners.
