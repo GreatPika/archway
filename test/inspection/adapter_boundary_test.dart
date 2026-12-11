@@ -48,6 +48,12 @@ ProjectFormat _format(
 );
 
 void main() {
+  // The callback asserts the common report and production rejection.
+  // ignore: missing-test-assertion
+  test(
+    'qualified module cycles cross alternate projects and retain access decisions',
+    _moduleCycles,
+  );
   // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
   // ignore: missing-test-assertion
   test('captured alternate format governs policy admission', _policyCapture);
@@ -63,6 +69,299 @@ void main() {
     'alternate check reaches real common decisions and original replay',
     _alternateCheck,
   );
+}
+
+// The binding supplies native vocabulary; common Inspection owns all verdicts.
+// Keep the literal policy, independent ranked facts and two observed orientations
+// together: all controls judge this same cross-project check and production refusal.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+Future<void> _moduleCycles() async {
+  final root = await _root();
+  final names = ['a', 'b', 'c', 'd', 'e', 'f'];
+  final policy = <String, Object?>{
+    'version': 2,
+    'projects': [
+      for (final id in ['left', 'right'])
+        {
+          'id': id,
+          'adapter': 'fixture',
+          'package_roots': ['./'],
+        },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': [
+      for (final id in names)
+        {
+          'id': id,
+          'responsibility': id,
+          'owns': ['$id/'],
+          'allows': id == 'a'
+              ? ['b']
+              : id == 'c'
+              ? ['d']
+              : id == 'd'
+              ? ['c']
+              : <String>[],
+          'public': ['$id/one.unit'],
+        },
+    ],
+  };
+  await _writePolicy(root, policy);
+  for (final id in names) {
+    await Directory('${root.path}/$id').create();
+    await File('${root.path}/$id/one.unit').writeAsString('native fixture');
+  }
+  await File('${root.path}/unowned.unit').writeAsString('unowned');
+  await File('${root.path}/a/z.unit').writeAsString('parallel source');
+  // Explicit coordinate operands challenge each independent numeric rank position.
+  // ignore: number-of-parameters
+  DirectDependencyFact edge(
+    String source,
+    String target, {
+    DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+    int line = 1,
+    int column = 1,
+    int endLine = 1,
+    int endColumn = 17,
+    String basename = 'one.unit',
+    bool typeOnly = false,
+  }) => DirectDependencyFact(
+    source: '$source/$basename',
+    contextId: '$source-context',
+    span: (
+      startLine: line,
+      startColumn: column,
+      endLine: endLine,
+      endColumn: endColumn,
+    ),
+    kind: kind,
+    specifier: target,
+    typeOnly: typeOnly,
+    target: DirectLocalTarget(
+      path: '$target/one.unit',
+      canonicalFileUri: 'file:///native/$target/one.unit',
+      viaPath: null,
+    ),
+  );
+  final supplied = [
+    edge('a', 'b', basename: 'z.unit'),
+    edge('a', 'b', line: 10, endLine: 10),
+    edge('a', 'b', column: 2),
+    edge('a', 'b', endLine: 2),
+    edge('a', 'b', endColumn: 18),
+    edge('a', 'b', typeOnly: true),
+    edge(
+      'b',
+      'a',
+      kind: DirectDirectiveKind.exportDirective,
+      line: 2,
+      endLine: 2,
+    ),
+    edge('c', 'd', kind: DirectDirectiveKind.part),
+    edge('d', 'c'),
+    edge('e', 'f', kind: DirectDirectiveKind.part),
+    edge('f', 'e', kind: DirectDirectiveKind.partOf),
+    edge('a', 'a'),
+    edge('e', 'missing'),
+  ];
+  final events = <String>[];
+  final binding = InspectionAdapterBinding(
+    format: _alternate,
+    adapterVersion: 'cycle-fixture',
+    repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    open: (runtime, selectedMainRoot) => InspectionAdapter(
+      analysisRuntimeVersion: () => 'fixture-runtime',
+      admit: (request) async {
+        final id = request.project.id;
+        events.add('admit:$id');
+        final sources = id == 'left' ? ['a', 'c', 'e'] : ['b', 'd', 'f'];
+        final cells = [
+          for (final source in sources)
+            SourceCell('$source/one.unit', '$source-context'),
+          if (id == 'left') SourceCell('a/z.unit', 'a-context'),
+          if (id == 'left') SourceCell('unowned.unit', 'unowned-context'),
+          if (id == 'right') SourceCell('a/one.unit', 'a-context'),
+        ];
+        final evidence = ProjectEvidence(
+          request,
+          [
+            for (final cell in cells)
+              ContextAdmission(
+                cell.contextId,
+                {'native': cell.file},
+                [cell],
+                [],
+              ),
+          ],
+          [],
+          [],
+          discoveryComplete: true,
+        );
+        return ProjectSession(
+          evidence,
+          acquire: () async {
+            events.add('acquire:$id');
+            for (final cell in cells) {
+              cell.coverage = WorkCoverage.complete;
+            }
+            evidence.facts.addAll(
+              supplied.where(
+                (fact) =>
+                    sources.any((source) => fact.source.startsWith('$source/')),
+              ),
+            );
+            if (id == 'right') {
+              evidence.facts.add(edge('a', 'b'));
+            }
+            if (id == 'left') {
+              for (final (source, context, target)
+                  in <(String, String, DirectTarget)>[
+                    (
+                      'unowned.unit',
+                      'unowned-context',
+                      const DirectLocalTarget(
+                        path: 'e/one.unit',
+                        canonicalFileUri: 'file:///native/e/one.unit',
+                        viaPath: null,
+                      ),
+                    ),
+                    (
+                      'e/one.unit',
+                      'e-context',
+                      const DirectLocalTarget(
+                        path: 'unowned.unit',
+                        canonicalFileUri: 'file:///native/unowned.unit',
+                        viaPath: null,
+                      ),
+                    ),
+                    (
+                      'e/one.unit',
+                      'e-context',
+                      const DirectLocalTarget(
+                        path: null,
+                        canonicalFileUri: 'file:///outside.unit',
+                        viaPath: null,
+                      ),
+                    ),
+                    ('e/one.unit', 'e-context', const DirectUnresolvedTarget()),
+                  ]) {
+                evidence.facts.add(
+                  DirectDependencyFact(
+                    source: source,
+                    contextId: context,
+                    span: (
+                      startLine: 4,
+                      startColumn: 1,
+                      endLine: 4,
+                      endColumn: 9,
+                    ),
+                    kind: DirectDirectiveKind.importDirective,
+                    specifier: 'native-control',
+                    typeOnly: false,
+                    target: target,
+                  ),
+                );
+              }
+              evidence.facts.add(
+                DirectDependencyFact(
+                  contextId: 'e-context',
+                  source: 'e/one.unit',
+                  span: (
+                    startLine: 3,
+                    startColumn: 1,
+                    endLine: 3,
+                    endColumn: 8,
+                  ),
+                  kind: DirectDirectiveKind.importDirective,
+                  specifier: 'unit:remote',
+                  typeOnly: false,
+                  target: const DirectNamedTarget(
+                    DirectNamedTargetKind.external,
+                    'remote',
+                    'unit:remote',
+                  ),
+                ),
+              );
+            }
+          },
+          retire: () async {
+            events.add('retire:$id');
+          },
+        );
+      },
+    ),
+  );
+  for (final reverse in [false, true]) {
+    if (reverse) {
+      final ordered = supplied.reversed.toList();
+      supplied
+        ..clear()
+        ..addAll(ordered);
+    }
+    events.clear();
+    final report = await Inspection(adapter: binding)
+        .check(RepositorySelection(root.path));
+    expect(
+      report.payload['policy_valid'],
+      true,
+      reason: jsonEncode(report.payload) + report.diagnostics.toString(),
+    );
+    final findings = jsonObjects(report.payload['violations']);
+    final cycles = findings
+        .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
+        .toList();
+    expect(cycles.map((row) => row['message']), [
+      'Module dependency cycle: a → b → a. Edges: "a/one.unit":1:1-1:17; "b/one.unit":2:1-2:17.',
+      'Module dependency cycle: c → d → c. Edges: "c/one.unit":1:1-1:17; "d/one.unit":1:1-1:17.',
+    ]);
+    expect(cycles.first, containsPair('project_id', 'left'));
+    expect(cycles.first, containsPair('path', 'a/one.unit'));
+    expect(cycles.first['source_range'], {
+      'path': 'a/one.unit',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 17},
+    });
+    expect(
+      cycles.every(
+        (row) => row['rule_pointer'] == null && row['severity'] == 'error',
+      ),
+      true,
+    );
+    expect(
+      findings.any(
+        (row) =>
+            row['code'] == 'DEPENDENCY_NOT_ALLOWED' &&
+            row['path'] == 'b/one.unit',
+      ),
+      true,
+    );
+    expect(
+      jsonObjects(jsonObject(report.payload['facts'])['edges']),
+      hasLength(19),
+    );
+    expect(events, [
+      'admit:left',
+      'admit:right',
+      'acquire:left',
+      'acquire:right',
+      'retire:left',
+      'retire:right',
+    ]);
+  }
+  final stdout = StringBuffer(), stderr = StringBuffer();
+  expect(
+    await CLI().run(['--root', root.path, 'check'], CliStreams(stdout, stderr)),
+    2,
+  );
+  final rejected = jsonObject(jsonDecode(stdout.toString()));
+  expect(rejected['status'], 'invalid_policy');
+  expect(
+    jsonObjects(rejected['diagnostics']).first['rule_pointer'],
+    '/projects/0/adapter',
+  );
+  expect(stderr.toString(), isEmpty);
 }
 
 Future<Directory> _root() async {

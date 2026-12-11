@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Make `check` fail on confirmed code dependency cycles between modules, even
+  when every access is allowed. Each cyclic component reports a real closed
+  module chain and all original edge locations. Declared `allows` cycles remain
+  warnings; incomplete analysis retains known cycle findings and exits 2.
+
 - Require policy version 2 with a subsystem list. `archway init` generates
   a flat version 2 policy with `subsystems: []`. Use
   `archway subsystem` for the catalogue and `archway subsystem ID` for a

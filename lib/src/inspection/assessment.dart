@@ -2,6 +2,7 @@
 // ignore_for_file: number-of-imports
 
 import 'input_observation.dart';
+import 'code_dependency_cycles.dart';
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
 import '../plan/project_format.dart';
@@ -15,6 +16,13 @@ import 'required_files.dart';
 import 'source_coverage.dart';
 
 typedef _FileCandidate = ({String projectId, String contextId});
+
+typedef _RepeatedAdmission = ({
+  Map<SourceCell, WorkCoverage> groupCoverage,
+  Set<DirectDependencyFact> withheld,
+  Set<DirectDependencyFact> disputedFileFacets,
+  Set<String> partialProjects,
+});
 
 enum _Assignment { assigned, missing, ambiguous, failed }
 
@@ -950,23 +958,7 @@ class InspectionAssessment {
       }
     }
     final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
-    for (final entry in evidence.entries) {
-      if (conflictedProjects.contains(entry.key)) continue;
-      final unknownFiles = _admitProjectFacts(
-        plan,
-        entry.key,
-        entry.value.facts.where((fact) => !repeated.withheld.contains(fact)),
-        repeated.disputedFileFacets,
-      );
-      if (unknownFiles.isNotEmpty) repeated.partialProjects.add(entry.key);
-      for (final cell in entry.value.cells) {
-        if (unknownFiles.contains((cell.file, cell.contextId)) &&
-            (repeated.groupCoverage[cell] ?? cell.coverage) ==
-                WorkCoverage.complete) {
-          repeated.groupCoverage[cell] = WorkCoverage.partial;
-        }
-      }
-    }
+    _admitQualifiedFacts(plan, evidence, conflictedProjects, repeated);
     final coverage = _projectFileCoverage(
       plan,
       evidence,
@@ -996,13 +988,7 @@ class InspectionAssessment {
 
   // One terminal group admission preserves base and optional facet dispositions.
   // ignore: halstead-volume
-  ({
-    Map<SourceCell, WorkCoverage> groupCoverage,
-    Set<DirectDependencyFact> withheld,
-    Set<DirectDependencyFact> disputedFileFacets,
-    Set<String> partialProjects,
-  })
-  _reconcileRepeatedEvidence(
+  _RepeatedAdmission _reconcileRepeatedEvidence(
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
@@ -1420,11 +1406,43 @@ class InspectionAssessment {
     }
   }
 
+  void _admitQualifiedFacts(
+    Plan plan,
+    Map<String, ProjectEvidence> evidence,
+    Set<String> conflictedProjects,
+    _RepeatedAdmission repeated,
+  ) {
+    final cycles = CodeDependencyCycles();
+    for (final entry in evidence.entries) {
+      if (conflictedProjects.contains(entry.key)) continue;
+      final unknownFiles = _admitProjectFacts(
+        plan,
+        entry.key,
+        entry.value.facts.where((fact) => !repeated.withheld.contains(fact)),
+        repeated.disputedFileFacets,
+        cycles,
+      );
+      if (unknownFiles.isNotEmpty) repeated.partialProjects.add(entry.key);
+      for (final cell in entry.value.cells) {
+        if (unknownFiles.contains((cell.file, cell.contextId)) &&
+            (repeated.groupCoverage[cell] ?? cell.coverage) ==
+                WorkCoverage.complete) {
+          repeated.groupCoverage[cell] = WorkCoverage.partial;
+        }
+      }
+    }
+    violations.addAll(cycles.diagnostics());
+  }
+
+  // Fact admission and the terminal collector share one pass. A parameter
+  // carrier would group distinct inputs without adding a responsibility.
+  // ignore: number-of-parameters
   Set<(String, String)> _admitProjectFacts(
     Plan plan,
     String projectId,
     Iterable<DirectDependencyFact> surviving,
     Set<DirectDependencyFact> disputedFileFacets,
+    CodeDependencyCycles cycles,
   ) {
     final unknownFiles = <(String, String)>{};
     for (final fact in surviving) {
@@ -1450,7 +1468,7 @@ class InspectionAssessment {
           unknownFiles.add((fact.source, fact.contextId));
         }
       } else {
-        final violation = _boundary(plan, projectId, fact, range);
+        final violation = _boundary(plan, projectId, fact, range, cycles);
         if (violation != null) violations.add(violation);
       }
     }
@@ -1542,18 +1560,22 @@ InspectionAssessment assignEvidence(
 // Local-target precedence selects one diagnostic; Plan owns denial provenance.
 // Keeping these branches together preserves the ordered local-target, graph
 // and public-file precedence while dispatching named facts to their own branch.
-// ignore: cyclomatic-complexity, halstead-volume
+// Reuse the existing range and ownership classification while feeding the local
+// terminal collector. A second projection would repeat this boundary work.
+// ignore: cyclomatic-complexity, number-of-parameters
 Map<String, Object?>? _boundary(
   Plan plan,
   String projectId,
   DirectDependencyFact fact,
   Map<String, Object?> range,
+  CodeDependencyCycles cycles,
 ) {
   final target = fact.target;
   if (target is! DirectLocalTarget) return null;
   final source = fact.source;
   final path = target.path;
   final pair = path == null ? null : plan.localPathPermission(source, path);
+  cycles.add(pair?.source?.ownerId, pair?.target.ownerId, fact, projectId);
   final result = _localBoundaryResult(
     pair?.target ?? const Ownership('', 'outside_scope', null),
     pair?.decision,

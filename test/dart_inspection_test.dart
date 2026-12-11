@@ -203,6 +203,79 @@ void main() {
       );
     },
   );
+  test('compiler module cycles preserve aliases conditional spans and forward part evidence', () async {
+    for (final mode in ['conditional', 'part', 'open']) {
+      final main = mode == 'conditional'
+          ? "import '../alias.dart' if (dart.library.html) '../core/other.dart';\npart 'piece.dart';\n"
+          : "part '../core/private.dart';\n";
+      final root = await dartFixture(
+        main: main,
+        policy: dartPolicy.replaceFirst(
+          'scope: [lib/]',
+          'scope: [lib/app/, lib/core/]',
+        ),
+      );
+      if (mode == 'conditional') {
+        await Link('${root.path}/lib/alias.dart').create('core/private.dart');
+        await File('${root.path}/lib/core/private.dart')
+            .writeAsString("export '../app/main.dart';\n");
+        await File('${root.path}/lib/core/other.dart')
+            .writeAsString('class Other {}\n');
+        await File('${root.path}/lib/app/piece.dart')
+            .writeAsString("part of 'main.dart';\n");
+      } else {
+        await File('${root.path}/lib/core/private.dart')
+            .writeAsString("part of '../app/main.dart';\n");
+        if (mode == 'part') {
+          await File('${root.path}/lib/core/return.dart')
+              .writeAsString("import '../app/main.dart';\n");
+        }
+      }
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(
+        report.payload['analysis_complete'],
+        true,
+        reason: jsonEncode(report.payload),
+      );
+      final cycles = jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE');
+      if (mode == 'open') {
+        expect(cycles, isEmpty);
+      } else {
+        final finding = cycles.single;
+        expect(
+          finding['message'],
+          mode == 'conditional'
+              ? 'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:68; "lib/core/private.dart":1:1-1:27.'
+              : 'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:29; "lib/core/return.dart":1:1-1:27.',
+        );
+        expect(finding['path'], 'lib/app/main.dart');
+        expect(finding['project_id'], 'app');
+        expect(finding['rule_pointer'], isNull);
+      }
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.where((row) => row['kind'] == 'part_of'), hasLength(1));
+      if (mode == 'conditional') {
+        expect(
+          edges
+              .where((row) => row['kind'] == 'import')
+              .map((row) => jsonObject(row['resolution'])['path'])
+              .toSet(),
+          {'lib/core/private.dart', 'lib/core/other.dart'},
+        );
+        expect(
+          edges.any(
+            (row) =>
+                jsonObject(row['resolution'])['via_path'] ==
+                File('${root.path}/lib/alias.dart').uri.toString(),
+          ),
+          true,
+        );
+      }
+    }
+  });
+
   test('conditional branches retain unique facts and diagnostics at distinct spans', () async {
     final root = await dartFixture(
       main:

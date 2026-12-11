@@ -117,6 +117,8 @@ void main() {
 
   test('post-Plan cancellation retains independently acquired facts and violations', () async {
     final root = await dartFixture(policy: layeredPolicy);
+    await File('${root.path}/lib/core/private.dart')
+        .writeAsString("import '../app/main.dart';\n");
     final cancelled = Completer<void>();
     final report = await runZoned(
       () => Inspection(
@@ -126,20 +128,30 @@ void main() {
       zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
     );
     expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
+          .map((row) => row['message']),
+      [
+        'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:31; "lib/core/private.dart":1:1-1:27.',
+      ],
+    );
     expect(report.adapterVersion, '0.1.0');
     expect(report.analysisRuntimeVersion, Platform.version.split(' ').first);
     expect(report.payload['policy_valid'], true);
     expect(report.payload['analysis_complete'], false);
     expect(
       (report.payload['facts'] as Map<String, Object?>)['edges'],
-      hasLength(1),
+      hasLength(2),
     );
     expect(
       jsonObjects(report.payload['violations']).map((e) => e['code']),
       contains('LAYER_DEPENDENCY_NOT_ALLOWED'),
     );
     expect(
-      jsonObjects(report.payload['violations']).single['rule_pointer'],
+      jsonObjects(report.payload['violations']).singleWhere(
+        (row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED',
+      )['rule_pointer'],
       '/subsystems/1/layers',
     );
     expect(

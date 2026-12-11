@@ -39,6 +39,37 @@ Both named and URI part membership require complete own-project admission as wel
 
 After acquisition ends, attempt one awaited terminal close per actually returned collection, including zero-positive collections. Detach collection and context references even if close throws, preserve actual evidence and attempt remaining closes; do not retry or promise vendor release on a throw. No B/E work remains once retirement begins. F. Project the already computed D decisions and reconcile repeated original acquisition once at the existing compiler-neutral Assessment owner, with the monotonic contradiction overlay and ordered observation merge owned by [the report contract](../json/decision.md#cross-project-observation-conflicts). Do not reassign, reconstruct K or promote a decision after conflict. Reconcile coverage strictly against C: one record per path, expected = |C| and analyzed <= expected, with all contexts/projects referenced. Unknown traversal areas still prevent completeness. G. Independently reobserve every actually emitted input and alias, including the original corpus inventory, to detect input changes and source appearance/disappearance. Do not rebuild the corpus or compiler admission; late changes retain independently established findings.
 
+### Qualified module dependency projection
+
+After raw supplier invalidation and repeated-operand withholding, Stage F visits
+surviving direct facts once for wire publication and existing access evaluation.
+Only confirmed local `import`, `export` and forward `part` facts with two distinct
+owned modules supply directed module edges. Reverse `part_of` remains subject to
+its independent access decision but supplies no cycle edge. Same-owner,
+unresolved, external, builtin, outside-scope, excluded and unowned endpoints
+cannot close a module cycle. Confirmed conditional branches and `type_only`
+facts count, regardless of project boundaries or an access denial. Original
+facts and access findings are preserved.
+
+Reuse the target-first Plan local permission result, including its already
+resolved source ownership; do not classify again. One terminal local collector
+retains one original fact and project per unique ordered module pair, ranked by
+repository-text source path, numeric start line/column and end line/column, then
+repository-text project and context IDs. Equal ranks are indistinguishable.
+Its map keys supply adjacency directly to the shared pure Plan solver. Graph
+construction adds no I/O or acquisition, no second surviving-fact pass, reverse
+graph or adjacency copy. Apart from text comparisons, traversal is linear in
+vertices and unique pairs, with vertex-linear scratch. The collector is released
+when qualified-fact projection returns, before independent G replay; only
+findings survive. Subsequent checks build their own projection. No replay,
+retirement, assignment or compiler-extraction work changes.
+
+Each cyclic component contributes one mandatory `MODULE_DEPENDENCY_CYCLE` error
+through the existing report channel. The [machine contract](../json/decision.md#confirmed-module-dependency-cycles)
+owns its exact chain, per-edge locations, structured anchor and status. Late
+input changes or cancellation may make the report incomplete while retaining
+independently established cycles.
+
 Public coverage requires file path, assignment status, all discovered project/context candidates, discovery completeness, and reasons for incompleteness; exact field names/enums belong to the shared JSON Schema. Failed discovery must not invent unknown candidates: list actual positive candidates and unresolved project ids. Diagnostics have nullable rule_pointer/source_range and recovery_hints. Emit context descriptors once in coverage.projects[].contexts; versions and hashes of actually read configurations remain in input_identity and runtime metadata. A context does not change the owner.
 
 ## API sources

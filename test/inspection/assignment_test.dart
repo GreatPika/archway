@@ -463,6 +463,124 @@ void main() {
     },
   );
 
+  test(
+    'repeated disputed closing edge cannot erase an independent module cycle',
+    () {
+      for (final reverse in [false, true]) {
+        final (originalPlan, original, cells) = _repeatFixture(
+          format: dartProjectFormat,
+        );
+        final plan = Plan.validated(
+          originalPlan.projects,
+          ['lib/'],
+          [],
+          [
+            ...originalPlan.nodes,
+            PlanNode('left', 'Left', ['lib/left/'], [], [], [], 2),
+            PlanNode('right', 'Right', ['lib/right/'], [], [], [], 3),
+          ],
+          format: dartProjectFormat,
+        );
+        final independentCells = [
+          for (final path in [
+            'lib/core/private.dart',
+            'lib/left/a.dart',
+            'lib/right/b.dart',
+          ])
+            SourceCell(path, 'independent')..coverage = WorkCoverage.complete,
+        ];
+        final paths = [
+          'lib/app/main.dart',
+          ...independentCells.map((cell) => cell.file),
+        ];
+        final evidence = ProjectEvidence(
+          ProjectRequest(
+            original.request.selection,
+            original.request.project,
+            CanonicalCorpus.fromAdmitted(paths.toSet()),
+            adapterLabel: 'Dart',
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          ),
+          [
+            ...original.admission,
+            ContextAdmission(
+              'independent',
+              {'root': 'independent'},
+              independentCells,
+              [],
+            ),
+          ],
+          [],
+          [],
+          discoveryComplete: true,
+        );
+        final operands = [
+          _fact(_localTarget()),
+          _fact(
+            const DirectLocalTarget(
+              path: 'lib/core/other.dart',
+              canonicalFileUri: 'file:///fixed/lib/core/other.dart',
+              viaPath: null,
+            ),
+          ),
+        ];
+        _append(evidence, cells[0], (
+          fact: operands[reverse ? 1 : 0],
+          locus: 0,
+          ordinal: 0,
+        ));
+        _append(evidence, cells[1], (
+          fact: operands[reverse ? 0 : 1],
+          locus: 0,
+          ordinal: 0,
+        ));
+        for (final (source, target) in [
+          ('lib/core/private.dart', 'lib/app/main.dart'),
+          ('lib/left/a.dart', 'lib/right/b.dart'),
+          ('lib/right/b.dart', 'lib/left/a.dart'),
+        ]) {
+          evidence.facts.add(
+            DirectDependencyFact(
+              contextId: 'independent',
+              source: source,
+              span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 17),
+              kind: DirectDirectiveKind.importDirective,
+              specifier: target,
+              typeOnly: false,
+              target: DirectLocalTarget(
+                path: target,
+                canonicalFileUri: 'file:///fixed/$target',
+                viaPath: null,
+              ),
+            ),
+          );
+        }
+        final result = assignEvidence(plan, paths, {'app': evidence});
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(
+          result.violations
+              .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
+              .map((row) => row['message']),
+          [
+            'Module dependency cycle: left → right → left. Edges: "lib/left/a.dart":1:1-1:17; "lib/right/b.dart":1:1-1:17.',
+          ],
+        );
+        expect(result.facts, hasLength(3));
+        expect(
+          result.facts.any((row) => row['source'] == 'lib/app/main.dart'),
+          false,
+        );
+        expect(
+          result.facts.any((row) => row['source'] == 'lib/core/private.dart'),
+          true,
+        );
+        expect(result.unknowns, [_repeatUnknown()]);
+        expect(result.projects.single['status'], 'partial');
+        expect(evidence.facts, hasLength(5));
+      }
+    },
+  );
+
   test('repeat endpoints withhold disputed originals and keep an independent policy fact', () {
     final endpoints = <(DirectTarget, DirectTarget)>[
       (

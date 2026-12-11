@@ -918,6 +918,58 @@ nodes:
       ),
     ),
   );
+  test('raw conflicts withhold the sole closing module edge and retain an independent cycle', () async {
+    final root = await projectsFixture();
+    final policy = File('${root.path}/architecture.yaml');
+    final prefix = policy.readAsStringSync().split('nodes:').first;
+    await policy.writeAsString('''${prefix}nodes:
+  - {id: x, responsibility: X, owns: [packages/a/lib/private.dart, packages/b/lib/main.dart, packages/c/lib/open.dart], allows: [], public: []}
+  - {id: y, responsibility: Y, owns: [packages/a/lib/main.dart, packages/b/lib/private.dart, packages/c/lib/target.dart], allows: [], public: []}
+  - {id: u, responsibility: U, owns: [packages/c/lib/main.dart], allows: [], public: []}
+  - {id: v, responsibility: V, owns: [packages/c/lib/private.dart], allows: [], public: []}
+''');
+    await File('${root.path}/packages/c/lib/private.dart')
+        .writeAsString("import 'main.dart';\n");
+    await File('${root.path}/packages/c/lib/open.dart')
+        .writeAsString("import 'target.dart';\n");
+    await File('${root.path}/packages/c/lib/target.dart')
+        .writeAsString('class Target {}\n');
+    final shared = File('${root.path}/configs/shared.yaml');
+    final original = shared.readAsStringSync();
+    final report = await checkBetweenProjects(
+      root,
+      beforeSecond: () => shared.writeAsStringSync('$original\n'),
+      beforeThird: () => shared.writeAsStringSync(original),
+    );
+    expect(report.status, 'incomplete');
+    final payload = report.payload;
+    final cycles = jsonObjects(payload['violations'])
+        .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE');
+    expect(cycles.map((row) => row['message']), [
+      'Module dependency cycle: u → v → u. Edges: "packages/c/lib/main.dart":1:1-1:25; "packages/c/lib/private.dart":1:1-1:20.',
+    ]);
+    final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+    expect(edges, hasLength(3));
+    expect(edges.every((row) => row['project_id'] == 'c'), true);
+    expect(
+      edges.any((row) => row['source'] == 'packages/c/lib/open.dart'),
+      true,
+    );
+    expect(
+      jsonObjects(payload['unknowns'])
+          .any((row) => row['code'] == 'INPUT_CHANGED'),
+      true,
+    );
+    expectConservation(
+      payload,
+      expectedPaths: [
+        ...projectPaths,
+        'packages/c/lib/open.dart',
+        'packages/c/lib/target.dart',
+      ]..sort(),
+    );
+  });
+
   test('conflicting shared bytes invalidate both suppliers even when final bytes match the first', () async {
     final root = await projectsFixture();
     final shared = File('${root.path}/configs/shared.yaml');
@@ -1192,6 +1244,48 @@ nodes:
       expect((await Process.run('/bin/chmod', ['700', gap.path])).exitCode, 0);
     }
   }, skip: !Platform.isLinux);
+
+  test(
+    'CLI retains a qualified module cycle after final replay mutation',
+    () async {
+      final root = await dartFixture(policy: layeredPolicy);
+      final closing = File('${root.path}/lib/core/private.dart');
+      await closing.writeAsString("import '../app/main.dart';\n");
+      final report = await runZoned(
+        () => checkPhysical(root, 2),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () =>
+              closing.writeAsStringSync('class Changed {}\n'),
+        },
+      );
+      expect(schema.errors(report), isEmpty);
+      expect(report['status'], 'incomplete');
+      final payload = jsonObject(report['payload']);
+      expect(payload['analysis_complete'], false);
+      expect(
+        jsonObjects(payload['violations'])
+            .where((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE')
+            .map((row) => row['message']),
+        [
+          'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:31; "lib/core/private.dart":1:1-1:27.',
+        ],
+      );
+      expect(jsonObject(payload['facts'])['edges'], hasLength(2));
+      expect(jsonObject(payload['input_identity'])['rechecked'], true);
+      expect(
+        jsonObject(payload['input_identity'])['changed_inputs'],
+        contains(
+          equals({'kind': 'repository', 'path': 'lib/core/private.dart'}),
+        ),
+      );
+      expect(
+        jsonObjects(payload['unknowns'])
+            .any((row) => row['code'] == 'INPUT_CHANGED'),
+        true,
+      );
+      expectConservation(payload);
+    },
+  );
 
   final inputMutations = <(String, String, void Function(Directory))>[
     (
