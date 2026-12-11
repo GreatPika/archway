@@ -50,11 +50,7 @@ class DartContextTrace {
   void expectContexts(Map<(String, String), List<String>?> expected) {
     final byContext = <(String, String), List<_Event>>{};
     for (final event in _events) {
-      final relative = p.relative(
-        event.context.contextRoot.root.path,
-        from: root,
-      );
-      byContext.putIfAbsent((event.project, relative), () => []).add(event);
+      byContext.putIfAbsent(_contextKey(event), () => []).add(event);
     }
     expect(byContext.keys, unorderedEquals(expected.keys));
     final lastAdmission = _events.lastIndexWhere((e) => e.stage != 'collect');
@@ -65,6 +61,32 @@ class DartContextTrace {
     for (final entry in expected.entries) {
       _expectContext(entry.key, byContext[entry.key]!, entry.value);
     }
+    _expectExtractionOrder(expected);
+  }
+
+  (String, String) _contextKey(_Event event) => (
+    event.project,
+    p.relative(event.context.contextRoot.root.path, from: root),
+  );
+
+  void _expectExtractionOrder(Map<(String, String), List<String>?> expected) {
+    final candidates = _events
+        .where((event) => event.stage == 'candidate')
+        .map(_contextKey)
+        .toList();
+    final projects = expected.keys.map((key) => key.$1).toSet().toList()
+      ..sort();
+    expect(
+      _events
+          .where((event) => event.stage == 'collect')
+          .map((event) => (_contextKey(event), event.file)),
+      orderedEquals([
+        for (final project in projects)
+          for (final key in candidates.where((key) => key.$1 == project))
+            for (final file in expected[key] ?? const <String>[]) (key, file),
+      ]),
+      reason: 'Stage E visits projects, original contexts, then corpus paths in order.',
+    );
   }
 
   void _expectContext(
@@ -80,9 +102,7 @@ class DartContextTrace {
         for (final _ in files) 'collect',
       ],
     ], reason: '$key');
-    if (files == null) return;
-    expect(events.skip(3).map((e) => e.file), unorderedEquals(files));
-    _expectOriginal(events);
+    if (files != null) _expectOriginal(events);
   }
 
   void _expectOriginal(List<_Event> events) {
