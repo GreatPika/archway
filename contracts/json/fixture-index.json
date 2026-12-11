@@ -466,7 +466,7 @@
       "stage": "schema",
       "rule": "Dry-run includes content for both fixed template files",
       "changes": [
-        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}, {"path": "ARCHITECTURE.md", "content": "Read the architecture plan before changing code.\n"}]}
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}, {"path": "ARCHITECTURE.md", "content": "Read the architecture plan before changing code.\n"}]}
       ]
     }
   },
@@ -638,10 +638,10 @@
     "valid": false,
     "rejection": {
       "stage": "schema",
-      "rule": "Only policy versions 1 and 2 are accepted",
+      "rule": "Only policy version 2 is accepted",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": 3, "after": 1}
+        {"at": ["version"], "before": 1, "after": 2}
       ]
     }
   },
@@ -756,7 +756,7 @@
       "rule": "Policy version is an integer, not a string",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": "1", "after": 1}
+        {"at": ["version"], "before": "2", "after": 2}
       ]
     }
   },

@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 const dartPolicy = '''
-version: 1
+version: 2
+subsystems: []
 projects:
   - id: app
     adapter: dart
@@ -66,10 +67,9 @@ Future<Directory> dartFixture({
 
 // Real acquisition and lifecycle cases share the same nested, unlayered policy.
 final hierarchyPolicy = dartPolicy
-    .replaceFirst('version: 1', 'version: 2')
     .replaceFirst(
-      'nodes:',
-      'subsystems: [{id: inner, responsibility: Inner, parent: outer}, {id: outer, responsibility: Outer}]\nnodes:',
+      'subsystems: []',
+      'subsystems: [{id: inner, responsibility: Inner, parent: outer}, {id: outer, responsibility: Outer}]',
     )
     .replaceFirst(
       'nodes:\n  - id: app',
@@ -97,7 +97,8 @@ Future<Directory> siblingContextFixture() async {
   for (final name in ['a', 'm', 'z']) {
     await _writeSiblingPackage(root, name);
   }
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 2
+subsystems: []
 projects:
   - id: combined
     adapter: dart

@@ -146,7 +146,8 @@ Future<void> main(List<String> args) async {
       }),
     );
     final policy = at('architecture.yaml')
-      ..writeAsStringSync('''version: 1
+      ..writeAsStringSync('''version: 2
+subsystems: []
 projects:
   - {id: dart, adapter: dart, package_roots: [./]}
 scope: [lib/]

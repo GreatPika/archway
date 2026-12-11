@@ -22,7 +22,8 @@ void main() {
     );
     final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
-    await File('${root.path}/architecture.yaml').writeAsString('''version: 1
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 2
+subsystems: []
 projects:
   - id: app
     adapter: dart

@@ -25,7 +25,8 @@ environment:
 ''');
   }
   await File('${root.path}/architecture.yaml').writeAsString('''
-version: 1
+version: 2
+subsystems: []
 projects:
   - id: workspace
     adapter: dart

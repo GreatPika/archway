@@ -23,7 +23,7 @@
     "planned_files": [
       {
         "path": "architecture.yaml",
-        "content": "version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"
+        "content": "version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"
       },
       {
         "path": "ARCHITECTURE.md",

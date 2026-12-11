@@ -28,7 +28,8 @@ void write(String path, String text) {
 }
 
 String policy(String directory, [String packageRoots = './']) =>
-    '''version: 1
+    '''version: 2
+subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [$packageRoots]}
 scope: [$directory/]

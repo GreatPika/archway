@@ -46,7 +46,8 @@ void main() {
       'forbidden': ['reserved'],
     };
     final policy = <String, Object?>{
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': [
         {
           'id': 'app',

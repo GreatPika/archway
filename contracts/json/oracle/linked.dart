@@ -57,7 +57,7 @@ void _verifySubsystemDetail(
   Map<String, Object?> detail,
   Map<String, Object?> policy,
 ) {
-  final subsystems = ((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
+  final subsystems = (policy['subsystems'] as List<Object?>)
       .cast<Map<String, Object?>>();
   final declaration = subsystems
       .where((s) => s['id'] == detail['id'])
@@ -91,7 +91,7 @@ List<Object?> _subsystemChildren(Map<String, Object?> policy, Object? id) {
   final children = <Object?>[];
   for (final (kind, entities) in [
     ('module', policy['nodes']),
-    ('subsystem', policy['subsystems'] ?? <Object?>[]),
+    ('subsystem', policy['subsystems']),
   ]) {
     for (final e in (entities as List<Object?>).cast<Map<String, Object?>>()) {
       if (e['parent'] == id) {
@@ -117,8 +117,7 @@ void _verifySubsystemCatalogue(
 ) {
   final declarations = {
     for (final s
-        in ((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
-            .cast<Map<String, Object?>>())
+        in (policy['subsystems'] as List<Object?>).cast<Map<String, Object?>>())
       s['id']: s,
   };
   final rows = (payload['subsystems'] as List<Object?>)
@@ -315,7 +314,7 @@ void _verifyAncestry(
   Map<String, Object?> declaration,
   Map<String, Object?> policy,
 ) {
-  final subsystems = (policy['subsystems'] ?? <Object?>[]) as List<Object?>;
+  final subsystems = (policy['subsystems']) as List<Object?>;
   final ancestors = <String>[];
   var parent = declaration['parent'] as String?;
   while (parent != null) {

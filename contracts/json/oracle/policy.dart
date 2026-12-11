@@ -121,8 +121,7 @@ class EntrypointRuleFailure extends FormatException {
 String? _layerPointer(Map<String, Object?> policy, String a, String b) {
   final entities = [
     ...(policy['nodes'] as List<Object?>).cast<Map<String, Object?>>(),
-    ...((policy['subsystems'] ?? <Object?>[]) as List<Object?>)
-        .cast<Map<String, Object?>>(),
+    ...(policy['subsystems'] as List<Object?>).cast<Map<String, Object?>>(),
   ];
   List<Object?> route(String id) {
     final result = <Object?>[id];
@@ -212,10 +211,8 @@ void validatePolicy(Map<String, Object?> policy) {
       'UNKNOWN_NODE_ID: /external_dependencies/owners/${escapePointerSegment(entry.key)}',
     );
   }
-  if (policy['version'] == 2) {
-    _validateForest(policy);
-    _validateLayers(policy);
-  }
+  _validateForest(policy);
+  _validateLayers(policy);
   validatePublic(policy);
 }
 

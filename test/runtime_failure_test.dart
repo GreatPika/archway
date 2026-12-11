@@ -96,7 +96,7 @@ void main() {
     'pre-completed cancellation cannot publish even an empty Plan',
     () async {
       final root = await dartFixture(
-        policy: 'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        policy: 'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(
         cancelled: Future.value(),
@@ -387,7 +387,8 @@ void main() {
   );
 }
 
-const _twoProjects = '''version: 1
+const _twoProjects = '''version: 2
+subsystems: []
 projects:
   - {id: first, adapter: dart, package_roots: [./]}
   - {id: second, adapter: dart, package_roots: [./]}

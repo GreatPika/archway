@@ -159,7 +159,8 @@ Future<void> _exactOwner() async {
     await blocked.writeAsString('class Blocked {}');
 
     final policy = {
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': ['lib/'],
       'exclude': <String>[],
@@ -235,7 +236,8 @@ Future<void> _mainOwner() async {
       (true, false),
     ]) {
       final policy = {
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',
@@ -482,7 +484,8 @@ Future<void> _predicates() async {
         knownName == null ? 'description: unnamed' : 'name: $knownName',
       );
       final policy = {
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',
@@ -621,7 +624,8 @@ Future<void> _qualification() async {
           ? 'lib/gap/sub/unread.dart'
           : 'lib/gap/other/unread.dart';
       final policy = {
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',
@@ -760,7 +764,8 @@ Future<void> _completedOwner() async {
     await File('${root.path}/a/other.dart').writeAsString('class Other {}');
     await File('${root.path}/b/blocked.dart').writeAsString('class Blocked {}');
     final policy = {
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': ['./'],
       'exclude': <String>[],
@@ -852,7 +857,8 @@ Future<void> _membershipQualification() async {
         await File('${gap.path}/blocked.dart').create(recursive: true);
       }
       final policy = {
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',
@@ -1205,7 +1211,8 @@ Map<String, Object?> _pendingPolicy(
   List<String> membershipExclude = const [],
   List<String> exempt = const [],
 }) => {
-  'version': 1,
+  'version': 2,
+  'subsystems': <Object?>[],
   'projects': [
     {
       'id': 'app',
@@ -1563,7 +1570,8 @@ Map<String, Object?> _casePolicy({
       ),
   ];
   return {
-    'version': 1,
+    'version': 2,
+    'subsystems': <Object?>[],
     'projects': [
       {
         'id': 'app',

@@ -1,6 +1,6 @@
 # Archway public machine contract
 
-Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Policy1 and policy2 with local layers are accepted. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
+Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Version 2 is the accepted policy format and supports local layers. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
 
 ## Transport and versioning
 
@@ -14,10 +14,9 @@ The public-result and export-diagnostics schemas/reference accept only
 schema_version 2. JSON2 requires nullable rule_pointer in both allows modes: a
 denial points at the original /nodes/sourceIndex/allows or
 /nodes/targetIndex/public location, or /subsystems/lcaIndex/layers; success and undetermined ownership use null.
-Full node details require parent_id and ancestor_ids; policy1 nodes have null
-parent_id and empty ancestor_ids. Unmatched node remains null. Export payloads
-are unchanged. Parsed policy1 retains its semantic rules and initialization still
-creates policy1; no new policy dialect or command is enabled by this cutover.
+Full node details require parent_id and ancestor_ids. Root modules have null
+parent_id and empty ancestor_ids. Unmatched node remains null. Initialization
+creates version 2 policies with an empty subsystem list.
 Strict JSON consumers must update their version handling and required-field
 validation before upgrading the CLI, or retain the previous pinned release.
 There is one current writer and schema owner, with no legacy writer,
@@ -43,7 +42,7 @@ Successful policy commands require root, policy path and policy hash. Errors req
 - validate: policy_valid true; projects and nodes counts.
 - owner: normalized path, ownership owned/excluded/outside_scope/unowned, owner_id only for owned. Exclusion takes priority.
 - node catalogue: mode catalogue; sorted nodes with id/responsibility/owns_count; total, omitted, offset, limit. offset defaults 0; limit defaults null (all). Explicit limit is an integer >= 1; offset is an integer >= 0. omitted = total minus returned length, counting entries before offset and after the returned window. Offset beyond total yields an empty list, not an error. Pagination flags on detail node are usage errors.
-- subsystem: mode catalogue, complete ID-sorted subsystems rows with id/responsibility/nullable parent_id, and total equal to returned length. Include every declaration, including empty and root-level subsystems; the implicit root has no record. Policy1 returns [] and total 0. No omitted/offset/limit fields or truncation. With ID: mode id and subsystem {id,responsibility,parent_id,ancestor_ids,children,layers}. Ancestors run outermost to immediate parent, excluding self and implicit root. Children are complete ID-sorted immediate {id,kind,responsibility} records; kind is module or subsystem, including empty declarations, with no recursive expansion or source contents. Layers is null when absent, otherwise declared ordered {id,members} groups; sort each members array by ID, never group order. Unknown or module-kind IDs return UNKNOWN_SUBSYSTEM_ID/error/2/null payload, preserving loaded identity. The implicit root has no query ID; a declared ID root remains valid. Only global root/read-policy options are accepted; extra operands, path/pagination and other unsupported options are usage_error/64 before effects. Queries acquire no source, resolver or SDK.
+- subsystem: mode catalogue, complete ID-sorted subsystems rows with id/responsibility/nullable parent_id, and total equal to returned length. Include every declaration, including empty and root-level subsystems; the implicit root has no record. An empty subsystem list returns [] and total 0. No omitted/offset/limit fields or truncation. With ID: mode id and subsystem {id,responsibility,parent_id,ancestor_ids,children,layers}. Ancestors run outermost to immediate parent, excluding self and implicit root. Children are complete ID-sorted immediate {id,kind,responsibility} records; kind is module or subsystem, including empty declarations, with no recursive expansion or source contents. Layers is null when absent, otherwise declared ordered {id,members} groups; sort each members array by ID, never group order. Unknown or module-kind IDs return UNKNOWN_SUBSYSTEM_ID/error/2/null payload, preserving loaded identity. The implicit root has no query ID; a declared ID root remains valid. Only global root/read-policy options are accepted; extra operands, path/pagination and other unsupported options are usage_error/64 before effects. Queries acquire no source, resolver or SDK.
 - node ID: mode id and full node; unknown ID is error/2, null payload, UNKNOWN_NODE_ID. node --path: mode path, full ownership result and node, with node null for unmatched. Detailed node contains id, responsibility, normalized owns, sorted unique public exact-file paths, contract references, allows and allowed_dependents neighbor arrays. No source contents, recursive traversal or hidden truncation.
 - allows IDs: mode ids, policy_only true, decision_scope module, from_id/to_id, policy_decision allowed or denied, and reason. Both IDs must exist. Same ID is always allowed (reason same_owner); missing direct allows gives denied/not_allowed; with a direct grant, a failed local layer gate gives denied/layer_not_allowed, otherwise allowed/declared_allow. This is module graph permission only and says nothing about any target file. Paths mode has decision_scope file, replaces IDs with from/to ownership results, and evaluates exact normalized file paths. Directory-prefix, root and syntactically directory operands (final . or ..) are usage_error/64. If either path is not owned, decision is undetermined with reason ownership_unknown. Same owner is allowed/same_owner without public membership. Different owners require a direct allows edge first (otherwise denied/not_allowed), then the local layer gate (otherwise denied/layer_not_allowed), then exact target membership in the target owner public list (otherwise denied/target_not_public); success is allowed/declared_allow. policy_only remains true: no stat, existence, compiler, symbol or runtime claim is made. Denied and undetermined both exit 1 and remain distinguishable.
 - check: policy_valid, analysis_complete, violations, unknowns, warnings, tool_errors; observed files/analyzed_files/edges; coverage projects/files; facts.edges; input_identity; scope/exclude; projects/nodes. The corpus is .dart-only; explicit non-Dart scope files produce UNSUPPORTED_SCOPE_FILE warnings only for unsupported physical classifications actually reached or returned under [assignment Stage A](../assignment/design.md#algorithm-and-evidence), and directory scopes ignore other extensions. Every corpus file appears exactly once. analyzed_files counts complete or partial file analyses. edges counts the full facts.edges list (including external/builtin/unresolved evidence), not only violations. Projects are all declared projects, including zero-file projects. Complete implies all files assigned and complete, all project coverage complete, no unknowns/tool_errors, all identity rechecks finished and no observed changes. policy_valid is independent of analysis_complete; malformed policy has empty corpus/facts, zero counts and no adapter launch. An empty bootstrap with scope: [] can be complete with EMPTY_PLAN after all required identity checks. An empty project/node plan with admitted corpus files is incomplete: retain each known corpus file, SOURCE_UNOWNED and the relevant missing-context or unsupported-source diagnostic. The same assignment Stage A qualification applies on cancellation, including an empty retained known set before the first optional acquisition; do not invent files or diagnostics for skipped work. Without cancellation, empty projects/nodes still do not reduce enumeration of the selected source domain. Enumeration gaps make analysis incomplete even when zero files are known.
@@ -95,7 +94,7 @@ stderr is empty when export has no diagnostics. Otherwise it contains exactly on
 
 ## Optional current node occupancy
 
-Both policy dialects admit optional `structure`, a closed object with optional
+Version 2 policies admit optional `structure`, a closed object with optional
 `occupancy`, `discovery`, `routes`, `required_files` and `forbidden_paths`.
 Occupancy is a closed object with optional `nodes` and `owns` arrays. Entries use the
 module identifier grammar and must reference existing module IDs, never subsystem
@@ -200,7 +199,7 @@ retirement, including after an earlier failure. Structural no-follow replay
 stops before a new forbidden link target; ordinary native alias rights are
 unchanged. No public wire kind or JSON2 field is added.
 
-Both policy dialects accept `exclude_directory_basenames` at the root for
+Version 2 policies accept `exclude_directory_basenames` at the root for
 ordinary source acquisition and independently in each discovery profile.
 An omitted or empty array adds no work. Each element is a case-sensitive
 portable single component in exact NFC spelling. Empty strings, `.` and `..`,
@@ -324,8 +323,8 @@ The optional `declaration_presence` array contains closed records
 normalized binding; owner is an existing module; main_required is a list of native
 Pub dependency names, using the existing concrete codec syntax. Names retain
 their first original element pointer within each record. Empty lists add no MAIN
-section demand. All fields/references are admitted before native work, in both
-dialects, and frozen deeply with the Plan.
+section demand. Admission checks all fields and references before native work
+and freezes them with the Plan.
 
 Each record with a nonempty `main_required` demands raw MAIN facts upfront,
 independently of its later condition, registration role or source/SDK success.
@@ -359,7 +358,7 @@ access decisions keep their precedence and independent findings.
 
 ## Literal current-file placement
 
-Both dialects admit `structure.routes`, a closed catalogue keyed by route ID.
+Version 2 policies admit `structure.routes`, a closed catalogue keyed by route ID.
 A literal route is exactly `{path, match}`: `path` is a relative directory,
 including explicit `./` for an entry/root route; `match` is `parent` or `subtree`.
 The exclusive template alternative is `{template, match, coordinates, shapes,
@@ -545,7 +544,7 @@ or TypeScript platform acceptance is asserted.
 
 ## Exact required files
 
-Both dialects admit optional `structure.required_files`, a closed list of
+Version 2 policies admit optional `structure.required_files`, a closed list of
 `{project, root, path|template, kind?, owner?, in_corpus?, public?, when?}`.
 `project` selects an existing project; `root` selects its registered package
 binding, preserving that original binding object and every list-row pointer.
@@ -613,7 +612,7 @@ omitted/empty selections add no native work, report fields or query I/O.
 
 ## Configured forbidden current paths
 
-Both dialects admit optional `structure.forbidden_paths`, a closed list of
+Version 2 policies admit optional `structure.forbidden_paths`, a closed list of
 `{profile?, select, comparison?, exempt?}`. `select` is a nonempty finite OR list.
 Each branch is a nonempty conjunction of optional `kind: source|main`, module
 `owner`, selected binding `root`, exact native `package_name`, catalogue `route`,
@@ -696,11 +695,11 @@ before immutable Plan publication. Absent/empty configuration adds no obligation
 
 ## Policy shape and parser rules
 
-[policy.schema.json](policy.schema.json) validates parsed data, not the YAML text grammar. Required root keys: version, projects, scope, exclude, nodes; unknown keys fail. The schema accepts integral version values 1 or 2, including a JSON number written as `2.0`. The YAML loader instead requires the version to parse as an integer: YAML `2.0` fails at `/version` with `POLICY_SCHEMA_INVALID` before semantic validation. Neither route coerces scalar types. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and module IDs are each unique; project IDs remain separate from architecture IDs. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
+[policy.schema.json](policy.schema.json) validates parsed data, not the YAML text grammar. Required root keys are version, projects, scope, exclude, nodes and subsystems. Unknown keys fail. The schema accepts the integral value 2, including a JSON number written as `2.0`. The YAML loader instead requires the version to parse as an integer: YAML `2.0` fails at `/version` with `POLICY_SCHEMA_INVALID` before semantic validation. Neither route coerces scalar types. A project is exactly id/adapter/package_roots (adapter dart), with nonempty package_roots. Nodes require id/responsibility/owns/allows/public; contracts may be omitted and defaults to []. All projects/nodes/scope/exclude arrays may be empty; an individual module may own no paths. Responsibility is a nonempty string. IDs are ASCII [A-Za-z][A-Za-z0-9_.-]*, case-sensitive; project IDs and module IDs are each unique; project IDs remain separate from architecture IDs. Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
 
-Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, every explicit tag (including nonspecific `!`, core, custom and verbatim tags), every `%TAG` directive, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments and `%YAML 1.2` directives are allowed. Tag-looking text in ordinary quoted or block strings remains literal. Arrays remain arrays. Explicit tags and `%TAG` directives produce POLICY_PARSE_ERROR / invalid_policy / 2 for both policy1 and policy2, before shape validation. This unreleased syntax simplification does not redefine the immutable published release. To migrate manually, remove directives, replace tagged collections and numbers with ordinary YAML values, and quote strings whose type matters (for example, `!!str 123` becomes `"123"`, not `123`). No automatic stripping or coercion is performed; parsed policy shapes and public JSON2 are unchanged. The policy schema's `$defs.path.pattern` is the authority for coarse path string admission. Later lexical normalization applies the separate repository-path rules: raw relative . and .. are normalized according to the matrix, rejecting escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
+Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, every explicit tag (including nonspecific `!`, core, custom and verbatim tags), every `%TAG` directive, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments and `%YAML 1.2` directives are allowed. Tag-looking text in ordinary quoted or block strings remains literal. Arrays remain arrays. Explicit tags and `%TAG` directives produce POLICY_PARSE_ERROR / invalid_policy / 2 before shape validation. This unreleased syntax simplification does not redefine the immutable published release. To migrate manually, remove directives, replace tagged collections and numbers with ordinary YAML values, and quote strings whose type matters (for example, `!!str 123` becomes `"123"`, not `123`). No automatic stripping or coercion is performed; parsed policy shapes and public JSON2 are unchanged. The policy schema's `$defs.path.pattern` is the authority for coarse path string admission. Later lexical normalization applies the separate repository-path rules: raw relative . and .. are normalized according to the matrix, rejecting escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
 
-Policy2 additionally requires a subsystems array. Each subsystem requires only
+The required subsystems array may be empty. Each subsystem requires only
 id and nonempty responsibility, with optional parent and layers. Modules may also declare
 parent. Parent is a non-null subsystem ID; omission means the implicit root,
 which has no query ID and does not reserve the string root. Subsystem IDs share
@@ -719,8 +718,7 @@ Node parent_id is nullable and ancestor_ids runs outermost to immediate parent;
 raw allows/allowed_dependents stay declared neighbors. Published Plan queries
 remain stable across returned collection mutation and later file changes; only a
 fresh load selects a new generation. Existing accepted-byte/cancellation and
-Inspection recheck boundaries remain unchanged. Policy1 rejects hierarchy keys.
-Subsystem catalogue and targeted ID context are enabled.
+Inspection recheck boundaries remain unchanged.
 
 Optional layers is a nonempty ordered array of closed {id,members} groups;
 id uses the existing identifier grammar, and members is a nonempty identifier
@@ -748,10 +746,8 @@ detail to y passes S, and y to detail is denied by S. Moves recalculate the LCA
 and require partition updates; moves inside one outer branch preserve its outer
 comparison. Raw declared cycles still warn, without a layer-conflict warning.
 Mermaid and node neighbors retain raw declarations, even edges denied by layers.
-Manual conversion changes version to 2 and adds subsystems: [], preserving
-permission semantics; init continues producing policy1. Policy1 Mermaid text
-stays stable; every policy2 export labels declared allows before layer
-restrictions, retaining only flat modules and raw direct edges.
+Every Mermaid export labels declared allows before layer restrictions and renders
+flat modules and raw direct edges.
 
 ## Diagnostic baseline and validation boundary
 
@@ -800,7 +796,7 @@ The predicate applies uniformly to reliable import/export/import_type/require/dy
 
 ## External dependency use rules
 
-Both existing dialects accept an optional closed `external_dependencies` mapping.
+A policy accepts an optional closed `external_dependencies` mapping.
 Its optional `modules` field maps existing module IDs to
 closed rules with optional string-array `allow` and `deny`, and an optional
 `entrypoints` mapping. Selectors are exactly
@@ -909,13 +905,12 @@ Check observed direct supported imports, exports and conditional arms only;
 synthesize no transitive consumer-to-exported-origin edge. JSON2 gains no fields.
 
 Upgrade the CLI before enabling this optional key: older binaries reject it.
-Policy dialect and response versions stay unchanged, with no conversion or
-alternate writer. Use rules do not prepare dependencies, scan declarations
+Use rules do not prepare dependencies, scan declarations
 or establish SDK-free complete analysis.
 
 ## Selected package declaration rules
 
-Both dialects also admit optional `external_dependencies.packages`, an array of
+Version 2 policies also admit optional `external_dependencies.packages`, an array of
 closed bindings with required `project` and `root` and optional
 `dependencies`, `dev_dependencies` or `dependency_overrides`. Registration-only bindings are valid. Each section is a
 closed rule with optional `allow` and `deny` arrays, and optional bare-slot `constraints`. Name arrays contain bare case-sensitive ASCII names

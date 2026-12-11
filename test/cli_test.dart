@@ -262,7 +262,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-check-cli-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final stdout = StringBuffer(), stderr = StringBuffer();
       final exit = await CLI().run([
@@ -356,7 +356,7 @@ void main() {
     expect(value['policy_path'], 'architecture.yaml');
     expect(
       value['policy_hash'],
-      'sha256:1fa6dfc3610e9591b0e1c8dfd3d4690d548e0f23f55ff12c2b5c0fb8189f9a48',
+      'sha256:9276833e7270ff280dba01b5c99e40bea98617da9757974ce15e017ececbe83d',
     );
     expect(value['payload'], {'policy_valid': true, 'projects': 0, 'nodes': 0});
     expect(value['diagnostics'], [
@@ -471,7 +471,7 @@ void main() {
       addTearDown(() => temp.delete(recursive: true));
       final selected = await Directory('${temp.path}/selected').create();
       await File('${selected.path}/architecture.yaml').writeAsString(
-        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       await File('${temp.path}/file').create();
       for (final (name, target) in [
@@ -638,7 +638,7 @@ void main() {
       addTearDown(() => parent.delete(recursive: true));
       final root = await Directory('${parent.path}/child').create();
       await File('${parent.path}/architecture.yaml').writeAsString(
-        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final missingOut = StringBuffer();
       expect(
@@ -656,7 +656,7 @@ void main() {
         'POLICY_READ_FAILED',
       );
       await File('${root.path}/chosen.yaml').writeAsString(
-        'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final out = StringBuffer();
       final exit = await CLI().run([
@@ -756,7 +756,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/café').create();
     await File('${root.path}/café/Policy.yaml').writeAsString(
-      'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
     final out = StringBuffer();
     final exit = await CLI().run([

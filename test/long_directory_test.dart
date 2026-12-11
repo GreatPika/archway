@@ -43,7 +43,8 @@ void main() {
           expect(await file.readAsString(), contents);
         }
         await File(p.join(root.path, 'architecture.yaml'))
-            .writeAsString('''version: 1
+            .writeAsString('''version: 2
+subsystems: []
 projects: []
 scope: [${explicit ? '$relative/' : 'src/'}]
 exclude: []

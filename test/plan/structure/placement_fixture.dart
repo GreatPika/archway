@@ -15,17 +15,16 @@ const firstRowPointer = '$_placementPointer/rows/0';
 const secondRowPointer = '$_placementPointer/rows/1';
 const firstLeafExceptionPointer = '$_placementPointer/leaf_exceptions/0';
 
-Future<PlacementFixture> createPlacementFixture(int version) async {
+Future<PlacementFixture> createPlacementFixture() async {
   final root = await Directory.systemTemp.createTemp('archway-placement-plan-');
   addTearDown(() => root.delete(recursive: true));
-  return PlacementFixture(root, version);
+  return PlacementFixture(root);
 }
 
 final class PlacementFixture {
-  PlacementFixture(this.root, this._version);
+  PlacementFixture(this.root);
 
   final Directory root;
-  final int _version;
   final coordinateFormat = <String, Object?>{
     'format': {
       'first': ['a-z'],
@@ -108,7 +107,7 @@ final class PlacementFixture {
 
   Future<void> writePolicy() async {
     final policy = <String, Object?>{
-      'version': _version,
+      'version': 2,
       'projects': [
         {
           'id': 'app',
@@ -119,7 +118,7 @@ final class PlacementFixture {
       'scope': ['./'],
       'exclude': <String>[],
       'nodes': nodes,
-      if (_version == 2) 'subsystems': <Object?>[],
+      'subsystems': <Object?>[],
       'external_dependencies': {'packages': packages},
       'structure': {'routes': routes, 'discovery': discovery},
     };
@@ -142,8 +141,8 @@ final class PlacementFixture {
   }
 }
 
-Future<PlacementFixture> createLeafRouteFixture(int version) async {
-  final fixture = await createPlacementFixture(version);
+Future<PlacementFixture> createLeafRouteFixture() async {
+  final fixture = await createPlacementFixture();
   fixture.route
     ..remove('allowed_tuples')
     ..['leaf'] = 'slot';
@@ -151,8 +150,8 @@ Future<PlacementFixture> createLeafRouteFixture(int version) async {
   return fixture;
 }
 
-Future<PlacementFixture> createSharedClaimFixture(int version) async {
-  final fixture = await createLeafRouteFixture(version);
+Future<PlacementFixture> createSharedClaimFixture() async {
+  final fixture = await createLeafRouteFixture();
   fixture.nodes.single['owns'] = ['pkg/one/'];
   fixture.nodes.add({
     'id': 'peer',

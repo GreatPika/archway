@@ -129,15 +129,15 @@ void main() {
     }
   });
   test('linked node details follow the selected policy forest', () {
-    for (final version in [1, 2]) {
+    for (final hierarchical in [false, true]) {
       final policy = jsonObject(
         jsonDecode(
           File('${directory.path}/fixtures/policy-entrypoints.json')
               .readAsStringSync(),
         ),
       );
-      policy['version'] = version;
-      if (version == 2) {
+
+      if (hierarchical) {
         policy['subsystems'] = [
           {'id': 'inner', 'responsibility': 'Inner', 'parent': 'outer'},
           {'id': 'outer', 'responsibility': 'Outer'},
@@ -153,8 +153,8 @@ void main() {
         );
         final node = jsonObject(jsonObject(value['payload'])['node']);
         node.addAll({
-          'parent_id': version == 2 ? 'inner' : null,
-          'ancestor_ids': version == 2 ? ['outer', 'inner'] : <String>[],
+          'parent_id': hierarchical ? 'inner' : null,
+          'ancestor_ids': hierarchical ? ['outer', 'inner'] : <String>[],
         });
         expect(validators['public-result']!.errors(value), isEmpty);
         expect(() => verifyLinked(value, policy), returnsNormally);
@@ -820,7 +820,8 @@ void _backingPolicyControls(Map<String, ContractSchema> validators) {
 Map<String, Object?> _backingPolicy({
   List<String> public = const ['src/a.dart'],
 }) => {
-  'version': 1,
+  'version': 2,
+  'subsystems': <Object?>[],
   'projects': <Object?>[],
   'scope': ['src/'],
   'exclude': <Object?>[],

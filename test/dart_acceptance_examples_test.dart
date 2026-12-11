@@ -65,7 +65,8 @@ void main() {
       expect(prep.exitCode, 0, reason: '${prep.stdout}\n${prep.stderr}');
       final owners = jsonObject(setup['owners']);
       final policy = {
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',

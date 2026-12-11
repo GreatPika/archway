@@ -117,7 +117,7 @@ outcome: R-001
 
 ### D-001 — Opt-in realized inspection at existing owners
 - Concerns: `form`, `owner`, `in_scope`, `out_of_scope`, `compatibility`, `dependency`
-- Lock: Add an optional structure configuration in both current policy dialects; its presence with selected obligations opts check into realized-structure inspection. An absent or empty configuration adds no discovery reads or new findings. Keep validate, owner, node, subsystem, allows and declared export policy-only, including queries for future files. Keep owns and all existing permissions unchanged. Plan validates immutable structural configuration without stat; Inspection owns factual acquisition and pure assessment; the concrete Dart package owner supplies Pub facts. Retain JSON2 and its existing closed payload, counts, diagnostic fields and exit precedence: structural violations enter violations, unavailable demanded proof enters unknowns, and analysis_complete requires demanded structural completeness as well as existing compiler completeness. Structural files/manifest probes never inflate source, analyzed-file or edge counts. Internal A/C facts are not a new public package table. Older binaries reject the optional key; upgrade before opting in, without automatic policy migration or alternate writers. No new command, TypeScript implementation, AST surface checker or generic engine is introduced.
+- Lock: Add an optional structure configuration in the supported policy format; its presence with selected obligations opts check into realized-structure inspection. An absent or empty configuration adds no discovery reads or new findings. Keep validate, owner, node, subsystem, allows and declared export policy-only, including queries for future files. Keep owns and all existing permissions unchanged. Plan validates immutable structural configuration without stat; Inspection owns factual acquisition and pure assessment; the concrete Dart package owner supplies Pub facts. Retain JSON2 and its existing closed payload, counts, diagnostic fields and exit precedence: structural violations enter violations, unavailable demanded proof enters unknowns, and analysis_complete requires demanded structural completeness as well as existing compiler completeness. Structural files/manifest probes never inflate source, analyzed-file or edge counts. Internal A/C facts are not a new public package table. Older binaries reject the optional key; upgrade before opting in, without automatic policy migration or alternate writers. No new command, TypeScript implementation, AST surface checker or generic engine is introduced.
 - Open: The optional key's incidental spelling and coherent private library decomposition; existing public meanings and module dependency directions are fixed.
 - Basis: R-001, R-002, R-006, R-007, R-010, R-013, R-014, E-003, E-004, E-025
 - Depends on: none
@@ -251,7 +251,7 @@ outcome: R-001
 - Surface: contracts/json/policy.schema.json
 - Required by: D-001, D-002, D-006, D-007, D-009
 - Resulting authority: D-001, D-002, D-006, D-007, D-009
-- Contract requirement: Admit the optional structure shape in both policy dialects with bounded selectors/templates/conditions and exact references; existing path-pattern semantics and response schema remain unchanged.
+- Contract requirement: Admit the optional structure shape with bounded selectors/templates/conditions and exact references; existing path-pattern semantics and response schema remain unchanged.
 
 ### I-005 — Acceptance authority and requirements coverage
 - Action: update
@@ -644,7 +644,7 @@ outcome: R-001
 
 ### A-037 — Durable authority: contracts/json/policy.schema.json
 - Verifies: I-004
-- Claim: Both dialects accept only the bounded optional configuration while admitting all existing valid policy shapes.
+- Claim: The policy admits only the bounded optional configuration while preserving valid version 2 shapes.
 - Failure: The future durable owner contradicts the selected architecture or retains a second conflicting norm.
 - Oracle: Positive: independently review the final target against its requiring decisions and direct observed policy/inspection outcomes. Negative: remove or weaken a required semantic transition and require a mismatch at that exact authority; for the schema use actual old/new valid/invalid policies, and for the receipt compare actual final bytes/inventory. Incomplete: unavailable target/evidence cannot certify the transition; hashes or prose parity never replace behavior acceptance.
 - Proxy risk: Document existence and a copied inventory are proxies for semantic agreement.

@@ -1,25 +1,23 @@
 # Archway Dart-only implementation contract
 
-Policy1 and policy2 forests with local layers are accepted; the current CLI emits only JSON2, including early
+The CLI accepts version 2 policies and emits JSON2 for ordinary results, early
 failures, initialization and export diagnostics. The existing schemas/reference
-accept only schema_version 2. Both allows modes require nullable rule_pointer;
-policy1 node details require null parent_id and empty ancestor_ids. Strict JSON
+accept only schema_version 2. Both allows modes require nullable rule_pointer.
+Root modules have null parent_id and empty ancestor_ids. Strict JSON
 consumers must update before upgrading the CLI or retain the previous pinned
 release. Policy and package release versions are independent of the response
 version. There is one writer, with no compatibility flag or automatic policy
-migration. Policy2 requires subsystems, with optional module/subsystem parents;
+migration. Version 2 requires subsystems, with optional module/subsystem parents.
 only modules own files and permissions. Optional local layers partition immediate
 children and constrain direct grants by first-to-later/equal LCA branch rank;
 file access additionally needs exact public membership. No grants are inherited.
 The zero-operand subsystem command returns the complete ID-sorted catalogue
-with responsibility, nullable parent_id and total; policy1 returns an empty list.
+with responsibility, nullable parent_id and total. A flat policy returns an empty list.
 One optional ID returns complete ancestry, typed immediate children and declared
 ordered layers (null when absent), with members sorted by ID. Unknown/module IDs
 return UNKNOWN_SUBSYSTEM_ID/error2/null payload. Extra operands, path and
-pagination options are usage errors before effects. Optional policy-dialect conversion changes
-version to 2 and adds subsystems: [], preserving permission semantics. Parsed Dart
-policy semantics remain; current unreleased sources require manual tag-free syntax
-conversion for tag-bearing policy1 and policy2 under the
+pagination options are usage errors before effects. Initialization creates a version 2
+policy with an empty subsystem list. Current sources require tag-free YAML under the
 [parser rules](json/decision.md#policy-shape-and-parser-rules). The immutable
 published release is unchanged. TypeScript project declarations are unsupported.
 Optional package and SDK-library allow/deny rules plus exclusive package-to-module assignments extend the existing [policy/check semantics](json/decision.md#external-dependency-use-rules) without changing dialect versions, JSON2 or query projections. Upgrade the CLI before opting in; older binaries reject the key. [Package provenance](compatibility/package-provenance.md#internal-semantic-identity) owns proof-bound internal names. Plan/Inspection owner tests cover owner-before-deny-before-allow and assignment without grants; captured CLI and existing real check process routes establish their respective behavior; finite linked fixtures use explicit name inputs and cannot certify physical origin or process execution. Explicit selected-package [declaration rules](json/decision.md#selected-package-declaration-rules) add independent raw dependencies/dev_dependencies/dependency_overrides name checks before SDK preparation, with active overrides selecting both raw manifest files without changing source counts or origin classification. Real declaration tests cover explicit bindings, strict whole-document failure, independent findings, inactive read controls and SDK-owned observation replay; finite names cannot certify acquisition, and captured/actual process routes retain their separate transport claims. Upgrade before opting into overrides; companion occurrences now retain their actual files, independent failures and confirmed optional-absence evidence; main dependencies/dev_dependencies required lists and optional static module owners are admitted with exact first pointers and scope-aware ownership. Only complete native main-name scans prove required absence; invalid Pub keys retain independent unknowns, and failed/skipped scans never imply absence. Central declarations add exact logical placement across every explicitly registered root, including registration-only bindings and both raw files. Allowed references need static roles; actual eligible MAIN identities reconcile physical roles before coverage without suppressing independent findings. Unregistered manifests and source use permissions remain separate. Complete native section source:path/roots/entrypoint constraints inspect actual local packages and share the existing file permission engine from a resolved declaration-owner ID. Source-first acquisition releases parse state before yields; demanded routes retain typed validity, actual MAIN/entry identity and independent rechecks, with project-local compact name reuse only after each fresh route read. Path-only roles come from actual demands, not registration probes. Principal placement/name/source/root/name/entry/access and conditional unknowns preserve existing local codes and truthful counts. Module entrypoints now admit exact qualified package:/dart: keys with specifier and target allow/deny roles. Owner/name denials remain principal; literal comparisons use exact nonempty decoded strings without normalization and add no native reads. Actual compiler aliases, exports and conditional arms establish literal/key independence with local/unresolved controls; finite correct/wrong verdict and attribution challenges remain separate from AOT/probe delivery. Package targets compare the successful canonical packageUri-relative file,
@@ -36,7 +34,7 @@ relative to the verified SDK root (`lib/io/io.dart`), while Flutter embedder fil
 are relative to the selected embedder library (`ui/ui.dart`). Ordinary mappings
 preserve the raw prefix key and full public URI; embedder mappings preserve the
 full successful lookup key without grammar filtering. Both use the same selective
-capture and target verdict, without another mapping or native read. Both dialects accept any selection of these three sections; actual manifests cover independent section verdicts, isolated section/entry faults and one decode per selected logical document, shared by active main-manifest sections. The existing [prepared Flutter route](../docs/implementation/dart-check.md#prepared-flutter) separately exercises selected SDK-package and exact embedder-key permissions; bounded mapping substitutions certify only their mapping/recovery seam.
+capture and target verdict, without another mapping or native read. Version 2 policies accept any selection of these three sections; actual manifests cover independent section verdicts, isolated section/entry faults and one decode per selected logical document, shared by active main-manifest sections. The existing [prepared Flutter route](../docs/implementation/dart-check.md#prepared-flutter) separately exercises selected SDK-package and exact embedder-key permissions; bounded mapping substitutions certify only their mapping/recovery seam.
 
 The [public machine contract](json/decision.md#transport-and-versioning) governs
 the current tool-version metadata. Private helper delivery/protocol is removed.

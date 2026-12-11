@@ -26,393 +26,363 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
-  test(
-    'both dialects resolve bounded discovery references before acquisition',
-    () async {
-      for (final version in [1, 2]) {
-        final profile = <String, Object?>{
-          'project': 'app',
-          'bindings': ['./', 'packages/a/'],
-          'scope': ['./'],
-          'exclude': ['vendor/'],
-          'source_roots': ['lib/'],
-          'membership': <String, Object?>{},
-        };
-        final required = <String, Object?>{
-          'project': 'app',
+  test('bounded discovery references resolve before acquisition', () async {
+    final profile = <String, Object?>{
+      'project': 'app',
+      'bindings': ['./', 'packages/a/'],
+      'scope': ['./'],
+      'exclude': ['vendor/'],
+      'source_roots': ['lib/'],
+      'membership': <String, Object?>{},
+    };
+    final required = <String, Object?>{
+      'project': 'app',
+      'root': 'packages/a/',
+      'path': 'LICENSE',
+    };
+    final forbidden = <String, Object?>{
+      'profile': 'workspace',
+      'select': [
+        <String, Object?>{
+          'kind': 'source',
           'root': 'packages/a/',
-          'path': 'LICENSE',
-        };
-        final forbidden = <String, Object?>{
-          'profile': 'workspace',
-          'select': [
-            <String, Object?>{
-              'kind': 'source',
-              'root': 'packages/a/',
-              'owner': 'app',
-              'path': {
-                'prefix': 'packages/a/',
-                'immediate_tokens': ['blocked'],
-                'suffix': '.dart',
-              },
-            },
-          ],
-          'exempt': ['packages/a/blocked/allowed.dart'],
-        };
-        final policy = <String, Object?>{
-          'version': version,
-          'projects': [
-            {
-              'id': 'app',
-              'adapter': 'dart',
-              'package_roots': ['./'],
-            },
-          ],
-          'scope': <Object?>[],
-          'exclude': <Object?>[],
-          'nodes': [
-            {
-              'id': 'app',
-              'responsibility': 'App',
-              'owns': <Object?>[],
-              'allows': <Object?>[],
-              'public': <Object?>[],
-              'contracts': ['missing-proof.md'],
-            },
-          ],
-          if (version == 2) 'subsystems': <Object?>[],
-          'external_dependencies': {
-            'packages': [
-              {'project': 'app', 'root': './'},
-              {'project': 'app', 'root': 'packages/a/'},
-            ],
+          'owner': 'app',
+          'path': {
+            'prefix': 'packages/a/',
+            'immediate_tokens': ['blocked'],
+            'suffix': '.dart',
           },
-          'structure': {
-            'discovery': {'workspace': profile},
-            'required_files': [required],
-            'forbidden_paths': [forbidden],
+        },
+      ],
+      'exempt': ['packages/a/blocked/allowed.dart'],
+    };
+    final policy = <String, Object?>{
+      'version': 2,
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
+      'scope': <Object?>[],
+      'exclude': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': <Object?>[],
+          'allows': <Object?>[],
+          'public': <Object?>[],
+          'contracts': ['missing-proof.md'],
+        },
+      ],
+      'subsystems': <Object?>[],
+      'external_dependencies': {
+        'packages': [
+          {'project': 'app', 'root': './'},
+          {'project': 'app', 'root': 'packages/a/'},
+        ],
+      },
+      'structure': {
+        'discovery': {'workspace': profile},
+        'required_files': [required],
+        'forbidden_paths': [forbidden],
+      },
+    };
+    final loaded = await loadPolicy(policy, format: dartProjectFormat);
+    expect(loaded.status, 'ok');
+    final plan = loaded.plan ?? fail('Expected required-file Plan.');
+    final paths = plan.structure.forbiddenPaths;
+    expect(paths.single.profile, same(plan.structure.discovery['workspace']));
+    expect(() => paths.clear(), throwsUnsupportedError);
+    expect(() => paths.single.select.clear(), throwsUnsupportedError);
+    expect(() => paths.single.exempt.clear(), throwsUnsupportedError);
+    final predicate =
+        paths.single.select.single.path ??
+        fail('Expected finite path predicate.');
+    expect(() => predicate.immediateTokens.clear(), throwsUnsupportedError);
+    final rules = plan.structure.requiredFiles;
+    expect(identical(rules.single.project, plan.projects.single), isTrue);
+    expect(() => rules.clear(), throwsUnsupportedError);
+    final branch = (forbidden['select'] as List).single as Map<String, Object?>;
+    for (final (key, value, pointer) in <(String, Object?, String)>[
+      ('owner', 'missing', '/owner'),
+      ('root', 'missing/', '/root'),
+      ('route', 'missing', '/route'),
+      ('placement', '/not/an/original/row', '/placement'),
+      ('occupied', true, '/occupied'),
+      ('required', true, '/required'),
+    ]) {
+      final original = Map<String, Object?>.of(branch);
+      branch[key] = value;
+      final invalid = await loadPolicy(policy, format: dartProjectFormat);
+      expect(invalid.status, 'invalid_policy');
+      expect(
+        invalid.diagnostics.single.rulePointer,
+        '/structure/forbidden_paths/0/select/0$pointer',
+      );
+      branch
+        ..clear()
+        ..addAll(original);
+    }
+    forbidden['profile'] = 'missing';
+    final unknownProfile = await loadPolicy(policy, format: dartProjectFormat);
+    expect(
+      unknownProfile.diagnostics.single.rulePointer,
+      '/structure/forbidden_paths/0/profile',
+    );
+    forbidden['profile'] = 'workspace';
+    expect(predicate.immediateTokens, {'blocked'});
+    for (final (patch, pointer) in <(Map<String, Object?>, String)>[
+      ({'project': 'missing'}, '/project'),
+      ({'root': 'missing/'}, '/root'),
+      ({'owner': 'missing'}, '/owner'),
+      ({'public': true}, '/owner'),
+      ({'path': null, 'template': '{coordinate}'}, '/template'),
+      (
+        {
+          'when': {
+            'has_current_owned_source': {'profile': 'missing', 'owner': 'app'},
           },
-        };
-        final loaded = await loadPolicy(policy, format: dartProjectFormat);
-        expect(loaded.status, 'ok');
-        final plan = loaded.plan ?? fail('Expected required-file Plan.');
-        final paths = plan.structure.forbiddenPaths;
-        expect(
-          paths.single.profile,
-          same(plan.structure.discovery['workspace']),
-        );
-        expect(() => paths.clear(), throwsUnsupportedError);
-        expect(() => paths.single.select.clear(), throwsUnsupportedError);
-        expect(() => paths.single.exempt.clear(), throwsUnsupportedError);
-        final predicate =
-            paths.single.select.single.path ??
-            fail('Expected finite path predicate.');
-        expect(() => predicate.immediateTokens.clear(), throwsUnsupportedError);
-        final rules = plan.structure.requiredFiles;
-        expect(identical(rules.single.project, plan.projects.single), isTrue);
-        expect(() => rules.clear(), throwsUnsupportedError);
-        final branch =
-            (forbidden['select'] as List).single as Map<String, Object?>;
-        for (final (key, value, pointer) in <(String, Object?, String)>[
-          ('owner', 'missing', '/owner'),
-          ('root', 'missing/', '/root'),
-          ('route', 'missing', '/route'),
-          ('placement', '/not/an/original/row', '/placement'),
-          ('occupied', true, '/occupied'),
-          ('required', true, '/required'),
-        ]) {
-          final original = Map<String, Object?>.of(branch);
-          branch[key] = value;
-          final invalid = await loadPolicy(policy, format: dartProjectFormat);
-          expect(invalid.status, 'invalid_policy');
-          expect(
-            invalid.diagnostics.single.rulePointer,
-            '/structure/forbidden_paths/0/select/0$pointer',
-          );
-          branch
-            ..clear()
-            ..addAll(original);
-        }
-        forbidden['profile'] = 'missing';
-        final unknownProfile = await loadPolicy(
-          policy,
-          format: dartProjectFormat,
-        );
-        expect(
-          unknownProfile.diagnostics.single.rulePointer,
-          '/structure/forbidden_paths/0/profile',
-        );
-        forbidden['profile'] = 'workspace';
-        expect(predicate.immediateTokens, {'blocked'});
-        for (final (patch, pointer) in <(Map<String, Object?>, String)>[
-          ({'project': 'missing'}, '/project'),
-          ({'root': 'missing/'}, '/root'),
-          ({'owner': 'missing'}, '/owner'),
-          ({'public': true}, '/owner'),
-          ({'path': null, 'template': '{coordinate}'}, '/template'),
-          (
-            {
-              'when': {
-                'has_current_owned_source': {
-                  'profile': 'missing',
-                  'owner': 'app',
-                },
-              },
+        },
+        '/when/has_current_owned_source/profile',
+      ),
+      (
+        {
+          'when': {
+            'has_current_owned_source': {
+              'profile': 'workspace',
+              'owner': 'missing',
             },
-            '/when/has_current_owned_source/profile',
-          ),
-          (
-            {
-              'when': {
-                'has_current_owned_source': {
-                  'profile': 'workspace',
-                  'owner': 'missing',
-                },
-              },
-            },
-            '/when/has_current_owned_source/owner',
-          ),
-        ]) {
-          final original = Map<String, Object?>.of(required);
-          required.addAll(patch);
-          required.removeWhere((key, value) => value == null);
-          final invalid = await loadPolicy(policy, format: dartProjectFormat);
-          expect(invalid.status, 'invalid_policy', reason: '$patch');
-          expect(
-            invalid.diagnostics.single.rulePointer,
-            '/structure/required_files/0$pointer',
-          );
-          required
-            ..clear()
-            ..addAll(original);
-        }
+          },
+        },
+        '/when/has_current_owned_source/owner',
+      ),
+    ]) {
+      final original = Map<String, Object?>.of(required);
+      required.addAll(patch);
+      required.removeWhere((key, value) => value == null);
+      final invalid = await loadPolicy(policy, format: dartProjectFormat);
+      expect(invalid.status, 'invalid_policy', reason: '$patch');
+      expect(
+        invalid.diagnostics.single.rulePointer,
+        '/structure/required_files/0$pointer',
+      );
+      required
+        ..clear()
+        ..addAll(original);
+    }
 
-        for (final (key, value, pointer) in <(String, Object?, String)>[
-          ('project', 'missing', '/project'),
-          ('bindings', ['missing/'], '/bindings/0'),
-          ('scope', ['exact.dart'], '/scope/0'),
-          ('source_roots', <Object?>[], '/source_roots'),
-          ('extra', true, '/extra'),
-        ]) {
-          final old = profile[key];
-          profile[key] = value;
-          final attempts = <String>[];
-          final native = _NativeFiles();
-          final invalid = await IOOverrides.runZoned(
-            () => loadPolicy(policy, format: dartProjectFormat),
-            createFile: (path) => path.endsWith('/missing-proof.md')
-                ? _ContractProbeFile(() => attempts.add(path))
-                : native.createFile(path),
-          );
-          expect(invalid.status, 'invalid_policy');
-          expect(attempts, isEmpty);
-          expect(
-            invalid.diagnostics.single.rulePointer,
-            '/structure/discovery/workspace$pointer',
-          );
-          old == null ? profile.remove(key) : profile[key] = old;
-        }
-      }
-    },
-  );
+    for (final (key, value, pointer) in <(String, Object?, String)>[
+      ('project', 'missing', '/project'),
+      ('bindings', ['missing/'], '/bindings/0'),
+      ('scope', ['exact.dart'], '/scope/0'),
+      ('source_roots', <Object?>[], '/source_roots'),
+      ('extra', true, '/extra'),
+    ]) {
+      final old = profile[key];
+      profile[key] = value;
+      final attempts = <String>[];
+      final native = _NativeFiles();
+      final invalid = await IOOverrides.runZoned(
+        () => loadPolicy(policy, format: dartProjectFormat),
+        createFile: (path) => path.endsWith('/missing-proof.md')
+            ? _ContractProbeFile(() => attempts.add(path))
+            : native.createFile(path),
+      );
+      expect(invalid.status, 'invalid_policy');
+      expect(attempts, isEmpty);
+      expect(
+        invalid.diagnostics.single.rulePointer,
+        '/structure/discovery/workspace$pointer',
+      );
+      old == null ? profile.remove(key) : profile[key] = old;
+    }
+  });
+  test('selected occupancy admits exact references and reject exact bad references', () async {
+    final policy = <String, Object?>{
+      'version': 2,
+      'projects': <Object?>[],
+      'scope': ['lib/'],
+      'exclude': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['lib/'],
+          'allows': <Object?>[],
+          'public': <Object?>[],
+        },
+      ],
+      'subsystems': <Object?>[],
+      'structure': {
+        'occupancy': {
+          'nodes': ['app', 'app'],
+          'owns': ['app', 'app'],
+        },
+      },
+    };
+    final loaded = await loadPolicy(policy, format: dartProjectFormat);
+    expect(loaded.status, 'ok');
+    policy['structure'] = {
+      'occupancy': {
+        'nodes': ['missing'],
+      },
+    };
+    final invalid = await loadPolicy(policy, format: dartProjectFormat);
+    expect(invalid.status, 'invalid_policy');
+    expect(invalid.diagnostics.single.code, 'UNKNOWN_NODE_ID');
+    expect(
+      invalid.diagnostics.single.rulePointer,
+      '/structure/occupancy/nodes/0',
+    );
+    policy['structure'] = {
+      'occupancy': {'extra': true},
+    };
+    final unknown = await loadPolicy(policy, format: dartProjectFormat);
+    expect(
+      unknown.diagnostics.single.rulePointer,
+      '/structure/occupancy/extra',
+    );
+  });
   test(
-    'both dialects admit selected occupancy and reject exact bad references',
+    'exact main override name rules are admitted before acquisition',
     () async {
-      for (final version in [1, 2]) {
-        final policy = <String, Object?>{
-          'version': version,
-          'projects': <Object?>[],
-          'scope': ['lib/'],
-          'exclude': <Object?>[],
-          'nodes': [
-            {
-              'id': 'app',
-              'responsibility': 'App',
-              'owns': ['lib/'],
-              'allows': <Object?>[],
-              'public': <Object?>[],
-            },
-          ],
-          if (version == 2) 'subsystems': <Object?>[],
-          'structure': {
-            'occupancy': {
-              'nodes': ['app', 'app'],
-              'owns': ['app', 'app'],
-            },
+      final policy = <String, Object?>{
+        'version': 2,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
           },
-        };
-        final loaded = await loadPolicy(policy, format: dartProjectFormat);
-        expect(loaded.status, 'ok');
-        policy['structure'] = {
-          'occupancy': {
-            'nodes': ['missing'],
-          },
-        };
-        final invalid = await loadPolicy(policy, format: dartProjectFormat);
-        expect(invalid.status, 'invalid_policy');
-        expect(invalid.diagnostics.single.code, 'UNKNOWN_NODE_ID');
-        expect(
-          invalid.diagnostics.single.rulePointer,
-          '/structure/occupancy/nodes/0',
-        );
-        policy['structure'] = {
-          'occupancy': {'extra': true},
-        };
-        final unknown = await loadPolicy(policy, format: dartProjectFormat);
-        expect(
-          unknown.diagnostics.single.rulePointer,
-          '/structure/occupancy/extra',
-        );
-      }
-    },
-  );
-  test(
-    'both dialects admit exact main override name rules before acquisition',
-    () async {
-      for (final version in [1, 2]) {
-        final policy = <String, Object?>{
-          'version': version,
-          'projects': [
+        ],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
+        'subsystems': <Object?>[],
+        'external_dependencies': {
+          'packages': [
             {
-              'id': 'app',
-              'adapter': 'dart',
-              'package_roots': ['./'],
-            },
-          ],
-          'scope': <Object?>[],
-          'exclude': <Object?>[],
-          'nodes': <Object?>[],
-          if (version == 2) 'subsystems': <Object?>[],
-          'external_dependencies': {
-            'packages': [
-              {
-                'project': 'app',
-                'root': './',
-                'dependency_overrides': {
-                  'deny': ['blocked', 'blocked'],
-                },
+              'project': 'app',
+              'root': './',
+              'dependency_overrides': {
+                'deny': ['blocked', 'blocked'],
               },
-            ],
-          },
-        };
-        final loaded = await loadPolicy(policy, format: dartProjectFormat);
-        expect(loaded.status, 'ok');
-        final plan = loaded.plan ?? fail('Expected immutable Plan.');
-        expect(
-          plan
-              .declarationPermission(
-                'app',
-                './',
-                'dependency_overrides',
-                'blocked',
-              )
-              .rulePointer,
-          '/external_dependencies/packages/0/dependency_overrides/deny/0',
-        );
-        expect(
-          plan
-              .declarationPermission(
-                'app',
-                './',
-                'dependency_overrides',
-                'other',
-              )
-              .decision,
-          'allowed',
-        );
-      }
+            },
+          ],
+        },
+      };
+      final loaded = await loadPolicy(policy, format: dartProjectFormat);
+      expect(loaded.status, 'ok');
+      final plan = loaded.plan ?? fail('Expected immutable Plan.');
+      expect(
+        plan
+            .declarationPermission(
+              'app',
+              './',
+              'dependency_overrides',
+              'blocked',
+            )
+            .rulePointer,
+        '/external_dependencies/packages/0/dependency_overrides/deny/0',
+      );
+      expect(
+        plan
+            .declarationPermission('app', './', 'dependency_overrides', 'other')
+            .decision,
+        'allowed',
+      );
     },
   );
   test(
     'static manifest roles use only scope-aware modules before any acquisition',
     () async {
       final native = _NativeFiles();
-      for (final version in [1, 2]) {
-        for (final (owner, scope, exclude, requiredNames, pointer)
-            in <(String?, List<String>, List<String>, List<String>, String?)>[
-              (null, ['packages/'], [], ['http'], null),
-              ('app', [], [], ['http'], null),
-              ('app', ['packages/'], ['packages/'], ['http'], null),
-              (null, [], [], [], null),
-              (
-                null,
-                ['packages/'],
-                ['packages/'],
-                ['http'],
-                'dependencies/required/0',
-              ),
-              (null, [], [], ['http'], 'dependencies/required/0'),
-              ('other', ['packages/'], [], ['http'], 'owner'),
-              ('missing', [], [], [], 'owner'),
-              ('group', [], [], [], 'owner'),
-            ]) {
-          final attempts = <String>[];
-          final policy = <String, Object?>{
-            'version': version,
-            'projects': [
+      for (final (owner, scope, exclude, requiredNames, pointer)
+          in <(String?, List<String>, List<String>, List<String>, String?)>[
+            (null, ['packages/'], [], ['http'], null),
+            ('app', [], [], ['http'], null),
+            ('app', ['packages/'], ['packages/'], ['http'], null),
+            (null, [], [], [], null),
+            (
+              null,
+              ['packages/'],
+              ['packages/'],
+              ['http'],
+              'dependencies/required/0',
+            ),
+            (null, [], [], ['http'], 'dependencies/required/0'),
+            ('other', ['packages/'], [], ['http'], 'owner'),
+            ('missing', [], [], [], 'owner'),
+            ('group', [], [], [], 'owner'),
+          ]) {
+        final attempts = <String>[];
+        final policy = <String, Object?>{
+          'version': 2,
+          'projects': [
+            {
+              'id': 'p',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': scope,
+          'exclude': exclude,
+          'nodes': [
+            {
+              'id': 'app',
+              'responsibility': 'App',
+              'owns': ['packages/'],
+              'allows': <Object?>[],
+              'public': <Object?>[],
+            },
+            {
+              'id': 'other',
+              'responsibility': 'Other',
+              'owns': ['other/'],
+              'allows': <Object?>[],
+              'public': <Object?>[],
+            },
+          ],
+          'subsystems': [
+            {'id': 'group', 'responsibility': 'Group'},
+          ],
+          'external_dependencies': {
+            'packages': [
               {
-                'id': 'p',
-                'adapter': 'dart',
-                'package_roots': ['./'],
+                'project': 'p',
+                'root': 'packages/',
+                'owner': ?owner,
+                'dependencies': {'required': requiredNames},
               },
             ],
-            'scope': scope,
-            'exclude': exclude,
-            'nodes': [
-              {
-                'id': 'app',
-                'responsibility': 'App',
-                'owns': ['packages/'],
-                'allows': <Object?>[],
-                'public': <Object?>[],
-              },
-              {
-                'id': 'other',
-                'responsibility': 'Other',
-                'owns': ['other/'],
-                'allows': <Object?>[],
-                'public': <Object?>[],
-              },
-            ],
-            if (version == 2)
-              'subsystems': [
-                {'id': 'group', 'responsibility': 'Group'},
-              ],
-            'external_dependencies': {
-              'packages': [
-                {
-                  'project': 'p',
-                  'root': 'packages/',
-                  'owner': ?owner,
-                  'dependencies': {'required': requiredNames},
-                },
-              ],
-            },
-          };
-          final loaded = await IOOverrides.runZoned(
-            () => loadPolicy(policy, format: dartProjectFormat),
-            createFile: (path) {
-              if (!path.endsWith('/architecture.yaml')) attempts.add(path);
-              return native.createFile(path);
-            },
-          );
+          },
+        };
+        final loaded = await IOOverrides.runZoned(
+          () => loadPolicy(policy, format: dartProjectFormat),
+          createFile: (path) {
+            if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+            return native.createFile(path);
+          },
+        );
+        expect(
+          loaded.status,
+          pointer == null ? 'ok' : 'invalid_policy',
+          reason: '$owner $scope $exclude $requiredNames',
+        );
+        expect(attempts, isEmpty);
+        expect(
+          () => reference.validatePolicy(policy),
+          pointer == null ? returnsNormally : throwsFormatException,
+        );
+        if (pointer != null) {
+          expect(loaded.plan, isNull);
           expect(
-            loaded.status,
-            pointer == null ? 'ok' : 'invalid_policy',
-            reason: '$owner $scope $exclude $requiredNames',
+            loaded.diagnostics.single.rulePointer,
+            '/external_dependencies/packages/0/$pointer',
           );
-          expect(attempts, isEmpty);
-          expect(
-            () => reference.validatePolicy(policy),
-            pointer == null ? returnsNormally : throwsFormatException,
-          );
-          if (pointer != null) {
-            expect(loaded.plan, isNull);
-            expect(
-              loaded.diagnostics.single.rulePointer,
-              '/external_dependencies/packages/0/$pointer',
-            );
-          }
         }
       }
     },
@@ -441,7 +411,8 @@ void main() {
           ('p', 'target/', 'app', '../escape.api', '/entrypoint'),
         ]) {
       final policy = <String, Object?>{
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'q',
@@ -547,51 +518,134 @@ void main() {
   });
   test('central references and required placement reject before publication without acquisition', () async {
     final native = _NativeFiles();
-    for (final version in [1, 2]) {
-      for (final (references, role, required, pointer)
-          in <(List<Object?>, String?, bool, String?)>[
-            (
-              [
-                {'project': 'p', 'root': 'selected/./'},
-                {'project': 'p', 'root': 'selected/'},
-              ],
-              'app',
-              true,
-              null,
-            ),
-            (
-              [
-                {'project': 'missing', 'root': 'selected/'},
-              ],
-              'app',
-              false,
-              '/external_dependencies/declarations/package:http/0/project',
-            ),
-            (
-              [
-                {'project': 'p', 'root': 'missing/'},
-              ],
-              'app',
-              false,
-              '/external_dependencies/declarations/package:http/0/root',
-            ),
-            (
-              [
-                {'project': 'p', 'root': 'selected/'},
-              ],
-              null,
-              false,
-              '/external_dependencies/declarations/package:http/0',
-            ),
-            (
-              [],
-              'app',
-              true,
-              '/external_dependencies/packages/0/dependencies/required/0',
-            ),
-          ]) {
+    for (final (references, role, required, pointer)
+        in <(List<Object?>, String?, bool, String?)>[
+          (
+            [
+              {'project': 'p', 'root': 'selected/./'},
+              {'project': 'p', 'root': 'selected/'},
+            ],
+            'app',
+            true,
+            null,
+          ),
+          (
+            [
+              {'project': 'missing', 'root': 'selected/'},
+            ],
+            'app',
+            false,
+            '/external_dependencies/declarations/package:http/0/project',
+          ),
+          (
+            [
+              {'project': 'p', 'root': 'missing/'},
+            ],
+            'app',
+            false,
+            '/external_dependencies/declarations/package:http/0/root',
+          ),
+          (
+            [
+              {'project': 'p', 'root': 'selected/'},
+            ],
+            null,
+            false,
+            '/external_dependencies/declarations/package:http/0',
+          ),
+          (
+            [],
+            'app',
+            true,
+            '/external_dependencies/packages/0/dependencies/required/0',
+          ),
+        ]) {
+      final policy = <String, Object?>{
+        'version': 2,
+        'projects': [
+          {
+            'id': 'p',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': [],
+        'exclude': [],
+        'nodes': [
+          {
+            'id': 'app',
+            'responsibility': 'App',
+            'owns': <Object?>[],
+            'public': <Object?>[],
+            'allows': <Object?>[],
+          },
+        ],
+        'subsystems': [],
+        'external_dependencies': {
+          'declarations': {'package:http': references},
+          'packages': [
+            {
+              'project': 'p',
+              'root': 'selected/',
+              'owner': ?role,
+              if (required)
+                'dependencies': {
+                  'required': ['http', 'http'],
+                },
+            },
+          ],
+        },
+      };
+      final attempts = <String>[];
+      final loaded = await IOOverrides.runZoned(
+        () => loadPolicy(policy, format: dartProjectFormat),
+        createFile: (path) {
+          if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+          return native.createFile(path);
+        },
+      );
+      expect(loaded.status, pointer == null ? 'ok' : 'invalid_policy');
+      expect(attempts, isEmpty);
+      expect(
+        () => reference.validatePolicy(policy),
+        pointer == null ? returnsNormally : throwsFormatException,
+      );
+      if (pointer != null) {
+        expect(loaded.plan, isNull);
+        expect(loaded.diagnostics.single.rulePointer, pointer);
+      } else {
+        expect(
+          (loaded.plan ?? fail('Expected validated Plan.'))
+              .declarationPermission(
+                'p',
+                'selected/',
+                'dependency_overrides',
+                'http',
+              )
+              .decision,
+          'allowed',
+        );
+      }
+    }
+  });
+  test('impossible required names reject their first original element before publication', () async {
+    for (final section in ['dependencies', 'dev_dependencies']) {
+      for (final rules in [
+        {
+          'required': ['http', 'http'],
+          'deny': ['http'],
+        },
+        {
+          'required': ['http'],
+          'allow': <String>[],
+        },
+        {
+          'required': ['safe', 'http', 'http'],
+          'allow': ['safe'],
+        },
+      ]) {
         final policy = <String, Object?>{
-          'version': version,
+          'version': 2,
           'projects': [
             {
               'id': 'p',
@@ -599,254 +653,165 @@ void main() {
               'package_roots': ['./'],
             },
           ],
-          'scope': [],
-          'exclude': [],
+          'scope': <Object?>[],
+          'exclude': <Object?>[],
           'nodes': [
             {
               'id': 'app',
               'responsibility': 'App',
               'owns': <Object?>[],
-              'public': <Object?>[],
               'allows': <Object?>[],
+              'public': <Object?>[],
             },
           ],
-          if (version == 2) 'subsystems': [],
+          'subsystems': <Object?>[],
           'external_dependencies': {
-            'declarations': {'package:http': references},
             'packages': [
-              {
-                'project': 'p',
-                'root': 'selected/',
-                'owner': ?role,
-                if (required)
-                  'dependencies': {
-                    'required': ['http', 'http'],
-                  },
-              },
+              {'project': 'p', 'root': './', 'owner': 'app', section: rules},
             ],
           },
         };
-        final attempts = <String>[];
-        final loaded = await IOOverrides.runZoned(
-          () => loadPolicy(policy, format: dartProjectFormat),
-          createFile: (path) {
-            if (!path.endsWith('/architecture.yaml')) attempts.add(path);
-            return native.createFile(path);
-          },
-        );
-        expect(loaded.status, pointer == null ? 'ok' : 'invalid_policy');
-        expect(attempts, isEmpty);
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
+        expect(() => reference.validatePolicy(policy), throwsFormatException);
+        expect(loaded.status, 'invalid_policy', reason: '$rules');
+        expect(loaded.plan, isNull);
         expect(
-          () => reference.validatePolicy(policy),
-          pointer == null ? returnsNormally : throwsFormatException,
+          loaded.diagnostics.single.rulePointer,
+          '/external_dependencies/packages/0/$section/required/${(rules['required'] as List).indexOf('http')}',
         );
-        if (pointer != null) {
-          expect(loaded.plan, isNull);
-          expect(loaded.diagnostics.single.rulePointer, pointer);
-        } else {
-          expect(
-            (loaded.plan ?? fail('Expected validated Plan.'))
-                .declarationPermission(
-                  'p',
-                  'selected/',
-                  'dependency_overrides',
-                  'http',
-                )
-                .decision,
-            'allowed',
-          );
-        }
-      }
-    }
-  });
-  test('impossible required names reject their first original element before publication', () async {
-    for (final version in [1, 2]) {
-      for (final section in ['dependencies', 'dev_dependencies']) {
-        for (final rules in [
-          {
-            'required': ['http', 'http'],
-            'deny': ['http'],
-          },
-          {
-            'required': ['http'],
-            'allow': <String>[],
-          },
-          {
-            'required': ['safe', 'http', 'http'],
-            'allow': ['safe'],
-          },
-        ]) {
-          final policy = <String, Object?>{
-            'version': version,
-            'projects': [
-              {
-                'id': 'p',
-                'adapter': 'dart',
-                'package_roots': ['./'],
-              },
-            ],
-            'scope': <Object?>[],
-            'exclude': <Object?>[],
-            'nodes': [
-              {
-                'id': 'app',
-                'responsibility': 'App',
-                'owns': <Object?>[],
-                'allows': <Object?>[],
-                'public': <Object?>[],
-              },
-            ],
-            if (version == 2) 'subsystems': <Object?>[],
-            'external_dependencies': {
-              'packages': [
-                {'project': 'p', 'root': './', 'owner': 'app', section: rules},
-              ],
-            },
-          };
-          final loaded = await loadPolicy(policy, format: dartProjectFormat);
-          expect(() => reference.validatePolicy(policy), throwsFormatException);
-          expect(loaded.status, 'invalid_policy', reason: '$rules');
-          expect(loaded.plan, isNull);
-          expect(
-            loaded.diagnostics.single.rulePointer,
-            '/external_dependencies/packages/0/$section/required/${(rules['required'] as List).indexOf('http')}',
-          );
-        }
       }
     }
   });
   test('explicit package bindings normalize within their named inclusion roots before acquisition', () async {
-    for (final version in [1, 2]) {
-      for (final (bindings, pointer, code)
-          in <(List<Object?>, String?, String?)>[
-            (
-              [
-                {
-                  'project': 'a',
-                  'root': 'packages/nested/./',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              null,
-              null,
-            ),
-            (
-              [
-                {
-                  'project': 'a',
-                  'root': 'packages/',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              null,
-              null,
-            ),
-            (
-              [
-                {
-                  'project': 'a',
-                  'root': 'packages/alias/',
-                  'dependencies': <String, Object?>{},
-                },
-                {
-                  'project': 'b',
-                  'root': 'packages/alias/',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              null,
-              null,
-            ),
-            (
-              [
-                {
-                  'project': 'a',
-                  'root': 'packages/a/',
-                  'dependencies': <String, Object?>{},
-                },
-                {
-                  'project': 'a',
-                  'root': r'packages\a/./',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              '/external_dependencies/packages/1/root',
-              'DUPLICATE_PACKAGE_BINDING',
-            ),
-            (
-              [
-                {
-                  'project': 'missing',
-                  'root': 'packages/',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              '/external_dependencies/packages/0/project',
-              'UNKNOWN_PROJECT_ID',
-            ),
-            (
-              [
-                {
-                  'project': 'a',
-                  'root': 'outside/',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              '/external_dependencies/packages/0/root',
-              'PACKAGE_ROOT_OUTSIDE_PROJECT',
-            ),
-            (
-              [
-                {
-                  'project': 'a',
-                  'root': '../../outside/',
-                  'dependencies': <String, Object?>{},
-                },
-              ],
-              '/external_dependencies/packages/0/root',
-              'POLICY_PATH_INVALID',
-            ),
-          ]) {
-        final policy = <String, Object?>{
-          'version': version,
-          'projects': [
-            for (final id in ['a', 'b'])
-              {
-                'id': id,
-                'adapter': 'dart',
-                'package_roots': ['packages/'],
-              },
-          ],
-          'scope': [],
-          'exclude': [],
-          'nodes': [],
-          if (version == 2) 'subsystems': [],
-          'external_dependencies': {'packages': bindings},
-        };
-        final native = _NativeFiles();
-        final attempts = <String>[];
-        final loaded = await IOOverrides.runZoned(
-          () => loadPolicy(policy, format: dartProjectFormat),
-          createFile: (path) {
-            if (!path.endsWith('/architecture.yaml')) attempts.add(path);
-            return native.createFile(path);
+    for (final (bindings, pointer, code) in <(List<Object?>, String?, String?)>[
+      (
+        [
+          {
+            'project': 'a',
+            'root': 'packages/nested/./',
+            'dependencies': <String, Object?>{},
           },
-        );
-        expect(
-          loaded.status,
-          pointer == null ? 'ok' : 'invalid_policy',
-          reason: '$bindings',
-        );
-        expect(attempts, isEmpty);
-        if (pointer != null) {
-          expect(loaded.diagnostics.single.rulePointer, pointer);
-          expect(loaded.diagnostics.single.code, code);
-          expect(() => reference.validatePolicy(policy), throwsFormatException);
-        }
+        ],
+        null,
+        null,
+      ),
+      (
+        [
+          {
+            'project': 'a',
+            'root': 'packages/',
+            'dependencies': <String, Object?>{},
+          },
+        ],
+        null,
+        null,
+      ),
+      (
+        [
+          {
+            'project': 'a',
+            'root': 'packages/alias/',
+            'dependencies': <String, Object?>{},
+          },
+          {
+            'project': 'b',
+            'root': 'packages/alias/',
+            'dependencies': <String, Object?>{},
+          },
+        ],
+        null,
+        null,
+      ),
+      (
+        [
+          {
+            'project': 'a',
+            'root': 'packages/a/',
+            'dependencies': <String, Object?>{},
+          },
+          {
+            'project': 'a',
+            'root': r'packages\a/./',
+            'dependencies': <String, Object?>{},
+          },
+        ],
+        '/external_dependencies/packages/1/root',
+        'DUPLICATE_PACKAGE_BINDING',
+      ),
+      (
+        [
+          {
+            'project': 'missing',
+            'root': 'packages/',
+            'dependencies': <String, Object?>{},
+          },
+        ],
+        '/external_dependencies/packages/0/project',
+        'UNKNOWN_PROJECT_ID',
+      ),
+      (
+        [
+          {
+            'project': 'a',
+            'root': 'outside/',
+            'dependencies': <String, Object?>{},
+          },
+        ],
+        '/external_dependencies/packages/0/root',
+        'PACKAGE_ROOT_OUTSIDE_PROJECT',
+      ),
+      (
+        [
+          {
+            'project': 'a',
+            'root': '../../outside/',
+            'dependencies': <String, Object?>{},
+          },
+        ],
+        '/external_dependencies/packages/0/root',
+        'POLICY_PATH_INVALID',
+      ),
+    ]) {
+      final policy = <String, Object?>{
+        'version': 2,
+        'projects': [
+          for (final id in ['a', 'b'])
+            {
+              'id': id,
+              'adapter': 'dart',
+              'package_roots': ['packages/'],
+            },
+        ],
+        'scope': [],
+        'exclude': [],
+        'nodes': [],
+        'subsystems': [],
+        'external_dependencies': {'packages': bindings},
+      };
+      final native = _NativeFiles();
+      final attempts = <String>[];
+      final loaded = await IOOverrides.runZoned(
+        () => loadPolicy(policy, format: dartProjectFormat),
+        createFile: (path) {
+          if (!path.endsWith('/architecture.yaml')) attempts.add(path);
+          return native.createFile(path);
+        },
+      );
+      expect(
+        loaded.status,
+        pointer == null ? 'ok' : 'invalid_policy',
+        reason: '$bindings',
+      );
+      expect(attempts, isEmpty);
+      if (pointer != null) {
+        expect(loaded.diagnostics.single.rulePointer, pointer);
+        expect(loaded.diagnostics.single.code, code);
+        expect(() => reference.validatePolicy(policy), throwsFormatException);
       }
     }
     final wrongAdapter = await loadPolicy({
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': [
         {
           'id': 'a',
@@ -866,58 +831,48 @@ void main() {
     expect(wrongAdapter.diagnostics.single.rulePointer, '/projects/0/adapter');
   });
   test('external rules reject unknown module and owner references before contract probes', () async {
-    for (final version in [1, 2]) {
-      for (final (block, pointer) in <(Map<String, Object?>, String)>[
-        (
-          {
-            'modules': {
-              'missing/route~': {
-                'deny': ['package:river'],
-              },
+    for (final (block, pointer) in <(Map<String, Object?>, String)>[
+      (
+        {
+          'modules': {
+            'missing/route~': {
+              'deny': ['package:river'],
             },
           },
-          '/external_dependencies/modules/missing~1route~0',
-        ),
-        (
-          {
-            'owners': {'package:river': 'missing'},
-          },
-          '/external_dependencies/owners/package:river',
-        ),
-        if (version == 2)
-          (
-            {
-              'owners': {'package:river': 'z'},
-            },
-            '/external_dependencies/owners/package:river',
-          ),
-      ]) {
-        final policy = layerPolicy();
-        if (version == 1) {
-          policy['version'] = 1;
-          policy.remove('subsystems');
-          for (final node in policy['nodes'] as List<Map<String, Object?>>) {
-            node.remove('parent');
-          }
-        }
-        policy['external_dependencies'] = block;
-        final node = (policy['nodes'] as List<Map<String, Object?>>).first;
-        node['contracts'] = ['missing-proof.md'];
-        final attempts = <String>[];
-        final native = _NativeFiles();
-        final loaded = await IOOverrides.runZoned(
-          () => loadPolicy(policy, format: dartProjectFormat),
-          createFile: (path) => path.endsWith('/missing-proof.md')
-              ? _ContractProbeFile(() => attempts.add(path))
-              : native.createFile(path),
-        );
-        expect(loaded.status, 'invalid_policy');
-        expect(attempts, isEmpty);
-        expect(loaded.plan, isNull);
-        expect(loaded.diagnostics.single.code, 'UNKNOWN_NODE_ID');
-        expect(loaded.diagnostics.single.rulePointer, pointer);
-        expect(() => reference.validatePolicy(policy), throwsFormatException);
-      }
+        },
+        '/external_dependencies/modules/missing~1route~0',
+      ),
+      (
+        {
+          'owners': {'package:river': 'missing'},
+        },
+        '/external_dependencies/owners/package:river',
+      ),
+      (
+        {
+          'owners': {'package:river': 'z'},
+        },
+        '/external_dependencies/owners/package:river',
+      ),
+    ]) {
+      final policy = layerPolicy();
+      policy['external_dependencies'] = block;
+      final node = (policy['nodes'] as List<Map<String, Object?>>).first;
+      node['contracts'] = ['missing-proof.md'];
+      final attempts = <String>[];
+      final native = _NativeFiles();
+      final loaded = await IOOverrides.runZoned(
+        () => loadPolicy(policy, format: dartProjectFormat),
+        createFile: (path) => path.endsWith('/missing-proof.md')
+            ? _ContractProbeFile(() => attempts.add(path))
+            : native.createFile(path),
+      );
+      expect(loaded.status, 'invalid_policy');
+      expect(attempts, isEmpty);
+      expect(loaded.plan, isNull);
+      expect(loaded.diagnostics.single.code, 'UNKNOWN_NODE_ID');
+      expect(loaded.diagnostics.single.rulePointer, pointer);
+      expect(() => reference.validatePolicy(policy), throwsFormatException);
     }
   });
   test('package owners precede deny and allow without granting access', () async {
@@ -1008,207 +963,205 @@ void main() {
     const prefix = '/external_dependencies/modules/a';
     const target = '$prefix/entrypoints/package:river/targets';
     const literal = '$prefix/entrypoints/package:river/specifiers';
-    for (final version in [1, 2]) {
-      final policy = _flatPolicy(version, ['a', 'b']);
-      for (final (files, file, spelling, expected, pointer, unknown)
-          in <(Map<String, Object?>, String?, String, String, String?, bool)>[
-            (
-              {
-                'deny': ['a/../private.dart', 'private.dart'],
-              },
-              'private.dart',
-              'public',
-              'denied',
-              '$target/deny/0',
-              false,
-            ),
-            (
-              {
-                'allow': ['api.dart'],
-              },
-              'api.dart',
-              'public',
-              'allowed',
-              null,
-              false,
-            ),
-            (
-              {
-                'allow': ['api.dart'],
-              },
-              'API.dart',
-              'public',
-              'denied',
-              '$target/allow',
-              false,
-            ),
-            (
-              {
-                'allow': ['api.dart'],
-              },
-              null,
-              'public',
-              'undetermined',
-              null,
-              true,
-            ),
-            (
-              {
-                'deny': ['private.dart'],
-              },
-              null,
-              'blocked',
-              'denied',
-              '$literal/deny/0',
-              true,
-            ),
-            (
-              {
-                'deny': ['private.dart'],
-              },
-              'private.dart',
-              'blocked',
-              'denied',
-              '$target/deny/0',
-              false,
-            ),
-            (
-              {'allow': <String>[]},
-              null,
-              'blocked',
-              'denied',
-              '$target/allow',
-              false,
-            ),
-            (
-              {
-                'allow': <String>[],
-                'deny': ['private.dart'],
-              },
-              null,
-              'blocked',
-              'denied',
-              '$target/allow',
-              false,
-            ),
-            (
-              {
-                'allow': <String>[],
-                'deny': ['private.dart'],
-              },
-              'private.dart',
-              'blocked',
-              'denied',
-              '$target/deny/0',
-              false,
-            ),
-            (
-              {
-                'deny': ['é.dart', 'e\u0301.dart'],
-              },
-              'é.dart',
-              'public',
-              'denied',
-              '$target/deny/0',
-              false,
-            ),
-            (
-              {
-                'deny': [r'src\private.dart', 'src/private.dart'],
-              },
-              'src/private.dart',
-              'public',
-              'denied',
-              '$target/deny/0',
-              false,
-            ),
-          ]) {
-        policy['external_dependencies'] = {
-          'modules': {
-            'a': {
-              'entrypoints': {
-                'package:river': {
-                  'targets': files,
-                  'specifiers': {
-                    'deny': ['blocked'],
-                  },
-                },
-              },
-            },
-          },
-        };
-        final loaded = await loadPolicy(policy, format: dartProjectFormat);
-        expect(loaded.status, 'ok');
-        final plan = loaded.plan ?? fail('Expected package target Plan.');
-        final verdict = plan.nonlocalUseVerdicts(
-          'a',
-          'package:river',
-          specifier: spelling,
-          targetFile: file,
-        );
-        expect(
+    final policy = _flatPolicy(['a', 'b']);
+    for (final (files, file, spelling, expected, pointer, unknown)
+        in <(Map<String, Object?>, String?, String, String, String?, bool)>[
           (
-            verdict.decision.decision,
-            verdict.decision.rulePointer,
-            verdict.fileUnknown,
+            {
+              'deny': ['a/../private.dart', 'private.dart'],
+            },
+            'private.dart',
+            'public',
+            'denied',
+            '$target/deny/0',
+            false,
           ),
-          (expected, pointer, unknown),
-          reason: '$files $file $spelling',
-        );
-        expect(
-          plan
-              .nonlocalUse(
-                'a',
-                'package:river',
-                specifier: spelling,
-                targetFile: file,
-              )
-              .decision,
-          expected,
-        );
-        expect(
-          plan.nonlocalUse('b', 'package:river', specifier: spelling).decision,
-          'allowed',
-        );
-        final captured =
-            (files['allow'] as List<Object?>?)?.isNotEmpty == true ||
-            (files['deny'] as List<Object?>? ?? const []).isNotEmpty;
-        expect(plan.entryFileKeys, {if (captured) 'package:river'});
-        expect(
-          () => plan.entryFileKeys.add('package:other'),
-          throwsUnsupportedError,
-        );
-        files.clear();
-        expect(
-          plan
-              .nonlocalUse(
-                'a',
-                'package:river',
-                specifier: spelling,
-                targetFile: file,
-              )
-              .rulePointer,
-          pointer,
-        );
-      }
-      for (final path in ['../api.dart', 'lib/', '.', 'CON.dart']) {
-        policy['external_dependencies'] = {
-          'modules': {
-            'a': {
-              'entrypoints': {
-                'package:river': {
-                  'targets': {
-                    'deny': [path],
-                  },
+          (
+            {
+              'allow': ['api.dart'],
+            },
+            'api.dart',
+            'public',
+            'allowed',
+            null,
+            false,
+          ),
+          (
+            {
+              'allow': ['api.dart'],
+            },
+            'API.dart',
+            'public',
+            'denied',
+            '$target/allow',
+            false,
+          ),
+          (
+            {
+              'allow': ['api.dart'],
+            },
+            null,
+            'public',
+            'undetermined',
+            null,
+            true,
+          ),
+          (
+            {
+              'deny': ['private.dart'],
+            },
+            null,
+            'blocked',
+            'denied',
+            '$literal/deny/0',
+            true,
+          ),
+          (
+            {
+              'deny': ['private.dart'],
+            },
+            'private.dart',
+            'blocked',
+            'denied',
+            '$target/deny/0',
+            false,
+          ),
+          (
+            {'allow': <String>[]},
+            null,
+            'blocked',
+            'denied',
+            '$target/allow',
+            false,
+          ),
+          (
+            {
+              'allow': <String>[],
+              'deny': ['private.dart'],
+            },
+            null,
+            'blocked',
+            'denied',
+            '$target/allow',
+            false,
+          ),
+          (
+            {
+              'allow': <String>[],
+              'deny': ['private.dart'],
+            },
+            'private.dart',
+            'blocked',
+            'denied',
+            '$target/deny/0',
+            false,
+          ),
+          (
+            {
+              'deny': ['é.dart', 'e\u0301.dart'],
+            },
+            'é.dart',
+            'public',
+            'denied',
+            '$target/deny/0',
+            false,
+          ),
+          (
+            {
+              'deny': [r'src\private.dart', 'src/private.dart'],
+            },
+            'src/private.dart',
+            'public',
+            'denied',
+            '$target/deny/0',
+            false,
+          ),
+        ]) {
+      policy['external_dependencies'] = {
+        'modules': {
+          'a': {
+            'entrypoints': {
+              'package:river': {
+                'targets': files,
+                'specifiers': {
+                  'deny': ['blocked'],
                 },
               },
             },
           },
-        };
-        final invalid = await loadPolicy(policy, format: dartProjectFormat);
-        expect(invalid.status, 'invalid_policy');
-        expect(invalid.diagnostics.single.rulePointer, '$target/deny/0');
-      }
+        },
+      };
+      final loaded = await loadPolicy(policy, format: dartProjectFormat);
+      expect(loaded.status, 'ok');
+      final plan = loaded.plan ?? fail('Expected package target Plan.');
+      final verdict = plan.nonlocalUseVerdicts(
+        'a',
+        'package:river',
+        specifier: spelling,
+        targetFile: file,
+      );
+      expect(
+        (
+          verdict.decision.decision,
+          verdict.decision.rulePointer,
+          verdict.fileUnknown,
+        ),
+        (expected, pointer, unknown),
+        reason: '$files $file $spelling',
+      );
+      expect(
+        plan
+            .nonlocalUse(
+              'a',
+              'package:river',
+              specifier: spelling,
+              targetFile: file,
+            )
+            .decision,
+        expected,
+      );
+      expect(
+        plan.nonlocalUse('b', 'package:river', specifier: spelling).decision,
+        'allowed',
+      );
+      final captured =
+          (files['allow'] as List<Object?>?)?.isNotEmpty == true ||
+          (files['deny'] as List<Object?>? ?? const []).isNotEmpty;
+      expect(plan.entryFileKeys, {if (captured) 'package:river'});
+      expect(
+        () => plan.entryFileKeys.add('package:other'),
+        throwsUnsupportedError,
+      );
+      files.clear();
+      expect(
+        plan
+            .nonlocalUse(
+              'a',
+              'package:river',
+              specifier: spelling,
+              targetFile: file,
+            )
+            .rulePointer,
+        pointer,
+      );
+    }
+    for (final path in ['../api.dart', 'lib/', '.', 'CON.dart']) {
+      policy['external_dependencies'] = {
+        'modules': {
+          'a': {
+            'entrypoints': {
+              'package:river': {
+                'targets': {
+                  'deny': [path],
+                },
+              },
+            },
+          },
+        },
+      };
+      final invalid = await loadPolicy(policy, format: dartProjectFormat);
+      expect(invalid.status, 'invalid_policy');
+      expect(invalid.diagnostics.single.rulePointer, '$target/deny/0');
     }
   });
   test(
@@ -1220,10 +1173,10 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       const prefix = '/external_dependencies/modules/a';
       const literals = '$prefix/entrypoints/package:river/specifiers';
-      for (final version in [1, 2]) {
-        final policy = version == 1
-            ? _flatPolicy(version, ['a', 'b', 'grandchild'])
-            : layerPolicy();
+      for (final hierarchical in [false, true]) {
+        final policy = hierarchical
+            ? layerPolicy()
+            : _flatPolicy(['a', 'b', 'grandchild']);
         for (final (rule, owner, key, literal, pointer)
             in <(Map<String, Object?>, String?, String, String, String?)>[
               (
@@ -1283,7 +1236,7 @@ void main() {
           expect(
             (decision.decision, decision.rulePointer),
             (pointer == null ? 'allowed' : 'denied', pointer),
-            reason: '$version $rule $literal',
+            reason: 'hierarchical=$hierarchical $rule $literal',
           );
           expect(
             plan.nonlocalUse('grandchild', key, specifier: literal).decision,
@@ -2448,7 +2401,7 @@ void main() {
       );
       addTearDown(() => root.delete(recursive: true));
       final policy =
-          'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+          'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
       final bytes = Uint8List.fromList(utf8.encode(policy));
       await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
       final cancellation = Completer<void>();
@@ -2501,7 +2454,7 @@ void main() {
         );
         addTearDown(() => root.delete(recursive: true));
         final policy =
-            'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\n';
+            'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\n';
         final bytes = Uint8List.fromList(utf8.encode(policy));
         await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
         final cancellation = Completer<void>();
@@ -2558,7 +2511,7 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-plan-');
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString(
-      'version: 1\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
     final result = await loadPlan(
       RepositorySelection(root.path),
@@ -2575,7 +2528,7 @@ void main() {
     expect((result.plan ?? fail('Expected a loaded Plan.')).nodeCount, 0);
     expect(
       result.policyHash,
-      'sha256:dd24d440ea8b75a3cce173d5740155e0f2e9d8387fd9c0410b5a5664ad23c95b',
+      'sha256:8a738f877e788a12f07ad4e158de80b5e1cf96a97715498a2181e20cca30f7d6',
     );
     expect(result.diagnostics.single.code, 'EMPTY_PLAN');
     expect(result.diagnostics.single.severity, 'warning');
@@ -2584,7 +2537,8 @@ void main() {
     'owns future paths lexically with exclusion and scope precedence',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['src/'],
         'exclude': ['src/app/generated/'],
@@ -2634,7 +2588,8 @@ void main() {
   );
   test('rejects overlapping future ownership even when excluded', () async {
     final result = await loadPolicy({
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': <Object?>[],
       'exclude': ['./'],
@@ -2663,7 +2618,8 @@ void main() {
     'node detail returns normalized direct context without transitive grants',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['./'],
         'exclude': <Object?>[],
@@ -2722,7 +2678,8 @@ void main() {
     'public declarations reject directory intent before lexical normalization',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['./'],
         'exclude': <Object?>[],
@@ -2750,7 +2707,8 @@ void main() {
         'src/other/a.ts': 'PUBLIC_PATH_NOT_OWNED',
       }.entries) {
         final result = await loadPolicy({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': ['src/'],
           'exclude': ['src/private/'],
@@ -2774,7 +2732,8 @@ void main() {
     'invalid nested lexical paths report their original policy pointer',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': [
           {
             'id': 'app',
@@ -2798,7 +2757,8 @@ void main() {
     'file permission needs a direct grant and exact target public file',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['src/'],
         'exclude': <Object?>[],
@@ -2883,7 +2843,8 @@ void main() {
     'unknown permission targets fail at the original allows pointer',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': <Object?>[],
         'exclude': <Object?>[],
@@ -2918,7 +2879,8 @@ void main() {
               'allows': <Object?>[],
             };
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': <Object?>[],
         'exclude': <Object?>[],
@@ -2939,7 +2901,8 @@ void main() {
       final requests = <Uri>[];
       final result = await HttpOverrides.runZoned(
         () => loadPolicy({
-          'version': 1,
+          'version': 2,
+          'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': <Object?>[],
           'exclude': <Object?>[],
@@ -2977,7 +2940,8 @@ void main() {
     'declared dependency cycles warn without invalidating the plan',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': <Object?>[],
         'exclude': <Object?>[],
@@ -3013,7 +2977,8 @@ void main() {
     'unknown mapping keys identify their RFC6901 escaped property',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': <Object?>[],
         'exclude': <Object?>[],
@@ -3034,78 +2999,77 @@ void main() {
     },
   );
   test('selected original owns keeps every normalized declaration beside minimized ownership', () async {
-    for (final version in [1, 2]) {
-      final result = await loadPolicy({
-        'version': version,
-        'projects': <Object?>[],
-        'scope': ['./'],
-        'exclude': <Object?>[],
-        'nodes': [
-          {
-            'id': 'app',
-            'responsibility': 'App',
-            'owns': ['a/', 'a/./b/', r'a\b\', 'a/exact.dart', '..foo/'],
-            'public': <Object?>[],
-            'allows': <Object?>[],
-          },
-          {
-            'id': 'unselected',
-            'responsibility': 'Unselected',
-            'owns': ['b/', 'b/./nested/', r'b\nested\'],
-            'public': <Object?>[],
-            'allows': <Object?>[],
-          },
-        ],
-        if (version == 2) 'subsystems': <Object?>[],
-        'structure': {
-          'occupancy': {
-            'owns': ['app', 'app'],
-          },
+    final result = await loadPolicy({
+      'version': 2,
+      'projects': <Object?>[],
+      'scope': ['./'],
+      'exclude': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['a/', 'a/./b/', r'a\b\', 'a/exact.dart', '..foo/'],
+          'public': <Object?>[],
+          'allows': <Object?>[],
         },
-      }, format: dartProjectFormat);
-      expect(result.status, 'ok');
-      final plan = result.plan ?? fail('Expected a loaded Plan.');
-      final node = plan.nodes.first;
-      expect(node.originalOwns.map((own) => (own.path, own.pointer)), [
-        ('a/', '/nodes/0/owns/0'),
-        ('a/b/', '/nodes/0/owns/1'),
-        ('a/b/', '/nodes/0/owns/2'),
-        ('a/exact.dart', '/nodes/0/owns/3'),
-        ('..foo/', '/nodes/0/owns/4'),
-      ]);
-      expect(node.owns, ['..foo/', 'a/']);
-      final unselected = plan.nodes.last;
-      expect(unselected.id, 'unselected');
-      expect(unselected.owns, ['b/']);
-      expect(unselected.originalOwns, isEmpty);
-      expect(plan.owner('b/nested/future.dart').ownerId, 'unselected');
-      expect(plan.owner('a/b/future.dart').ownerId, 'app');
-      expect(plan.owner('a/exact.dart/child.dart').ownerId, 'app');
-      expect(plan.structure.occupiedOwns, {'app'});
-      expect(() => node.originalOwns.clear(), throwsUnsupportedError);
-      expect(() => plan.structure.occupiedOwns.clear(), throwsUnsupportedError);
-      final supplied = [const OriginalOwnsOccurrence('z/', '/original/0')];
-      final frozen = PlanNode(
-        'z',
-        'Z',
-        ['z/'],
-        [],
-        [],
-        [],
-        0,
-        null,
-        [],
-        supplied,
-      );
-      supplied.clear();
-      expect(frozen.originalOwns.single.path, 'z/');
-    }
+        {
+          'id': 'unselected',
+          'responsibility': 'Unselected',
+          'owns': ['b/', 'b/./nested/', r'b\nested\'],
+          'public': <Object?>[],
+          'allows': <Object?>[],
+        },
+      ],
+      'subsystems': <Object?>[],
+      'structure': {
+        'occupancy': {
+          'owns': ['app', 'app'],
+        },
+      },
+    }, format: dartProjectFormat);
+    expect(result.status, 'ok');
+    final plan = result.plan ?? fail('Expected a loaded Plan.');
+    final node = plan.nodes.first;
+    expect(node.originalOwns.map((own) => (own.path, own.pointer)), [
+      ('a/', '/nodes/0/owns/0'),
+      ('a/b/', '/nodes/0/owns/1'),
+      ('a/b/', '/nodes/0/owns/2'),
+      ('a/exact.dart', '/nodes/0/owns/3'),
+      ('..foo/', '/nodes/0/owns/4'),
+    ]);
+    expect(node.owns, ['..foo/', 'a/']);
+    final unselected = plan.nodes.last;
+    expect(unselected.id, 'unselected');
+    expect(unselected.owns, ['b/']);
+    expect(unselected.originalOwns, isEmpty);
+    expect(plan.owner('b/nested/future.dart').ownerId, 'unselected');
+    expect(plan.owner('a/b/future.dart').ownerId, 'app');
+    expect(plan.owner('a/exact.dart/child.dart').ownerId, 'app');
+    expect(plan.structure.occupiedOwns, {'app'});
+    expect(() => node.originalOwns.clear(), throwsUnsupportedError);
+    expect(() => plan.structure.occupiedOwns.clear(), throwsUnsupportedError);
+    final supplied = [const OriginalOwnsOccurrence('z/', '/original/0')];
+    final frozen = PlanNode(
+      'z',
+      'Z',
+      ['z/'],
+      [],
+      [],
+      [],
+      0,
+      null,
+      [],
+      supplied,
+    );
+    supplied.clear();
+    expect(frozen.originalOwns.single.path, 'z/');
   });
   test(
     'normalizes the whole plan before evaluating ownership overlaps',
     () async {
       final result = await loadPolicy({
-        'version': 1,
+        'version': 2,
+        'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['./'],
         'exclude': <Object?>[],
@@ -3140,7 +3104,8 @@ void main() {
   );
   test('normalized path sets are ordered by Unicode code point', () async {
     final result = await loadPolicy({
-      'version': 1,
+      'version': 2,
+      'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': ['src/'],
       'exclude': <Object?>[],
@@ -3214,7 +3179,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-not-yet-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 1\nprojects: []\nscope: [src/]\nexclude: []\nnodes: []\n',
+        'version: 2\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes: []\n',
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
@@ -3282,8 +3247,8 @@ class _RecordingHttpClient implements HttpClient {
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Map<String, Object?> _flatPolicy(int version, List<String> moduleIds) => {
-  'version': version,
+Map<String, Object?> _flatPolicy(List<String> moduleIds) => {
+  'version': 2,
   'projects': <Object?>[],
   'scope': <Object?>[],
   'exclude': <Object?>[],
@@ -3297,7 +3262,7 @@ Map<String, Object?> _flatPolicy(int version, List<String> moduleIds) => {
         'allows': <Object?>[],
       },
   ],
-  if (version == 2) 'subsystems': <Object?>[],
+  'subsystems': <Object?>[],
 };
 
 Map<String, Object?> layerPolicy() => {

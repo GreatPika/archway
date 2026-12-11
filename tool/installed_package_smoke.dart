@@ -641,19 +641,20 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       // No Node, C compiler, shell or project executable on PATH.
       'PATH': sdkBin,
     };
+    Future<CapturedProcess> invoke(List<String> command, Duration timeout) =>
+        runProcess(
+          [binary, '--root', project.path, ...command],
+          workingDirectory: cwd.path,
+          environment: environment,
+          timeout: timeout,
+        );
     // Validate exit, streams, JSON framing, and public envelope before accepting each
     // installed-command result, using this probe's cwd, environment, and version.
     // Selected policy identity belongs to that same admission boundary. Only
     // after every check passes may this invocation increment the probe count.
     // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
     Future<Map<String, Object?>> run(List<String> command, int expected) async {
-      final arguments = [binary, '--root', project.path, ...command];
-      final result = await runProcess(
-        arguments,
-        workingDirectory: cwd.path,
-        environment: environment,
-        timeout: const Duration(seconds: 45),
-      );
+      final result = await invoke(command, const Duration(seconds: 45));
       if (result.exitCode != expected || result.stderr.isNotEmpty) {
         throw StateError(
           '$command: exit ${result.exitCode}; '
@@ -703,8 +704,12 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     }
     await run(['init'], 2); // Existing user files must remain untouched.
     final policy = File(p.join(project.path, 'architecture.yaml'));
-    if ((loadYaml(policy.readAsStringSync()) as Map)['version'] != 1) {
-      throw StateError('Installed init must retain policy1.');
+    final starter = loadYaml(policy.readAsStringSync()) as Map;
+    final subsystems = starter['subsystems'];
+    if (starter['version'] != 2 ||
+        subsystems is! List ||
+        subsystems.isNotEmpty) {
+      throw StateError('Installed init must create an empty policy version 2.');
     }
     final actualPolicy = await policy.rename(
       p.join(project.path, 'policy.actual.yaml'),
@@ -712,8 +717,12 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     await Link(policy.path).create(p.basename(actualPolicy.path));
     await run(['validate'], 0);
     await _prepareLinkedDartCorpus(project);
-    await _verifyInstalledPolicyDialects(run, actualPolicy, project, () async {
-      await _verifyInstalledExport(binary, project, cwd, environment);
+    await _verifyInstalledPolicies(run, actualPolicy, project, (layered) async {
+      await _verifyInstalledExport(
+        project,
+        (command) => invoke(command, const Duration(seconds: 10)),
+        layered: layered,
+      );
       count += 2;
     });
     final basePolicy = await _verifyInstalledPackageDeclarations(
@@ -729,7 +738,7 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     );
     stdout.writeln(
       '$count installed-package checks passed; Dart-only PATH, '
-      'Unicode/spaced cwd, one prepared linked Dart corpus, policy1/policy2 context/layers/export.',
+      'Unicode/spaced cwd, one prepared linked Dart corpus, flat and layered policy context/export.',
     );
   } finally {
     await base.delete(recursive: true);
@@ -1048,16 +1057,16 @@ Future<void> _verifyInstalledExternalEntrypoints(
   }
 }
 
-// The independent dialect oracle checks complete policy-query projections through
+// The independent flat and layered scenarios check complete query projections through
 // admitted commands, then compiler evidence and both raw export transports.
-// The two-dialect, two-query-mode literal oracle shares one admitted run and
+// The two query modes share one admitted run for each scenario, which
 // retains complete compiler/export qualification for each selected policy.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
-Future<void> _verifyInstalledPolicyDialects(
+Future<void> _verifyInstalledPolicies(
   _InstalledRun run,
   File actualPolicy,
   Directory project,
-  Future<void> Function() verifyExport,
+  Future<void> Function(bool layered) verifyExport,
 ) async {
   for (final layered in [false, true]) {
     if (layered) actualPolicy.writeAsStringSync(_layeredPolicy);
@@ -1200,24 +1209,22 @@ Future<void> _verifyInstalledPolicyDialects(
       pointer: pointer,
       project: project,
     );
-    await verifyExport();
+    await verifyExport(layered);
   }
 }
 
 // The two export transports independently admit the same declared bytes.
 // Their common invocation keeps this workflow under one verification boundary.
-// ignore: halstead-volume, cyclomatic-complexity
+// ignore: cyclomatic-complexity
 Future<void> _verifyInstalledExport(
-  String binary,
   Directory project,
-  Directory cwd,
-  Map<String, String> environment,
-) async {
+  Future<CapturedProcess> Function(List<String>) invoke, {
+  required bool layered,
+}) async {
   final policy = File(p.join(project.path, 'architecture.yaml'));
-  final layered = (loadYaml(policy.readAsStringSync()) as Map)['version'] == 2;
-  final output = layered ? 'graph-v2.mmd' : 'graph.mmd';
+  final output = layered ? 'graph-layered.mmd' : 'graph.mmd';
   final expected = utf8.encode(
-    '%% ${layered ? 'Declared allows before layer restrictions' : 'Declared policy permissions'}\n'
+    '%% Declared allows before layer restrictions\n'
     '%% Policy hash: sha256:${sha256.convert(policy.readAsBytesSync())}\n'
     'flowchart LR\n'
     '  n0["app: Application"]\n'
@@ -1225,20 +1232,12 @@ Future<void> _verifyInstalledExport(
     '${layered ? '  n0 --> n1\n' : ''}',
   );
   for (final file in [false, true]) {
-    final export = await runProcess(
-      [
-        binary,
-        '--root',
-        project.path,
-        'export',
-        '--format',
-        'mermaid',
-        if (file) ...['--out', output],
-      ],
-      workingDirectory: cwd.path,
-      environment: environment,
-      timeout: const Duration(seconds: 10),
-    );
+    final export = await invoke([
+      'export',
+      '--format',
+      'mermaid',
+      if (file) ...['--out', output],
+    ]);
     if (export.exitCode != 0 ||
         export.stderr.isNotEmpty ||
         !sameJson(
@@ -1259,7 +1258,8 @@ Future<void> _verifyInstalledExport(
 Future<void> _prepareLinkedDartCorpus(Directory project) async {
   File file(String relative) => File(p.join(project.path, relative));
   file('architecture.yaml').writeAsStringSync('''
-version: 1
+version: 2
+subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]
@@ -1293,7 +1293,7 @@ nodes:
   }
 }
 
-// Both dialects retain the same physical compiler evidence; only the governing
+// Flat and layered policies retain the same physical compiler evidence; only the governing
 // policy denial changes. Expectations are independent of Plan and its predicate.
 void _verifyLinkedDartEvidence(
   Map<String, Object?> check, {
