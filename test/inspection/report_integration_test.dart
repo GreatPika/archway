@@ -32,7 +32,8 @@ void main() {
       'files': <Object?>[],
       'projects': <Object?>[],
     });
-    expect(report.toolVersions, {'dart_adapter': null, 'dart_sdk': null});
+    expect(report.adapterVersion, isNull);
+    expect(report.analysisRuntimeVersion, isNull);
   });
 
   test(

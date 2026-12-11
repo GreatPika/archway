@@ -78,7 +78,8 @@ void main() {
       expect(report.policyHash, isNull);
       expect(report.payload['policy_valid'], false);
       expect(report.payload['analysis_complete'], false);
-      expect(report.toolVersions, {'dart_adapter': null, 'dart_sdk': null});
+      expect(report.adapterVersion, isNull);
+      expect(report.analysisRuntimeVersion, isNull);
       expect(
         report.diagnostics.map((e) => e['code']),
         contains('POLICY_LOAD_CANCELLED'),
@@ -99,7 +100,8 @@ void main() {
       expect(report.policyHash, isNull);
       expect(report.payload['analysis_complete'], false);
       expect(report.payload['policy_valid'], false);
-      expect(report.toolVersions, {'dart_adapter': null, 'dart_sdk': null});
+      expect(report.adapterVersion, isNull);
+      expect(report.analysisRuntimeVersion, isNull);
       expect(
         report.diagnostics.map((e) => e['code']),
         contains('POLICY_LOAD_CANCELLED'),
@@ -117,10 +119,8 @@ void main() {
       zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
     );
     expect(report.status, 'incomplete');
-    expect(report.toolVersions, {
-      'dart_adapter': '0.1.0',
-      'dart_sdk': Platform.version.split(' ').first,
-    });
+    expect(report.adapterVersion, '0.1.0');
+    expect(report.analysisRuntimeVersion, Platform.version.split(' ').first);
     expect(report.payload['policy_valid'], true);
     expect(report.payload['analysis_complete'], false);
     expect(
@@ -285,7 +285,8 @@ void main() {
       );
       final failed = await inspection.check(RepositorySelection(root.path));
       expect(failed.status, 'incomplete');
-      expect(failed.toolVersions, {'dart_adapter': '0.1.0', 'dart_sdk': null});
+      expect(failed.adapterVersion, '0.1.0');
+      expect(failed.analysisRuntimeVersion, isNull);
       expect(
         (failed.payload['facts'] as Map<String, Object?>)['edges'],
         isEmpty,
@@ -297,10 +298,11 @@ void main() {
       final recovered = await inspection.check(RepositorySelection(root.path));
       expect(launches, 2);
       expect(recovered.status, 'negative');
-      expect(recovered.toolVersions, {
-        'dart_adapter': '0.1.0',
-        'dart_sdk': Platform.version.split(' ').first,
-      });
+      expect(recovered.adapterVersion, '0.1.0');
+      expect(
+        recovered.analysisRuntimeVersion,
+        Platform.version.split(' ').first,
+      );
       expect(
         (recovered.payload['facts'] as Map<String, Object?>)['edges'],
         hasLength(1),
@@ -327,7 +329,8 @@ void main() {
     ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(launches, 1);
-    expect(report.toolVersions, {'dart_adapter': '0.1.0', 'dart_sdk': null});
+    expect(report.adapterVersion, '0.1.0');
+    expect(report.analysisRuntimeVersion, isNull);
     expect(
       jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
       contains('RUNTIME_CLEANUP_UNCONFIRMED'),

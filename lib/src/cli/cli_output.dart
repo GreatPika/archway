@@ -110,7 +110,8 @@ class CliOutcome {
   final CliStatus status;
   final Object? payload;
   final List<Map<String, Object?>> diagnostics;
-  final Map<String, Object?> toolVersions;
+  final String? adapterVersion;
+  final String? analysisRuntimeVersion;
 
   CliOutcome(
     this.identity,
@@ -118,13 +119,15 @@ class CliOutcome {
     this.payload,
     List<Map<String, Object?>> diagnostics,
   ) : diagnostics = List.unmodifiable(diagnostics),
-      toolVersions = const {};
+      adapterVersion = null,
+      analysisRuntimeVersion = null;
 
   CliOutcome.inspection(this.identity, Report report)
     : status = CliStatus.parse(report.status),
       payload = report.payload,
       diagnostics = List.unmodifiable(report.diagnostics),
-      toolVersions = Map.unmodifiable(report.toolVersions);
+      adapterVersion = report.adapterVersion,
+      analysisRuntimeVersion = report.analysisRuntimeVersion;
 
   int get exitCode => status.exitCode;
 
@@ -133,9 +136,8 @@ class CliOutcome {
     'schema_version': 2,
     'tool_versions': {
       'archway': archwayVersion,
-      'dart_adapter': null,
-      'dart_sdk': null,
-      ...toolVersions,
+      'dart_adapter': adapterVersion,
+      'dart_sdk': analysisRuntimeVersion,
     },
     'resolved_root': identity.root,
     'policy_path': identity.policyPath,

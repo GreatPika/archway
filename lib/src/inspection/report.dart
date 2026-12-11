@@ -8,14 +8,16 @@ class Report {
   final String? policyHash;
   final Map<String, Object?> payload;
   final List<Map<String, Object?>> diagnostics;
-  final Map<String, Object?> toolVersions;
+  final String? adapterVersion;
+  final String? analysisRuntimeVersion;
   Report(
     this.status,
     this.policyHash,
     this.payload,
-    this.diagnostics,
-    this.toolVersions,
-  );
+    this.diagnostics, {
+    this.adapterVersion,
+    this.analysisRuntimeVersion,
+  });
 }
 
 // This factory owns the diagnostic wire fields; named optional fields avoid
