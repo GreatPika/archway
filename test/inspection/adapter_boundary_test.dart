@@ -411,14 +411,15 @@ Future<void> _physicalDomains() async {
   final inputs = ObservedInputs(root.path);
   final unknowns = <Map<String, Object?>>[];
   final nativeZone = Zone.current;
-  // Match the native I/O route while preserving the raw path passed to the refused operation.
-  final unreadPath = p.join(root.path, 'unread');
+  // The unique fixture basename also selects extended native listing paths.
+  var unreadListRefused = false;
   final corpus = await IOOverrides.runZoned(
     () => enumerateCorpus(plan, inputs, unknowns, [], isCancelled: () => false),
-    createDirectory: (path) => p.equals(path, unreadPath)
-        ? _UnreadDirectory(path)
+    createDirectory: (path) => p.basename(path) == 'unread'
+        ? _UnreadDirectory(path, () => unreadListRefused = true)
         : nativeZone.run(() => Directory(path)),
   );
+  expect(unreadListRefused, true);
   expect(corpus.sourceGaps, contains('unread/'));
   expect(corpus.files, ['pkg/lib/member.unit', 'real.unit']);
   final search = corpus.packageSearches['workspace']!;
@@ -665,12 +666,17 @@ Future<void> _alternateCheck() async {
 class _UnreadDirectory implements Directory {
   @override
   final String path;
-  _UnreadDirectory(this.path);
+  final void Function() _onList;
+  _UnreadDirectory(this.path, this._onList);
   @override
   Stream<FileSystemEntity> list({
     bool recursive = false,
     bool followLinks = true,
-  }) => Stream.error(FileSystemException('Unread fixture directory', path));
+  }) {
+    _onList();
+    return Stream.error(FileSystemException('Unread fixture directory', path));
+  }
+
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
