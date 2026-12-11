@@ -25,3 +25,7 @@ final dartProjectFormat = ProjectFormat(
   packageNamespace: 'package',
   additionalUseNamespaces: {'dart'},
 );
+
+/// Native inventory and read roles use suffixes, including a bare extension.
+bool hasDartSourceSuffix(String path) =>
+    dartProjectFormat.sourceExtensions.any(path.endsWith);

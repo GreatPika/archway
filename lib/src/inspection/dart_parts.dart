@@ -13,6 +13,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 
+import 'dart_project_format.dart';
 import 'dart_resources.dart';
 
 class _DiscoveryExhausted implements Exception {
@@ -113,7 +114,7 @@ class DartParts {
     _budget();
     for (final file in context.contextRoot.analyzedFiles()) {
       _budget();
-      if (file.endsWith('.dart')) _admit(seeds, file);
+      if (hasDartSourceSuffix(file)) _admit(seeds, file);
     }
     _budget();
     for (final folder
@@ -143,7 +144,7 @@ class DartParts {
         _budget();
         if (child is afs.Folder) {
           _inventoryFolder(child, resources, seeds, seenFolders);
-        } else if (child is afs.File && child.path.endsWith('.dart')) {
+        } else if (child is afs.File && hasDartSourceSuffix(child.path)) {
           _admit(seeds, child.path);
         }
         _budget();

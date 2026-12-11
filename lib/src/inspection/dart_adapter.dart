@@ -42,6 +42,12 @@ final dartAdapterBinding = InspectionAdapterBinding(
   },
 );
 
+typedef _ContextAdmissionObserver = void Function(
+  String stage,
+  String project,
+  Object context,
+);
+
 /// Pinned analyzer implementation seams are intentional: see Dart feasibility
 /// evidence. Upgrading analyzer requires re-verifying these source contracts.
 // The adapter is the integration boundary for compiler contexts, SDK selection and evidence acquisition.
@@ -66,8 +72,13 @@ class DartAdapter {
   // handoff share one failure bracket and must retain the returned collection.
   // Context staging and listing-failure accumulation have independent owners below.
   // The independent native demand reasons belong in this same preflight bracket.
-  // ignore: source-lines-of-code, halstead-volume, maintainability-index
+  // Admission tracing stays at the candidate and publication points in this bracket.
+  // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
   Future<ProjectSession> admit(ProjectRequest request) async {
+    // Private zone observers see actual objects and never supply admission facts.
+    final observe =
+        Zone.current[#archwayDartContextAdmission]
+            as _ContextAdmissionObserver?;
     final resources = DartResources(
       request.project.id,
       repositoryRoot: _selectedMainRepositoryRoot,
@@ -109,6 +120,7 @@ class DartAdapter {
       failures.reportListing();
       for (final context
           in collection.contexts.cast<DriverBasedAnalysisContext>()) {
+        observe?.call('candidate', request.project.id, context);
         final before = resources.failures.length;
         try {
           final atom = _admitContext(context, request, resources, roots);
@@ -116,9 +128,11 @@ class DartAdapter {
             failures.reportListing();
             continue;
           }
+          observe?.call('complete', request.project.id, context);
           // This is the only publication point, after every fallible stage.
           admitted.add(atom);
           originals.add(context);
+          observe?.call('publish', request.project.id, context);
         } on Object catch (error) {
           failures.record(error);
         }
@@ -200,6 +214,8 @@ class DartAdapter {
   // branches are the ordered cancellation, eligibility and recovery dispositions.
   // ignore: halstead-volume, cyclomatic-complexity
   Future<void> _acquire(_DartProjectSession session) async {
+    final observe =
+        Zone.current[#archwayDartContextUse] as DartContextUseObserver?;
     final result = session.evidence;
     final collection = session._collection;
     if (collection == null || _runtime.cancelled) return;
@@ -215,7 +231,7 @@ class DartAdapter {
         try {
           final parsed = _parseCell(context, cell, result);
           if (parsed == null) continue;
-          await directives.collect(parsed, context, cell);
+          await directives.collect(parsed, context, cell, observe: observe);
           if (!directives.complete) cell.coverage = WorkCoverage.partial;
         } on Object catch (error) {
           _recordCellFailure(cell, result, beforeFacts, error);

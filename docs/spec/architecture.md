@@ -506,11 +506,13 @@ projects containing Dart parts remains supported.
   and owns project/context lifecycle;
   `dart_runtime.dart` owns invocation-local SDK preparation/cache;
   `dart_declarations.dart` acquires explicit active manifest sections through the
-  same project provider before SDK preparation, using the shared provenance YAML
-  decoder and private raw path-source parser once per selected logical document and retaining only eager names/issues across
-  event-loop yields. The shared DartResources read returns bytes and its admitted
-  observation/canonical endpoint; analyzer files and provenance reuse this owner
-  without a mutable last-observation cache or another content acquisition. Successful whole-document decode precedes independent active
+  same project provider before SDK preparation. It decodes each selected logical
+  document once with the shared provenance YAML decoder, then parses a raw path
+  source for each declaration with a selected path-source constraint. Only eager
+  names and issues survive event-loop yields. The shared DartResources read
+  returns bytes and its admitted observation/canonical endpoint. Analyzer files
+  and provenance reuse this owner without a mutable last-observation cache or
+  another content acquisition. Successful whole-document decode precedes independent active
   section/entry admission; faults do not discard independently completed names. Its
   cancellation closure reads the invocation runtime directly, guarding read, parse,
   admission and each next file. Optional companion absence is consumed only from

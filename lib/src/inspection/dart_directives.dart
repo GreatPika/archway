@@ -34,6 +34,13 @@ typedef _PartRelation = ({
   String? ownerExhaustionCause,
 });
 
+typedef DartContextUseObserver = void Function(
+  String project,
+  String file,
+  Object context,
+  Object parsedContext,
+);
+
 /// Per-project directive acquisition. Evidence is appended immediately so that
 /// a later failed directive does not discard earlier factual observations.
 // Compiler branch acquisition and independent part ownership share immediate
@@ -128,16 +135,24 @@ class DartDirectives {
   // Keep source-order counters, synchronous URI-part work and the sole named-owner
   // await together, so a later failure cannot defer earlier evidence publication.
   // The remaining branches select compiler directive kinds in source order.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // Trace the parsed result and the context where collection consumes them.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
-    SourceCell cell,
-  ) async {
+    SourceCell cell, {
+    DartContextUseObserver? observe,
+  }) async {
     final file = cell.file;
     final absolute = p.joinAll([_request.selection.root, ...file.split('/')]);
     _complete = true;
     final sourceState = context.driver.fsState.getFileForPath(absolute);
+    observe?.call(
+      _request.project.id,
+      file,
+      context,
+      parsed.session.analysisContext,
+    );
     var importIndex = 0, exportIndex = 0, partIndexInFile = 0;
     for (final directive in parsed.unit.directives) {
       if (directive is ast.PartDirective) {

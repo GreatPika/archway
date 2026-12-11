@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/experiments.dart';
 
+import 'support/dart_context_trace.dart';
 import 'support/dart_fixture.dart';
 import 'support/json_values.dart';
 
@@ -33,8 +34,22 @@ void main() {
               : 'analyzer:\n  language:\n    strict-casts: true\n',
         );
       }
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final trace = DartContextTrace(root.path);
+      final report = await trace.observe(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+      );
+      trace.expectContexts({
+        for (final name in ['a', 'z', 'm'])
+          (name == 'm' ? 'independent' : 'combined', name): name == rejected
+              ? null
+              : [
+                  '$name/lib/entry.dart',
+                  '$name/lib/helper.dart',
+                  '$name/lib/value.dart',
+                ],
+      });
       final paths = jsonObjects(report.payload['violations'])
           .map((v) => v['path'])
           .toSet();
