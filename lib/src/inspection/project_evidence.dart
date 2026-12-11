@@ -9,7 +9,6 @@ import 'input_observation.dart';
 /// Frozen lexical paths admitted independently of compiler membership.
 final class CanonicalCorpus {
   final List<String> files;
-  Map<String, List<String>>? _selections;
   final List<String> completedScopes;
   final List<String> sourceGaps;
   final List<String> prunedSourceDirectories;
@@ -24,7 +23,7 @@ final class CanonicalCorpus {
     this.traversalCancelled,
   );
 
-  /// Trusts Stage A admission; classification remains request-specific.
+  /// Freezes Stage A's admitted paths for every same-format consumer.
   factory CanonicalCorpus.fromAdmitted(
     Set<String> admitted, {
     Iterable<String> completedScopes = const [],
@@ -42,18 +41,6 @@ final class CanonicalCorpus {
       Map.unmodifiable(packageSearches),
       traversalCancelled,
     );
-  }
-
-  List<String> _forAdapter(String adapter) {
-    final selections = _selections ??= <String, List<String>>{};
-    return selections.putIfAbsent(adapter, () {
-      if (files.every((file) => sourceLanguage(file) == adapter)) {
-        return files;
-      }
-      return UnmodifiableListView(
-        files.where((file) => sourceLanguage(file) == adapter).toList(),
-      );
-    });
   }
 }
 
@@ -134,7 +121,7 @@ class ProjectRequest {
     Set<String> mainPresenceRoots = const {},
     Set<String> mainNameRoots = const {},
     this.entryFileKeys = const {},
-  }) : expectedFiles = corpus._forAdapter(project.adapter),
+  }) : expectedFiles = corpus.files,
        selectedDependencies = List.unmodifiable(selectedDependencies),
        structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
        mainPresenceRoots = Set.unmodifiable(mainPresenceRoots),
