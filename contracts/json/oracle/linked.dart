@@ -1,7 +1,11 @@
 import '../../../tool/validation/json_values.dart' show sameJson;
 import 'declarations.dart' show declarationDiagnostics, requiredDiagnostics;
 import 'dependency_cycles.dart'
-    show codeCycleDiagnostics, verifyCycleDiagnostics, verifyCycleInventory;
+    show
+        codeCycleDiagnostics,
+        isCodeCycleDiagnostic,
+        verifyCycleDiagnostics,
+        verifyCycleInventory;
 import 'edges.dart' show expectedEdgeDiagnostics, indexNamedFiles;
 import 'policy.dart'
     show
@@ -47,11 +51,30 @@ void verifyLinked(
   }
   if (result['command'] == 'check') {
     _verifyCheckDiagnostics(
-      payload,
+      result,
       policy,
       (keys: namedKeys, files: indexNamedFiles(namedFiles)),
       (declarations: declarations, scans: declarationScans),
       expectedCycleEdges,
+    );
+  }
+}
+
+void _verifyCycleDiagnosticChannels(
+  Map<String, Object?> result,
+  Map<String, Object?> payload,
+) {
+  for (final (container, channel) in [
+    (result, 'diagnostics'),
+    (payload, 'warnings'),
+    (payload, 'unknowns'),
+    (payload, 'tool_errors'),
+  ]) {
+    final rows = (container[channel] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    require(
+      !rows.any(isCodeCycleDiagnostic),
+      'code cycle diagnostic outside payload.violations ($channel)',
     );
   }
 }
@@ -186,13 +209,15 @@ void _verifyEndpointOwnership(
 // access/declaration comparison; splitting this orchestration obscures its scope.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, number-of-parameters
 void _verifyCheckDiagnostics(
-  Map<String, Object?> payload,
+  Map<String, Object?> result,
   Map<String, Object?> policy,
   ({Map<String, String> keys, Map<Object, String?> files}) named,
   ({List<Map<String, Object?>> declarations, List<Map<String, Object?>> scans})
   declarationEvidence,
   List<Map<String, Object?>>? expectedCycleEdges,
 ) {
+  final payload = result['payload'] as Map<String, Object?>;
+  _verifyCycleDiagnosticChannels(result, payload);
   final facts = payload['facts'] as Map<String, Object?>;
   final edges = (facts['edges'] as List<Object?>).cast<Map<String, Object?>>();
   if (expectedCycleEdges != null) {
@@ -211,11 +236,7 @@ void _verifyCheckDiagnostics(
       for (final diagnostic
           in (payload['violations'] as List<Object?>)
               .cast<Map<String, Object?>>())
-        if ([
-          'MODULE_DEPENDENCY_CYCLE',
-          'INTRA_MODULE_FILE_CYCLE',
-        ].contains(diagnostic['code']))
-          diagnostic,
+        if (isCodeCycleDiagnostic(diagnostic)) diagnostic,
     ]);
   }
   final edgeDiagnostics = expectedEdgeDiagnostics(policy, edges, named);
@@ -236,11 +257,7 @@ void _verifyCheckDiagnostics(
     for (final diagnostic
         in (payload['violations'] as List<Object?>)
             .cast<Map<String, Object?>>())
-      if (expectedCycleEdges == null ||
-          ![
-            'MODULE_DEPENDENCY_CYCLE',
-            'INTRA_MODULE_FILE_CYCLE',
-          ].contains(diagnostic['code']))
+      if (expectedCycleEdges == null || !isCodeCycleDiagnostic(diagnostic))
         [
           diagnostic['code'],
           diagnostic['rule_pointer'],

@@ -828,12 +828,14 @@ reachability over eligible local facts, without importing the production solver.
 It checks the canonical witness, representative ranking and exact diagnostic
 proof defined for [modules](#confirmed-module-dependency-cycles) and
 [files](#intra-module-file-dependency-cycles). File expectations exist only when
-the parsed Boolean is true; a file finding while disabled is rejected. Both
-dedicated codes are compared without trusting the report's fact inventory.
-Findings are compared
-as an exact multiset independently of existing access/declaration diagnostic
-comparison, rejecting duplicate, missing, unclosed, fabricated or omitted proofs
-and incorrect locations or pointers.
+the parsed Boolean is true; a file finding while disabled is rejected. For a
+check report, both dedicated codes are valid only in `payload.violations`. The
+linked check rejects them in top-level `diagnostics` and in `payload.warnings`,
+`payload.unknowns` and `payload.tool_errors`, even without an explicit inventory.
+It compares cycle violations as an exact multiset independently of the existing
+access and declaration comparison and the report's fact inventory. It rejects
+duplicate, missing, unclosed, fabricated or omitted proofs and incorrect
+locations or pointers.
 
 This authored JSON2 route certifies finite result coherence only. It does not
 establish production cycle evaluation, compiler provenance, qualification,

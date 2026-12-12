@@ -5,6 +5,12 @@ import '../../../tool/validation/json_values.dart'
 import 'policy.dart' show ownership;
 import 'validation.dart' show require;
 
+const _moduleCycleCode = 'MODULE_DEPENDENCY_CYCLE';
+const _fileCycleCode = 'INTRA_MODULE_FILE_CYCLE';
+
+bool isCodeCycleDiagnostic(Map<String, Object?> diagnostic) =>
+    const {_moduleCycleCode, _fileCycleCode}.contains(diagnostic['code']);
+
 /// Independent finite model: all-pairs distances, never the production solver.
 List<Map<String, Object?>> codeCycleDiagnostics(
   Map<String, Object?> policy,
@@ -67,7 +73,7 @@ Map<String, Object?> _cycleDiagnostic(
   ];
   final first = evidence.first;
   return {
-    'code': files ? 'INTRA_MODULE_FILE_CYCLE' : 'MODULE_DEPENDENCY_CYCLE',
+    'code': files ? _fileCycleCode : _moduleCycleCode,
     'severity': 'error',
     'message':
         "${files ? 'Intra-module file cycle' : 'Module dependency cycle'}: ${(files ? chain.map(jsonEncode) : chain).join(' → ')}. Edges: ${evidence.map(_edgeSpan).join('; ')}.",
