@@ -10,8 +10,7 @@ class CodeDependencyCycles {
   final _modules = <String, Map<String, CodeDependencyEvidence>>{};
   final CodeFileDependencies? _files;
 
-  CodeDependencyCycles({bool intraModuleFileCycles = false})
-    : _files = intraModuleFileCycles ? CodeFileDependencies() : null;
+  CodeDependencyCycles(this._files);
 
   void add(
     String? source,
@@ -27,17 +26,14 @@ class CodeDependencyCycles {
     final candidate = (fact: fact, project: project);
     if (source != target) {
       retainCodeDependencyPair(_modules, source, target, candidate);
-    } else if (_files case final files?) {
-      final path = (fact.target as DirectLocalTarget).path;
-      if (path != null && fact.source != path) {
-        files.add(fact.source, path, candidate);
-      }
     }
   }
 
   Iterable<Map<String, Object?>> diagnostics() sync* {
     yield* _diagnostics(_modules, files: false);
-    if (_files case final files?) yield* _diagnostics(files.pairs, files: true);
+    if (_files case final files?) {
+      yield* _diagnostics(files.sameOwner, files: true);
+    }
   }
 }
 

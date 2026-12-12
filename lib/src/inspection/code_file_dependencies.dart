@@ -5,10 +5,45 @@ typedef CodeDependencyEvidence = ({DirectDependencyFact fact, String project});
 
 /// Qualified ordered file pairs with one ranked original witness per pair.
 class CodeFileDependencies {
-  final pairs = <String, Map<String, CodeDependencyEvidence>>{};
+  final sameOwner = <String, Map<String, CodeDependencyEvidence>>{};
+  final Map<String, Map<String, CodeDependencyEvidence>>? _remaining;
 
-  void add(String source, String target, CodeDependencyEvidence evidence) {
-    retainCodeDependencyPair(pairs, source, target, evidence);
+  CodeFileDependencies({bool reachability = false})
+    : _remaining = reachability ? {} : null;
+
+  void add(
+    String? sourceOwner,
+    String? targetOwner,
+    DirectDependencyFact fact,
+    String project,
+  ) {
+    if (fact.kind == DirectDirectiveKind.partOf) return;
+    final target = (fact.target as DirectLocalTarget).path;
+    if (target == null) return;
+    final same =
+        sourceOwner != null &&
+        sourceOwner == targetOwner &&
+        fact.source != target;
+    final graph = same ? sameOwner : _remaining;
+    if (graph == null) return;
+    retainCodeDependencyPair(graph, fact.source, target, (
+      fact: fact,
+      project: project,
+    ));
+  }
+
+  Iterable<String> get vertices sync* {
+    yield* sameOwner.keys;
+    for (final path in (_remaining?.keys ?? const <String>[])) {
+      if (!sameOwner.containsKey(path)) yield path;
+    }
+  }
+
+  Iterable<MapEntry<String, CodeDependencyEvidence>> outgoing(
+    String source,
+  ) sync* {
+    if (sameOwner[source] case final pairs?) yield* pairs.entries;
+    if (_remaining?[source] case final pairs?) yield* pairs.entries;
   }
 }
 

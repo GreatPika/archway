@@ -36,6 +36,12 @@ void main() {
           {'project': 'p', 'root': 'src/'},
         ],
       };
+      policy['forbidden_reachability'] = {
+        'app_core': {
+          'from': [{'path': 'src/app/'}],
+          'to': [{'path': 'src/core/future.dart'}],
+        },
+      };
       policy['structure'] = {
         'routes': {
           'entry': {'path': './', 'match': 'parent'},

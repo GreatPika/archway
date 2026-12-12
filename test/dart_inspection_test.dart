@@ -301,7 +301,7 @@ void main() {
         main: main,
         policy: dartPolicy.replaceFirst(
           'scope: [lib/]',
-          'scope: [lib/app/, lib/core/]',
+          'scope: [lib/app/, lib/core/]\nforbidden_reachability:\n  alias: {from: [{path: lib/app/main.dart}], to: [{path: lib/core/private.dart}]}\n  alternate: {from: [{path: lib/app/main.dart}], to: [{path: lib/core/other.dart}]}\n  export: {from: [{path: lib/core/private.dart}], to: [{path: lib/app/main.dart}]}',
         ),
       );
       if (mode == 'conditional') {
@@ -342,6 +342,49 @@ void main() {
         expect(finding['path'], 'lib/app/main.dart');
         expect(finding['project_id'], 'app');
         expect(finding['rule_pointer'], isNull);
+      }
+      final reach = jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+          .toList();
+      expect(reach.map((row) => row['rule_pointer']).toSet(), {
+        '/forbidden_reachability/alias',
+        if (mode == 'conditional') ...[
+          '/forbidden_reachability/alternate',
+          '/forbidden_reachability/export',
+        ],
+      });
+      for (final finding in reach) {
+        final export =
+            finding['rule_pointer'] == '/forbidden_reachability/export';
+        final path = export ? 'lib/core/private.dart' : 'lib/app/main.dart';
+        final end = export
+            ? 27
+            : mode == 'conditional'
+            ? 68
+            : 29;
+        expect(finding['path'], path);
+        expect(finding['project_id'], 'app');
+        expect(finding['source_range'], {
+          'path': path,
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': end},
+        });
+        final rule = export
+            ? 'export'
+            : finding['rule_pointer'] == '/forbidden_reachability/alternate'
+            ? 'alternate'
+            : 'alias';
+        final target = export
+            ? 'lib/app/main.dart'
+            : rule == 'alternate'
+            ? 'lib/core/other.dart'
+            : 'lib/core/private.dart';
+        expect(
+          finding['message'],
+          startsWith(
+            'Forbidden reachability rule "$rule": "$path" → "$target". Edges: "$path":1:1-1:$end (project "app", context ',
+          ),
+        );
       }
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(edges.where((row) => row['kind'] == 'part_of'), hasLength(1));

@@ -66,19 +66,37 @@ and independent G replay; only findings survive. Subsequent checks build their
 own projection. No replay,
 retirement, assignment or compiler-extraction work changes.
 
-When Plan's strict `intra_module_file_cycles` selection is true, the same visit
-also projects same-owner dependencies between distinct canonical `fact.source`
-and direct local target paths. Module and file pairs form disjoint partitions
-of that visit. The collector borrows the ordered file-pair projection owned by
-`code_file_dependencies.dart`, allocating it only when enabled. This single
-optional adjacency is indexed by path without per-module copies: a canonical
-file cannot have two module owners. That leaf owns pair retention and the
-original-evidence rank shared with the module graph; `code_dependency_cycles.dart`
-keeps eligibility, solver integration and diagnostic construction. Omission and
-false allocate no file index and perform no file
-graph traversal. No ownership lookup, qualification pass or native read repeats.
-Enabled file state has the same unique-pair and vertex-linear bounds, and is
-released with module state before G. Only emitted findings survive.
+The same visit allocates `code_file_dependencies.dart` only when the file-cycle
+or named reachability consumer is active. It owns distinct canonical-file pairs
+within one known owner and, only with reachability active, all remaining eligible
+local pairs. File cycles borrow that exact first map. Reachability reads both
+partitions; same-file edges belong to the remaining partition. No pair is copied
+between file maps, and no per-module mirror or reverse adjacency is retained.
+The module cycle projection retains its existing two-owned-distinct-module domain.
+No ownership lookup, qualification or native read repeats.
+
+For named path reachability, every surviving forward local fact with a non-null
+canonical repository-relative target path qualifies, independently of source or
+target ownership, scope, access verdict or acquired target membership. Only actual
+surviving source facts give outgoing edges; a repository target outside the corpus
+is terminal. Reverse `part_of`, unresolved and outside-repository targets supply
+no reachability pair. Conditional arms, type-only facts, independently denied
+access and conservative cross-context/project positive facts remain eligible.
+Raw-conflicted suppliers and repeated-disputed operands are withheld before both
+wire publication and any graph write. The common original-evidence rank above
+selects one representative for each exact pair.
+
+`dependency_reachability.dart` evaluates immutable Plan rules synchronously in
+Stage F with one multi-source breadth-first traversal per rule, no per-rule graph
+copy or edge sort, and O(V) scratch. Source membership is evaluated once per
+vertex and target membership lazily once per reached vertex/rule. Complete each
+winning layer before selecting the least reverse vertex sequence; final positive
+edges remain eligible even when returning to a previously visited source. Emit
+one attributed shortest positive finding per violated rule and reconstruct once.
+The graph and traversal scratch expire before the pre-recheck hook and G replay;
+only findings survive. Independent replay can make the result incomplete without
+erasing known positive proof. Subsequent invocations build fresh state. Exact
+proof grammar and first-edge attribution belong to the [machine contract](../json/decision.md#named-local-reachability).
 
 Each cyclic component contributes one mandatory `MODULE_DEPENDENCY_CYCLE` error
 through the existing report channel. The [machine contract](../json/decision.md#confirmed-module-dependency-cycles)

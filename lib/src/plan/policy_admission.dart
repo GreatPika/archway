@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'plan.dart';
+import 'reachability_rules.dart';
 import 'dependency_rule_admission.dart';
 import 'project_format.dart';
 import 'policy_definition.dart';
@@ -306,6 +307,7 @@ Plan _validatedPlan(
     nodes,
     format: format,
     intraModuleFileCycles: policy['intra_module_file_cycles'] as bool? ?? false,
+    forbiddenReachability: _reachabilityRules(policy),
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
@@ -2301,4 +2303,24 @@ List<ForbiddenPathRule> _forbiddenPaths(
     );
   }
   return result;
+}
+
+Iterable<ReachabilityRule> _reachabilityRules(
+  Map<Object?, Object?> policy,
+) sync* {
+  final rules =
+      policy['forbidden_reachability'] as Map<Object?, Object?>? ?? const {};
+  for (final entry in rules.entries) {
+    final id = entry.key as String;
+    final pointer = '/forbidden_reachability/$id';
+    final rule = entry.value as Map<Object?, Object?>;
+    List<String> selectors(String role) => [
+      for (final (index, value) in (rule[role] as List<Object?>).indexed)
+        _policyPath(
+          (value as Map<Object?, Object?>)['path'] as String,
+          '$pointer/$role/$index/path',
+        ),
+    ];
+    yield ReachabilityRule(id, pointer, selectors('from'), selectors('to'));
+  }
 }

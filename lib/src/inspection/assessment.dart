@@ -3,6 +3,8 @@
 
 import 'input_observation.dart';
 import 'code_dependency_cycles.dart';
+import 'code_file_dependencies.dart';
+import 'dependency_reachability.dart';
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
 import '../plan/project_format.dart';
@@ -1406,14 +1408,21 @@ class InspectionAssessment {
     }
   }
 
+  // This terminal transaction owns qualified publication, coverage adjustment
+  // and both graph consumers; keeping it together makes their lifetime explicit.
+  // ignore: halstead-volume, cyclomatic-complexity
   void _admitQualifiedFacts(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
     _RepeatedAdmission repeated,
   ) {
+    final reachability = plan.forbiddenReachability.isNotEmpty;
+    final files = plan.intraModuleFileCycles || reachability
+        ? CodeFileDependencies(reachability: reachability)
+        : null;
     final cycles = CodeDependencyCycles(
-      intraModuleFileCycles: plan.intraModuleFileCycles,
+      plan.intraModuleFileCycles ? files : null,
     );
     for (final entry in evidence.entries) {
       if (conflictedProjects.contains(entry.key)) continue;
@@ -1423,6 +1432,7 @@ class InspectionAssessment {
         entry.value.facts.where((fact) => !repeated.withheld.contains(fact)),
         repeated.disputedFileFacets,
         cycles,
+        files,
       );
       if (unknownFiles.isNotEmpty) repeated.partialProjects.add(entry.key);
       for (final cell in entry.value.cells) {
@@ -1434,6 +1444,11 @@ class InspectionAssessment {
       }
     }
     violations.addAll(cycles.diagnostics());
+    if (files != null && reachability) {
+      violations.addAll(
+        reachabilityDiagnostics(plan.forbiddenReachability, files),
+      );
+    }
   }
 
   // Fact admission and the terminal collector share one pass. A parameter
@@ -1445,6 +1460,7 @@ class InspectionAssessment {
     Iterable<DirectDependencyFact> surviving,
     Set<DirectDependencyFact> disputedFileFacets,
     CodeDependencyCycles cycles,
+    CodeFileDependencies? files,
   ) {
     final unknownFiles = <(String, String)>{};
     for (final fact in surviving) {
@@ -1470,7 +1486,14 @@ class InspectionAssessment {
           unknownFiles.add((fact.source, fact.contextId));
         }
       } else {
-        final violation = _boundary(plan, projectId, fact, range, cycles);
+        final violation = _boundary(
+          plan,
+          projectId,
+          fact,
+          range,
+          cycles,
+          files,
+        );
         if (violation != null) violations.add(violation);
       }
     }
@@ -1571,6 +1594,7 @@ Map<String, Object?>? _boundary(
   DirectDependencyFact fact,
   Map<String, Object?> range,
   CodeDependencyCycles cycles,
+  CodeFileDependencies? files,
 ) {
   final target = fact.target;
   if (target is! DirectLocalTarget) return null;
@@ -1578,6 +1602,7 @@ Map<String, Object?>? _boundary(
   final path = target.path;
   final pair = path == null ? null : plan.localPathPermission(source, path);
   cycles.add(pair?.source?.ownerId, pair?.target.ownerId, fact, projectId);
+  files?.add(pair?.source?.ownerId, pair?.target.ownerId, fact, projectId);
   final result = _localBoundaryResult(
     pair?.target ?? const Ownership('', 'outside_scope', null),
     pair?.decision,
