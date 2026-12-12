@@ -1,8 +1,13 @@
 // Real installed AOT Dart checks; not clean-platform certification.
+// Keep the existing AOT harness imports; crypto independently derives the
+// authored expected compiler-context identity at this process seam.
+// ignore_for_file: number-of-imports
+
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:crypto/crypto.dart';
 // The locked analyzer owns the independently authored future-language input.
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/experiments.dart';
@@ -250,6 +255,121 @@ nodes:
     final originalPolicy = policy.readAsStringSync();
     final originalMain = at('lib/app/main.dart').readAsStringSync();
     final originalSpec = at('pubspec.yaml').readAsStringSync();
+    // A same-owner acyclic chain can fail solely for its named reachability rule.
+    // Coordinates below come from the authored directives, never returned facts.
+    final contextDescriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': selectedSdkVersion,
+    };
+    final reachabilityContext =
+        'dart:dart:${sha256.convert(utf8.encode(jsonEncode(contextDescriptor)))}';
+    at('lib/app/main.dart').writeAsStringSync("import 'bridge.dart';\n");
+    at('lib/app/end.dart').writeAsStringSync('class End {}\n');
+    for (final mode in ['violation', 'warning', 'incomplete', 'inactive']) {
+      final incomplete = mode == 'incomplete';
+      final active = mode != 'inactive';
+      final warningOnly = mode == 'warning';
+      at('lib/app/bridge.dart').writeAsStringSync(
+        "export 'end.dart';\n${incomplete ? "import 'missing.dart';\n" : ''}",
+      );
+      policy.writeAsStringSync(
+        '$originalPolicy${active ? """
+forbidden_reachability:
+  boundary:
+    from: [{path: lib/app/main.dart}]
+    to: [{path: lib/app/end.dart}]
+    ignore_edges:
+      - {from: lib/app/main.dart, to: {path: lib/app/end.dart}}
+      ${warningOnly ? '- {from: lib/app/main.dart, to: {path: lib/app/bridge.dart}}' : ''}
+""" : ''}',
+      );
+      final result = await invoke(
+        incomplete ? 2 : (active && !warningOnly ? 1 : 0),
+        realPath,
+        expectedSdk: selectedSdkVersion,
+      );
+      final payload = jsonObject(result['payload']);
+      check(
+        result['status'] ==
+            (incomplete
+                ? 'incomplete'
+                : (active && !warningOnly ? 'negative' : 'ok')),
+        'Reachability $mode status mismatch: $result',
+      );
+      check(
+        payload['analysis_complete'] == !incomplete,
+        'Reachability $mode completeness mismatch',
+      );
+      check(
+        sameJson(result['diagnostics'], []),
+        'Reachability leaked into top-level diagnostics',
+      );
+      check(
+        sameJson(payload['tool_errors'], []),
+        'Reachability $mode unexpected tool errors',
+      );
+      check(
+        sameJson(
+          payload['violations'],
+          active && !warningOnly
+              ? [
+                  {
+                    'code': 'REACHABILITY_FORBIDDEN',
+                    'severity': 'error',
+                    'message':
+                        'Forbidden reachability rule "boundary": "lib/app/main.dart" → "lib/app/bridge.dart" → "lib/app/end.dart". Edges: "lib/app/main.dart":1:1-1:22 (project "dart", context "$reachabilityContext"); "lib/app/bridge.dart":1:1-1:19 (project "dart", context "$reachabilityContext").',
+                    'rule_pointer': '/forbidden_reachability/boundary',
+                    'path': 'lib/app/main.dart',
+                    'project_id': 'dart',
+                    'source_range': {
+                      'path': 'lib/app/main.dart',
+                      'start': {'line': 1, 'column': 1},
+                      'end': {'line': 1, 'column': 22},
+                    },
+                    'recovery_hints': <String>[],
+                  },
+                ]
+              : [],
+        ),
+        'Reachability $mode proof or first anchor mismatch: $payload',
+      );
+      check(
+        sameJson(
+          payload['warnings'],
+          active && !incomplete
+              ? [
+                  {
+                    'code': 'REACHABILITY_EXCEPTION_UNUSED',
+                    'severity': 'warning',
+                    'message': 'Unused reachability exception for rule "boundary": "lib/app/main.dart" → "lib/app/end.dart".',
+                    'rule_pointer':
+                        '/forbidden_reachability/boundary/ignore_edges/0',
+                    'path': null,
+                    'project_id': null,
+                    'source_range': null,
+                    'recovery_hints': <String>[],
+                  },
+                ]
+              : [],
+        ),
+        'Reachability $mode warning channel mismatch: $payload',
+      );
+      check(
+        sameJson(
+          jsonObjects(payload['unknowns']).map((row) => row['code']).toList(),
+          incomplete ? ['UNRESOLVED_IMPORT'] : [],
+        ),
+        'Reachability $mode unexpected unknowns: $payload',
+      );
+    }
+    at('lib/app/bridge.dart').deleteSync();
+    at('lib/app/end.dart').deleteSync();
+    at('lib/app/main.dart').writeAsStringSync(originalMain);
+    policy.writeAsStringSync(originalPolicy);
     // Real delimiter-bearing filenames bind decoded proof to compiler spans.
     at('lib/app/left → right.dart').writeAsStringSync("export 'main.dart';\n");
     at('lib/app/main.dart')

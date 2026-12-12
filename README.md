@@ -122,6 +122,42 @@ Omission or `false` disables file-cycle checking. Use a real Boolean; null and
 strings are invalid. Upgrade the executable before adding the key: older
 loaders reject it. See the [cycle rules and exact diagnostics](contracts/json/decision.md#intra-module-file-dependency-cycles).
 
+### Named reachability bans
+
+With a current-source build, add the following root block to the version 2
+example above. Upgrade the executable first: older loaders reject the new key.
+This bans a confirmed direct or indirect chain from `app` to the declared core
+API, even though `app` has a direct permission to access that API:
+
+```yaml
+forbidden_reachability:
+  app_core:
+    from: [{module: app}]
+    to: [{path: lib/core/api.dart}]
+    ignore_edges:
+      - {from: lib/app/legacy.dart, to: {path: lib/core/api.dart}}
+```
+
+For example, `lib/app/main.dart` importing `lib/app/bridge.dart`, which exports
+`lib/core/api.dart`, violates `app_core`. A direct import from
+`lib/app/legacy.dart` to that API is exempt for this rule alone. Exceptions mask
+only the exact directed file pair; they do not exempt an entire source, target,
+module or another rule. Omit the block or use `{}` to keep reachability bans off.
+
+Selectors can also name declared subsystems, portable path globs or a terminal
+Dart dependency such as `{dependency: 'dart:io'}` in `to`. Named dependencies
+use confirmed package/SDK identity; checking stops at that dependency and does
+not traverse its own imports. A named exception needs both its dependency key
+and exact full URI. See the [selector, exception and proof contract](contracts/json/decision.md#named-local-reachability)
+for the accepted forms and exact diagnostic grammar.
+
+A complete violation reports `REACHABILITY_FORBIDDEN` in `payload.violations`,
+with the shortest original-edge chain and its first source location, and exits 1.
+An absent exception pair warns as `REACHABILITY_EXCEPTION_UNUSED` in
+`payload.warnings` only after complete analysis; warnings alone keep status `ok`
+and exit 0. Incomplete analysis exits 2, retains confirmed violations and
+withholds unused-exception warnings. The existing JSON2 fields remain unchanged.
+
 ### Policy and JSON response versions
 
 The current source accepts policy version 2 and `archway init` creates a flat

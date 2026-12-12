@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add opt-in version 2 `forbidden_reachability` rules for confirmed direct or
+  indirect file chains, structural/path selectors and terminal package/SDK
+  dependencies, with exact directed exceptions scoped to one rule. Omission or
+  `{}` keeps these bans off. Complete violations exit 1 with the original-edge
+  proof; incomplete analysis retains known violations, exits 2 and withholds
+  unused-exception warnings. Complete warning-only results remain ok/0.
+  Upgrade the executable before adding the key; older loaders reject it.
+  This is current-source behavior with the existing JSON2 response fields.
+
 - Make `check` fail on confirmed code dependency cycles between modules, even
   when every access is allowed. Each cyclic component reports a real closed
   module chain and all original edge locations. Declared `allows` cycles remain
