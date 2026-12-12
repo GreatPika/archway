@@ -71,7 +71,7 @@ void main() {
       [
         {
           ...row,
-          'to': {'dependency': 'dart:io'},
+          'to': {'path': 'billing/a.dart', 'dependency': 'dart:io'},
         },
       ],
       [
@@ -95,6 +95,113 @@ void main() {
       );
       policy['examples'] = [row];
       expect(validators['policy']!.errors(policy), isEmpty);
+    }
+  });
+  test('parsed named examples share the exact existing use-key domain', () {
+    for (final key in [
+      'package:collection',
+      'dart:io',
+      'package:_Name9',
+      'dart:_Name9',
+      'io',
+      'other:io',
+      'package:foo/bar.dart',
+      'dart:',
+      3,
+    ]) {
+      final valid = [
+        'package:collection',
+        'dart:io',
+        'package:_Name9',
+        'dart:_Name9',
+      ].contains(key);
+      final policy = _cyclePolicy();
+      for (final target in <Map<String, Object?>>[
+        {'dependency': key},
+        {'dependency': key, 'specifier': 'exact decoded value'},
+        {'dependency': key, 'target_file': 'src/entry.dart'},
+        {'dependency': key, 'specifier': 'x', 'target_file': 'src/entry.dart'},
+      ]) {
+        policy['examples'] = [
+          {'from': 'lib/a.dart', 'to': target, 'expect': 'allowed'},
+        ];
+        expect(
+          validators['policy']!.errors(policy).isEmpty,
+          valid,
+          reason: '$target',
+        );
+      }
+      policy.remove('examples');
+      for (final rules in [
+        {
+          'allow': [key],
+        },
+        {
+          'deny': [key],
+        },
+        {
+          'entrypoints': {'$key': <String, Object?>{}},
+        },
+      ]) {
+        policy['external_dependencies'] = {
+          'modules': {'a': rules},
+        };
+        expect(
+          validators['policy']!.errors(policy).isEmpty,
+          valid,
+          reason: '$rules',
+        );
+      }
+      policy.remove('external_dependencies');
+      for (final rule in [
+        {
+          'from': [
+            {'path': 'lib/'},
+          ],
+          'to': [
+            {'dependency': key},
+          ],
+        },
+        {
+          'from': [
+            {'path': 'lib/'},
+          ],
+          'to': [
+            {'path': 'lib/'},
+          ],
+          'ignore_edges': [
+            {
+              'from': 'lib/a.dart',
+              'to': {'dependency': key, 'uri': 'dart:io'},
+            },
+          ],
+        },
+      ]) {
+        policy['forbidden_reachability'] = {'ban': rule};
+        expect(
+          validators['policy']!.errors(policy).isEmpty,
+          valid,
+          reason: '$rule',
+        );
+      }
+    }
+    final policy = _cyclePolicy();
+    for (final target in [
+      {'dependency': 'dart:io', 'path': 'lib/a.dart'},
+      {'dependency': 'dart:io', 'specifier': ''},
+      {'dependency': 'dart:io', 'specifier': 3},
+      {'dependency': 'dart:io', 'target_file': 3},
+      {'dependency': 'dart:io', 'unknown': true},
+      {'specifier': 'dart:io'},
+    ]) {
+      policy['examples'] = [
+        {'from': 'lib/a.dart', 'to': target, 'expect': 'allowed'},
+      ];
+      expect(
+        validators['policy']!.errors(policy),
+        isNotEmpty,
+        reason: '$target',
+      );
     }
   });
   test(

@@ -128,15 +128,18 @@ class Plan {
     targetFile: targetFile,
   ).decision;
 
-  /// Decide only proved nonlocal direct uses; origin admission belongs to Inspection.
+  /// Decide supplied nonlocal uses; actual origin proof belongs to Inspection.
   /// A genuine target uncertainty remains independent of a known literal denial.
-  // Preserve one ordered owner/name/target/literal verdict and independent uncertainty.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // Preserve a single ordered decision with independent target uncertainty.
+  // The additive example mode keeps existing actual-use callers on this same seam.
+  // Splitting facets or precedence into a second evaluator would risk divergence.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, number-of-parameters
   ({PolicyDecision decision, bool fileUnknown}) nonlocalUseVerdicts(
     String module,
     String dependencyKey, {
     String? specifier,
     String? targetFile,
+    bool example = false,
   }) {
     final owner = _externalOwners[dependencyKey];
     if (owner != null && owner.moduleId != module) {
@@ -161,6 +164,18 @@ class Plan {
     final targetDecision = fileUnknown
         ? const PolicyDecision('undetermined', 'external_target_unknown')
         : _namePermission(target, targetFile ?? '');
+    if (example &&
+        targetDecision.decision == 'allowed' &&
+        entry?.specifiers != null &&
+        specifier == null) {
+      return (
+        decision: const PolicyDecision(
+          'undetermined',
+          'external_specifier_unknown',
+        ),
+        fileUnknown: false,
+      );
+    }
     if (targetDecision.decision == 'denied' || specifier == null) {
       return (decision: targetDecision, fileUnknown: fileUnknown);
     }

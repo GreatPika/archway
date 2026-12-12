@@ -92,7 +92,7 @@ export --format mermaid [--out PATH] [--overwrite] never writes JSON to stdout. 
 
 stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected policy and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has format mermaid (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
 
-## Local policy examples
+## Policy examples
 
 Experimental current-source version 2 policies admit an optional ordered
 `examples` list. Omission and `[]` perform no example comparisons. Each closed row
@@ -100,8 +100,19 @@ requires `from`, `to` and `expect`; its only optional key is `reason`. The local
 closed target is exactly `{path: <file>}`. Both files use the existing portable
 repository-relative lexical path grammar and exact-file normalization: separators,
 NFC and dot segments normalize, case is preserved, directory intent and root
-escape reject. No file needs to exist and no example target is acquired. Qualified
-package/SDK targets are not admitted by this local stage.
+escape reject. No file needs to exist and no example target is acquired.
+
+The exclusive other closed target form is `{dependency, specifier?, target_file?}`.
+`dependency` uses the bound format's exact use-selector vocabulary; the shipped Dart
+format admits `package:<name>` and `dart:<name>`. The parsed schema shares one
+`$defs.useSelector` across equivalent allow/deny, entrypoint and reachability
+consumers. `specifier` is an exact nonempty decoded string: whitespace, separators,
+dot segments and Unicode spelling are not normalized. `target_file` uses the same
+portable exact-file normalization with no escape above its namespace. Its namespace
+is the selected package's packageUri library, the selected SDK root (for example
+`lib/io/io.dart`), or the selected embedder library (for example `ui/ui.dart`),
+as applicable. These independent declared facets assert no resolution, existence,
+provenance or compiler fact; Plan never guesses them from a URI.
 
 `expect` is exactly `allowed` or `denied`. Only a denied expectation may include a
 nonempty string `reason`, compared exactly to the existing principal decision
@@ -127,8 +138,26 @@ endpoint is unevaluable as `undetermined/ownership_unknown`, even for an expecte
 denial. A known decision matches only when its verdict and any asserted reason
 match exactly. A denied expectation without a reason accepts any known denial.
 
+For a named row, classify the exact source once through scope-aware Plan ownership.
+An unavailable source is `undetermined/ownership_unknown` and is unevaluable even
+when the named key would be denied for an owned source. The same shared named
+predicate applies foreign ownership, name, target-file and exact literal rules in
+that order. An earlier decisive denial needs no later facet. A reached active
+literal rule with an omitted specifier after an allowed target is
+`undetermined/external_specifier_unknown` in example mode only; earlier file
+uncertainty remains `undetermined/external_target_unknown`. Default actual-use
+callers retain their existing semantics and independently acquired evidence.
+
+A known independent literal denial with an unavailable earlier file decision is
+still denied: bare denied passes and allowed mismatches. A reason pin on that
+partial input is unevaluable, including when its text matches the known literal
+reason. The message retains actual denied, the independent literal reason and
+its policy pointer, and explicitly states that the priority reason is unknown.
+Fully determined inputs compare the exact principal reason normally.
+
 Collect one `POLICY_EXAMPLE_MISMATCH` per known disagreement and one
-`POLICY_EXAMPLE_UNEVALUABLE` per row without ownership. Each error's `rule_pointer`
+`POLICY_EXAMPLE_UNEVALUABLE` per row with an undetermined decision or unavailable
+asserted priority reason. Each error's `rule_pointer`
 is its original `/examples/i`; the message includes expected verdict/optional
 reason, actual verdict/reason, the unavailable endpoint and lexical ownership
 status when applicable, and the governing decision pointer when known. The

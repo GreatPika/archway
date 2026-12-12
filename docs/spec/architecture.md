@@ -358,7 +358,14 @@ projects containing Dart parts remains supported.
   check alone enable its optional examples mode. After successful base admission,
   `policy_examples.dart` consumes the original ordered rows and the candidate Plan,
   calling `pathPermission` once per local row and comparing exact verdict/reason
-  independently of any report. It collects all original-row errors in the existing
+  independently of any report. A named row classifies its exact source once via
+  `Plan.owner`; an owned source calls the same `nonlocalUseVerdicts` with declared
+  literal and normalized namespace-relative file facets in example mode. The shared
+  predicate alone owns foreign-owner/name/file/literal precedence; its default
+  remains compatible for Assessment. Missing reached literals become unknown only
+  in example mode. The comparator separates independent denial from unknown
+  priority reason and never imports Inspection or obtains resolution evidence.
+  It collects all original-row errors in the existing
   admission error bundle before contract probes or publication. Endpoint ownership
   records distinguish unevaluable paths; no example files are acquired. Rows, YAML
   and failure scratch are admission-local; Plan stores no example configuration,
