@@ -8,7 +8,7 @@ Archway check enforces optional named dependency reachability bans in policy v2.
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `reachability-design` | docs/planning/designs/2026-12-12-forbidden-reachability.md |
+| Design | `reachability-design` | docs/history/designs/2026-12-12-forbidden-reachability.md |
 | Design | `cycles-design` | docs/history/designs/2026-12-12-dependency-cycles.md |
 | Design | `structure-design` | docs/planning/designs/2026-12-02-packages-placement-and-occupancy.md |
 | Research | none | none |
@@ -123,7 +123,7 @@ Work Budget And Cost Displacement: Construction compiles policy tokens once per 
 
 ## Execution Units
 
-### [ ] Unit 1: Reuse the existing file-cycle projection
+### [x] Unit 1: Reuse the existing file-cycle projection
 
 Owner: Common Assessment and the production module-boundary verifier.
 Boundary: Existing optional same-owner file cycles from qualified fact admission to the exact current witness.
@@ -140,7 +140,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Establish independent finite proof
+### [x] Unit 2: Establish independent finite proof
 
 Owner: The contract bundle's finite evidence boundary.
 Boundary: Authored policies or selector sets, typed expected facts and serialized report judgments, independent from the runtime.
@@ -156,7 +156,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 3: Enforce named bans on local files
+### [x] Unit 3: Enforce named bans on local files
 
 Owner: Common Inspection's qualified check, with the corresponding Plan and public policy admission.
 Boundary: A complete named local rule with exact or directory-prefix path endpoints, from closed policy to a positive Check finding.
@@ -184,7 +184,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: the live same-owner pair projection and representative evidence; consumed as: the shared member partition of the reachability graph.
 
-### [ ] Unit 4: Apply local edge exceptions and gate unmatched warnings
+### [x] Unit 4: Apply local edge exceptions and gate unmatched warnings
 
 Owner: Inspection rule traversal and final completeness publication.
 Boundary: A local exact ordered pair from policy admission through its one rule and final warning channel.
@@ -201,7 +201,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: enforced named rules with qualified positive witnesses; consumed as: the rule-local graph and proof route filtered by exact pairs.
 
-### [ ] Unit 5: Select structural groups and bounded path patterns
+### [x] Unit 5: Select structural groups and bounded path patterns
 
 Owner: Plan selector admission and matching.
 Boundary: Structural and glob selectors expanded into endpoint selection for already enforced local bans.
@@ -219,7 +219,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: admitted, enforced local source and target selectors; consumed as: the common matching boundary extended with structural and glob forms.
 
-### [ ] Unit 6: Stop confirmed chains at named dependencies
+### [x] Unit 6: Stop confirmed chains at named dependencies
 
 Owner: Common Assessment and Plan's existing bound selector vocabulary.
 Boundary: Proven external or SDK target and exact URI exception from the qualified fact, including compiler proof.
@@ -237,7 +237,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 4 — produces: exact rule-local masking and final unused-exception policy; consumed as: the existing exception semantics extended to proved key-and-URI endpoints.
 
-### [ ] Unit 7: Route eligible linked reports through independent judgment
+### [x] Unit 7: Route eligible linked reports through independent judgment
 
 Owner: The existing linked contract comparator.
 Boundary: The authored inventory-backed reachability route and existing legacy linked input scope.
@@ -255,7 +255,7 @@ Depends On:
 - Unit 5 — produces: the full local selector domain; consumed as: the policy domain in eligible linked cases.
 - Unit 6 — produces: named targets and exceptions under the existing report; consumed as: the typed coverage of linked reachability evidence.
 
-### [ ] Unit 8: Verify the complete command and publish operator guidance
+### [x] Unit 8: Verify the complete command and publish operator guidance
 
 Owner: Existing CLI and process evidence, current-source guide and Unreleased history.
 Boundary: The fully enabled Check report on real command routes and accurate user-visible guidance.
