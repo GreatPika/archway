@@ -26,6 +26,80 @@ import '../contracts/json/entrypoint_oracle.dart' as reference;
 // Cancellation cases protect the same Plan loading and publication boundary.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test('named local reachability admits closed immutable YAML rules', () async {
+    final root = await Directory.systemTemp.createTemp('archway-reach-policy-');
+    addTearDown(() => root.delete(recursive: true));
+    const base =
+        'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n';
+    const valid =
+        'forbidden_reachability:\n  UI_Data:\n    from: [{path: "a/"}]\n    to: [{path: "b/file.dart"}]\n';
+    final file = File('${root.path}/architecture.yaml');
+    await file.writeAsString('$base$valid');
+    final loaded = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(loaded.status, 'ok');
+    final plan = loaded.plan ?? fail('Expected admitted reachability Plan.');
+    expect(plan.forbiddenReachability.single.id, 'UI_Data');
+    expect(plan.forbiddenReachability.single.from, ['a/']);
+    expect(() => plan.forbiddenReachability.clear(), throwsUnsupportedError);
+    expect(
+      () => plan.forbiddenReachability.single.from.clear(),
+      throwsUnsupportedError,
+    );
+    await file.writeAsString('${base}forbidden_reachability: {}\n');
+    expect(plan.forbiddenReachability.single.to, ['b/file.dart']);
+    final fresh = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(
+      (fresh.plan ?? fail('Expected fresh Plan.')).forbiddenReachability,
+      isEmpty,
+    );
+    for (final (value, pointer) in <(String, String)>[
+      ('null', ''),
+      ('[]', ''),
+      ('{1bad: {from: [{path: a/}], to: [{path: b/}]}}', '/1bad'),
+      ('{ban: {from: [], to: [{path: b/}]}}', '/ban/from'),
+      ('{ban: {from: [{path: a/}], to: null}}', '/ban/to'),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: "b/*.dart"}]}}',
+        '/ban/to/0/path',
+      ),
+      ('{ban: {from: [{module: a}], to: [{path: b/}]}}', '/ban/from/0/module'),
+      (
+        '{ban: {from: [{path: a/, module: a}], to: [{path: b/}]}}',
+        '/ban/from/0/module',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{dependency: "dart:io"}]}}',
+        '/ban/to/0/dependency',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: []}}',
+        '/ban/ignore_edges',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], extra: true}}',
+        '/ban/extra',
+      ),
+    ]) {
+      await file.writeAsString('${base}forbidden_reachability: $value\n');
+      final rejected = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(rejected.status, 'invalid_policy', reason: value);
+      expect(rejected.plan, isNull);
+      expect(
+        rejected.diagnostics.single.rulePointer,
+        '/forbidden_reachability$pointer',
+        reason: value,
+      );
+    }
+  });
   test('file cycle setting admits only literal optional Booleans', () async {
     final root = await Directory.systemTemp.createTemp('archway-file-setting-');
     addTearDown(() => root.delete(recursive: true));

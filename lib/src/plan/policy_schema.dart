@@ -24,6 +24,7 @@ PolicyDiagnostic? validatePolicySchema(
     if (![
       ...required,
       'intra_module_file_cycles',
+      'forbidden_reachability',
       'subsystems',
       'exclude_directory_basenames',
       'external_dependencies',
@@ -132,7 +133,8 @@ String? _validateShape(
   }
   return _validateDirectoryBasenames(policy, '') ??
       _validateExternal(policy, format) ??
-      _validateStructure(policy, format, admitsTemplate);
+      _validateStructure(policy, format, admitsTemplate) ??
+      _validateReachability(policy);
 }
 
 String? _validateDirectoryBasenames(
@@ -1085,6 +1087,37 @@ String? _validateForbiddenPathSelector(Object? path, String pointer) {
         prefix.contains('/') ||
         prefix.contains(r'\')) {
       return '$pointer/immediate_prefix';
+    }
+  }
+  return null;
+}
+
+// One closed nested shape transaction preserves the original invalid property
+// or selector pointer; splitting the walk obscures that diagnostic precedence.
+// ignore: halstead-volume, cyclomatic-complexity
+String? _validateReachability(Map<Object?, Object?> policy) {
+  const at = '/forbidden_reachability';
+  if (!policy.containsKey('forbidden_reachability')) return null;
+  final rules = policy['forbidden_reachability'];
+  if (rules is! Map<Object?, Object?>) return at;
+  for (final entry in rules.entries) {
+    final pointer = '$at/${_pointerKey(entry.key?.toString() ?? 'null')}';
+    if (!_identifier(entry.key)) return pointer;
+    final error = _validateFields(entry.value, ['from', 'to'], [], pointer);
+    if (error != null) return error;
+    final rule = entry.value as Map<Object?, Object?>;
+    for (final role in ['from', 'to']) {
+      final selectors = rule[role];
+      final location = '$pointer/$role';
+      if (selectors is! List<Object?> || selectors.isEmpty) return location;
+      for (final (index, selector) in selectors.indexed) {
+        final path = '$location/$index';
+        final fields = _validateFields(selector, ['path'], [], path);
+        if (fields != null) return fields;
+        if (!_schemaPath((selector as Map<Object?, Object?>)['path'])) {
+          return '$path/path';
+        }
+      }
     }
   }
   return null;

@@ -27,6 +27,66 @@ void main() {
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
   test(
+    'parsed policy admits closed local reachability with literal old fields',
+    () {
+      final policy = _cyclePolicy();
+      final rule = <String, Object?>{
+        'from': [
+          {'path': 'a/'},
+        ],
+        'to': [
+          {'path': 'b/file.dart'},
+        ],
+      };
+      policy['forbidden_reachability'] = {'ban': rule};
+      expect(validators['policy']!.errors(policy), isEmpty);
+      for (final value in <Object?>[
+        null,
+        <Object?>[],
+        {'1bad': rule},
+        {
+          'ban': {...rule, 'ignore_edges': <Object?>[]},
+        },
+        {
+          'ban': {...rule, 'from': <Object?>[]},
+        },
+        {
+          'ban': {
+            ...rule,
+            'to': [
+              {'module': 'b'},
+            ],
+          },
+        },
+        {
+          'ban': {
+            ...rule,
+            'to': [
+              {'path': 'b/*.dart'},
+            ],
+          },
+        },
+      ]) {
+        policy['forbidden_reachability'] = value;
+        expect(
+          validators['policy']!.errors(policy),
+          isNotEmpty,
+          reason: '$value',
+        );
+      }
+      policy['forbidden_reachability'] = {};
+      expect(validators['policy']!.errors(policy), isEmpty);
+      for (final field in ['scope', 'exclude']) {
+        final old = policy[field];
+        policy[field] = ['lib/*.dart'];
+        expect(validators['policy']!.errors(policy), isNotEmpty);
+        policy[field] = old;
+      }
+      policy.remove('subsystems');
+      expect(validators['policy']!.errors(policy), isNotEmpty);
+    },
+  );
+  test(
     'parsed policy file cycle setting has the strict optional Boolean domain',
     () {
       final policy = _cyclePolicy();

@@ -437,26 +437,35 @@ projects containing Dart parts remains supported.
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
   `code_dependency_cycles.dart` owns the invocation-local terminal module graph,
   optional same-owner file-cycle consumer and existing-format diagnostics.
-  `code_file_dependencies.dart` owns the ordered file-pair projection and the
-  shared pair retention and original-evidence rank used by both cycle partitions.
-  After raw/repeated qualification, `InspectionAssessment._admitQualifiedFacts`
-  feeds the collector during the existing fact/admission loop using both ownership
-  results from Plan's target-first local permission call. No repeat classification
-  or native acquisition is added. Each ordered-pair map retains ranked original
-  evidence and lends its keys directly to `plan/dependency_cycles.dart`; no
-  second adjacency or reverse graph is retained. Plan publishes one immutable
-  strict Boolean `intraModuleFileCycles`, admitted at the closed root boundary.
-  The collector allocates `CodeFileDependencies` only when enabled, keyed by
-  canonical paths without a per-module mirror. The already classified fact
-  visits enter disjoint cross-owner module or distinct-path same-owner file
-  pairs. The cycle consumer retains eligibility, solver and diagnostic ownership.
-  `_admitQualifiedFacts` owns allocation, admission and diagnostic integration;
-  its synchronous return releases the collector and file projection before the
-  pre-recheck hook or G replay. Only findings survive. Access decisions, physical
-  facts, adapter boundaries and CLI publication remain with their existing owners.
-  The module-structure verifier assigns both cycle and file-pair libraries
-  Assessment's reach restrictions. Only the diagnostic consumer has the exact
-  standard encoding capability; the file projection gains no native/IO grant.
+  `code_file_dependencies.dart` owns one compact forward file projection with
+  disjoint distinct-file same-owner and remaining eligible local-pair partitions,
+  sharing ranked original-evidence retention with the module graph. The file
+  cycle consumer borrows the exact same-owner map; reachability reads both maps
+  without cloning adjacency. Self edges belong only to the remaining partition.
+  `_admitQualifiedFacts` allocates file storage only for an active consumer and
+  the remaining partition only for active reachability. After raw supplier
+  invalidation and repeated withholding, the existing surviving-fact visit emits
+  wire facts and obtains one target-first Plan local permission pair. Both graph
+  consumers use its source and target ownership without repeating classification.
+  Canonical local paths remain eligible for reachability despite ownership,
+  corpus membership or access verdict; reverse membership and unresolved targets
+  are excluded. No additional qualification, native acquisition or source pass occurs.
+  Plan's `reachability_rules.dart` holds normalized immutable exact/prefix rule
+  selections admitted through the existing closed schema and semantic loader;
+  unsupported future syntax stays rejected. `dependency_reachability.dart` uses
+  bounded multi-source breadth-first layers per rule, lazily memoizing target
+  membership once per reached vertex. It completes the winning layer, ranks
+  destination then immediate predecessor using the already selected reverse
+  prefix, and reconstructs once. Final edges precede visited suppression, so
+  real returns remain positive. Search is O(R(V+E)) plus selector work with O(V)
+  scratch for one rule, no reverse/per-rule adjacency and no edge sorting.
+  The terminal synchronous method emits cycles and attributed reachability
+  findings before returning; all graph and scratch state expires before the
+  pre-recheck hook and independent G replay. Only diagnostics survive. No graph
+  work moves into replay or a subsequent invocation. Policy-only queries use the
+  frozen Plan generation without native work. The module verifier grants all
+  three graph leaves Assessment reach restrictions; only the two actual renderers
+  have exact `dart:convert` capability, with no native/IO grant.
 
   `required_files.dart` prepares exact addresses and qualifies activation before
   Inspection probes targets. When probes change ledger qualification,

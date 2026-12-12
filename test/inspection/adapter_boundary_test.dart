@@ -404,6 +404,201 @@ Future<void> _codeCycles() async {
       ]);
     }
   }
+  // Forward order prefers e → c → a/z → terminal; reverse order must choose
+  // e → d → a/one → terminal, so the two proof orders cannot agree by accident.
+  supplied.addAll([
+    edge('e', 'd', line: 8, endLine: 8),
+    edge('e', 'c', line: 7, endLine: 7),
+    edge('d', 'a', line: 10, endLine: 10),
+    edge('c', 'a', targetBasename: 'z.unit', line: 9, endLine: 9),
+    edge('a', 'terminal', line: 11, endLine: 11, basename: 'z.unit'),
+    edge('a', 'terminal', line: 12, endLine: 12),
+  ]);
+  policy['forbidden_reachability'] = {
+    for (final (id, from, to) in [
+      ('direct', ['a/one.unit'], ['b/one.unit']),
+      ('shortest_tie', ['e/one.unit'], ['terminal/one.unit']),
+      ('multi', ['a/z.unit', 'a/one.unit'], ['b/one.unit']),
+      ('return', ['b/one.unit'], ['b/one.unit']),
+      ('overlap', ['a/one.unit'], ['a/one.unit']),
+      ('unowned', ['e/'], ['unowned.unit']),
+      ('terminal', ['e/'], ['missing/one.unit']),
+      ('reverse', ['f/'], ['e/']),
+      ('unresolved', ['e/'], ['never.unit']),
+      ('connected', ['b/one.unit'], ['a/z.unit']),
+    ])
+      id: {
+        'from': [
+          for (final path in from) {'path': path},
+        ],
+        'to': [
+          for (final path in to) {'path': path},
+        ],
+      },
+  };
+  for (final node in policy['nodes'] as List) {
+    final row = node as Map<String, Object?>;
+    row['allows'] = names.where((id) => id != row['id']).toList();
+    if (row['id'] == 'a') row['public'] = ['a/one.unit', 'a/z.unit'];
+  }
+  for (final reverse in [false, true]) {
+    if (reverse) {
+      final reordered = supplied.reversed.toList();
+      supplied
+        ..clear()
+        ..addAll(reordered);
+    }
+    await _writePolicy(root, policy);
+    final report = await Inspection(adapter: binding)
+        .check(RepositorySelection(root.path));
+    final reach = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList();
+    expect(reach.map((row) => row['rule_pointer']).toSet(), {
+      for (final id in [
+        'direct',
+        'shortest_tie',
+        'multi',
+        'return',
+        'overlap',
+        'unowned',
+        'terminal',
+        'connected',
+      ])
+        '/forbidden_reachability/$id',
+    });
+    final direct = reach.singleWhere(
+      (row) => row['rule_pointer'] == '/forbidden_reachability/direct',
+    );
+    expect(direct, {
+      'code': 'REACHABILITY_FORBIDDEN',
+      'severity': 'error',
+      'message': 'Forbidden reachability rule "direct": "a/one.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context").',
+      'rule_pointer': '/forbidden_reachability/direct',
+      'path': 'a/one.unit',
+      'project_id': 'left',
+      'source_range': {
+        'path': 'a/one.unit',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 17},
+      },
+      'recovery_hints': <String>[],
+    });
+    expect(
+      reach.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/shortest_tie',
+      ),
+      {
+        'code': 'REACHABILITY_FORBIDDEN',
+        'severity': 'error',
+        'message': 'Forbidden reachability rule "shortest_tie": "e/one.unit" → "d/one.unit" → "a/one.unit" → "terminal/one.unit". Edges: "e/one.unit":8:1-8:17 (project "left", context "e-context"); "d/one.unit":10:1-10:17 (project "right", context "d-context"); "a/one.unit":12:1-12:17 (project "left", context "a-context").',
+        'rule_pointer': '/forbidden_reachability/shortest_tie',
+        'path': 'e/one.unit',
+        'project_id': 'left',
+        'source_range': {
+          'path': 'e/one.unit',
+          'start': {'line': 8, 'column': 1},
+          'end': {'line': 8, 'column': 17},
+        },
+        'recovery_hints': <String>[],
+      },
+      reason: 'Fact order reversed: $reverse',
+    );
+    expect(
+      reach.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/multi',
+      )['message'],
+      'Forbidden reachability rule "multi": "a/one.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context").',
+    );
+    expect(
+      reach.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/return',
+      )['message'],
+      'Forbidden reachability rule "return": "b/one.unit" → "a/one.unit" → "b/one.unit". Edges: "b/one.unit":2:1-2:17 (project "right", context "b-context"); "a/one.unit":1:1-1:17 (project "left", context "a-context").',
+    );
+    expect(
+      reach.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/overlap',
+      )['message'],
+      'Forbidden reachability rule "overlap": "a/one.unit" → "a/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context").',
+    );
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+      isEmpty,
+    );
+  }
+  // One service file cannot stand in for a different file in the same module.
+  supplied.removeWhere(
+    (fact) =>
+        fact.source == 'a/one.unit' &&
+        fact.target is DirectLocalTarget &&
+        (fact.target as DirectLocalTarget).path == 'a/z.unit',
+  );
+  await _writePolicy(root, policy);
+  final split = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(
+    jsonObjects(split.payload['violations']).where(
+      (row) => row['rule_pointer'] == '/forbidden_reachability/connected',
+    ),
+    isEmpty,
+  );
+  supplied.removeWhere(
+    (fact) =>
+        fact.source == 'a/one.unit' &&
+        fact.target is DirectLocalTarget &&
+        (fact.target as DirectLocalTarget).path == 'a/one.unit',
+  );
+  final noReturn = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(
+    jsonObjects(
+      noReturn.payload['violations'],
+    ).where((row) => row['rule_pointer'] == '/forbidden_reachability/overlap'),
+    hasLength(1),
+  );
+  // Remove the real incoming return too: selector overlap alone is no proof.
+  supplied.removeWhere((fact) => fact.source == 'b/one.unit');
+  final noEdge = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(
+    jsonObjects(
+      noEdge.payload['violations'],
+    ).where((row) => row['rule_pointer'] == '/forbidden_reachability/overlap'),
+    isEmpty,
+  );
+  for (final bad in <Object?>[
+    null,
+    {
+      'ban': {
+        'from': <Object?>[],
+        'to': [
+          {'path': 'a/'},
+        ],
+      },
+    },
+    {
+      'ban': {
+        'from': [
+          {'path': 'a/'},
+        ],
+        'to': [
+          {'dependency': 'sys:io'},
+        ],
+      },
+    },
+  ]) {
+    policy['forbidden_reachability'] = bad;
+    await _writePolicy(root, policy);
+    events.clear();
+    final rejected = await Inspection(adapter: binding)
+        .check(RepositorySelection(root.path));
+    expect(rejected.status, 'invalid_policy');
+    expect(events, isEmpty);
+  }
+  policy.remove('forbidden_reachability');
+  await _writePolicy(root, policy);
   final stdout = StringBuffer(), stderr = StringBuffer();
   expect(
     await CLI().run(['--root', root.path, 'check'], CliStreams(stdout, stderr)),

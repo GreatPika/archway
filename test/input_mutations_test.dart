@@ -927,6 +927,13 @@ nodes:
   - {id: y, responsibility: Y, owns: [packages/a/lib/main.dart, packages/b/lib/private.dart, packages/c/lib/target.dart], allows: [], public: []}
   - {id: u, responsibility: U, owns: [packages/c/lib/main.dart], allows: [], public: []}
   - {id: v, responsibility: V, owns: [packages/c/lib/private.dart], allows: [], public: []}
+forbidden_reachability:
+  unsupported:
+    from: [{path: packages/b/lib/main.dart}]
+    to: [{path: packages/b/lib/private.dart}]
+  independent:
+    from: [{path: packages/c/lib/main.dart}]
+    to: [{path: packages/c/lib/private.dart}]
 ''');
     await File('${root.path}/packages/c/lib/private.dart')
         .writeAsString("import 'main.dart';\n");
@@ -948,6 +955,24 @@ nodes:
     expect(cycles.map((row) => row['message']), [
       'Module dependency cycle: u → v → u. Edges: "packages/c/lib/main.dart":1:1-1:25; "packages/c/lib/private.dart":1:1-1:20.',
     ]);
+    final reach = jsonObjects(payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList();
+    expect(reach, hasLength(1));
+    expect(reach.single['rule_pointer'], '/forbidden_reachability/independent');
+    expect(reach.single['path'], 'packages/c/lib/main.dart');
+    expect(reach.single['project_id'], 'c');
+    expect(reach.single['source_range'], {
+      'path': 'packages/c/lib/main.dart',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 25},
+    });
+    expect(
+      reach.single['message'],
+      startsWith(
+        'Forbidden reachability rule "independent": "packages/c/lib/main.dart" → "packages/c/lib/private.dart". Edges: "packages/c/lib/main.dart":1:1-1:25 (project "c", context ',
+      ),
+    );
     final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
     expect(edges, hasLength(3));
     expect(edges.every((row) => row['project_id'] == 'c'), true);

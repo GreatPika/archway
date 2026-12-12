@@ -842,6 +842,43 @@ establish production cycle evaluation, compiler provenance, qualification,
 replay, executable framing, OS exit or installation acceptance. Those require
 their separate owning routes in [acceptance](../../docs/spec/acceptance.md).
 
+### Named local reachability
+
+Version 2 accepts optional root `forbidden_reachability`. Omission or an empty
+mapping is inactive. Rule keys use `[A-Za-z][A-Za-z0-9_.-]*`. Each closed rule
+requires nonempty OR lists `from` and `to`; each selector is a closed mapping
+containing only `path`, using the existing literal portable exact/directory-prefix
+shape and normalization. Root required fields remain unchanged. Nulls, unknown
+fields, wildcard paths, module/subsystem/dependency selectors and `ignore_edges`
+are rejected in this executable slice at the original property/list pointer before
+Plan publication and adapter admission. Future forms are not silently admitted.
+One immutable Plan collection owns the normalized selections; later source-byte
+or caller-value mutation affects only a newly loaded generation. Policy-only
+queries retain their existing projections and perform no compiler acquisition.
+
+For example, `forbidden_reachability: {ui_data: {from: [{path: lib/ui/}],
+to: [{path: lib/data/store.dart}]}}` rejects an actual qualified static chain from
+a UI source to that canonical file even when all direct permissions allow it.
+Unrelated files in one module do not stitch a path. Qualified forward local
+imports, exports and parts include conditional/type-only and denied-access facts
+across projects; raw/repeated conflicts, reverse membership and unresolved facts
+cannot create proof. Unowned canonical files participate, and a confirmed target
+outside the acquired corpus may be terminal. No outgoing edge is synthesized.
+No package-manager dependency traversal is added.
+
+Emit one `REACHABILITY_FORBIDDEN` error per violated rule in violations using the
+exact message and original-evidence grammar below. Require positive length,
+including a real self edge or return when selectors overlap. Minimize edge count,
+then compare the entire vertex sequence from target to source by repository text
+order. Retain each exact ordered pair's least original source path, numeric
+start/end coordinates, project and context. The rule pointer and first edge's
+source, project and full range anchor the finding. All original wire facts and
+independent access/cycle decisions remain. Findings are finalized synchronously
+before independent replay and survive late incompleteness: complete violations
+are negative/1, incomplete results incomplete/2. JSON2 and policy v2 gain no wire
+fields or version change. The standalone reference below defines additional
+finite future-form comparisons; it does not expand this runtime grammar.
+
 ### Standalone finite reachability conformance
 
 `oracle/reachability.dart` exposes a standalone JSON2 check comparison through

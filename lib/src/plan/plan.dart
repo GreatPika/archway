@@ -1,4 +1,5 @@
 import 'policy_definition.dart';
+import 'reachability_rules.dart';
 import 'project_format.dart';
 import 'repository_path.dart';
 
@@ -24,6 +25,7 @@ class Plan {
   final List<PlanNode> nodes;
   final ProjectFormat format;
   final bool intraModuleFileCycles;
+  final List<ReachabilityRule> forbiddenReachability;
 
   /// Selected owner IDs with their original first occupancy selection pointer.
   Map<String, String> get occupiedNodes => structure.occupiedNodes;
@@ -54,6 +56,7 @@ class Plan {
     List<PlanNode> nodes, {
     required this.format,
     this.intraModuleFileCycles = false,
+    Iterable<ReachabilityRule> forbiddenReachability = const [],
     Iterable<String> excludeDirectoryBasenames = const [],
     Map<String, String> occupiedNodes = const {},
     StructuralConfiguration? structure,
@@ -63,7 +66,8 @@ class Plan {
     Map<String, DependencyUseRules> externalRules = const {},
     Map<String, DependencyOwner> externalOwners = const {},
     Map<String, DependencyPlacementRule> declarationPlacements = const {},
-  }) : structure =
+  }) : forbiddenReachability = List.unmodifiable(forbiddenReachability),
+       structure =
            structure ?? StructuralConfiguration(occupiedNodes: occupiedNodes),
        projects = List.unmodifiable(projects),
        scope = List.unmodifiable(scope),

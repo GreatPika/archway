@@ -193,6 +193,7 @@ const _externalGrants = <String, Set<String>>{
     'inspection/observed_inputs.dart',
     'inspection/report.dart',
     'inspection/code_dependency_cycles.dart',
+    'inspection/dependency_reachability.dart',
   },
   'dart:typed_data': {
     'inspection/dart_resources.dart',
@@ -413,6 +414,7 @@ _Reach? _targetFamily(String target) {
     'inspection/assessment.dart' => _Reach.assessment,
     'inspection/code_dependency_cycles.dart' => _Reach.assessment,
     'inspection/code_file_dependencies.dart' => _Reach.assessment,
+    'inspection/dependency_reachability.dart' => _Reach.assessment,
     'inspection/forbidden_paths.dart' => _Reach.assessment,
     'inspection/required_files.dart' => _Reach.assessment,
     'inspection/report.dart' => _Reach.report,
@@ -1410,6 +1412,7 @@ void _capabilityTests() {
     ('lib/src/io/physical_paths.dart', 'dart:io'),
     ('lib/src/inspection/project_evidence.dart', 'dart:collection'),
     ('lib/src/inspection/code_dependency_cycles.dart', 'dart:convert'),
+    ('lib/src/inspection/dependency_reachability.dart', 'dart:convert'),
   ]) {
     test('exact file privilege $source $uri does not extend to helpers', () {
       final root = _policyFixture();
@@ -1704,6 +1707,7 @@ void _reachabilityTests() {
     'lib/src/inspection/assessment.dart',
     'lib/src/inspection/code_dependency_cycles.dart',
     'lib/src/inspection/code_file_dependencies.dart',
+    'lib/src/inspection/dependency_reachability.dart',
   ]) {
     for (final target in [
       'plan/policy_loader.dart',
@@ -1761,6 +1765,7 @@ void _reachabilityTests() {
     'lib/src/inspection/assessment.dart',
     'lib/src/inspection/code_dependency_cycles.dart',
     'lib/src/inspection/code_file_dependencies.dart',
+    'lib/src/inspection/dependency_reachability.dart',
     'lib/src/inspection/report.dart',
   ]) {
     for (final rooted in [false, true]) {

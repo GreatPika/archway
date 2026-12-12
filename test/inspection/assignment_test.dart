@@ -4,6 +4,7 @@ import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/inspection/report.dart';
 import 'package:archway/src/plan/plan.dart';
+import 'package:archway/src/plan/reachability_rules.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
@@ -480,6 +481,20 @@ void main() {
             PlanNode('right', 'Right', ['lib/right/'], [], [], [], 3),
           ],
           format: dartProjectFormat,
+          forbiddenReachability: [
+            ReachabilityRule(
+              'unsupported',
+              '/forbidden_reachability/unsupported',
+              ['lib/app/main.dart'],
+              ['lib/core/private.dart'],
+            ),
+            ReachabilityRule(
+              'independent',
+              '/forbidden_reachability/independent',
+              ['lib/left/a.dart'],
+              ['lib/right/b.dart'],
+            ),
+          ],
         );
         final independentCells = [
           for (final path in [
@@ -563,6 +578,27 @@ void main() {
               .map((row) => row['message']),
           [
             'Module dependency cycle: left → right → left. Edges: "lib/left/a.dart":1:1-1:17; "lib/right/b.dart":1:1-1:17.',
+          ],
+        );
+        expect(
+          result.violations.where(
+            (row) => row['code'] == 'REACHABILITY_FORBIDDEN',
+          ),
+          [
+            {
+              'code': 'REACHABILITY_FORBIDDEN',
+              'severity': 'error',
+              'message': 'Forbidden reachability rule "independent": "lib/left/a.dart" → "lib/right/b.dart". Edges: "lib/left/a.dart":1:1-1:17 (project "app", context "independent").',
+              'rule_pointer': '/forbidden_reachability/independent',
+              'path': 'lib/left/a.dart',
+              'project_id': 'app',
+              'source_range': {
+                'path': 'lib/left/a.dart',
+                'start': {'line': 1, 'column': 1},
+                'end': {'line': 1, 'column': 17},
+              },
+              'recovery_hints': <String>[],
+            },
           ],
         );
         expect(result.facts, hasLength(3));
