@@ -4,9 +4,11 @@ import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
+import 'package:crypto/crypto.dart';
 
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
+import 'support/dart_fixture.dart';
 import 'support/dart_package_fixtures.dart' show hostedFixture;
 
 // Each disposable fixture owns its root, buffers and teardown. Direct CLI
@@ -21,6 +23,107 @@ void main() {
       ),
     ),
   );
+  test('CLI reachability preserves proof, channels and final status', () async {
+    final root = await dartFixture(main: "import 'bridge.dart';\n");
+    await File('${root.path}/lib/app/end.dart').writeAsString('class End {}\n');
+    final policy = File('${root.path}/architecture.yaml');
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    for (final mode in ['violation', 'warning', 'incomplete', 'inactive']) {
+      final incomplete = mode == 'incomplete';
+      final active = mode != 'inactive';
+      final warningOnly = mode == 'warning';
+      await policy.writeAsString(
+        '$dartPolicy${active ? """
+forbidden_reachability:
+  boundary:
+    from: [{path: lib/app/main.dart}]
+    to: [{path: lib/app/end.dart}]
+    ignore_edges:
+      - {from: lib/app/main.dart, to: {path: lib/app/end.dart}}
+      ${warningOnly ? '- {from: lib/app/main.dart, to: {path: lib/app/bridge.dart}}' : ''}
+""" : ''}',
+      );
+      await File('${root.path}/lib/app/bridge.dart').writeAsString(
+        "export 'end.dart';\n${incomplete ? "import 'missing.dart';\n" : ''}",
+      );
+      final out = StringBuffer(), err = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      final expectedExit = incomplete ? 2 : (active && !warningOnly ? 1 : 0);
+      expect(exit, expectedExit, reason: mode);
+      expect(err.toString(), '');
+      expect(out.toString().endsWith('\n'), true);
+      expect(out.toString().split('\n'), hasLength(2));
+      final value = jsonObject(jsonDecode(out.toString()));
+      expect(schema.errors(value), isEmpty);
+      expect(value['schema_version'], 2);
+      expect(value['exit_code'], expectedExit);
+      expect(
+        value['status'],
+        incomplete ? 'incomplete' : (expectedExit == 1 ? 'negative' : 'ok'),
+      );
+      expect(value['diagnostics'], isEmpty);
+      final payload = jsonObject(value['payload']);
+      expect(payload['analysis_complete'], !incomplete);
+      expect(payload['tool_errors'], isEmpty);
+      expect(
+        jsonObjects(payload['violations']),
+        active && !warningOnly
+            ? [
+                {
+                  'code': 'REACHABILITY_FORBIDDEN',
+                  'severity': 'error',
+                  'message':
+                      'Forbidden reachability rule "boundary": "lib/app/main.dart" → "lib/app/bridge.dart" → "lib/app/end.dart". Edges: "lib/app/main.dart":1:1-1:22 (project "app", context "$context"); "lib/app/bridge.dart":1:1-1:19 (project "app", context "$context").',
+                  'rule_pointer': '/forbidden_reachability/boundary',
+                  'path': 'lib/app/main.dart',
+                  'project_id': 'app',
+                  'source_range': {
+                    'path': 'lib/app/main.dart',
+                    'start': {'line': 1, 'column': 1},
+                    'end': {'line': 1, 'column': 22},
+                  },
+                  'recovery_hints': <String>[],
+                },
+              ]
+            : isEmpty,
+      );
+      expect(
+        jsonObjects(payload['warnings']),
+        active && !incomplete
+            ? [
+                {
+                  'code': 'REACHABILITY_EXCEPTION_UNUSED',
+                  'severity': 'warning',
+                  'message': 'Unused reachability exception for rule "boundary": "lib/app/main.dart" → "lib/app/end.dart".',
+                  'rule_pointer':
+                      '/forbidden_reachability/boundary/ignore_edges/0',
+                  'path': null,
+                  'project_id': null,
+                  'source_range': null,
+                  'recovery_hints': <String>[],
+                },
+              ]
+            : isEmpty,
+      );
+      expect(
+        jsonObjects(payload['unknowns']).map((row) => row['code']),
+        incomplete ? ['UNRESOLVED_IMPORT'] : isEmpty,
+      );
+    }
+  });
   test('CLI selected declarations retain JSON2 attribution with incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
