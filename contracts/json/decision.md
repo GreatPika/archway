@@ -842,6 +842,60 @@ establish production cycle evaluation, compiler provenance, qualification,
 replay, executable framing, OS exit or installation acceptance. Those require
 their separate owning routes in [acceptance](../../docs/spec/acceptance.md).
 
+### Standalone finite reachability conformance
+
+`oracle/reachability.dart` exposes a standalone JSON2 check comparison through
+`verifyReachability(result, inventory)`. This is a test-only reference; runtime
+policy admission and the legacy linked comparison are separate routes. Its
+`ReachabilityInventory` supplies independently authored complete/partial state,
+all expected wire occurrences (including parallel and non-witness rows), optional
+proved dependency keys per occurrence, and rules with canonical endpoint sets
+and original rule/exception pointers. Selector sets are authored independently;
+no runtime matcher or traversal is imported. A local endpoint contains only a
+canonical path. A named endpoint contains only its proved key and exact full URI.
+
+The complete wire edge multiset is pinned before judgment. Only confirmed
+forward `import`, `export` and `part` facts participate; unresolved facts and
+reverse membership do not. Local paths do not require ownership or acquired
+target-file membership. Named targets require the separately supplied key and
+are terminal. Qualified evidence requires a nonempty source, project and context
+and a positive numeric original source range. Exact ordered pairs retain the
+least original evidence ranked by source, start/end coordinates, project and
+context. Exhaustive simple-prefix enumeration plus a final positive edge yields
+one shortest positive proof per rule, including actual returns to a selected
+source. Equal-length paths compare their entire vertex sequence from target to
+source; local vertices precede named vertices, with repository text order for
+paths, then named keys and exact URIs.
+
+Each exception masks only its exact directed endpoint pair for that rule. Its
+presence is checked against the entire qualified pair inventory, independently
+of traversal. Duplicate pairs retain the first supplied original pointer. Only
+independently authored complete state permits unused-exception warnings; partial
+state preserves positive findings and requires incomplete/2. Complete reports
+retain ok/0 or negative/1 according to all violations, including unrelated ones.
+
+`REACHABILITY_FORBIDDEN` belongs only to `payload.violations`; its error message is
+`Forbidden reachability rule <JSON quoted ID>: <vertex> → <vertex>. Edges: <JSON quoted source>:<start line>:<start col>-<end line>:<end col> (project <JSON quoted project>, context <JSON quoted context>).`
+Further vertices use ` → ` and further original edge locations use `; `. A local
+vertex is a JSON quoted path; a named vertex is
+`dependency(<JSON quoted key>, <JSON quoted exact full URI>)`. The original rule
+pointer and first edge's source, project and full range anchor the finding.
+`REACHABILITY_EXCEPTION_UNUSED` belongs only to `payload.warnings` with severity
+`warning`, original exception pointer, and null path, project and range. Its
+message is `Unused reachability exception for rule <JSON quoted ID>: <vertex> → <vertex>.`
+Both codes are rejected in every other existing diagnostic channel. Their exact
+multisets are compared while unrelated diagnostics retain their own owners.
+
+Direct authored tests challenge coherent fact/finding deletion, non-witness and
+parallel omission, fabricated or duplicate proofs, wrong key, path, range,
+pointer, attribution and channel, incomplete absence warnings, reverse ordering,
+positive returns, unowned intermediate files and terminal targets outside the
+corpus. This finite result comparison does not establish runtime policy loading,
+selector matching, production graph work or qualification, physical compiler
+provenance, replay completeness, linked dispatch, executable framing, OS exit or
+installation acceptance. These remain separate [acceptance](../../docs/spec/acceptance.md)
+routes; serialized facts cannot prove the supplied internal key or completeness.
+
 ## CLI grammar
 
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
