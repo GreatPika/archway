@@ -106,6 +106,12 @@ class Plan {
              for (final child in group.members) child: rank,
        });
 
+  /// Test declared ancestry using this generation's existing forest indexes.
+  bool moduleInSubsystem(String module, String subsystem) => _ancestorIds(
+    _nodesById[module]?.parentId,
+    _subsystemsById,
+  ).contains(subsystem);
+
   bool get hasNonlocalConstraints =>
       _externalRules.isNotEmpty || _externalOwners.isNotEmpty;
 

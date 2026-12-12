@@ -8,16 +8,31 @@ final _reservedDeviceName = RegExp(
 
 // Portable-path admission keeps drive, absolute, wildcard and parent-escape
 // rules at one canonicalization boundary.
-// ignore: halstead-volume, cyclomatic-complexity
 String normalizeRepositoryPath(
   String raw, {
   bool file = false,
   bool directory = false,
+}) => _normalizeRepositoryPath(raw, file: file, directory: directory);
+
+/// Canonical selector grammar; stars are ignored only for character admission.
+String normalizeRepositoryGlob(String raw) =>
+    _normalizeRepositoryPath(raw, file: true, glob: true);
+
+// Literal and glob paths share portability and canonical spelling authority.
+// Strict glob components reuse the literal portability transaction and its order.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
+String _normalizeRepositoryPath(
+  String raw, {
+  bool file = false,
+  bool directory = false,
+  bool glob = false,
 }) {
   final value = unicode.nfc(raw.replaceAll('\\', '/'));
   if (value.isEmpty ||
       value.startsWith('/') ||
-      _nonportablePathCharacters.hasMatch(value)) {
+      _nonportablePathCharacters.hasMatch(
+        glob ? value.replaceAll('*', '') : value,
+      )) {
     throw const FormatException(
       'Expected a portable repository-relative path.',
     );
@@ -28,6 +43,15 @@ String normalizeRepositoryPath(
   }
   final segments = <String>[];
   for (final part in value.split('/')) {
+    if (glob &&
+        (part.isEmpty ||
+            part == '.' ||
+            part == '..' ||
+            (part.contains('**') && part != '**'))) {
+      throw const FormatException(
+        'Expected nonempty glob components with isolated double stars.',
+      );
+    }
     if (part == '' || part == '.') continue;
     if (part == '..') {
       if (segments.isEmpty) {

@@ -84,7 +84,15 @@ no reachability pair. Conditional arms, type-only facts, independently denied
 access and conservative cross-context/project positive facts remain eligible.
 Raw-conflicted suppliers and repeated-disputed operands are withheld before both
 wire publication and any graph write. The common original-evidence rank above
-selects one representative for each exact pair.
+selects one representative for each exact pair. Structural selectors reuse
+`_assignFiles` ownership for acquired files and existing Plan ancestry for
+subsystems. When a structural rule is active, retain only scope-owned terminal
+metadata outside the corpus, obtained from the same existing target permission
+classification; path-only rules allocate no such metadata. Do not call ownership
+classification again for matching or infer ownership from raw `owns` claims.
+Plan compiles path patterns once; component/segment dynamic programming compares
+canonical files in O(P × L) with no IO or regex backtracking. Literal selectors
+and exact exception paths retain their existing semantics.
 
 `dependency_reachability.dart` evaluates immutable Plan rules synchronously in
 Stage F with one multi-source breadth-first traversal per rule, no per-rule graph

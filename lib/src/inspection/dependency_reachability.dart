@@ -25,12 +25,16 @@ class UnmatchedReachabilityException {
 /// Evaluate qualified local pairs synchronously, retaining one rule's scratch.
 // Render the chain and its full attributed original evidence with the same
 // first-edge anchor, preserving one aligned diagnostic publication operation.
-// ignore: halstead-volume
+// Ownership and ancestry callbacks reuse their existing owners; a parameter
+// carrier would hide these distinct inputs beside graph, rules and warning sink.
+// ignore: halstead-volume, number-of-parameters
 Iterable<Map<String, Object?>> reachabilityDiagnostics(
   Iterable<ReachabilityRule> rules,
   CodeFileDependencies files,
-  List<UnmatchedReachabilityException> unmatched,
-) sync* {
+  List<UnmatchedReachabilityException> unmatched, {
+  required String? Function(String) owner,
+  required bool Function(String, String) inSubsystem,
+}) sync* {
   for (final rule in rules) {
     for (final entry in rule.ignoredEdges.entries) {
       if (!files.contains(entry.key.$1, entry.key.$2)) {
@@ -39,7 +43,7 @@ Iterable<Map<String, Object?>> reachabilityDiagnostics(
         );
       }
     }
-    final chain = _shortest(rule, files);
+    final chain = _shortest(rule, files, owner, inSubsystem);
     if (chain.isEmpty) continue;
     final anchor = chain.first;
     final vertices = [
@@ -83,11 +87,17 @@ class _Reached {
 List<CodeDependencyEvidence> _shortest(
   ReachabilityRule rule,
   CodeFileDependencies files,
+  String? Function(String) owner,
+  bool Function(String, String) inSubsystem,
 ) {
   final reached = <String, _Reached>{};
   var layer = <_Reached>[];
   for (final source in files.vertices) {
-    if (rule.matchesSource(source)) {
+    if (rule.matchesSource(
+      source,
+      owner: rule.usesOwnership ? owner(source) : null,
+      inSubsystem: inSubsystem,
+    )) {
       final visit = _Reached(source, 0);
       reached[source] = visit;
       layer.add(visit);
@@ -117,7 +127,11 @@ List<CodeDependencyEvidence> _shortest(
           visit.edge = entry.value;
         }
         // A real final edge remains eligible even for an already visited source.
-        visit.matchesTarget ??= rule.matchesTarget(target);
+        visit.matchesTarget ??= rule.matchesTarget(
+          target,
+          owner: rule.usesOwnership ? owner(target) : null,
+          inSubsystem: inSubsystem,
+        );
         if (visit.matchesTarget == true &&
             (winner == null ||
                 comparePlanText(target, winner.target) < 0 ||

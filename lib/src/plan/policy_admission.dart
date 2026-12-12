@@ -307,7 +307,7 @@ Plan _validatedPlan(
     nodes,
     format: format,
     intraModuleFileCycles: policy['intra_module_file_cycles'] as bool? ?? false,
-    forbiddenReachability: _reachabilityRules(policy),
+    forbiddenReachability: _reachabilityRules(policy, nodes, subsystems),
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
       occupiedNodes: occupiedNodes,
@@ -2307,21 +2307,30 @@ List<ForbiddenPathRule> _forbiddenPaths(
 
 // Normalize selectors and exact exceptions together before immutable rule
 // publication, retaining original nested pointers and first duplicate ordinals.
-// ignore: halstead-volume
+// Preserve ordered selectors and original exception pointers in one rule admission.
+// ignore: halstead-volume, source-lines-of-code
 Iterable<ReachabilityRule> _reachabilityRules(
   Map<Object?, Object?> policy,
+  List<PlanNode> nodes,
+  List<PlanSubsystem> subsystems,
 ) sync* {
   final rules =
       policy['forbidden_reachability'] as Map<Object?, Object?>? ?? const {};
+  if (rules.isEmpty) return;
+  late final modules = {for (final node in nodes) node.id};
+  late final groups = {for (final subsystem in subsystems) subsystem.id};
+  bool declared(String kind, String id) =>
+      (kind == 'module' ? modules : groups).contains(id);
   for (final entry in rules.entries) {
     final id = entry.key as String;
     final pointer = '/forbidden_reachability/$id';
     final rule = entry.value as Map<Object?, Object?>;
-    List<String> selectors(String role) => [
+    List<ReachabilitySelector> selectors(String role) => [
       for (final (index, value) in (rule[role] as List<Object?>).indexed)
-        _policyPath(
-          (value as Map<Object?, Object?>)['path'] as String,
-          '$pointer/$role/$index/path',
+        _reachabilitySelector(
+          value as Map<Object?, Object?>,
+          '$pointer/$role/$index',
+          declared,
         ),
     ];
     final ignoredEdges = <(String, String), String>{};
@@ -2341,7 +2350,7 @@ Iterable<ReachabilityRule> _reachabilityRules(
       );
       ignoredEdges.putIfAbsent((source, target), () => location);
     }
-    yield ReachabilityRule(
+    yield ReachabilityRule.compiled(
       id,
       pointer,
       selectors('from'),
@@ -2349,4 +2358,46 @@ Iterable<ReachabilityRule> _reachabilityRules(
       ignoredEdges,
     );
   }
+}
+
+ReachabilitySelector _reachabilitySelector(
+  Map<Object?, Object?> selector,
+  String pointer,
+  bool Function(String, String) declared,
+) {
+  final kind = selector.keys.single as String;
+  final value = selector[kind] as String;
+  if (kind == 'path') {
+    try {
+      return ReachabilitySelector(
+        kind,
+        value.contains('*')
+            ? normalizeRepositoryGlob(value)
+            : _policyPath(value, '$pointer/path'),
+      );
+    } on FormatException catch (error, stack) {
+      Error.throwWithStackTrace(
+        PolicyAdmissionError(
+          PolicyDiagnostic(
+            'POLICY_PATH_INVALID',
+            'error',
+            error.message,
+            '$pointer/path',
+          ),
+        ),
+        stack,
+      );
+    }
+  }
+  if (!declared(kind, value)) {
+    throw PolicyAdmissionError(
+      PolicyDiagnostic(
+        'POLICY_SCHEMA_INVALID',
+        'error',
+        'Expected a declared $kind.',
+        '$pointer/$kind',
+      ),
+    );
+  }
+  return ReachabilitySelector(kind, value);
 }

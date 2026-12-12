@@ -450,10 +450,19 @@ projects containing Dart parts remains supported.
   Canonical local paths remain eligible for reachability despite ownership,
   corpus membership or access verdict; reverse membership and unresolved targets
   are excluded. No additional qualification, native acquisition or source pass occurs.
-  Plan's `reachability_rules.dart` holds normalized immutable exact/prefix rule
-  selections and one immutable normalized exact-pair-to-original-pointer map per
-  rule, admitted through the existing closed schema and semantic loader;
-  unsupported future syntax stays rejected. `dependency_reachability.dart` uses
+  Plan's `reachability_rules.dart` holds immutable typed module/subsystem and
+  normalized exact/prefix/glob selectors plus one normalized exact-pair-to-original-pointer
+  map per rule. Admission validates typed references before publication and
+  compiles glob components once. Identity indexes are lazy per requested structural
+  kind, so absent, empty and path-only rules scan no declaration identities.
+  `reachability_glob.dart` compares patterns with
+  component and segment dynamic programming bounded by O(P × L), without IO or
+  regex backtracking. Literal path portability remains owned by `repository_path.dart`.
+  Structural predicates use the existing assigned corpus ownership and Plan
+  ancestry indexes. Only when structural selection is active, the terminal file
+  projection retains scope-owned endpoints outside the corpus from the existing
+  target permission classification; it never reclassifies an edge or creates a
+  parallel ownership model. Dependency selectors remain rejected. `dependency_reachability.dart` uses
   bounded multi-source breadth-first layers per rule, lazily memoizing target
   membership once per reached vertex. It completes the winning layer, ranks
   destination then immediate predecessor using the already selected reverse
