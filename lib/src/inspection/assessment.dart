@@ -1411,7 +1411,8 @@ class InspectionAssessment {
 
   // This terminal transaction owns qualified publication, coverage adjustment
   // and both graph consumers; keeping it together makes their lifetime explicit.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // Selector callbacks and graph lifetimes remain in this single terminal transaction.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
   void _admitQualifiedFacts(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
@@ -1420,7 +1421,13 @@ class InspectionAssessment {
   ) {
     final reachability = plan.forbiddenReachability.isNotEmpty;
     final files = plan.intraModuleFileCycles || reachability
-        ? CodeFileDependencies(reachability: reachability)
+        ? CodeFileDependencies(
+            reachability: reachability,
+            structural: plan.forbiddenReachability.any(
+              (rule) => rule.usesOwnership,
+            ),
+            isCorpusFile: _files.containsKey,
+          )
         : null;
     final cycles = CodeDependencyCycles(
       plan.intraModuleFileCycles ? files : null,
@@ -1451,6 +1458,9 @@ class InspectionAssessment {
           plan.forbiddenReachability,
           files,
           unmatchedReachability,
+          owner: (path) =>
+              _files[path]?.ownership.ownerId ?? files.terminalOwner(path),
+          inSubsystem: plan.moduleInSubsystem,
         ),
       );
     }

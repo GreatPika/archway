@@ -42,14 +42,17 @@ void main() {
     expect(loaded.status, 'ok');
     final plan = loaded.plan ?? fail('Expected admitted reachability Plan.');
     expect(plan.forbiddenReachability.single.id, 'UI_Data');
-    expect(plan.forbiddenReachability.single.from, ['a/']);
+    expect(plan.forbiddenReachability.single.matchesSource('a/one.dart'), true);
     expect(() => plan.forbiddenReachability.clear(), throwsUnsupportedError);
     expect(
       () => plan.forbiddenReachability.single.from.clear(),
       throwsUnsupportedError,
     );
     await file.writeAsString('${base}forbidden_reachability: {}\n');
-    expect(plan.forbiddenReachability.single.to, ['b/file.dart']);
+    expect(
+      plan.forbiddenReachability.single.matchesTarget('b/file.dart'),
+      true,
+    );
     final fresh = await loadPlan(
       RepositorySelection(root.path),
       format: dartProjectFormat,
@@ -65,7 +68,7 @@ void main() {
       ('{ban: {from: [], to: [{path: b/}]}}', '/ban/from'),
       ('{ban: {from: [{path: a/}], to: null}}', '/ban/to'),
       (
-        '{ban: {from: [{path: a/}], to: [{path: "b/*.dart"}]}}',
+        '{ban: {from: [{path: a/}], to: [{path: "b/a**.dart"}]}}',
         '/ban/to/0/path',
       ),
       ('{ban: {from: [{module: a}], to: [{path: b/}]}}', '/ban/from/0/module'),
@@ -112,6 +115,195 @@ void main() {
       );
     }
   });
+  test(
+    'structural reachability validates declared kinds at original pointers',
+    () async {
+      final policy = <String, Object?>{
+        'version': 2,
+        'projects': [],
+        'scope': ['./'],
+        'exclude': [],
+        'nodes': [
+          {
+            'id': 'z',
+            'responsibility': 'Z',
+            'owns': ['z/'],
+            'allows': <String>[],
+            'public': <String>[],
+            'parent': 'inner',
+          },
+          {
+            'id': 'a',
+            'responsibility': 'A',
+            'owns': ['a/'],
+            'allows': <String>[],
+            'public': <String>[],
+          },
+        ],
+        'subsystems': [
+          {'id': 'outer', 'responsibility': 'Outer'},
+          {'id': 'inner', 'responsibility': 'Inner', 'parent': 'outer'},
+        ],
+        'forbidden_reachability': <String, Object?>{
+          'groups': {
+            'from': [
+              {'module': 'z'},
+              {'subsystem': 'outer'},
+            ],
+            'to': [
+              {'module': 'a'},
+            ],
+          },
+        },
+      };
+      expect(
+        (await loadPolicy(policy, format: dartProjectFormat)).status,
+        'ok',
+      );
+      for (final (selector, pointer) in <(Object?, String)>[
+        ({'module': 'outer'}, '/module'),
+        ({'module': 'missing'}, '/module'),
+        ({'subsystem': 'z'}, '/subsystem'),
+        ({'subsystem': 'missing'}, '/subsystem'),
+        ({'module': null}, '/module'),
+        ({'subsystem': 3}, '/subsystem'),
+        ({'module': 'z', 'path': 'z/'}, '/path'),
+        ({'unknown': 'z'}, '/unknown'),
+        ({}, ''),
+      ]) {
+        (policy['forbidden_reachability'] as Map)['groups'] = {
+          'from': [
+            {'path': 'a/'},
+            selector,
+          ],
+          'to': [
+            {'path': 'z/'},
+          ],
+        };
+        final rejected = await loadPolicy(policy, format: dartProjectFormat);
+        expect(rejected.status, 'invalid_policy', reason: '$selector');
+        expect(
+          rejected.diagnostics.single.rulePointer,
+          '/forbidden_reachability/groups/from/1$pointer',
+          reason: '$selector',
+        );
+      }
+    },
+  );
+  test(
+    'reachability glob selectors match bounded canonical component paths',
+    () async {
+      final policy = <String, Object?>{
+        'version': 2,
+        'projects': [],
+        'scope': [],
+        'exclude': [],
+        'nodes': [],
+        'subsystems': [],
+        'forbidden_reachability': <String, Object?>{},
+      };
+      for (final (pattern, selected, rejected)
+          in <(String, List<String>, List<String>)>[
+            (
+              'lib/*.dart',
+              ['lib/a.dart', 'lib/.dart'],
+              ['lib/deep/a.dart', 'other/a.dart', 'lib/A.DART'],
+            ),
+            (
+              '**/a.unit',
+              ['a.unit', 'x/a.unit', 'x/y/a.unit'],
+              ['a.unit/x', 'x/b.unit'],
+            ),
+            (
+              'lib/**/a.unit',
+              ['lib/a.unit', 'lib/x/a.unit', 'lib/x/y/a.unit'],
+              ['lib/a.unit/x', 'Lib/a.unit'],
+            ),
+            (
+              'lib/**',
+              ['lib/a.unit', 'lib/x/a.unit'],
+              ['library/a.unit', 'x/lib/a.unit'],
+            ),
+            ('**', ['a.unit', 'x/y.unit'], []),
+            (
+              'l*e/a*b*c.unit',
+              ['line/abc.unit', 'le/axbyc.unit'],
+              ['line/a/bc.unit', 'line/ab.unit'],
+            ),
+            (
+              r'café\**\*.unit',
+              ['café/a.unit', 'café/x/a.unit'],
+              ['cafe/a.unit'],
+            ),
+          ]) {
+        (policy['forbidden_reachability'] as Map)['glob'] = {
+          'from': [
+            {'path': pattern},
+          ],
+          'to': [
+            {'path': pattern},
+          ],
+        };
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
+        expect(loaded.status, 'ok', reason: pattern);
+        final rule = (loaded.plan ?? fail('Expected admitted glob Plan.'))
+            .forbiddenReachability
+            .single;
+        for (final path in selected) {
+          expect(
+            rule.matchesSource(path),
+            true,
+            reason: '$pattern selects $path',
+          );
+          expect(
+            rule.matchesTarget(path),
+            true,
+            reason: '$pattern selects $path',
+          );
+        }
+        for (final path in rejected) {
+          expect(
+            rule.matchesTarget(path),
+            false,
+            reason: '$pattern rejects $path',
+          );
+        }
+      }
+      for (final pattern in [
+        'a/**b',
+        'a/b**',
+        'a/***',
+        'a//*.unit',
+        './*.unit',
+        'a/../*.unit',
+        '/**',
+        'a/*/',
+        'a/?.unit',
+        'a/[ab].unit',
+        'a/{b,c}.unit',
+        'a/CON.*',
+        'a/*.',
+        'a/* ',
+        'C:/*.unit',
+      ]) {
+        (policy['forbidden_reachability'] as Map)['glob'] = {
+          'from': [
+            {'path': 'a/'},
+          ],
+          'to': [
+            {'path': pattern},
+          ],
+        };
+        final loaded = await loadPolicy(policy, format: dartProjectFormat);
+        expect(loaded.status, 'invalid_policy', reason: pattern);
+        expect(
+          loaded.diagnostics.single.rulePointer,
+          '/forbidden_reachability/glob/to/0/path',
+          reason: pattern,
+        );
+      }
+    },
+  );
   test('file cycle setting admits only literal optional Booleans', () async {
     final root = await Directory.systemTemp.createTemp('archway-file-setting-');
     addTearDown(() => root.delete(recursive: true));

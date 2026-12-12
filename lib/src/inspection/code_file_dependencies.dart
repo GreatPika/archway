@@ -8,9 +8,21 @@ class CodeFileDependencies {
   final sameOwner = <String, Map<String, CodeDependencyEvidence>>{};
   final Map<String, Map<String, CodeDependencyEvidence>>? _remaining;
 
-  CodeFileDependencies({bool reachability = false})
-    : _remaining = reachability ? {} : null;
+  final Map<String, String>? _terminalOwners;
+  final bool Function(String)? isCorpusFile;
 
+  CodeFileDependencies({
+    bool reachability = false,
+    bool structural = false,
+    this.isCorpusFile,
+  }) : _remaining = reachability ? {} : null,
+       _terminalOwners = structural ? {} : null;
+
+  String? terminalOwner(String path) => _terminalOwners?[path];
+
+  // Pair partitioning and optional terminal metadata consume the same classification.
+  // Keep this atomic admission rather than repeat or detach target qualification.
+  // ignore: cyclomatic-complexity
   void add(
     String? sourceOwner,
     String? targetOwner,
@@ -20,6 +32,11 @@ class CodeFileDependencies {
     if (fact.kind == DirectDirectiveKind.partOf) return;
     final target = (fact.target as DirectLocalTarget).path;
     if (target == null) return;
+    if (_terminalOwners != null &&
+        targetOwner != null &&
+        !(isCorpusFile?.call(target) ?? false)) {
+      _terminalOwners[target] = targetOwner;
+    }
     final same =
         sourceOwner != null &&
         sourceOwner == targetOwner &&

@@ -1096,7 +1096,8 @@ String? _validateForbiddenPathSelector(Object? path, String pointer) {
 // or selector pointer; splitting the walk obscures that diagnostic precedence.
 // Keep the closed rule, selector and exception shapes in one admission pass
 // so malformed input reports its original property before semantic loading.
-// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
+// Typed one-field alternatives remain in the same closed original-pointer walk.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
 String? _validateReachability(Map<Object?, Object?> policy) {
   const at = '/forbidden_reachability';
   if (!policy.containsKey('forbidden_reachability')) return null;
@@ -1119,10 +1120,22 @@ String? _validateReachability(Map<Object?, Object?> policy) {
       if (selectors is! List<Object?> || selectors.isEmpty) return location;
       for (final (index, selector) in selectors.indexed) {
         final path = '$location/$index';
-        final fields = _validateFields(selector, ['path'], [], path);
+        final fields = _validateFields(selector, [], [
+          'path',
+          'module',
+          'subsystem',
+        ], path);
         if (fields != null) return fields;
-        if (!_schemaPath((selector as Map<Object?, Object?>)['path'])) {
-          return '$path/path';
+        final selection = selector as Map<Object?, Object?>;
+        if (selection.isEmpty) return path;
+        if (selection.length != 1) {
+          return '$path/${selection.keys.skip(1).first}';
+        }
+        final kind = selection.keys.single as String;
+        if (kind == 'path'
+            ? !_reachabilityPath(selection[kind])
+            : !_identifier(selection[kind])) {
+          return '$path/$kind';
         }
       }
     }
@@ -1150,3 +1163,7 @@ String? _validateReachability(Map<Object?, Object?> policy) {
   }
   return null;
 }
+
+// Shape admission only; Plan normalizes and validates compiled glob grammar once.
+bool _reachabilityPath(Object? value) =>
+    value is String && _schemaPath(value.replaceAll('*', 'x'));

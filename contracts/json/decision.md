@@ -846,12 +846,25 @@ their separate owning routes in [acceptance](../../docs/spec/acceptance.md).
 
 Version 2 accepts optional root `forbidden_reachability`. Omission or an empty
 mapping is inactive. Rule keys use `[A-Za-z][A-Za-z0-9_.-]*`. Each closed rule
-requires nonempty OR lists `from` and `to`; each selector is a closed mapping
-containing only `path`, using the existing literal portable exact/directory-prefix
-shape and normalization. Root required fields remain unchanged. Nulls, unknown
-fields, wildcard paths and module/subsystem/dependency selectors
-are rejected in this executable slice at the original property/list pointer before
-Plan publication and adapter admission. Future forms are not silently admitted.
+requires nonempty OR lists `from` and `to`; each selector is a closed one-field
+mapping containing `module`, `subsystem` or `path`. Structural selectors require
+a declared identity of the requested kind. Modules match existing scope-aware
+ownership; subsystems match their entire descendant module set through the
+existing ancestry, never a raw ownership prefix. Path matching independently
+selects canonical repository-relative file vertices regardless of ownership.
+Plain paths retain existing literal portable exact/directory-prefix normalization.
+A path containing `*` is a glob: normalize separators and NFC once at Plan
+admission, preserve case, and require nonempty portable components with no dot or
+parent component or trailing separator. `*` matches zero or more characters
+within one component; a whole `**` consumes zero or more components. Adjacent
+stars outside a whole `**`, `?`, character classes and brace expansion are invalid.
+Compiled component matching is bounded by O(P × L) for pattern length P and path
+length L, without filesystem expansion or backtracking. Existing literal fields
+and exact exception endpoints never acquire glob meaning. Root required fields
+remain unchanged. Nulls, unknown fields, malformed paths, missing or wrong-kind
+references and dependency selectors are rejected at the original property/list
+pointer before Plan publication and adapter admission. Future forms are not
+silently admitted.
 Each rule optionally admits `ignore_edges`, a list of closed
 `{from: <exact file>, to: {path: <exact file>}}` mappings. Normalize both paths as
 repository files, rejecting directory suffixes at the original `/from` or

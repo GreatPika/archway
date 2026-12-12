@@ -46,6 +46,58 @@ void main() {
       ];
       policy['forbidden_reachability'] = {'ban': rule};
       expect(validators['policy']!.errors(policy), isEmpty);
+      rule['from'] = [
+        {'module': 'a'},
+        {'subsystem': 'outer'},
+        {'path': 'a/'},
+      ];
+      rule['to'] = [
+        {'subsystem': 'inner'},
+        {'module': 'b'},
+      ];
+      expect(validators['policy']!.errors(policy), isEmpty);
+      for (final pattern in [
+        r'café\**\*.unit',
+        '**/a.unit',
+        'lib/**/a.unit',
+        'lib/**',
+        'lib/a*b.unit',
+      ]) {
+        rule['to'] = [
+          {'path': pattern},
+        ];
+        expect(validators['policy']!.errors(policy), isEmpty, reason: pattern);
+      }
+      for (final pattern in [
+        'a/**b',
+        'a/b**',
+        'a/***',
+        'a//*.unit',
+        './*.unit',
+        'a/../*.unit',
+        '/**',
+        'a/*/',
+        'a/?.unit',
+        'a/[ab].unit',
+        'a/{b,c}.unit',
+        'a/CON.*',
+        'a/*.',
+        'a/* ',
+        'C:/*.unit',
+      ]) {
+        rule['to'] = [
+          {'path': pattern},
+        ];
+        expect(
+          validators['policy']!.errors(policy),
+          isNotEmpty,
+          reason: pattern,
+        );
+      }
+      rule['to'] = [
+        {'module': 'b'},
+      ];
+
       for (final value in <Object?>[
         null,
         <Object?>[],
@@ -60,7 +112,7 @@ void main() {
           'ban': {
             ...rule,
             'to': [
-              {'module': 'b'},
+              {'module': 3},
             ],
           },
         },
@@ -68,7 +120,7 @@ void main() {
           'ban': {
             ...rule,
             'to': [
-              {'path': 'b/*.dart'},
+              {'path': 'b/a**.dart'},
             ],
           },
         },

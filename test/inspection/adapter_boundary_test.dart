@@ -529,6 +529,205 @@ Future<void> _codeCycles() async {
     );
   }
   final originalRules = policy['forbidden_reachability'];
+  policy['subsystems'] = [
+    {'id': 'outer', 'responsibility': 'Outer'},
+    {'id': 'inner', 'responsibility': 'Inner', 'parent': 'outer'},
+  ];
+  final structuralNodes = policy['nodes'] as List;
+  for (final raw in structuralNodes) {
+    final node = raw as Map<String, Object?>;
+    if (node['id'] == 'b') {
+      node['parent'] = 'inner';
+      node['owns'] = ['b/', 'terminal/'];
+    }
+    if (node['id'] == 'e') node['parent'] = 'outer';
+    if (['c', 'd'].contains(node['id'])) node['public'] = <String>[];
+  }
+  policy['scope'] = ['a/', 'b/', 'd/', 'e/', 'f/', 'terminal/', 'unowned.unit'];
+  policy['exclude'] = ['d/'];
+  policy['forbidden_reachability'] = {
+    for (final (id, from, to) in <(String, List<Object?>, List<Object?>)>[
+      (
+        'glob_path',
+        [
+          {'path': 'e/*.unit'},
+        ],
+        [
+          {'path': 'terminal/**/one.unit'},
+        ],
+      ),
+      (
+        'glob_separator',
+        [
+          {'path': 'e/*.unit'},
+        ],
+        [
+          {'path': 'terminal/*/one.unit'},
+        ],
+      ),
+      (
+        'glob_source_separator',
+        [
+          {'path': 'e/*/one.unit'},
+        ],
+        [
+          {'path': 'terminal/**'},
+        ],
+      ),
+
+      (
+        'nested',
+        [
+          {'module': 'a'},
+        ],
+        [
+          {'subsystem': 'outer'},
+        ],
+      ),
+      (
+        'outer_source',
+        [
+          {'subsystem': 'outer'},
+        ],
+        [
+          {'module': 'a'},
+        ],
+      ),
+      (
+        'module_or',
+        [
+          {'module': 'f'},
+          {'module': 'a'},
+        ],
+        [
+          {'module': 'b'},
+        ],
+      ),
+      (
+        'terminal_group',
+        [
+          {'module': 'e'},
+        ],
+        [
+          {'module': 'b'},
+          {'subsystem': 'inner'},
+        ],
+      ),
+      (
+        'excluded_target',
+        [
+          {'path': 'e/'},
+        ],
+        [
+          {'module': 'd'},
+        ],
+      ),
+      (
+        'outside_target',
+        [
+          {'path': 'e/'},
+        ],
+        [
+          {'module': 'c'},
+        ],
+      ),
+      (
+        'excluded_source',
+        [
+          {'module': 'd'},
+        ],
+        [
+          {'path': 'c/'},
+        ],
+      ),
+      (
+        'outside_source',
+        [
+          {'module': 'c'},
+        ],
+        [
+          {'path': 'd/'},
+        ],
+      ),
+      (
+        'unowned_source',
+        [
+          {'subsystem': 'inner'},
+        ],
+        [
+          {'path': 'e/'},
+        ],
+      ),
+      (
+        'excluded_path',
+        [
+          {'path': 'e/'},
+        ],
+        [
+          {'path': 'd/'},
+        ],
+      ),
+      (
+        'outside_path',
+        [
+          {'path': 'e/'},
+        ],
+        [
+          {'path': 'c/'},
+        ],
+      ),
+      (
+        'unowned_path',
+        [
+          {'path': 'e/'},
+        ],
+        [
+          {'path': 'unowned.unit'},
+        ],
+      ),
+    ])
+      id: {'from': from, 'to': to},
+  };
+  await _writePolicy(root, policy);
+  final structuralReport = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(
+    structuralReport.payload['policy_valid'],
+    true,
+    reason: structuralReport.diagnostics.toString(),
+  );
+  final structuralFindings = jsonObjects(structuralReport.payload['violations'])
+      .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN');
+  expect(structuralFindings.map((row) => row['rule_pointer']).toSet(), {
+    for (final id in [
+      'glob_path',
+      'nested',
+      'outer_source',
+      'module_or',
+      'terminal_group',
+      'excluded_path',
+      'outside_path',
+      'unowned_path',
+    ])
+      '/forbidden_reachability/$id',
+  });
+  expect(
+    structuralFindings.singleWhere(
+      (row) => row['rule_pointer'] == '/forbidden_reachability/nested',
+    )['message'],
+    contains('"a/one.unit" → "b/one.unit"'),
+  );
+  policy['subsystems'] = <Object?>[];
+  policy['scope'] = ['./'];
+  policy['exclude'] = <String>[];
+  for (final raw in structuralNodes) {
+    final node = raw as Map<String, Object?>;
+    node.remove('parent');
+    if (['c', 'd'].contains(node['id'])) {
+      node['public'] = ['${node['id']}/one.unit'];
+    }
+    node['owns'] = ['${node['id']}/'];
+  }
   policy['forbidden_reachability'] = {
     for (final id in ['masked', 'other'])
       id: {
