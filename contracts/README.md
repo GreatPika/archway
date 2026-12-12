@@ -67,10 +67,10 @@ loads another schema nor changes either map. Refresh the byte receipt only after
 schema, response fixture and normative-text changes are final. Manifest-only mode
 checks inventory and bytes; it does not run that structural parity check.
 
-After changing the policy schema's `$defs.path.pattern`, regenerate Plan's
-checked-in Dart derivative from the repository root with
+After changing `$defs.path.pattern` or `$defs.namedExceptionUri.allOf` in the
+policy schema, regenerate Plan's checked-in Dart patterns from the repository root with
 `dart run tool/validation/generate_policy_path_pattern.dart`. The existing
-JSON schema conformance suite checks the expression and the exact derivative
+JSON schema conformance suite checks the expressions and the exact derivative
 bytes without writing. A valid bundle receipt alone does not prove freshness.
 
 Schemas define structure; normative text defines semantic constraints, ordering,

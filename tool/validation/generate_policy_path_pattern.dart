@@ -2,45 +2,56 @@ import 'dart:convert';
 import 'dart:io';
 
 const policySchemaSource = 'contracts/json/policy.schema.json';
-const policyPathDerivative = 'lib/src/plan/policy_path_pattern.g.dart';
-const _patternField = r'$defs.path.pattern';
+const policyPatternDerivative = 'lib/src/plan/policy_path_pattern.g.dart';
 
-/// Renders the fixed policy path expression after validating its syntax.
-List<int> renderPolicyPathPattern(String schemaSource) {
+/// Renders the policy patterns shared by the parsed schema and Plan validation.
+List<int> renderPolicyPatterns(String schemaSource) {
   final schema = jsonDecode(schemaSource);
-  final pattern = switch (schema) {
-    {r'$defs': {'path': {'pattern': final String value}}} => value,
-    _ => throw const FormatException('Expected a string at $_patternField.'),
-  };
-
-  // Match the pinned JSON Schema validator's ECMAScript Unicode mode.
-  try {
-    RegExp(pattern, unicode: true);
-  } on FormatException catch (error, stack) {
-    Error.throwWithStackTrace(
-      FormatException('Invalid regex at $_patternField: ${error.message}'),
-      stack,
+  if (schema
+      case {
+        r'$defs': {
+          'path': {'pattern': final String pathPattern},
+          'namedExceptionUri': {'allOf': final List<Object?> uriRules},
+        },
+      }
+      when uriRules.isNotEmpty) {
+    final uriPatterns = uriRules.map(
+      (rule) => switch (rule) {
+        {'pattern': final String pattern} => _patternLiteral(pattern),
+        _ => throw const FormatException(
+          'Expected a named exception URI pattern.',
+        ),
+      },
+    );
+    return utf8.encode(
+      '// Generated from $policySchemaSource. Do not edit.\n'
+      'const policyPathPattern =\n    ${_patternLiteral(pathPattern)};\n\n'
+      'const namedExceptionUriPatterns = [\n'
+      '${uriPatterns.map((pattern) => '  $pattern,\n').join()}'
+      '];\n',
     );
   }
+  throw const FormatException(
+    'Missing policy path or named exception URI patterns.',
+  );
+}
 
+String _patternLiteral(String pattern) {
+  // Match the pinned JSON Schema validator's ECMAScript Unicode mode.
+  RegExp(pattern, unicode: true);
   // A JSON double-quoted literal needs Dart interpolation escaping too.
-  final literal = jsonEncode(pattern)
+  return jsonEncode(pattern)
       .replaceAll(r'$', r'\$')
       .replaceAll('\u2028', r'\u2028')
       .replaceAll('\u2029', r'\u2029');
-  return utf8.encode(
-    '// Generated from $policySchemaSource ($_patternField). Do not edit.\n'
-    'const policyPathPattern =\n'
-    '    $literal;\n',
-  );
 }
 
 void main() {
   try {
-    final output = renderPolicyPathPattern(
+    final output = renderPolicyPatterns(
       File(policySchemaSource).readAsStringSync(),
     );
-    File(policyPathDerivative).writeAsBytesSync(output);
+    File(policyPatternDerivative).writeAsBytesSync(output);
   } on FormatException catch (error) {
     stderr.writeln(error);
     exitCode = 1;
