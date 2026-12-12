@@ -240,6 +240,53 @@ void main() {
       returnsNormally,
     );
   });
+  test('linked check rejects code cycle diagnostics outside violations', () {
+    final policy = _cyclePolicy()
+      ..['nodes'] = <Object?>[]
+      ..['scope'] = <Object?>[]
+      ..['intra_module_file_cycles'] = false;
+    for (final code in ['MODULE_DEPENDENCY_CYCLE', 'INTRA_MODULE_FILE_CYCLE']) {
+      for (final channel in [
+        'warnings',
+        'unknowns',
+        'tool_errors',
+        'diagnostics',
+      ]) {
+        final report = readContractJson(directory, 'fixtures/check-empty.json');
+        final payload = jsonObject(report['payload']);
+        final incomplete = channel == 'unknowns' || channel == 'tool_errors';
+        if (incomplete) {
+          report['status'] = 'incomplete';
+          report['exit_code'] = 2;
+          payload['analysis_complete'] = false;
+        }
+        final misplaced = {
+          ...jsonObjects(payload['warnings']).single,
+          'code': code,
+          'severity': incomplete ? 'error' : 'warning',
+          'message': 'Fabricated code cycle.',
+        };
+        (channel == 'diagnostics' ? report : payload)[channel] = [misplaced];
+        final reason = '$code in $channel';
+        expect(
+          validators['public-result']!.errors(report),
+          isEmpty,
+          reason: reason,
+        );
+        expect(() => invariants(report), returnsNormally, reason: reason);
+        expect(
+          () => verifyLinked(report, policy, expectedCycleEdges: const []),
+          throwsFormatException,
+          reason: reason,
+        );
+        expect(
+          () => verifyLinked(report, policy),
+          throwsFormatException,
+          reason: '$reason without an explicit inventory',
+        );
+      }
+    }
+  });
   test(
     'finite module cycles require exact independent witnesses and anchors',
     () {
