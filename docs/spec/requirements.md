@@ -229,8 +229,11 @@ defines fields, provenance and diagnostics. Required files use the separate
 - Declared allows use their normalized raw graph, including grants denied by layers and excluding normalized-away self-allows. Each cyclic component emits one `POLICY_CYCLE` warning with a real simple closed directed chain, starting at its least module ID in repository text order. Choose its least internal successor, then a shortest forward return path with the least preceding-level predecessor on ties. The primary pointer is that first module's original `/nodes/i/allows`; the message lists every transition's original allows-list pointer and target. These warnings preserve Plan validity, direct access decisions and policy-only command status, without source or SDK acquisition.
 - Exact parser restrictions, path semantics, public diagnostic precedence and policy pointers are defined by [decision.md](../../contracts/json/decision.md) and [compatibility](../../contracts/compatibility/decisions.md).
 
-Experimental current-source version 2 policies accept optional ordered local
-`examples`: closed `{from, to: {path}, expect, reason?}` rows. Exact portable files
+Experimental current-source version 2 policies accept optional ordered
+`examples`: closed `{from, to, expect, reason?}` rows. The exclusive closed targets
+are `{path}` and `{dependency, specifier?, target_file?}`. Named keys use the bound
+format vocabulary, literals are exact decoded nonempty strings, and target files
+normalize within their packageUri, SDK-root or embedder-library namespace. Exact portable files
 normalize through the shared lexical grammar without existence checks. Expect
 `allowed` or `denied`; only denied may pin a nonempty exact principal reason.
 Validate and common check evaluate every row once after base admission and before
@@ -241,8 +244,11 @@ expected/actual evidence and available governing policy pointer. Passing rows
 create no source facts. All load routes reject malformed shape at the original
 field, but owner/node/subsystem/allows/export skip assertion comparison. Omission
 and `[]` add no row work. Upgrade before adding the key: older loaders reject it.
-This local stage does not admit hypothetical package/SDK targets. Exact semantics
-are owned by the [local examples contract](../../contracts/json/decision.md#local-policy-examples).
+Named rows use the same foreign-owner/name/file/literal precedence as actual uses,
+without resolution or provenance proof. Missing reached facets are unevaluable;
+a known independent denial still satisfies bare denied, while unknown priority
+makes any reason pin unevaluable. Default actual-use behavior remains unchanged.
+Exact semantics are owned by the [examples contract](../../contracts/json/decision.md#policy-examples).
 
 ## CLI and results
 

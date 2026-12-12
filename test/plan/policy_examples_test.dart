@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:archway/src/plan/policy_definition.dart';
@@ -62,7 +63,7 @@ void main() {
         ('[{from: ui/a.dart, to: {path: billing/api.dart}}]', '/0/expect'),
         ('[{from: ui/a.dart, to: {path: 3}, expect: allowed}]', '/0/to/path'),
         (
-          '[{from: ui/a.dart, to: {dependency: "dart:io"}, expect: allowed}]',
+          '[{from: ui/a.dart, to: {dependency: "other:io"}, expect: allowed}]',
           '/0/to/dependency',
         ),
         (
@@ -133,6 +134,537 @@ void main() {
         "examples: [{from: 'ui\\café.dart', to: {path: 'billing/./a/../api.dart'}, expect: allowed}]\n",
       );
       expect(normalized.status, 'ok');
+    }
+  });
+  test('named runtime shape preserves exact facets and original errors on every load', () async {
+    final root = await Directory.systemTemp.createTemp('archway-named-shape-');
+    addTearDown(() => root.delete(recursive: true));
+    final policy = File('${root.path}/architecture.yaml');
+    for (final enabled in [false, true]) {
+      Future<PlanLoad> load(Map<String, Object?> target) async {
+        await policy.writeAsString(
+          '$_base'
+          'examples: [${jsonEncode({'from': 'ui/future.dart', 'to': target, 'expect': 'allowed'})}]\n',
+        );
+        return loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+          evaluateExamples: enabled,
+        );
+      }
+
+      for (final target in <Map<String, Object?>>[
+        for (final key in ['dart:io', 'package:collection']) ...[
+          {'dependency': key},
+          {'dependency': key, 'specifier': ' exact decoded \u00e9 value '},
+          {'dependency': key, 'target_file': r'src\a/../café.dart'},
+          {'dependency': key, 'specifier': 'x', 'target_file': 'api.dart'},
+        ],
+      ]) {
+        final loaded = await load(target);
+        expect(
+          loaded.status,
+          'ok',
+          reason: '$target ${loaded.diagnostics.map((d) => d.message)}',
+        );
+      }
+      for (final (target, field) in <(Map<String, Object?>, String)>[
+        ({'dependency': 'dart:io', 'path': 'ui/a.dart'}, 'path'),
+        ({'dependency': 'dart:io', 'other/key~': 1}, 'other~1key~0'),
+        for (final key in [
+          3,
+          '',
+          'io',
+          'other:io',
+          'dart:io/path',
+          'dart:*',
+          'package:foo-bar',
+          'dart:io\n',
+        ])
+          ({'dependency': key}, 'dependency'),
+        for (final literal in [3, '', null])
+          ({'dependency': 'dart:io', 'specifier': literal}, 'specifier'),
+        for (final file in [
+          3,
+          null,
+          '',
+          '../a.dart',
+          'src/../../a.dart',
+          '/a.dart',
+          r'\a.dart',
+          'C:/a.dart',
+          'src/',
+          'src/.',
+          'src/..',
+          'a*.dart',
+          'CON.dart',
+          'a.',
+        ])
+          ({'dependency': 'dart:io', 'target_file': file}, 'target_file'),
+        ({'specifier': 'dart:io'}, 'specifier'),
+      ]) {
+        final loaded = await load(target);
+        expect(loaded.status, 'invalid_policy', reason: '$target');
+        expect(loaded.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+        expect(
+          loaded.diagnostics.single.rulePointer,
+          '/examples/0/to/$field',
+          reason: '$target',
+        );
+        expect((await load({'dependency': 'dart:io'})).status, 'ok');
+      }
+    }
+  });
+  test('named policy verdicts preserve owner name file and literal precedence', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-named-verdicts-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final policy = File('${root.path}/architecture.yaml');
+    for (final key in ['package:collection', 'dart:io']) {
+      final prefix = '/external_dependencies/modules/UI';
+      final entry = '$prefix/entrypoints/$key';
+      for (final (rules, facets, decision, reason, pointer)
+          in <
+            (
+              Map<String, Object?>,
+              Map<String, Object?>,
+              String,
+              String,
+              String?,
+            )
+          >[
+            ({}, {}, 'allowed', 'external_unrestricted', null),
+            (
+              {
+                'allow': [key],
+              },
+              {},
+              'allowed',
+              'external_unrestricted',
+              null,
+            ),
+            (
+              {'allow': []},
+              {},
+              'denied',
+              'external_not_allowed',
+              '$prefix/allow',
+            ),
+            (
+              {
+                'deny': [key],
+                'entrypoints': {
+                  key: {
+                    'targets': {
+                      'allow': ['api.dart'],
+                    },
+                    'specifiers': {
+                      'allow': ['public'],
+                    },
+                  },
+                },
+              },
+              {},
+              'denied',
+              'external_denied',
+              '$prefix/deny/0',
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'targets': {'allow': <String>[]},
+                    'specifiers': {
+                      'allow': ['public'],
+                    },
+                  },
+                },
+              },
+              {},
+              'denied',
+              'external_not_allowed',
+              '$entry/targets/allow',
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'targets': {
+                      'allow': ['api.dart'],
+                    },
+                    'specifiers': {
+                      'allow': ['public'],
+                    },
+                  },
+                },
+              },
+              {'target_file': 'private.dart'},
+              'denied',
+              'external_not_allowed',
+              '$entry/targets/allow',
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'targets': {
+                      'allow': ['api.dart'],
+                    },
+                    'specifiers': {
+                      'allow': ['public'],
+                    },
+                  },
+                },
+              },
+              {'target_file': 'api.dart'},
+              'undetermined',
+              'external_specifier_unknown',
+              null,
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'targets': {
+                      'allow': ['api.dart'],
+                    },
+                    'specifiers': {
+                      'allow': ['public'],
+                    },
+                  },
+                },
+              },
+              {},
+              'undetermined',
+              'external_target_unknown',
+              null,
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'targets': {
+                      'allow': ['src/café.dart'],
+                    },
+                    'specifiers': {
+                      'allow': [' exact é value '],
+                    },
+                  },
+                },
+              },
+              {
+                'target_file': r'src\nested/../café.dart',
+                'specifier': ' exact é value ',
+              },
+              'allowed',
+              'external_unrestricted',
+              null,
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'specifiers': {
+                      'allow': [' exact é value '],
+                    },
+                  },
+                },
+              },
+              {'specifier': 'exact é value'},
+              'denied',
+              'external_not_allowed',
+              '$entry/specifiers/allow',
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'specifiers': {
+                      'deny': ['blocked'],
+                    },
+                  },
+                },
+              },
+              {'specifier': 'blocked'},
+              'denied',
+              'external_denied',
+              '$entry/specifiers/deny/0',
+            ),
+            (
+              {
+                'entrypoints': {
+                  key: {
+                    'specifiers': {
+                      'deny': ['blocked'],
+                    },
+                  },
+                },
+              },
+              {'specifier': 'public'},
+              'allowed',
+              'external_unrestricted',
+              null,
+            ),
+          ]) {
+        final target = {'dependency': key, ...facets};
+        final row = {
+          'from': 'ui/future.dart',
+          'to': target,
+          'expect': decision == 'undetermined' ? 'allowed' : decision,
+          if (decision == 'denied') 'reason': reason,
+        };
+        await policy.writeAsString(
+          '$_base'
+          'external_dependencies: ${jsonEncode({
+            'modules': {'UI': rules},
+          })}\nexamples: [${jsonEncode(row)}]\n',
+        );
+        final loaded = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+          evaluateExamples: true,
+        );
+        expect(
+          loaded.status,
+          decision == 'undetermined' ? 'invalid_policy' : 'ok',
+          reason:
+              '$key $rules $facets ${loaded.diagnostics.map((d) => d.message)}',
+        );
+        if (decision == 'undetermined') {
+          expect(loaded.diagnostics.single.code, 'POLICY_EXAMPLE_UNEVALUABLE');
+          expect(
+            loaded.diagnostics.single.message,
+            contains('actual undetermined/$reason'),
+          );
+        } else if (decision == 'denied') {
+          row['expect'] = 'allowed';
+          row.remove('reason');
+          await policy.writeAsString(
+            '$_base'
+            'external_dependencies: ${jsonEncode({
+              'modules': {'UI': rules},
+            })}\nexamples: [${jsonEncode(row)}]\n',
+          );
+          final mismatch = await loadPlan(
+            RepositorySelection(root.path),
+            format: dartProjectFormat,
+            evaluateExamples: true,
+          );
+          expect(mismatch.diagnostics.single.code, 'POLICY_EXAMPLE_MISMATCH');
+          expect(
+            mismatch.diagnostics.single.message,
+            contains('actual denied/$reason'),
+          );
+          expect(
+            mismatch.diagnostics.single.message,
+            contains('Governing policy: $pointer.'),
+          );
+        }
+        if (reason == 'external_specifier_unknown') {
+          final ordinary = await loadPlan(
+            RepositorySelection(root.path),
+            format: dartProjectFormat,
+          );
+          final plan = ordinary.plan ?? fail('Expected ordinary named Plan.');
+          expect(
+            plan.nonlocalUse('UI', key, targetFile: 'api.dart').decision,
+            'allowed',
+          );
+        }
+      }
+    }
+    await policy.writeAsString(
+      '$_base'
+      'external_dependencies: {owners: {"package:collection": Billing}, modules: {UI: {allow: [], entrypoints: {"package:collection": {specifiers: {allow: []}}}}}}\nexamples: [{from: ui/future.dart, to: {dependency: "package:collection"}, expect: allowed}]\n',
+    );
+    final owned = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+      evaluateExamples: true,
+    );
+    expect(
+      owned.diagnostics.single.message,
+      contains('actual denied/external_owned_by_other'),
+    );
+    expect(
+      owned.diagnostics.single.message,
+      contains('/external_dependencies/owners/package:collection'),
+    );
+  });
+  test('named priority reasons separate known denial from unavailable principal', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-named-priority-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final policy = File('${root.path}/architecture.yaml');
+    for (final key in ['package:collection', 'dart:io']) {
+      final entry = '/external_dependencies/modules/UI/entrypoints/$key';
+      final rules = {
+        'modules': {
+          'UI': {
+            'entrypoints': {
+              key: {
+                'targets': {
+                  'allow': ['api.dart'],
+                },
+                'specifiers': {
+                  'deny': ['blocked'],
+                },
+              },
+            },
+          },
+        },
+      };
+      final rows = [
+        {
+          'from': 'ui/future.dart',
+          'to': {'dependency': key, 'specifier': 'blocked'},
+          'expect': 'denied',
+        },
+        {
+          'from': 'ui/future.dart',
+          'to': {'dependency': key, 'specifier': 'blocked'},
+          'expect': 'allowed',
+        },
+        {
+          'from': 'ui/future.dart',
+          'to': {'dependency': key, 'specifier': 'blocked'},
+          'expect': 'denied',
+          'reason': 'external_denied',
+        },
+      ];
+      await policy.writeAsString(
+        '$_base'
+        'external_dependencies: ${jsonEncode(rules)}\nexamples: ${jsonEncode(rows)}\n',
+      );
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+        evaluateExamples: true,
+      );
+      expect(loaded.diagnostics.map((d) => d.rulePointer), [
+        '/examples/1',
+        '/examples/2',
+      ]);
+      expect(loaded.diagnostics.map((d) => d.code), [
+        'POLICY_EXAMPLE_MISMATCH',
+        'POLICY_EXAMPLE_UNEVALUABLE',
+      ]);
+      for (final diagnostic in loaded.diagnostics) {
+        expect(diagnostic.message, contains('actual denied/external_denied'));
+        expect(diagnostic.message, contains('$entry/specifiers/deny/0'));
+        expect(diagnostic.message, contains('priority reason unknown'));
+      }
+      for (final (file, governing, reason, otherReason) in [
+        (
+          'api.dart',
+          '$entry/specifiers/deny/0',
+          'external_denied',
+          'external_not_allowed',
+        ),
+        (
+          'private.dart',
+          '$entry/targets/allow',
+          'external_not_allowed',
+          'external_denied',
+        ),
+      ]) {
+        final row = {
+          'from': 'ui/future.dart',
+          'to': {
+            'dependency': key,
+            'specifier': 'blocked',
+            'target_file': file,
+          },
+          'expect': 'allowed',
+        };
+        await policy.writeAsString(
+          '$_base'
+          'external_dependencies: ${jsonEncode(rules)}\nexamples: [${jsonEncode(row)}]\n',
+        );
+        final complete = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+          evaluateExamples: true,
+        );
+        expect(complete.diagnostics.single.code, 'POLICY_EXAMPLE_MISMATCH');
+        expect(
+          complete.diagnostics.single.message,
+          contains('Governing policy: $governing.'),
+        );
+        row['expect'] = 'denied';
+        row['reason'] = reason;
+        await policy.writeAsString(
+          '$_base'
+          'external_dependencies: ${jsonEncode(rules)}\nexamples: [${jsonEncode(row)}]\n',
+        );
+        expect(
+          (await loadPlan(
+            RepositorySelection(root.path),
+            format: dartProjectFormat,
+            evaluateExamples: true,
+          )).status,
+          'ok',
+        );
+        row['reason'] = otherReason;
+        await policy.writeAsString(
+          '$_base'
+          'external_dependencies: ${jsonEncode(rules)}\nexamples: [${jsonEncode(row)}]\n',
+        );
+        final wrongReason = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+          evaluateExamples: true,
+        );
+        expect(wrongReason.diagnostics.single.code, 'POLICY_EXAMPLE_MISMATCH');
+        expect(
+          wrongReason.diagnostics.single.message,
+          contains('actual denied/$reason'),
+        );
+      }
+    }
+  });
+  test('named source ownership rejects excluded outside and unowned sources', () async {
+    final root = await Directory.systemTemp.createTemp('archway-named-owner-');
+    addTearDown(() => root.delete(recursive: true));
+    final policy = File('${root.path}/architecture.yaml');
+    for (final key in ['package:collection', 'dart:io']) {
+      for (final (source, ownership) in [
+        ('ui/excluded/a.dart', 'excluded'),
+        ('outside/a.dart', 'outside_scope'),
+        ('unowned/a.dart', 'unowned'),
+        ('ui/future.dart', 'owned'),
+      ]) {
+        await policy.writeAsString(
+          '$_base'
+          'external_dependencies: ${jsonEncode({
+            'modules': {
+              'UI': {
+                'deny': [key],
+              },
+            },
+          })}\nexamples: [{from: $source, to: {dependency: "$key"}, expect: denied}]\n',
+        );
+        final loaded = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+          evaluateExamples: true,
+        );
+        expect(loaded.status, ownership == 'owned' ? 'ok' : 'invalid_policy');
+        if (ownership != 'owned') {
+          expect(loaded.diagnostics.single.code, 'POLICY_EXAMPLE_UNEVALUABLE');
+          expect(loaded.diagnostics.single.rulePointer, '/examples/0');
+          expect(
+            loaded.diagnostics.single.message,
+            contains('actual undetermined/ownership_unknown'),
+          );
+          expect(
+            loaded.diagnostics.single.message,
+            contains('from $source: $ownership'),
+          );
+        }
+      }
     }
   });
   test(

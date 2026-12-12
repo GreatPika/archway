@@ -137,7 +137,7 @@ String? _validateShape(
       _validateExternal(policy, format) ??
       _validateStructure(policy, format, admitsTemplate) ??
       _validateReachability(policy, format) ??
-      _validateExamples(policy);
+      _validateExamples(policy, format);
 }
 
 String? _validateDirectoryBasenames(
@@ -1199,18 +1199,18 @@ bool _fullUri(Object? value) =>
     _namedExceptionUriPatterns.every((pattern) => pattern.hasMatch(value)) &&
     (Uri.tryParse(value)?.hasScheme ?? false);
 
-String? _validateExamples(Map<Object?, Object?> policy) {
+String? _validateExamples(Map<Object?, Object?> policy, ProjectFormat format) {
   if (!policy.containsKey('examples')) return null;
   final rows = policy['examples'];
   if (rows is! List<Object?>) return '/examples';
   for (var i = 0; i < rows.length; i++) {
-    final error = _validateExample(rows[i], '/examples/$i');
+    final error = _validateExample(rows[i], '/examples/$i', format);
     if (error != null) return error;
   }
   return null;
 }
 
-String? _validateExample(Object? value, String pointer) {
+String? _validateExample(Object? value, String pointer, ProjectFormat format) {
   final error = _validateFields(
     value,
     ['from', 'to', 'expect'],
@@ -1220,16 +1220,47 @@ String? _validateExample(Object? value, String pointer) {
   if (error != null) return error;
   final row = value as Map<Object?, Object?>;
   if (!_exampleFile(row['from'])) return '$pointer/from';
-  final targetError = _validateFields(row['to'], ['path'], [], '$pointer/to');
+  final targetError = _validateExampleTarget(row['to'], '$pointer/to', format);
   if (targetError != null) return targetError;
-  final target = row['to'] as Map<Object?, Object?>;
-  if (!_exampleFile(target['path'])) return '$pointer/to/path';
   if (!['allowed', 'denied'].contains(row['expect'])) {
     return '$pointer/expect';
   }
   if (row.containsKey('reason') &&
       (row['expect'] != 'denied' || !_nonemptyString(row['reason']))) {
     return '$pointer/reason';
+  }
+  return null;
+}
+
+// Keep exclusive target fields and their bound key/literal/file validation in
+// one admission transaction so each rejection retains its original field pointer.
+// ignore: cyclomatic-complexity
+String? _validateExampleTarget(
+  Object? value,
+  String pointer,
+  ProjectFormat format,
+) {
+  final named =
+      value is Map<Object?, Object?> && value.containsKey('dependency');
+  final error = _validateFields(
+    value,
+    [named ? 'dependency' : 'path'],
+    named ? ['specifier', 'target_file'] : [],
+    pointer,
+  );
+  if (error != null) return error;
+  final target = value as Map<Object?, Object?>;
+  if (!named) return _exampleFile(target['path']) ? null : '$pointer/path';
+  if (!format.admitsUseSelector(target['dependency'])) {
+    return '$pointer/dependency';
+  }
+  if (target.containsKey('specifier') &&
+      !_nonemptyString(target['specifier'])) {
+    return '$pointer/specifier';
+  }
+  if (target.containsKey('target_file') &&
+      !_exampleFile(target['target_file'])) {
+    return '$pointer/target_file';
   }
   return null;
 }

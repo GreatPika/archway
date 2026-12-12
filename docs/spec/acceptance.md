@@ -2,16 +2,26 @@
 
 Acceptance fixtures define expected behavior; they are not evidence of recorded Archway execution.
 
-## Local policy example evidence
+## Policy example evidence
 
-Experimental current-source local examples require separate evidence at each
+Experimental current-source policy examples require separate evidence at each
 existing seam. Parsed schema cases in `test/contracts/public_contract_test.dart`
-protect closed local shape without claiming runtime lexical admission. The Plan
+protect exclusive local/named shape and the exact shared two-namespace key domain
+at allow/deny, entrypoint and reachability consumers; inspect their reference
+routing to establish one definition without a copied pattern. Parsed checks do not
+claim runtime lexical admission. The Plan
 family in `test/plan/policy_examples_test.dart` loads YAML on ordinary and enabled
 routes, isolates malformed fields with repaired controls, and protects portable
 exact files, original pointers, missing-file decisions and independently authored
 same-owner/grant/layer/public reasons. Vary source and target independently through
 excluded/outside/unowned states; an owned denied control must still pass.
+Named admissions independently exercise both namespaces, original invalid-facet
+pointers, literal byte preservation, exact target-file normalization/escape refusal,
+and source ownership on ordinary and enabled routes. Authored owner/name/file/literal
+controls establish early denials and missing reached facets. The same partial
+literal denial must pass bare denied, mismatch allowed and refuse a reason pin as
+unevaluable with actual denial, known literal attribution and unknown priority.
+Complete target controls prove both possible principal reasons exactly.
 
 Captured `CLI.run` cases in `test/cli_test.dart` compare both commands and formats,
 selected path/hash, separated positive rows and multiple original failures, plus
@@ -27,14 +37,17 @@ runtime/lifetime observations, not permanent production hooks.
 
 `test/dart_inspection_test.dart` compares omitted/passing examples on the same real
 prepared clean and violating source scope, requiring independently expected real
-facts, findings, coverage and status. Examples supply no facts. The actual compiled
+facts, findings, coverage and status. Examples supply no facts. Existing prepared SDK and package named tests plus
+temporary omitted/passing named-example controls preserve actual directives,
+resolved targets, decision/unknown attribution and default callers. Hypothetical
+facets cannot replace that independently acquired compiler evidence. The actual compiled
 `test/cli_process_smoke.dart` separately checks both commands/views from a foreign
 cwd with runtime PATH cleared, absent files, passing and multiple failed rows,
 correct selected YAML, streams and OS exits 0/2. Captured output alone cannot prove
 that route. Each negative must reach its named owning stage and have a repaired
 control; no fixture marker or production-derived expected verdict grants policy
 or compiler authority. These finite and host-specific checks do not establish
-unexecuted platforms, named example forms or installed delivery.
+unexecuted platforms or installed delivery.
 
 ## Configured paths and complete configured structure evidence
 

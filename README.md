@@ -105,7 +105,7 @@ preview. Use a stable Dart SDK satisfying the
 [package's execution constraint](pubspec.yaml).
 The preview does not have the `subsystem` command.
 
-### Local policy examples
+### Policy examples
 
 This experimental current-source form needs an upgraded executable before adding
 `examples`: older loaders, including the pinned preview, reject the key. Replace
@@ -157,8 +157,30 @@ Omit `examples` or use `[]` to disable assertions. Rows are closed
 paths without a stat or existence requirement. Only denied expectations admit a
 nonempty exact `reason`. All commands validate shape, while only validate/check
 compare assertions; owner/node/subsystem/allows/export remain usable after a
-well-formed assertion fails. This local stage admits no package/SDK target form.
-See the [exact examples rules](contracts/json/decision.md#local-policy-examples).
+well-formed assertion fails.
+
+The exclusive other target form is `{dependency, specifier?, target_file?}`.
+For example, append these hypothetical rows to the same policy and run the same
+commands (with no external rules both are allowed):
+
+```yaml
+  - from: lib/ui/future.dart
+    to: {dependency: "package:collection", specifier: "package:collection/collection.dart", target_file: collection.dart}
+    expect: allowed
+  - from: lib/ui/future.dart
+    to: {dependency: "dart:io", specifier: "dart:io", target_file: lib/io/io.dart}
+    expect: allowed
+```
+
+`specifier` preserves the exact decoded string. `target_file` normalizes as an
+exact file relative to the selected packageUri library, SDK root or embedder
+library; it cannot escape that namespace. These are independent hypothetical
+inputs, without resolution or existence proof. Foreign-owner/name/file/literal
+rules keep their usual precedence. Supply any reached restricted facet: an
+omitted needed file or literal makes the assertion unevaluable. A known literal
+denial with an unknown earlier target passes bare denied, contradicts allowed,
+and cannot establish a pinned priority reason. See the
+[exact examples rules](contracts/json/decision.md#policy-examples).
 
 ### Dependency cycles
 
