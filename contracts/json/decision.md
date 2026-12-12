@@ -971,6 +971,33 @@ provenance, replay completeness, linked dispatch, executable framing, OS exit or
 installation acceptance. These remain separate [acceptance](../../docs/spec/acceptance.md)
 routes; serialized facts cannot prove the supplied internal key or completeness.
 
+### Linked finite reachability dispatch
+
+[`verifyLinked`](oracle/linked.dart) accepts optional `reachabilityInventory`
+using the standalone `ReachabilityInventory` above. A nonempty parsed
+`forbidden_reachability` policy requires this independent inventory even when
+the report has no reachability findings. Its authored rule IDs must be unique
+and exactly match the active policy keys, with their original escaped rule
+pointers. Endpoint sets and exception evidence remain independently authored;
+linked dispatch does not rerun production selector matching or reconstruct an
+inventory from reported facts.
+
+The standalone comparison runs before reachability rows are removed from the
+legacy violation comparison. With no authored rules the policy must be inactive
+and neither reachability code may appear in any existing Check channel.
+Absent/empty opt-in without an inventory otherwise retains the existing path.
+The legacy owned-source precondition and cycle, access and declaration
+comparisons still apply. An unowned source is refused by linked comparison even
+when the identical report passes standalone reachability conformance.
+
+[`public_contract_test.dart`](../../test/contracts/public_contract_test.dart)
+exercises this entrypoint with literal rule endpoints, exact facts, findings and
+warnings, coherent fact/finding deletion, misplaced rows while legitimate rows
+remain, missing/mismatched rules and the exact owned-source refusal. This
+establishes finite linked dispatch only; runtime admission, compiler provenance,
+qualification/replay, process transport and installation retain their separate
+[acceptance](../../docs/spec/acceptance.md) routes.
+
 ## CLI grammar
 
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]

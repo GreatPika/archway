@@ -14,10 +14,13 @@ import 'policy.dart'
         decide,
         ownership,
         validatePolicy;
-import 'validation.dart' show require;
+import 'reachability.dart'
+    show ReachabilityInventory, isReachabilityDiagnostic, verifyReachability;
+import 'validation.dart' show escapePointerSegment, require;
 
-// Each independently supplied finite evidence role remains explicit.
-// ignore: number-of-parameters
+// Each independently supplied finite evidence role remains explicit at the shared
+// command dispatch; keeping specialized admission here preserves the legacy route.
+// ignore: number-of-parameters, halstead-volume
 void verifyLinked(
   Map<String, Object?> result,
   Map<String, Object?> policy, {
@@ -26,6 +29,7 @@ void verifyLinked(
   List<Map<String, Object?>> declarations = const [],
   List<Map<String, Object?>> declarationScans = const [],
   List<Map<String, Object?>>? expectedCycleEdges,
+  ReachabilityInventory? reachabilityInventory,
 }) {
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
@@ -50,6 +54,7 @@ void verifyLinked(
     }
   }
   if (result['command'] == 'check') {
+    _verifyReachabilityRoute(result, policy, reachabilityInventory);
     _verifyCheckDiagnostics(
       result,
       policy,
@@ -58,6 +63,52 @@ void verifyLinked(
       expectedCycleEdges,
     );
   }
+}
+
+// Inactive channel refusal and active rule/inventory admission form one gate:
+// legacy filtering is safe only after this complete route judgment.
+// ignore: halstead-volume
+void _verifyReachabilityRoute(
+  Map<String, Object?> result,
+  Map<String, Object?> policy,
+  ReachabilityInventory? inventory,
+) {
+  final payload = result['payload'] as Map<String, Object?>;
+  final rules = policy['forbidden_reachability'] as Map<String, Object?>?;
+  if (inventory == null) {
+    require(
+      rules?.isEmpty ?? true,
+      'active policy requires independent reachability inventory',
+    );
+    for (final channel in [
+      'diagnostics',
+      'violations',
+      'warnings',
+      'unknowns',
+      'tool_errors',
+    ]) {
+      final rows =
+          (channel == 'diagnostics' ? result : payload)[channel]
+              as List<Object?>;
+      require(
+        !rows.cast<Map<String, Object?>>().any(isReachabilityDiagnostic),
+        'unauthorized reachability diagnostic without inventory',
+      );
+    }
+    return;
+  }
+  final expectedRuleIdentities = {
+    for (final id in rules?.keys ?? <String>[])
+      (id, '/forbidden_reachability/${escapePointerSegment(id)}'),
+  };
+  require(
+    inventory.rules.length == expectedRuleIdentities.length &&
+        inventory.rules.every(
+          (rule) => expectedRuleIdentities.remove((rule.id, rule.pointer)),
+        ),
+    'reachability authored rules differ from active policy',
+  );
+  verifyReachability(result, inventory);
 }
 
 void _verifyCycleDiagnosticChannels(
@@ -257,7 +308,8 @@ void _verifyCheckDiagnostics(
     for (final diagnostic
         in (payload['violations'] as List<Object?>)
             .cast<Map<String, Object?>>())
-      if (expectedCycleEdges == null || !isCodeCycleDiagnostic(diagnostic))
+      if (!isReachabilityDiagnostic(diagnostic) &&
+          (expectedCycleEdges == null || !isCodeCycleDiagnostic(diagnostic)))
         [
           diagnostic['code'],
           diagnostic['rule_pointer'],
