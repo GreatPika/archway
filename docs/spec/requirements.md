@@ -229,16 +229,31 @@ defines fields, provenance and diagnostics. Required files use the separate
 - Declared allows use their normalized raw graph, including grants denied by layers and excluding normalized-away self-allows. Each cyclic component emits one `POLICY_CYCLE` warning with a real simple closed directed chain, starting at its least module ID in repository text order. Choose its least internal successor, then a shortest forward return path with the least preceding-level predecessor on ties. The primary pointer is that first module's original `/nodes/i/allows`; the message lists every transition's original allows-list pointer and target. These warnings preserve Plan validity, direct access decisions and policy-only command status, without source or SDK acquisition.
 - Exact parser restrictions, path semantics, public diagnostic precedence and policy pointers are defined by [decision.md](../../contracts/json/decision.md) and [compatibility](../../contracts/compatibility/decisions.md).
 
+Experimental current-source version 2 policies accept optional ordered local
+`examples`: closed `{from, to: {path}, expect, reason?}` rows. Exact portable files
+normalize through the shared lexical grammar without existence checks. Expect
+`allowed` or `denied`; only denied may pin a nonempty exact principal reason.
+Validate and common check evaluate every row once after base admission and before
+contract/source/adapter acquisition. Unknown endpoint ownership is unevaluable,
+including excluded, outside-scope and unowned paths. Known verdict/reason mismatch
+and unevaluable rows reject as `invalid_policy`/2 with original `/examples/i`,
+expected/actual evidence and available governing policy pointer. Passing rows
+create no source facts. All load routes reject malformed shape at the original
+field, but owner/node/subsystem/allows/export skip assertion comparison. Omission
+and `[]` add no row work. Upgrade before adding the key: older loaders reject it.
+This local stage does not admit hypothetical package/SDK targets. Exact semantics
+are owned by the [local examples contract](../../contracts/json/decision.md#local-policy-examples).
+
 ## CLI and results
 
 `archway` exposes `validate`, `owner`, `node`, `subsystem`, `allows`, `check`, `init`, and Mermaid `export`. `--root` selects one existing root without parent search. Read commands accept `--policy`; init rejects it before writes. All other path arguments are root-relative.
 
-- `validate`: policy shape and semantics, without requiring planned source files.
+- `validate`: policy shape and semantics, including enabled policy examples, without requiring planned source files.
 - `owner PATH`: owned, excluded, outside_scope or unowned for an existing or future path, without stat.
 - `subsystem`: complete ID-sorted catalogue of all declared subsystems, including empty subsystems, with id/responsibility/nullable parent_id and total. An empty subsystem list produces an empty catalogue. the implicit root is not a record. `subsystem ID` returns id/responsibility/nullable parent_id, outermost-to-parent ancestor_ids, ID-sorted immediate children with id/kind/responsibility (kind module or subsystem), and layers: null if absent, otherwise declared ordered groups with ID-sorted members. No recursive expansion. Unknown or module-kind IDs return UNKNOWN_SUBSYSTEM_ID/error2/null payload. Only global root and read-policy options are accepted; extra operands, path and pagination flags are usage errors before policy acquisition. No source, resolver or SDK acquisition.
 - `node`: complete catalogue sorted by id. Only explicit limit/offset paginates; total, omitted and policy hash remain visible. `node ID` or `node --path PATH` returns complete direct context, including responsibility, owns, public, contracts, nullable parent_id, outermost-to-parent ancestor_ids, raw outgoing allows and incoming allowed_dependents, without recursive expansion or source code.
 - `allows FROM_ID TO_ID`: module permission only, including a sealed target. `allows --paths FROM TO`: exact-file ownership plus direct permission/layer/public predicate, without resolver or stat. Both are policy-only and distinguish allowed, denied and undetermined; path-mode directory operands are usage errors.
-- `check`: freshly loads the policy, determines the authoritative source corpus, observes real compiler evidence, applies the same Plan predicate, rechecks inputs, and emits the complete report.
+- `check`: freshly loads the policy, evaluates enabled policy examples before acquisition, determines the authoritative source corpus, observes real compiler evidence, applies the same Plan predicate, rechecks inputs, and emits the complete report.
 - `--help` and `--version`: standalone text modes. Operational results default to one complete UTF-8 JSON document plus LF, with no streaming or hidden truncation. Only `validate` and `check` accept explicit `--format text` (also `--format=text`) for human-readable operational results on stdout. Text includes status, available selected policy, validate counts or check coverage/count summary, and all envelope and applicable check-channel diagnostics with severity, code, message and original path/pointer/range. Policy pointers are attributed to the selected YAML. Text shares the completed outcome and exit mapping with JSON; usage errors remain JSON. Mermaid export retains its separate transport. Logs never enter result stdout.
 - The envelope identifies `tool_versions.archway`, independent schema version, selected root/policy, exact raw policy-byte hash, status, exit code, diagnostics and typed payload. Nullable fields are present; arrays are never omitted. Recovery hints are literal text, never executed.
 - Exit codes are 0 for successful/allowed/full-clean results, 1 for denied/unmatched or complete violations, 2 for invalid policy, tool error or incomplete analysis, and 64 for usage error. Incompleteness takes precedence while preserving independently known violations. Warnings alone do not change the exit code.

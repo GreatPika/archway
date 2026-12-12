@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add experimental opt-in version 2 local `examples` for hypothetical exact-file
+  permissions. Validate and check compare all rows before acquisition; known
+  mismatches and unknown ownership reject the policy with original YAML row,
+  expected/actual evidence and exit 2 in default JSON2 or explicit text. Denied
+  expectations may pin an exact reason. Queries/export admit shape without
+  assertion comparison; omitted/empty examples add no row work. Upgrade the
+  executable before adding the key: older loaders reject it. Planned files need
+  not exist; package/SDK example forms are not yet admitted.
+
 - Add opt-in version 2 `forbidden_reachability` rules for confirmed direct or
   indirect file chains, structural/path selectors and terminal package/SDK
   dependencies, with exact directed exceptions scoped to one rule. Omission or

@@ -21,6 +21,7 @@ Future<void> main(List<String> arguments) async {
     final policyBytes = await probe.checkBootstrap();
     await probe.checkSelectedPolicies(policyBytes);
     await probe.checkGrammar();
+    await probe.checkExamples();
   } finally {
     probe.dispose();
   }
@@ -86,6 +87,105 @@ class _CliProbe {
     );
     count++;
     return value;
+  }
+
+  // Each view observes actual process exit, streams and authored row locations
+  // against the same absent-file policy, without a discoverable analysis runtime.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  Future<void> checkExamples() async {
+    final root = Directory(p.join(base.path, 'examples root'))..createSync();
+    const name = 'selected.yaml';
+    final policy = File(p.join(root.path, name));
+    const header = """
+version: 2
+projects: []
+scope: [ui/, billing/]
+exclude: []
+subsystems: []
+nodes:
+  - {id: UI, responsibility: UI, owns: [ui/], allows: [Billing], public: []}
+  - {id: Billing, responsibility: Billing, owns: [billing/], allows: [], public: [billing/api.dart]}
+examples:
+""";
+    const pass =
+        '  - {from: ui/future.dart, to: {path: billing/api.dart}, expect: allowed}\n';
+    const failures = """
+  - {from: ui/future.dart, to: {path: billing/api.dart}, expect: denied}
+  - {from: ui/future.dart, to: {path: ui/other.dart}, expect: allowed}
+  - {from: ui/future.dart, to: {path: billing/private.dart}, expect: denied, reason: not_allowed}
+""";
+    for (final failed in [false, true]) {
+      final bytes = utf8.encode('$header${failed ? failures : pass}');
+      policy.writeAsBytesSync(bytes);
+      for (final command in ['validate', 'check']) {
+        final args = ['--root', root.path, command, '--policy', name];
+        final value = await invoke(args, failed ? 2 : 0);
+        _check(value['policy_path'] == name, '$command: selected policy');
+        _check(
+          value['policy_hash'] == 'sha256:${sha256.convert(bytes)}',
+          '$command: accepted bytes',
+        );
+        _check(
+          value['status'] == (failed ? 'invalid_policy' : 'ok'),
+          '$command: example status',
+        );
+        final diagnostics = jsonObjects(value['diagnostics']);
+        _check(
+          sameJson(
+            diagnostics.map((d) => d['rule_pointer']).toList(),
+            failed ? ['/examples/0', '/examples/2'] : [],
+          ),
+          '$command: original failing rows',
+        );
+        if (failed) {
+          _check(
+            diagnostics.every((d) => d['code'] == 'POLICY_EXAMPLE_MISMATCH'),
+            '$command: diagnostic codes',
+          );
+          _check(
+            (diagnostics[1]['message'] as String).contains(
+                  'expected denied/not_allowed',
+                ) &&
+                (diagnostics[1]['message'] as String).contains(
+                  'actual denied/target_not_public',
+                ) &&
+                (diagnostics[1]['message'] as String).contains(
+                  '/nodes/1/public',
+                ),
+            '$command: exact reason and governing pointer',
+          );
+        }
+        final text = await run([...args, '--format=text']);
+        _check(text.exitCode == (failed ? 2 : 0), '$command: text OS exit');
+        _check(text.stderr.isEmpty, '$command: text stderr');
+        final content = utf8.decode(text.stdout);
+        _check(
+          content.endsWith('\n') &&
+              content.contains(name) &&
+              content.contains(failed ? 'invalid_policy' : 'ok'),
+          '$command: text framing and policy',
+        );
+        if (failed) {
+          _check(
+            content.contains('/examples/0') &&
+                content.contains('/examples/2') &&
+                !content.contains('/examples/1'),
+            '$command: text original rows',
+          );
+          _check(
+            content.contains('expected denied/not_allowed') &&
+                content.contains('actual denied/target_not_public'),
+            '$command: text exact reason',
+          );
+        }
+        count++;
+      }
+    }
+    _check(
+      !Directory(p.join(root.path, 'ui')).existsSync() &&
+          !Directory(p.join(root.path, 'billing')).existsSync(),
+      'example files must remain absent',
+    );
   }
 
   // Explicit Dart preview, creation, byte identity, validation and conflict form one bootstrap lifecycle with default and unsupported-template controls.

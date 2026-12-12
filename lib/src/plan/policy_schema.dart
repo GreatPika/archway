@@ -2,6 +2,7 @@ import 'dependency_rule_admission.dart';
 import 'project_format.dart';
 import 'policy_definition.dart';
 import 'policy_path_pattern.g.dart';
+import 'repository_path.dart';
 
 // Closed-schema admission preserves property, missing-field, type and version
 // diagnostic precedence.
@@ -29,6 +30,7 @@ PolicyDiagnostic? validatePolicySchema(
       'exclude_directory_basenames',
       'external_dependencies',
       'structure',
+      'examples',
     ].contains(key)) {
       return PolicyDiagnostic(
         'POLICY_SCHEMA_INVALID',
@@ -134,7 +136,8 @@ String? _validateShape(
   return _validateDirectoryBasenames(policy, '') ??
       _validateExternal(policy, format) ??
       _validateStructure(policy, format, admitsTemplate) ??
-      _validateReachability(policy, format);
+      _validateReachability(policy, format) ??
+      _validateExamples(policy);
 }
 
 String? _validateDirectoryBasenames(
@@ -1195,3 +1198,48 @@ bool _fullUri(Object? value) =>
     value is String &&
     _namedExceptionUriPatterns.every((pattern) => pattern.hasMatch(value)) &&
     (Uri.tryParse(value)?.hasScheme ?? false);
+
+String? _validateExamples(Map<Object?, Object?> policy) {
+  if (!policy.containsKey('examples')) return null;
+  final rows = policy['examples'];
+  if (rows is! List<Object?>) return '/examples';
+  for (var i = 0; i < rows.length; i++) {
+    final error = _validateExample(rows[i], '/examples/$i');
+    if (error != null) return error;
+  }
+  return null;
+}
+
+String? _validateExample(Object? value, String pointer) {
+  final error = _validateFields(
+    value,
+    ['from', 'to', 'expect'],
+    ['reason'],
+    pointer,
+  );
+  if (error != null) return error;
+  final row = value as Map<Object?, Object?>;
+  if (!_exampleFile(row['from'])) return '$pointer/from';
+  final targetError = _validateFields(row['to'], ['path'], [], '$pointer/to');
+  if (targetError != null) return targetError;
+  final target = row['to'] as Map<Object?, Object?>;
+  if (!_exampleFile(target['path'])) return '$pointer/to/path';
+  if (!['allowed', 'denied'].contains(row['expect'])) {
+    return '$pointer/expect';
+  }
+  if (row.containsKey('reason') &&
+      (row['expect'] != 'denied' || !_nonemptyString(row['reason']))) {
+    return '$pointer/reason';
+  }
+  return null;
+}
+
+bool _exampleFile(Object? value) {
+  if (!_schemaPath(value)) return false;
+  try {
+    normalizeRepositoryPath(value as String, file: true);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}

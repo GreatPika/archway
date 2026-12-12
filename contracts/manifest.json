@@ -1,10 +1,10 @@
 {
   "policy_version": 2,
   "public_schema_version": 2,
-  "design_revision": 59,
-  "artifact_revision": 117,
+  "design_revision": 60,
+  "artifact_revision": 118,
   "files": {
-    "README.md": "985f5a075c210362b6e062b823025c05be47eaa08352896a92f726089c9d2523",
+    "README.md": "c7785a0b180be7049b89f5a19f982557d5ff919f1c034c9e644dd713aaca1874",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
     "assignment/context-id-fixture.json": "4bcd275be001343bba381af2f40b56e6a5add6717c6ff00a3d41920fa37519ca",
     "assignment/design.md": "d9055a67ef6ae8731f57fc9d5158979798b179366d653a7629a3d947eebe80e8",
@@ -18,7 +18,7 @@
     "compatibility/package-provenance.md": "57d6059e571f908b99a0319d3277a961af9c2555583d2f9f0f8c3e0a8eb2f273",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "entrypoints/language-notes.md": "e2f3ad2c3fef1006ac15ce8413dca3058185d5ff22c296e254f2ec798a479ce9",
-    "json/decision.md": "3c8a4f28878a966dd721ac53db9246ec5551ec8cd932e3f0cd559a046e80aa4f",
+    "json/decision.md": "6562bf8b3142eefbf376c06dabacaa1ec920ddcadaefccb342d82600938a2c96",
     "json/entrypoint_oracle.dart": "4e3af9dde2db76d771247284c6d3783df1f920d14bc144e818a949a9662b1c16",
     "json/export-diagnostics.schema.json": "e6426984b5d78f099b858c98cc4c16f2669cb09488973fc1bef81a8e9ed76951",
     "json/fixture-index.json": "a4f5ff03445fcd0c1917dc1ed9125e12af4bbbdf067af25f85aeb179ea32bdbe",
@@ -196,7 +196,7 @@
     "json/oracle/policy.dart": "c7bf6dd107fe101963f26f1458026c18ef790df172995854465f93b001fac1c2",
     "json/oracle/reachability.dart": "905b8772813531c30d1f2b41df2145952d86a9c045fa9a0c420989202a108858",
     "json/oracle/validation.dart": "5d263908c4521f290df3bfc0686c813f995a66f19235ae8e802d4fef20df721e",
-    "json/policy.schema.json": "db0f70c82e35e4b91f89f3b1eb77c6347aa06aede73881af98a2bc323dfc45c4",
+    "json/policy.schema.json": "a77a996ab77ac786554ffac4dae5f38661d3a1038bad337d5fe9c68a741c4920",
     "json/public-result.schema.json": "7aebcdaa3011a7b3138be7a26f45e47c16408d55520e49a4b0b5fa00626d6bea",
     "json/validate_contract.dart": "c060c8df946c76a9a44a7f44d285eaf4d34a5718fa66f754482f44c93688f34e",
     "run_tests.dart": "ee9806c710a690939ed720627d4e2d30242a152958dfeb890df1b0f276bb4fcd"

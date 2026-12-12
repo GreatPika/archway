@@ -1,3 +1,7 @@
+// Admission uses explicit imports for its independent rule stages.
+// The examples stage remains visible as its own Plan library.
+// ignore_for_file: number-of-imports
+
 import 'dart:convert';
 
 import 'plan.dart';
@@ -6,6 +10,7 @@ import 'dependency_rule_admission.dart';
 import 'project_format.dart';
 import 'policy_definition.dart';
 import 'policy_forest.dart';
+import 'policy_examples.dart';
 import 'policy_schema.dart';
 import 'policy_yaml.dart';
 import 'repository_path.dart';
@@ -14,7 +19,11 @@ import 'repository_path.dart';
 // Stage normalized values and ordered original references together before publishing the single immutable Plan.
 // ignore: halstead-volume, source-lines-of-code
 ({Plan plan, List<({String value, String pointer})> localContracts})
-admitPolicy(List<int> bytes, {required ProjectFormat format}) {
+admitPolicy(
+  List<int> bytes, {
+  required ProjectFormat format,
+  bool evaluateExamples = false,
+}) {
   // Shape checks parse every template field in order. Keep one parsed value
   // per original text for semantic admission, then release the lookup.
   final templates = <String, StructuralPathTemplate>{};
@@ -59,6 +68,15 @@ admitPolicy(List<int> bytes, {required ProjectFormat format}) {
     templates,
   );
   templates.clear();
+  if (evaluateExamples && policy['examples'] != null) {
+    final failures = evaluatePolicyExamples(
+      plan,
+      policy['examples'] as List<Object?>,
+    );
+    if (failures.isNotEmpty) {
+      throw PolicyAdmissionError(failures.first, failures.sublist(1));
+    }
+  }
   return (plan: plan, localContracts: List.unmodifiable(localContracts));
 }
 

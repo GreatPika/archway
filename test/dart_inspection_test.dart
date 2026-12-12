@@ -24,6 +24,73 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'passing file examples preserve real clean and violating check facts',
+    () async {
+      final root = await dartFixture();
+      final file = File('${root.path}/architecture.yaml');
+      for (final clean in [false, true]) {
+        final policy = clean
+            ? dartPolicy
+                  .replaceFirst('allows: []', 'allows: [core]')
+                  .replaceFirst(
+                    'owns: [lib/core/]\n    allows: []\n    public: []',
+                    'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]',
+                  )
+            : dartPolicy;
+        final reports = <Report>[];
+        for (final examples in [
+          '',
+          'examples: [{from: lib/app/future.dart, to: {path: lib/app/other.dart}, expect: allowed}]\n',
+        ]) {
+          await file.writeAsString('$policy$examples');
+          final report = await Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path));
+          reports.add(report);
+          expect(report.status, clean ? 'ok' : 'negative');
+          expect(report.payload['policy_valid'], true);
+          expect(report.payload['analysis_complete'], true);
+          expect(report.diagnostics, isEmpty);
+          expect(report.payload['tool_errors'], isEmpty);
+          expect(report.payload['unknowns'], isEmpty);
+          expect(jsonObject(report.payload['observed']), {
+            'files': 2,
+            'analyzed_files': 2,
+            'edges': 1,
+          });
+          final edge = jsonObjects(jsonObject(report.payload['facts'])['edges'])
+              .single;
+          expect(edge['source'], 'lib/app/main.dart');
+          expect(edge['specifier'], '../core/private.dart');
+          expect(edge['kind'], 'import');
+          expect(jsonObject(edge['resolution'])['kind'], 'local');
+          expect(
+            jsonObject(edge['resolution'])['path'],
+            'lib/core/private.dart',
+          );
+          final violations = jsonObjects(report.payload['violations']);
+          if (clean) {
+            expect(violations, isEmpty);
+          } else {
+            expect(violations.single['code'], 'DEPENDENCY_NOT_ALLOWED');
+            expect(violations.single['rule_pointer'], '/nodes/0/allows');
+          }
+        }
+        for (final key in [
+          'facts',
+          'coverage',
+          'observed',
+          'violations',
+          'warnings',
+        ]) {
+          expect(reports[1].payload[key], reports[0].payload[key], reason: key);
+        }
+        expect(await File('${root.path}/lib/app/future.dart').exists(), false);
+        expect(await File('${root.path}/lib/app/other.dart').exists(), false);
+      }
+    },
+  );
+
   test('ordinary SDK reachability uses proved prefixes and exact compiler locations', () async {
     final root = await dartFixture(main: "import 'bridge.dart';\n");
     await File('${root.path}/lib/app/bridge.dart').writeAsString(
