@@ -159,11 +159,11 @@ examples:
         _check(text.exitCode == (failed ? 2 : 0), '$command: text OS exit');
         _check(text.stderr.isEmpty, '$command: text stderr');
         final content = utf8.decode(text.stdout);
+        final status = failed ? 'invalid_policy' : 'ok';
         _check(
-          content.endsWith('\n') &&
-              content.contains(name) &&
-              content.contains(failed ? 'invalid_policy' : 'ok'),
-          '$command: text framing and policy',
+          content.startsWith('$command: $status\nPolicy: $name\n') &&
+              content.endsWith('\n'),
+          '$command: expected a text status and policy header; stdout=$content',
         );
         if (failed) {
           _check(
