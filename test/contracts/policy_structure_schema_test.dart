@@ -17,6 +17,7 @@ void main() {
   );
   final leafRoute = _leafRoute();
 
+  _testNamedReachabilityUris(schema);
   _testDirectoryBasenames(schema);
   _testStructureCases(
     'policies validate the top-level structure shape',
@@ -50,6 +51,78 @@ void main() {
     _occupancyCases,
   );
 }
+
+void _testNamedReachabilityUris(ContractSchema schema) {
+  test('named exception URIs agree at schema and Plan admission', () async {
+    final root = await Directory.systemTemp.createTemp('archway-named-uri-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/architecture.yaml');
+    for (final (uri, valid) in _namedExceptionUriCases) {
+      final policy = _namedExceptionPolicy(uri);
+      final loaded = await _loadFixturePolicy(file, policy);
+      final rule = loaded.plan?.forbiddenReachability.single;
+      expect(
+        (
+          schema.errors(policy).isEmpty,
+          loaded.status,
+          loaded.diagnostics.map((d) => d.rulePointer).singleOrNull,
+          rule?.ignoredNamedEdges.keys.single.$2.uri,
+        ),
+        valid
+            ? (true, 'ok', null, uri)
+            : (
+                false,
+                'invalid_policy',
+                '/forbidden_reachability/named/ignore_edges/0/to/uri',
+                null,
+              ),
+        reason: uri,
+      );
+    }
+  });
+}
+
+const _namedExceptionUriCases = [
+  ('relative.dart', false),
+  ('dart:bad%Q0', false),
+  ('dart:io#x#y', false),
+  ('dart:io[', false),
+  ('dart:io]', false),
+  ('https://[::1]/a[', false),
+  ('https://host/[::1]', false),
+  ('https://user[bad]@[::1]/', false),
+  ('dart:io/io.dart', true),
+  ('file:///remote/%61.unit', true),
+  ('dart:io%23x%23y', true),
+  ('dart:io%5B', true),
+  ('https://[2001:db8::1]/%61#part', true),
+  ('HTTP://user:pass@[2001:DB8::1]:080/%61?literal=%5B#part', true),
+];
+
+Map<String, Object?> _namedExceptionPolicy(String uri) => {
+  'version': 2,
+  'projects': <Object?>[],
+  'scope': <Object?>[],
+  'exclude': <Object?>[],
+  'nodes': <Object?>[],
+  'subsystems': <Object?>[],
+  'forbidden_reachability': {
+    'named': {
+      'from': [
+        {'path': 'a/'},
+      ],
+      'to': [
+        {'dependency': 'dart:io'},
+      ],
+      'ignore_edges': [
+        {
+          'from': 'a/one.dart',
+          'to': {'dependency': 'dart:io', 'uri': uri},
+        },
+      ],
+    },
+  },
+};
 
 void _testRequiredFiles(ContractSchema schema) {
   _testStructureCases(
@@ -130,17 +203,24 @@ Future<List<Object?>> _directoryBasenameResult(
   File file,
   Map<String, Object?> policy,
 ) async {
-  await file.writeAsString(jsonEncode(policy));
-  final loaded = await loadPlan(
-    RepositorySelection(file.parent.path),
-    format: dartProjectFormat,
-  );
+  final loaded = await _loadFixturePolicy(file, policy);
   return [
     schema.errors(policy).isEmpty,
     loaded.status,
     for (final diagnostic in loaded.diagnostics)
       (diagnostic.code, diagnostic.rulePointer),
   ];
+}
+
+Future<PlanLoad> _loadFixturePolicy(
+  File file,
+  Map<String, Object?> policy,
+) async {
+  await file.writeAsString(jsonEncode(policy));
+  return loadPlan(
+    RepositorySelection(file.parent.path),
+    format: dartProjectFormat,
+  );
 }
 
 List<Object?> _expectedBasenameResult((String, String)? failure) => [
