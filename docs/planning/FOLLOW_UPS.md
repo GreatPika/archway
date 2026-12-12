@@ -32,17 +32,3 @@ separator with a lexical escape.
 
 The cohesion refactor preserved the existing oracle result. Change diagnostic
 precedence in a separate oracle correction.
-
-### FU-011 — Use a canonical root in forbidden-path gap fixtures
-
-Owner [test/inspection/forbidden_path_gaps_test.dart](../../test/inspection/forbidden_path_gaps_test.dart).
-
-On macOS, a `TMPDIR` under the `/var` symlink makes six gap cases omit their
-expected `STRUCTURE_UNAVAILABLE` diagnostic. The unchanged suite reproduced
-all six failures at baseline `3136b22`. All 14 cases passed with a physical
-temporary root (`TMPDIR=/private/tmp`) using the same SDK.
-
-Canonicalize the temporary root used by the fixture for `RepositorySelection`
-and the matching filesystem override, then exercise both a symlink-spelled and
-a physical temporary root. Keep this fixture correction separate from policy
-examples. A physical `TMPDIR` enables complete local verification meanwhile.

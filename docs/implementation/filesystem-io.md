@@ -217,6 +217,11 @@ public streams, init, linked-policy reads, check and file export through the
 SDK-managed installation. No C compiler, FFI fixtures or native build preparation
 is needed.
 
+For fixtures that call `Inspection.check` directly, create the repository under
+a resolved temporary directory and derive filesystem overrides from that same
+root. A symlink in `TMPDIR` then leaves the repository paths and fault
+injection paths aligned.
+
 Automated CI runs filesystem and installed-process checks on Linux, macOS and
 Windows. Record actual runner hosts and executed cases, with failures and fixture
 skips reported separately. See the [CI guide](../../tool/ci/README.md) for fixture
