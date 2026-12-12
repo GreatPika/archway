@@ -99,6 +99,15 @@ Iterable<(Object?, Object?, Object?)> _rows(Report report, String category) =>
         )
         .map((row) => (row['code'], row['rule_pointer'], row['path']));
 
+// Direct Inspection fixtures use the physical root for both selection and
+// injected file faults, even when the system temporary directory is an alias.
+Future<Directory> _createGapRoot(String prefix) async {
+  final temporary = Directory(
+    await Directory.systemTemp.resolveSymbolicLinks(),
+  );
+  return temporary.createTemp(prefix);
+}
+
 Future<Report> _inspect(Directory root, {File? unreadable}) async {
   final nativeZone = Zone.current;
   final refused = unreadable == null ? null : _UnreadableFile(unreadable);
@@ -150,9 +159,7 @@ class _UnreadableFile implements File {
 // The same unread exact source is checked against independent original owner restrictions.
 // ignore: halstead-volume, source-lines-of-code
 Future<void> _exactOwner() async {
-  final root = await Directory.systemTemp.createTemp(
-    'archway-exact-owner-gap-',
-  );
+  final root = await _createGapRoot('archway-exact-owner-gap-');
   try {
     final blocked = File('${root.path}/lib/blocked.dart');
     await blocked.create(recursive: true);
@@ -221,9 +228,7 @@ Future<void> _exactOwner() async {
 // Source membership masks and independent unread owned MAIN obligations share one fixture without conflating domains.
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _mainOwner() async {
-  final root = await Directory.systemTemp.createTemp(
-    'archway-main-owner-mask-',
-  );
+  final root = await _createGapRoot('archway-main-owner-mask-');
   try {
     final manifest = File('${root.path}/pkg/pubspec.yaml');
     await manifest.create(recursive: true);
@@ -319,9 +324,7 @@ Future<void> _mainOwner() async {
 // Independent owner and path predicate variants reuse one unread filesystem fixture and assert every named outcome.
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _predicates() async {
-  final root = await Directory.systemTemp.createTemp(
-    'archway-assessment-probe-',
-  );
+  final root = await _createGapRoot('archway-assessment-probe-');
   try {
     await Directory('${root.path}/outside').create();
     await Directory('${root.path}/lib').create();
@@ -595,9 +598,7 @@ Future<void> _predicates() async {
 // Known and unavailable placement controls qualify the same original source and MAIN domains.
 // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _qualification() async {
-  final root = await Directory.systemTemp.createTemp(
-    'archway-placement-qualification-',
-  );
+  final root = await _createGapRoot('archway-placement-qualification-');
   try {
     await Directory('${root.path}/outside').create();
     await Directory('${root.path}/lib').create();
@@ -753,9 +754,7 @@ Future<void> _qualification() async {
 // A completed unrelated owner domain must not close the same fixture's unfinished forbidden source.
 // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _completedOwner() async {
-  final root = await Directory.systemTemp.createTemp(
-    'archway-completed-owner-gap-',
-  );
+  final root = await _createGapRoot('archway-completed-owner-gap-');
   try {
     final cancellationBoundary = Directory.fromUri(root.uri.resolve('b')).path;
     final completedSource = File.fromUri(root.uri.resolve('a/other.dart')).path;
@@ -837,7 +836,7 @@ Future<void> _completedOwner() async {
 // Selected roots and membership masks qualify the same unread source independently of unrelated coverage.
 // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _membershipQualification() async {
-  final root = await Directory.systemTemp.createTemp('archway-membership-gap-');
+  final root = await _createGapRoot('archway-membership-gap-');
   try {
     await Directory('${root.path}/outside').create();
     await Directory('${root.path}/lib/sub').create(recursive: true);
@@ -934,9 +933,7 @@ Future<void> _membershipQualification() async {
 // Unicode affixes, original-name case families and normalization controls share one pending-placement fixture.
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 Future<void> _unicodePending() async {
-  final root = await Directory.systemTemp.createTemp(
-    'archway-pending-unicode-',
-  );
+  final root = await _createGapRoot('archway-pending-unicode-');
   try {
     await Directory('${root.path}/outside').create();
     await Directory('${root.path}/lib').create();
@@ -1140,7 +1137,7 @@ Future<void> _unicodePending() async {
 // One pending-name fixture compares exact masks and exemptions without changing its admitted name domain.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 Future<void> _pendingMasks() async {
-  final root = await Directory.systemTemp.createTemp('archway-pending-masks-');
+  final root = await _createGapRoot('archway-pending-masks-');
   try {
     await Directory('${root.path}/outside').create();
     await Directory('${root.path}/lib').create();
@@ -1327,9 +1324,7 @@ Future<void> _pendingCompetitors() async {
     (true, false),
     (true, true),
   ]) {
-    final root = await Directory.systemTemp.createTemp(
-      'archway-pending-competitors-',
-    );
+    final root = await _createGapRoot('archway-pending-competitors-');
     try {
       await Directory('${root.path}/outside').create();
       await Directory('${root.path}/lib').create();
@@ -1428,9 +1423,7 @@ Future<void> _caseCoverage() async {
         (false, true, 'a_'),
         (false, false, 'A_'),
       ]) {
-        final root = await Directory.systemTemp.createTemp(
-          'archway-case-cover-',
-        );
+        final root = await _createGapRoot('archway-case-cover-');
         try {
           await Directory('${root.path}/outside').create();
           await Directory('${root.path}/lib').create();
@@ -1502,9 +1495,7 @@ Future<void> _caseCoverage() async {
 Future<void> _knownCaseEndpoint() async {
   for (final basename in ['1.dart', 'entry.dart']) {
     for (final unavailable in [true, false]) {
-      final root = await Directory.systemTemp.createTemp(
-        'archway-known-case-endpoint-',
-      );
+      final root = await _createGapRoot('archway-known-case-endpoint-');
       try {
         await Directory('${root.path}/outside').create();
         await Directory('${root.path}/lib').create();
@@ -1698,9 +1689,7 @@ Future<void> _caseCorrelation() async {
       true,
     ),
   ]) {
-    final root = await Directory.systemTemp.createTemp(
-      'archway-case-correlation-',
-    );
+    final root = await _createGapRoot('archway-case-correlation-');
     try {
       await Directory('${root.path}/outside').create();
       await Directory('${root.path}/lib').create();
@@ -1745,9 +1734,7 @@ Future<void> _directoryCaseCoverage() async {
         (false, true, 'a_'),
         (false, false, 'A_'),
       ]) {
-        final root = await Directory.systemTemp.createTemp(
-          'archway-directory-case-',
-        );
+        final root = await _createGapRoot('archway-directory-case-');
         try {
           await Directory('${root.path}/outside').create();
           await Directory('${root.path}/lib').create();
@@ -1833,9 +1820,7 @@ Future<void> _filenameCaseCoverage() async {
           for (final original in originals) (false, true, name, original),
         (false, false, names.last, originals.last),
       ]) {
-        final root = await Directory.systemTemp.createTemp(
-          'archway-filename-case-',
-        );
+        final root = await _createGapRoot('archway-filename-case-');
         try {
           await Directory('${root.path}/outside').create();
           await Directory('${root.path}/lib').create();
