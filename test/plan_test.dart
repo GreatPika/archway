@@ -2843,6 +2843,72 @@ void main() {
       },
     );
   }
+  test('reference cancellation after passing examples retains the hash and stops loading', () async {
+    final root = await Directory.systemTemp.createTemp('archway-cancel-ref-');
+    addTearDown(() => root.delete(recursive: true));
+    final path = await root.resolveSymbolicLinks();
+    const policy = '''
+version: 2
+subsystems: []
+projects: []
+scope: [src/]
+exclude: []
+nodes:
+  - id: app
+    responsibility: App
+    owns: [src/]
+    public: []
+    allows: []
+    contracts: [first.md, later.md]
+examples:
+  - {from: src/future.dart, to: {path: src/other.dart}, expect: allowed}
+''';
+    final bytes = utf8.encode(policy);
+    await File('$path/architecture.yaml').writeAsBytes(bytes);
+    final cancellation = Completer<void>();
+    final started = Completer<void>();
+    final pending = Completer<bool>();
+    final probes = <String>[];
+    final native = _NativeFiles();
+    final loading = IOOverrides.runZoned(
+      () => loadPlan(
+        RepositorySelection(path),
+        format: dartProjectFormat,
+        cancelled: cancellation.future,
+        evaluateExamples: true,
+      ),
+      createFile: (file) => switch (file) {
+        _ when file == '$path/first.md' => _ContractProbeFile(() {
+          probes.add(file);
+          started.complete();
+        }, pending: pending.future),
+        _ when file == '$path/later.md' => _ContractProbeFile(
+          () => probes.add(file),
+        ),
+        _ => native.createFile(file),
+      },
+    );
+    await Future.any<void>([
+      started.future,
+      loading.then((result) {
+        if (!started.isCompleted) {
+          fail(
+            'Expected the first reference wait, got ${result.status}: '
+            '${result.diagnostics.map((d) => d.code).join(', ')}',
+          );
+        }
+      }),
+    ]);
+    cancellation.complete();
+    final result = await loading.timeout(const Duration(seconds: 2));
+    expect(result.status, 'error');
+    expect(result.diagnostics.single.code, 'POLICY_LOAD_CANCELLED');
+    expect(result.policyHash, 'sha256:${sha256.convert(bytes)}');
+    expect(result.plan, isNull);
+    pending.complete(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(probes, ['$path/first.md']);
+  });
   test('loads exact empty policy bytes with counts and EMPTY_PLAN warning', () async {
     final root = await Directory.systemTemp.createTemp('archway-plan-');
     addTearDown(() => root.delete(recursive: true));
@@ -3750,11 +3816,12 @@ final class _NativeFiles extends IOOverrides {}
 
 final class _ContractProbeFile implements File {
   final void Function() _probe;
-  _ContractProbeFile(this._probe);
+  final Future<bool>? pending;
+  _ContractProbeFile(this._probe, {this.pending});
   @override
-  Future<bool> exists() async {
+  Future<bool> exists() {
     _probe();
-    return false;
+    return pending ?? Future.value(false);
   }
 
   @override
