@@ -435,24 +435,28 @@ projects containing Dart parts remains supported.
   reuses the sole owner-ID/file predicate and local target-status/reason mapper.
 - **Inspection:** `inspection.dart` orchestrates acquisition and revalidation;
   `assessment.dart` assigns frozen admissions before extraction and later projects actual evidence and policy;
-  `code_dependency_cycles.dart` owns the invocation-local terminal module graph, optional
-  same-owner file graph and existing-format diagnostics. After raw/repeated qualification, Assessment
-  feeds it during the existing fact/admission loop using both ownership results
-  from Plan's target-first local permission call. No repeat classification or
-  native acquisition is added. Each ordered-pair map retains ranked original
+  `code_dependency_cycles.dart` owns the invocation-local terminal module graph,
+  optional same-owner file-cycle consumer and existing-format diagnostics.
+  `code_file_dependencies.dart` owns the ordered file-pair projection and the
+  shared pair retention and original-evidence rank used by both cycle partitions.
+  After raw/repeated qualification, `InspectionAssessment._admitQualifiedFacts`
+  feeds the collector during the existing fact/admission loop using both ownership
+  results from Plan's target-first local permission call. No repeat classification
+  or native acquisition is added. Each ordered-pair map retains ranked original
   evidence and lends its keys directly to `plan/dependency_cycles.dart`; no
   second adjacency or reverse graph is retained. Plan publishes one immutable
   strict Boolean `intraModuleFileCycles`, admitted at the closed root boundary.
-  The collector allocates a single file adjacency only when enabled, keyed by
+  The collector allocates `CodeFileDependencies` only when enabled, keyed by
   canonical paths without a per-module mirror. The already classified fact
   visits enter disjoint cross-owner module or distinct-path same-owner file
-  pairs, reusing retention, rank, solver and diagnostic construction.
-  A local projection helper owns
-  allocation, admission and diagnostic integration, then releases the collector
-  before G replay. Access decisions, physical facts, adapter boundaries and CLI
-  publication remain with their existing owners. The module-structure verifier
-  assigns this library Assessment's reach restrictions and its exact standard
-  encoding capability, with no native/IO grant.
+  pairs. The cycle consumer retains eligibility, solver and diagnostic ownership.
+  `_admitQualifiedFacts` owns allocation, admission and diagnostic integration;
+  its synchronous return releases the collector and file projection before the
+  pre-recheck hook or G replay. Only findings survive. Access decisions, physical
+  facts, adapter boundaries and CLI publication remain with their existing owners.
+  The module-structure verifier assigns both cycle and file-pair libraries
+  Assessment's reach restrictions. Only the diagnostic consumer has the exact
+  standard encoding capability; the file projection gains no native/IO grant.
 
   `required_files.dart` prepares exact addresses and qualifies activation before
   Inspection probes targets. When probes change ledger qualification,

@@ -1,13 +1,13 @@
 {
   "policy_version": 2,
   "public_schema_version": 2,
-  "design_revision": 51,
-  "artifact_revision": 107,
+  "design_revision": 52,
+  "artifact_revision": 108,
   "files": {
     "README.md": "94094f97be8f9d952a71d5e33c219960a7b519f17a5a9a91eeb80fd19ec12b44",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
     "assignment/context-id-fixture.json": "4bcd275be001343bba381af2f40b56e6a5add6717c6ff00a3d41920fa37519ca",
-    "assignment/design.md": "54a4baa521f7a9f94a08aedf57c9376e2f2cac9a551b114a5b64a3463faf9fd5",
+    "assignment/design.md": "e4c55a4ab41f8e826f36252c00fc3ef4df278f4096ccf8a9407663cf62789ba7",
     "assignment/empty-corpus-acceptance.json": "c58ed935b3ae9c54c13a6137f2e714f584a08b029889353597a7dae2e1341a40",
     "assignment/fixtures.json": "b596cf56c5409db5d213ebe02ab49caf83faba2f6db60aa9c662d1d2488b6c74",
     "compatibility/adversarial-cases.json": "062b6a139a9e6f7df9af2a15d7631ba4ef632fffb6a97e8b75e53035a4ab8f10",
