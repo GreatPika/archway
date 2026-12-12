@@ -63,8 +63,13 @@ typed children and local layer groups. A flat policy has an empty catalogue.
 Mermaid remains flat and labels declared allows before layer restrictions,
 including an empty subsystem list. The installed-command workflow qualifies the
 candidate on the actual installation route.
-The current CLI emits JSON schema_version 2 for ordinary results, including
-early failures and init, and for export diagnostics.
+The current CLI defaults to JSON schema_version 2 for ordinary results, including
+early failures and init, and uses JSON2 for export diagnostics. Only validate and
+check additionally accept explicit `--format text` for human-readable operational
+results on stdout with the same completed status, diagnostics and exit. Usage
+errors remain JSON; help/version and Mermaid export stay separate. Source and
+captured-stream observations do not establish this installed route: the
+installed-command workflow must qualify the actual candidate and host.
 Strict JSON consumers must update version handling and field validation to the
 [public JSON contract](../json/decision.md#transport-and-versioning) before
 upgrading, or stay on the pinned preview for JSON1. Public schema and package

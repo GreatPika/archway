@@ -13,8 +13,9 @@ import 'support/dart_package_fixtures.dart' show hostedFixture;
 
 // Each disposable fixture owns its root, buffers and teardown. Direct CLI
 // assertions cover public envelopes, streams and write effects, including usage
-// refusal and partial init outcomes at the same command boundary.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+// refusal and partial init outcomes at the same command boundary. The matched
+// diagnostic-channel loops remain within their disposable CLI fixture.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
   late final schema = ContractSchema(
     jsonObject(
@@ -23,6 +24,268 @@ void main() {
       ),
     ),
   );
+  test('explicit text is admitted only for validate and check before policy access', () async {
+    final root = await Directory.systemTemp.createTemp('archway-text-format-');
+    addTearDown(() => root.delete(recursive: true));
+    const policyName = 'architecture.yaml';
+    final policy = File('${root.path}/$policyName');
+    await policy.writeAsString(
+      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+    );
+    var typeRequests = 0, fileRequests = 0;
+    final outerZone = Zone.current;
+    await IOOverrides.runZoned(
+      () async {
+        for (final command in ['validate', 'check']) {
+          for (final format in [
+            ['--format', 'text'],
+            ['--format=text'],
+          ]) {
+            final out = StringBuffer(), err = StringBuffer();
+            expect(
+              await CLI().run([
+                '--root',
+                root.path,
+                command,
+                ...format,
+              ], CliStreams(out, err)),
+              0,
+              reason: '$command $format: $out',
+            );
+            expect(err.toString(), '');
+          }
+          final help = StringBuffer();
+          expect(
+            await CLI().run([
+              command,
+              '--help',
+            ], CliStreams(help, StringBuffer())),
+            0,
+          );
+          expect(help.toString(), contains('[--format text]'));
+        }
+        expect(typeRequests, greaterThan(0));
+        expect(fileRequests, greaterThan(0));
+        await policy.delete();
+        typeRequests = 0;
+        fileRequests = 0;
+        final missing = StringBuffer();
+        expect(
+          await CLI().run([
+            '--root',
+            root.path,
+            'validate',
+            '--format=text',
+          ], CliStreams(missing, StringBuffer())),
+          2,
+        );
+        expect(missing.toString(), contains('POLICY_READ_FAILED'));
+        expect(typeRequests, greaterThan(0));
+        typeRequests = 0;
+        fileRequests = 0;
+        for (final args in [
+          ['validate', '--format=json'],
+          ['check', '--format=mermaid'],
+          ['validate', '--format=text', '--format', 'text'],
+          ['check', '--format=text', '--out=report.txt'],
+          ['validate', '--format=text', '--help'],
+          ['owner', 'lib/a.dart', '--format=text'],
+          ['node', '--format=text'],
+          ['subsystem', '--format=text'],
+          ['allows', 'a', 'b', '--format=text'],
+          ['init', '--format=text'],
+          ['export', '--format=text'],
+        ]) {
+          final out = StringBuffer(), err = StringBuffer();
+          expect(
+            await CLI().run([
+              '--root',
+              root.path,
+              ...args,
+            ], CliStreams(out, err)),
+            64,
+            reason: args.toString(),
+          );
+          final value = jsonObject(
+            jsonDecode(
+              args.first == 'export' ? err.toString() : out.toString(),
+            ),
+          );
+          expect(value['status'], 'usage_error');
+          expect(value['resolved_root'], isNull);
+          expect(value['policy_hash'], isNull);
+          expect(
+            jsonObjects(value['diagnostics']).single['code'],
+            'USAGE_ERROR',
+          );
+          expect(typeRequests, 0, reason: args.toString());
+          expect(fileRequests, 0, reason: args.toString());
+          expect(await root.list().toList(), isEmpty);
+        }
+      },
+      fseGetType: (path, followLinks) {
+        if (Uri.file(path).pathSegments.last == policyName) typeRequests++;
+        return outerZone.run(
+          () => FileSystemEntity.type(path, followLinks: followLinks),
+        );
+      },
+      createFile: (path) {
+        if (Uri.file(path).pathSegments.last == policyName) fileRequests++;
+        return outerZone.run(() => File(path));
+      },
+    );
+  });
+  test('text results retain operational status, policy attribution and check channels', () async {
+    final root = await dartFixture(
+      main: "import '../core/private.dart';\nimport 'missing.dart';\n",
+    );
+    final policy = File('${root.path}/selected.yaml');
+    await policy.writeAsString(
+      '$dartPolicy\nforbidden_reachability:\n  unused:\n    from: [{path: lib/app/main.dart}]\n    to: [{path: lib/core/private.dart}]\n    ignore_edges: [{from: lib/app/main.dart, to: {path: lib/app/main.dart}}]\n',
+    );
+    final observedChannels = <String>{};
+    // One matched JSON/text observation keeps status, summary and diagnostic
+    // assertions together at CLI.run; splitting it would duplicate fixture
+    // selection or obscure which completed outcome each assertion compares.
+    // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+    Future<void> compare(
+      String command,
+      String status,
+      int expectedExit,
+    ) async {
+      final args = ['--root', root.path, command, '--policy=selected.yaml'];
+      final json = StringBuffer(), jsonErr = StringBuffer();
+      expect(
+        await CLI().run(args, CliStreams(json, jsonErr)),
+        expectedExit,
+        reason: json.toString(),
+      );
+      final value = jsonObject(jsonDecode(json.toString()));
+      expect(schema.errors(value), isEmpty);
+      expect(value['status'], status);
+      final text = StringBuffer(), err = StringBuffer();
+      expect(
+        await CLI().run([...args, '--format=text'], CliStreams(text, err)),
+        expectedExit,
+      );
+      expect(err.toString(), '');
+      expect(jsonErr.toString(), '');
+      expect(text.toString(), startsWith('$command: $status\n'));
+      expect(text.toString(), contains('Policy: selected.yaml\n'));
+      expect(text.toString(), endsWith('\n'));
+      final payload = value['payload'];
+      if (payload is Map<String, Object?>) {
+        expect(
+          text.toString(),
+          contains(
+            'Projects: ${payload['projects']}; nodes: ${payload['nodes']}',
+          ),
+        );
+        if (command == 'check') {
+          expect(
+            text.toString(),
+            contains('Analysis complete: ${payload['analysis_complete']}'),
+          );
+          final observed = jsonObject(payload['observed']);
+          expect(
+            text.toString(),
+            contains(
+              'Files: ${observed['files']}; analyzed: ${observed['analyzed_files']}; edges: ${observed['edges']}',
+            ),
+          );
+          expect(text.toString(), contains('Coverage:'));
+        }
+      }
+      final channels = <String, Object?>{'diagnostics': value['diagnostics']};
+      if (command == 'check' && payload is Map<String, Object?>) {
+        for (final channel in [
+          'violations',
+          'unknowns',
+          'warnings',
+          'tool_errors',
+        ]) {
+          channels[channel] = payload[channel];
+        }
+      }
+      for (final entry in channels.entries) {
+        final rows = jsonObjects(entry.value);
+        if (rows.isNotEmpty) {
+          observedChannels.add(entry.key);
+          expect(text.toString(), contains('${entry.key}:\n'));
+        }
+        for (final row in rows) {
+          expect(
+            text.toString(),
+            contains('${row['severity']} ${row['code']}: ${row['message']}'),
+          );
+          if (row['path'] != null) {
+            expect(text.toString(), contains(row['path']));
+          }
+          if (row['rule_pointer'] != null) {
+            expect(
+              text.toString(),
+              contains('selected.yaml#${row['rule_pointer']}'),
+            );
+          }
+          if (row['source_range'] case final Map<String, Object?> range) {
+            final start = jsonObject(range['start']),
+                end = jsonObject(range['end']);
+            expect(
+              text.toString(),
+              contains(
+                '${range['path']}:${start['line']}:${start['column']}-${end['line']}:${end['column']}',
+              ),
+            );
+          }
+        }
+      }
+    }
+
+    await compare('validate', 'ok', 0);
+    await compare('check', 'incomplete', 2);
+    await File('${root.path}/lib/app/main.dart')
+        .writeAsString("import '../core/private.dart';\n");
+    await compare('check', 'negative', 1);
+    await File('${root.path}/lib/app/main.dart')
+        .writeAsString('class Main {}\n');
+    await compare('check', 'ok', 0);
+    await File('${root.path}/.dart_tool/package_config.json')
+        .writeAsString('{');
+    await compare('check', 'incomplete', 2);
+    await policy.writeAsString(
+      dartPolicy.replaceFirst('public: []', 'public: invalid'),
+    );
+    await compare('validate', 'invalid_policy', 2);
+    await compare('check', 'invalid_policy', 2);
+    await policy.delete();
+    await compare('validate', 'error', 2);
+    await compare('check', 'error', 2);
+    expect(
+      observedChannels,
+      containsAll([
+        'diagnostics',
+        'violations',
+        'unknowns',
+        'warnings',
+        'tool_errors',
+      ]),
+    );
+    if (!Platform.isWindows) {
+      await Link('${root.path}/cycle').create('cycle');
+      final text = StringBuffer(), err = StringBuffer();
+      expect(
+        await CLI().run([
+          'validate',
+          '--root=${root.path}/cycle',
+          '--format=text',
+        ], CliStreams(text, err)),
+        2,
+      );
+      expect(text.toString(), startsWith('validate: error\n'));
+      expect(text.toString(), contains('error ROOT_ACCESS_FAILED:'));
+      expect(err.toString(), '');
+    }
+  });
   test('CLI reachability preserves proof, channels and final status', () async {
     final root = await dartFixture(main: "import 'bridge.dart';\n");
     await File('${root.path}/lib/app/end.dart').writeAsString('class End {}\n');

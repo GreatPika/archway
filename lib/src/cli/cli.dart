@@ -28,9 +28,14 @@ class CLI {
   Future<int> run(List<String> args, CliStreams streams) async {
     if (_writeInformation(args, streams)) return 0;
     final invocation = Invocation();
+    late final CliRenderer renderer;
     final String root;
     try {
       invocation.parse(args);
+      renderer = CliRenderer(
+        streams,
+        text: invocation.options['--format'] == 'text',
+      );
       root = await _admitRoot(invocation.options['--root']);
     } on FormatException catch (error) {
       return cliUsage(
@@ -40,15 +45,15 @@ class CLI {
         exportPayload: invocation.exportPayload,
       );
     } on FileSystemException catch (error) {
-      return cliFailure(
-        streams,
-        invocation.command,
-        'ROOT_ACCESS_FAILED',
-        error.toString(),
-        exportPayload: invocation.exportPayload,
+      return renderer.write(
+        CliOutcome(
+          CliIdentity(invocation.command, null),
+          CliStatus.error,
+          invocation.command == 'export' ? invocation.exportPayload : null,
+          [cliDiagnostic('ROOT_ACCESS_FAILED', 'error', error.toString())],
+        ),
       );
     }
-    final renderer = CliRenderer(streams);
     if (invocation.command == 'init') {
       return renderer.write(await _initialize(invocation, root));
     }

@@ -21,7 +21,7 @@ const _optionGrammar = {
   '--paths': (value: false, commands: {'allows'}),
   '--limit': (value: true, commands: {'node'}),
   '--offset': (value: true, commands: {'node'}),
-  '--format': (value: true, commands: {'export'}),
+  '--format': (value: true, commands: {'validate', 'check', 'export'}),
   '--out': (value: true, commands: {'export'}),
   '--overwrite': (value: false, commands: {'export'}),
 };
@@ -87,7 +87,7 @@ class Invocation {
     _acceptArguments(scanned);
     _normalizeQueryPaths();
     _admitOptions();
-    _admitExport();
+    _admitOutput();
     _admitPagination();
     _normalizeSelection();
     _admitInit();
@@ -174,13 +174,18 @@ class Invocation {
     }
   }
 
-  void _admitExport() {
+  void _admitOutput() {
     final out = options['--out'];
     if (out != null) {
       options['--out'] = normalizeRepositoryPath(out, file: true);
     }
-    if (command == 'export' && options['--format'] != 'mermaid') {
-      throw const FormatException('export requires --format mermaid.');
+    final format = options['--format'];
+    if (command == 'export') {
+      if (format != 'mermaid') {
+        throw const FormatException('export requires --format mermaid.');
+      }
+    } else if (format != null && format != 'text') {
+      throw FormatException('$command supports only --format text.');
     }
   }
 
@@ -233,14 +238,14 @@ class Invocation {
 
 String invocationHelp(String? command) => switch (command) {
   'init' => 'archway [--root ROOT] init [--template dart] [--dry-run]\nCreates architecture.yaml and ARCHITECTURE.md without overwrite.',
-  'validate' => 'archway [--root ROOT] validate [--policy PATH]\nValidates the declared policy without compiler runtimes.',
+  'validate' => 'archway [--root ROOT] validate [--policy PATH] [--format text]\nValidates the declared policy without compiler runtimes.',
   'owner' => 'archway [--root ROOT] owner [--policy PATH] PATH\nReturns lexical ownership for an existing or future path.',
   'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
   'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
-  'check' => 'archway [--root ROOT] check [--policy PATH]\nChecks the independently enumerated source corpus against declared boundaries.',
+  'check' => 'archway [--root ROOT] check [--policy PATH] [--format text]\nChecks the independently enumerated source corpus against declared boundaries.',
   'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nQueries direct module permission or exact-file public access without resolving or inspecting files.',
   'export' => 'archway [--root ROOT] export [--policy PATH] --format mermaid [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid goes to stdout or the file; JSON diagnostics go to stderr.',
-  null => 'archway [--root ROOT] COMMAND [OPTIONS]\nImplemented: init, validate, owner, node, subsystem, allows, check, export.\nUse COMMAND --help or --version. Operational results are JSON, except Mermaid export with separate JSON diagnostics.',
+  null => 'archway [--root ROOT] COMMAND [OPTIONS]\nImplemented: init, validate, owner, node, subsystem, allows, check, export.\nUse COMMAND --help or --version. Operational results default to JSON; validate and check accept --format text. Mermaid export with separate JSON diagnostics.',
   _ =>
     'archway $command\nThis v1 command is not implemented in this development build.',
 };

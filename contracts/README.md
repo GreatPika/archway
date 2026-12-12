@@ -1,7 +1,12 @@
 # Archway Dart-only implementation contract
 
-The CLI accepts version 2 policies and emits JSON2 for ordinary results, early
-failures, initialization and export diagnostics. The existing schemas/reference
+The CLI accepts version 2 policies and defaults to JSON2 for ordinary results,
+early failures and initialization, with JSON2 export diagnostics. Only validate
+and check additionally accept explicit `--format text` for human-readable
+operational results on stdout, sharing status, diagnostics and exits with JSON.
+Usage errors remain JSON; help/version and Mermaid export stay separate. The
+[transport contract](json/decision.md#transport-and-versioning) owns the exact
+boundary; policy/public versions remain unchanged. The existing schemas/reference
 accept only schema_version 2. Both allows modes require nullable rule_pointer.
 Root modules have null parent_id and empty ancestor_ids. Strict JSON
 consumers must update before upgrading the CLI or retain the previous pinned
