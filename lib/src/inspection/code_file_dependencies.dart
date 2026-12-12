@@ -32,6 +32,10 @@ class CodeFileDependencies {
     ));
   }
 
+  bool contains(String source, String target) =>
+      (sameOwner[source]?.containsKey(target) ?? false) ||
+      (_remaining?[source]?.containsKey(target) ?? false);
+
   Iterable<String> get vertices sync* {
     yield* sameOwner.keys;
     for (final path in (_remaining?.keys ?? const <String>[])) {

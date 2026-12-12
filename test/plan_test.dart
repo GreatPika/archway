@@ -32,7 +32,7 @@ void main() {
     const base =
         'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n';
     const valid =
-        'forbidden_reachability:\n  UI_Data:\n    from: [{path: "a/"}]\n    to: [{path: "b/file.dart"}]\n';
+        'forbidden_reachability:\n  UI_Data:\n    from: [{path: "a/"}]\n    to: [{path: "b/file.dart"}]\n    ignore_edges: [{from: "a/one.dart", to: {path: "b/file.dart"}}, {from: \'a\\one.dart\', to: {path: "b/file.dart"}}]\n';
     final file = File('${root.path}/architecture.yaml');
     await file.writeAsString('$base$valid');
     final loaded = await loadPlan(
@@ -78,8 +78,20 @@ void main() {
         '/ban/to/0/dependency',
       ),
       (
-        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: []}}',
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: null}}',
         '/ban/ignore_edges',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/, to: {path: b/file.dart}}]}}',
+        '/ban/ignore_edges/0/from',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/file.dart, to: {path: b/}}]}}',
+        '/ban/ignore_edges/0/to/path',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/file.dart, to: {dependency: dart}}]}}',
+        '/ban/ignore_edges/0/to/dependency',
       ),
       (
         '{ban: {from: [{path: a/}], to: [{path: b/}], extra: true}}',

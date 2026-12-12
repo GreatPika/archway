@@ -849,10 +849,25 @@ mapping is inactive. Rule keys use `[A-Za-z][A-Za-z0-9_.-]*`. Each closed rule
 requires nonempty OR lists `from` and `to`; each selector is a closed mapping
 containing only `path`, using the existing literal portable exact/directory-prefix
 shape and normalization. Root required fields remain unchanged. Nulls, unknown
-fields, wildcard paths, module/subsystem/dependency selectors and `ignore_edges`
+fields, wildcard paths and module/subsystem/dependency selectors
 are rejected in this executable slice at the original property/list pointer before
 Plan publication and adapter admission. Future forms are not silently admitted.
-One immutable Plan collection owns the normalized selections; later source-byte
+Each rule optionally admits `ignore_edges`, a list of closed
+`{from: <exact file>, to: {path: <exact file>}}` mappings. Normalize both paths as
+repository files, rejecting directory suffixes at the original `/from` or
+`/to/path` pointer. Empty lists are valid; nulls, extra fields and named endpoints
+are rejected. Deduplicate normalized directed pairs within each rule, retaining
+the first original entry pointer. Mask only that rule's exact pairs; another
+outgoing edge, reverse pair or rule remains eligible. Determine pair presence
+once against the entire qualified original projection, including disconnected
+pairs, independently of traversal. Only absent pairs can produce
+`REACHABILITY_EXCEPTION_UNUSED` warnings with the exact grammar below, null path,
+range and project, and the first original entry pointer. Inspection authorizes
+these warnings only after its final completeness conjunction, following actual
+input replay and delivered cancellation/error checks. Late incompleteness retains
+positive findings, omits these warnings and returns incomplete/2, including an
+empty search. A complete warning-only result remains ok/0.
+One immutable Plan collection owns the normalized selections and exact-pair maps; later source-byte
 or caller-value mutation affects only a newly loaded generation. Policy-only
 queries retain their existing projections and perform no compiler acquisition.
 

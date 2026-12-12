@@ -2305,6 +2305,9 @@ List<ForbiddenPathRule> _forbiddenPaths(
   return result;
 }
 
+// Normalize selectors and exact exceptions together before immutable rule
+// publication, retaining original nested pointers and first duplicate ordinals.
+// ignore: halstead-volume
 Iterable<ReachabilityRule> _reachabilityRules(
   Map<Object?, Object?> policy,
 ) sync* {
@@ -2321,6 +2324,29 @@ Iterable<ReachabilityRule> _reachabilityRules(
           '$pointer/$role/$index/path',
         ),
     ];
-    yield ReachabilityRule(id, pointer, selectors('from'), selectors('to'));
+    final ignoredEdges = <(String, String), String>{};
+    final exceptions = rule['ignore_edges'] as List<Object?>? ?? const [];
+    for (final (index, value) in exceptions.indexed) {
+      final edge = value as Map<Object?, Object?>;
+      final location = '$pointer/ignore_edges/$index';
+      final source = _policyPath(
+        edge['from'] as String,
+        '$location/from',
+        file: true,
+      );
+      final target = _policyPath(
+        (edge['to'] as Map<Object?, Object?>)['path'] as String,
+        '$location/to/path',
+        file: true,
+      );
+      ignoredEdges.putIfAbsent((source, target), () => location);
+    }
+    yield ReachabilityRule(
+      id,
+      pointer,
+      selectors('from'),
+      selectors('to'),
+      ignoredEdges,
+    );
   }
 }

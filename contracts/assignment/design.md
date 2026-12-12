@@ -93,8 +93,17 @@ vertex and target membership lazily once per reached vertex/rule. Complete each
 winning layer before selecting the least reverse vertex sequence; final positive
 edges remain eligible even when returning to a previously visited source. Emit
 one attributed shortest positive finding per violated rule and reconstruct once.
+Each rule masks only its own normalized exact directed pairs. Check every
+configured pair once against the original qualified projection by exact lookup
+across both shared partitions, independently of traversal or source selection.
+A disconnected present pair is used; equivalent absent duplicates retain their
+first original entry pointer. No per-rule adjacency or delayed search is added.
 The graph and traversal scratch expire before the pre-recheck hook and G replay;
-only findings survive. Independent replay can make the result incomplete without
+only findings and compact typed unmatched entries (rule, exact pair, original
+pointer) survive. Inspection alone publishes unused-exception warnings after
+its final completeness conjunction. Actual replay changes/errors and delivered
+cancellation suppress warnings; complete warning-only results remain ok/0 and
+incomplete empty searches remain incomplete/2. Independent replay can make the result incomplete without
 erasing known positive proof. Subsequent invocations build fresh state. Exact
 proof grammar and first-edge attribution belong to the [machine contract](../json/decision.md#named-local-reachability).
 

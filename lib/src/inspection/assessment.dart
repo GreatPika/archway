@@ -475,6 +475,7 @@ class InspectionAssessment {
 
   final projects = <Map<String, Object?>>[];
   final facts = <Map<String, Object?>>[];
+  final unmatchedReachability = <UnmatchedReachabilityException>[];
   final violations = <Map<String, Object?>>[];
   final unknowns = <Map<String, Object?>>[];
 
@@ -1446,7 +1447,11 @@ class InspectionAssessment {
     violations.addAll(cycles.diagnostics());
     if (files != null && reachability) {
       violations.addAll(
-        reachabilityDiagnostics(plan.forbiddenReachability, files),
+        reachabilityDiagnostics(
+          plan.forbiddenReachability,
+          files,
+          unmatchedReachability,
+        ),
       );
     }
   }

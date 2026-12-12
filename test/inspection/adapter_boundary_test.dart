@@ -528,6 +528,77 @@ Future<void> _codeCycles() async {
       isEmpty,
     );
   }
+  final originalRules = policy['forbidden_reachability'];
+  policy['forbidden_reachability'] = {
+    for (final id in ['masked', 'other'])
+      id: {
+        'from': [
+          {'path': 'a/one.unit'},
+        ],
+        'to': [
+          {'path': 'b/one.unit'},
+        ],
+        if (id == 'masked')
+          'ignore_edges': [
+            {
+              'from': r'a\one.unit',
+              'to': {'path': 'b/one.unit'},
+            },
+            {
+              'from': 'a/one.unit',
+              'to': {'path': r'b\one.unit'},
+            },
+            {
+              'from': 'e/one.unit',
+              'to': {'path': 'f/one.unit'},
+            },
+          ],
+      },
+  };
+  await _writePolicy(root, policy);
+  final masked = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(
+    jsonObjects(masked.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList(),
+    [
+      {
+        'code': 'REACHABILITY_FORBIDDEN',
+        'severity': 'error',
+        'message': 'Forbidden reachability rule "masked": "a/one.unit" → "a/z.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context"); "a/z.unit":1:1-1:17 (project "left", context "a-context").',
+        'rule_pointer': '/forbidden_reachability/masked',
+        'path': 'a/one.unit',
+        'project_id': 'left',
+        'source_range': {
+          'path': 'a/one.unit',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 17},
+        },
+        'recovery_hints': <String>[],
+      },
+      {
+        'code': 'REACHABILITY_FORBIDDEN',
+        'severity': 'error',
+        'message': 'Forbidden reachability rule "other": "a/one.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context").',
+        'rule_pointer': '/forbidden_reachability/other',
+        'path': 'a/one.unit',
+        'project_id': 'left',
+        'source_range': {
+          'path': 'a/one.unit',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 17},
+        },
+        'recovery_hints': <String>[],
+      },
+    ],
+  );
+  expect(
+    jsonObjects(masked.payload['warnings'])
+        .where((row) => row['code'] == 'REACHABILITY_EXCEPTION_UNUSED'),
+    isEmpty,
+  );
+  policy['forbidden_reachability'] = originalRules;
   // One service file cannot stand in for a different file in the same module.
   supplied.removeWhere(
     (fact) =>
