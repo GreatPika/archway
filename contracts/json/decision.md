@@ -1,14 +1,14 @@
 # Archway public machine contract
 
-Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Version 2 is the accepted policy format and supports local layers. The current CLI emits schema_version 2 for every ordinary result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
+Normative with public-result.schema.json, export-diagnostics.schema.json, policy.schema.json and the semantic requirements below. Version 2 is the accepted policy format and supports local layers. The current CLI emits schema_version 2 for every ordinary JSON result and export diagnostic envelope, independently of policy and package release versions. Nodes without the required public field are not accepted.
 
 ## Transport and versioning
 
-validate, owner, node, subsystem, allows, check and init emit exactly one complete UTF-8 JSON object followed by LF on stdout, including invocation and operational failures. No BOM, streaming records, logging or truncation. stderr may carry human operational logs; consumers use stdout and actual process exit code. No timestamps or durations enter machine data. Object keys are fixed for each schema_version; consumers dispatch on the integer version before strict validation. A future incompatible shape increments schema_version; policy version is independent. Omitting dormant Node/TypeScript version placeholders is a one-time finalization of the initial unpublished JSON2 shape. Published v0.2.0 emits JSON1 and remains unchanged; an incompatible change after publication still requires a schema increment. Diagnostic codes have an open uppercase vocabulary, whereas existing codes retain their meaning. Unknown version is never silently coerced.
+By default validate, owner, node, subsystem, allows, check and init emit exactly one complete UTF-8 JSON object followed by LF on stdout, including invocation and operational failures. No BOM, streaming records, logging or truncation. stderr may carry human operational logs; consumers use stdout and actual process exit code. No timestamps or durations enter machine data. Object keys are fixed for each schema_version; consumers dispatch on the integer version before strict validation. A future incompatible shape increments schema_version; policy version is independent. Omitting dormant Node/TypeScript version placeholders is a one-time finalization of the initial unpublished JSON2 shape. Published v0.2.0 emits JSON1 and remains unchanged; an incompatible change after publication still requires a schema increment. Diagnostic codes have an open uppercase vocabulary, whereas existing codes retain their meaning. Unknown version is never silently coerced.
 
 The envelope is command, schema_version, tool_versions, resolved_root, policy_path, policy_hash, status, exit_code, diagnostics, payload. Nullable fields are present as null; optional node policy contracts normalize to []; public is required and never defaults from omission. Arrays are never omitted. tool_versions always identifies Archway; the [canonical versions definition](public-result.schema.json#/$defs/versions) owns its exact fields and value constraints. Plan-only commands, export, checks before a valid Plan and checks without declared Dart projects use null Dart metadata. A valid declared Dart project reports its adapter even when SDK preparation fails; its SDK remains null until successful admission, and admitted observations survive later failure. resolved_root is an absolute native canonical root or null if not resolved. policy_path is normalized root-relative or null before selection and for init. policy_hash is sha256: plus 64 lowercase hexadecimal digits, over the exact raw policy bytes accepted by the loading wait; null when no complete bytes were accepted, including init and early cancellation. A malformed/unreadable policy does not obtain an invented hash. Loaded malformed bytes do retain their real hash.
 
-command is the recognized command even when its arguments are invalid; null only for missing/unrecognized command. Explicit --help and --version are text-only informational modes, exit 0, outside JSON command results; neither loads a policy or starts an adapter. No undocumented JSON flag is required. v1 supports only the specified JSON default and Mermaid transport for operational results.
+command is the recognized command even when its arguments are invalid; null only for missing/unrecognized command. Explicit --help and --version are text-only informational modes, exit 0, outside JSON command results; neither loads a policy or starts an adapter. No undocumented JSON flag is required. Only validate and check additionally accept explicit --format text (or --format=text). For an admitted text invocation, operational results, including root-access and policy-read failures, go to stdout as human-readable text. The existing renderer projects the same completed outcome: status, available selected policy, validate project/node counts or check coverage/count summary, envelope diagnostics and all applicable violations, unknowns, warnings and tool_errors. Each diagnostic includes severity, code, message and its original path, rule pointer and source range when applicable; rule pointers are attributed to the selected policy YAML. No extra policy load or alternate status calculation is introduced. The text layout and wording are not a machine schema. Default JSON2 framing, fields and versions remain unchanged. Usage errors remain in their existing JSON channel even when text was requested. Help/version and Mermaid export retain their separate transports.
 
 The public-result and export-diagnostics schemas/reference accept only
 schema_version 2. JSON2 requires nullable rule_pointer in both allows modes: a
@@ -1002,7 +1002,7 @@ qualification/replay, process transport and installation retain their separate
 
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
 
-validate [--policy PATH]
+validate [--policy PATH] [--format text]
 owner [--policy PATH] PATH
 node [--policy PATH] [--limit N] [--offset N]
 node [--policy PATH] ID
@@ -1010,7 +1010,7 @@ node [--policy PATH] --path PATH
 subsystem [ID] [--policy PATH]
 allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
-check [--policy PATH]
+check [--policy PATH] [--format text]
 init [--template dart] [--dry-run]
 export [--policy PATH] --format mermaid [--out PATH [--overwrite]]
 

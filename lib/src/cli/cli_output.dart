@@ -166,15 +166,78 @@ int _compareDiagnostics(Map<String, Object?> a, Map<String, Object?> b) {
 /// Publishes completed results and owns export's file/stdout/stderr protocol.
 class CliRenderer {
   final CliStreams streams;
-  const CliRenderer(this.streams);
+  final bool text;
+  const CliRenderer(this.streams, {this.text = false});
 
   int write(CliOutcome result) {
+    if (text) {
+      _writeText(result);
+      return result.exitCode;
+    }
     final exporting = result.identity.command == 'export';
     if (!exporting || result.diagnostics.isNotEmpty) {
       final output = exporting ? streams.stderr : streams.stdout;
       output.writeln(jsonEncode(result.toJson()));
     }
     return result.exitCode;
+  }
+
+  void _writeText(CliOutcome result) {
+    final out = streams.stdout;
+    out.writeln('${result.identity.command}: ${result.status.wireName}');
+    final policy = result.identity.policyPath;
+    if (policy != null) out.writeln('Policy: $policy');
+    final payload = result.payload;
+    if (payload is Map<String, Object?>) _writeSummary(payload);
+    _writeDiagnostics('diagnostics', result.diagnostics, policy);
+    if (result.identity.command == 'check' && payload is Map<String, Object?>) {
+      for (final channel in [
+        'violations',
+        'unknowns',
+        'warnings',
+        'tool_errors',
+      ]) {
+        _writeDiagnostics(channel, payload[channel] as List<Object?>, policy);
+      }
+    }
+  }
+
+  void _writeSummary(Map<String, Object?> payload) {
+    final out = streams.stdout;
+    out.writeln('Projects: ${payload['projects']}; nodes: ${payload['nodes']}');
+    if (payload['observed'] case final Map<String, Object?> observed) {
+      out.writeln('Analysis complete: ${payload['analysis_complete']}');
+      out.writeln(
+        'Files: ${observed['files']}; analyzed: ${observed['analyzed_files']}; edges: ${observed['edges']}',
+      );
+      final coverage = payload['coverage'] as Map<String, Object?>;
+      out.writeln(
+        'Coverage: ${(coverage['projects'] as List<Object?>).length} projects; ${(coverage['files'] as List<Object?>).length} files',
+      );
+    }
+  }
+
+  void _writeDiagnostics(String channel, List<Object?> rows, String? policy) {
+    if (rows.isEmpty) return;
+    streams.stdout.writeln('$channel:');
+    for (final row in rows.cast<Map<String, Object?>>()) {
+      streams.stdout.writeln(
+        '  ${row['severity']} ${row['code']}: ${row['message']}',
+      );
+      if (row['path'] case final String path) {
+        streams.stdout.writeln('    Path: $path');
+      }
+      if (row['rule_pointer'] case final String pointer) {
+        streams.stdout.writeln('    Policy: ${policy ?? ''}#$pointer');
+      }
+      if (row['source_range'] case final Map<String, Object?> range) {
+        final start = range['start'] as Map<String, Object?>;
+        final end = range['end'] as Map<String, Object?>;
+        streams.stdout.writeln(
+          '    Source: ${range['path']}:${start['line']}:${start['column']}-${end['line']}:${end['column']}',
+        );
+      }
+    }
   }
 
   Future<int> export(CliOutcome result, CliExport content) async {
