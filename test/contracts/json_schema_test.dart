@@ -11,15 +11,15 @@ import '../../tool/validation/json_schema.dart';
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
-  test('committed policy path derivative matches its schema source', () {
-    final expected = renderPolicyPathPattern(
+  test('committed policy patterns match their schema source', () {
+    final expected = renderPolicyPatterns(
       File(policySchemaSource).readAsStringSync(),
     );
     expect(
-      File(policyPathDerivative).readAsBytesSync(),
+      File(policyPatternDerivative).readAsBytesSync(),
       orderedEquals(expected),
       reason:
-          'Stale policy path derivative. Run '
+          'Stale policy pattern derivative. Run '
           'dart run tool/validation/generate_policy_path_pattern.dart.',
     );
   });

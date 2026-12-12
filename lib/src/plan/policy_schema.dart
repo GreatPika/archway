@@ -1186,20 +1186,12 @@ bool _reachabilityPath(Object? value) =>
 
 // Uri parsing can percent-escape raw delimiters instead of rejecting them.
 // Validate those original delimiters without rewriting the exact identity.
-bool _fullUri(Object? value) {
-  if (value is! String ||
-      !RegExp(
-        r"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+$",
-      ).hasMatch(value) ||
-      RegExp(r'%(?![0-9A-Fa-f]{2})').hasMatch(value) ||
-      value.indexOf('#') != value.lastIndexOf('#')) {
-    return false;
-  }
-  if (!(Uri.tryParse(value)?.hasScheme ?? false)) return false;
-  if (!value.contains('[') && !value.contains(']')) return true;
-  // Raw brackets belong only to one paired authority host. Uri.tryParse above
-  // validates the enclosed IPv6 address and any numeric port independently.
-  return RegExp(
-    r'^[A-Za-z][A-Za-z0-9+.-]*://(?:[^\[\]/?#]*@)?\[[^\[\]/?#]+\](?::[0-9]*)?(?:[/?#][^\[\]]*)?$',
-  ).hasMatch(value);
-}
+final _namedExceptionUriPatterns = [
+  for (final pattern in namedExceptionUriPatterns)
+    RegExp(pattern, unicode: true),
+];
+
+bool _fullUri(Object? value) =>
+    value is String &&
+    _namedExceptionUriPatterns.every((pattern) => pattern.hasMatch(value)) &&
+    (Uri.tryParse(value)?.hasScheme ?? false);
