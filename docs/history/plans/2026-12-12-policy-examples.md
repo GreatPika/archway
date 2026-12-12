@@ -8,7 +8,7 @@ Archway validates optional architecture policy examples for hypothetical file, e
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `examples-design` | docs/planning/designs/2026-12-12-policy-examples.md |
+| Design | `examples-design` | docs/history/designs/2026-12-12-policy-examples.md |
 | Research | none | none |
 | PLAN | none | none |
 | Other | `request` | user request |
@@ -148,7 +148,7 @@ Work Budget And Cost Displacement: Construction uses the already accepted bytes 
 
 ## Execution Units
 
-### [ ] Unit 1: Render existing validate and check outcomes in explicit text
+### [x] Unit 1: Render existing validate and check outcomes in explicit text
 
 Owner: CLI invocation and completed-result presentation.
 Boundary: Existing validate and check dispatch, help and result rendering. Include the transport slices of product, architecture, machine, acceptance, contract-index and delivery authorities, and the bundle receipt update.
@@ -167,7 +167,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Enforce file examples in both validating commands
+### [x] Unit 2: Enforce file examples in both validating commands
 
 Owner: Plan admission, with the two existing validating command consumers.
 Boundary: Closed local example form, file decision comparison, load lifecycle, failure publication and ordinary check continuity. Publish the corresponding local example slices of requirements, architecture, semantic contract, policy schema, acceptance, user guide, changelog and bundle receipt together.
@@ -196,7 +196,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: explicit text projection from the existing CLI outcome and policy attribution; consumed as: the published text evidence for actual example diagnostics.
 
-### [ ] Unit 3: Extend examples to package and SDK decisions
+### [x] Unit 3: Extend examples to package and SDK decisions
 
 Owner: Plan named-policy admission and the shared nonlocal decision owner.
 Boundary: Qualified target form and optional literal and target-file facets, existing named consumers, and synchronized schema, runtime, normative, acceptance and operator guidance slices. Retain both validating consumers through their existing admission route.
