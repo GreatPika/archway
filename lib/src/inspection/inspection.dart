@@ -347,6 +347,11 @@ class Inspection {
             (f) => f['assignment'] == 'assigned' && f['analysis'] == 'complete',
           ) &&
           projects.every((p) => p['status'] == 'complete');
+      if (complete) {
+        warnings.addAll(
+          assessment.unmatchedReachability.map((entry) => entry.toDiagnostic()),
+        );
+      }
     }
     for (final list in [violations, unknowns, warnings, errors, diagnostics]) {
       finalizeInspectionValues(list, compareInspectionDiagnostics);

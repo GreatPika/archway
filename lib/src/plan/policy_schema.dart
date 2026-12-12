@@ -1094,7 +1094,9 @@ String? _validateForbiddenPathSelector(Object? path, String pointer) {
 
 // One closed nested shape transaction preserves the original invalid property
 // or selector pointer; splitting the walk obscures that diagnostic precedence.
-// ignore: halstead-volume, cyclomatic-complexity
+// Keep the closed rule, selector and exception shapes in one admission pass
+// so malformed input reports its original property before semantic loading.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
 String? _validateReachability(Map<Object?, Object?> policy) {
   const at = '/forbidden_reachability';
   if (!policy.containsKey('forbidden_reachability')) return null;
@@ -1103,7 +1105,12 @@ String? _validateReachability(Map<Object?, Object?> policy) {
   for (final entry in rules.entries) {
     final pointer = '$at/${_pointerKey(entry.key?.toString() ?? 'null')}';
     if (!_identifier(entry.key)) return pointer;
-    final error = _validateFields(entry.value, ['from', 'to'], [], pointer);
+    final error = _validateFields(
+      entry.value,
+      ['from', 'to'],
+      ['ignore_edges'],
+      pointer,
+    );
     if (error != null) return error;
     final rule = entry.value as Map<Object?, Object?>;
     for (final role in ['from', 'to']) {
@@ -1116,6 +1123,27 @@ String? _validateReachability(Map<Object?, Object?> policy) {
         if (fields != null) return fields;
         if (!_schemaPath((selector as Map<Object?, Object?>)['path'])) {
           return '$path/path';
+        }
+      }
+    }
+    if (rule.containsKey('ignore_edges')) {
+      final edges = rule['ignore_edges'];
+      if (edges is! List<Object?>) return '$pointer/ignore_edges';
+      for (final (index, edge) in edges.indexed) {
+        final location = '$pointer/ignore_edges/$index';
+        final fields = _validateFields(edge, ['from', 'to'], [], location);
+        if (fields != null) return fields;
+        final pair = edge as Map<Object?, Object?>;
+        if (!_schemaPath(pair['from'])) return '$location/from';
+        final target = _validateFields(
+          pair['to'],
+          ['path'],
+          [],
+          '$location/to',
+        );
+        if (target != null) return target;
+        if (!_schemaPath((pair['to'] as Map<Object?, Object?>)['path'])) {
+          return '$location/to/path';
         }
       }
     }

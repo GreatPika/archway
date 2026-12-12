@@ -451,17 +451,24 @@ projects containing Dart parts remains supported.
   corpus membership or access verdict; reverse membership and unresolved targets
   are excluded. No additional qualification, native acquisition or source pass occurs.
   Plan's `reachability_rules.dart` holds normalized immutable exact/prefix rule
-  selections admitted through the existing closed schema and semantic loader;
+  selections and one immutable normalized exact-pair-to-original-pointer map per
+  rule, admitted through the existing closed schema and semantic loader;
   unsupported future syntax stays rejected. `dependency_reachability.dart` uses
   bounded multi-source breadth-first layers per rule, lazily memoizing target
   membership once per reached vertex. It completes the winning layer, ranks
   destination then immediate predecessor using the already selected reverse
   prefix, and reconstructs once. Final edges precede visited suppression, so
   real returns remain positive. Search is O(R(V+E)) plus selector work with O(V)
-  scratch for one rule, no reverse/per-rule adjacency and no edge sorting.
+  scratch for one rule, no reverse/per-rule adjacency and no edge sorting. Exact
+  ignored-pair lookups skip only that rule's directed edges. Pair presence is
+  checked once against both shared partitions independently of traversal.
   The terminal synchronous method emits cycles and attributed reachability
   findings before returning; all graph and scratch state expires before the
-  pre-recheck hook and independent G replay. Only diagnostics survive. No graph
+  pre-recheck hook and independent G replay. Only positive diagnostics and compact
+  typed unmatched entries (rule, pair, first original pointer) survive. Inspection
+  alone materializes unused-exception warnings after its existing final
+  completeness conjunction; late changes/errors/cancellation retain positives
+  and suppress absence warnings. No graph
   work moves into replay or a subsequent invocation. Policy-only queries use the
   frozen Plan generation without native work. The module verifier grants all
   three graph leaves Assessment reach restrictions; only the two actual renderers

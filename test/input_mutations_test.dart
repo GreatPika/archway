@@ -23,6 +23,93 @@ import 'support/json_values.dart';
 // Keep conflict and recheck scenarios together to expose retained findings and conservation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test('reachability warnings wait for actual final input replay', () async {
+    for (final positive in [true, false]) {
+      final root = await dartFixture(
+        main: positive ? "import '../core/private.dart';\n" : 'class Main {}\n',
+        policy:
+            dartPolicy
+                .replaceFirst('allows: []', 'allows: [core]')
+                .replaceFirst(
+                  'owns: [lib/core/]\n    allows: []\n    public: []',
+                  'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]',
+                ) +
+            r'''
+forbidden_reachability:
+  ban:
+    from: [{path: lib/app/main.dart}]
+    to: [{path: lib/core/private.dart}]
+    ignore_edges:
+      - {from: lib/core/disconnected.dart, to: {path: lib/core/private.dart}}
+      - {from: 'lib\core\private.dart', to: {path: lib/app/main.dart}}
+      - {from: lib/core/private.dart, to: {path: 'lib\app\main.dart'}}
+''',
+      );
+      await File('${root.path}/lib/core/disconnected.dart')
+          .writeAsString("import 'private.dart';\n");
+      final clean = await checkPhysical(root, positive ? 1 : 0);
+      final baseline = jsonObject(clean['payload']);
+      expect(clean['status'], positive ? 'negative' : 'ok');
+      expect(baseline['analysis_complete'], true);
+      expect(baseline['warnings'], [
+        {
+          'code': 'REACHABILITY_EXCEPTION_UNUSED',
+          'severity': 'warning',
+          'message': 'Unused reachability exception for rule "ban": "lib/core/private.dart" → "lib/app/main.dart".',
+          'rule_pointer': '/forbidden_reachability/ban/ignore_edges/1',
+          'source_range': null,
+          'project_id': null,
+          'path': null,
+          'recovery_hints': <String>[],
+        },
+      ]);
+      final proofs = jsonObjects(baseline['violations']);
+      if (positive) {
+        expect(proofs.single['code'], 'REACHABILITY_FORBIDDEN');
+        expect(proofs.single['rule_pointer'], '/forbidden_reachability/ban');
+        expect(proofs.single['source_range'], {
+          'path': 'lib/app/main.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 31},
+        });
+        expect(
+          proofs.single['message'],
+          startsWith(
+            'Forbidden reachability rule "ban": "lib/app/main.dart" → "lib/core/private.dart". Edges: "lib/app/main.dart":1:1-1:31 (project "app", context ',
+          ),
+        );
+      } else {
+        expect(proofs, isEmpty);
+      }
+      var changed = false;
+      final late = await runZoned(
+        () => checkPhysical(root, 2),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () {
+            File('${root.path}/lib/core/private.dart')
+                .writeAsStringSync('class Changed {}\n');
+            changed = true;
+          },
+        },
+      );
+      final payload = jsonObject(late['payload']);
+      expect(changed, true);
+      expect(late['status'], 'incomplete');
+      expect(payload['analysis_complete'], false);
+      expect(jsonObject(payload['input_identity'])['rechecked'], true);
+      expect(
+        jsonObject(payload['input_identity'])['changed_inputs'],
+        contains(
+          equals({'kind': 'repository', 'path': 'lib/core/private.dart'}),
+        ),
+      );
+      expect(payload['warnings'], isEmpty);
+      expect(payload['violations'], baseline['violations']);
+      expect(jsonObjects(payload['unknowns']).map((row) => row['code']), [
+        'INPUT_CHANGED',
+      ]);
+    }
+  });
   test(
     'raw policy changes report the baseline endpoint in INPUT_CHANGED',
     () async {

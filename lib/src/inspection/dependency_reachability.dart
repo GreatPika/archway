@@ -6,6 +6,22 @@ import 'code_file_dependencies.dart';
 import 'report.dart';
 import 'project_evidence.dart';
 
+/// Compact absence candidate; only final Inspection completeness permits publication.
+class UnmatchedReachabilityException {
+  final String ruleId;
+  final (String, String) pair;
+  final String pointer;
+
+  const UnmatchedReachabilityException(this.ruleId, this.pair, this.pointer);
+
+  Map<String, Object?> toDiagnostic() => inspectionDiagnostic(
+    'REACHABILITY_EXCEPTION_UNUSED',
+    'Unused reachability exception for rule ${jsonEncode(ruleId)}: ${jsonEncode(pair.$1)} → ${jsonEncode(pair.$2)}.',
+    severity: 'warning',
+    pointer: pointer,
+  );
+}
+
 /// Evaluate qualified local pairs synchronously, retaining one rule's scratch.
 // Render the chain and its full attributed original evidence with the same
 // first-edge anchor, preserving one aligned diagnostic publication operation.
@@ -13,8 +29,16 @@ import 'project_evidence.dart';
 Iterable<Map<String, Object?>> reachabilityDiagnostics(
   Iterable<ReachabilityRule> rules,
   CodeFileDependencies files,
+  List<UnmatchedReachabilityException> unmatched,
 ) sync* {
   for (final rule in rules) {
+    for (final entry in rule.ignoredEdges.entries) {
+      if (!files.contains(entry.key.$1, entry.key.$2)) {
+        unmatched.add(
+          UnmatchedReachabilityException(rule.id, entry.key, entry.value),
+        );
+      }
+    }
     final chain = _shortest(rule, files);
     if (chain.isEmpty) continue;
     final anchor = chain.first;
@@ -53,7 +77,9 @@ class _Reached {
 
 // Finish each whole breadth-first layer before choosing its reverse-ranked
 // proof; relaxation, positive returns and one reconstruction share this state.
-// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume
+// One BFS owns layer ranking, exact masks and predecessor scratch; splitting
+// its transitions would obscure positive-return and shortest-chain invariants.
+// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
 List<CodeDependencyEvidence> _shortest(
   ReachabilityRule rule,
   CodeFileDependencies files,
@@ -74,6 +100,7 @@ List<CodeDependencyEvidence> _shortest(
     for (final source in layer) {
       for (final entry in files.outgoing(source.path)) {
         final target = entry.key;
+        if (rule.ignoredEdges.containsKey((source.path, target))) continue;
         var visit = reached[target];
         if (visit == null) {
           visit = _Reached(

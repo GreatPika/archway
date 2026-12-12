@@ -38,6 +38,12 @@ void main() {
           {'path': 'b/file.dart'},
         ],
       };
+      rule['ignore_edges'] = [
+        {
+          'from': 'a/file.dart',
+          'to': {'path': 'b/file.dart'},
+        },
+      ];
       policy['forbidden_reachability'] = {'ban': rule};
       expect(validators['policy']!.errors(policy), isEmpty);
       for (final value in <Object?>[
@@ -45,7 +51,7 @@ void main() {
         <Object?>[],
         {'1bad': rule},
         {
-          'ban': {...rule, 'ignore_edges': <Object?>[]},
+          'ban': {...rule, 'ignore_edges': null},
         },
         {
           'ban': {...rule, 'from': <Object?>[]},
@@ -72,6 +78,35 @@ void main() {
           validators['policy']!.errors(policy),
           isNotEmpty,
           reason: '$value',
+        );
+      }
+      for (final edge in <Object?>[
+        null,
+        {'from': 'a/file.dart'},
+        {
+          'from': 'a/file.dart',
+          'to': {'path': 'b/file.dart'},
+          'extra': true,
+        },
+        {
+          'from': 'a/*.dart',
+          'to': {'path': 'b/file.dart'},
+        },
+        {
+          'from': 'a/file.dart',
+          'to': {'dependency': 'dart', 'uri': 'dart:io'},
+        },
+      ]) {
+        policy['forbidden_reachability'] = {
+          'ban': {
+            ...rule,
+            'ignore_edges': [edge],
+          },
+        };
+        expect(
+          validators['policy']!.errors(policy),
+          isNotEmpty,
+          reason: '$edge',
         );
       }
       policy['forbidden_reachability'] = {};

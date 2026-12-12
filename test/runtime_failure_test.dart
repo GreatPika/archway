@@ -9,13 +9,66 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
-import 'support/dart_fixture.dart' show dartFixture, layeredPolicy;
+import 'support/dart_fixture.dart' show dartFixture, dartPolicy, layeredPolicy;
 
 // Per-scenario launcher and signal faults assert bounded cleanup and recovery
 // or blocked relaunch after unconfirmed cleanup. Cancellation probes retain
 // independent facts while checking the same invocation lifetime boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test('delivered final cancellation suppresses reachability absence warnings and retains proof', () async {
+    for (final positive in [true, false]) {
+      final root = await dartFixture(
+        main: positive ? "import '../core/private.dart';\n" : 'class Main {}\n',
+        policy:
+            '''${dartPolicy.replaceFirst('allows: []', 'allows: [core]').replaceFirst('owns: [lib/core/]\n    allows: []\n    public: []', 'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]')}
+forbidden_reachability:
+  ban:
+    from: [{path: lib/app/main.dart}]
+    to: [{path: lib/core/private.dart}]
+    ignore_edges: [{from: absent.dart, to: {path: missing.dart}}]
+''',
+      );
+      final clean = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(clean.status, positive ? 'negative' : 'ok');
+      expect(clean.payload['analysis_complete'], true);
+      expect(clean.payload['warnings'], [
+        {
+          'code': 'REACHABILITY_EXCEPTION_UNUSED',
+          'severity': 'warning',
+          'message': 'Unused reachability exception for rule "ban": "absent.dart" → "missing.dart".',
+          'rule_pointer': '/forbidden_reachability/ban/ignore_edges/0',
+          'source_range': null,
+          'project_id': null,
+          'path': null,
+          'recovery_hints': <String>[],
+        },
+      ]);
+      expect(
+        jsonObjects(clean.payload['violations']).map((row) => row['code']),
+        positive ? ['REACHABILITY_FORBIDDEN'] : isEmpty,
+      );
+      final cancelled = Completer<void>();
+      final late = await runZoned(
+        () => Inspection(
+          cancelled: cancelled.future,
+          adapter: dartAdapterBinding,
+        ).check(RepositorySelection(root.path)),
+        zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
+      );
+      expect(cancelled.isCompleted, true);
+      expect(late.status, 'incomplete');
+      expect(late.payload['analysis_complete'], false);
+      expect(jsonObject(late.payload['input_identity'])['rechecked'], true);
+      expect(late.payload['warnings'], isEmpty);
+      expect(late.payload['violations'], clean.payload['violations']);
+      expect(
+        jsonObjects(late.payload['tool_errors']).map((row) => row['code']),
+        ['INSPECTION_CANCELLED'],
+      );
+    }
+  });
   test(
     'unconfirmed cleanup is explicit and blocks later runtime launches',
     () async {
