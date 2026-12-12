@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../support/json_values.dart';
 
 import '../../contracts/json/entrypoint_oracle.dart';
+import '../../contracts/json/oracle/reachability.dart';
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
@@ -421,6 +422,294 @@ void main() {
       returnsNormally,
     );
   });
+  test('linked reachability requires inventory even without findings', () {
+    final policy = _cyclePolicy()
+      ..['forbidden_reachability'] = {
+        'ban': {
+          'from': [
+            {'path': 'lib/a.dart'},
+          ],
+          'to': [
+            {'path': 'lib/b.dart'},
+          ],
+        },
+      };
+    final report = readContractJson(directory, 'fixtures/check-empty.json');
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(validators['public-result']!.errors(report), isEmpty);
+    expect(() => invariants(report), returnsNormally);
+    expect(
+      () => verifyLinked(report, policy),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'reason',
+          contains('reachability inventory'),
+        ),
+      ),
+    );
+  });
+  test('linked reachability compares authored facts rules and channels', () {
+    final policy = _cyclePolicy()
+      ..['forbidden_reachability'] = {
+        'ban': {
+          'from': [
+            {'path': 'lib/a.dart'},
+          ],
+          'to': [
+            {'path': 'lib/c.dart'},
+          ],
+          'ignore_edges': [
+            {
+              'from': 'lib/c.dart',
+              'to': {'path': 'lib/a.dart'},
+            },
+          ],
+        },
+      };
+    const context =
+        'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
+    final facts = [
+      for (final (source, target, line) in [('a', 'b', 1), ('b', 'c', 2)])
+        ReachabilityFact({
+          'project_id': 'web',
+          'context_id': context,
+          'source': 'lib/$source.dart',
+          'source_range': _cycleSpan('lib/$source.dart', line, 1, 20),
+          'kind': 'import',
+          'specifier': './$target.dart',
+          'type_only': false,
+          'resolution': {
+            'kind': 'local',
+            'path': 'lib/$target.dart',
+            'canonical_file_uri': 'file:///repo/lib/$target.dart',
+            'via_path': null,
+          },
+        }),
+    ];
+    const rule = ReachabilityRule(
+      id: 'ban',
+      pointer: '/forbidden_reachability/ban',
+      sources: {(path: 'lib/a.dart', key: null, uri: null)},
+      targets: {(path: 'lib/c.dart', key: null, uri: null)},
+      exceptions: [
+        ReachabilityException(
+          (path: 'lib/c.dart', key: null, uri: null),
+          (path: 'lib/a.dart', key: null, uri: null),
+          '/forbidden_reachability/ban/ignore_edges/0',
+        ),
+      ],
+    );
+    final inventory = ReachabilityInventory(
+      facts: facts,
+      rules: [rule],
+      complete: true,
+    );
+    final report = _cycleReport(
+      directory,
+      facts.map((fact) => fact.wire).toList(),
+    );
+    final payload = jsonObject(report['payload']);
+    payload['violations'] = [
+      {
+        'code': 'REACHABILITY_FORBIDDEN',
+        'severity': 'error',
+        'message':
+            'Forbidden reachability rule "ban": "lib/a.dart" → "lib/b.dart" → "lib/c.dart". Edges: "lib/a.dart":1:1-1:20 (project "web", context "$context"); "lib/b.dart":2:1-2:20 (project "web", context "$context").',
+        'path': 'lib/a.dart',
+        'source_range': _cycleSpan('lib/a.dart', 1, 1, 20),
+        'project_id': 'web',
+        'rule_pointer': '/forbidden_reachability/ban',
+        'recovery_hints': <String>[],
+      },
+    ];
+    payload['warnings'] = [
+      {
+        'code': 'REACHABILITY_EXCEPTION_UNUSED',
+        'severity': 'warning',
+        'message': 'Unused reachability exception for rule "ban": "lib/c.dart" → "lib/a.dart".',
+        'path': null,
+        'source_range': null,
+        'project_id': null,
+        'rule_pointer': '/forbidden_reachability/ban/ignore_edges/0',
+        'recovery_hints': <String>[],
+      },
+    ];
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(validators['public-result']!.errors(report), isEmpty);
+    expect(() => invariants(report), returnsNormally);
+    expect(() => verifyReachability(report, inventory), returnsNormally);
+    expect(
+      () => verifyLinked(report, policy, reachabilityInventory: inventory),
+      returnsNormally,
+    );
+    final omitted = jsonObject(jsonDecode(jsonEncode(report)));
+    final omittedPayload = jsonObject(omitted['payload']);
+    jsonObjects(jsonObject(omittedPayload['facts'])['edges']).removeLast();
+    jsonObject(omittedPayload['observed'])['edges'] = 1;
+    omittedPayload['violations'] = <Object?>[];
+    omitted['status'] = 'ok';
+    omitted['exit_code'] = 0;
+    expect(validators['public-result']!.errors(omitted), isEmpty);
+    expect(() => invariants(omitted), returnsNormally);
+    expect(
+      () => verifyLinked(omitted, policy, reachabilityInventory: inventory),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'reason',
+          contains('independently authored facts'),
+        ),
+      ),
+    );
+    for (final original in ['violations', 'warnings']) {
+      for (final channel in [
+        'violations',
+        'warnings',
+        'unknowns',
+        'tool_errors',
+        'diagnostics',
+      ]) {
+        if (original == channel) continue;
+        final corrupt = jsonObject(jsonDecode(jsonEncode(report)));
+        final corruptPayload = jsonObject(corrupt['payload']);
+        final row = jsonObjects(corruptPayload[original]).single;
+        (channel == 'diagnostics' ? corrupt : corruptPayload)[channel] = [
+          ...jsonObjects(
+            (channel == 'diagnostics' ? corrupt : corruptPayload)[channel],
+          ),
+          row,
+        ];
+        expect(
+          () => verifyLinked(corrupt, policy, reachabilityInventory: inventory),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'reason',
+              contains('wrong channel'),
+            ),
+          ),
+          reason: '$original retained with extra $channel',
+        );
+      }
+    }
+    for (final rules in [
+      <ReachabilityRule>[],
+      [rule, rule],
+      [
+        const ReachabilityRule(
+          id: 'other',
+          pointer: '/forbidden_reachability/ban',
+          sources: {},
+          targets: {},
+        ),
+      ],
+      [
+        const ReachabilityRule(
+          id: 'ban',
+          pointer: '/forbidden_reachability/0',
+          sources: {},
+          targets: {},
+        ),
+      ],
+    ]) {
+      expect(
+        () => verifyLinked(
+          report,
+          policy,
+          reachabilityInventory: ReachabilityInventory(
+            facts: facts,
+            rules: rules,
+            complete: true,
+          ),
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'reason',
+            contains('authored rule'),
+          ),
+        ),
+      );
+    }
+    jsonObjects(policy['nodes']).removeWhere((node) => node['id'] == 'b');
+    for (final node in jsonObjects(policy['nodes'])) {
+      (node['allows'] as List<Object?>).remove('b');
+    }
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(() => verifyReachability(report, inventory), returnsNormally);
+    expect(
+      () => verifyLinked(report, policy, reachabilityInventory: inventory),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'reason',
+          'linked fixture requires owned sources',
+        ),
+      ),
+    );
+  });
+  test(
+    'linked inactive reachability rejects unauthorized rows in every channel',
+    () {
+      final policy = _cyclePolicy();
+      for (final setting in [null, <String, Object?>{}]) {
+        policy.remove('forbidden_reachability');
+        if (setting != null) policy['forbidden_reachability'] = setting;
+        final clean = readContractJson(directory, 'fixtures/check-empty.json');
+        expect(() => verifyLinked(clean, policy), returnsNormally);
+        for (final code in [
+          'REACHABILITY_FORBIDDEN',
+          'REACHABILITY_EXCEPTION_UNUSED',
+        ]) {
+          for (final channel in [
+            'violations',
+            'warnings',
+            'unknowns',
+            'tool_errors',
+            'diagnostics',
+          ]) {
+            final report = jsonObject(jsonDecode(jsonEncode(clean)));
+            final payload = jsonObject(report['payload']);
+            final incomplete =
+                channel == 'unknowns' || channel == 'tool_errors';
+            final violation = channel == 'violations';
+            report['status'] = incomplete
+                ? 'incomplete'
+                : violation
+                ? 'negative'
+                : 'ok';
+            report['exit_code'] = incomplete
+                ? 2
+                : violation
+                ? 1
+                : 0;
+            payload['analysis_complete'] = !incomplete;
+            (channel == 'diagnostics' ? report : payload)[channel] = [
+              {
+                ...jsonObjects(payload['warnings']).single,
+                'code': code,
+                'severity': incomplete || violation ? 'error' : 'warning',
+              },
+            ];
+            expect(validators['public-result']!.errors(report), isEmpty);
+            expect(() => invariants(report), returnsNormally);
+            expect(
+              () => verifyLinked(report, policy),
+              throwsA(
+                isA<FormatException>().having(
+                  (error) => error.message,
+                  'reason',
+                  contains('unauthorized reachability'),
+                ),
+              ),
+              reason: '$code in $channel with setting $setting',
+            );
+          }
+        }
+      }
+    },
+  );
   test('linked check rejects code cycle diagnostics outside violations', () {
     final policy = _cyclePolicy()
       ..['nodes'] = <Object?>[]

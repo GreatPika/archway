@@ -1,8 +1,8 @@
 {
   "policy_version": 2,
   "public_schema_version": 2,
-  "design_revision": 57,
-  "artifact_revision": 113,
+  "design_revision": 58,
+  "artifact_revision": 114,
   "files": {
     "README.md": "94094f97be8f9d952a71d5e33c219960a7b519f17a5a9a91eeb80fd19ec12b44",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -18,7 +18,7 @@
     "compatibility/package-provenance.md": "57d6059e571f908b99a0319d3277a961af9c2555583d2f9f0f8c3e0a8eb2f273",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "entrypoints/language-notes.md": "e2f3ad2c3fef1006ac15ce8413dca3058185d5ff22c296e254f2ec798a479ce9",
-    "json/decision.md": "52e6f26655b15ff7d5cbd7fc3b0329381255b9c215e09ed1ceab07e436bc10d7",
+    "json/decision.md": "27ee041cb8516a21bcf5311e629a4dfb355d8ad3ccb8bd12045ca9f3695f9159",
     "json/entrypoint_oracle.dart": "4e3af9dde2db76d771247284c6d3783df1f920d14bc144e818a949a9662b1c16",
     "json/export-diagnostics.schema.json": "e6426984b5d78f099b858c98cc4c16f2669cb09488973fc1bef81a8e9ed76951",
     "json/fixture-index.json": "a4f5ff03445fcd0c1917dc1ed9125e12af4bbbdf067af25f85aeb179ea32bdbe",
@@ -192,7 +192,7 @@
     "json/oracle/declarations.dart": "25cbdf81c47c6893d6e2568f0595656a64f497107b6b16dc04418df2dd594a8b",
     "json/oracle/dependency_cycles.dart": "c804f3c8cdbf2ce5bccbf98fb257feec5a2081c820cfdcab58d0667689e121bc",
     "json/oracle/edges.dart": "c3bbc972be07c1da6fcef856b7bc10c36f065343d3ab87337b14d3771f850551",
-    "json/oracle/linked.dart": "e38c9a4e5961d7e0995879e59c3195bd28ffe2b4355172ff35d93a078d09e9b3",
+    "json/oracle/linked.dart": "a8e4650dc946eb8c47224f04af0a2b9007057f1292dfd1788ef85f4f468653ff",
     "json/oracle/policy.dart": "c7bf6dd107fe101963f26f1458026c18ef790df172995854465f93b001fac1c2",
     "json/oracle/reachability.dart": "905b8772813531c30d1f2b41df2145952d86a9c045fa9a0c420989202a108858",
     "json/oracle/validation.dart": "5d263908c4521f290df3bfc0686c813f995a66f19235ae8e802d4fef20df721e",
