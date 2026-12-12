@@ -1191,6 +1191,19 @@
                     "subsystem"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "dependency": {
+                      "type": "string",
+                      "pattern": "^(?:package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  },
+                  "required": [
+                    "dependency"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -1204,16 +1217,38 @@
                   "$ref": "#/$defs/path"
                 },
                 "to": {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "$ref": "#/$defs/path"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "$ref": "#/$defs/path"
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "dependency": {
+                          "type": "string",
+                          "pattern": "^(?:package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+                        },
+                        "uri": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+(?![\\s\\S])"
+                        }
+                      },
+                      "required": [
+                        "dependency",
+                        "uri"
+                      ],
+                      "additionalProperties": false
                     }
-                  },
-                  "required": [
-                    "path"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               },
               "required": [

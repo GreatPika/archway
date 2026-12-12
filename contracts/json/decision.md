@@ -847,7 +847,9 @@ their separate owning routes in [acceptance](../../docs/spec/acceptance.md).
 Version 2 accepts optional root `forbidden_reachability`. Omission or an empty
 mapping is inactive. Rule keys use `[A-Za-z][A-Za-z0-9_.-]*`. Each closed rule
 requires nonempty OR lists `from` and `to`; each selector is a closed one-field
-mapping containing `module`, `subsystem` or `path`. Structural selectors require
+mapping containing `module`, `subsystem` or `path`; only `to` additionally admits
+`dependency`. Dependency selectors use the exact existing bound format vocabulary
+(Dart `package:<native name>` or `dart:<native name>`). Structural selectors require
 a declared identity of the requested kind. Modules match existing scope-aware
 ownership; subsystems match their entire descendant module set through the
 existing ancestry, never a raw ownership prefix. Path matching independently
@@ -862,14 +864,16 @@ Compiled component matching is bounded by O(P × L) for pattern length P and pat
 length L, without filesystem expansion or backtracking. Existing literal fields
 and exact exception endpoints never acquire glob meaning. Root required fields
 remain unchanged. Nulls, unknown fields, malformed paths, missing or wrong-kind
-references and dependency selectors are rejected at the original property/list
-pointer before Plan publication and adapter admission. Future forms are not
-silently admitted.
+references, unsupported dependency keys and named source selectors are rejected at the original property/list
+pointer before Plan publication and adapter admission.
 Each rule optionally admits `ignore_edges`, a list of closed
 `{from: <exact file>, to: {path: <exact file>}}` mappings. Normalize both paths as
 repository files, rejecting directory suffixes at the original `/from` or
-`/to/path` pointer. Empty lists are valid; nulls, extra fields and named endpoints
-are rejected. Deduplicate normalized directed pairs within each rule, retaining
+`/to/path` pointer. A named `to` instead contains exactly `dependency` and `uri`,
+with the same bound key vocabulary and a valid full absolute URI string. Preserve
+that exact original URI without case, separator or percent-encoding rewrites.
+Empty lists are valid; nulls, extra fields and mixed local/named shapes are
+rejected at their original pointers. Deduplicate exact directed pairs within each rule, retaining
 the first original entry pointer. Mask only that rule's exact pairs; another
 outgoing edge, reverse pair or rule remains eligible. Determine pair presence
 once against the entire qualified original projection, including disconnected
@@ -892,20 +896,26 @@ imports, exports and parts include conditional/type-only and denied-access facts
 across projects; raw/repeated conflicts, reverse membership and unresolved facts
 cannot create proof. Unowned canonical files participate, and a confirmed target
 outside the acquired corpus may be terminal. No outgoing edge is synthesized.
-No package-manager dependency traversal is added.
+Named targets use only the adapter-proved dependency key and full identity URI,
+independently of public specifier spelling, optional entry-file availability or
+direct external permission. Local and unresolved lookalikes supply no named
+vertex. Named targets are terminal, with no outgoing graph edges or
+package-manager dependency traversal. Named exceptions mask only that exact key
+and complete URI at their source; another URI in the same key remains eligible.
 
 Emit one `REACHABILITY_FORBIDDEN` error per violated rule in violations using the
 exact message and original-evidence grammar below. Require positive length,
 including a real self edge or return when selectors overlap. Minimize edge count,
-then compare the entire vertex sequence from target to source by repository text
-order. Retain each exact ordered pair's least original source path, numeric
+then compare the entire vertex sequence from target to source: local before
+named, canonical local path by repository text order, then named dependency key
+and full URI by that same order. Retain each exact ordered pair's least original source path, numeric
 start/end coordinates, project and context. The rule pointer and first edge's
 source, project and full range anchor the finding. All original wire facts and
 independent access/cycle decisions remain. Findings are finalized synchronously
 before independent replay and survive late incompleteness: complete violations
 are negative/1, incomplete results incomplete/2. JSON2 and policy v2 gain no wire
-fields or version change. The standalone reference below defines additional
-finite future-form comparisons; it does not expand this runtime grammar.
+fields or version change. The standalone reference below independently compares
+these local and terminal named forms; it does not establish compiler provenance.
 
 ### Standalone finite reachability conformance
 

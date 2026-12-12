@@ -48,6 +48,13 @@ ProjectFormat _format(
 );
 
 void main() {
+  // This callback checks the complete common report at the bound adapter seam.
+  // ignore: missing-test-assertion
+  test(
+    'named reachability masks exact proved URI pairs and reports original unused entries',
+    _namedMasks,
+  );
+
   // The callback asserts the common report and production rejection.
   // ignore: missing-test-assertion
   test(
@@ -170,6 +177,8 @@ Future<void> _codeCycles() async {
     edge('e', 'missing'),
   ];
   final events = <String>[];
+  var repeatedNamed = false;
+  var namedKeyDisagreement = false;
   final binding = InspectionAdapterBinding(
     format: _alternate,
     adapterVersion: 'cycle-fixture',
@@ -185,6 +194,8 @@ Future<void> _codeCycles() async {
             SourceCell('$source/one.unit', '$source-context'),
           if (id == 'left') SourceCell('a/z.unit', 'a-context'),
           if (id == 'left') SourceCell('unowned.unit', 'unowned-context'),
+          if (id == 'left' && repeatedNamed)
+            SourceCell('e/one.unit', 'e-context'),
           if (id == 'right') SourceCell('a/one.unit', 'a-context'),
         ];
         final contextCells = <String, List<SourceCell>>{};
@@ -292,6 +303,38 @@ Future<void> _codeCycles() async {
                   ),
                 ),
               );
+            }
+            if (id == 'left' && repeatedNamed) {
+              // Each repeated source cell emits and records its actual operand.
+              // Different optional file facets preserve the same proved endpoint.
+              facts.removeWhere(
+                (fact) =>
+                    fact.source == 'e/one.unit' && fact.span.startLine != 21,
+              );
+              final original = facts.singleWhere(
+                (fact) => fact.source == 'e/one.unit',
+              );
+              final target = original.target as DirectNamedTarget;
+              final peer = DirectDependencyFact(
+                source: original.source,
+                contextId: original.contextId,
+                span: original.span,
+                kind: original.kind,
+                specifier: original.specifier,
+                typeOnly: original.typeOnly,
+                target: DirectNamedTarget(
+                  target.kind,
+                  target.identity,
+                  namedKeyDisagreement ? 'sys:other' : target.dependencyKey,
+                  entryFile: 'd/one.unit',
+                ),
+              );
+              final peers = cells
+                  .where((cell) => cell.file == original.source)
+                  .toList();
+              peers[0].recordOperand(original, 21, 0);
+              peers[1].recordOperand(peer, 21, 0);
+              facts.add(peer);
             }
             evidence.facts.addAll(
               facts.where(
@@ -838,6 +881,251 @@ Future<void> _codeCycles() async {
     ).where((row) => row['rule_pointer'] == '/forbidden_reachability/overlap'),
     isEmpty,
   );
+  supplied
+    ..clear()
+    ..add(edge('a', 'e'));
+  DirectDependencyFact named(
+    DirectTarget target,
+    int line, {
+    DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+  }) => DirectDependencyFact(
+    source: 'e/one.unit',
+    contextId: 'e-context',
+    span: (startLine: line, startColumn: 2, endLine: line, endColumn: 31),
+    kind: kind,
+    specifier: 'unit:looksLocal',
+    typeOnly: true,
+    target: target,
+  );
+  supplied.addAll([
+    named(
+      const DirectNamedTarget(
+        DirectNamedTargetKind.builtin,
+        'file:///sdk/io.unit',
+        'sys:io',
+      ),
+      21,
+    ),
+    named(
+      const DirectLocalTarget(
+        path: 'f/one.unit',
+        canonicalFileUri: 'unit:lookalike',
+        viaPath: null,
+      ),
+      22,
+    ),
+    named(const DirectUnresolvedTarget(), 23),
+    named(
+      const DirectNamedTarget(
+        DirectNamedTargetKind.external,
+        'unit:reverse',
+        'unit:reverse',
+      ),
+      24,
+      kind: DirectDirectiveKind.partOf,
+    ),
+  ]);
+  policy['external_dependencies'] = {
+    'modules': {
+      'e': {
+        'deny': ['sys:io'],
+      },
+    },
+  };
+  policy['forbidden_reachability'] = {
+    'named': {
+      'from': [
+        {'path': 'a/one.unit'},
+      ],
+      'to': [
+        {'dependency': 'sys:io'},
+      ],
+    },
+    'lookalike': {
+      'from': [
+        {'path': 'a/one.unit'},
+      ],
+      'to': [
+        {'dependency': 'unit:lookalike'},
+      ],
+    },
+    'unresolved': {
+      'from': [
+        {'path': 'a/one.unit'},
+      ],
+      'to': [
+        {'dependency': 'unit:missing'},
+      ],
+    },
+    'reverse': {
+      'from': [
+        {'path': 'a/one.unit'},
+      ],
+      'to': [
+        {'dependency': 'unit:reverse'},
+      ],
+    },
+    'beyond': {
+      'from': [
+        {'path': 'a/one.unit'},
+      ],
+      'to': [
+        {'path': 'c/one.unit'},
+      ],
+    },
+  };
+  final expectedNamed = <Map<String, Object?>>[
+    {
+      'code': 'REACHABILITY_FORBIDDEN',
+      'severity': 'error',
+      'message': 'Forbidden reachability rule "named": "a/one.unit" → "e/one.unit" → dependency("sys:io", "file:///sdk/io.unit"). Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context"); "e/one.unit":21:2-21:31 (project "left", context "e-context").',
+      'rule_pointer': '/forbidden_reachability/named',
+      'path': 'a/one.unit',
+      'project_id': 'left',
+      'source_range': {
+        'path': 'a/one.unit',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 17},
+      },
+      'recovery_hints': <String>[],
+    },
+  ];
+  for (final entryFile in <String?>[null, 'c/one.unit']) {
+    supplied[1] = named(
+      DirectNamedTarget(
+        DirectNamedTargetKind.builtin,
+        'file:///sdk/io.unit',
+        'sys:io',
+        entryFile: entryFile,
+      ),
+      21,
+    );
+    await _writePolicy(root, policy);
+    final report = await Inspection(adapter: binding)
+        .check(RepositorySelection(root.path));
+    final findings = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList();
+    expect(findings, expectedNamed);
+    expect(
+      jsonObjects(report.payload['violations']).map((row) => row['code']),
+      contains('EXTERNAL_DEPENDENCY_NOT_ALLOWED'),
+    );
+  }
+  repeatedNamed = true;
+  policy['external_dependencies'] = {
+    'modules': {
+      'e': {
+        'entrypoints': {
+          'sys:io': {
+            'targets': {
+              'allow': ['c/one.unit'],
+            },
+          },
+        },
+      },
+    },
+  };
+  await _writePolicy(root, policy);
+  final disputed = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(disputed.status, 'incomplete');
+  expect(
+    jsonObjects(disputed.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN'),
+    expectedNamed,
+  );
+  expect(
+    jsonObjects(disputed.payload['unknowns'])
+        .where((row) => row['code'] == 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED'),
+    [
+      {
+        'code': 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+        'severity': 'error',
+        'message': 'The selected entry file for external dependency sys:io is unavailable or inconsistent.',
+        'rule_pointer': null,
+        'path': 'e/one.unit',
+        'project_id': 'left',
+        'source_range': {
+          'path': 'e/one.unit',
+          'start': {'line': 21, 'column': 2},
+          'end': {'line': 21, 'column': 31},
+        },
+        'recovery_hints': <String>[],
+      },
+    ],
+  );
+  expect(
+    jsonObjects(disputed.payload['unknowns'])
+        .where((row) => row['code'] == 'FIXTURE_REPEAT'),
+    isEmpty,
+  );
+  final disputedCoverage = jsonObject(disputed.payload['coverage']);
+  expect(
+    jsonObjects(disputedCoverage['files'])
+        .singleWhere((row) => row['path'] == 'e/one.unit'),
+    allOf(
+      containsPair('assignment', 'assigned'),
+      containsPair('analysis', 'partial'),
+    ),
+  );
+  expect(
+    jsonObjects(disputedCoverage['projects'])
+        .singleWhere((row) => row['project_id'] == 'left')['status'],
+    'partial',
+  );
+  expect(
+    jsonObjects(jsonObject(disputed.payload['facts'])['edges'])
+        .where((row) => row['source'] == 'e/one.unit'),
+    [
+      {
+        'project_id': 'left',
+        'context_id': 'e-context',
+        'source': 'e/one.unit',
+        'source_range': {
+          'path': 'e/one.unit',
+          'start': {'line': 21, 'column': 2},
+          'end': {'line': 21, 'column': 31},
+        },
+        'kind': 'import',
+        'specifier': 'unit:looksLocal',
+        'type_only': true,
+        'resolution': {'kind': 'builtin', 'identity': 'file:///sdk/io.unit'},
+      },
+    ],
+  );
+  namedKeyDisagreement = true;
+  final baseConflict = await Inspection(adapter: binding)
+      .check(RepositorySelection(root.path));
+  expect(
+    jsonObjects(baseConflict.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN'),
+    isEmpty,
+  );
+  expect(
+    jsonObjects(baseConflict.payload['unknowns'])
+        .where((row) => row['code'] == 'FIXTURE_REPEAT'),
+    [
+      {
+        'code': 'FIXTURE_REPEAT',
+        'severity': 'error',
+        'message':
+            'Fixture context e-context has inconsistent repeated evidence.',
+        'rule_pointer': null,
+        'path': 'e/one.unit',
+        'project_id': 'left',
+        'source_range': null,
+        'recovery_hints': <String>[],
+      },
+    ],
+  );
+  expect(
+    jsonObjects(jsonObject(baseConflict.payload['facts'])['edges'])
+        .where((row) => row['source'] == 'e/one.unit'),
+    isEmpty,
+  );
+  repeatedNamed = false;
+  policy.remove('external_dependencies');
   for (final bad in <Object?>[
     null,
     {
@@ -854,7 +1142,7 @@ Future<void> _codeCycles() async {
           {'path': 'a/'},
         ],
         'to': [
-          {'dependency': 'sys:io'},
+          {'dependency': 'other:io'},
         ],
       },
     },
@@ -881,6 +1169,215 @@ Future<void> _codeCycles() async {
     '/projects/0/adapter',
   );
   expect(stderr.toString(), isEmpty);
+}
+
+// One complete adapter check observes rule-local masks, original warning pointers
+// and unchanged original facts under both supplied evidence orders.
+// Keep the authored policies and complete warning/proof expectations at this one seam.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+Future<void> _namedMasks() async {
+  final root = await _root();
+  await Directory('${root.path}/src').create();
+  for (final file in ['start', 'next', 'local']) {
+    await File('${root.path}/src/$file.unit').writeAsString('native fixture');
+  }
+  final policy = <String, Object?>{
+    'version': 2,
+    'projects': [
+      {
+        'id': 'app',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': ['src/'],
+        'allows': <String>[],
+        'public': <String>[],
+      },
+    ],
+    'forbidden_reachability': {
+      'masked': {
+        'from': [
+          {'path': 'src/start.unit'},
+        ],
+        'to': [
+          {'dependency': 'unit:remote'},
+        ],
+        'ignore_edges': [
+          {
+            'from': 'src/next.unit',
+            'to': {'dependency': 'unit:remote', 'uri': 'file:///remote/a.unit'},
+          },
+          {
+            'from': r'src\next.unit',
+            'to': {'dependency': 'unit:remote', 'uri': 'file:///remote/a.unit'},
+          },
+          {
+            'from': 'src/next.unit',
+            'to': {
+              'dependency': 'unit:remote',
+              'uri': 'file:///remote/%61.unit',
+            },
+          },
+        ],
+      },
+      'other': {
+        'from': [
+          {'path': 'src/start.unit'},
+        ],
+        'to': [
+          {'dependency': 'unit:remote'},
+        ],
+      },
+      'mixed': {
+        'from': [
+          {'path': 'src/next.unit'},
+        ],
+        'to': [
+          {'dependency': 'unit:remote'},
+          {'path': 'src/local.unit'},
+        ],
+      },
+    },
+  };
+  DirectDependencyFact fact(String source, DirectTarget target, int line) =>
+      DirectDependencyFact(
+        source: 'src/$source.unit',
+        contextId: 'native-context',
+        span: (startLine: line, startColumn: 1, endLine: line, endColumn: 19),
+        kind: DirectDirectiveKind.importDirective,
+        specifier: 'unrelated spelling',
+        typeOnly: false,
+        target: target,
+      );
+  final supplied = [
+    fact(
+      'start',
+      const DirectLocalTarget(
+        path: 'src/next.unit',
+        canonicalFileUri: 'file:///native/next.unit',
+        viaPath: null,
+      ),
+      1,
+    ),
+    fact(
+      'next',
+      const DirectNamedTarget(
+        DirectNamedTargetKind.external,
+        'file:///remote/a.unit',
+        'unit:remote',
+      ),
+      2,
+    ),
+    fact(
+      'next',
+      const DirectNamedTarget(
+        DirectNamedTargetKind.external,
+        'file:///remote/b.unit',
+        'unit:remote',
+      ),
+      3,
+    ),
+    fact(
+      'next',
+      const DirectLocalTarget(
+        path: 'src/local.unit',
+        canonicalFileUri: 'file:///native/local.unit',
+        viaPath: null,
+      ),
+      4,
+    ),
+  ];
+  final binding = InspectionAdapterBinding(
+    format: _alternate,
+    adapterVersion: 'named-fixture',
+    repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    open: (runtime, mainRoot) => InspectionAdapter(
+      analysisRuntimeVersion: () => 'fixture-runtime',
+      admit: (request) async {
+        final cells = [
+          for (final name in ['start', 'next', 'local'])
+            SourceCell('src/$name.unit', 'native-context'),
+        ];
+        final evidence = ProjectEvidence(
+          request,
+          [
+            ContextAdmission('native-context', {'native': true}, cells, []),
+          ],
+          [],
+          [],
+          discoveryComplete: true,
+        );
+        return ProjectSession(
+          evidence,
+          acquire: () async {
+            for (final cell in cells) {
+              cell.coverage = WorkCoverage.complete;
+            }
+            evidence.facts.addAll(supplied);
+          },
+          retire: () => Future<void>.value(),
+        );
+      },
+    ),
+  );
+  List<Map<String, Object?>>? originalFacts;
+  for (final reverse in [false, true]) {
+    if (reverse) {
+      final reversed = supplied.reversed.toList();
+      supplied
+        ..clear()
+        ..addAll(reversed);
+    }
+    await _writePolicy(root, policy);
+    final report = await Inspection(adapter: binding)
+        .check(RepositorySelection(root.path));
+    expect(report.payload['analysis_complete'], true);
+    final facts = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    originalFacts ??= facts;
+    expect(facts, originalFacts);
+    final findings = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList();
+    expect(findings, hasLength(3));
+    for (final (rule, suffix) in [('masked', 'b'), ('other', 'a')]) {
+      expect(
+        findings.singleWhere(
+          (row) => row['rule_pointer'] == '/forbidden_reachability/$rule',
+        )['message'],
+        'Forbidden reachability rule "$rule": "src/start.unit" → "src/next.unit" → dependency("unit:remote", "file:///remote/$suffix.unit"). Edges: "src/start.unit":1:1-1:19 (project "app", context "native-context"); "src/next.unit":${suffix == 'a' ? 2 : 3}:1-${suffix == 'a' ? 2 : 3}:19 (project "app", context "native-context").',
+      );
+    }
+    expect(
+      findings.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/mixed',
+      )['message'],
+      'Forbidden reachability rule "mixed": "src/next.unit" → "src/local.unit". Edges: "src/next.unit":4:1-4:19 (project "app", context "native-context").',
+    );
+    expect(
+      jsonObjects(report.payload['warnings'])
+          .where((row) => row['code'] == 'REACHABILITY_EXCEPTION_UNUSED'),
+      [
+        {
+          'code': 'REACHABILITY_EXCEPTION_UNUSED',
+          'severity': 'warning',
+          'message': 'Unused reachability exception for rule "masked": "src/next.unit" → dependency("unit:remote", "file:///remote/%61.unit").',
+          'rule_pointer': '/forbidden_reachability/masked/ignore_edges/2',
+          'path': null,
+          'project_id': null,
+          'source_range': null,
+          'recovery_hints': <String>[],
+        },
+      ],
+    );
+  }
 }
 
 void _expectAdmittedCycleFacts(Map<String, Object?> payload) {

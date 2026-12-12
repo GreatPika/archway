@@ -2,7 +2,8 @@ import 'package:archway/src/inspection/dart_adapter.dart';
 
 // Direct CLI/Inspection provenance assertions reuse hosted, path, Git, and
 // workspace fixture owners so their physical preparation is not duplicated.
-// ignore_for_file: number-of-imports
+// Exact expected context hashes additionally require crypto, independently of production rendering.
+// ignore_for_file: number-of-imports, number-of-external-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,6 +12,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
 import '../tool/ci/fixture_pins.dart';
@@ -26,6 +28,127 @@ import 'support/json_values.dart';
 // override metadata. Each callback owns its full physical origin/control setup.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity
 void main() {
+  test('hosted reachability preserves physical alias proof and local controls', () async {
+    final root = await hostedFixture();
+    final configFile = File('${root.path}/.dart_tool/package_config.json');
+    final package = jsonObjects(
+      jsonObject(jsonDecode(await configFile.readAsString()))['packages'],
+    ).singleWhere((row) => row['name'] == 'collection');
+    final physical = Directory.fromUri(
+      configFile.uri.resolve(package['rootUri'] as String),
+    ).uri.resolve('lib/collection.dart').toString();
+    await File('${root.path}/lib/app/main.dart')
+        .writeAsString("import 'bridge.dart';\n");
+    await File('${root.path}/lib/app/bridge.dart').writeAsString(
+      "export '$physical';\nimport 'package:collection/collection.dart';\nimport 'package:fixture/core/private.dart';\nimport 'package:missing/unknown.dart';\n",
+    );
+    final original = await File('${root.path}/architecture.yaml')
+        .readAsString();
+    final rules = <String, Object?>{
+      'hosted': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'package:collection'},
+        ],
+      },
+      'local': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'package:fixture'},
+        ],
+      },
+      'missing': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'package:missing'},
+        ],
+      },
+    };
+    await File('${root.path}/architecture.yaml').writeAsString(
+      '$original\nforbidden_reachability: ${jsonEncode(rules)}\n',
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    final originalFacts = jsonObjects(
+      jsonObject(report.payload['facts'])['edges'],
+    );
+    expect(
+      originalFacts.singleWhere(
+        (row) =>
+            row['source'] == 'lib/app/bridge.dart' &&
+            row['specifier'] == 'package:fixture/core/private.dart',
+      )['resolution'],
+      {
+        'kind': 'local',
+        'path': 'lib/core/private.dart',
+        'canonical_file_uri': File('${root.path}/lib/core/private.dart').uri
+            .toString(),
+        'via_path': null,
+      },
+    );
+    expect(
+      originalFacts.singleWhere(
+        (row) =>
+            row['source'] == 'lib/app/bridge.dart' &&
+            row['specifier'] == 'package:missing/unknown.dart',
+      )['resolution'],
+      {'kind': 'unresolved'},
+    );
+    final findings = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList();
+    expect(
+      findings.map((row) => row['rule_pointer']),
+      unorderedEquals(['/forbidden_reachability/hosted']),
+    );
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    for (final (id, key, uri, line, end)
+        in <(String, String, String, int, int)>[
+          (
+            'hosted',
+            'package:collection',
+            'package:collection/collection.dart',
+            1,
+            physical.length + 11,
+          ),
+        ]) {
+      final finding = findings.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/$id',
+      );
+      expect(finding, {
+        'code': 'REACHABILITY_FORBIDDEN',
+        'severity': 'error',
+        'message':
+            'Forbidden reachability rule "$id": "lib/app/main.dart" → "lib/app/bridge.dart" → dependency("$key", ${jsonEncode(uri)}). Edges: "lib/app/main.dart":1:1-1:22 (project "app", context "$context"); "lib/app/bridge.dart":$line:1-$line:$end (project "app", context "$context").',
+        'rule_pointer': '/forbidden_reachability/$id',
+        'path': 'lib/app/main.dart',
+        'project_id': 'app',
+        'source_range': {
+          'path': 'lib/app/main.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 22},
+        },
+        'recovery_hints': <String>[],
+      });
+    }
+  });
+
   test(
     'self package identity remains local without an ordinary lock',
     () async {

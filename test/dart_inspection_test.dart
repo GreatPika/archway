@@ -24,6 +24,137 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('ordinary SDK reachability uses proved prefixes and exact compiler locations', () async {
+    final root = await dartFixture(main: "import 'bridge.dart';\n");
+    await File('${root.path}/lib/app/bridge.dart').writeAsString(
+      "import 'dart:io';\nimport 'dart:io/io.dart';\nimport 'dart:async';\nimport 'package:fixture/core/private.dart';\nimport 'dart:ordinary_missing';\n",
+    );
+    final original = dartPolicy;
+    final rules = <String, Object?>{
+      'io': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'dart:io'},
+        ],
+        'ignore_edges': [
+          {
+            'from': 'lib/app/bridge.dart',
+            'to': {'dependency': 'dart:io', 'uri': 'dart:io'},
+          },
+        ],
+      },
+      'async': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'dart:async'},
+        ],
+      },
+      'local': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'package:fixture'},
+        ],
+      },
+      'missing': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'dart:ordinary_missing'},
+        ],
+      },
+      'other_prefix': {
+        'from': [
+          {'path': 'lib/app/main.dart'},
+        ],
+        'to': [
+          {'dependency': 'dart:io_other'},
+        ],
+      },
+    };
+    await File('${root.path}/architecture.yaml').writeAsString(
+      '$original\nforbidden_reachability: ${jsonEncode(rules)}\n',
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    final originalFacts = jsonObjects(
+      jsonObject(report.payload['facts'])['edges'],
+    );
+    expect(
+      originalFacts.singleWhere(
+        (row) =>
+            row['source'] == 'lib/app/bridge.dart' &&
+            row['specifier'] == 'package:fixture/core/private.dart',
+      )['resolution'],
+      {
+        'kind': 'local',
+        'path': 'lib/core/private.dart',
+        'canonical_file_uri': File('${root.path}/lib/core/private.dart').uri
+            .toString(),
+        'via_path': null,
+      },
+    );
+    expect(
+      originalFacts.singleWhere(
+        (row) =>
+            row['source'] == 'lib/app/bridge.dart' &&
+            row['specifier'] == 'dart:ordinary_missing',
+      )['resolution'],
+      {'kind': 'unresolved'},
+    );
+    final findings = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+        .toList();
+    expect(
+      findings.map((row) => row['rule_pointer']),
+      unorderedEquals([
+        '/forbidden_reachability/io',
+        '/forbidden_reachability/async',
+      ]),
+    );
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    for (final (id, key, uri, line, end)
+        in <(String, String, String, int, int)>[
+          ('io', 'dart:io', 'dart:io/io.dart', 2, 26),
+          ('async', 'dart:async', 'dart:async', 3, 21),
+        ]) {
+      final finding = findings.singleWhere(
+        (row) => row['rule_pointer'] == '/forbidden_reachability/$id',
+      );
+      expect(finding, {
+        'code': 'REACHABILITY_FORBIDDEN',
+        'severity': 'error',
+        'message':
+            'Forbidden reachability rule "$id": "lib/app/main.dart" → "lib/app/bridge.dart" → dependency("$key", ${jsonEncode(uri)}). Edges: "lib/app/main.dart":1:1-1:22 (project "app", context "$context"); "lib/app/bridge.dart":$line:1-$line:$end (project "app", context "$context").',
+        'rule_pointer': '/forbidden_reachability/$id',
+        'path': 'lib/app/main.dart',
+        'project_id': 'app',
+        'source_range': {
+          'path': 'lib/app/main.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 22},
+        },
+        'recovery_hints': <String>[],
+      });
+    }
+  });
+
   test('rejected first descriptor retains the healthy sibling and independent denial', () async {
     final root = await siblingContextFixture();
     for (final rejected in [null, 'a', 'z']) {

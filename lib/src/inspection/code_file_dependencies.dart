@@ -6,14 +6,16 @@ typedef CodeDependencyEvidence = ({DirectDependencyFact fact, String project});
 /// Qualified ordered file pairs with one ranked original witness per pair.
 class CodeFileDependencies {
   final sameOwner = <String, Map<String, CodeDependencyEvidence>>{};
-  final Map<String, Map<String, CodeDependencyEvidence>>? _remaining;
+  final Map<String, Map<Object, CodeDependencyEvidence>>? _remaining;
 
+  final bool namedTargets;
   final Map<String, String>? _terminalOwners;
   final bool Function(String)? isCorpusFile;
 
   CodeFileDependencies({
     bool reachability = false,
     bool structural = false,
+    this.namedTargets = false,
     this.isCorpusFile,
   }) : _remaining = reachability ? {} : null,
        _terminalOwners = structural ? {} : null;
@@ -41,15 +43,28 @@ class CodeFileDependencies {
         sourceOwner != null &&
         sourceOwner == targetOwner &&
         fact.source != target;
-    final graph = same ? sameOwner : _remaining;
-    if (graph == null) return;
-    retainCodeDependencyPair(graph, fact.source, target, (
-      fact: fact,
-      project: project,
-    ));
+    final evidence = (fact: fact, project: project);
+    if (same) {
+      retainCodeDependencyPair(sameOwner, fact.source, target, evidence);
+    } else if (_remaining case final graph?) {
+      retainCodeDependencyPair(graph, fact.source, target, evidence);
+    }
   }
 
-  bool contains(String source, String target) =>
+  void addNamed(DirectDependencyFact fact, String project) {
+    if (!namedTargets || fact.kind == DirectDirectiveKind.partOf) return;
+    final target = fact.target as DirectNamedTarget;
+    final graph = _remaining;
+    if (graph == null) return;
+    retainCodeDependencyPair(
+      graph,
+      fact.source,
+      (dependency: target.dependencyKey, uri: target.identity),
+      (fact: fact, project: project),
+    );
+  }
+
+  bool contains(String source, Object target) =>
       (sameOwner[source]?.containsKey(target) ?? false) ||
       (_remaining?[source]?.containsKey(target) ?? false);
 
@@ -60,7 +75,7 @@ class CodeFileDependencies {
     }
   }
 
-  Iterable<MapEntry<String, CodeDependencyEvidence>> outgoing(
+  Iterable<MapEntry<Object, CodeDependencyEvidence>> outgoing(
     String source,
   ) sync* {
     if (sameOwner[source] case final pairs?) yield* pairs.entries;
@@ -68,14 +83,14 @@ class CodeFileDependencies {
   }
 }
 
-void retainCodeDependencyPair(
-  Map<String, Map<String, CodeDependencyEvidence>> graph,
+void retainCodeDependencyPair<T extends Object>(
+  Map<String, Map<T, CodeDependencyEvidence>> graph,
   String source,
-  String target,
+  T target,
   CodeDependencyEvidence candidate,
 ) {
   final outgoing = graph.putIfAbsent(source, () => {});
-  graph.putIfAbsent(target, () => {});
+  if (target is String) graph.putIfAbsent(target, () => {});
   final previous = outgoing[target];
   if (previous == null || _compareEvidence(candidate, previous) < 0) {
     outgoing[target] = candidate;

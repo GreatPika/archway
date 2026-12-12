@@ -11,6 +11,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:crypto/crypto.dart';
 
 import '../tool/ci/fixture_pins.dart';
 import 'support/dart_fixture.dart' show dartPolicy;
@@ -24,6 +25,167 @@ final prepared = Platform.environment['ARCHWAY_FLUTTER_FIXTURE'];
 // Register Flutter package, embedder, metadata, and refusal scenarios together under the same optional fixture requirements.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test(
+    'Flutter reachability retains selected SDK package and embedder identities',
+    () async {
+      final root = await flutterFixture("import 'bridge.dart';\n");
+      await File('${root.path}/lib/app/bridge.dart').writeAsString(
+        "import 'package:flutter/foundation.dart';\nimport 'package:flutter_test/flutter_test.dart';\nimport 'dart:ui';\nimport 'dart:nativewrappers';\nimport '../core/private.dart';\nimport 'package:missing/unknown.dart';\n",
+      );
+      final original = dartPolicy;
+      final rules = <String, Object?>{
+        'flutter': {
+          'from': [
+            {'path': 'lib/app/main.dart'},
+          ],
+          'to': [
+            {'dependency': 'package:flutter'},
+          ],
+        },
+        'flutter_test': {
+          'from': [
+            {'path': 'lib/app/main.dart'},
+          ],
+          'to': [
+            {'dependency': 'package:flutter_test'},
+          ],
+        },
+        'ui': {
+          'from': [
+            {'path': 'lib/app/main.dart'},
+          ],
+          'to': [
+            {'dependency': 'dart:ui'},
+          ],
+        },
+        'nativewrappers': {
+          'from': [
+            {'path': 'lib/app/main.dart'},
+          ],
+          'to': [
+            {'dependency': 'dart:nativewrappers'},
+          ],
+        },
+        'local': {
+          'from': [
+            {'path': 'lib/app/main.dart'},
+          ],
+          'to': [
+            {'dependency': 'package:fixture'},
+          ],
+        },
+        'missing': {
+          'from': [
+            {'path': 'lib/app/main.dart'},
+          ],
+          'to': [
+            {'dependency': 'package:missing'},
+          ],
+        },
+      };
+      await File('${root.path}/architecture.yaml').writeAsString(
+        '$original\nforbidden_reachability: ${jsonEncode(rules)}\n',
+      );
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      final originalFacts = jsonObjects(
+        jsonObject(report.payload['facts'])['edges'],
+      );
+      expect(
+        originalFacts.singleWhere(
+          (row) =>
+              row['source'] == 'lib/app/bridge.dart' &&
+              row['specifier'] == '../core/private.dart',
+        )['resolution'],
+        {
+          'kind': 'local',
+          'path': 'lib/core/private.dart',
+          'canonical_file_uri': File('${root.path}/lib/core/private.dart').uri
+              .toString(),
+          'via_path': null,
+        },
+      );
+      expect(
+        originalFacts.singleWhere(
+          (row) =>
+              row['source'] == 'lib/app/bridge.dart' &&
+              row['specifier'] == 'package:missing/unknown.dart',
+        )['resolution'],
+        {'kind': 'unresolved'},
+      );
+      final findings = jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
+          .toList();
+      expect(
+        findings.map((row) => row['rule_pointer']),
+        unorderedEquals([
+          '/forbidden_reachability/flutter',
+          '/forbidden_reachability/flutter_test',
+          '/forbidden_reachability/ui',
+          '/forbidden_reachability/nativewrappers',
+        ]),
+      );
+      final descriptor = {
+        'excluded_paths': <String>[],
+        'included_paths': ['./'],
+        'options_paths': <String>[],
+        'package_config_path': '.dart_tool/package_config.json',
+        'root': './',
+        'sdk_version': Platform.version.split(' ').first,
+      };
+      final context =
+          'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+      for (final (id, key, uri, line, end)
+          in <(String, String, String, int, int)>[
+            (
+              'flutter',
+              'package:flutter',
+              'package:flutter/foundation.dart',
+              1,
+              42,
+            ),
+            (
+              'flutter_test',
+              'package:flutter_test',
+              'package:flutter_test/flutter_test.dart',
+              2,
+              49,
+            ),
+            ('ui', 'dart:ui', 'dart:ui', 3, 18),
+            (
+              'nativewrappers',
+              'dart:nativewrappers',
+              'dart:nativewrappers',
+              4,
+              30,
+            ),
+          ]) {
+        final finding = findings.singleWhere(
+          (row) => row['rule_pointer'] == '/forbidden_reachability/$id',
+        );
+        expect(finding, {
+          'code': 'REACHABILITY_FORBIDDEN',
+          'severity': 'error',
+          'message':
+              'Forbidden reachability rule "$id": "lib/app/main.dart" → "lib/app/bridge.dart" → dependency("$key", ${jsonEncode(uri)}). Edges: "lib/app/main.dart":1:1-1:22 (project "app", context "$context"); "lib/app/bridge.dart":$line:1-$line:$end (project "app", context "$context").',
+          'rule_pointer': '/forbidden_reachability/$id',
+          'path': 'lib/app/main.dart',
+          'project_id': 'app',
+          'source_range': {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 22},
+          },
+          'recovery_hints': <String>[],
+        });
+      }
+    },
+    skip: prepared == null
+        ? 'Set ARCHWAY_FLUTTER_FIXTURE to a real prepared compatible Flutter project.'
+        : false,
+  );
+
   test(
     'verified Flutter SDK packages and embedder keys follow exact module rules',
     () async {

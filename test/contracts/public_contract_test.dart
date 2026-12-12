@@ -46,6 +46,40 @@ void main() {
       ];
       policy['forbidden_reachability'] = {'ban': rule};
       expect(validators['policy']!.errors(policy), isEmpty);
+      rule['to'] = [
+        {'dependency': 'dart:io'},
+        {'dependency': 'package:collection'},
+      ];
+      rule['ignore_edges'] = [
+        {
+          'from': 'a/file.dart',
+          'to': {'dependency': 'dart:io', 'uri': 'dart:io/io.dart'},
+        },
+      ];
+      expect(validators['policy']!.errors(policy), isEmpty);
+      for (final endpoint in <Object?>[
+        {'dependency': 'dart:io', 'uri': 'relative.dart'},
+        {'dependency': 'dart:io', 'uri': 'dart:bad%Q0'},
+        {'dependency': 'dart:io', 'uri': 'dart:has space'},
+        {'dependency': 'dart:io', 'uri': 'dart:io', 'path': 'b/file.dart'},
+        {'dependency': 'other:io', 'uri': 'dart:io'},
+        {'dependency': 'dart:io'},
+      ]) {
+        rule['ignore_edges'] = [
+          {'from': 'a/file.dart', 'to': endpoint},
+        ];
+        expect(
+          validators['policy']!.errors(policy),
+          isNotEmpty,
+          reason: '$endpoint',
+        );
+      }
+      rule['ignore_edges'] = <Object?>[];
+      rule['from'] = [
+        {'dependency': 'dart:io'},
+      ];
+      expect(validators['policy']!.errors(policy), isNotEmpty);
+
       rule['from'] = [
         {'module': 'a'},
         {'subsystem': 'outer'},

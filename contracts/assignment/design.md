@@ -69,7 +69,7 @@ retirement, assignment or compiler-extraction work changes.
 The same visit allocates `code_file_dependencies.dart` only when the file-cycle
 or named reachability consumer is active. It owns distinct canonical-file pairs
 within one known owner and, only with reachability active, all remaining eligible
-local pairs. File cycles borrow that exact first map. Reachability reads both
+local pairs and proved named terminal pairs. File cycles borrow that exact first map. Reachability reads both
 partitions; same-file edges belong to the remaining partition. No pair is copied
 between file maps, and no per-module mirror or reverse adjacency is retained.
 The module cycle projection retains its existing two-owned-distinct-module domain.
@@ -79,8 +79,14 @@ For named path reachability, every surviving forward local fact with a non-null
 canonical repository-relative target path qualifies, independently of source or
 target ownership, scope, access verdict or acquired target membership. Only actual
 surviving source facts give outgoing edges; a repository target outside the corpus
-is terminal. Reverse `part_of`, unresolved and outside-repository targets supply
-no reachability pair. Conditional arms, type-only facts, independently denied
+is terminal. Reverse `part_of`, unresolved and outside-repository local targets supply
+no reachability pair. Surviving forward `DirectNamedTarget` facts supply the
+adapter-proved dependency key and exact full identity URI before the independent
+direct-use verdict, regardless of optional entry-file availability or dispute.
+Neither specifier text nor a local/unresolved lookalike supplies that key. Named
+vertices never become sources or frontier entries; there is no package-manager
+continuation. Retain their rows in the remaining partition only if a dependency
+selector or named exact exception consumes them. Conditional arms, type-only facts, independently denied
 access and conservative cross-context/project positive facts remain eligible.
 Raw-conflicted suppliers and repeated-disputed operands are withheld before both
 wire publication and any graph write. The common original-evidence rank above
@@ -101,7 +107,10 @@ vertex and target membership lazily once per reached vertex/rule. Complete each
 winning layer before selecting the least reverse vertex sequence; final positive
 edges remain eligible even when returning to a previously visited source. Emit
 one attributed shortest positive finding per violated rule and reconstruct once.
-Each rule masks only its own normalized exact directed pairs. Check every
+Compare endpoints local before named, then canonical path or proved dependency
+key followed by full URI. Each rule masks only its own exact directed pairs,
+with normalized local paths and separate typed named key/full-URI identities.
+Named URI spelling is never rewritten, including percent encodings. Check every
 configured pair once against the original qualified projection by exact lookup
 across both shared partitions, independently of traversal or source selection.
 A disconnected present pair is used; equivalent absent duplicates retain their

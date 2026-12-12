@@ -1,6 +1,8 @@
 import 'repository_path.dart';
 import 'reachability_glob.dart';
 
+typedef NamedDependencyEndpoint = ({String dependency, String uri});
+
 /// One immutable admitted rule; selectors retain their admitted endpoint meaning.
 class ReachabilityRule {
   final String id;
@@ -8,6 +10,7 @@ class ReachabilityRule {
   final List<ReachabilitySelector> from;
   final List<ReachabilitySelector> to;
   final Map<(String, String), String> ignoredEdges;
+  final Map<(String, NamedDependencyEndpoint), String> ignoredNamedEdges;
 
   /// Preserve the existing normalized literal-path construction seam.
   ReachabilityRule(
@@ -30,14 +33,30 @@ class ReachabilityRule {
     Iterable<ReachabilitySelector> from,
     Iterable<ReachabilitySelector> to, [
     Map<(String, String), String> ignoredEdges = const {},
+    Map<(String, NamedDependencyEndpoint), String> ignoredNamedEdges = const {},
   ]) : from = List.unmodifiable(from),
        to = List.unmodifiable(to),
        ignoredEdges = Map.unmodifiable(ignoredEdges),
+       ignoredNamedEdges = Map.unmodifiable(ignoredNamedEdges),
        usesOwnership =
-           from.any((selector) => selector.kind != 'path') ||
-           to.any((selector) => selector.kind != 'path');
+           from.any(
+             (selector) =>
+                 selector.kind == 'module' || selector.kind == 'subsystem',
+           ) ||
+           to.any(
+             (selector) =>
+                 selector.kind == 'module' || selector.kind == 'subsystem',
+           );
 
   final bool usesOwnership;
+
+  bool get usesNamedTargets =>
+      to.any((selector) => selector.kind == 'dependency') ||
+      ignoredNamedEdges.isNotEmpty;
+
+  bool matchesDependency(String key) => to.any(
+    (selector) => selector.kind == 'dependency' && selector.value == key,
+  );
 
   bool matchesSource(
     String path, {
@@ -70,6 +89,7 @@ class ReachabilitySelector {
   ) => switch (kind) {
     'module' => owner == value,
     'subsystem' => owner != null && (inSubsystem?.call(owner, value) ?? false),
+    'dependency' => false,
     _ => _glob?.matches(path) ?? repositoryPathMatches(value, path),
   };
 }

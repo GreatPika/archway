@@ -61,7 +61,95 @@ void main() {
       (fresh.plan ?? fail('Expected fresh Plan.')).forbiddenReachability,
       isEmpty,
     );
+    await file.writeAsString(
+      '${base}forbidden_reachability: {named: {from: [{path: a/}], to: [{dependency: "dart:io"}], ignore_edges: [{from: a/one.dart, to: {dependency: "dart:io", uri: "dart:io/io.dart"}}]}}\n',
+    );
+    final named = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(named.status, 'ok');
+    final malformedUris = [
+      'dart:io#x#y',
+      'dart:io[',
+      'dart:io]',
+      'https://[::1]/a[',
+      'https://host/[::1]',
+      'https://user[bad]@[::1]/',
+    ];
+    final uriAdmissions = <(String, String, bool, String?)>[];
+    for (final uri in malformedUris) {
+      await file.writeAsString(
+        '${base}forbidden_reachability: {named: {from: [{path: a/}], to: [{dependency: "dart:io"}], ignore_edges: [{from: a/one.dart, to: {dependency: "dart:io", uri: "$uri"}}]}}\n',
+      );
+      final rejected = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      uriAdmissions.add((
+        uri,
+        rejected.status,
+        rejected.plan == null,
+        rejected.diagnostics.isEmpty
+            ? null
+            : rejected.diagnostics.single.rulePointer,
+      ));
+    }
+    expect(uriAdmissions, [
+      for (final uri in malformedUris)
+        (
+          uri,
+          'invalid_policy',
+          true,
+          '/forbidden_reachability/named/ignore_edges/0/to/uri',
+        ),
+    ]);
+    for (final uri in [
+      'dart:io/io.dart',
+      'file:///remote/%61.unit',
+      'dart:io%23x%23y',
+      'dart:io%5B',
+      'https://[2001:db8::1]/%61#part',
+      'HTTP://user:pass@[2001:DB8::1]:080/%61?literal=%5B#part',
+    ]) {
+      await file.writeAsString(
+        '${base}forbidden_reachability: {named: {from: [{path: a/}], to: [{dependency: "dart:io"}], ignore_edges: [{from: a/one.dart, to: {dependency: "dart:io", uri: "$uri"}}]}}\n',
+      );
+      final admitted = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(admitted.status, 'ok', reason: uri);
+      final admittedPlan = admitted.plan ?? fail('Expected named URI Plan.');
+      expect(
+        admittedPlan
+            .forbiddenReachability
+            .single
+            .ignoredNamedEdges
+            .keys
+            .single
+            .$2
+            .uri,
+        uri,
+      );
+    }
     for (final (value, pointer) in <(String, String)>[
+      (
+        '{ban: {from: [{dependency: "dart:io"}], to: [{path: b/}]}}',
+        '/ban/from/0/dependency',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/file.dart, to: {dependency: "dart:io", uri: "relative.dart"}}]}}',
+        '/ban/ignore_edges/0/to/uri',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/file.dart, to: {dependency: "dart:io", uri: "dart:bad%Q0"}}]}}',
+        '/ban/ignore_edges/0/to/uri',
+      ),
+      (
+        '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/file.dart, to: {dependency: "other:io", uri: "dart:io"}}]}}',
+        '/ban/ignore_edges/0/to/dependency',
+      ),
       ('null', ''),
       ('[]', ''),
       ('{1bad: {from: [{path: a/}], to: [{path: b/}]}}', '/1bad'),
@@ -77,7 +165,7 @@ void main() {
         '/ban/from/0/module',
       ),
       (
-        '{ban: {from: [{path: a/}], to: [{dependency: "dart:io"}]}}',
+        '{ban: {from: [{path: a/}], to: [{dependency: "other:io"}]}}',
         '/ban/to/0/dependency',
       ),
       (
@@ -94,7 +182,7 @@ void main() {
       ),
       (
         '{ban: {from: [{path: a/}], to: [{path: b/}], ignore_edges: [{from: a/file.dart, to: {dependency: dart}}]}}',
-        '/ban/ignore_edges/0/to/dependency',
+        '/ban/ignore_edges/0/to/uri',
       ),
       (
         '{ban: {from: [{path: a/}], to: [{path: b/}], extra: true}}',
