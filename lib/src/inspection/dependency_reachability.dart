@@ -9,20 +9,20 @@ import 'project_evidence.dart';
 /// Compact absence candidate; only final Inspection completeness permits publication.
 class UnmatchedReachabilityException {
   final String ruleId;
-  final (String, String) pair;
+  final (String, Object) pair;
   final String pointer;
 
   const UnmatchedReachabilityException(this.ruleId, this.pair, this.pointer);
 
   Map<String, Object?> toDiagnostic() => inspectionDiagnostic(
     'REACHABILITY_EXCEPTION_UNUSED',
-    'Unused reachability exception for rule ${jsonEncode(ruleId)}: ${jsonEncode(pair.$1)} → ${jsonEncode(pair.$2)}.',
+    'Unused reachability exception for rule ${jsonEncode(ruleId)}: ${jsonEncode(pair.$1)} → ${_endpointName(pair.$2)}.',
     severity: 'warning',
     pointer: pointer,
   );
 }
 
-/// Evaluate qualified local pairs synchronously, retaining one rule's scratch.
+/// Evaluate qualified local and terminal named pairs synchronously, retaining one rule's scratch.
 // Render the chain and its full attributed original evidence with the same
 // first-edge anchor, preserving one aligned diagnostic publication operation.
 // Ownership and ancestry callbacks reuse their existing owners; a parameter
@@ -36,7 +36,10 @@ Iterable<Map<String, Object?>> reachabilityDiagnostics(
   required bool Function(String, String) inSubsystem,
 }) sync* {
   for (final rule in rules) {
-    for (final entry in rule.ignoredEdges.entries) {
+    for (final entry in [
+      rule.ignoredEdges.entries,
+      rule.ignoredNamedEdges.entries,
+    ].expand((entries) => entries)) {
       if (!files.contains(entry.key.$1, entry.key.$2)) {
         unmatched.add(
           UnmatchedReachabilityException(rule.id, entry.key, entry.value),
@@ -47,9 +50,9 @@ Iterable<Map<String, Object?>> reachabilityDiagnostics(
     if (chain.isEmpty) continue;
     final anchor = chain.first;
     final vertices = [
-      anchor.fact.source,
+      jsonEncode(anchor.fact.source),
       for (final edge in chain)
-        (edge.fact.target as DirectLocalTarget).path as String,
+        _endpointName(_targetEndpoint(edge.fact.target)),
     ];
     final locations = [
       for (final edge in chain)
@@ -60,7 +63,7 @@ Iterable<Map<String, Object?>> reachabilityDiagnostics(
     ];
     yield inspectionDiagnostic(
       'REACHABILITY_FORBIDDEN',
-      'Forbidden reachability rule ${jsonEncode(rule.id)}: ${vertices.map(jsonEncode).join(' → ')}. Edges: ${locations.join('; ')}.',
+      'Forbidden reachability rule ${jsonEncode(rule.id)}: ${vertices.join(' → ')}. Edges: ${locations.join('; ')}.',
       pointer: rule.pointer,
       path: anchor.fact.source,
       project: anchor.project,
@@ -83,7 +86,8 @@ class _Reached {
 // proof; relaxation, positive returns and one reconstruction share this state.
 // One BFS owns layer ranking, exact masks and predecessor scratch; splitting
 // its transitions would obscure positive-return and shortest-chain invariants.
-// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index
+// Keep terminal named candidates beside local visitation, without adding them to the frontier.
+// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level
 List<CodeDependencyEvidence> _shortest(
   ReachabilityRule rule,
   CodeFileDependencies files,
@@ -106,35 +110,45 @@ List<CodeDependencyEvidence> _shortest(
   var depth = 0;
   while (layer.isNotEmpty) {
     final next = <_Reached>[];
-    ({String target, _Reached source, CodeDependencyEvidence edge})? winner;
+    ({Object target, _Reached source, CodeDependencyEvidence edge})? winner;
     for (final source in layer) {
       for (final entry in files.outgoing(source.path)) {
         final target = entry.key;
         if (rule.ignoredEdges.containsKey((source.path, target))) continue;
-        var visit = reached[target];
-        if (visit == null) {
-          visit = _Reached(
+        final bool matches;
+        if (target is String) {
+          var visit = reached[target];
+          if (visit == null) {
+            visit = _Reached(
+              target,
+              depth + 1,
+              predecessor: source,
+              edge: entry.value,
+            );
+            reached[target] = visit;
+            next.add(visit);
+          } else if (visit.depth == depth + 1 &&
+              comparePlanText(source.path, visit.predecessor?.path ?? '') < 0) {
+            visit.predecessor = source;
+            visit.edge = entry.value;
+          }
+          // A real final edge remains eligible even for an already visited source.
+          visit.matchesTarget ??= rule.matchesTarget(
             target,
-            depth + 1,
-            predecessor: source,
-            edge: entry.value,
+            owner: rule.usesOwnership ? owner(target) : null,
+            inSubsystem: inSubsystem,
           );
-          reached[target] = visit;
-          next.add(visit);
-        } else if (visit.depth == depth + 1 &&
-            comparePlanText(source.path, visit.predecessor?.path ?? '') < 0) {
-          visit.predecessor = source;
-          visit.edge = entry.value;
+          matches = visit.matchesTarget == true;
+        } else {
+          final named = target as NamedDependencyEndpoint;
+          if (rule.ignoredNamedEdges.containsKey((source.path, named))) {
+            continue;
+          }
+          matches = rule.matchesDependency(named.dependency);
         }
-        // A real final edge remains eligible even for an already visited source.
-        visit.matchesTarget ??= rule.matchesTarget(
-          target,
-          owner: rule.usesOwnership ? owner(target) : null,
-          inSubsystem: inSubsystem,
-        );
-        if (visit.matchesTarget == true &&
+        if (matches &&
             (winner == null ||
-                comparePlanText(target, winner.target) < 0 ||
+                _compareEndpoints(target, winner.target) < 0 ||
                 (target == winner.target &&
                     comparePlanText(source.path, winner.source.path) < 0))) {
           winner = (target: target, source: source, edge: entry.value);
@@ -154,4 +168,28 @@ List<CodeDependencyEvidence> _shortest(
     depth++;
   }
   return [];
+}
+
+Object _targetEndpoint(DirectTarget target) => switch (target) {
+  DirectNamedTarget() => (
+    dependency: target.dependencyKey,
+    uri: target.identity,
+  ),
+  DirectLocalTarget() => target.path as String,
+  _ => throw StateError('Only qualified targets enter reachability.'),
+};
+
+String _endpointName(Object target) => switch (target) {
+  NamedDependencyEndpoint() =>
+    'dependency(${jsonEncode(target.dependency)}, ${jsonEncode(target.uri)})',
+  _ => jsonEncode(target),
+};
+
+int _compareEndpoints(Object a, Object b) {
+  if (a is String) return b is String ? comparePlanText(a, b) : -1;
+  if (b is String) return 1;
+  final left = a as NamedDependencyEndpoint;
+  final right = b as NamedDependencyEndpoint;
+  final key = comparePlanText(left.dependency, right.dependency);
+  return key == 0 ? comparePlanText(left.uri, right.uri) : key;
 }

@@ -1423,6 +1423,9 @@ class InspectionAssessment {
     final files = plan.intraModuleFileCycles || reachability
         ? CodeFileDependencies(
             reachability: reachability,
+            namedTargets: plan.forbiddenReachability.any(
+              (rule) => rule.usesNamedTargets,
+            ),
             structural: plan.forbiddenReachability.any(
               (rule) => rule.usesOwnership,
             ),
@@ -1491,6 +1494,7 @@ class InspectionAssessment {
         'resolution': _targetWire(fact.target),
       });
       if (fact.target is DirectNamedTarget) {
+        files?.addNamed(fact, projectId);
         if (_admitNamedBoundary(
           plan,
           projectId,

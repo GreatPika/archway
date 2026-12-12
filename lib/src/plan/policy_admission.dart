@@ -2308,7 +2308,8 @@ List<ForbiddenPathRule> _forbiddenPaths(
 // Normalize selectors and exact exceptions together before immutable rule
 // publication, retaining original nested pointers and first duplicate ordinals.
 // Preserve ordered selectors and original exception pointers in one rule admission.
-// ignore: halstead-volume, source-lines-of-code
+// Local and named masks are alternatives within that atomic immutable publication.
+// ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
 Iterable<ReachabilityRule> _reachabilityRules(
   Map<Object?, Object?> policy,
   List<PlanNode> nodes,
@@ -2334,6 +2335,7 @@ Iterable<ReachabilityRule> _reachabilityRules(
         ),
     ];
     final ignoredEdges = <(String, String), String>{};
+    final ignoredNamedEdges = <(String, NamedDependencyEndpoint), String>{};
     final exceptions = rule['ignore_edges'] as List<Object?>? ?? const [];
     for (final (index, value) in exceptions.indexed) {
       final edge = value as Map<Object?, Object?>;
@@ -2343,8 +2345,19 @@ Iterable<ReachabilityRule> _reachabilityRules(
         '$location/from',
         file: true,
       );
+      final endpoint = edge['to'] as Map<Object?, Object?>;
+      if (endpoint.containsKey('dependency')) {
+        ignoredNamedEdges.putIfAbsent((
+          source,
+          (
+            dependency: endpoint['dependency'] as String,
+            uri: endpoint['uri'] as String,
+          ),
+        ), () => location);
+        continue;
+      }
       final target = _policyPath(
-        (edge['to'] as Map<Object?, Object?>)['path'] as String,
+        endpoint['path'] as String,
         '$location/to/path',
         file: true,
       );
@@ -2356,6 +2369,7 @@ Iterable<ReachabilityRule> _reachabilityRules(
       selectors('from'),
       selectors('to'),
       ignoredEdges,
+      ignoredNamedEdges,
     );
   }
 }
@@ -2389,7 +2403,7 @@ ReachabilitySelector _reachabilitySelector(
       );
     }
   }
-  if (!declared(kind, value)) {
+  if (kind != 'dependency' && !declared(kind, value)) {
     throw PolicyAdmissionError(
       PolicyDiagnostic(
         'POLICY_SCHEMA_INVALID',

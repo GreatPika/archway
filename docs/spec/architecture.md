@@ -438,7 +438,7 @@ projects containing Dart parts remains supported.
   `code_dependency_cycles.dart` owns the invocation-local terminal module graph,
   optional same-owner file-cycle consumer and existing-format diagnostics.
   `code_file_dependencies.dart` owns one compact forward file projection with
-  disjoint distinct-file same-owner and remaining eligible local-pair partitions,
+  disjoint distinct-file same-owner and remaining eligible local/named-pair partitions,
   sharing ranked original-evidence retention with the module graph. The file
   cycle consumer borrows the exact same-owner map; reachability reads both maps
   without cloning adjacency. Self edges belong only to the remaining partition.
@@ -462,10 +462,18 @@ projects containing Dart parts remains supported.
   ancestry indexes. Only when structural selection is active, the terminal file
   projection retains scope-owned endpoints outside the corpus from the existing
   target permission classification; it never reclassifies an edge or creates a
-  parallel ownership model. Dependency selectors remain rejected. `dependency_reachability.dart` uses
+  parallel ownership model. Target-only dependency selectors use the existing bound
+  `ProjectFormat.admitsUseSelector` vocabulary. In the same surviving-fact visit,
+  named facts supply their proved dependency key and identity before independent
+  direct-use verdicts, without depending on the optional entry-file facet. Reverse
+  membership supplies no named edge. Retain named pairs only when a selector or
+  exact named exception can consume them; they share original-evidence ranking
+  with local pairs, belong only to the remaining partition and never enter the
+  BFS frontier. Local and named exception maps have disjoint typed identities. `dependency_reachability.dart` uses
   bounded multi-source breadth-first layers per rule, lazily memoizing target
   membership once per reached vertex. It completes the winning layer, ranks
-  destination then immediate predecessor using the already selected reverse
+  local-before-named destination (canonical path or dependency key/full URI),
+  then immediate predecessor using the already selected reverse
   prefix, and reconstructs once. Final edges precede visited suppression, so
   real returns remain positive. Search is O(R(V+E)) plus selector work with O(V)
   scratch for one rule, no reverse/per-rule adjacency and no edge sorting. Exact

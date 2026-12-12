@@ -134,7 +134,7 @@ String? _validateShape(
   return _validateDirectoryBasenames(policy, '') ??
       _validateExternal(policy, format) ??
       _validateStructure(policy, format, admitsTemplate) ??
-      _validateReachability(policy);
+      _validateReachability(policy, format);
 }
 
 String? _validateDirectoryBasenames(
@@ -1097,8 +1097,12 @@ String? _validateForbiddenPathSelector(Object? path, String pointer) {
 // Keep the closed rule, selector and exception shapes in one admission pass
 // so malformed input reports its original property before semantic loading.
 // Typed one-field alternatives remain in the same closed original-pointer walk.
-// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
-String? _validateReachability(Map<Object?, Object?> policy) {
+// Local and named endpoint branches preserve the same original-field precedence.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index, maximum-nesting-level
+String? _validateReachability(
+  Map<Object?, Object?> policy,
+  ProjectFormat format,
+) {
   const at = '/forbidden_reachability';
   if (!policy.containsKey('forbidden_reachability')) return null;
   final rules = policy['forbidden_reachability'];
@@ -1124,6 +1128,7 @@ String? _validateReachability(Map<Object?, Object?> policy) {
           'path',
           'module',
           'subsystem',
+          if (role == 'to') 'dependency',
         ], path);
         if (fields != null) return fields;
         final selection = selector as Map<Object?, Object?>;
@@ -1134,6 +1139,8 @@ String? _validateReachability(Map<Object?, Object?> policy) {
         final kind = selection.keys.single as String;
         if (kind == 'path'
             ? !_reachabilityPath(selection[kind])
+            : kind == 'dependency'
+            ? !format.admitsUseSelector(selection[kind])
             : !_identifier(selection[kind])) {
           return '$path/$kind';
         }
@@ -1148,14 +1155,23 @@ String? _validateReachability(Map<Object?, Object?> policy) {
         if (fields != null) return fields;
         final pair = edge as Map<Object?, Object?>;
         if (!_schemaPath(pair['from'])) return '$location/from';
-        final target = _validateFields(
-          pair['to'],
-          ['path'],
+        final endpoint = pair['to'];
+        final named =
+            endpoint is Map<Object?, Object?> && !endpoint.containsKey('path');
+        final endpointError = _validateFields(
+          endpoint,
+          named ? ['dependency', 'uri'] : ['path'],
           [],
           '$location/to',
         );
-        if (target != null) return target;
-        if (!_schemaPath((pair['to'] as Map<Object?, Object?>)['path'])) {
+        if (endpointError != null) return endpointError;
+        final targetFields = endpoint as Map<Object?, Object?>;
+        if (named) {
+          if (!format.admitsUseSelector(targetFields['dependency'])) {
+            return '$location/to/dependency';
+          }
+          if (!_fullUri(targetFields['uri'])) return '$location/to/uri';
+        } else if (!_schemaPath(targetFields['path'])) {
           return '$location/to/path';
         }
       }
@@ -1167,3 +1183,23 @@ String? _validateReachability(Map<Object?, Object?> policy) {
 // Shape admission only; Plan normalizes and validates compiled glob grammar once.
 bool _reachabilityPath(Object? value) =>
     value is String && _schemaPath(value.replaceAll('*', 'x'));
+
+// Uri parsing can percent-escape raw delimiters instead of rejecting them.
+// Validate those original delimiters without rewriting the exact identity.
+bool _fullUri(Object? value) {
+  if (value is! String ||
+      !RegExp(
+        r"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+$",
+      ).hasMatch(value) ||
+      RegExp(r'%(?![0-9A-Fa-f]{2})').hasMatch(value) ||
+      value.indexOf('#') != value.lastIndexOf('#')) {
+    return false;
+  }
+  if (!(Uri.tryParse(value)?.hasScheme ?? false)) return false;
+  if (!value.contains('[') && !value.contains(']')) return true;
+  // Raw brackets belong only to one paired authority host. Uri.tryParse above
+  // validates the enclosed IPv6 address and any numeric port independently.
+  return RegExp(
+    r'^[A-Za-z][A-Za-z0-9+.-]*://(?:[^\[\]/?#]*@)?\[[^\[\]/?#]+\](?::[0-9]*)?(?:[/?#][^\[\]]*)?$',
+  ).hasMatch(value);
+}
