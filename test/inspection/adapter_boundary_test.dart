@@ -187,14 +187,18 @@ Future<void> _codeCycles() async {
           if (id == 'left') SourceCell('unowned.unit', 'unowned-context'),
           if (id == 'right') SourceCell('a/one.unit', 'a-context'),
         ];
+        final contextCells = <String, List<SourceCell>>{};
+        for (final cell in cells) {
+          contextCells.putIfAbsent(cell.contextId, () => []).add(cell);
+        }
         final evidence = ProjectEvidence(
           request,
           [
-            for (final cell in cells)
+            for (final entry in contextCells.entries)
               ContextAdmission(
-                cell.contextId,
-                {'native': cell.file},
-                [cell],
+                entry.key,
+                {'native': entry.key},
+                entry.value,
                 [],
               ),
           ],
@@ -206,17 +210,18 @@ Future<void> _codeCycles() async {
           evidence,
           acquire: () async {
             events.add('acquire:$id');
-            for (final cell in cells) {
+            for (final cell in evidence.cells) {
               cell.coverage = WorkCoverage.complete;
             }
-            evidence.facts.addAll(
-              supplied.where(
-                (fact) =>
-                    sources.any((source) => fact.source.startsWith('$source/')),
-              ),
-            );
+            final facts = supplied
+                .where(
+                  (fact) => sources.any(
+                    (source) => fact.source.startsWith('$source/'),
+                  ),
+                )
+                .toList();
             if (id == 'right') {
-              evidence.facts.add(edge('a', 'b'));
+              facts.add(edge('a', 'b'));
             }
             if (id == 'left') {
               for (final (source, context, target)
@@ -250,7 +255,7 @@ Future<void> _codeCycles() async {
                     ),
                     ('e/one.unit', 'e-context', const DirectUnresolvedTarget()),
                   ]) {
-                evidence.facts.add(
+                facts.add(
                   DirectDependencyFact(
                     source: source,
                     contextId: context,
@@ -267,7 +272,7 @@ Future<void> _codeCycles() async {
                   ),
                 );
               }
-              evidence.facts.add(
+              facts.add(
                 DirectDependencyFact(
                   contextId: 'e-context',
                   source: 'e/one.unit',
@@ -288,6 +293,13 @@ Future<void> _codeCycles() async {
                 ),
               );
             }
+            evidence.facts.addAll(
+              facts.where(
+                (fact) => evidence
+                    .memberships(fact.source)
+                    .any((cell) => cell.contextId == fact.contextId),
+              ),
+            );
           },
           retire: () async {
             events.add('retire:$id');
@@ -381,10 +393,7 @@ Future<void> _codeCycles() async {
         ),
         true,
       );
-      expect(
-        jsonObjects(jsonObject(report.payload['facts'])['edges']),
-        hasLength(21),
-      );
+      _expectAdmittedCycleFacts(report.payload);
       expect(events, [
         'admit:left',
         'admit:right',
@@ -408,6 +417,48 @@ Future<void> _codeCycles() async {
   );
   expect(stderr.toString(), isEmpty);
 }
+
+void _expectAdmittedCycleFacts(Map<String, Object?> payload) {
+  expect(
+    jsonObjects(payload['unknowns']).map((row) => row['code']),
+    isNot(contains('ANALYSIS_CONTEXT_DISCOVERY_FAILED')),
+  );
+  final coverage = jsonObject(payload['coverage']);
+  final files = {
+    for (final file in jsonObjects(coverage['files'])) file['path']: file,
+  };
+  expect(files['a/one.unit'], containsPair('assignment', 'ambiguous'));
+  expect(files['a/z.unit'], containsPair('assignment', 'assigned'));
+  final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+  expect(edges, hasLength(21));
+  _expectFactMemberships(edges, files, jsonObjects(coverage['projects']));
+}
+
+void _expectFactMemberships(
+  List<Map<String, Object?>> edges,
+  Map<Object?, Map<String, Object?>> files,
+  List<Map<String, Object?>> projects,
+) {
+  final contexts = {
+    for (final project in projects)
+      for (final context in jsonObjects(project['contexts']))
+        (project['project_id'], context['context_id']),
+  };
+  for (final edge in edges) {
+    final source = edge['source'];
+    final membership = _projectContext(edge);
+    expect(contexts, contains(membership), reason: '$source');
+    expect(
+      jsonObjects(files[source]?['candidates'] ?? const <Object?>[])
+          .map(_projectContext),
+      contains(membership),
+      reason: '$source',
+    );
+  }
+}
+
+(Object?, Object?) _projectContext(Map<String, Object?> row) =>
+    (row['project_id'], row['context_id']);
 
 Future<Directory> _root() async {
   final temporary = await Directory.systemTemp.createTemp('archway-format-');
