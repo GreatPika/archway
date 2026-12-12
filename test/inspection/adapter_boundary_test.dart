@@ -1328,6 +1328,7 @@ Future<void> _namedMasks() async {
       },
     ),
   );
+  final expectedFacts = _expectedNamedMaskFacts();
   List<Map<String, Object?>>? originalFacts;
   for (final reverse in [false, true]) {
     if (reverse) {
@@ -1341,6 +1342,7 @@ Future<void> _namedMasks() async {
         .check(RepositorySelection(root.path));
     expect(report.payload['analysis_complete'], true);
     final facts = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(facts, unorderedEquals(expectedFacts));
     originalFacts ??= facts;
     expect(facts, originalFacts);
     final findings = jsonObjects(report.payload['violations'])
@@ -1379,6 +1381,48 @@ Future<void> _namedMasks() async {
     );
   }
 }
+
+List<Map<String, Object?>> _expectedNamedMaskFacts() => [
+  _expectedNamedMaskFact('src/start.unit', 1, {
+    'kind': 'local',
+    'path': 'src/next.unit',
+    'canonical_file_uri': 'file:///native/next.unit',
+    'via_path': null,
+  }),
+  _expectedNamedMaskFact('src/next.unit', 2, {
+    'kind': 'external',
+    'identity': 'file:///remote/a.unit',
+  }),
+  _expectedNamedMaskFact('src/next.unit', 3, {
+    'kind': 'external',
+    'identity': 'file:///remote/b.unit',
+  }),
+  _expectedNamedMaskFact('src/next.unit', 4, {
+    'kind': 'local',
+    'path': 'src/local.unit',
+    'canonical_file_uri': 'file:///native/local.unit',
+    'via_path': null,
+  }),
+];
+
+Map<String, Object?> _expectedNamedMaskFact(
+  String source,
+  int line,
+  Map<String, Object?> resolution,
+) => {
+  'project_id': 'app',
+  'context_id': 'native-context',
+  'source': source,
+  'source_range': {
+    'path': source,
+    'start': {'line': line, 'column': 1},
+    'end': {'line': line, 'column': 19},
+  },
+  'kind': 'import',
+  'specifier': 'unrelated spelling',
+  'type_only': false,
+  'resolution': resolution,
+};
 
 void _expectAdmittedCycleFacts(Map<String, Object?> payload) {
   expect(

@@ -1238,8 +1238,22 @@
                           "pattern": "^(?:package|dart):[A-Za-z_][A-Za-z0-9_]*$"
                         },
                         "uri": {
+                          "$comment": "Raw brackets delimit an authority host. A fragment can contain percent-encoded, but not raw, number signs.",
                           "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+(?![\\s\\S])"
+                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+(?![\\s\\S])",
+                          "not": {
+                            "pattern": "#[^#]*#"
+                          },
+                          "anyOf": [
+                            {
+                              "not": {
+                                "pattern": "[\\[\\]]"
+                              }
+                            },
+                            {
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://(?:[^@\\[\\]/?#]*@)?\\[[^\\[\\]/?#]+\\](?::[0-9]*)?(?:[/?#][^\\[\\]]*)?(?![\\s\\S])"
+                            }
+                          ]
                         }
                       },
                       "required": [

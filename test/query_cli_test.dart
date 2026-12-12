@@ -38,8 +38,12 @@ void main() {
       };
       policy['forbidden_reachability'] = {
         'app_core': {
-          'from': [{'path': 'src/app/'}],
-          'to': [{'path': 'src/core/future.dart'}],
+          'from': [
+            {'path': 'src/app/'},
+          ],
+          'to': [
+            {'path': 'src/core/future.dart'},
+          ],
         },
       };
       policy['structure'] = {
