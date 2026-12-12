@@ -13,10 +13,11 @@ Future<PlanLoad> loadPlan(
   RepositorySelection selection, {
   required ProjectFormat format,
   Future<void>? cancelled,
+  bool evaluateExamples = false,
 }) async {
   final cancellation = _LoadCancellation(cancelled);
   try {
-    return await _loadPlan(selection, cancellation, format);
+    return await _loadPlan(selection, cancellation, format, evaluateExamples);
   } finally {
     cancellation.close();
   }
@@ -30,6 +31,7 @@ Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
   ProjectFormat format,
+  bool evaluateExamples,
 ) async {
   String? hash;
   // Give an already-completed signal its delivery turn before starting I/O.
@@ -58,7 +60,11 @@ Future<PlanLoad> _loadPlan(
     ]);
   }
   try {
-    final (:plan, :localContracts) = admitPolicy(bytes, format: format);
+    final (:plan, :localContracts) = admitPolicy(
+      bytes,
+      format: format,
+      evaluateExamples: evaluateExamples,
+    );
     final warnings = <PolicyDiagnostic>[];
     for (final reference in localContracts) {
       if (cancellation.cancelled) return _cancelledLoad(hash);

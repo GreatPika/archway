@@ -92,6 +92,54 @@ export --format mermaid [--out PATH] [--overwrite] never writes JSON to stdout. 
 
 stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected policy and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has format mermaid (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
 
+## Local policy examples
+
+Experimental current-source version 2 policies admit an optional ordered
+`examples` list. Omission and `[]` perform no example comparisons. Each closed row
+requires `from`, `to` and `expect`; its only optional key is `reason`. The local
+closed target is exactly `{path: <file>}`. Both files use the existing portable
+repository-relative lexical path grammar and exact-file normalization: separators,
+NFC and dot segments normalize, case is preserved, directory intent and root
+escape reject. No file needs to exist and no example target is acquired. Qualified
+package/SDK targets are not admitted by this local stage.
+
+`expect` is exactly `allowed` or `denied`. Only a denied expectation may include a
+nonempty string `reason`, compared exactly to the existing principal decision
+reason; there is no additional reason registry. Shape and lexical errors reject on
+all load routes with the existing admission diagnostic and original invalid field
+pointer. Older loaders reject the new key: upgrade the executable before opting in.
+Policy version 2 and public JSON2 remain unchanged.
+
+Only `validate` and common `Inspection.check` enable assertion evaluation. After
+successful base semantic admission, one synchronous pass evaluates every row once
+against that candidate Plan, before local contract probes and publication. A base
+failure retains precedence. Rows and YAML state remain admission-local, without
+Plan storage, cache, reread, async boundary or deferred work. Other read commands
+admit the same shape and skip comparison, allowing queries and export despite a
+failed assertion. Existing byte acceptance, hash, cancellation and check policy
+observation boundaries remain in force.
+
+Each local row calls the same exact-file permission operation as `allows --paths`,
+consuming its classified endpoints and decision together. Scope and exclusion
+precede ownership; same-owner, direct grant, local layers and exact target-public
+membership retain their existing order. An excluded, outside-scope or unowned
+endpoint is unevaluable as `undetermined/ownership_unknown`, even for an expected
+denial. A known decision matches only when its verdict and any asserted reason
+match exactly. A denied expectation without a reason accepts any known denial.
+
+Collect one `POLICY_EXAMPLE_MISMATCH` per known disagreement and one
+`POLICY_EXAMPLE_UNEVALUABLE` per row without ownership. Each error's `rule_pointer`
+is its original `/examples/i`; the message includes expected verdict/optional
+reason, actual verdict/reason, the unavailable endpoint and lexical ownership
+status when applicable, and the governing decision pointer when known. The
+selected YAML is the existing envelope `policy_path`; no source range or project
+applies. Complete the pass despite earlier failed rows, then reject through the
+existing `invalid_policy`/exit 2 boundary with no Plan. Validate retains a null
+invalid-policy payload; check retains its invalid-policy report and accepted policy
+identity, with no corpus traversal or adapter opening. Passing examples continue
+ordinary inspection and never create facts. Default JSON2 and explicit text expose
+the same errors through the existing fields and renderer.
+
 ## Optional current node occupancy
 
 Version 2 policies admit optional `structure`, a closed object with optional

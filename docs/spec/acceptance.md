@@ -2,6 +2,40 @@
 
 Acceptance fixtures define expected behavior; they are not evidence of recorded Archway execution.
 
+## Local policy example evidence
+
+Experimental current-source local examples require separate evidence at each
+existing seam. Parsed schema cases in `test/contracts/public_contract_test.dart`
+protect closed local shape without claiming runtime lexical admission. The Plan
+family in `test/plan/policy_examples_test.dart` loads YAML on ordinary and enabled
+routes, isolates malformed fields with repaired controls, and protects portable
+exact files, original pointers, missing-file decisions and independently authored
+same-owner/grant/layer/public reasons. Vary source and target independently through
+excluded/outside/unowned states; an owned denied control must still pass.
+
+Captured `CLI.run` cases in `test/cli_test.dart` compare both commands and formats,
+selected path/hash, separated positive rows and multiple original failures, plus
+query/export isolation and malformed refusal. `test/inspection/adapter_boundary_test.dart`
+directly observes reference/type/corpus and binding attempts with a declared
+project: mismatch and invalid base stop acquisition, while the corrected control
+reaches it. Generic invalid status or empty coverage cannot replace that observation.
+Existing load-wait tests in `test/plan_test.dart` retain byte acceptance/hash,
+cancellation delivery and no later work with enabled examples. Temporary isolated
+owner instrumentation separately measures one comparison per row, zero disabled
+comparisons, no target I/O or replay and release before publication. These are
+runtime/lifetime observations, not permanent production hooks.
+
+`test/dart_inspection_test.dart` compares omitted/passing examples on the same real
+prepared clean and violating source scope, requiring independently expected real
+facts, findings, coverage and status. Examples supply no facts. The actual compiled
+`test/cli_process_smoke.dart` separately checks both commands/views from a foreign
+cwd with runtime PATH cleared, absent files, passing and multiple failed rows,
+correct selected YAML, streams and OS exits 0/2. Captured output alone cannot prove
+that route. Each negative must reach its named owning stage and have a repaired
+control; no fixture marker or production-derived expected verdict grants policy
+or compiler authority. These finite and host-specific checks do not establish
+unexecuted platforms, named example forms or installed delivery.
+
 ## Configured paths and complete configured structure evidence
 
 At the existing Inspection boundary, independently plant immediate-directory,

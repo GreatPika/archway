@@ -27,6 +27,76 @@ void main() {
   final index = jsonObjects(
     jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
   );
+  test('parsed policy admits only closed local examples', () {
+    final policy = _cyclePolicy();
+    final row = <String, Object?>{
+      'from': 'ui/future.dart',
+      'to': {'path': 'billing/api/future.dart'},
+      'expect': 'allowed',
+    };
+    expect(validators['policy']!.errors(policy), isEmpty);
+    policy['examples'] = <Object?>[];
+    expect(validators['policy']!.errors(policy), isEmpty);
+    for (final value in <Object?>[
+      [row],
+      [
+        {...row, 'expect': 'denied', 'reason': 'private_target'},
+      ],
+    ]) {
+      policy['examples'] = value;
+      expect(validators['policy']!.errors(policy), isEmpty);
+    }
+    for (final value in <Object?>[
+      null,
+      {},
+      [null],
+      [
+        {...row, 'extra': true},
+      ],
+      [
+        {...row}..remove('from'),
+      ],
+      [
+        {...row, 'from': 3},
+      ],
+      [
+        {...row, 'to': <String, Object?>{}},
+      ],
+      [
+        {
+          ...row,
+          'to': {'path': 'billing/a.dart', 'extra': true},
+        },
+      ],
+      [
+        {
+          ...row,
+          'to': {'dependency': 'dart:io'},
+        },
+      ],
+      [
+        {...row, 'expect': 'unknown'},
+      ],
+      [
+        {...row, 'reason': 'private_target'},
+      ],
+      [
+        {...row, 'expect': 'denied', 'reason': ''},
+      ],
+      [
+        {...row, 'expect': 'denied', 'reason': 3},
+      ],
+    ]) {
+      policy['examples'] = value;
+      expect(
+        validators['policy']!.errors(policy),
+        isNotEmpty,
+        reason: '$value',
+      );
+      policy['examples'] = [row];
+      expect(validators['policy']!.errors(policy), isEmpty);
+    }
+  });
   test(
     'parsed policy admits closed local reachability with literal old fields',
     () {

@@ -336,7 +336,7 @@ unimplemented language host is presumed.
 ## Four modules
 
 - **CLI** composes dependencies, parses arguments, owns public envelopes/versions, status/exit mapping and streams. `CLI.run(args, streams)` returns the exit code. Invocation admission selects explicit text only for validate/check; the existing CLI renderer projects the same completed outcome and status-to-exit mapping as default JSON, including operational failures and all applicable diagnostic channels. Policy pointers retain selected-YAML attribution. Usage errors remain JSON, while information modes and Mermaid export stay separate. It calls Plan, Inspection and Bootstrap. Mermaid is an internal CLI formatter over Plan's declared projection.
-- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {required format, cancelled})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `subsystem`, `allows` and `declaredProjection`. The owner-ID/admitted-target file predicate is shared by path-mode queries, local imports and declaration entry access; declarations never fabricate source manifest ownership. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
+- **Plan** loads the exact policy bytes and owns validation, path normalization, immutable policy forests, module lookup, catalogue and dependency predicates. `loadPlan(RepositorySelection, {required format, cancelled, evaluateExamples = false})` in `policy_loader.dart` returns PlanLoad. A valid Plan answers `owner`, `node`, `catalogue`, `subsystemCatalogue`, `subsystem`, `allows` and `declaredProjection`. The owner-ID/admitted-target file predicate is shared by path-mode queries, local imports and declaration entry access; declarations never fabricate source manifest ownership. Permission decisions own the applicable original denial pointer; Inspection consumes it. Success and undetermined ownership have no pointer. Plan has no dependency on Inspection or SDKs.
 - **Inspection** owns a complete `Inspection.check(RepositorySelection) → Report`. Its mandatory private adapter binding supplies the same format to Plan loading and source/MAIN recognition. It enumerates the independent corpus, opens the supplied binding once only when projects are declared, drives factual project operations, validates evidence, evaluates reliable edges and revalidates all observed inputs. Invalid policy stops adapters. It owns Report, ProjectRequest and ProjectEvidence.
 - **Bootstrap** owns `Bootstrap.initialize(root, template, dryRun) → InitResult`, exclusive creation of the two fixed startup files and explicit failure/residual outcomes without automatic deletion. It neither derives architecture from source nor invokes Inspection.
 
@@ -354,7 +354,19 @@ projects containing Dart parts remains supported.
   deterministic text ordering. `policy_loader.dart` owns exact-byte reading,
   hashing, cancellation, local contract probes and load diagnostics.
   `policy_admission.dart` validates the accepted bytes synchronously and returns
-  the immutable Plan and ordered local contract references. `policy_yaml.dart`
+  the immutable Plan and ordered local contract references. Validate and common
+  check alone enable its optional examples mode. After successful base admission,
+  `policy_examples.dart` consumes the original ordered rows and the candidate Plan,
+  calling `pathPermission` once per local row and comparing exact verdict/reason
+  independently of any report. It collects all original-row errors in the existing
+  admission error bundle before contract probes or publication. Endpoint ownership
+  records distinguish unevaluable paths; no example files are acquired. Rows, YAML
+  and failure scratch are admission-local; Plan stores no example configuration,
+  cache or replay state. Omission/empty adds no row work; default queries/export
+  validate shape without comparisons. Existing cancellation/byte acceptance stays
+  at the loader. Common check observes accepted policy identity even on refusal,
+  then its invalid-Plan gate prevents corpus and adapter work; passing examples
+  continue normal real evidence acquisition. `policy_yaml.dart`
   and `policy_schema.dart` own syntax and closed shape validation. After
   admission the loader probes local contracts, appends cycle warnings and
   applies the final cancellation check before publishing the result with any

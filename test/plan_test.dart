@@ -2709,6 +2709,7 @@ void main() {
         RepositorySelection(root.path),
         cancelled: Future.value(),
         format: dartProjectFormat,
+        evaluateExamples: true,
       ),
       fseGetType: (path, followLinks) {
         typeRequests++;
@@ -2733,7 +2734,7 @@ void main() {
       );
       addTearDown(() => root.delete(recursive: true));
       final policy =
-          'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+          'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\nexamples: [{from: planned/a.dart, to: {path: planned/b.dart}, expect: denied}]\n';
       final bytes = Uint8List.fromList(utf8.encode(policy));
       await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
       final cancellation = Completer<void>();
@@ -2744,6 +2745,7 @@ void main() {
           RepositorySelection(root.path),
           cancelled: cancellation.future,
           format: dartProjectFormat,
+          evaluateExamples: true,
         ),
         createFile: (path) => path == '${root.path}/architecture.yaml'
             ? _ControlledReadFile(path, () {
@@ -2786,7 +2788,7 @@ void main() {
         );
         addTearDown(() => root.delete(recursive: true));
         final policy =
-            'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\n';
+            'version: 2\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\nexamples: [{from: src/future.dart, to: {path: src/other.dart}, expect: allowed}]\n';
         final bytes = Uint8List.fromList(utf8.encode(policy));
         await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
         final cancellation = Completer<void>();
@@ -2800,6 +2802,7 @@ void main() {
               RepositorySelection(root.path),
               cancelled: cancellation.future,
               format: dartProjectFormat,
+              evaluateExamples: true,
             ),
             createFile: (path) {
               if (path == '${root.path}/architecture.yaml') {
@@ -2833,6 +2836,7 @@ void main() {
         final next = await loadPlan(
           RepositorySelection(root.path),
           format: dartProjectFormat,
+          evaluateExamples: true,
         );
         expect(next.status, 'ok');
         expect(next.plan, isNotNull);

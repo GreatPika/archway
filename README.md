@@ -105,6 +105,61 @@ preview. Use a stable Dart SDK satisfying the
 [package's execution constraint](pubspec.yaml).
 The preview does not have the `subsystem` command.
 
+### Local policy examples
+
+This experimental current-source form needs an upgraded executable before adding
+`examples`: older loaders, including the pinned preview, reject the key. Replace
+the policy with this runtime-free example to pin future UI/Billing permissions:
+
+```yaml
+version: 2
+projects: []
+scope: [lib/]
+exclude: []
+subsystems: []
+nodes:
+  - id: UI
+    responsibility: User interface
+    owns: [lib/ui/]
+    allows: [Billing]
+    public: []
+  - id: Billing
+    responsibility: Billing implementation and API
+    owns: [lib/billing/]
+    allows: []
+    public: [lib/billing/api.dart]
+examples:
+  - from: lib/ui/future.dart
+    to: {path: lib/billing/api.dart}
+    expect: allowed
+  - from: lib/ui/future.dart
+    to: {path: lib/billing/private.dart}
+    expect: denied
+    reason: target_not_public
+```
+
+```sh
+archway validate --format text
+archway check --format text
+```
+
+Both rows pass before any files exist. Removing UI's `allows: [Billing]` fails
+the allowed row and the private row's pinned reason. Adding the private file to
+Billing's `public` fails the denied row. Omit `reason` to accept any known denial;
+excluded, outside-scope or unowned endpoints are always errors. Each failure shows
+its original `/examples/i` location and expected/actual decision and rejects the
+policy with exit 2. JSON2 is the default; text uses the same result. Passing
+examples let normal check continue on prepared projects. `projects: []` above
+intentionally needs no analysis runtime and makes no source-inspection claim.
+
+Omit `examples` or use `[]` to disable assertions. Rows are closed
+`{from, to: {path}, expect, reason?}` mappings; files use portable exact lexical
+paths without a stat or existence requirement. Only denied expectations admit a
+nonempty exact `reason`. All commands validate shape, while only validate/check
+compare assertions; owner/node/subsystem/allows/export remain usable after a
+well-formed assertion fails. This local stage admits no package/SDK target form.
+See the [exact examples rules](contracts/json/decision.md#local-policy-examples).
+
 ### Dependency cycles
 
 Current-source `check` fails on confirmed dependency cycles between modules,
@@ -125,7 +180,8 @@ loaders reject it. See the [cycle rules and exact diagnostics](contracts/json/de
 ### Named reachability bans
 
 With a current-source build, add the following root block to the version 2
-example above. Upgrade the executable first: older loaders reject the new key.
+policy in [First project](#first-project), which declares the required `app` and
+`core` modules. Upgrade the executable first: older loaders reject the new key.
 This bans a confirmed direct or indirect chain from `app` to the declared core
 API, even though `app` has a direct permission to access that API:
 

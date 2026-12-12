@@ -1264,6 +1264,57 @@
         ],
         "additionalProperties": false
       }
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/path"
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "expect": {
+            "enum": [
+              "allowed",
+              "denied"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "expect"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "required": [
+            "reason"
+          ]
+        },
+        "then": {
+          "properties": {
+            "expect": {
+              "const": "denied"
+            }
+          }
+        }
+      }
     }
   },
   "required": [

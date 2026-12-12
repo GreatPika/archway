@@ -123,6 +123,7 @@ Future<int> _runPolicy(
     selection,
     format: dartAdapterBinding.format,
     cancelled: cancelled,
+    evaluateExamples: invocation.command == 'validate',
   );
   final identity = CliIdentity(
     invocation.command,

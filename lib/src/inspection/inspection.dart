@@ -53,6 +53,7 @@ class Inspection {
       selection,
       format: adapter.format,
       cancelled: cancelled,
+      evaluateExamples: true,
     );
     final plan = loaded.plan;
     final diagnostics = loaded.diagnostics

@@ -24,6 +24,162 @@ void main() {
       ),
     ),
   );
+  test('examples report all original rows in both validating views and isolate queries', () async {
+    final root = await Directory.systemTemp.createTemp('archway-cli-examples-');
+    addTearDown(() => root.delete(recursive: true));
+    const name = 'chosen.yaml';
+    final policy = File('${root.path}/$name');
+    const base = """
+version: 2
+projects: []
+scope: [ui/, billing/]
+exclude: []
+subsystems: []
+nodes:
+  - {id: UI, responsibility: UI, owns: [ui/], allows: [Billing], public: []}
+  - {id: Billing, responsibility: Billing, owns: [billing/], allows: [], public: [billing/api.dart]}
+""";
+    const passing =
+        "examples: [{from: ui/a.dart, to: {path: billing/api.dart}, expect: allowed}]\n";
+    const failing = """
+examples:
+  - {from: ui/a.dart, to: {path: billing/api.dart}, expect: denied}
+  - {from: ui/a.dart, to: {path: ui/b.dart}, expect: allowed}
+  - {from: ui/a.dart, to: {path: billing/private.dart}, expect: denied, reason: not_allowed}
+  - {from: unowned/a.dart, to: {path: billing/private.dart}, expect: denied}
+""";
+    for (final suffix in [passing, failing]) {
+      final bytes = utf8.encode('$base$suffix');
+      await policy.writeAsBytes(bytes);
+      final failed = suffix == failing;
+      for (final command in ['validate', 'check']) {
+        for (final text in [false, true]) {
+          final out = StringBuffer(), err = StringBuffer();
+          expect(
+            await CLI().run([
+              '--root',
+              root.path,
+              command,
+              '--policy',
+              name,
+              if (text) '--format=text',
+            ], CliStreams(out, err)),
+            failed ? 2 : 0,
+            reason: '$command $text: $out',
+          );
+          expect(err.toString(), '');
+          if (text) {
+            expect(out.toString(), contains(name));
+            expect(out.toString(), contains(failed ? 'invalid_policy' : 'ok'));
+            if (failed) {
+              for (final pointer in [
+                '/examples/0',
+                '/examples/2',
+                '/examples/3',
+              ]) {
+                expect(out.toString(), contains(pointer));
+              }
+              expect(out.toString(), isNot(contains('/examples/1')));
+              expect(out.toString(), contains('expected denied/not_allowed'));
+              expect(
+                out.toString(),
+                contains('actual denied/target_not_public'),
+              );
+            }
+          } else {
+            final value = jsonObject(jsonDecode(out.toString()));
+            expect(schema.errors(value), isEmpty);
+            expect(value['policy_path'], name);
+            expect(value['policy_hash'], 'sha256:${sha256.convert(bytes)}');
+            expect(value['status'], failed ? 'invalid_policy' : 'ok');
+            final diagnostics = jsonObjects(value['diagnostics']);
+            expect(
+              diagnostics.map((d) => d['rule_pointer']),
+              failed ? ['/examples/0', '/examples/2', '/examples/3'] : isEmpty,
+            );
+            if (failed) {
+              expect(diagnostics.map((d) => d['code']), [
+                'POLICY_EXAMPLE_MISMATCH',
+                'POLICY_EXAMPLE_MISMATCH',
+                'POLICY_EXAMPLE_UNEVALUABLE',
+              ]);
+              expect(diagnostics[1]['message'], contains('/nodes/1/public'));
+              if (command == 'validate') {
+                expect(value['payload'], isNull);
+              } else {
+                final payload = jsonObject(value['payload']);
+                expect(payload['policy_valid'], false);
+                expect(payload['analysis_complete'], false);
+                expect(jsonObject(payload['observed']), {
+                  'files': 0,
+                  'analyzed_files': 0,
+                  'edges': 0,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+    for (final malformed in [false, true]) {
+      await policy.writeAsString(
+        '$base${malformed ? "examples: [{from: ui/, to: {path: billing/api.dart}, expect: allowed}]\n" : failing}',
+      );
+      for (final args in [
+        ['owner', 'ui/a.dart'],
+        ['node', 'UI'],
+        ['subsystem'],
+        ['allows', 'UI', 'Billing'],
+        ['export', '--format', 'mermaid'],
+      ]) {
+        final out = StringBuffer(), err = StringBuffer();
+        expect(
+          await CLI().run([
+            '--root',
+            root.path,
+            ...args,
+            '--policy',
+            name,
+          ], CliStreams(out, err)),
+          malformed ? 2 : 0,
+          reason: '$args $out $err',
+        );
+        if (malformed) {
+          final value = jsonObject(
+            jsonDecode(
+              args.first == 'export' ? err.toString() : out.toString(),
+            ),
+          );
+          expect(value['status'], 'invalid_policy');
+          expect(
+            jsonObjects(value['diagnostics']).single['rule_pointer'],
+            '/examples/0/from',
+          );
+        } else if (args.first == 'export') {
+          expect(out.toString(), contains('flowchart'));
+          expect(err.toString(), '');
+        } else {
+          final value = jsonObject(jsonDecode(out.toString()));
+          expect(value['status'], 'ok');
+          expect(schema.errors(value), isEmpty);
+          final payload = jsonObject(value['payload']);
+          switch (args.first) {
+            case 'owner':
+              expect(payload['ownership'], 'owned');
+              expect(payload['owner_id'], 'UI');
+            case 'node':
+              expect(jsonObject(payload['node'])['id'], 'UI');
+            case 'subsystem':
+              expect(payload['total'], 0);
+              expect(payload['subsystems'], isEmpty);
+            case 'allows':
+              expect(payload['policy_decision'], 'allowed');
+              expect(payload['reason'], 'declared_allow');
+          }
+        }
+      }
+    }
+  });
   test('explicit text is admitted only for validate and check before policy access', () async {
     final root = await Directory.systemTemp.createTemp('archway-text-format-');
     addTearDown(() => root.delete(recursive: true));

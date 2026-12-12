@@ -48,6 +48,13 @@ ProjectFormat _format(
 );
 
 void main() {
+  // The callback observes the real common acquisition boundaries and report.
+  // ignore: missing-test-assertion
+  test(
+    'failed examples stop reference corpus and adapter acquisition',
+    _exampleAcquisition,
+  );
+
   // This callback checks the complete common report at the bound adapter seam.
   // ignore: missing-test-assertion
   test(
@@ -2064,4 +2071,90 @@ class _UnreadDirectory implements Directory {
 
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+// One disposable declared project compares refused admission with a control
+// reaching actual reference probes, corpus traversal and the bound adapter.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+Future<void> _exampleAcquisition() async {
+  final root = await _root();
+  await Directory('${root.path}/src').create();
+  await File('${root.path}/src/one.unit').writeAsString('unit');
+  final policy = _policy();
+  policy.remove('external_dependencies');
+  final nodes = jsonObjects(policy['nodes']);
+  nodes[0]['contracts'] = ['reference.md'];
+  final row = <String, Object?>{
+    'from': 'src/future.unit',
+    'to': {'path': 'other/future.unit'},
+    'expect': 'allowed',
+  };
+  policy['examples'] = [row];
+  final outer = Zone.current;
+  for (final mode in ['mismatch', 'base-invalid', 'passing']) {
+    row['expect'] = mode == 'passing' ? 'denied' : 'allowed';
+    nodes[0]['allows'] = mode == 'base-invalid' ? ['missing'] : <String>[];
+    await _writePolicy(root, policy);
+    var references = 0, directories = 0, opens = 0;
+    final types = <String>[];
+    final binding = InspectionAdapterBinding(
+      format: _alternate,
+      adapterVersion: 'fixture',
+      repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      open: (runtime, selectedMain) {
+        opens++;
+        throw StateError('adapter reached');
+      },
+    );
+    Future<Report> check() => IOOverrides.runZoned(
+      () => Inspection(adapter: binding).check(RepositorySelection(root.path)),
+      createFile: (path) {
+        if (path.endsWith('/reference.md')) references++;
+        return outer.run(() => File(path));
+      },
+      createDirectory: (path) {
+        directories++;
+        return outer.run(() => Directory(path));
+      },
+      fseGetType: (path, followLinks) {
+        types.add(path);
+        return outer.run(
+          () => FileSystemEntity.type(path, followLinks: followLinks),
+        );
+      },
+    );
+    if (mode == 'passing') {
+      await expectLater(
+        check(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'adapter reached',
+          ),
+        ),
+      );
+      expect(opens, 1);
+      expect(references, 1);
+      expect(directories, greaterThan(0));
+      expect(types.any((path) => !path.endsWith('/architecture.yaml')), true);
+    } else {
+      final report = await check();
+      expect(report.status, 'invalid_policy');
+      expect(report.payload['policy_valid'], false);
+      final diagnostic = report.diagnostics.single;
+      expect(
+        diagnostic['code'],
+        mode == 'mismatch' ? 'POLICY_EXAMPLE_MISMATCH' : 'UNKNOWN_NODE_ID',
+      );
+      expect(
+        diagnostic['rule_pointer'],
+        mode == 'mismatch' ? '/examples/0' : '/nodes/0/allows/0',
+      );
+      expect(opens, 0);
+      expect(references, 0);
+      expect(directories, 0);
+      expect(types.every((path) => path.endsWith('/architecture.yaml')), true);
+    }
+  }
 }
