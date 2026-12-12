@@ -52,25 +52,30 @@ facts count, regardless of project boundaries or an access denial. Original
 facts and access findings are preserved.
 
 Reuse the target-first Plan local permission result, including its already
-resolved source ownership; do not classify again. One terminal local collector
-retains one original fact and project per unique ordered pair, ranked by
+resolved source ownership; do not classify again. The terminal local collector
+created by `InspectionAssessment._admitQualifiedFacts` retains one original fact
+and project per unique ordered pair, ranked by
 repository-text source path, numeric start line/column and end line/column, then
 repository-text project and context IDs. Equal ranks are indistinguishable.
 Its map keys supply adjacency directly to the shared pure Plan solver. Graph
 construction adds no I/O or acquisition, no second surviving-fact pass, reverse
 graph or adjacency copy. Apart from text comparisons, traversal is linear in
 vertices and unique pairs, with vertex-linear scratch. The collector is released
-when qualified-fact projection returns, before independent G replay; only
-findings survive. Subsequent checks build their own projection. No replay,
+when synchronous `_admitQualifiedFacts` returns, before the pre-recheck hook
+and independent G replay; only findings survive. Subsequent checks build their
+own projection. No replay,
 retirement, assignment or compiler-extraction work changes.
 
 When Plan's strict `intra_module_file_cycles` selection is true, the same visit
 also projects same-owner dependencies between distinct canonical `fact.source`
 and direct local target paths. Module and file pairs form disjoint partitions
-of that visit. The collector holds one optional file adjacency indexed by path,
-without per-module copies: a canonical file cannot have two module owners.
-It uses the same representative ranking, pair retention, solver and diagnostic
-construction. Omission and false allocate no file index and perform no file
+of that visit. The collector borrows the ordered file-pair projection owned by
+`code_file_dependencies.dart`, allocating it only when enabled. This single
+optional adjacency is indexed by path without per-module copies: a canonical
+file cannot have two module owners. That leaf owns pair retention and the
+original-evidence rank shared with the module graph; `code_dependency_cycles.dart`
+keeps eligibility, solver integration and diagnostic construction. Omission and
+false allocate no file index and perform no file
 graph traversal. No ownership lookup, qualification pass or native read repeats.
 Enabled file state has the same unique-pair and vertex-linear bounds, and is
 released with module state before G. Only emitted findings survive.

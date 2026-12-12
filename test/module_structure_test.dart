@@ -412,6 +412,7 @@ _Reach? _targetFamily(String target) {
     'plan/plan.dart' => _Reach.query,
     'inspection/assessment.dart' => _Reach.assessment,
     'inspection/code_dependency_cycles.dart' => _Reach.assessment,
+    'inspection/code_file_dependencies.dart' => _Reach.assessment,
     'inspection/forbidden_paths.dart' => _Reach.assessment,
     'inspection/required_files.dart' => _Reach.assessment,
     'inspection/report.dart' => _Reach.report,
@@ -1702,6 +1703,7 @@ void _reachabilityTests() {
   for (final source in [
     'lib/src/inspection/assessment.dart',
     'lib/src/inspection/code_dependency_cycles.dart',
+    'lib/src/inspection/code_file_dependencies.dart',
   ]) {
     for (final target in [
       'plan/policy_loader.dart',
@@ -1758,6 +1760,7 @@ void _reachabilityTests() {
     'lib/src/plan/plan.dart',
     'lib/src/inspection/assessment.dart',
     'lib/src/inspection/code_dependency_cycles.dart',
+    'lib/src/inspection/code_file_dependencies.dart',
     'lib/src/inspection/report.dart',
   ]) {
     for (final rooted in [false, true]) {
