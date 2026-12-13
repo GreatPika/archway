@@ -344,14 +344,14 @@ bool _matchesManifest(
 });
 
 typedef _DirectoryRoute = ({bool included, String? pruned});
-typedef _InventoryLimits = ({
+typedef DartInventoryLimits = ({
   void Function(String) onPruned,
   void Function() checkBudget,
 });
 typedef _InventoryConsumer = ({
   bool Function(String) wantsFile,
   void Function(String) onFile,
-  _InventoryLimits? limits,
+  DartInventoryLimits? limits,
 });
 
 /// One walk of an original context, including proved file-glob exclusions.
@@ -392,7 +392,7 @@ class DartContextInventory {
     DartResources resources, {
     required bool Function(String) wantsFile,
     required void Function(String) onFile,
-    _InventoryLimits? limits,
+    DartInventoryLimits? limits,
   }) {
     void nativeWalk() {
       for (final path in _context.contextRoot.analyzedFiles()) {
@@ -506,12 +506,13 @@ Map<String, String> _excludedContextEntries(
   ObservationInventory inventory,
 ) {
   final entries = <String, String>{};
+  final limits = consumer.limits;
   for (final entry in inventory.entries) {
-    consumer.limits?.checkBudget();
+    limits?.checkBudget();
     final path = p.join(inventory.native, entry.name);
     if (entry.kind == 'directory') {
-      if (consumer.limits != null && routes.route(path).pruned == path) {
-        consumer.limits!.onPruned(path);
+      if (limits != null && routes.route(path).pruned == path) {
+        limits.onPruned(path);
       }
     } else if (consumer.wantsFile(path) && routes.canRecover(path)) {
       entries[path] = entry.kind;
