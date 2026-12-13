@@ -1,3 +1,7 @@
+// Explicit dependencies keep selected SDK metadata checks connected to the same
+// native provider used for package and embedder proof.
+// ignore_for_file: number-of-imports
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +13,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'dart_project_format.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
+import 'dart_sdk_metadata.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
 import 'physical_paths.dart';
@@ -41,12 +46,60 @@ typedef _SelectedBuiltin = ({
   Object version,
 });
 
+// Strict manifest decoding establishes one selected stable installation before
+// its engine stamp can be checked. The original read and guards stay together.
+Map<Object?, Object?> _readFlutterManifest(
+  DartResources resources,
+  String metadataPath,
+  String sdkVersion,
+) {
+  final Object? metadata;
+  try {
+    metadata = jsonDecode(
+      readSdkMetadata(
+        resources,
+        metadataPath,
+        flutter: true,
+        sdkVersion: sdkVersion,
+      ),
+    );
+  } on FormatException catch (error, stack) {
+    if (error is DartOperationalFailure) rethrow;
+    Error.throwWithStackTrace(
+      sdkMetadataFailure(
+        metadataPath,
+        'Flutter SDK manifest is invalid for Dart $sdkVersion.',
+        flutter: true,
+      ),
+      stack,
+    );
+  }
+  if (metadata is! Map<Object?, Object?> ||
+      metadata['channel'] != 'stable' ||
+      metadata['dartSdkVersion'] != sdkVersion ||
+      metadata['frameworkVersion'] is! String ||
+      !RegExp(r'^\d+\.\d+\.\d+$')
+          .hasMatch(metadata['frameworkVersion'] as String) ||
+      metadata['frameworkRevision'] is! String ||
+      !RegExp(r'^[a-f0-9]{40}$')
+          .hasMatch(metadata['frameworkRevision'] as String)) {
+    throw sdkMetadataFailure(
+      metadataPath,
+      'A stable Flutter SDK embedding Dart $sdkVersion with valid framework metadata is required.',
+      flutter: true,
+    );
+  }
+  return metadata;
+}
+
 /// Flutter is selected by the external Dart runtime, never by an import's name
 /// or an untrusted package-map claim. This checks prepared installation
 /// consistency, not authenticity of downloaded bytes.
 // One selected installation root binds SDK identity, package mappings and
 // embedder proof through the same observed resource provider.
-// ignore: coupling-between-object-classes, number-of-methods, weighted-methods-per-class
+// Cache admission and package, lock and embedder proof must share one selected
+// installation identity. Typed metadata refusals add responses to that same join.
+// ignore: coupling-between-object-classes, number-of-methods, weighted-methods-per-class, response-for-class
 class FlutterSdk {
   static const _binDirectory = 'bin';
   static const _cacheDirectory = 'cache';
@@ -64,52 +117,47 @@ class FlutterSdk {
     Platform.isWindows ? 'dart.exe' : 'dart',
   );
 
-  // The metadata checks jointly establish one selected prepared Flutter installation before it can be trusted.
-  // The native metadata checks jointly prove the same prepared Flutter installation before it is trusted.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
-  static FlutterSdk? selected(
-    String dartSdk,
-    String sdkVersion,
-    DartResources resources,
-  ) {
+  /// Reuse the selected embedded layout; this performs no additional probe.
+  static String? installationRoot(String dartSdk) {
     if (p.basename(dartSdk) != _dartSdkDirectory ||
         p.basename(p.dirname(dartSdk)) != _cacheDirectory ||
         p.basename(p.dirname(p.dirname(dartSdk))) != _binDirectory) {
       return null;
     }
-    final root = p.dirname(p.dirname(p.dirname(dartSdk)));
-    final metadata = jsonDecode(
-      resources
-          .getFile(
-            p.join(
-              root,
-              _binDirectory,
-              _cacheDirectory,
-              'flutter.version.json',
-            ),
-          )
-          .readAsStringSync(),
+    return p.dirname(p.dirname(p.dirname(dartSdk)));
+  }
+
+  static FlutterSdk? selected(
+    String dartSdk,
+    String sdkVersion,
+    DartResources resources,
+  ) {
+    final root = installationRoot(dartSdk);
+    if (root == null) return null;
+    final metadataPath = p.join(
+      root,
+      _binDirectory,
+      _cacheDirectory,
+      'flutter.version.json',
     );
-    if (metadata is! Map<Object?, Object?> ||
-        metadata['channel'] != 'stable' ||
-        metadata['dartSdkVersion'] != sdkVersion ||
-        metadata['frameworkVersion'] is! String ||
-        !RegExp(r'^\d+\.\d+\.\d+$')
-            .hasMatch(metadata['frameworkVersion'] as String) ||
-        metadata['frameworkRevision'] is! String ||
-        !RegExp(r'^[a-f0-9]{40}$')
-            .hasMatch(metadata['frameworkRevision'] as String)) {
-      throw DartDiagnosticFailure(
-        'A stable Flutter SDK embedding Dart $sdkVersion is required.',
-      );
-    }
-    final engine = resources
-        .getFile(p.join(root, _binDirectory, _cacheDirectory, 'engine.stamp'))
-        .readAsStringSync()
-        .trim();
+    final metadata = _readFlutterManifest(resources, metadataPath, sdkVersion);
+    final enginePath = p.join(
+      root,
+      _binDirectory,
+      _cacheDirectory,
+      'engine.stamp',
+    );
+    final engine = readSdkMetadata(
+      resources,
+      enginePath,
+      flutter: true,
+      sdkVersion: sdkVersion,
+    ).trim();
     if (engine != metadata['engineRevision']) {
-      throw const DartDiagnosticFailure(
-        'Flutter engine cache disagrees with its SDK manifest.',
+      throw sdkMetadataFailure(
+        enginePath,
+        'Flutter engine cache disagrees with its SDK manifest for Dart $sdkVersion.',
+        flutter: true,
       );
     }
     return FlutterSdk._(root);

@@ -359,6 +359,23 @@ renderer consumes finalized rows and adds each row's project and every hint;
 CLI does not interpret native causes or execute suggested actions. Pre-Plan
 and non-check output retain their existing dialect.
 
+Dart runtime preparation classifies SDK selection, compatibility and metadata
+refusals at their existing guards. The compatibility owner supplies both the
+admission predicate and displayed language bounds. Only known physical or text
+decoding failures establish a metadata refusal; unexpected provider faults retain
+the generic recovery path. Compact typed causes carry safe values and literal
+repair hints, without project identity or compiler handles. The project-local
+admission publisher supplies the actual stage and emits one compatible family
+summary when that stage has typed causes, retaining every distinct specific and
+independently delivered unclassified event. Existing native grouped listing
+deltas retain their producer cardinality; publication does not split their
+constituents. Generic-only stages gain no synthetic summary. Final Report
+normalization alone deduplicates exact values within their original channel.
+The existing invocation-local runtime cache retains one success or failure and
+its captured original preparation observations. Warm suppliers replay those
+observations with their own project identity; independent invocations prepare
+again. Diagnostics add no selection, metadata, analyzer or Flutter probes.
+
 ## Internal libraries
 
 The four owners above are responsibilities, not four large Dart libraries. Each

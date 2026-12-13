@@ -951,8 +951,12 @@ forbidden_reachability:
     final queriesBefore = counter.readAsBytesSync();
     value = await invoke(2, runtimePath, expectedSdk: null);
     check(
-      jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
-          'DART_SDK_UNAVAILABLE',
+      sameJson(
+        jsonObjects(jsonObject(value['payload'])['tool_errors'])
+            .map((row) => row['code'])
+            .toList(),
+        ['DART_SDK_UNAVAILABLE', 'DART_SDK_VERSION_UNSUPPORTED'],
+      ),
       'Wrong SDK metadata accepted',
     );
     check(
@@ -973,8 +977,12 @@ forbidden_reachability:
       'Missing SDK fabricated facts',
     );
     check(
-      jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
-          'DART_SDK_UNAVAILABLE',
+      sameJson(
+        jsonObjects(jsonObject(value['payload'])['tool_errors'])
+            .map((row) => row['code'])
+            .toList(),
+        ['DART_SDK_NOT_FOUND', 'DART_SDK_UNAVAILABLE'],
+      ),
       'Missing Dart error',
     );
 
