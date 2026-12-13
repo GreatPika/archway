@@ -1587,13 +1587,19 @@ class InspectionAssessment {
       targetFile: disputedFile ? null : target.entryFile,
     );
     if (verdict.fileUnknown) {
+      final detail = _entryFileDiagnostic(
+        target.dependencyKey,
+        target.entryFileFailure,
+        disputedFile,
+      );
       unknowns.add(
         inspectionDiagnostic(
           'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
-          'The selected entry file for external dependency ${target.dependencyKey} is unavailable or inconsistent.',
+          detail.message,
           path: fact.source,
           project: projectId,
           range: range,
+          recoveryHints: detail.hints,
         ),
       );
     }
@@ -1897,6 +1903,38 @@ WorkCoverage _workCoverage(Iterable<WorkCoverage> states) {
   if (!attempted) return WorkCoverage.notAttempted;
   if (allComplete) return WorkCoverage.complete;
   return useful ? WorkCoverage.partial : WorkCoverage.failed;
+}
+
+({String message, List<String> hints}) _entryFileDiagnostic(
+  String key,
+  DirectEntryFileFailure? failure,
+  bool disputed,
+) {
+  if (disputed) {
+    return (
+      message:
+          'Compatible repeated contexts supplied conflicting or incomplete entry-file evidence for external dependency $key.',
+      hints: [
+        'Reconcile the prepared entry-file evidence for this directive operand across its supplying contexts, then rerun check.',
+      ],
+    );
+  }
+  final detail = switch (failure) {
+    DirectEntryFileFailure.nonportablePath => (
+      'is unavailable: the canonical entry path is not a portable repository file path',
+      'Use a portable canonical entry path in the prepared dependency namespace, then rerun check.',
+    ),
+    DirectEntryFileFailure.outsideNamespace => (
+      'is unavailable: the canonical target is outside the verified dependency namespace',
+      'Repair the selected dependency namespace mapping outside check, then rerun check.',
+    ),
+    null => ('is unavailable or inconsistent', null),
+  };
+  return (
+    message:
+        'The selected entry file for external dependency $key ${detail.$1}.',
+    hints: [?detail.$2],
+  );
 }
 
 Object? _endpoint(DirectTarget target) => switch (target) {

@@ -27,6 +27,7 @@ import 'dart_target_resolver.dart';
 import 'dart_flutter.dart';
 import 'dart_provenance.dart';
 import 'physical_paths.dart';
+import 'diagnostic_uri.dart';
 
 typedef _PartRelation = ({
   DartTargetResolution? target,
@@ -46,6 +47,8 @@ typedef DartContextUseObserver = void Function(
 // Compiler branch acquisition and independent part ownership share immediate
 // publication and the one project part index without duplicating their state.
 // The separate membership-proof phase still uses that same index and publisher.
+// Native directive/part resolution deliberately publishes each retained factual cause
+// at this single immediate-publication boundary, including its display projection.
 // ignore: coupling-between-object-classes, weighted-methods-per-class, number-of-methods
 class DartDirectives {
   final ProjectRequest _request;
@@ -102,32 +105,34 @@ class DartDirectives {
     'recovery_hints': hints,
   });
 
+  // The existing fact owns source/span/specifier; the AST proves its literal,
+  // and the compiler supplies the original branch identity.
   void _provenanceIssue(
     DartUnresolvedTarget outcome,
-    String file,
-    DirectSpan span,
-  ) {
+    DirectDependencyFact fact,
+    int ordinal, {
+    required bool uriProven,
+  }) {
     _complete = false;
-    final labels =
-        outcome.causes
-            .map((cause) => _failureLabel(cause.failure))
-            .toSet()
-            .toList()
-          ..sort();
-    final message = labels.isEmpty
-        ? 'Dart target provenance is not proven.'
-        : 'Dart target provenance is not proven: ${labels.join('; ')}.';
+    final labels = [for (final cause in outcome.causes) _causeLabel(cause)];
+    final uri = uriProven
+        ? safeDiagnosticUri(fact.specifier, allowDart: true)
+        : '(unavailable URI)';
+    final message =
+        "Dart directive URI '$uri' at branch $ordinal has unproven target provenance"
+        "${labels.isEmpty ? '.' : ': ${labels.join('; ')}.'}";
     final hints = <String>[];
     for (final cause in outcome.causes) {
       final path = _safeInputPath(_request.selection.root, cause.inputPath);
       final input = _ownerLabel(cause.owner);
-      hints.add(path == null ? 'Check $input.' : 'Check $input at $path.');
+      final location = path == null ? '' : ' at $path';
+      hints.add(_provenanceRecovery(cause, input, location));
     }
     _issue(
       'UNRESOLVED_IMPORT',
       message,
-      file,
-      directRangeWire(file, span),
+      fact.source,
+      directRangeWire(fact.source, fact.span),
       hints,
     );
   }
@@ -264,8 +269,13 @@ class DartDirectives {
     final state.FileState ownerState;
     try {
       ownerState = context.driver.fsState.getFileForPath(owner);
-    } on Object catch (_) {
-      return _partOwnerFailure(ProvenanceFailure.pathFailure, owner);
+    } on Object catch (error) {
+      return _partOwnerFailure(
+        ProvenanceFailure.pathFailure,
+        owner,
+        'FileSystemState.getFileForPath',
+        safeDartFailure(error, 'FileSystemState.getFileForPath'),
+      );
     }
     Uri? actualUri;
     if (directive.uri != null) {
@@ -291,6 +301,9 @@ class DartDirectives {
 
   // Publish the independently acquired relation against the existing cell that
   // owns its source/context identity and optional repeated-operand attribution.
+  // Independent target proof, membership proof and the unchanged fact/operand
+  // append remain one immediate publication transaction for this original span.
+  // ignore: halstead-volume
   void _publishPart(
     _PartRelation relation,
     ParsedUnitResult parsed,
@@ -300,8 +313,27 @@ class DartDirectives {
     final file = cell.file;
     final span = _dartSpan(parsed, directive);
     final target = relation.target;
+    final isInclude = directive is ast.PartDirective;
+    final fact = DirectDependencyFact(
+      contextId: cell.contextId,
+      source: file,
+      span: span,
+      kind: isInclude ? DirectDirectiveKind.part : DirectDirectiveKind.partOf,
+      specifier: _partSpecifier(directive),
+      typeOnly: false,
+      target: _directTarget(target),
+    );
     if (target is DartUnresolvedTarget) {
-      _provenanceIssue(target, file, span);
+      _provenanceIssue(
+        target,
+        fact,
+        0,
+        uriProven: switch (directive) {
+          ast.PartDirective() => directive.uri.stringValue != null,
+          ast.PartOfDirective() => directive.uri?.stringValue != null,
+          _ => false,
+        },
+      );
     }
     if (!relation.membershipProven) {
       _complete = false;
@@ -313,16 +345,6 @@ class DartDirectives {
         directRangeWire(file, span),
       );
     }
-    final isInclude = directive is ast.PartDirective;
-    final fact = DirectDependencyFact(
-      contextId: cell.contextId,
-      source: file,
-      span: span,
-      kind: isInclude ? DirectDirectiveKind.part : DirectDirectiveKind.partOf,
-      specifier: _partSpecifier(directive),
-      typeOnly: false,
-      target: _directTarget(target),
-    );
     _facts.add(fact);
     cell.recordOperand(fact, directive.offset, 0);
   }
@@ -364,9 +386,6 @@ class DartDirectives {
         context: context,
         sourcePath: absolute,
       );
-      if (result is DartUnresolvedTarget) {
-        _provenanceIssue(result, file, span);
-      }
       final fact = DirectDependencyFact(
         contextId: cell.contextId,
         source: file,
@@ -376,6 +395,9 @@ class DartDirectives {
         typeOnly: false,
         target: _directTarget(result),
       );
+      if (result is DartUnresolvedTarget) {
+        _provenanceIssue(result, fact, i, uriProven: specifiers[i] != null);
+      }
       _facts.add(fact);
       cell.recordOperand(fact, directive.offset, i);
     }
@@ -384,9 +406,11 @@ class DartDirectives {
 
 DartTargetResolution _partOwnerFailure(
   ProvenanceFailure failure,
-  String owner,
-) => DartUnresolvedTarget([
-  ProvenanceCause(ProvenanceOwner.target, failure, owner),
+  String owner, [
+  String? operation,
+  String? detail,
+]) => DartUnresolvedTarget([
+  ProvenanceCause(ProvenanceOwner.target, failure, owner, operation, detail),
 ]);
 
 DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
@@ -400,12 +424,14 @@ DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
     target.identity,
     target.dependencyKey,
     entryFile: target.entryFile,
+    entryFileFailure: target.entryFileFailure,
   ),
   DartBuiltinTarget() => DirectNamedTarget(
     DirectNamedTargetKind.builtin,
     target.identity,
     target.dependencyKey,
     entryFile: target.entryFile,
+    entryFileFailure: target.entryFileFailure,
   ),
   DartUnresolvedTarget() || null => const DirectUnresolvedTarget(),
 };
@@ -428,19 +454,83 @@ DirectSpan _dartSpan(ParsedUnitResult parsed, ast.AstNode node) {
   );
 }
 
-String _failureLabel(ProvenanceFailure failure) => switch (failure) {
-  ProvenanceFailure.missingTarget => 'physical target is missing',
-  ProvenanceFailure.invalidTarget =>
-    'physical target is not a compatible library',
-  ProvenanceFailure.missingLock => 'required pub lock is missing',
-  ProvenanceFailure.versionConflict =>
-    'installed version conflicts with selected metadata',
-  ProvenanceFailure.mappingConflict =>
-    'package or SDK mapping conflicts with the physical target',
-  ProvenanceFailure.readFailure => 'required input could not be read',
-  ProvenanceFailure.parseFailure => 'required input could not be parsed',
-  ProvenanceFailure.pathFailure => 'physical path could not be verified',
-};
+// Typed reasons and actual operations form one exhaustive display table.
+// ignore: cyclomatic-complexity
+String _causeLabel(ProvenanceCause cause) {
+  final label = switch (cause.failure) {
+    ProvenanceFailure.invalidEncoding => 'required input has invalid UTF-8',
+    ProvenanceFailure.absentInput => 'required input is confirmed absent',
+    ProvenanceFailure.unexpectedFailure => 'required proof failed unexpectedly',
+    ProvenanceFailure.wrongInputKind =>
+      'required input has the wrong native kind',
+    ProvenanceFailure.compilerTargetUnavailable =>
+      'compiler target is unavailable',
+    ProvenanceFailure.missingTarget => 'physical target is missing',
+    ProvenanceFailure.invalidTarget =>
+      'physical target is not a compatible library',
+    ProvenanceFailure.missingLock => 'required pub lock is missing',
+    ProvenanceFailure.versionConflict =>
+      'installed version conflicts with selected metadata',
+    ProvenanceFailure.mappingConflict =>
+      'package or SDK mapping conflicts with the physical target',
+    ProvenanceFailure.readFailure =>
+      cause.operation == 'File.exists' ||
+              cause.operation == provenanceFolderExistsOperation
+          ? 'required input could not be checked'
+          : 'required input could not be read',
+    ProvenanceFailure.parseFailure => 'required input could not be parsed',
+    ProvenanceFailure.pathFailure => 'physical path could not be verified',
+  };
+  final operation = cause.operation;
+  final detail = cause.detail;
+  return '$label${operation == null ? '' : ' during $operation'}'
+      '${detail == null ? '' : ': $detail'}';
+}
+
+// The exhaustive typed-cause mapping keeps each recovery category explicit.
+// ignore: cyclomatic-complexity
+String _provenanceRecovery(
+  ProvenanceCause cause,
+  String owner,
+  String location,
+) {
+  final directory =
+      cause.operation == provenanceCanonicalFolderOperation ||
+      cause.operation == provenanceFolderExistsOperation;
+  final input = '$owner$location';
+  return switch (cause.failure) {
+    ProvenanceFailure.compilerTargetUnavailable =>
+      'Verify the directive URI and the prepared compiler target$location, then rerun check.',
+    ProvenanceFailure.pathFailure =>
+      'Repair the canonical path and aliases for $input, then rerun check.',
+    ProvenanceFailure.invalidEncoding =>
+      'Restore valid UTF-8 for $input, then rerun check.',
+    ProvenanceFailure.absentInput || ProvenanceFailure.missingTarget =>
+      directory
+          ? 'Restore the required directory$location and verify $owner, then rerun check.'
+          : 'Restore $input, then rerun check.',
+    ProvenanceFailure.parseFailure =>
+      'Repair $input using valid metadata syntax and shape, then rerun check.',
+    ProvenanceFailure.readFailure =>
+      directory
+          ? 'Restore access to the required directory$location and verify $owner, then rerun check.'
+          : 'Restore readable regular input for $input and rerun check.',
+    ProvenanceFailure.wrongInputKind =>
+      directory
+          ? 'Replace the input$location with the required directory and verify $owner, then rerun check.'
+          : 'Replace $input with the required regular input, then rerun check.',
+    ProvenanceFailure.invalidTarget =>
+      'Select a compatible Dart library for $input, then rerun check.',
+    ProvenanceFailure.missingLock =>
+      'Prepare $input outside check with the package resolver, then rerun check.',
+    ProvenanceFailure.versionConflict =>
+      'Align the installed version and selected constraints for $input outside check, then rerun check.',
+    ProvenanceFailure.mappingConflict =>
+      'Repair the mapping evidence for $input outside check, then rerun check.',
+    ProvenanceFailure.unexpectedFailure =>
+      'Verify $input with the supported toolchain outside check, then rerun check.',
+  };
+}
 
 // This exhaustive owner-to-recovery-label mapping keeps every provenance category explicit.
 // ignore: cyclomatic-complexity
@@ -456,6 +546,7 @@ String _ownerLabel(ProvenanceOwner owner) => switch (owner) {
   ProvenanceOwner.flutterManifest => 'the selected Flutter package manifest',
   ProvenanceOwner.flutterEmbedder => 'the selected Flutter embedder mapping',
   ProvenanceOwner.sdk => 'the verified Dart SDK mapping',
+  ProvenanceOwner.origin => 'the dependency origin proof',
 };
 
 String? _safeInputPath(String root, String? native) {

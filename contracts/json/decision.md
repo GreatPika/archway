@@ -951,6 +951,23 @@ incomplete native caches are never retried. Only compact diagnostic values
 escape. Accepted context identity, atomic rejection and generic unsupported
 failure paths remain unchanged. Source bodies and credentials are not displayed.
 
+`UNRESOLVED_IMPORT` identifies the original decoded directive URI through a bounded
+safe display, its zero-based compiler-branch index (primary 0, then conditional
+arms in authored order), and the original full directive range and project.
+Each occurrence retains independent typed causes and applicable repair actions,
+even when the same literal and span recur. The display omits URI userinfo, query
+and fragment; raw fact specifiers and operand qualification are unchanged. A
+missing usable compiler state or required URI proof does not establish disk
+absence. Only completed native observations or `ConfirmedAbsentInput` establish
+absence; wrong native kind, unavailable mapping, strict encoding/syntax failure,
+unexpected decoder failure and access refusal retain their own factual meaning.
+Messages preserve the actual failed operation and safe structured reason where
+available, without publishing native exception bodies or metadata contents.
+Known provenance input paths belong to their actual lock, manifest, overrides,
+Git, SDK or mapping producer. Unattributed unexpected origin failures identify
+the real origin stage with no invented rejected file. These projections add no
+reads, resolutions, retries or source re-parsing and preserve reliable peer facts.
+
 SDK version preflight additionally publishes `RUNTIME_DEADLINE_EXCEEDED` and
 `RUNTIME_OUTPUT_LIMIT_EXCEEDED` beside the one per-project
 `DART_SDK_UNAVAILABLE` runtime-preparation summary. Specific messages name that
@@ -1331,7 +1348,13 @@ The existing lexical/base kind/public-identity/key conflict gate still withholds
 the whole slot under DART_ANALYSIS_FAILED. File-only disputes retain compatible
 base facts and public identities. A genuine needed-file unknown emits
 EXTERNAL_DEPENDENCY_ANALYSIS_FAILED with actual project/source/range and null
-pointer, downgrading relevant file/project coverage before projection. Independent
+pointer, downgrading relevant file/project coverage before projection. A demanded lexical entry projection transports its detached unavailable cause
+separately from the proved base target. A nonportable canonical name or a proven
+namespace-relative projection failure explains only that facet; compatible
+repeated suppliers with different file evidence use the existing operand-scoped
+dispute decision. The existing unknown channel includes corresponding corrective
+guidance. No active demand means no synthetic entry uncertainty, and no new wire
+field or native input is introduced. Independent
 literal denial remains EXTERNAL_DEPENDENCY_NOT_ALLOWED alongside that unknown.
 A known target denial is principal and ends literal evaluation. Empty targets.allow
 is a universal known denial: an agreed exact deny wins when available; otherwise

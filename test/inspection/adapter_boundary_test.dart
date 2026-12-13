@@ -1074,7 +1074,7 @@ Future<void> _codeCycles() async {
       {
         'code': 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
         'severity': 'error',
-        'message': 'The selected entry file for external dependency sys:io is unavailable or inconsistent.',
+        'message': 'Compatible repeated contexts supplied conflicting or incomplete entry-file evidence for external dependency sys:io.',
         'rule_pointer': null,
         'path': 'e/one.unit',
         'project_id': 'left',
@@ -1083,7 +1083,9 @@ Future<void> _codeCycles() async {
           'start': {'line': 21, 'column': 2},
           'end': {'line': 21, 'column': 31},
         },
-        'recovery_hints': <String>[],
+        'recovery_hints': [
+          'Reconcile the prepared entry-file evidence for this directive operand across its supplying contexts, then rerun check.',
+        ],
       },
     ],
   );

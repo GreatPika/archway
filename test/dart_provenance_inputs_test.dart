@@ -444,7 +444,7 @@ void main() {
     _expectCause(
       captured.value,
       ProvenanceOwner.lock,
-      ProvenanceFailure.readFailure,
+      ProvenanceFailure.absentInput,
       path,
     );
     final origin = captured.value.stack.toString().split('\n').first;
@@ -596,7 +596,7 @@ void main() {
     _expectCause(
       failure,
       ProvenanceOwner.gitMetadata,
-      ProvenanceFailure.pathFailure,
+      ProvenanceFailure.absentInput,
       path,
     );
     final observed = resources.observations.single;

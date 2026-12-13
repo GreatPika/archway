@@ -53,7 +53,21 @@ String? _readProvenanceText(
     if (optional && error is ConfirmedAbsentInput) return null;
     Error.throwWithStackTrace(
       ProvenanceInputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+        ProvenanceCause(
+          owner,
+          switch (error) {
+            ConfirmedAbsentInput() => ProvenanceFailure.absentInput,
+            NativeInputKindMismatch() => nativeKindFailure(error.observedKind),
+            InputTextDataFailure() => ProvenanceFailure.invalidEncoding,
+            _ =>
+              isDartInputReadFailure(error)
+                  ? ProvenanceFailure.readFailure
+                  : ProvenanceFailure.unexpectedFailure,
+          },
+          path,
+          'readTextInput',
+          safeDartFailure(error, 'readTextInput'),
+        ),
       ),
       stackTrace,
     );
@@ -81,7 +95,12 @@ Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
   } on yaml.YamlException catch (error, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceDataFailure(
-        ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+        ProvenanceCause(
+          owner,
+          ProvenanceFailure.parseFailure,
+          path,
+          'loadYaml',
+        ),
         error,
       ),
       stackTrace,
@@ -89,7 +108,12 @@ Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
   } on Object catch (_, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceInputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
+        ProvenanceCause(
+          owner,
+          ProvenanceFailure.unexpectedFailure,
+          path,
+          'loadYaml',
+        ),
       ),
       stackTrace,
     );
@@ -103,10 +127,18 @@ String canonicalProvenanceFolder(
 ) {
   try {
     return resources.canonicalPath(path, expectedKind: 'directory');
-  } on Object catch (_, stackTrace) {
+  } on Object catch (error, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceInputFailure(
-        ProvenanceCause(owner, ProvenanceFailure.pathFailure, path),
+        ProvenanceCause(
+          owner,
+          error is NativeInputKindMismatch
+              ? nativeKindFailure(error.observedKind)
+              : ProvenanceFailure.pathFailure,
+          path,
+          provenanceCanonicalFolderOperation,
+          safeDartFailure(error, provenanceCanonicalFolderOperation),
+        ),
       ),
       stackTrace,
     );

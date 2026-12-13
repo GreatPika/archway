@@ -316,8 +316,8 @@ examples:
       packageConfig.uri.resolve(collection['rootUri'] as String),
     ).uri.resolve('pubspec.yaml');
     final hints = [
-      'Check the installed target manifest at $manifest.',
-      'Check the selected pub lock at pubspec.lock.',
+      'Align the installed version and selected constraints for the installed target manifest at $manifest outside check, then rerun check.',
+      'Align the installed version and selected constraints for the selected pub lock at pubspec.lock outside check, then rerun check.',
     ];
     final policy = File('${root.path}/selected.yaml');
     await policy.writeAsString(
@@ -414,7 +414,7 @@ examples:
           expect(
             gaps[index],
             contains(
-              'Dart target provenance is not proven: installed version conflicts with selected metadata.',
+              "Dart directive URI 'package:collection/collection.dart' at branch 0 has unproven target provenance: installed version conflicts with selected metadata; installed version conflicts with selected metadata.",
             ),
           );
           expect(

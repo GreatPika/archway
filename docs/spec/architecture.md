@@ -498,6 +498,12 @@ projects containing Dart parts remains supported.
   Raw ordinary prefix keys, full successful embedder keys and public URIs remain
   separate; full keys are never filtered through configuration grammar. The warm
   Flutter SDK receives the shared capture view per call without retaining it.
+  Dart provenance projects a demanded lexical entry path once, carrying a neutral
+  unavailable reason separately from its proved base. Assessment uses the existing
+  needed-file verdict and operand-qualified repeated-file dispute, preserving
+  known nonlocal decisions and wire shape. Directive publication attributes
+  safe URI/branch diagnostics where decoded AST, original span and compiler
+  branch ordinal already coexist; it adds no occurrence cache or source read.
   One immutable generation-level entryFileKeys view derives in O(R) from nonempty
   target allow/deny and is shared by reference into every request. Pure complete
   verdicts retain independent file uncertainty and literal denial; the compatible

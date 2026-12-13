@@ -303,18 +303,23 @@ final class DirectLocalTarget extends DirectTarget {
 
 enum DirectNamedTargetKind { external, builtin }
 
+/// Why a demanded entry path could not be represented, independent of its base.
+enum DirectEntryFileFailure { outsideNamespace, nonportablePath }
+
 final class DirectNamedTarget extends DirectTarget {
   final DirectNamedTargetKind kind;
   final String identity;
 
   final String dependencyKey;
   final String? entryFile;
+  final DirectEntryFileFailure? entryFileFailure;
 
   const DirectNamedTarget(
     this.kind,
     this.identity,
     this.dependencyKey, {
     this.entryFile,
+    this.entryFileFailure,
   });
 }
 

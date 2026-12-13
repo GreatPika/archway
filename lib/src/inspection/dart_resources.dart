@@ -121,9 +121,12 @@ class ConfirmedAbsentInput extends _DartResourceFailure {
   ConfirmedAbsentInput(String path) : super('Dart input file is missing', path);
 }
 
-/// A completed native observation proved a different kind, rather than an I/O fault.
+/// An expected-kind refusal from a completed native observation, not an I/O fault.
 class NativeInputKindMismatch extends _DartResourceFailure {
-  NativeInputKindMismatch(String path, String expected)
+  /// The actual kind already acquired by this refusing native operation.
+  final String? observedKind;
+
+  NativeInputKindMismatch(String path, String expected, {this.observedKind})
     : super('Native input is not a $expected', path);
 }
 
@@ -287,7 +290,7 @@ class DartResources implements afs.ResourceProvider {
         );
       }
       _publishMainInput(observed, packageMain);
-      throw NativeInputKindMismatch(path, 'file');
+      throw NativeInputKindMismatch(path, 'file', observedKind: observed.kind);
     }
     final acquired = _record(path, allowRefusedKind: true);
     final observation = acquired.observation;
@@ -366,7 +369,11 @@ class DartResources implements afs.ResourceProvider {
   String canonicalPath(String path, {required String expectedKind}) {
     final item = _record(path, allowRefusedKind: true).observation;
     if (item.kind != expectedKind) {
-      throw NativeInputKindMismatch(path, expectedKind);
+      throw NativeInputKindMismatch(
+        path,
+        expectedKind,
+        observedKind: item.kind,
+      );
     }
     return _canonicalEndpoint(item);
   }
