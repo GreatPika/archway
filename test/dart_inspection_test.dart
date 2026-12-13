@@ -10,7 +10,6 @@ import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 // Capability inputs come from the locked dependency, not production admission.
 // ignore: implementation_imports
@@ -504,8 +503,8 @@ void main() {
         ),
       );
       if (mode == 'conditional') {
-        await Link(p.join(root.path, 'lib', 'alias.dart'))
-            .create(p.join('core', 'private.dart'));
+        await Link.fromUri(root.uri.resolve('lib/alias.dart'))
+            .create('core${Platform.pathSeparator}private.dart');
         await File('${root.path}/lib/core/private.dart')
             .writeAsString("export '../app/main.dart';\n");
         await File('${root.path}/lib/core/other.dart')
