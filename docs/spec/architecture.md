@@ -371,6 +371,17 @@ independently delivered unclassified event. Existing native grouped listing
 deltas retain their producer cardinality; publication does not split their
 constituents. Generic-only stages gain no synthetic summary. Final Report
 normalization alone deduplicates exact values within their original channel.
+Options validation detaches every independent blocker already returned for one
+entry before rejecting its context atom. It retains original diagnostic anchors
+using the parse result's indexed text, and shape/capability value nodes from the
+existing YAML parse. A narrowly typed detached multiple-cause transport feeds
+the same project/stage publisher; it carries no native diagnostics, handles or
+YAML nodes. The existing exact warning filter may validate an observed completed
+cached node once in the same parse session and SourceFactory identity, including
+after an earlier blocker. This computation adds no read, URI resolution, context
+admission or project operation. Returned wrappers retain their actual native
+anchor/code and existing safely verified nested detail without inferred chains
+or leaf coordinates. Warning admission and accepted descriptors stay unchanged.
 The existing invocation-local runtime cache retains one success or failure and
 its captured original preparation observations. Warm suppliers replay those
 observations with their own project identity; independent invocations prepare
