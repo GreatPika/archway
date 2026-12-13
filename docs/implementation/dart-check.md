@@ -154,6 +154,20 @@ hint. URI proof reports the actual existing parse/kind/reciprocity boundary in
 its original order, independently of forward target classification. No new
 native work, compiler call, scope scan or second ownership state is introduced.
 
+Selected declaration diagnostics reduce native read/decode/YAML and section
+refusals inside the existing synchronous file transaction. The YAML owner exposes
+only coordinates from the original exception or already parsed value node;
+no extra native acquisition, decode or parse supplies explanation. Each issue
+retains its actual main/companion, selected section, project and original pointer,
+with safe operation/reason and repair. Demand details carry detached safe resource
+and refusal evidence; canonical/content name reuse cannot leak a first caller's
+alias. Target coordinates, when distinct from the principal source occurrence,
+appear only in display text. Assessment's one transient supplier table explains
+competing canonical roles, incompatible physical owners and missing portable
+facets to both independent source and surviving conditional demands. Existing
+native failures suppress duplicate unavailable-canonical role messages; completed
+peers and unfinished-scan absence rules are unchanged.
+
 The [assignment owner](../../contracts/assignment/design.md#algorithm-and-evidence) defines the global admission barrier and compiler execution order. Descriptor, inventory and memberships are staged atomically for each actual context; rejected siblings cannot erase independent namespace facts. Both named and URI ownership require complete admission of the current project, never a reduced surviving context set. A separately proved forward part target remains usable when membership is unknown; a reverse part_of has no target without proved ownership. Execution follows canonical projects, original collection context ordinal and corpus paths, not context hash rank. A recorded provider failure predating first lazy named-index creation remains a fail-closed historic gap in that index. A later unrelated failure stays in the raw ledger without invalidating an already established index or fact; a fresh failed operand still cannot prove its own claim. All raw observations proceed to ordered consolidation and independent recheck.
 
 Actual options mappings and a fresh include-graph replay through the same

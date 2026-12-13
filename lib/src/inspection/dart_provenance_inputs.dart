@@ -13,6 +13,34 @@ class ProvenanceInputFailure implements Exception {
 class ProvenanceDataFailure extends ProvenanceInputFailure {
   final Object error;
   const ProvenanceDataFailure(super.cause, this.error);
+
+  /// Coordinates reduced from the original parser exception, without source text.
+  Map<String, Object?>? sourceRange(String path) {
+    final failure = error;
+    final span = failure is yaml.YamlException ? failure.span : null;
+    if (span == null) return null;
+    return {
+      'path': path,
+      'start': {'line': span.start.line + 1, 'column': span.start.column + 1},
+      'end': {'line': span.end.line + 1, 'column': span.end.column + 1},
+    };
+  }
+}
+
+/// Reduce an already parsed native YAML value without decoding or parsing again.
+Map<String, Object?>? provenanceYamlValueRange(
+  Object? document,
+  Object? key,
+  String path,
+) {
+  if (document is! yaml.YamlMap) return null;
+  final span = document.nodes[key]?.span;
+  if (span == null) return null;
+  return {
+    'path': path,
+    'start': {'line': span.start.line + 1, 'column': span.start.column + 1},
+    'end': {'line': span.end.line + 1, 'column': span.end.column + 1},
+  };
 }
 
 String readProvenanceText(

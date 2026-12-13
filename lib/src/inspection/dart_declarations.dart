@@ -105,7 +105,11 @@ acquireDeclarations(
           _bindingUnknowns(
             file.selection,
             file.path,
-            'Inspection cancelled.',
+            _declarationRefusal(
+              const _DeclarationCancelled(),
+              file.path,
+              'cancellation guard',
+            ),
             nativeSections: builder.nativeSections,
           ),
         );
@@ -224,6 +228,11 @@ class _DeclarationRootBuilder {
   }
 }
 
+// Cancellation is an observed guard result, never inferred from failure prose.
+class _DeclarationCancelled implements Exception {
+  const _DeclarationCancelled();
+}
+
 class _PathDemand {
   final String path;
   final String native;
@@ -243,16 +252,21 @@ class _PathDemand {
   );
 }
 
-typedef _TargetName = ({String? name, String status});
+typedef _TargetName = ({
+  String? name,
+  String status,
+  DeclarationInputRefusal? refusal,
+});
 
 _TargetName _targetName(Object? document) {
   if (document is! Map<Object?, Object?>) {
-    return (name: null, status: 'invalid');
+    return (name: null, status: 'invalid', refusal: null);
   }
   final name = document['name'];
   return (
     name: name is String ? name : null,
     status: dartProjectFormat.nativeNames.admits(name) ? 'valid' : 'invalid',
+    refusal: null,
   );
 }
 
@@ -267,6 +281,12 @@ DeclarationPathDetail _resolveDemand(
   Map<(String, String), _TargetName> names,
 ) {
   var stage = 'roots';
+  var native = demand.native;
+  var operation = 'canonicalPath(directory)';
+  DeclarationInputRefusal? refusal;
+  DeclarationInputRefusal? candidateRefusal;
+  String resource(String path) =>
+      _declarationResource(request.selection.root, path);
   final matched = <(String, String)>[];
   var rootCandidatesComplete = true;
   ({String canonical, String? path})? manifest;
@@ -278,11 +298,14 @@ DeclarationPathDetail _resolveDemand(
         manifest: manifest,
         entry: entry,
         rootCandidatesComplete: rootCandidatesComplete,
+        refusal:
+            refusal ??
+            (stage == 'roots' || status == 'valid' ? candidateRefusal : null),
       );
   try {
     void guard() {
       if (cancelled()) {
-        throw const DartDiagnosticFailure('Inspection cancelled.');
+        throw const _DeclarationCancelled();
       }
     }
 
@@ -305,7 +328,15 @@ DeclarationPathDetail _resolveDemand(
           matched.add(ref);
         }
       } on Object catch (error) {
-        if (!_knownTargetInvalid(error)) rootCandidatesComplete = false;
+        if (!_knownTargetInvalid(error)) {
+          rootCandidatesComplete = false;
+          candidateRefusal ??= _declarationRefusal(
+            error,
+            resource(_nativeBindingPath(request.selection.root, ref.$2)),
+            operation,
+            location: (repository: request.selection.root, range: null),
+          );
+        }
       }
     }
     if (matched.isEmpty) {
@@ -313,10 +344,10 @@ DeclarationPathDetail _resolveDemand(
     }
     stage = 'name';
     guard();
-    final input = resources.readInput(
-      '${demand.native}${p.separator}${dartProjectFormat.mainManifestBasename}',
-      packageMain: true,
-    );
+    native =
+        '${demand.native}${p.separator}${dartProjectFormat.mainManifestBasename}';
+    operation = 'readInput';
+    final input = resources.readInput(native, packageMain: true);
     manifest = (
       canonical: input.canonicalPath,
       path: publicPhysicalPath(
@@ -325,16 +356,20 @@ DeclarationPathDetail _resolveDemand(
     );
     guard();
     final key = (input.canonicalPath, input.observation.contentIdentity);
-    final fact = names[key] ??= _decodeTargetName(input.bytes, demand.native);
+    final fact = names[key] ??= _decodeTargetName(
+      input.bytes,
+      input.canonicalPath,
+      resource(input.canonicalPath),
+    );
+    refusal = fact.refusal;
     guard();
     if (fact.status != 'valid') return result(fact.status);
     if (fact.name != demand.name) return result('invalid');
     stage = 'entrypoint';
     guard();
-    final entry = resources.canonicalPath(
-      '${demand.native}${p.separator}${demand.constraint.entrypoint}',
-      expectedKind: 'file',
-    );
+    native = '${demand.native}${p.separator}${demand.constraint.entrypoint}';
+    operation = 'canonicalPath(file)';
+    final entry = resources.canonicalPath(native, expectedKind: 'file');
     guard();
     final relative = repositoryRelativePath(request.selection.root, entry);
     final portable = publicPhysicalPath(relative);
@@ -345,6 +380,12 @@ DeclarationPathDetail _resolveDemand(
     }
     return result('valid', entry: portable);
   } on Object catch (error) {
+    refusal = _declarationRefusal(
+      error,
+      resource(native),
+      operation,
+      location: (repository: request.selection.root, range: null),
+    );
     return result(_knownTargetInvalid(error) ? 'invalid' : 'unknown');
   }
 }
@@ -354,21 +395,22 @@ DeclarationPathDetail _resolveDemand(
 String _nativeBindingPath(String repository, String root) =>
     p.joinAll([repository, if (root != './') ...p.posix.split(root)]);
 
-_TargetName _decodeTargetName(List<int> bytes, String path) {
+_TargetName _decodeTargetName(List<int> bytes, String path, String resource) {
+  var operation = 'decodeInputText';
   try {
+    final text = decodeInputText(bytes);
+    operation = 'loadYaml';
     return _targetName(
-      parseProvenanceYaml(
-        decodeInputText(bytes),
-        path,
-        ProvenanceOwner.sourceManifest,
-      ),
+      parseProvenanceYaml(text, path, ProvenanceOwner.sourceManifest),
     );
-  } on ProvenanceDataFailure {
-    return (name: null, status: 'invalid');
-  } on InputTextDataFailure {
-    return (name: null, status: 'invalid');
-  } on Object {
-    return (name: null, status: 'unknown');
+  } on Object catch (error) {
+    return (
+      name: null,
+      status: error is ProvenanceDataFailure || error is InputTextDataFailure
+          ? 'invalid'
+          : 'unknown',
+      refusal: _declarationRefusal(error, resource, operation),
+    );
   }
 }
 
@@ -428,9 +470,13 @@ _readBinding(
   String? canonical;
   (String, String)? sourceKey;
   var mainFact = const PackageMainFact('unknown', null, 'unknown');
+  var operation = 'readInput';
+  String memoResource() => canonical == null
+      ? path
+      : _declarationResource(request.selection.root, canonical);
   try {
     if (cancelled()) {
-      throw const DartDiagnosticFailure('Inspection cancelled.');
+      throw const _DeclarationCancelled();
     }
     final native = p.normalize(p.join(request.selection.root, path));
     final input = resources.readInput(native, packageMain: !optional);
@@ -439,29 +485,36 @@ _readBinding(
       sourceKey = (input.canonicalPath, input.observation.contentIdentity);
     }
     if (cancelled()) {
-      throw const DartDiagnosticFailure('Inspection cancelled.');
+      throw const _DeclarationCancelled();
     }
     final String text;
+    operation = 'decodeInputText';
     try {
       text = decodeInputText(input.bytes);
-    } on InputTextDataFailure {
+    } on InputTextDataFailure catch (error) {
       if (sourceKey != null) {
-        targetNames?[sourceKey] = (name: null, status: 'invalid');
+        targetNames?[sourceKey] = (
+          name: null,
+          status: 'invalid',
+          refusal: _declarationRefusal(error, memoResource(), operation),
+        );
       }
       rethrow;
     }
     if (cancelled()) {
-      throw const DartDiagnosticFailure('Inspection cancelled.');
+      throw const _DeclarationCancelled();
     }
+    operation = 'loadYaml';
     final parsed = parseProvenanceYaml(
       text,
       native,
       ProvenanceOwner.sourceManifest,
     );
     if (cancelled()) {
-      throw const DartDiagnosticFailure('Inspection cancelled.');
+      throw const _DeclarationCancelled();
     }
     if (parsed is! Map<Object?, Object?>) {
+      operation = 'manifest mapping validation';
       mainFact = const PackageMainFact('invalid', null, 'unknown');
       if (sourceKey != null) targetNames?[sourceKey] = _targetName(parsed);
       throw const DartDiagnosticFailure('Manifest must be a mapping.');
@@ -480,6 +533,7 @@ _readBinding(
         () => (
           name: null,
           status: error is ProvenanceDataFailure ? 'invalid' : 'unknown',
+          refusal: _declarationRefusal(error, memoResource(), operation),
         ),
       );
     }
@@ -499,7 +553,12 @@ _readBinding(
       issues: _bindingUnknowns(
         selection,
         path,
-        safeDartFailure(error, 'Dart declaration acquisition'),
+        _declarationRefusal(
+          error,
+          path,
+          operation,
+          location: (repository: request.selection.root, range: null),
+        ),
         nativeSections: nativeSections,
       ),
       mainFact: mainFact,
@@ -513,7 +572,7 @@ _readBinding(
     final sectionIssues = <Map<String, Object?>>[];
     try {
       if (cancelled()) {
-        throw const DartDiagnosticFailure('Inspection cancelled.');
+        throw const _DeclarationCancelled();
       }
       final section = document[sectionName];
       if (section != null && section is! Map<Object?, Object?>) {
@@ -531,7 +590,11 @@ _readBinding(
               entry.value,
               sectionName,
               path,
-              'Invalid $sectionName name at entry $sectionPosition.',
+              _declarationRefusal(
+                'Invalid $sectionName name at entry $sectionPosition.',
+                path,
+                'section entry admission',
+              ),
             ),
           );
           continue;
@@ -574,7 +637,7 @@ _readBinding(
         }
       }
       if (cancelled()) {
-        throw const DartDiagnosticFailure('Inspection cancelled.');
+        throw const _DeclarationCancelled();
       }
       collections[sectionName] = names;
       nativeComplete.add(sectionName);
@@ -587,7 +650,15 @@ _readBinding(
             entry.value,
             sectionName,
             path,
-            safeDartFailure(error, 'Dart declaration section acquisition'),
+            _declarationRefusal(
+              error,
+              path,
+              'declaration section acquisition',
+              location: (
+                repository: request.selection.root,
+                range: provenanceYamlValueRange(document, sectionName, path),
+              ),
+            ),
           ),
         );
       }
@@ -606,22 +677,111 @@ _readBinding(
 List<Map<String, Object?>> _bindingUnknowns(
   PackageDependencySelection selection,
   String path,
-  String detail, {
+  DeclarationInputRefusal refusal, {
   Set<String>? nativeSections,
 }) => [
   for (final entry in selection.sections.entries)
     if (nativeSections == null || nativeSections.contains(entry.key))
-      _unknown(entry.value, entry.key, path, detail),
+      _unknown(entry.value, entry.key, path, refusal),
 ];
+
+// Pure projection of an already observed native resource; never repair a route.
+String _declarationResource(String repository, String native) =>
+    (hasNativeDotSegments(native)
+        ? null
+        : publicPhysicalPath(repositoryRelativePath(repository, native))) ??
+    observedFileUri(native);
+
+// Reduce only captured typed causes; arbitrary native exception bodies are unsafe.
+// Whole-document, section and demanded input refusals use the same safe reduction.
+// This exhaustive reduction keeps typed classification and safe recovery together.
+// Obstruction identity, kind and traversal stage must stay with their repair; a
+// separate formatter would hide which captured route facts actually justify it.
+// ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume
+DeclarationInputRefusal _declarationRefusal(
+  Object failure,
+  String input,
+  String operation, {
+  ({String repository, Map<String, Object?>? range})? location,
+}) {
+  final blocked = failure is InvalidIntermediate ? failure.path : null;
+  final resource = blocked == null
+      ? input
+      : location == null
+      ? observedFileUri(blocked)
+      : _declarationResource(location.repository, blocked);
+  final (reason, recovery) = switch (failure) {
+    ProvenanceDataFailure() => (
+      'Invalid YAML.',
+      'Repair YAML syntax in $resource and rerun check.',
+    ),
+    ConfirmedAbsentInput() => (
+      'Required input is absent.',
+      'Restore the required manifest $resource and rerun check.',
+    ),
+    NativeInputKindMismatch() => (
+      'Expected the required native kind; observed ${failure.observedKind ?? 'unknown kind'}.',
+      'Replace $resource with the required native kind and rerun check.',
+    ),
+    InvalidIntermediate() => (
+      'Invalid intermediate filesystem component (${failure.kind}) blocks ${failure.targetFailure ? 'alias target' : 'prefix'} traversal.',
+      'Restore a traversable directory or valid alias at $resource and rerun check.',
+    ),
+    InputTextDataFailure() => (
+      'Invalid UTF-8.',
+      'Save $resource as valid UTF-8 and rerun check.',
+    ),
+    _DeclarationCancelled() => (
+      'Inspection cancelled.',
+      'Rerun check after cancellation with stable selected manifests.',
+    ),
+    String() => (
+      failure,
+      'Repair the invalid dependency name in $resource and rerun check.',
+    ),
+    DartDiagnosticFailure() => (
+      failure.message,
+      'Repair the manifest mapping in $resource and rerun check.',
+    ),
+    _ => (
+      isDartInputReadFailure(failure)
+          ? 'Input read failed.'
+          : 'Declaration acquisition failed (${failure.runtimeType}).',
+      isDartInputReadFailure(failure)
+          ? 'Check access to $resource and rerun check against stable inputs.'
+          : 'Rerun check against stable selected declaration inputs; inspect the reported operation if the failure persists.',
+    ),
+  };
+  return DeclarationInputRefusal(
+    resource,
+    failure is ProvenanceDataFailure
+        ? 'loadYaml'
+        : failure is _DeclarationCancelled
+        ? 'cancellation guard'
+        : operation,
+    reason,
+    recovery,
+    sourceRange: failure is ProvenanceDataFailure
+        ? failure.sourceRange(resource)
+        : failure is InvalidIntermediate
+        ? null
+        : location?.range,
+  );
+}
 
 Map<String, Object?> _unknown(
   String pointer,
   String section,
   String path,
-  String detail,
-) => {
-  'code': 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
-  'message': 'Cannot analyze $section in $path ($pointer): $detail',
-  'path': path,
-  'rule_pointer': pointer,
-};
+  DeclarationInputRefusal refusal,
+) {
+  return {
+    'code': 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+    'message':
+        'Cannot analyze $section in $path ($pointer): ${refusal.operation}${refusal.resource == path ? '' : ' at ${refusal.resource}'}: ${refusal.reason}',
+    'path': path,
+    'rule_pointer': pointer,
+    'source_range': refusal.sourceRange,
+    'recovery_hints': [refusal.recoveryHint],
+  };
+}
