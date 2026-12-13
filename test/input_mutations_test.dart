@@ -23,6 +23,37 @@ import 'support/json_values.dart';
 // Keep conflict and recheck scenarios together to expose retained findings and conservation.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'final input replay detects changes to an analyzer-excluded source',
+    () async {
+      final root = await dartFixture(main: '');
+      const source = 'lib/app/source.g.dart';
+      final generated = File.fromUri(root.uri.resolve(source));
+      await generated.writeAsString("import '../core/private.dart';\n");
+      await File.fromUri(root.uri.resolve('analysis_options.yaml'))
+          .writeAsString("analyzer:\n  exclude: ['**/*.g.dart']\n");
+      final baseline = jsonObject((await checkPhysical(root, 1))['payload']);
+      expect(baseline['analysis_complete'], true);
+      expect(jsonObjects(baseline['violations']).single['path'], source);
+      final changed = await runZoned(
+        () => checkPhysical(root, 2),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () =>
+              generated.writeAsStringSync('const changed = true;\n'),
+        },
+      );
+      final payload = jsonObject(changed['payload']);
+      expect(payload['analysis_complete'], false);
+      final identity = jsonObject(payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(
+        identity['changed_inputs'],
+        contains(equals({'kind': 'repository', 'path': source})),
+      );
+      expect(payload['violations'], baseline['violations']);
+    },
+  );
+
   test('reachability warnings wait for actual final input replay', () async {
     for (final positive in [true, false]) {
       final root = await dartFixture(

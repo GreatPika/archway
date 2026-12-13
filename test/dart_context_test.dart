@@ -333,24 +333,112 @@ void main() {
     );
   });
   test(
-    'analyzer exclusions retain the independent corpus and known incoming edge',
+    'analyzer file exclusions preserve complete dependency and part evidence',
+    () async {
+      final root = await dartFixture(
+        main: "import '../core/private.dart';\npart 'model.g.dart';\n",
+      );
+      await File.fromUri(root.uri.resolve('lib/app/model.g.dart'))
+          .writeAsString("part of 'main.dart';\n");
+      await File.fromUri(root.uri.resolve('lib/core/private.dart'))
+          .writeAsString(
+            "export 'model.freezed.dart' if (dart.library.io) 'io.dart';\n",
+          );
+      await File.fromUri(root.uri.resolve('lib/core/model.freezed.dart'))
+          .writeAsString("import '../app/main.dart';\n");
+      await File.fromUri(root.uri.resolve('lib/core/io.dart'))
+          .writeAsString('const io = true;\n');
+      final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
+      await options.writeAsString('analyzer:\n  exclude: []\n');
+      final baseline = (await _check(root)).payload;
+      final edges = jsonObjects(jsonObject(baseline['facts'])['edges']);
+      expect(edges.map((edge) => (edge['kind'], edge['specifier'])), [
+        ('import', '../core/private.dart'),
+        ('part', 'model.g.dart'),
+        ('part_of', 'main.dart'),
+        ('import', '../app/main.dart'),
+        ('export', 'io.dart'),
+        ('export', 'model.freezed.dart'),
+      ]);
+      expect(
+        jsonObjects(baseline['violations']).map((entry) => entry['code']),
+        unorderedEquals([
+          'DEPENDENCY_NOT_ALLOWED',
+          'DEPENDENCY_NOT_ALLOWED',
+          'MODULE_DEPENDENCY_CYCLE',
+        ]),
+      );
+      await options.writeAsString('''
+analyzer:
+  exclude: ['**/*.g.dart', '**/*.freezed.dart', lib/core/private.dart]
+''');
+      final report = (await _check(root)).payload;
+      expect(report['analysis_complete'], isTrue);
+      expect(report['facts'], baseline['facts']);
+      expect(report['violations'], baseline['violations']);
+    },
+  );
+
+  test(
+    'analyzer directory pruning cannot admit a hidden nested context',
     () async {
       final root = await dartFixture();
-      await File('${root.path}/analysis_options.yaml')
-          .writeAsString('analyzer:\n  exclude: [lib/core/private.dart]\n');
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final nested = Directory.fromUri(root.uri.resolve('lib/nested/'));
+      await nested.create();
+      await File.fromUri(
+        nested.uri.resolve('pubspec.yaml'),
+      ).writeAsString('name: nested\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n');
+      final packages = File.fromUri(
+        nested.uri.resolve('.dart_tool/package_config.json'),
+      );
+      await packages.create(recursive: true);
+      await packages.writeAsString(
+        jsonEncode({
+          'configVersion': 2,
+          'packages': [
+            {
+              'name': 'nested',
+              'rootUri': '../',
+              'packageUri': 'lib/',
+              'languageVersion': '3.13',
+            },
+          ],
+        }),
+      );
+      final entry = File.fromUri(nested.uri.resolve('lib/entry.dart'));
+      await entry.create(recursive: true);
+      await entry.writeAsString("import 'package:nested/target.dart';");
+      await File.fromUri(nested.uri.resolve('lib/target.dart'))
+          .writeAsString('const target = true;');
+      await File.fromUri(root.uri.resolve('analysis_options.yaml'))
+          .writeAsString('analyzer:\n  exclude: [lib/nested]\n');
+      final report = await _check(root);
       expect(report.status, 'incomplete');
+      const path = 'lib/nested/lib/entry.dart';
       final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
-      expect(rows.map((r) => r['path']), [
-        'lib/app/main.dart',
-        'lib/core/private.dart',
-      ]);
-      expect(rows.last['assignment'], 'missing');
-      expect(rows.last['discovery_complete'], true);
       expect(
-        jsonObjects(report.payload['violations']).single['code'],
-        'DEPENDENCY_NOT_ALLOWED',
+        rows.singleWhere((row) => row['path'] == path)['candidates'],
+        isEmpty,
+      );
+      final issues = jsonObjects(report.payload['unknowns'])
+          .where((issue) => issue['path'] == path);
+      expect(
+        issues,
+        contains(
+          allOf(
+            containsPair('code', 'ANALYSIS_CONTEXT_DISCOVERY_FAILED'),
+            containsPair('message', contains('analyzer.exclude')),
+          ),
+        ),
+      );
+      expect(
+        jsonObjects(report.payload['violations']),
+        contains(
+          allOf(
+            containsPair('path', 'lib/app/main.dart'),
+            containsPair('code', 'DEPENDENCY_NOT_ALLOWED'),
+          ),
+        ),
       );
     },
   );

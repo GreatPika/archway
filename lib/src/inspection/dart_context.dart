@@ -20,7 +20,7 @@ import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as analyzer_codes;
 
 import '../plan/repository_path.dart';
-import 'project_evidence.dart';
+import 'observations.dart';
 import 'dart_project_format.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
@@ -32,9 +32,9 @@ import 'physical_paths.dart';
 // ignore: halstead-volume
 Map<String, Object?> describeDartContext(
   DriverBasedAnalysisContext context,
-  ProjectRequest request,
   DartResources resources,
   String sdkVersion,
+  ({String root, Iterable<String> paths}) admission,
 ) {
   final options = _replayOptions(context, resources);
   final packages = context.contextRoot.packagesFile;
@@ -43,11 +43,11 @@ Map<String, Object?> describeDartContext(
   }
   final config = _preparedPackages(resources, packages.path, sdkVersion);
   _validateContextMapping(context.contextRoot.root.path, config);
-  _validateManifestMappings(context, request, resources, config);
+  _validateManifestMappings(context, admission.paths, resources, config);
   String normalize(String path) {
     symlinkHops(path);
     final canonical = File(path).resolveSymbolicLinksSync();
-    return repositoryRelativePath(request.selection.root, canonical) ??
+    return repositoryRelativePath(admission.root, canonical) ??
         fileUri(canonical);
   }
 
@@ -288,17 +288,14 @@ void _validateContextMapping(String contextRoot, _PreparedPackages config) {
 // ignore: halstead-volume
 void _validateManifestMappings(
   DriverBasedAnalysisContext context,
-  ProjectRequest request,
+  Iterable<String> admittedPaths,
   DartResources resources,
   _PreparedPackages config,
 ) {
   final checkedFolders = <String>{};
   for (final path in [
     ...context.contextRoot.includedPaths,
-    ...request.expectedFiles
-        .map((file) => p.joinAll([request.selection.root, ...file.split('/')]))
-        .where(context.contextRoot.isAnalyzed)
-        .map(p.dirname),
+    ...admittedPaths.map(p.dirname),
   ]) {
     var folder = path;
     while (checkedFolders.add(folder)) {
@@ -345,3 +342,184 @@ bool _matchesManifest(
               .path ==
           resources.getFolder(folder).resolveSymbolicLinksSync().path;
 });
+
+typedef _DirectoryRoute = ({bool included, String? pruned});
+typedef _InventoryLimits = ({
+  void Function(String) onPruned,
+  void Function() checkBudget,
+});
+typedef _InventoryConsumer = ({
+  bool Function(String) wantsFile,
+  void Function(String) onFile,
+  _InventoryLimits? limits,
+});
+
+/// One walk of an original context, including proved file-glob exclusions.
+class DartContextInventory {
+  final DriverBasedAnalysisContext _context;
+  late final _routes = _DartDirectoryRoutes(_context);
+
+  DartContextInventory(this._context);
+
+  bool get _hasGlobs => _context.contextRoot.excludedGlobs.isNotEmpty;
+
+  ({List<String> members, Map<String, String> pruned}) collect(
+    DartResources resources,
+    Map<String, String> paths,
+  ) {
+    final observed = <String>{};
+    walk(
+      resources,
+      onFile: observed.add,
+      wantsFile: (path) => _hasGlobs && paths.containsKey(path),
+    );
+    final members = <String>[];
+    final pruned = <String, String>{};
+    for (final MapEntry(key: absolute, value: file) in paths.entries) {
+      final directory = _hasGlobs ? _routes.prunedDirectory(absolute) : null;
+      if (directory != null) {
+        pruned[file] = directory;
+      } else if (_hasGlobs
+          ? observed.contains(absolute)
+          : _context.contextRoot.isAnalyzed(absolute)) {
+        members.add(absolute);
+      }
+    }
+    return (members: members, pruned: pruned);
+  }
+
+  void walk(
+    DartResources resources, {
+    required bool Function(String) wantsFile,
+    required void Function(String) onFile,
+    _InventoryLimits? limits,
+  }) {
+    void nativeWalk() {
+      for (final path in _context.contextRoot.analyzedFiles()) {
+        limits?.checkBudget();
+        if (wantsFile(path) &&
+            (!_hasGlobs || _routes.prunedDirectory(path) == null)) {
+          onFile(path);
+        }
+      }
+    }
+
+    if (!_hasGlobs) {
+      nativeWalk();
+      return;
+    }
+    resources.observeDirectoryListings(
+      (inventory, children) => _visitContextListing(
+        _routes,
+        (wantsFile: wantsFile, onFile: onFile, limits: limits),
+        inventory,
+        children,
+      ),
+      nativeWalk,
+    );
+  }
+}
+
+class _DartDirectoryRoutes {
+  final DriverBasedAnalysisContext _context;
+  final _routes = <String, _DirectoryRoute>{};
+  late final _root = _context.contextRoot;
+  late final _anchors = _root.included
+      .whereType<afs.Folder>()
+      .map((folder) => folder.path)
+      .toSet();
+
+  _DartDirectoryRoutes(this._context);
+
+  String? prunedDirectory(String file) => route(p.dirname(file)).pruned;
+
+  bool canRecover(String path) =>
+      !p.basename(path).startsWith('.') &&
+      !_structurallyExcluded(path) &&
+      _matches(path) &&
+      !_root.isAnalyzed(path);
+
+  _DirectoryRoute route(String directory) {
+    final previous = _routes[directory];
+    if (previous != null) return previous;
+    return _routes[directory] = _computeRoute(directory);
+  }
+
+  _DirectoryRoute _computeRoute(String directory) {
+    if (_anchors.contains(directory) && _root.isAnalyzed(directory)) {
+      return (included: true, pruned: null);
+    }
+    if (p.basename(directory).startsWith('.') ||
+        !_anchors.any((anchor) => p.isWithin(anchor, directory)) ||
+        _structurallyExcluded(directory)) {
+      return (included: false, pruned: null);
+    }
+    final parent = route(p.dirname(directory));
+    if (!parent.included || parent.pruned != null) return parent;
+    // The locator prunes strict child folders even when analyzedFiles ignores
+    // a glob that also matches its explicitly included starting folder.
+    return (included: true, pruned: _matches(directory) ? directory : null);
+  }
+
+  bool _matches(String path) =>
+      _root.excludedGlobs.any((glob) => glob.matches(path));
+
+  bool _structurallyExcluded(String path) => _root.excludedPaths.any(
+    (excluded) => excluded == path || p.isWithin(excluded, path),
+  );
+}
+
+void _visitContextListing(
+  _DartDirectoryRoutes routes,
+  _InventoryConsumer consumer,
+  ObservationInventory inventory,
+  List<afs.Resource> children,
+) {
+  final route = routes.route(inventory.native);
+  if (!route.included || route.pruned != null) return;
+  final expected = _excludedContextEntries(routes, consumer, inventory);
+  for (final child in children) {
+    consumer.limits?.checkBudget();
+    final kind = expected.remove(child.path);
+    if (kind == 'file' && child is afs.File) {
+      consumer.onFile(child.path);
+    } else if (kind != null ||
+        _unexpectedContextFile(routes, consumer, child)) {
+      _inconsistentContextListing(child.path);
+    }
+  }
+  if (expected.isNotEmpty) _inconsistentContextListing(inventory.native);
+}
+
+bool _unexpectedContextFile(
+  _DartDirectoryRoutes routes,
+  _InventoryConsumer consumer,
+  afs.Resource child,
+) =>
+    child is afs.File &&
+    consumer.wantsFile(child.path) &&
+    routes.canRecover(child.path);
+
+Map<String, String> _excludedContextEntries(
+  _DartDirectoryRoutes routes,
+  _InventoryConsumer consumer,
+  ObservationInventory inventory,
+) {
+  final entries = <String, String>{};
+  for (final entry in inventory.entries) {
+    consumer.limits?.checkBudget();
+    final path = p.join(inventory.native, entry.name);
+    if (entry.kind == 'directory') {
+      if (consumer.limits != null && routes.route(path).pruned == path) {
+        consumer.limits!.onPruned(path);
+      }
+    } else if (consumer.wantsFile(path) && routes.canRecover(path)) {
+      entries[path] = entry.kind;
+    }
+  }
+  return entries;
+}
+
+Never _inconsistentContextListing(String path) =>
+    // Analyzer's native walk catches its own FileSystemException.
+    throw FormatException('Analyzer directory entries disagree at $path.');

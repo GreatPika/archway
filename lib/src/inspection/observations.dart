@@ -158,6 +158,12 @@ class ObservationInventory {
   final _names = <String>{};
   ObservationInventory(this.native);
 
+  Iterable<({String name, String kind})> get entries sync* {
+    for (final entry in _entries) {
+      yield (name: entry[0], kind: entry[1]);
+    }
+  }
+
   void add(FileSystemEntity entry, FileSystemEntityType type) {
     final name = p.basename(entry.path);
     if (!listedEntryMatches(entry, type) ||

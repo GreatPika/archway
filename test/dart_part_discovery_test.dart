@@ -22,6 +22,39 @@ import 'support/json_values.dart';
 // range controls distinguish budget exhaustion from unrelated owner uncertainty.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test(
+    'analyzer-excluded named owner outside lib keeps membership unproved',
+    () async {
+      final root = await dartFixture(
+        main: "library shared; part 'piece.dart';",
+      );
+      await File.fromUri(root.uri.resolve('lib/app/piece.dart'))
+          .writeAsString('part of shared;');
+      final second = File.fromUri(root.uri.resolve('bin/alternate.dart'));
+      await second.create(recursive: true);
+      await second.writeAsString(
+        "library shared; part '../lib/app/piece.dart';",
+      );
+      final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
+      await options.writeAsString('analyzer:\n  exclude: []\n');
+      final selection = RepositorySelection(root.path);
+      final control = await Inspection(adapter: dartAdapterBinding)
+          .check(selection);
+      expect(control.status, 'incomplete');
+      await options.writeAsString(
+        'analyzer:\n  exclude: [bin/alternate.dart]\n',
+      );
+      final excluded = await Inspection(adapter: dartAdapterBinding)
+          .check(selection);
+      expect(excluded.status, 'incomplete');
+      expect(excluded.payload['facts'], control.payload['facts']);
+      expect(
+        jsonObjects(excluded.payload['unknowns']).map((issue) => issue['code']),
+        contains('DART_PART_OWNER_UNPROVEN'),
+      );
+    },
+  );
+
   test('rejected sibling refuses URI ownership without losing the proved forward target', () async {
     final root = await siblingContextFixture();
     await File('${root.path}/z/analysis_options.yaml').writeAsString(
