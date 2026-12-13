@@ -895,6 +895,24 @@ that invocation and replayed under each actual project's identity, without
 launching another preflight. Policy/public schema versions and wire shape remain
 unchanged; additional codes do not replace the compatible family codes.
 
+SDK version preflight additionally publishes `RUNTIME_DEADLINE_EXCEEDED` and
+`RUNTIME_OUTPUT_LIMIT_EXCEEDED` beside the one per-project
+`DART_SDK_UNAVAILABLE` runtime-preparation summary. Specific messages name that
+preflight, the actual configured Duration in microseconds or output bound in
+bytes, and the affected stream or combined scope. The first triggering event is
+retained; a stream limit wins over the combined limit when both are crossed by
+that event. Deadline detail may identify the process/pipe completions still
+missing at the original guard. Production keeps five seconds, 65536 combined
+raw bytes and 65536 bytes per stream; equality at output bounds succeeds when the
+original zero-exit, stdin closure and both output EOF conditions finish in time.
+Spawn, nonzero exit and cancellation remain compatible family-coded events with
+known operation and safe original reason, without invented cause codes.
+`RUNTIME_CLEANUP_UNCONFIRMED` is an independent project diagnostic naming the
+preflight and two-second cleanup window. It preserves the original fault and
+prevents further launches; late children receive best-effort disposal. Confirmed
+exit with stalled local disposal does not imply unconfirmed termination. These
+codes change no schema, status/exit precedence, framing or project cache lifetime.
+
 JSON Schema validates shape, enums and expressible implications. Cross-field arithmetic, sortedness, uniqueness by key, range ordering, candidate identity, residual subsets and direct policy predicates additionally require semantic conformance checks; the schema alone cannot certify them. `test/contracts/public_contract_test.dart` exercises `validate_contract.dart` with illustrative semantic checks and adversarial fixtures, not a complete validator for Archway implementations. The actual implementation acceptance suite must enforce every normative requirement here, the assignment/path matrix. Passing these contract fixtures closes a design-consistency gate only; it is not evidence that Dart, paths or process handling work on real platforms.
 
 ### Confirmed module dependency cycles

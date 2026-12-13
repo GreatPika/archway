@@ -22,6 +22,27 @@ class _RuntimeProcessFailure extends FormatException {
   const _RuntimeProcessFailure(super.message);
 }
 
+enum _OutputScope { stdout, stderr, combined }
+
+class _RuntimeOutputFailure extends _RuntimeProcessFailure {
+  final _OutputScope scope;
+  final int bound;
+  _RuntimeOutputFailure(this.scope, this.bound)
+    : super(
+        'Helper ${scope == _OutputScope.combined ? 'combined output' : scope.name} limit exceeded ($bound bytes).',
+      );
+}
+
+class _RuntimeDeadlineFailure extends _RuntimeProcessFailure {
+  final Duration bound;
+  final List<String> pending;
+  _RuntimeDeadlineFailure(this.bound, List<String> pending)
+    : pending = List.unmodifiable(pending),
+      super(
+        'Helper deadline exceeded (${bound.inMicroseconds} microseconds); pending: ${pending.join(', ')}.',
+      );
+}
+
 class RuntimeFailure implements Exception {
   final Object _cause;
   final bool _cleanupUnconfirmed;
@@ -30,10 +51,21 @@ class RuntimeFailure implements Exception {
   Map<String, dynamic>? get cleanupDiagnostic =>
       _cleanupUnconfirmed ? _cleanupDiagnostic() : null;
 
+  String? get limitCode => switch (_cause) {
+    _RuntimeOutputFailure() => 'RUNTIME_OUTPUT_LIMIT_EXCEEDED',
+    _RuntimeDeadlineFailure() => 'RUNTIME_DEADLINE_EXCEEDED',
+    _ => null,
+  };
+
   /// Public projection excludes arbitrary process/provider exception text.
   String get safeMessage {
     final cause = _cause;
-    if (cause is _RuntimeProcessFailure) return cause.toString();
+    if (cause is _RuntimeOutputFailure || cause is _RuntimeDeadlineFailure) {
+      return (cause as _RuntimeProcessFailure).message;
+    }
+    if (cause is _RuntimeProcessFailure) {
+      return '${_operation ?? 'Runtime operation'}: ${cause.message}';
+    }
     final code = cause is ProcessException ? cause.errorCode : null;
     return '${_operation ?? 'Runtime operation'} failed (${cause.runtimeType}'
         '${code == null ? '' : ', OS code $code'}).';
@@ -105,11 +137,21 @@ class RuntimeProcesses {
     int? totalLimit,
   }) async {
     if (_launchBlocked) {
-      throw const _RuntimeProcessFailure(
-        'Previous runtime termination was not confirmed.',
+      throw RuntimeFailure(
+        const _RuntimeProcessFailure(
+          'Previous runtime termination was not confirmed.',
+        ),
+        true,
+        'Runtime launch guard',
       );
     }
-    if (cancelled) throw const _RuntimeProcessFailure('Inspection cancelled.');
+    if (cancelled) {
+      throw RuntimeFailure(
+        const _RuntimeProcessFailure('Inspection cancelled.'),
+        false,
+        'Runtime cancellation',
+      );
+    }
     final completed = Completer<List<int>>();
     final out = BytesBuilder(copy: false);
     var stdoutBytes = 0, stderrBytes = 0;
@@ -129,9 +171,18 @@ class RuntimeProcesses {
       }
     }
 
+    void failDeadline() => fail(
+      _RuntimeDeadlineFailure(timeout, [
+        if (exit == null) 'process exit',
+        if (!inputEnded) 'stdin close',
+        if (!stdoutEnded) 'stdout EOF',
+        if (!stderrEnded) 'stderr EOF',
+      ]),
+    );
+
     void finish() {
       if (elapsed.elapsed >= timeout) {
-        fail(const _RuntimeProcessFailure('Helper deadline exceeded.'));
+        failDeadline();
         return;
       }
       if (exit != null &&
@@ -145,13 +196,12 @@ class RuntimeProcesses {
 
     // Install handlers before any asynchronous completion. No error future is
     // left waiting for exit: a pipe/write failure itself starts cleanup.
-    final timer = Timer(
-      timeout,
-      () => fail(const _RuntimeProcessFailure('Helper deadline exceeded.')),
-    );
+    final timer = Timer(timeout, failDeadline);
     final cancellationWaiter = _CancellationWaiter()
-      ..callback = () =>
-          fail(const _RuntimeProcessFailure('Inspection cancelled.'));
+      ..callback = () => fail(
+        const _RuntimeProcessFailure('Inspection cancelled.'),
+        'Runtime cancellation',
+      );
     unawaited(_cancellation?.then(cancellationWaiter.deliver));
     final spawning = Future<Process>.sync(() {
       if (_startProcess != null) {
@@ -183,13 +233,12 @@ class RuntimeProcesses {
             stdoutSubscription = current.stdout.listen(
               (bytes) {
                 stdoutBytes += bytes.length;
-                if (stdoutBytes > stdoutLimit ||
-                    totalLimit != null &&
-                        stdoutBytes + stderrBytes > totalLimit) {
+                if (stdoutBytes > stdoutLimit) {
+                  fail(_RuntimeOutputFailure(_OutputScope.stdout, stdoutLimit));
+                } else if (totalLimit != null &&
+                    stdoutBytes + stderrBytes > totalLimit) {
                   fail(
-                    const _RuntimeProcessFailure(
-                      'Helper stdout limit exceeded.',
-                    ),
+                    _RuntimeOutputFailure(_OutputScope.combined, totalLimit),
                   );
                 } else if (!completed.isCompleted) {
                   out.add(bytes);
@@ -206,13 +255,12 @@ class RuntimeProcesses {
             stderrSubscription = current.stderr.listen(
               (bytes) {
                 stderrBytes += bytes.length;
-                if (stderrBytes > stderrLimit ||
-                    totalLimit != null &&
-                        stdoutBytes + stderrBytes > totalLimit) {
+                if (stderrBytes > stderrLimit) {
+                  fail(_RuntimeOutputFailure(_OutputScope.stderr, stderrLimit));
+                } else if (totalLimit != null &&
+                    stdoutBytes + stderrBytes > totalLimit) {
                   fail(
-                    const _RuntimeProcessFailure(
-                      'Helper stderr limit exceeded.',
-                    ),
+                    _RuntimeOutputFailure(_OutputScope.combined, totalLimit),
                   );
                 }
               },
@@ -230,6 +278,7 @@ class RuntimeProcesses {
                 if (code != 0) {
                   fail(
                     _RuntimeProcessFailure('Helper exited with code $code.'),
+                    'Runtime exit wait',
                   );
                 }
                 finish();

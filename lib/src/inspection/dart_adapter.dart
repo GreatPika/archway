@@ -369,7 +369,10 @@ class _AdmissionFailures {
   void record(Object error) {
     complete = false;
     if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
-      errors.add(diagnostic);
+      errors.add({
+        ...diagnostic,
+        'message': 'Dart SDK version preflight: ${diagnostic['message']}',
+      });
     }
     final stage = runtime.sdkVersion == null
         ? 'Dart runtime preparation'
@@ -377,12 +380,26 @@ class _AdmissionFailures {
     final code = runtime.sdkVersion == null
         ? 'DART_SDK_UNAVAILABLE'
         : 'DART_ANALYSIS_FAILED';
+    if (error case RuntimeFailure(limitCode: final limitCode?)) {
+      _recordSpecific(
+        DartOperationalFailure(
+          limitCode,
+          'Dart SDK version preflight: ${error.safeMessage}',
+          [
+            'Repair or select an external Dart SDK whose version preflight finishes within the reported limits, then rerun check.',
+          ],
+        ),
+        stage,
+        code,
+      );
+      return;
+    }
     if (error is DartOperationalFailure) {
       _recordSpecific(error, stage, code);
       return;
     }
     final message = error is RuntimeFailure
-        ? '$stage: ${error.safeMessage}'
+        ? '$stage (Dart SDK version preflight): ${error.safeMessage}'
         : error is DartDiagnosticFailure
         ? '$stage: ${safeDartFailure(error, stage)}'
         : safeDartFailure(error, stage);

@@ -1,11 +1,13 @@
 import 'package:archway/src/inspection/dart_adapter.dart';
 
 import 'support/json_values.dart';
+import 'dart_check_process_smoke.dart' show compileTripwire;
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/runtime_process.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
@@ -16,6 +18,330 @@ import 'support/dart_fixture.dart' show dartFixture, dartPolicy, layeredPolicy;
 // independent facts while checking the same invocation lifetime boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'delivered runtime cancellation retains operation without launching',
+    () async {
+      final cancelled = Completer<void>();
+      var launches = 0;
+      final runtime = RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async {
+        launches++;
+        return _ProcessFault();
+      }, cancelled.future);
+      cancelled.complete();
+      await Future<void>.delayed(Duration.zero);
+      await expectLater(
+        runtime.run(
+          Platform.resolvedExecutable,
+          const {},
+          const [],
+          const [],
+          timeout: const Duration(milliseconds: 79),
+          stdoutLimit: 31,
+          stderrLimit: 43,
+        ),
+        throwsA(
+          isA<RuntimeFailure>()
+              .having(
+                (error) => error.safeMessage,
+                'original operation',
+                'Runtime cancellation: Inspection cancelled.',
+              )
+              .having((error) => error.cleanupDiagnostic, 'no child', isNull),
+        ),
+      );
+      expect(launches, 0);
+    },
+  );
+  test('preflight preserves original operation for refused spawn and real exit', () async {
+    final temporary = Directory.systemTemp.createTempSync(
+      'archway-runtime-exit-',
+    );
+    addTearDown(() => temporary.deleteSync(recursive: true));
+    final executable =
+        '${temporary.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}';
+    final marker = File('${temporary.path}/launches');
+    await compileTripwire(
+      File(Platform.resolvedExecutable).parent.parent.path,
+      executable,
+      marker,
+    );
+    for (final refused in [true, false]) {
+      final root = await dartFixture(policy: _twoProjects);
+      var launches = 0;
+      final report = await Inspection(
+        adapter: dartAdapterBinding,
+        startProcess:
+            (
+              selected,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) {
+              launches++;
+              if (refused) {
+                throw const ProcessException(
+                  'private-secret',
+                  [],
+                  'credential-secret',
+                  13,
+                );
+              }
+              return Process.start(
+                executable,
+                arguments,
+                workingDirectory: workingDirectory,
+                environment: environment,
+                includeParentEnvironment: false,
+              );
+            },
+      ).check(RepositorySelection(root.path));
+      final message = refused
+          ? 'Dart runtime preparation (Dart SDK version preflight): Runtime spawn failed (ProcessException, OS code 13).'
+          : 'Dart runtime preparation (Dart SDK version preflight): Runtime exit wait: Helper exited with code 99.';
+      expect(report.status, 'incomplete');
+      expect(report.payload['analysis_complete'], false);
+      expect(launches, 1);
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => (row['project_id'], row['code'], row['message'])),
+        [
+          ('first', 'DART_SDK_UNAVAILABLE', message),
+          ('second', 'DART_SDK_UNAVAILABLE', message),
+        ],
+      );
+      expect(report.payload.toString(), isNot(contains('credential-secret')));
+      expect(report.payload.toString(), isNot(contains('private-secret')));
+    }
+    expect(marker.readAsLinesSync(), ['query']);
+  });
+  test('preflight publishes actual runtime limits for each warm project', () async {
+    for (final aggregate in [true, false]) {
+      final root = await dartFixture(policy: _twoProjects);
+      final process = _ProcessFault();
+      scheduleMicrotask(() {
+        if (aggregate) {
+          process.output.add(List.filled(40000, 1));
+          process.errors.add(List.filled(30000, 2));
+        } else {
+          unawaited(process.errors.close());
+        }
+        process.exited.complete(0);
+      });
+      var launches = 0;
+      final report = await Inspection(
+        adapter: dartAdapterBinding,
+        startProcess:
+            (
+              executable,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async {
+              launches++;
+              return process;
+            },
+      ).check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(report.payload['analysis_complete'], false);
+      expect(launches, 1);
+      final code = aggregate
+          ? 'RUNTIME_OUTPUT_LIMIT_EXCEEDED'
+          : 'RUNTIME_DEADLINE_EXCEEDED';
+      final message = aggregate
+          ? 'Dart SDK version preflight: Helper combined output limit exceeded (65536 bytes).'
+          : 'Dart SDK version preflight: Helper deadline exceeded (5000000 microseconds); pending: stdout EOF.';
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => (row['project_id'], row['code'], row['message'])),
+        [
+          (
+            'first',
+            'DART_SDK_UNAVAILABLE',
+            'Dart runtime preparation failed; see the specific operational causes.',
+          ),
+          (
+            'second',
+            'DART_SDK_UNAVAILABLE',
+            'Dart runtime preparation failed; see the specific operational causes.',
+          ),
+          ('first', code, message),
+          ('second', code, message),
+        ],
+      );
+      final rows = jsonObjects(report.payload['tool_errors']);
+      expect(
+        rows.map(
+          (row) => (row['path'], row['source_range'], row['rule_pointer']),
+        ),
+        everyElement((null, null, null)),
+      );
+      expect(
+        rows
+            .where((row) => row['code'] == code)
+            .map((row) => row['recovery_hints']),
+        everyElement([
+          'Repair or select an external Dart SDK whose version preflight finishes within the reported limits, then rerun check.',
+        ]),
+      );
+    }
+  });
+  test('configured deadlines identify the actual missing completion', () async {
+    for (final (micros, missingStdout) in [(23000, true), (41000, false)]) {
+      final process = _ProcessFault();
+      final runtime = RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async {
+        scheduleMicrotask(() {
+          process.exited.complete(0);
+          unawaited((missingStdout ? process.errors : process.output).close());
+        });
+        return process;
+      }, null);
+      await expectLater(
+        runtime.run(
+          Platform.resolvedExecutable,
+          const {},
+          const [],
+          const [],
+          timeout: Duration(microseconds: micros),
+          stdoutLimit: 47,
+          stderrLimit: 59,
+        ),
+        throwsA(
+          isA<RuntimeFailure>()
+              .having(
+                (error) => error.safeMessage,
+                'actual deadline and pending EOF',
+                'Helper deadline exceeded ($micros microseconds); pending: ${missingStdout ? 'stdout' : 'stderr'} EOF.',
+              )
+              .having(
+                (error) => error.cleanupDiagnostic,
+                'confirmed exit',
+                isNull,
+              ),
+        ),
+      );
+      expect(process.killed, true);
+    }
+  });
+  test(
+    'configured output limits retain actual stream or aggregate bounds',
+    () async {
+      for (final (stdoutLimit, stderrLimit, totalLimit, chunks, message) in [
+        (7, 19, 30, [(true, 8)], 'Helper stdout limit exceeded (7 bytes).'),
+        (
+          13,
+          29,
+          40,
+          [(true, 4), (true, 10)],
+          'Helper stdout limit exceeded (13 bytes).',
+        ),
+        (23, 5, 30, [(false, 6)], 'Helper stderr limit exceeded (5 bytes).'),
+        (
+          31,
+          17,
+          50,
+          [(false, 8), (false, 10)],
+          'Helper stderr limit exceeded (17 bytes).',
+        ),
+        (
+          20,
+          30,
+          11,
+          [(true, 6), (false, 6)],
+          'Helper combined output limit exceeded (11 bytes).',
+        ),
+        (
+          40,
+          50,
+          23,
+          [(false, 10), (true, 14)],
+          'Helper combined output limit exceeded (23 bytes).',
+        ),
+        (7, 19, 6, [(true, 8)], 'Helper stdout limit exceeded (7 bytes).'),
+      ]) {
+        final process = _ProcessFault();
+        scheduleMicrotask(() {
+          for (final (stdout, size) in chunks) {
+            (stdout ? process.output : process.errors).add(
+              List.filled(size, 1),
+            );
+          }
+          process.exited.complete(0);
+        });
+        final runtime = RuntimeProcesses(
+          (
+            executable,
+            arguments, {
+            required workingDirectory,
+            required environment,
+          }) async => process,
+          null,
+        );
+        await expectLater(
+          runtime.run(
+            Platform.resolvedExecutable,
+            const {},
+            const [],
+            const [],
+            timeout: const Duration(seconds: 1),
+            stdoutLimit: stdoutLimit,
+            stderrLimit: stderrLimit,
+            totalLimit: totalLimit,
+          ),
+          throwsA(
+            isA<RuntimeFailure>()
+                .having((error) => error.safeMessage, 'actual limit', message)
+                .having(
+                  (error) => error.cleanupDiagnostic,
+                  'confirmed cleanup',
+                  isNull,
+                ),
+          ),
+        );
+        expect(process.killed, true);
+      }
+      final process = _ProcessFault();
+      final runtime = RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async {
+        scheduleMicrotask(() {
+          process.output.add([1, 2, 3, 4]);
+          process.errors.add([5, 6, 7]);
+          process.exited.complete(0);
+          unawaited(process.output.close());
+          unawaited(process.errors.close());
+        });
+        return process;
+      }, null);
+      expect(
+        await runtime.run(
+          Platform.resolvedExecutable,
+          const {},
+          const [],
+          const [],
+          timeout: const Duration(seconds: 1),
+          stdoutLimit: 4,
+          stderrLimit: 3,
+          totalLimit: 7,
+        ),
+        [1, 2, 3, 4],
+      );
+      expect(process.killed, false);
+    },
+  );
+
   test('delivered final cancellation suppresses reachability absence warnings and retains proof', () async {
     for (final positive in [true, false]) {
       final root = await dartFixture(
@@ -72,6 +398,65 @@ forbidden_reachability:
   test(
     'unconfirmed cleanup is explicit and blocks later runtime launches',
     () async {
+      final unreaped = _ProcessFault();
+      var attempts = 0;
+      final runtime = RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async {
+        attempts++;
+        scheduleMicrotask(() {
+          unreaped.output.add(List.filled(8, 0));
+          unreaped.errors.add(List.filled(50, 0));
+        });
+        return unreaped;
+      }, null);
+      await expectLater(
+        runtime.run(
+          Platform.resolvedExecutable,
+          const {},
+          const [],
+          const [],
+          timeout: const Duration(seconds: 1),
+          stdoutLimit: 7,
+          stderrLimit: 19,
+        ),
+        throwsA(
+          isA<RuntimeFailure>()
+              .having(
+                (error) => error.safeMessage,
+                'first cause',
+                'Helper stdout limit exceeded (7 bytes).',
+              )
+              .having(
+                (error) => error.cleanupDiagnostic?['code'],
+                'independent cleanup',
+                'RUNTIME_CLEANUP_UNCONFIRMED',
+              ),
+        ),
+      );
+      await expectLater(
+        runtime.run(
+          Platform.resolvedExecutable,
+          const {},
+          const [],
+          const [],
+          timeout: const Duration(seconds: 1),
+          stdoutLimit: 7,
+          stderrLimit: 19,
+        ),
+        throwsA(
+          isA<RuntimeFailure>().having(
+            (error) => error.safeMessage,
+            'launch guard',
+            'Runtime launch guard: Previous runtime termination was not confirmed.',
+          ),
+        ),
+      );
+      expect(attempts, 1);
+      unreaped.exited.complete(0);
       final root = await dartFixture(policy: _twoProjects);
       var launches = 0;
       final stuck = _ProcessFault();
@@ -108,7 +493,44 @@ forbidden_reachability:
         1,
         reason: 'one failed Dart preflight, no later launches',
       );
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => (row['project_id'], row['code'], row['message'])),
+        [
+          (
+            'first',
+            'DART_SDK_UNAVAILABLE',
+            'Dart runtime preparation failed; see the specific operational causes.',
+          ),
+          (
+            'second',
+            'DART_SDK_UNAVAILABLE',
+            'Dart runtime preparation failed; see the specific operational causes.',
+          ),
+          (
+            'first',
+            'RUNTIME_CLEANUP_UNCONFIRMED',
+            'Dart SDK version preflight: Runtime termination could not be confirmed within 2 seconds; no further runtime or helper processes will be launched.',
+          ),
+          (
+            'second',
+            'RUNTIME_CLEANUP_UNCONFIRMED',
+            'Dart SDK version preflight: Runtime termination could not be confirmed within 2 seconds; no further runtime or helper processes will be launched.',
+          ),
+          (
+            'first',
+            'RUNTIME_OUTPUT_LIMIT_EXCEEDED',
+            'Dart SDK version preflight: Helper stderr limit exceeded (65536 bytes).',
+          ),
+          (
+            'second',
+            'RUNTIME_OUTPUT_LIMIT_EXCEEDED',
+            'Dart SDK version preflight: Helper stderr limit exceeded (65536 bytes).',
+          ),
+        ],
+      );
       expect(stuck.killed, true);
+      expect(watch.elapsed, greaterThanOrEqualTo(const Duration(seconds: 2)));
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     },
   );
@@ -443,6 +865,32 @@ forbidden_reachability:
       expect(
         jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
         contains('RUNTIME_CLEANUP_UNCONFIRMED'),
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => (row['project_id'], row['code'], row['message'])),
+        [
+          (
+            'first',
+            'DART_SDK_UNAVAILABLE',
+            'Dart runtime preparation (Dart SDK version preflight): Runtime cancellation: Inspection cancelled.',
+          ),
+          (
+            'second',
+            'DART_SDK_UNAVAILABLE',
+            'Dart runtime preparation: FormatException: Inspection cancelled.',
+          ),
+          (
+            null,
+            'INSPECTION_CANCELLED',
+            'Inspection was cancelled; verified evidence collected before cancellation is retained.',
+          ),
+          (
+            'first',
+            'RUNTIME_CLEANUP_UNCONFIRMED',
+            'Dart SDK version preflight: Runtime termination could not be confirmed within 2 seconds; no further runtime or helper processes will be launched.',
+          ),
+        ],
       );
       pending.complete(late);
       await Future<void>.delayed(const Duration(milliseconds: 20));
