@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/diagnostic/diagnostic.dart';
 // Pinned analyzer internals supply physical context and SDK evidence.
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
@@ -244,15 +245,10 @@ class DartAdapter {
         } on Object catch (error) {
           _recordCellFailure(cell, result, beforeFacts, error);
         } finally {
-          if (session._resources.failures.length != beforeFailures) {
-            _recordCellFailure(
-              cell,
-              result,
-              beforeFacts,
-              DartDiagnosticFailure(
-                session._resources.failures.skip(beforeFailures).join('; '),
-              ),
-            );
+          for (final failure in session._resources.failures.skip(
+            beforeFailures,
+          )) {
+            _recordCellFailure(cell, result, beforeFacts, failure);
           }
         }
       }
@@ -270,9 +266,18 @@ class DartAdapter {
         : WorkCoverage.failed;
     result.toolErrors.add({
       'code': 'DART_ANALYSIS_FAILED',
-      'message': error is RuntimeFailure
+      'message': error is DartListingFailure
+          ? 'Dart source acquisition (${error.operation}): ${error.description}'
+          : error is RuntimeFailure
           ? error.safeMessage
           : safeDartFailure(error, 'Dart source acquisition'),
+      'recovery_hints': error is DartListingFailure
+          ? const [
+              'Restore readable directory listings for the reported directory, then rerun check.',
+            ]
+          : const [
+              'Repair the source acquisition prerequisites and retry check with stable readable inputs.',
+            ],
     });
   }
 
@@ -314,12 +319,16 @@ class DartAdapter {
       cell.coverage = WorkCoverage.failed;
       result.unknowns.add({
         'code': 'DART_ANALYSIS_FAILED',
-        'message': 'No physical parsed unit.',
+        'message':
+            'Dart source parsing returned ${parsed.runtimeType} instead of a physical parsed unit.',
         'path': cell.file,
+        'recovery_hints': const [
+          'Restore a physical parsed unit for this admitted source using a consistent analyzer context, then rerun check.',
+        ],
       });
       return null;
     }
-    _checkParsedUnit(parsed, cell, result);
+    _checkParsedUnit(parsed, cell, result, absolute);
     return parsed;
   }
 
@@ -327,20 +336,18 @@ class DartAdapter {
     ParsedUnitResult parsed,
     SourceCell cell,
     ProjectEvidence result,
+    String absolute,
   ) {
     final version = sdkVersion;
     if (version == null) throw StateError('Dart SDK has not been prepared.');
-    void issue(String code, String message) {
+    for (final diagnostic in parsed.diagnostics) {
       cell.coverage = WorkCoverage.partial;
-      result.unknowns.add({
-        'code': code,
-        'message': message,
-        'path': cell.file,
-      });
-    }
-
-    if (parsed.diagnostics.isNotEmpty) {
-      issue('DART_PARSE_ERROR', 'Source has syntax errors.');
+      result.unknowns.add(
+        _syntaxDiagnostic(parsed, diagnostic, (
+          absolute: absolute,
+          file: cell.file,
+        )),
+      );
     }
     final language = parsed.unit.languageVersion;
     final effective = language.effective;
@@ -351,12 +358,53 @@ class DartAdapter {
           version,
         ) ||
         (override != null && override > language.package)) {
-      issue(
-        'UNSUPPORTED_ANALYSIS_CONFIGURATION',
-        'Dart language version exceeds the supported SDK, analyzer or package envelope.',
-      );
+      cell.coverage = WorkCoverage.partial;
+      result.unknowns.add({
+        'code': 'UNSUPPORTED_ANALYSIS_CONFIGURATION',
+        'message':
+            'Dart source language effective $effective, override ${override ?? 'none'}, '
+            'package ${language.package}; supported: ${dartLanguageSupportDescription(version)}.',
+        'path': cell.file,
+        'recovery_hints': const [
+          'Use a source language override within the prepared package, SDK and analyzer bounds, then rerun check.',
+        ],
+      });
     }
   }
+}
+
+Map<String, Object?> _syntaxDiagnostic(
+  ParsedUnitResult parsed,
+  Diagnostic diagnostic,
+  ({String absolute, String file}) source,
+) {
+  Map<String, Object?>? range;
+  final offset = diagnostic.offset;
+  final end = offset + diagnostic.length;
+  if (parsed.path == source.absolute &&
+      diagnostic.source.fullName == source.absolute &&
+      offset >= 0 &&
+      diagnostic.length >= 0 &&
+      end <= parsed.content.length) {
+    final startLocation = parsed.lineInfo.getLocation(offset);
+    final endLocation = parsed.lineInfo.getLocation(end);
+    range = directRangeWire(source.file, (
+      startLine: startLocation.lineNumber,
+      startColumn: startLocation.columnNumber,
+      endLine: endLocation.lineNumber,
+      endColumn: endLocation.columnNumber,
+    ));
+  }
+  return {
+    'code': 'DART_PARSE_ERROR',
+    'message':
+        'Dart source parsing reported ${diagnostic.diagnosticCode.lowerCaseName}.',
+    'path': source.file,
+    'source_range': range,
+    'recovery_hints': const [
+      'Repair the reported syntax diagnostic in this source file, then rerun check.',
+    ],
+  };
 }
 
 /// Admission failures and listing deltas share one project-local cursor.
@@ -403,17 +451,32 @@ class _AdmissionFailures {
     if (_recordOperational(error, stage, code)) return;
     final message = error is RuntimeFailure
         ? '$stage (Dart SDK version preflight): ${error.safeMessage}'
-        : error is DartDiagnosticFailure
+        : error is DartDiagnosticFailure || error is DartListingFailure
         ? '$stage: ${safeDartFailure(error, stage)}'
         : safeDartFailure(error, stage);
     errors.add({
       'code': code,
       'message': message,
-      if (error is InputTextDataFailure)
-        'recovery_hints': const [
-          'Repair the reported input UTF-8 encoding outside check, then rerun check.',
-        ],
+      'recovery_hints': _recoveryHints(error, runtime.sdkVersion != null),
     });
+  }
+
+  List<String> _recoveryHints(Object error, bool admittedSdk) {
+    if (error is InputTextDataFailure) {
+      return const [
+        'Repair the reported input UTF-8 encoding outside check, then rerun check.',
+      ];
+    }
+    if (error is DartListingFailure) {
+      return const [
+        'Restore readable directory listings for the reported directory, then rerun check.',
+      ];
+    }
+    return admittedSdk
+        ? const [
+            'Repair the reported context admission prerequisites, then rerun check.',
+          ]
+        : const [];
   }
 
   bool _recordOperational(Object error, String stage, String code) {
@@ -451,11 +514,9 @@ class _AdmissionFailures {
 
   void reportListing() {
     if (resources.failures.length == _reportedListings) return;
-    record(
-      DartDiagnosticFailure(
-        resources.failures.skip(_reportedListings).join('; '),
-      ),
-    );
+    for (final failure in resources.failures.skip(_reportedListings)) {
+      record(failure);
+    }
     _reportedListings = resources.failures.length;
   }
 }
@@ -489,6 +550,9 @@ class _DartProjectSession {
       evidence.toolErrors.add({
         'code': 'DART_ANALYSIS_FAILED',
         'message': message,
+        'recovery_hints': const [
+          'Repair analyzer context disposal and rerun check in a fresh process.',
+        ],
       });
     } finally {
       _contexts.clear();

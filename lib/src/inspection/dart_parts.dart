@@ -68,7 +68,7 @@ class DartParts {
       _exhaustionCause = error.cause;
       _gaps.add(error.cause);
     } finally {
-      _gaps.addAll(resources.failures);
+      _gaps.addAll(resources.failures.map((failure) => failure.description));
     }
   }
 

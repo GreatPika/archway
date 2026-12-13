@@ -373,9 +373,11 @@ the generic recovery path. Compact typed causes carry safe values and literal
 repair hints, without project identity or compiler handles. The project-local
 admission publisher supplies the actual stage and emits one compatible family
 summary when that stage has typed causes, retaining every distinct specific and
-independently delivered unclassified event. Existing native grouped listing
-deltas retain their producer cardinality; publication does not split their
-constituents. Generic-only stages gain no synthetic summary. Final Report
+independently delivered unclassified event. The provider catch retains one
+ordered detached listing event with actual directory identity, operation and
+safe detail. Admission and current-cell extraction consume each new event,
+without replacing observations or inventing source spans. Generic-only stages
+gain no synthetic summary. Final Report
 normalization alone deduplicates exact values within their original channel.
 Options validation detaches every independent blocker already returned for one
 entry before rejecting its context atom. An entry-local synchronous capture

@@ -20,6 +20,16 @@ class DartDiagnosticFailure extends FormatException {
   const DartDiagnosticFailure(super.message);
 }
 
+/// One detached failure from the actual provider directory-list transaction.
+class DartListingFailure {
+  final String directory;
+  final String operation;
+  final String detail;
+  const DartListingFailure(this.directory, this.operation, this.detail);
+
+  String get description => '$directory: $detail';
+}
+
 /// Internal Dart binding transport for an already classified operational cause.
 /// Attribution and stage belong to the actual project publication boundary.
 class DartOperationalFailure extends DartDiagnosticFailure {
@@ -56,6 +66,7 @@ bool isDartInputReadFailure(Object error) =>
 // would scatter the rule forbidding arbitrary provider text and raw sources.
 // ignore: cyclomatic-complexity
 String safeDartFailure(Object error, String operation) {
+  if (error is DartListingFailure) return error.description;
   if (error is DartDiagnosticFailure) {
     return 'FormatException: ${error.message}';
   }
@@ -182,7 +193,7 @@ class DartResources implements afs.ResourceProvider {
   final observations = <InputObservation>[];
   _ReadAttempts? _readAttempts;
   DartDirectoryObserver? _directoryObserver;
-  final failures = <String>[];
+  final failures = <DartListingFailure>[];
   final _seen = <String>{};
   Map<String, InputObservation>? _inputCapture;
   bool _recordingAliases = false;
@@ -780,7 +791,11 @@ class _DartFolder extends _DartResource implements afs.Folder {
       children = folder.getChildren().map(provider._wrap).toList();
     } on Object catch (error) {
       provider.failures.add(
-        '${observedFileUri(path)}: ${safeDartFailure(error, 'Dart directory listing')}',
+        DartListingFailure(
+          observedFileUri(path),
+          'Dart directory listing',
+          safeDartFailure(error, 'Dart directory listing'),
+        ),
       );
       rethrow;
     }

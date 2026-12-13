@@ -418,8 +418,23 @@ Fault-test dependencies exercise failure behavior through these seams. Real comp
   context-domain causes plus independent generic peers/repeats. This establishes
   stage publication, exact ordered rows and channel retention, not native discovery
   of those future context causes. Genuine synchronous inventory-level listing
-  refusals in sibling contexts retain their distinct generic rows without a synthetic summary. This does not establish
-  independent preservation inside a native getChildren grouped failure delta.
+  refusals in sibling contexts retain their distinct generic rows and literal
+  admission recovery without a synthetic summary. `test/dart_inspection_test.dart`
+  compares individual native syntax codes and independently authored UTF-16
+  ranges, actual language bounds, and a scoped extraction failure after an earlier
+  cell's retained dependency with a later viable cell. The existing assignment
+  owner tests preserve raw project-owned B descriptor/membership rows and full F
+  repeated-evidence rows; the common projection oracle separately establishes
+  final project attribution and null anchors. Temporary disposable owner-copy
+  observations must distinguish actual returned native collections and compiler-
+  swallowed provider listing faults from injected close/after-append faults and
+  a captured actual `InvalidPathResult` substituted at the defensive boundary.
+  That defensive result is not reachable through the pinned analyzer's normal
+  absolute-path parse route. Verify each actual returned collection's single
+  disposal and detached native references, including thrown close and zero
+  positives; preserve exact earlier/later facts, source attempts and independent
+  project/sibling completion. These bounded injections do not establish
+  spontaneous native faults or additional platform acceptance.
   `test/dart_provenance_inputs_test.dart` observes actual cold/warm physical starts
   and original input identities under success and controlled OS-level failure,
   separate supplier attribution and a new runtime with the opposite outcome.

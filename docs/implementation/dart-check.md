@@ -47,8 +47,31 @@ invocation prepares again; failed or successful outcomes never cross invocations
 Project-local operational publication retains distinct specifics and safe generic
 peers for each independently delivered event, with one family summary per stage
 only when typed causes exist. This does not alter context admission, listing work or the final exact-value normalization.
-Existing native grouped listing deltas retain their producer cardinality; this
-publication boundary does not split their constituents.
+Each actual provider `getChildren` catch retains one detached listing event with
+its attempted directory display identity, operation and safe available detail.
+Admission and current-cell extraction publish each newly recorded event in
+original delta order, including failures swallowed by the native compiler.
+The original input ledger remains independent; a listing failure is not an
+input observation. Operational events remain project-only `DART_ANALYSIS_FAILED`
+tool errors with stage-specific recovery, without invented source coordinates.
+A normal defensive non-parsed result remains a failed file unknown. The pinned
+analyzer returns that result only for a nonabsolute path; valid admitted paths
+cannot naturally reach it. Temporary captured-result verification must identify
+that boundary limit separately from real valid-input acquisition.
+
+Each diagnostic already returned with a parsed unit produces one file-level
+`DART_PARSE_ERROR` retaining its native diagnostic code. Coordinates use that
+same unit's line map only when native source identity and bounded offset/length
+prove the source range, including valid zero-width ranges. Source tokens and
+native message bodies are not displayed, and no source is reread or reparsed.
+Language refusals retain the parsed effective, override and package versions and
+the compatibility owner's actual SDK/analyzer envelope without changing admission
+predicates. Returned native collections are disposed once and their context and
+collection references detach in `finally`; close-only errors leave source
+assignment and attempted coverage intact, including zero-positive projects.
+Repeated descriptor/membership and terminal evidence disagreements retain their
+original per-ID messages and cardinalities, with recovery attached at the stage
+that established the disagreement.
 
 Package configuration diagnostics use only the map selected by
 `contextRoot.packagesFile` in a genuinely returned native context. Missing
