@@ -4,6 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/diagnostic/diagnostic.dart';
+import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' as yaml;
 import 'package:package_config/package_config_types.dart' as package_config;
@@ -13,6 +15,9 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 // Pinned analyzer internals supply physical context and SDK evidence.
 // ignore: implementation_imports
 import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
+// Match the diagnostic codes and include-warning format of the pinned parser.
+// ignore: implementation_imports
+import 'package:analyzer/src/diagnostic/diagnostic.dart' as analyzer_codes;
 
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
@@ -63,21 +68,25 @@ Set<String> _replayOptions(
   DartResources resources,
 ) {
   final options = <String>{};
-  for (final entry in context.contextRoot.optionsFileMap.entries) {
-    final capture = resources.captureReadAttempts(
-      () => AnalysisOptionsParseSession().parse(
-        sourceFactory: context.driver.sourceFactory,
-        contextRoot: context.contextRoot.root,
-        file: entry.key,
-      ),
+  final root = context.contextRoot;
+  for (final file in root.optionsFileMap.keys) {
+    final session = AnalysisOptionsParseSession();
+    AnalysisOptionsParseResult parse(afs.File source) => session.parse(
+      sourceFactory: context.driver.sourceFactory,
+      contextRoot: root.root,
+      file: source,
     );
-    if (capture.value.diagnostics.isNotEmpty) {
-      throw const FormatException('Dart options graph is incomplete.');
-    }
+    final capture = resources.captureReadAttempts(() => parse(file));
     final sources = capture.paths.toSet();
+    _validateOptionsDiagnostics(
+      capture.value.diagnostics,
+      sources,
+      (path) => parse(resources.getFile(path)).diagnostics,
+    );
     options.addAll(sources);
     for (final source in sources) {
       _validateOptionsCapabilities(
+        source,
         resources.getFile(source).readAsStringSync(),
       );
     }
@@ -85,23 +94,130 @@ Set<String> _replayOptions(
   return options;
 }
 
-void _validateOptionsCapabilities(String contents) {
-  final content = yaml.loadYaml(contents);
-  final analyzer = content is Map<Object?, Object?>
-      ? content['analyzer']
-      : null;
-  final experiments = analyzer is Map<Object?, Object?>
-      ? analyzer['enable-experiment']
-      : null;
-  if ((content is Map<Object?, Object?> && content['plugins'] != null) ||
-      (analyzer is Map<Object?, Object?> && analyzer['plugins'] != null)) {
-    throw const FormatException(
-      'Plugin-dependent Dart analysis is unsupported.',
+void _validateOptionsDiagnostics(
+  List<Diagnostic> diagnostics,
+  Set<String> sources,
+  List<Diagnostic> Function(String) diagnosticsFor,
+) {
+  // The parse session already owns the YAML and include graph. Cache only the
+  // direct causes returned when a reported file is used as the root.
+  final directCauses = <String, Map<String, Diagnostic>>{};
+  for (final diagnostic in diagnostics) {
+    if (_affectsOnlyDiagnosticReporting(diagnostic)) continue;
+    var blocking = diagnostic;
+    if (diagnostic.diagnosticCode == analyzer_codes.includedFileWarning) {
+      final cause = _includedOptionsCause(diagnostic.message, sources, (path) {
+        return directCauses.putIfAbsent(
+          path,
+          () => _directOptionsCauses(diagnosticsFor(path)),
+        );
+      });
+      if (cause != null && _affectsOnlyDiagnosticReporting(cause)) continue;
+      blocking = cause ?? diagnostic;
+    }
+    final code = blocking.diagnosticCode.lowerCaseName.toUpperCase();
+    throw FormatException(
+      'Dart analysis options ${blocking.source.fullName} [$code]: '
+      '${blocking.message}',
     );
   }
-  if (experiments is List && experiments.isNotEmpty) {
-    throw const FormatException(
-      'Experimental Dart analysis flags are unsupported.',
+}
+
+Map<String, Diagnostic> _directOptionsCauses(List<Diagnostic> diagnostics) {
+  final causes = <String, Diagnostic>{};
+  for (final diagnostic in diagnostics) {
+    if (diagnostic.diagnosticCode == analyzer_codes.includedFileWarning) {
+      continue;
+    }
+    final message = _includedWarningMessage(diagnostic);
+    // A blocking cause takes precedence if two codes render the same message.
+    if (_affectsOnlyDiagnosticReporting(diagnostic)) {
+      causes.putIfAbsent(message, () => diagnostic);
+    } else {
+      causes[message] = diagnostic;
+    }
+  }
+  return causes;
+}
+
+bool _affectsOnlyDiagnosticReporting(Diagnostic diagnostic) =>
+    diagnostic.diagnosticCode == analyzer_codes.undefinedLint ||
+    // Unknown names in analyzer.errors and cannot-ignore only affect reporting.
+    diagnostic.diagnosticCode == analyzer_codes.unrecognizedErrorCode;
+
+final _includedWarningPrefix = analyzer_codes.includedFileWarning.problemMessage
+    .split('{0}')
+    .first;
+final _includedWarningOffsets = RegExp(r'\([0-9]+\.\.-?[0-9]+\): ');
+
+Diagnostic? _includedOptionsCause(
+  String message,
+  Set<String> sources,
+  Map<String, Diagnostic> Function(String) directCausesFor,
+) {
+  if (!message.startsWith(_includedWarningPrefix)) return null;
+  Diagnostic? cause;
+  final pathStart = _includedWarningPrefix.length;
+  for (final offsets in _includedWarningOffsets.allMatches(
+    message,
+    pathStart,
+  )) {
+    // File names may contain the delimiter. These indices are UTF-16 boundaries
+    // of the ASCII framing found by the matcher, even for non-ASCII file names.
+    // ignore: avoid-substring
+    final path = message.substring(pathStart, offsets.start);
+    if (!sources.contains(path)) continue;
+    final match = directCausesFor(path)[message];
+    if (match == null) continue;
+    if (cause != null) return null;
+    cause = match;
+  }
+  return cause;
+}
+
+// The pinned Analyzer discards the original code when it wraps a diagnostic.
+// Only an exact native rewrap establishes the cause, including its source span.
+String _includedWarningMessage(Diagnostic cause) => Diagnostic.tmp(
+  source: cause.source,
+  offset: 0,
+  length: 0,
+  diagnosticCode: analyzer_codes.includedFileWarning,
+  arguments: [
+    cause.source.fullName,
+    cause.offset,
+    cause.offset + cause.length - 1,
+    cause.message,
+  ],
+).message;
+
+void _validateOptionsCapabilities(String source, String contents) {
+  final content = yaml.loadYaml(contents, sourceUrl: File(source).uri);
+  if (content == null) return;
+  if (content is! Map<Object?, Object?>) {
+    throw FormatException('Dart analysis options $source must be a mapping.');
+  }
+  switch (content['include']) {
+    case null || String():
+    case final List<Object?> includes
+        when includes.every((uri) => uri is String):
+      break;
+    default:
+      throw FormatException(
+        'Dart analysis options $source has an invalid include; '
+        'expected a URI or a list of URIs.',
+      );
+  }
+  final analyzer = content['analyzer'];
+  if (content['plugins'] != null ||
+      (analyzer is Map<Object?, Object?> && analyzer['plugins'] != null)) {
+    throw FormatException(
+      'Plugin-dependent Dart analysis is unsupported in $source.',
+    );
+  }
+  if (analyzer case {'enable-experiment': final List<Object?> flags}
+      when flags.isNotEmpty) {
+    throw FormatException(
+      'Experimental Dart analysis flags are unsupported in $source.',
     );
   }
 }

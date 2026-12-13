@@ -1433,6 +1433,13 @@ forbidden_reachability:
           Link('${root.path}/analysis_options.yaml').updateSync('second.yaml'),
     ),
     (
+      'included lint configuration',
+      'nested.yaml',
+      (root) =>
+          File('${root.path}/nested.yaml')
+              .writeAsStringSync('linter: {rules: [avoid_print]}\n'),
+    ),
+    (
       'disappearance',
       'lib/core/private.dart',
       (root) => File('${root.path}/lib/core/private.dart').deleteSync(),
@@ -1451,6 +1458,12 @@ forbidden_reachability:
         for (final name in ['first.yaml', 'second.yaml']) {
           await File('${root.path}/$name').writeAsString('{}');
         }
+        if (mutation == 'included lint configuration') {
+          await File('${root.path}/first.yaml')
+              .writeAsString('include: nested.yaml\n');
+          await File('${root.path}/nested.yaml')
+              .writeAsString('linter: {rules: [prefer_const_constructors]}\n');
+        }
         await Link('${root.path}/analysis_options.yaml').create('first.yaml');
         final report = await runZoned(
           () => checkPhysical(root, 2),
@@ -1463,6 +1476,9 @@ forbidden_reachability:
           expectedEdges: initiallyAbsent ? 2 : 1,
           initiallyAbsent: initiallyAbsent,
         );
+        if (mutation == 'included lint configuration') {
+          expect(payload['tool_errors'], isEmpty);
+        }
         if (mutation == 'alias mapping') {
           expect(
             jsonObject(payload['input_identity'])['aliases'],

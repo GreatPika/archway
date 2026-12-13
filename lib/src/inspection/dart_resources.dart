@@ -34,8 +34,7 @@ String decodeInputText(List<int> bytes) {
 /// A terminal absence confirmed and recorded by the native read transaction.
 /// Unresolved routes and failed regular-file reads never produce this marker.
 class ConfirmedAbsentInput extends FileSystemException {
-  ConfirmedAbsentInput(String path)
-    : super('Analyzer input is not a regular file', path);
+  ConfirmedAbsentInput(String path) : super('Dart input file is missing', path);
 }
 
 /// A completed native observation proved a different kind, rather than an I/O fault.
