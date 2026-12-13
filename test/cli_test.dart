@@ -9,7 +9,8 @@ import 'package:crypto/crypto.dart';
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 import 'support/dart_fixture.dart';
-import 'support/dart_package_fixtures.dart' show hostedFixture;
+import 'support/dart_package_fixtures.dart'
+    show hostedFixture, readLockedPackage;
 
 // Each disposable fixture owns its root, buffers and teardown. Direct CLI
 // assertions cover public envelopes, streams and write effects, including usage
@@ -292,9 +293,32 @@ examples:
     );
   });
   test('text results retain operational status, policy attribution and check channels', () async {
-    final root = await dartFixture(
-      main: "import '../core/private.dart';\nimport 'missing.dart';\n",
+    final root = await hostedFixture();
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import 'package:collection/collection.dart';\n"
+      "import 'package:collection/collection.dart';\n"
+      "import '../core/private.dart';\n",
     );
+    final locked = await readLockedPackage(root, 'collection');
+    final lock = File('${root.path}/pubspec.lock');
+    final originalLock = await lock.readAsString();
+    final changedLock = originalLock.replaceFirst(
+      'version: "${locked['version']}"',
+      'version: "0.0.0"',
+    );
+    expect(changedLock, isNot(originalLock));
+    await lock.writeAsString(changedLock);
+    final packageConfig = File('${root.path}/.dart_tool/package_config.json');
+    final collection = jsonObjects(
+      jsonObject(jsonDecode(await packageConfig.readAsString()))['packages'],
+    ).singleWhere((row) => row['name'] == 'collection');
+    final manifest = Directory.fromUri(
+      packageConfig.uri.resolve(collection['rootUri'] as String),
+    ).uri.resolve('pubspec.yaml');
+    final hints = [
+      'Check the installed target manifest at $manifest.',
+      'Check the selected pub lock at pubspec.lock.',
+    ];
     final policy = File('${root.path}/selected.yaml');
     await policy.writeAsString(
       '$dartPolicy\nforbidden_reachability:\n  unused:\n    from: [{path: lib/app/main.dart}]\n    to: [{path: lib/core/private.dart}]\n    ignore_edges: [{from: lib/app/main.dart, to: {path: lib/app/main.dart}}]\n',
@@ -362,6 +386,49 @@ examples:
         ]) {
           channels[channel] = payload[channel];
         }
+      }
+      if (command == 'check' &&
+          status == 'incomplete' &&
+          (jsonObject(payload)['observed'] as Map<String, Object?>)['edges'] ==
+              3) {
+        final unresolved = jsonObjects(channels['unknowns'])
+            .where((row) => row['code'] == 'UNRESOLVED_IMPORT')
+            .toList();
+        expect(unresolved.map((row) => row['recovery_hints']), [hints, hints]);
+        final blocks = text.toString().split(
+          RegExp(r'(?=  (?:error|warning|info) )'),
+        );
+        final gaps = blocks
+            .where((block) => block.startsWith('  error UNRESOLVED_IMPORT:'))
+            .toList();
+        expect(gaps, hasLength(2));
+        for (var index = 0; index < gaps.length; index++) {
+          expect(gaps[index], contains('    Project: app\n'));
+          expect(gaps[index], contains('    Path: lib/app/main.dart\n'));
+          expect(
+            gaps[index],
+            contains(
+              '    Source: lib/app/main.dart:${index + 1}:1-${index + 1}:45\n',
+            ),
+          );
+          expect(
+            gaps[index],
+            contains(
+              'Dart target provenance is not proven: installed version conflicts with selected metadata.',
+            ),
+          );
+          expect(
+            gaps[index],
+            contains('    Hint: ${hints[0]}\n    Hint: ${hints[1]}\n'),
+          );
+        }
+        final denial = blocks.singleWhere(
+          (block) => block.startsWith('  error DEPENDENCY_NOT_ALLOWED:'),
+        );
+        expect(denial, contains('    Project: app\n'));
+        expect(denial, contains('    Policy: selected.yaml#/nodes/0/allows\n'));
+        expect(denial, contains('    Source: lib/app/main.dart:3:1-3:31\n'));
+        expect(denial, isNot(contains('    Hint:')));
       }
       for (final entry in channels.entries) {
         final rows = jsonObjects(entry.value);

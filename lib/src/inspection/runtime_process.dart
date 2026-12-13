@@ -18,12 +18,26 @@ Map<String, dynamic> _cleanupDiagnostic() => {
   'source_range': null,
 };
 
+class _RuntimeProcessFailure extends FormatException {
+  const _RuntimeProcessFailure(super.message);
+}
+
 class RuntimeFailure implements Exception {
   final Object _cause;
   final bool _cleanupUnconfirmed;
-  RuntimeFailure(this._cause, this._cleanupUnconfirmed);
+  final String? _operation;
+  RuntimeFailure(this._cause, this._cleanupUnconfirmed, [this._operation]);
   Map<String, dynamic>? get cleanupDiagnostic =>
       _cleanupUnconfirmed ? _cleanupDiagnostic() : null;
+
+  /// Public projection excludes arbitrary process/provider exception text.
+  String get safeMessage {
+    final cause = _cause;
+    if (cause is _RuntimeProcessFailure) return cause.toString();
+    final code = cause is ProcessException ? cause.errorCode : null;
+    return '${_operation ?? 'Runtime operation'} failed (${cause.runtimeType}'
+        '${code == null ? '' : ', OS code $code'}).';
+  }
 
   @override
   String toString() => _cause.toString();
@@ -91,11 +105,11 @@ class RuntimeProcesses {
     int? totalLimit,
   }) async {
     if (_launchBlocked) {
-      throw const FormatException(
+      throw const _RuntimeProcessFailure(
         'Previous runtime termination was not confirmed.',
       );
     }
-    if (cancelled) throw const FormatException('Inspection cancelled.');
+    if (cancelled) throw const _RuntimeProcessFailure('Inspection cancelled.');
     final completed = Completer<List<int>>();
     final out = BytesBuilder(copy: false);
     var stdoutBytes = 0, stderrBytes = 0;
@@ -103,17 +117,21 @@ class RuntimeProcesses {
     var ending = false, spawnFailed = false, cleanupExpired = false;
     var terminationConfirmed = false;
     int? exit;
+    String? failedOperation;
     Process? process;
     Future<void>? inputClose;
     final elapsed = Stopwatch()..start();
     StreamSubscription<List<int>>? stdoutSubscription, stderrSubscription;
-    void fail(Object error) {
-      if (!completed.isCompleted) completed.completeError(error);
+    void fail(Object error, [String operation = 'Runtime operation']) {
+      if (!completed.isCompleted) {
+        failedOperation = operation;
+        completed.completeError(error);
+      }
     }
 
     void finish() {
       if (elapsed.elapsed >= timeout) {
-        fail(const FormatException('Helper deadline exceeded.'));
+        fail(const _RuntimeProcessFailure('Helper deadline exceeded.'));
         return;
       }
       if (exit != null &&
@@ -129,10 +147,11 @@ class RuntimeProcesses {
     // left waiting for exit: a pipe/write failure itself starts cleanup.
     final timer = Timer(
       timeout,
-      () => fail(const FormatException('Helper deadline exceeded.')),
+      () => fail(const _RuntimeProcessFailure('Helper deadline exceeded.')),
     );
     final cancellationWaiter = _CancellationWaiter()
-      ..callback = () => fail(const FormatException('Inspection cancelled.'));
+      ..callback = () =>
+          fail(const _RuntimeProcessFailure('Inspection cancelled.'));
     unawaited(_cancellation?.then(cancellationWaiter.deliver));
     final spawning = Future<Process>.sync(() {
       if (_startProcess != null) {
@@ -167,12 +186,18 @@ class RuntimeProcesses {
                 if (stdoutBytes > stdoutLimit ||
                     totalLimit != null &&
                         stdoutBytes + stderrBytes > totalLimit) {
-                  fail(const FormatException('Helper stdout limit exceeded.'));
+                  fail(
+                    const _RuntimeProcessFailure(
+                      'Helper stdout limit exceeded.',
+                    ),
+                  );
                 } else if (!completed.isCompleted) {
                   out.add(bytes);
                 }
               },
-              onError: fail,
+              onError: (Object error) {
+                fail(error, 'Runtime stdout read');
+              },
               onDone: () {
                 stdoutEnded = true;
                 finish();
@@ -184,10 +209,16 @@ class RuntimeProcesses {
                 if (stderrBytes > stderrLimit ||
                     totalLimit != null &&
                         stdoutBytes + stderrBytes > totalLimit) {
-                  fail(const FormatException('Helper stderr limit exceeded.'));
+                  fail(
+                    const _RuntimeProcessFailure(
+                      'Helper stderr limit exceeded.',
+                    ),
+                  );
                 }
               },
-              onError: fail,
+              onError: (Object error) {
+                fail(error, 'Runtime stderr read');
+              },
               onDone: () {
                 stderrEnded = true;
                 finish();
@@ -197,27 +228,31 @@ class RuntimeProcesses {
               current.exitCode.then((code) {
                 exit = code;
                 if (code != 0) {
-                  fail(FormatException('Helper exited with code $code.'));
+                  fail(
+                    _RuntimeProcessFailure('Helper exited with code $code.'),
+                  );
                 }
                 finish();
-              }, onError: fail),
+              }, onError: (Object error) => fail(error, 'Runtime exit wait')),
             );
+            var inputOperation = 'Runtime stdin write';
             unawaited(
               Future<void>.sync(() async {
                 current.stdin.add(input);
+                inputOperation = 'Runtime stdin close';
                 await (inputClose = current.stdin.close());
               }).then((_) {
                 inputEnded = true;
                 finish();
-              }, onError: fail),
+              }, onError: (Object error) => fail(error, inputOperation)),
             );
           } on Object catch (error) {
-            fail(error);
+            fail(error, 'Runtime pipe setup');
           }
         },
         onError: (Object error) {
           spawnFailed = true;
-          fail(error);
+          fail(error, 'Runtime spawn');
         },
       ),
     );
@@ -261,7 +296,7 @@ class RuntimeProcesses {
         stderrSubscription?.cancel().ignore();
       }
       Error.throwWithStackTrace(
-        RuntimeFailure(error, _launchBlocked),
+        RuntimeFailure(error, _launchBlocked, failedOperation),
         stackTrace,
       );
     } finally {

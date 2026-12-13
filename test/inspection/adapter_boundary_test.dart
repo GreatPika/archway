@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
+import 'package:archway/src/cli/cli_output.dart';
 import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/corpus.dart';
 import 'package:archway/src/inspection/inspection.dart';
@@ -22,6 +23,8 @@ import 'package:test/test.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/json_values.dart';
+import '../support/dart_fixture.dart';
+import '../../tool/validation/json_schema.dart';
 
 final _alternate = _format({'imports': true, 'patches': false}, {'.unit'}, {
   'sys',
@@ -48,6 +51,19 @@ ProjectFormat _format(
 );
 
 void main() {
+  // Complete authored fields are asserted by the callbacks at Inspection.check.
+  // ignore: missing-test-assertion
+  test(
+    'project diagnostics preserve all fields and their original channels',
+    _projectFields,
+  );
+  // The callback compares exact channels and native safe publication together.
+  // ignore: missing-test-assertion
+  test(
+    'project projection preserves safe identities, exact order and opaque failures',
+    _safeProjection,
+  );
+
   // The callback observes the real common acquisition boundaries and report.
   // ignore: missing-test-assertion
   test(
@@ -2156,5 +2172,335 @@ Future<void> _exampleAcquisition() async {
       expect(directories, 0);
       expect(types.every((path) => path.endsWith('/architecture.yaml')), true);
     }
+  }
+}
+
+Future<Report> _diagnosticCheck(
+  Directory root,
+  List<Map<String, Object?>> unknowns,
+  List<Map<String, Object?>> errors,
+) => Inspection(
+  adapter: InspectionAdapterBinding(
+    format: _alternate,
+    adapterVersion: 'fixture-release',
+    repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    open: (runtime, selectedMainRoot) => InspectionAdapter(
+      analysisRuntimeVersion: () => 'fixture-runtime',
+      admit: (request) async => ProjectSession(
+        ProjectEvidence(request, [], [], errors, discoveryComplete: true)
+          ..unknowns.addAll(unknowns),
+        acquire: () => Future<void>.value(),
+        retire: () => Future<void>.value(),
+      ),
+    ),
+  ),
+).check(RepositorySelection(root.path));
+
+// Keep the independent complete rows and post-publication mutation at the same
+// public-seam observation; separating fields would weaken channel attribution.
+// ignore: source-lines-of-code, halstead-volume
+Future<void> _projectFields() async {
+  final root = await _root();
+  final policy = _policy()..remove('external_dependencies');
+  await _writePolicy(root, policy);
+  final unknownHints = [
+    'Repair the selected input.',
+    'Retry the check.',
+    'Retry the check.',
+  ];
+  final toolHints = ['Restore the tool prerequisite.', 'Retry the check.'];
+  final unknown = <String, Object?>{
+    'code': 'FIXTURE_UNKNOWN',
+    'severity': 'warning',
+    'message': 'Independent evidence gap.',
+    'project_id': 'supplied-project',
+    'path': 'src/one.unit',
+    'source_range': {
+      'path': 'src/one.unit',
+      'start': {'line': 2, 'column': 3},
+      'end': {'line': 2, 'column': 8},
+    },
+    'rule_pointer': '/nodes/0/public',
+    'recovery_hints': unknownHints,
+  };
+  final tool = <String, Object?>{
+    'code': 'FIXTURE_TOOL_FAILURE',
+    'severity': 'info',
+    'message': 'Independent acquisition refusal.',
+    'project_id': 'another-supplied-project',
+    'path': 'src/two.unit',
+    'source_range': {
+      'path': 'src/two.unit',
+      'start': {'line': 4, 'column': 1},
+      'end': {'line': 5, 'column': 2},
+    },
+    'rule_pointer': '/projects/0/package_roots',
+    'recovery_hints': toolHints,
+  };
+  final report = await _diagnosticCheck(root, [unknown], [tool]);
+  unknownHints.add('Late caller mutation.');
+  toolHints.clear();
+  expect(report.payload['unknowns'], [
+    {
+      'code': 'FIXTURE_UNKNOWN',
+      'severity': 'warning',
+      'message': 'Independent evidence gap.',
+      'project_id': 'app',
+      'path': 'src/one.unit',
+      'source_range': {
+        'path': 'src/one.unit',
+        'start': {'line': 2, 'column': 3},
+        'end': {'line': 2, 'column': 8},
+      },
+      'rule_pointer': '/nodes/0/public',
+      'recovery_hints': [
+        'Repair the selected input.',
+        'Retry the check.',
+        'Retry the check.',
+      ],
+    },
+  ]);
+  expect(report.payload['tool_errors'], [
+    {
+      'code': 'FIXTURE_TOOL_FAILURE',
+      'severity': 'info',
+      'message': 'Independent acquisition refusal.',
+      'project_id': 'app',
+      'path': 'src/two.unit',
+      'source_range': {
+        'path': 'src/two.unit',
+        'start': {'line': 4, 'column': 1},
+        'end': {'line': 5, 'column': 2},
+      },
+      'rule_pointer': '/projects/0/package_roots',
+      'recovery_hints': ['Restore the tool prerequisite.', 'Retry the check.'],
+    },
+  ]);
+}
+
+// One authored multi-channel inventory checks ordering, exact duplicates and
+// safe anchors beside the original native exception publication boundary.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+Future<void> _safeProjection() async {
+  final root = await _root();
+  await Directory('${root.path}/src').create();
+  await _writePolicy(
+    root,
+    _policy()
+      ..remove('external_dependencies')
+      ..['scope'] = ['src/'],
+  );
+  final external = await _root();
+  final first = File('${external.path}/one.unit');
+  final second = File('${root.path}/bad[one].unit');
+  await first.writeAsString('\n\n\n\n\n\nSOURCE_BODY_SENTINEL\n');
+  await second.writeAsString('\n\nENVIRONMENT_DUMP_SENTINEL\n');
+  await _prepareDistinctPosixRoutes([external, root]);
+  final rows = <Map<String, Object?>>[
+    {
+      'code': 'FIXTURE_LOCATION',
+      'message': 'External gap.',
+      'path': first.path,
+      'source_range': {
+        'path': first.path,
+        'start': {'line': 7, 'column': 2},
+        'end': {'line': 7, 'column': 9},
+      },
+    },
+    {
+      'code': 'FIXTURE_LOCATION',
+      'message': 'Unportable gap.',
+      'path': 'bad[one].unit',
+      'source_range': {
+        'path': 'bad[one].unit',
+        'start': {'line': 3, 'column': 1},
+        'end': {'line': 3, 'column': 4},
+      },
+    },
+    {'code': 'FIXTURE_PROJECT', 'message': 'Project-only gap.'},
+    if (!Platform.isWindows)
+      for (final path in [
+        '${external.path}/routes/alias/../leaf.unit',
+        '${external.path}/routes/leaf.unit',
+        './routes/alias/../leaf.unit',
+        './routes/leaf.unit',
+      ])
+        {
+          'code': 'FIXTURE_ROUTE',
+          'message': 'Native route refused.',
+          'path': path,
+          'source_range': {
+            'path': path,
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 2},
+          },
+        },
+    {
+      'code': 'FIXTURE_TIE',
+      'message': 'Same gap.',
+      'recovery_hints': ['Z'],
+    },
+    {
+      'code': 'FIXTURE_TIE',
+      'message': 'Same gap.',
+      'recovery_hints': ['A'],
+    },
+    {
+      'code': 'FIXTURE_TIE',
+      'message': 'Same gap.',
+      'recovery_hints': ['A'],
+    },
+  ];
+  final report = await _diagnosticCheck(root, rows, rows);
+  final expected = [
+    {
+      'code': 'FIXTURE_LOCATION',
+      'severity': 'error',
+      'message': 'External gap. Resource: ${first.uri}:7:2-7:9.',
+      'path': null,
+      'source_range': null,
+      'project_id': 'app',
+      'rule_pointer': null,
+      'recovery_hints': <String>[],
+    },
+    {
+      'code': 'FIXTURE_LOCATION',
+      'severity': 'error',
+      'message': 'Unportable gap. Resource: bad%5Bone%5D.unit:3:1-3:4.',
+      'path': null,
+      'source_range': null,
+      'project_id': 'app',
+      'rule_pointer': null,
+      'recovery_hints': <String>[],
+    },
+    {
+      'code': 'FIXTURE_PROJECT',
+      'severity': 'error',
+      'message': 'Project-only gap.',
+      'path': null,
+      'source_range': null,
+      'project_id': 'app',
+      'rule_pointer': null,
+      'recovery_hints': <String>[],
+    },
+    if (!Platform.isWindows)
+      for (final message in [
+        'Native route refused. Resource: ./routes/alias/../leaf.unit:1:1-1:2.',
+        'Native route refused. Resource: ./routes/leaf.unit:1:1-1:2.',
+        'Native route refused. Resource: ${external.uri}routes/alias/../leaf.unit:1:1-1:2.',
+        'Native route refused. Resource: ${external.uri}routes/leaf.unit:1:1-1:2.',
+      ])
+        {
+          'code': 'FIXTURE_ROUTE',
+          'severity': 'error',
+          'message': message,
+          'path': null,
+          'source_range': null,
+          'project_id': 'app',
+          'rule_pointer': null,
+          'recovery_hints': <String>[],
+        },
+    {
+      'code': 'FIXTURE_TIE',
+      'severity': 'error',
+      'message': 'Same gap.',
+      'path': null,
+      'source_range': null,
+      'project_id': 'app',
+      'rule_pointer': null,
+      'recovery_hints': ['A'],
+    },
+    {
+      'code': 'FIXTURE_TIE',
+      'severity': 'error',
+      'message': 'Same gap.',
+      'path': null,
+      'source_range': null,
+      'project_id': 'app',
+      'rule_pointer': null,
+      'recovery_hints': ['Z'],
+    },
+  ];
+  final schemaValue = jsonObject(
+    jsonDecode(
+      File('contracts/json/public-result.schema.json').readAsStringSync(),
+    ),
+  );
+  final schema = ContractSchema(schemaValue);
+  final diagnosticSchema = ContractSchema({
+    r'$ref': r'#/$defs/diagnostic',
+    r'$defs': schemaValue[r'$defs'],
+  });
+  final envelope = CliOutcome.inspection(
+    CliIdentity('check', root.path, 'architecture.yaml', report.policyHash),
+    report,
+  ).toJson();
+  final nativeRoot = await dartFixture(main: 'class Main {}');
+  final out = StringBuffer(), err = StringBuffer();
+  final exit = await runZoned(
+    () => CLI().run(['--root', nativeRoot.path, 'check'], CliStreams(out, err)),
+    zoneValues: {
+      #archwayDartContextAdmission:
+          (String stage, String project, Object context) {
+            if (stage == 'candidate') {
+              throw const FormatException(
+                'credential=https://user:PASSWORD_SENTINEL@example.invalid/',
+                'SOURCE_BODY_SENTINEL ENVIRONMENT_DUMP_SENTINEL',
+                4,
+              );
+            }
+          },
+    },
+  );
+  expect(exit, 2);
+  expect(err.toString(), '');
+  final native = jsonObject(jsonDecode(out.toString()));
+  expect(schema.errors(native), isEmpty);
+  expect(jsonObject(native['payload'])['tool_errors'], [
+    {
+      'code': 'DART_ANALYSIS_FAILED',
+      'severity': 'error',
+      'message': 'Dart context admission failed (FormatException).',
+      'path': null,
+      'source_range': null,
+      'project_id': 'app',
+      'rule_pointer': null,
+      'recovery_hints': <String>[],
+    },
+  ]);
+  for (final channel in ['unknowns', 'tool_errors']) {
+    for (final row in jsonObjects(report.payload[channel])) {
+      expect(diagnosticSchema.errors(row), isEmpty);
+    }
+  }
+  expect(report.payload['unknowns'], expected);
+  expect(report.payload['tool_errors'], expected);
+  for (final sentinel in [
+    'PASSWORD_SENTINEL',
+    'SOURCE_BODY_SENTINEL',
+    'ENVIRONMENT_DUMP_SENTINEL',
+  ]) {
+    expect(jsonEncode([envelope, native]), isNot(contains(sentinel)));
+  }
+}
+
+// POSIX resolves parent segments after the alias, so these paths reach actual
+// different files without relying on URI normalization or a simulated provider.
+Future<void> _prepareDistinctPosixRoutes(List<Directory> directories) async {
+  if (Platform.isWindows) return;
+  for (final directory in directories) {
+    await Directory('${directory.path}/routes').create();
+    await Directory('${directory.path}/other/child').create(recursive: true);
+    await File('${directory.path}/routes/leaf.unit').writeAsString('base');
+    await File('${directory.path}/other/leaf.unit').writeAsString('other');
+    await Link('${directory.path}/routes/alias').create('../other/child');
+    expect(
+      await File('${directory.path}/routes/alias/../leaf.unit').readAsString(),
+      'other',
+    );
+    expect(
+      await File('${directory.path}/routes/leaf.unit').readAsString(),
+      'base',
+    );
   }
 }

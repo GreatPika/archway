@@ -106,13 +106,13 @@ class DartAdapter {
 
     try {
       if (_runtime.cancelled) {
-        throw const FormatException('Inspection cancelled.');
+        throw const DartDiagnosticFailure('Inspection cancelled.');
       }
       await _dartRuntime.prepare(request.selection.root, resources);
       // Shared successful cold/warm continuation guard: preparation may have
       // completed while cancellation was delivered at its existing await.
       if (_runtime.cancelled) {
-        throw const FormatException('Inspection cancelled.');
+        throw const DartDiagnosticFailure('Inspection cancelled.');
       }
       final roots = request.project.packageRoots
           .map((s) => p.normalize(p.join(request.selection.root, s)))
@@ -246,7 +246,9 @@ class DartAdapter {
               cell,
               result,
               beforeFacts,
-              session._resources.failures.skip(beforeFailures).join('; '),
+              DartDiagnosticFailure(
+                session._resources.failures.skip(beforeFailures).join('; '),
+              ),
             );
           }
         }
@@ -265,7 +267,9 @@ class DartAdapter {
         : WorkCoverage.failed;
     result.toolErrors.add({
       'code': 'DART_ANALYSIS_FAILED',
-      'message': error.toString(),
+      'message': error is RuntimeFailure
+          ? error.safeMessage
+          : safeDartFailure(error, 'Dart source acquisition'),
     });
   }
 
@@ -370,14 +374,23 @@ class _AdmissionFailures {
       'code': runtime.sdkVersion == null
           ? 'DART_SDK_UNAVAILABLE'
           : 'DART_ANALYSIS_FAILED',
-      'message': error.toString(),
+      'message': error is RuntimeFailure
+          ? error.safeMessage
+          : safeDartFailure(
+              error,
+              runtime.sdkVersion == null
+                  ? 'Dart runtime preparation'
+                  : 'Dart context admission',
+            ),
     });
   }
 
   void reportListing() {
     if (resources.failures.length == _reportedListings) return;
     record(
-      FormatException(resources.failures.skip(_reportedListings).join('; ')),
+      DartDiagnosticFailure(
+        resources.failures.skip(_reportedListings).join('; '),
+      ),
     );
     _reportedListings = resources.failures.length;
   }
@@ -404,7 +417,7 @@ class _DartProjectSession {
     } on Object catch (error) {
       String message;
       try {
-        message = error.toString();
+        message = safeDartFailure(error, 'Dart analysis context close');
       } on Object {
         message =
             'Dart analysis context close failed (error message unavailable).';

@@ -43,6 +43,50 @@ Map<String, Object?> inspectionDiagnostic(
   'recovery_hints': List<String>.unmodifiable(recoveryHints),
 };
 
+/// Admit only the original portable spelling; diagnostics never repair identity.
+String? portableDiagnosticPath(String? path) {
+  if (path == null || path.contains('\\')) return null;
+  try {
+    return normalizeRepositoryPath(path, file: true) == path ? path : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Coordinates belong only to their proven source and use one-based UTF-16 units.
+Map<String, Object?>? diagnosticSourceRange(String? path, Object? value) {
+  if (path == null || value is! Map<String, Object?> || value['path'] != path) {
+    return null;
+  }
+  final start = _diagnosticPosition(value['start']);
+  final end = _diagnosticPosition(value['end']);
+  if (start == null ||
+      end == null ||
+      end.line < start.line ||
+      end.line == start.line && end.column < start.column) {
+    return null;
+  }
+  return {
+    'path': path,
+    'start': {'line': start.line, 'column': start.column},
+    'end': {'line': end.line, 'column': end.column},
+  };
+}
+
+({int line, int column})? _diagnosticPosition(Object? value) {
+  if (value is! Map<String, Object?>) return null;
+  final line = value['line'], column = value['column'];
+  if (line is! int || column is! int || line < 1 || column < 1) return null;
+  return (line: line, column: column);
+}
+
+/// Safe display of already available coordinates when wire anchors are null.
+String diagnosticCoordinates(Map<String, Object?> range) {
+  final start = range['start'] as Map<String, Object?>;
+  final end = range['end'] as Map<String, Object?>;
+  return ":${start['line']}:${start['column']}-${end['line']}:${end['column']}";
+}
+
 int _nullableCompare(Object? a, Object? b) => a == null
     ? (b == null ? 0 : -1)
     : b == null

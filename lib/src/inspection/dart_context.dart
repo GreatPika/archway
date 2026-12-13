@@ -39,7 +39,9 @@ Map<String, Object?> describeDartContext(
   final options = _replayOptions(context, resources);
   final packages = context.contextRoot.packagesFile;
   if (packages == null) {
-    throw const FormatException('Prepared package_config.json is required.');
+    throw const DartDiagnosticFailure(
+      'Prepared package_config.json is required.',
+    );
   }
   final config = _preparedPackages(resources, packages.path, sdkVersion);
   _validateContextMapping(context.contextRoot.root.path, config);
@@ -116,11 +118,77 @@ void _validateOptionsDiagnostics(
       blocking = cause ?? diagnostic;
     }
     final code = blocking.diagnosticCode.lowerCaseName.toUpperCase();
-    throw FormatException(
-      'Dart analysis options ${blocking.source.fullName} [$code]: '
-      '${blocking.message}',
+    throw DartDiagnosticFailure(
+      'Dart analysis options ${Uri.file(blocking.source.fullName)} [$code]: '
+      '${_safeOptionsDetail(blocking)}',
     );
   }
+}
+
+// Publication only: the native code already decided admission above. The pinned
+// formatter discards arguments, so exact framing recovers display operands only.
+String _safeOptionsDetail(Diagnostic diagnostic) {
+  final message = diagnostic.message;
+  return switch (diagnostic.diagnosticCode) {
+        analyzer_codes.includeFileNotFound => _missingOptionsInclude(message),
+        analyzer_codes.invalidSectionFormat
+            when message == "Invalid format for the 'exclude' section." =>
+          message,
+        analyzer_codes.parseError when message == 'Expected node content.' =>
+          message,
+        analyzer_codes.includedFileParseError => _optionsParseDetail(message),
+        analyzer_codes.includedFileWarning => _optionsCycleDetail(message),
+        _ => null,
+      } ??
+      'Check the analysis options and their includes for this native diagnostic.';
+}
+
+String? _optionsParseDetail(String message) {
+  final match = RegExp(
+    r'^Expected node content\.? in ([^\r\n]+)\(([0-9]+)\.\.([0-9]+)\)$',
+  ).firstMatch(message);
+  if (match == null) return null;
+  return 'Expected node content in ${Uri.file(match[1] ?? '')}(${match[2]}..${match[3]}).';
+}
+
+String? _optionsCycleDetail(String message) {
+  final match = RegExp(
+    r'^Warning in the included options file ([^\r\n]+)\(([0-9]+)\.\.(-?[0-9]+)\): The file includes itself recursively\.$',
+  ).firstMatch(message);
+  if (match == null) return null;
+  return 'The file ${Uri.file(match[1] ?? '')} includes itself recursively.';
+}
+
+String? _missingOptionsInclude(String message) {
+  final match = RegExp(
+    r"^The URI '([^'\r\n]*)' included in '([^'\r\n]*)' can't be found when analyzing '([^'\r\n]*)'\.$",
+  ).firstMatch(message);
+  if ([match?[1], match?[2], match?[3]] case [
+    final String operand,
+    final String including,
+    final String root,
+  ]) {
+    return "The URI '${_safeOptionsUri(operand)}' included in "
+        "'${Uri.file(including)}' can't be found when analyzing '${Uri.file(root)}'.";
+  }
+  return null;
+}
+
+String _safeOptionsUri(String operand) {
+  if (operand.length > 4096 || RegExp(r'[\x00-\x20\x7f]').hasMatch(operand)) {
+    return '(unavailable URI)';
+  }
+  final uri = Uri.tryParse(operand);
+  if (uri == null ||
+      !{'', 'file', 'package', 'http', 'https'}.contains(uri.scheme)) {
+    return '(unavailable URI)';
+  }
+  return Uri(
+    scheme: uri.scheme.isEmpty ? null : uri.scheme,
+    host: uri.hasAuthority ? uri.host : null,
+    port: uri.hasPort ? uri.port : null,
+    path: uri.path,
+  ).toString();
 }
 
 Map<String, Diagnostic> _directOptionsCauses(List<Diagnostic> diagnostics) {
@@ -194,7 +262,9 @@ void _validateOptionsCapabilities(String source, String contents) {
   final content = yaml.loadYaml(contents, sourceUrl: File(source).uri);
   if (content == null) return;
   if (content is! Map<Object?, Object?>) {
-    throw FormatException('Dart analysis options $source must be a mapping.');
+    throw DartDiagnosticFailure(
+      'Dart analysis options $source must be a mapping.',
+    );
   }
   switch (content['include']) {
     case null || String():
@@ -202,7 +272,7 @@ void _validateOptionsCapabilities(String source, String contents) {
         when includes.every((uri) => uri is String):
       break;
     default:
-      throw FormatException(
+      throw DartDiagnosticFailure(
         'Dart analysis options $source has an invalid include; '
         'expected a URI or a list of URIs.',
       );
@@ -210,13 +280,13 @@ void _validateOptionsCapabilities(String source, String contents) {
   final analyzer = content['analyzer'];
   if (content['plugins'] != null ||
       (analyzer is Map<Object?, Object?> && analyzer['plugins'] != null)) {
-    throw FormatException(
+    throw DartDiagnosticFailure(
       'Plugin-dependent Dart analysis is unsupported in $source.',
     );
   }
   if (analyzer case {'enable-experiment': final List<Object?> flags}
       when flags.isNotEmpty) {
-    throw FormatException(
+    throw DartDiagnosticFailure(
       'Experimental Dart analysis flags are unsupported in $source.',
     );
   }
@@ -236,13 +306,13 @@ _PreparedPackages _preparedPackages(
   package_config.PackageConfig.parseString(contents, File(configPath).uri);
   final config = version2PackageConfigMap(jsonDecode(contents));
   if (config == null) {
-    throw const FormatException(
+    throw const DartDiagnosticFailure(
       'Prepared package config version 2 is required.',
     );
   }
   final entries = packageConfigEntries(config);
   if (entries == null) {
-    throw const FormatException(
+    throw const DartDiagnosticFailure(
       'Declared context lacks a prepared package mapping.',
     );
   }
@@ -259,7 +329,7 @@ _PreparedPackages _preparedPackages(
           int.parse(match[2] as String),
           sdkVersion,
         )) {
-      throw const FormatException(
+      throw const DartDiagnosticFailure(
         'Unsupported prepared package language version.',
       );
     }
@@ -277,7 +347,7 @@ void _validateContextMapping(String contextRoot, _PreparedPackages config) {
     final root = p.normalize(uri.toFilePath());
     return root == contextRoot || p.isWithin(root, contextRoot);
   })) {
-    throw const FormatException(
+    throw const DartDiagnosticFailure(
       'Declared context lacks a prepared package mapping.',
     );
   }
@@ -309,7 +379,7 @@ void _validateManifestMappings(
         final name = pubspec is Map<Object?, Object?> ? pubspec['name'] : null;
         if (name is! String ||
             !_matchesManifest(name, folder, resources, config)) {
-          throw const FormatException(
+          throw const DartDiagnosticFailure(
             'Package manifest disagrees with the selected prepared mapping.',
           );
         }
@@ -523,4 +593,6 @@ Map<String, String> _excludedContextEntries(
 
 Never _inconsistentContextListing(String path) =>
     // Analyzer's native walk catches its own FileSystemException.
-    throw FormatException('Analyzer directory entries disagree at $path.');
+    throw DartDiagnosticFailure(
+      'Analyzer directory entries disagree at $path.',
+    );

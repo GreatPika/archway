@@ -281,7 +281,9 @@ DeclarationPathDetail _resolveDemand(
       );
   try {
     void guard() {
-      if (cancelled()) throw const FormatException('Inspection cancelled.');
+      if (cancelled()) {
+        throw const DartDiagnosticFailure('Inspection cancelled.');
+      }
     }
 
     guard();
@@ -427,14 +429,18 @@ _readBinding(
   (String, String)? sourceKey;
   var mainFact = const PackageMainFact('unknown', null, 'unknown');
   try {
-    if (cancelled()) throw const FormatException('Inspection cancelled.');
+    if (cancelled()) {
+      throw const DartDiagnosticFailure('Inspection cancelled.');
+    }
     final native = p.normalize(p.join(request.selection.root, path));
     final input = resources.readInput(native, packageMain: !optional);
     canonical = input.canonicalPath;
     if (targetNames != null && !optional) {
       sourceKey = (input.canonicalPath, input.observation.contentIdentity);
     }
-    if (cancelled()) throw const FormatException('Inspection cancelled.');
+    if (cancelled()) {
+      throw const DartDiagnosticFailure('Inspection cancelled.');
+    }
     final String text;
     try {
       text = decodeInputText(input.bytes);
@@ -444,17 +450,21 @@ _readBinding(
       }
       rethrow;
     }
-    if (cancelled()) throw const FormatException('Inspection cancelled.');
+    if (cancelled()) {
+      throw const DartDiagnosticFailure('Inspection cancelled.');
+    }
     final parsed = parseProvenanceYaml(
       text,
       native,
       ProvenanceOwner.sourceManifest,
     );
-    if (cancelled()) throw const FormatException('Inspection cancelled.');
+    if (cancelled()) {
+      throw const DartDiagnosticFailure('Inspection cancelled.');
+    }
     if (parsed is! Map<Object?, Object?>) {
       mainFact = const PackageMainFact('invalid', null, 'unknown');
       if (sourceKey != null) targetNames?[sourceKey] = _targetName(parsed);
-      throw const FormatException('Manifest must be a mapping.');
+      throw const DartDiagnosticFailure('Manifest must be a mapping.');
     }
     document = parsed;
     final name = _targetName(document);
@@ -489,7 +499,7 @@ _readBinding(
       issues: _bindingUnknowns(
         selection,
         path,
-        error.toString(),
+        safeDartFailure(error, 'Dart declaration acquisition'),
         nativeSections: nativeSections,
       ),
       mainFact: mainFact,
@@ -502,22 +512,26 @@ _readBinding(
     final names = <String, List<PackageDependencyOccurrence>>{};
     final sectionIssues = <Map<String, Object?>>[];
     try {
-      if (cancelled()) throw const FormatException('Inspection cancelled.');
+      if (cancelled()) {
+        throw const DartDiagnosticFailure('Inspection cancelled.');
+      }
       final section = document[sectionName];
       if (section != null && section is! Map<Object?, Object?>) {
         rawComplete.add(sectionName);
         collections[sectionName] = names;
-        throw FormatException('$sectionName must be a mapping.');
+        throw DartDiagnosticFailure('$sectionName must be a mapping.');
       }
+      var sectionPosition = 0;
       for (final name
           in (section as Map<Object?, Object?>?)?.keys ?? <Object?>[]) {
+        sectionPosition++;
         if (!dartProjectFormat.nativeNames.admits(name)) {
           sectionIssues.add(
             _unknown(
               entry.value,
               sectionName,
               path,
-              'Invalid $sectionName name $name.',
+              'Invalid $sectionName name at entry $sectionPosition.',
             ),
           );
           continue;
@@ -559,14 +573,23 @@ _readBinding(
           );
         }
       }
-      if (cancelled()) throw const FormatException('Inspection cancelled.');
+      if (cancelled()) {
+        throw const DartDiagnosticFailure('Inspection cancelled.');
+      }
       collections[sectionName] = names;
       nativeComplete.add(sectionName);
       rawComplete.add(sectionName);
       if (nativeSections.contains(sectionName)) issues.addAll(sectionIssues);
     } on Object catch (error) {
       if (nativeSections.contains(sectionName)) {
-        issues.add(_unknown(entry.value, sectionName, path, error.toString()));
+        issues.add(
+          _unknown(
+            entry.value,
+            sectionName,
+            path,
+            safeDartFailure(error, 'Dart declaration section acquisition'),
+          ),
+        );
       }
     }
   }
