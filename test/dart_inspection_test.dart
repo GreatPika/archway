@@ -1,8 +1,10 @@
-// Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
-// ignore_for_file: number-of-imports
+// Explicit composition, native capability bounds and scoped async observation
+// require these direct imports at the owning Inspection seam.
+// ignore_for_file: number-of-imports, number-of-external-imports
 
 import 'package:archway/src/inspection/dart_adapter.dart';
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,6 +26,127 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'extraction failure retains earlier edges and visits later cells',
+    () async {
+      final root = await dartFixture();
+      await File('${root.path}/lib/app/mid.dart')
+          .writeAsString('class Mid {}\n');
+      await File('${root.path}/lib/app/z.dart')
+          .writeAsString("import '../core/private.dart';\n");
+      final attempts = <String>[];
+      final report = await runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayDartContextUse:
+              (
+                String project,
+                String file,
+                Object context,
+                Object parsedContext,
+              ) {
+                attempts.add(file);
+                if (file == 'lib/app/mid.dart') throw StateError('opaque body');
+              },
+        },
+      );
+      expect(attempts, [
+        'lib/app/main.dart',
+        'lib/app/mid.dart',
+        'lib/app/z.dart',
+        'lib/core/private.dart',
+      ]);
+      expect(report.payload['unknowns'], isEmpty);
+      expect(report.payload['tool_errors'], [
+        {
+          'code': 'DART_ANALYSIS_FAILED',
+          'severity': 'error',
+          'message': 'Dart source acquisition failed (StateError).',
+          'path': null,
+          'source_range': null,
+          'project_id': 'app',
+          'rule_pointer': null,
+          'recovery_hints': [
+            'Repair the source acquisition prerequisites and retry check with stable readable inputs.',
+          ],
+        },
+      ]);
+      expect(
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .map((edge) => (edge['source'], edge['specifier'])),
+        [
+          ('lib/app/main.dart', '../core/private.dart'),
+          ('lib/app/z.dart', '../core/private.dart'),
+        ],
+      );
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['files'])
+            .map((row) => (row['path'], row['assignment'], row['analysis'])),
+        [
+          ('lib/app/main.dart', 'assigned', 'complete'),
+          ('lib/app/mid.dart', 'assigned', 'failed'),
+          ('lib/app/z.dart', 'assigned', 'complete'),
+          ('lib/core/private.dart', 'assigned', 'complete'),
+        ],
+      );
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+            .single['status'],
+        'partial',
+      );
+    },
+  );
+  test(
+    'native syntax diagnostics retain each code and UTF-16 source range',
+    () async {
+      final root = await dartFixture(
+        main:
+            "import '../core/private.dart';\r\n// 😀\r\nvoid broken() {\r\n"
+            '  var first = ;\r\n  var second = ;\r\n}\r\nclass',
+      );
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.payload['tool_errors'], isEmpty);
+      expect(jsonObjects(report.payload['unknowns']), [
+        for (final (code, line, column, length) in [
+          ('missing_identifier', 4, 15, 1),
+          ('missing_identifier', 5, 16, 1),
+          ('expected_body', 7, 6, 0),
+          ('missing_identifier', 7, 6, 0),
+        ])
+          {
+            'code': 'DART_PARSE_ERROR',
+            'severity': 'error',
+            'message': 'Dart source parsing reported $code.',
+            'path': 'lib/app/main.dart',
+            'source_range': {
+              'path': 'lib/app/main.dart',
+              'start': {'line': line, 'column': column},
+              'end': {'line': line, 'column': column + length},
+            },
+            'project_id': 'app',
+            'rule_pointer': null,
+            'recovery_hints': [
+              'Repair the reported syntax diagnostic in this source file, then rerun check.',
+            ],
+          },
+      ]);
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.map((edge) => (edge['source'], edge['specifier'])), [
+        ('lib/app/main.dart', '../core/private.dart'),
+      ]);
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['files'])
+            .map((row) => (row['path'], row['assignment'], row['analysis'])),
+        [
+          ('lib/app/main.dart', 'assigned', 'partial'),
+          ('lib/core/private.dart', 'assigned', 'complete'),
+        ],
+      );
+    },
+  );
   test(
     'unexpected SDK provider failure keeps generic preparation fallback',
     () async {
@@ -1243,43 +1366,56 @@ void main() {
     );
   }
 
-  test(
-    'a per-file language override cannot exceed its prepared package version',
-    () async {
-      final root = await dartFixture(
-        policy: layeredPolicy,
-        main: "// @dart=3.13\nimport '../core/private.dart';\n",
-      );
-      final configFile = File('${root.path}/.dart_tool/package_config.json');
-      final config = jsonObject(jsonDecode(await configFile.readAsString()));
-      jsonObjects(config['packages'])[0]['languageVersion'] = '3.12';
-      await configFile.writeAsString(jsonEncode(config));
-      await File('${root.path}/lib/app/unsupported.dart').writeAsString(
-        '// @dart=${capability.major}.${capability.minor + 1}\n'
-        'class FutureLanguage {}',
-      );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
-      expect(report.status, 'incomplete');
-      expect(
-        jsonObjects(report.payload['violations']).single['code'],
-        'LAYER_DEPENDENCY_NOT_ALLOWED',
-      );
-      expect(
-        jsonObjects(report.payload['unknowns']).any(
-          (d) =>
-              d['code'] == 'UNSUPPORTED_ANALYSIS_CONFIGURATION' &&
-              d['path'] == 'lib/app/main.dart',
-        ),
-        true,
-      );
-      expect(
-        jsonObjects(report.payload['unknowns'])
-            .any((d) => d['path'] == 'lib/app/unsupported.dart'),
-        true,
-      );
-    },
-  );
+  test('a per-file language override cannot exceed its prepared package version', () async {
+    final root = await dartFixture(
+      policy: layeredPolicy,
+      main: "// @dart=3.13\nimport '../core/private.dart';\n",
+    );
+    final configFile = File('${root.path}/.dart_tool/package_config.json');
+    final config = jsonObject(jsonDecode(await configFile.readAsString()));
+    jsonObjects(config['packages'])[0]['languageVersion'] = '3.12';
+    await configFile.writeAsString(jsonEncode(config));
+    await File('${root.path}/lib/app/unsupported.dart').writeAsString(
+      '// @dart=${capability.major}.${capability.minor + 1}\n'
+      'class FutureLanguage {}',
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    expect(
+      jsonObjects(report.payload['violations']).single['code'],
+      'LAYER_DEPENDENCY_NOT_ALLOWED',
+    );
+    expect(
+      jsonObjects(report.payload['unknowns']).where(
+        (d) =>
+            d['code'] == 'UNSUPPORTED_ANALYSIS_CONFIGURATION' &&
+            d['path'] == 'lib/app/main.dart',
+      ),
+      [
+        {
+          'code': 'UNSUPPORTED_ANALYSIS_CONFIGURATION',
+          'severity': 'error',
+          'message':
+              'Dart source language effective 3.13.0, override 3.13.0, package 3.12.0; '
+              'supported: stable Dart 2.12–2.19 or Dart 3 with language at most $capability; '
+              'selected SDK ${Platform.version.split(' ').first}.',
+          'path': 'lib/app/main.dart',
+          'source_range': null,
+          'project_id': 'app',
+          'rule_pointer': null,
+          'recovery_hints': [
+            'Use a source language override within the prepared package, SDK and analyzer bounds, then rerun check.',
+          ],
+        },
+      ],
+    );
+    expect(
+      jsonObjects(report.payload['unknowns'])
+          .any((d) => d['path'] == 'lib/app/unsupported.dart'),
+      true,
+    );
+  });
   test('explicit SDK imports use verified physical SDK provenance without synthetic edges', () async {
     final root = await dartFixture(
       main: "import 'dart:io';\nimport 'dart:io/io.dart';\nimport 'dart:async';\n",

@@ -458,6 +458,13 @@ class ProjectEvidence {
         'message': collisions.contains(id)
             ? '${request.adapterLabel} context $id has conflicting admitted descriptors.'
             : '${request.adapterLabel} context $id has inconsistent admitted membership.',
+        'recovery_hints': collisions.contains(id)
+            ? const [
+                'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+              ]
+            : const [
+                'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
+              ],
       });
     }
     _contexts = _contextRows(unique.values.where(isEligible));

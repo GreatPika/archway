@@ -1147,7 +1147,9 @@ Future<void> _codeCycles() async {
         'path': 'e/one.unit',
         'project_id': 'left',
         'source_range': null,
-        'recovery_hints': <String>[],
+        'recovery_hints': [
+          'Rerun check against stable source inputs and a consistent analysis context so repeated directive evidence agrees.',
+        ],
       },
     ],
   );
@@ -2493,7 +2495,9 @@ Future<void> _safeProjection() async {
       'source_range': null,
       'project_id': 'app',
       'rule_pointer': null,
-      'recovery_hints': <String>[],
+      'recovery_hints': [
+        'Repair the reported context admission prerequisites, then rerun check.',
+      ],
     },
   ]);
   for (final channel in ['unknowns', 'tool_errors']) {
@@ -2798,7 +2802,9 @@ List<Map<String, Object?>> _stageErrors(int typed) => <Map<String, Object?>>[
         'source_range': null,
         'project_id': project,
         'rule_pointer': null,
-        'recovery_hints': <String>[],
+        'recovery_hints': [
+          'Repair the reported context admission prerequisites, then rerun check.',
+        ],
       },
   ],
   if (typed > 0)
@@ -2871,7 +2877,9 @@ Future<void> _listingFailures() async {
         'source_range': null,
         'project_id': 'combined',
         'rule_pointer': null,
-        'recovery_hints': <String>[],
+        'recovery_hints': [
+          'Repair the reported context admission prerequisites, then rerun check.',
+        ],
       },
   ]);
 }

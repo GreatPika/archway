@@ -10,6 +10,9 @@ String get dartSdkSupportDescription =>
     'stable Dart 2.$_minimumDart2Minor–2.$_maximumDart2Minor or Dart 3 '
     'with language at most ${ExperimentStatus.currentVersion}';
 
+String dartLanguageSupportDescription(String sdkVersion) =>
+    '$dartSdkSupportDescription; selected SDK $sdkVersion';
+
 bool supportsDartSdkVersion(String version) {
   final sdk = Version.parse(version);
   return sdk.preRelease.isEmpty &&

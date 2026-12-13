@@ -1021,7 +1021,9 @@ class InspectionAssessment {
   }
 
   // One terminal group admission preserves base and optional facet dispositions.
-  // ignore: halstead-volume
+  // Keep eligibility, coverage and the exact per-context diagnostic in this same
+  // terminal pass; its literal recovery adds no separate reconciliation stage.
+  // ignore: halstead-volume, source-lines-of-code
   _RepeatedAdmission _reconcileRepeatedEvidence(
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
@@ -1053,6 +1055,9 @@ class InspectionAssessment {
               '${entry.value.request.adapterLabel} context ${group.first.contextId} has inconsistent repeated evidence.',
               project: entry.key,
               path: group.first.file,
+              recoveryHints: const [
+                'Rerun check against stable source inputs and a consistent analysis context so repeated directive evidence agrees.',
+              ],
             ),
           );
         }

@@ -14,6 +14,119 @@ import '../support/json_values.dart';
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  test('repeated evidence retains distinct context rows and compatible facts', () {
+    final project = PlanProject('app', 'dart', ['./'], 0);
+    final plan = Plan.validated([project], ['lib/'], [], [
+      PlanNode('app', 'App', ['lib/'], [], [], [], 0),
+    ], format: dartProjectFormat);
+    const ids = [
+      'dart:app:0000000000000000000000000000000000000000000000000000000000000000',
+      'dart:app:1111111111111111111111111111111111111111111111111111111111111111',
+      'dart:app:2222222222222222222222222222222222222222222222222222222222222222',
+    ];
+    const files = ['lib/a.dart', 'lib/b.dart', 'lib/c.dart'];
+    final corpus = CanonicalCorpus.fromAdmitted(files.toSet());
+    final cells = [
+      for (var index = 0; index < ids.length; index++)
+        [
+          for (var peer = 0; peer < 2; peer++)
+            SourceCell(files[index], ids[index])
+              ..coverage = WorkCoverage.complete,
+        ],
+    ];
+    final evidence = ProjectEvidence(
+      ProjectRequest(
+        const RepositorySelection('/not-read'),
+        project,
+        corpus,
+        adapterLabel: 'Dart',
+        repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+      ),
+      [
+        for (var index = 0; index < ids.length; index++)
+          for (final cell in cells[index])
+            ContextAdmission(ids[index], _descriptor(), [
+              cell,
+            ], files.where((file) => file != files[index]).toList()),
+      ],
+      [],
+      [],
+      discoveryComplete: true,
+    );
+    for (var index = 0; index < ids.length; index++) {
+      for (var peer = 0; peer < 2; peer++) {
+        final fact = DirectDependencyFact(
+          contextId: ids[index],
+          source: files[index],
+          span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 18),
+          kind: DirectDirectiveKind.importDirective,
+          specifier: 'dart:io',
+          typeOnly: false,
+          target: DirectNamedTarget(
+            DirectNamedTargetKind.builtin,
+            index < 2 && peer == 1 ? 'dart:async' : 'dart:io',
+            'dart:io',
+          ),
+        );
+        _append(evidence, cells[index][peer], (
+          fact: fact,
+          locus: 0,
+          ordinal: 0,
+        ));
+      }
+    }
+    final result = assignEvidence(plan, files, {'app': evidence});
+    result.projectEvidence(plan, {'app': evidence}, {});
+    expect(evidence.unknowns, isEmpty);
+    expect(evidence.toolErrors, isEmpty);
+    expect(result.unknowns, [
+      for (var index = 0; index < 2; index++)
+        {
+          'code': 'DART_ANALYSIS_FAILED',
+          'severity': 'error',
+          'message':
+              'Dart context ${ids[index]} has inconsistent repeated evidence.',
+          'project_id': 'app',
+          'path': files[index],
+          'source_range': null,
+          'rule_pointer': null,
+          'recovery_hints': [
+            'Rerun check against stable source inputs and a consistent analysis context so repeated directive evidence agrees.',
+          ],
+        },
+    ]);
+    expect(result.facts, [
+      {
+        'project_id': 'app',
+        'context_id': ids[2],
+        'source': 'lib/c.dart',
+        'source_range': {
+          'path': 'lib/c.dart',
+          'start': {'line': 1, 'column': 1},
+          'end': {'line': 1, 'column': 18},
+        },
+        'kind': 'import',
+        'specifier': 'dart:io',
+        'type_only': false,
+        'resolution': {'kind': 'builtin', 'identity': 'dart:io'},
+      },
+    ]);
+    expect(
+      result.files.map(
+        (row) => (row['path'], row['assignment'], row['analysis']),
+      ),
+      [
+        ('lib/a.dart', 'assigned', 'partial'),
+        ('lib/b.dart', 'assigned', 'partial'),
+        ('lib/c.dart', 'assigned', 'complete'),
+      ],
+    );
+    expect(result.projects.single['status'], 'partial');
+    expect(
+      evidence.cells.map((cell) => cell.coverage),
+      everyElement(WorkCoverage.complete),
+    );
+  });
   test('assignment reasons retain every frozen pair and final failure precedence', () {
     const hash =
         '86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
@@ -213,6 +326,9 @@ void main() {
           {
             'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
             'message': 'Dart context dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e has inconsistent admitted membership.',
+            'recovery_hints': [
+              'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
+            ],
           },
         ]);
         expect(
@@ -303,6 +419,10 @@ void main() {
               'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
             ),
         ];
+        final ids = [
+          'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+          'dart:app:0000000000000000000000000000000000000000000000000000000000000000',
+        ];
         final evidence = ProjectEvidence(
           ProjectRequest(
             const RepositorySelection('/not-read'),
@@ -312,36 +432,32 @@ void main() {
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
           [
-            ContextAdmission(
-              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
-              _descriptor(),
-              positives,
-              [if (known.isNotEmpty) 'lib/b.dart'],
-            ),
-            ContextAdmission(
-              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
-              _descriptor(),
-              [
-                if (known.isNotEmpty)
-                  SourceCell(
-                    'lib/b.dart',
-                    'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
-                  ),
-              ],
-              [if (known.isNotEmpty) 'lib/a.dart'],
-            ),
-            ContextAdmission(
-              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
-              {..._descriptor(), ...change},
-              positives,
-              [if (known.isNotEmpty) 'lib/b.dart'],
-            ),
-            ContextAdmission(
-              'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
-              _descriptor(),
-              positives,
-              [if (known.isNotEmpty) 'lib/b.dart'],
-            ),
+            for (final id in ids) ...[
+              ContextAdmission(
+                id,
+                _descriptor(),
+                [for (final cell in positives) SourceCell(cell.file, id)],
+                [if (known.isNotEmpty) 'lib/b.dart'],
+              ),
+              ContextAdmission(
+                id,
+                _descriptor(),
+                [if (known.isNotEmpty) SourceCell('lib/b.dart', id)],
+                [if (known.isNotEmpty) 'lib/a.dart'],
+              ),
+              ContextAdmission(
+                id,
+                {..._descriptor(), ...change},
+                [for (final cell in positives) SourceCell(cell.file, id)],
+                [if (known.isNotEmpty) 'lib/b.dart'],
+              ),
+              ContextAdmission(
+                id,
+                _descriptor(),
+                [for (final cell in positives) SourceCell(cell.file, id)],
+                [if (known.isNotEmpty) 'lib/b.dart'],
+              ),
+            ],
           ],
           [],
           [],
@@ -351,12 +467,17 @@ void main() {
         expect(evidence.contexts, isEmpty);
         expect(evidence.cells, isEmpty);
         expect(evidence.unknowns, [
-          {
-            'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
-            'message': 'Dart context dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e has conflicting admitted descriptors.',
-          },
+          for (final id in ids.reversed)
+            {
+              'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+              'message':
+                  'Dart context $id has conflicting admitted descriptors.',
+              'recovery_hints': [
+                'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+              ],
+            },
         ]);
-        expect(evidence.admission, hasLength(4));
+        expect(evidence.admission, hasLength(8));
         final assessment = assignEvidence(plan, corpus.files, {
           'app': evidence,
         });
@@ -1284,5 +1405,7 @@ Map<String, Object?> _repeatUnknown() => {
   'project_id': 'app',
   'path': 'lib/app/main.dart',
   'source_range': null,
-  'recovery_hints': <String>[],
+  'recovery_hints': [
+    'Rerun check against stable source inputs and a consistent analysis context so repeated directive evidence agrees.',
+  ],
 };
