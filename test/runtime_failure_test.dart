@@ -273,8 +273,8 @@ forbidden_reachability:
             contains(
               contains(
                 fault == 'stdin'
-                    ? 'injected stdin failure'
-                    : 'injected asynchronous stdin failure',
+                    ? 'Runtime stdin write failed (StateError).'
+                    : 'Runtime stdin close failed (StateError).',
               ),
             ),
           );

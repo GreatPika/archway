@@ -90,7 +90,7 @@ class DartRuntime {
       break;
     }
     if (executable == null) {
-      throw const FormatException('No external Dart SDK on PATH.');
+      throw const DartDiagnosticFailure('No external Dart SDK on PATH.');
     }
     final sdkPath = p.dirname(p.dirname(executable));
     _sdkPath = sdkPath;
@@ -99,8 +99,12 @@ class DartRuntime {
         .readAsStringSync()
         .trim();
     if (!supportsDartSdkVersion(version)) {
-      throw FormatException(
-        'A supported stable Dart SDK is required; found $version.',
+      final displayVersion =
+          RegExp(r'^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$').hasMatch(version)
+          ? version
+          : '(invalid version metadata)';
+      throw DartDiagnosticFailure(
+        'A supported stable Dart SDK is required; found $displayVersion.',
       );
     }
     final output = utf8.decode(
@@ -116,7 +120,9 @@ class DartRuntime {
       ),
     );
     if (!output.startsWith('Dart SDK version: $version ')) {
-      throw const FormatException('Dart SDK executable and metadata disagree.');
+      throw const DartDiagnosticFailure(
+        'Dart SDK executable and metadata disagree.',
+      );
     }
     resources
         .getFile(p.join(sdkPath, 'lib', 'libraries.json'))

@@ -99,7 +99,7 @@ class FlutterSdk {
         metadata['frameworkRevision'] is! String ||
         !RegExp(r'^[a-f0-9]{40}$')
             .hasMatch(metadata['frameworkRevision'] as String)) {
-      throw FormatException(
+      throw DartDiagnosticFailure(
         'A stable Flutter SDK embedding Dart $sdkVersion is required.',
       );
     }
@@ -108,7 +108,7 @@ class FlutterSdk {
         .readAsStringSync()
         .trim();
     if (engine != metadata['engineRevision']) {
-      throw const FormatException(
+      throw const DartDiagnosticFailure(
         'Flutter engine cache disagrees with its SDK manifest.',
       );
     }

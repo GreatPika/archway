@@ -15,6 +15,39 @@ import 'input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
 
+/// Only producer-authored detached details may cross the native error boundary.
+class DartDiagnosticFailure extends FormatException {
+  const DartDiagnosticFailure(super.message);
+}
+
+/// Preserve typed resource facts without formatting provider bodies or prose.
+String safeDartFailure(Object error, String operation) {
+  if (error is DartDiagnosticFailure) {
+    return 'FormatException: ${error.message}';
+  }
+  if (error is _DartResourceFailure) {
+    final path = error.path;
+    return 'FileSystemException: ${error.message}'
+        '${path == null ? '' : ', path = ${observedFileUri(path)}'}';
+  }
+  if (error is FileSystemException) {
+    final path = error.path;
+    final code = error.osError?.errorCode;
+    return '$operation failed (FileSystemException'
+        '${code == null ? '' : ', OS code $code'})'
+        '${path == null ? '' : ' at ${observedFileUri(path)}'}.';
+  }
+  if (error is afs.FileSystemException) {
+    return '$operation failed (FileSystemException) at ${observedFileUri(error.path)}.';
+  }
+  return '$operation failed (${error.runtimeType}).';
+}
+
+// Preserve filesystem catch semantics for fixed provider-owned refusal text.
+class _DartResourceFailure extends FileSystemException {
+  const _DartResourceFailure(super.message, super.path);
+}
+
 /// Shared strict text decoding keeps malformed bytes distinct from I/O failure.
 /// This exception is reduced synchronously before any acquisition yield.
 class InputTextDataFailure extends FormatException {
@@ -33,12 +66,12 @@ String decodeInputText(List<int> bytes) {
 
 /// A terminal absence confirmed and recorded by the native read transaction.
 /// Unresolved routes and failed regular-file reads never produce this marker.
-class ConfirmedAbsentInput extends FileSystemException {
+class ConfirmedAbsentInput extends _DartResourceFailure {
   ConfirmedAbsentInput(String path) : super('Dart input file is missing', path);
 }
 
 /// A completed native observation proved a different kind, rather than an I/O fault.
-class NativeInputKindMismatch extends FileSystemException {
+class NativeInputKindMismatch extends _DartResourceFailure {
   NativeInputKindMismatch(String path, String expected)
     : super('Native input is not a $expected', path);
 }
@@ -193,7 +226,7 @@ class DartResources implements afs.ResourceProvider {
     final acquired = _record(path, allowRefusedKind: true);
     final observation = acquired.observation;
     if (observation.kind != 'file') {
-      throw FileSystemException('Analyzer input is not a regular file', path);
+      throw _DartResourceFailure('Analyzer input is not a regular file', path);
     }
     final endpoint = _canonicalEndpoint(observation);
     _publishMainInput(observation, packageMain, endpoint, acquired.readPath);
@@ -615,7 +648,7 @@ class _DartFile extends _DartResource implements afs.File {
     // A present directory at a requested file path is not absent configuration.
     if (!exists &&
         FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound) {
-      throw FileSystemException('Analyzer input is not a regular file', path);
+      throw _DartResourceFailure('Analyzer input is not a regular file', path);
     }
     return exists;
   }
@@ -672,7 +705,9 @@ class _DartFolder extends _DartResource implements afs.Folder {
       inventory = provider._record(path).inventory;
       children = folder.getChildren().map(provider._wrap).toList();
     } on Object catch (error) {
-      provider.failures.add('$path: $error');
+      provider.failures.add(
+        '${observedFileUri(path)}: ${safeDartFailure(error, 'Dart directory listing')}',
+      );
       rethrow;
     }
     if (inventory != null) observer?.call(inventory, children);

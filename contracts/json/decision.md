@@ -843,6 +843,33 @@ flat modules and raw direct edges.
 
 Diagnostics always carry code/severity/message/rule_pointer/source_range/project_id/path/recovery_hints; inapplicable contextual fields are null. rule_pointer is RFC6901 over the parsed policy. recovery_hints are literal display strings, never executable instructions. Typical stable codes: USAGE_ERROR, UNKNOWN_NODE_ID, POLICY_READ_FAILED, POLICY_PARSE_ERROR, POLICY_SCHEMA_INVALID, POLICY_VERSION_UNSUPPORTED, EMPTY_PLAN, CONTRACT_NOT_FOUND, POLICY_CYCLE, DEPENDENCY_NOT_ALLOWED, LAYER_DEPENDENCY_NOT_ALLOWED, TARGET_NOT_PUBLIC, PUBLIC_PATH_NOT_FILE, PUBLIC_PATH_EXCLUDED, PUBLIC_PATH_OUTSIDE_SCOPE, PUBLIC_PATH_NOT_OWNED, POLICY_PATH_INVALID, LOCAL_TARGET_EXCLUDED, LOCAL_TARGET_OUTSIDE_SCOPE, LOCAL_TARGET_UNOWNED, SOURCE_UNOWNED, UNRESOLVED_IMPORT, UNSUPPORTED_SOURCE_KIND, ANALYSIS_CONTEXT_MISSING, ANALYSIS_CONTEXT_AMBIGUOUS, UNSUPPORTED_ANALYSIS_CONFIGURATION, ANALYSIS_CONTEXT_DISCOVERY_FAILED, SOURCE_SYMLINK, INPUT_CHANGED, DART_SDK_UNAVAILABLE, INIT_TARGET_EXISTS, INIT_WRITE_FAILED, INIT_ROLLBACK_FAILED, EXPORT_TARGET_EXISTS, EXPORT_WRITE_FAILED. Later specific codes can be added without deleting these meanings.
 
+Project diagnostics supplied after Plan admission use the same eight-field
+projection in `unknowns` and `tool_errors`, without moving rows between channels.
+The inspecting request supplies `project_id`, overriding any supplied project.
+Preserve supplied severity (default `error`), code, message, original policy
+pointer and every literal hint in original list order, including repetitions;
+copy the hint list before publication. A source range belongs only to its
+established source path and uses positive one-based UTF-16 coordinates with an
+end-exclusive endpoint. A structured path must already equal Plan's portable
+repository file spelling. Do not normalize a different native identity into a
+public anchor or attach a span to a project-only fault. For external or
+unrepresentable resources, publish null path/range and retain safe distinguishable
+identity and available coordinates in the message. Diagnostic enrichment adds
+no input reads. Native publication preserves owned fixed detail and available
+structured resource/OS evidence, excluding credentials, source bodies and
+environment dumps; an opaque exception is identified safely by operation and
+type rather than arbitrary formatted text. Exact pinned formatter framing may
+recover display operands only where the original arguments were discarded,
+without changing classification or admission. URI display removes userinfo,
+query and fragments. Ambiguous operands use safe code/source and recovery text.
+Unadmitted declaration names use their actual section encounter position instead
+of raw key text, preserving separate safe rows without publishing key contents.
+Existing whole-value channel ordering and exact deduplication remain unchanged.
+Explicit check text displays each finalized row's actual project and every
+literal recovery hint with that row, alongside its message, path, range and
+policy pointer. No hint is executed; JSON2 shape, versions, status/exit
+precedence, pre-Plan errors and other command presentations remain unchanged.
+
 JSON Schema validates shape, enums and expressible implications. Cross-field arithmetic, sortedness, uniqueness by key, range ordering, candidate identity, residual subsets and direct policy predicates additionally require semantic conformance checks; the schema alone cannot certify them. `test/contracts/public_contract_test.dart` exercises `validate_contract.dart` with illustrative semantic checks and adversarial fixtures, not a complete validator for Archway implementations. The actual implementation acceptance suite must enforce every normative requirement here, the assignment/path matrix. Passing these contract fixtures closes a design-consistency gate only; it is not evidence that Dart, paths or process handling work on real platforms.
 
 ### Confirmed module dependency cycles

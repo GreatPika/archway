@@ -466,31 +466,41 @@ void _recordProjectDiagnostics(
   List<Map<String, Object?>> unknowns,
   List<Map<String, Object?>> errors,
 ) {
-  for (final issue in result.unknowns) {
-    unknowns.add(
-      inspectionDiagnostic(
-        issue['code'] as String,
-        issue['message'] as String,
-        project: projectId,
-        path: issue['path'] as String?,
-        range: issue['source_range'],
-        pointer: issue['rule_pointer'] as String?,
-        recoveryHints:
-            (issue['recovery_hints'] as List<Object?>?)?.cast<String>() ??
-            const [],
-      ),
-    );
+  unknowns.addAll(
+    result.unknowns.map((issue) => _projectDiagnostic(projectId, issue)),
+  );
+  errors.addAll(
+    result.toolErrors.map((issue) => _projectDiagnostic(projectId, issue)),
+  );
+}
+
+// One projection preserves the complete eight-field issue across both sinks.
+// ignore: halstead-volume
+Map<String, Object?> _projectDiagnostic(
+  String projectId,
+  Map<String, Object?> issue,
+) {
+  final rawPath = issue['path'] as String?;
+  final source = issue['source_range'];
+  final path = portableDiagnosticPath(rawPath);
+  final range = diagnosticSourceRange(rawPath, source);
+  var message = issue['message'] as String;
+  if (rawPath != null && path == null) {
+    final identity = p.isAbsolute(rawPath)
+        ? observedFileUri(rawPath)
+        : rawPath.split('/').map(Uri.encodeComponent).join('/');
+    final coordinates = range == null ? '' : diagnosticCoordinates(range);
+    message = '$message Resource: $identity$coordinates.';
   }
-  for (final issue in result.toolErrors) {
-    errors.add(
-      inspectionDiagnostic(
-        issue['code'] as String,
-        issue['message'] as String,
-        project: projectId,
-        path: issue['path'] as String?,
-        range: issue['source_range'],
-        pointer: issue['rule_pointer'] as String?,
-      ),
-    );
-  }
+  return inspectionDiagnostic(
+    issue['code'] as String,
+    message,
+    severity: issue['severity'] as String? ?? 'error',
+    project: projectId,
+    path: path,
+    range: path == null ? null : range,
+    pointer: issue['rule_pointer'] as String?,
+    recoveryHints:
+        (issue['recovery_hints'] as List<Object?>?)?.cast<String>() ?? const [],
+  );
 }

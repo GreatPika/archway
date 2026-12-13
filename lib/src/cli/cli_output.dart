@@ -197,7 +197,12 @@ class CliRenderer {
         'warnings',
         'tool_errors',
       ]) {
-        _writeDiagnostics(channel, payload[channel] as List<Object?>, policy);
+        _writeDiagnostics(
+          channel,
+          payload[channel] as List<Object?>,
+          policy,
+          check: true,
+        );
       }
     }
   }
@@ -217,7 +222,14 @@ class CliRenderer {
     }
   }
 
-  void _writeDiagnostics(String channel, List<Object?> rows, String? policy) {
+  // Keep each finalized row and its existing anchors in one display transaction.
+  // ignore: halstead-volume
+  void _writeDiagnostics(
+    String channel,
+    List<Object?> rows,
+    String? policy, {
+    bool check = false,
+  }) {
     if (rows.isEmpty) return;
     streams.stdout.writeln('$channel:');
     for (final row in rows.cast<Map<String, Object?>>()) {
@@ -237,6 +249,16 @@ class CliRenderer {
           '    Source: ${range['path']}:${start['line']}:${start['column']}-${end['line']}:${end['column']}',
         );
       }
+      if (check) _writeProjectAndHints(row);
+    }
+  }
+
+  void _writeProjectAndHints(Map<String, Object?> row) {
+    if (row['project_id'] case final String project) {
+      streams.stdout.writeln('    Project: $project');
+    }
+    for (final hint in row['recovery_hints'] as List<Object?>) {
+      streams.stdout.writeln('    Hint: $hint');
     }
   }
 
