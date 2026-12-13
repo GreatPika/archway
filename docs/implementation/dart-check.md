@@ -79,8 +79,37 @@ A direct analyzer exclude glob can omit a file from native enumeration without
 preventing extraction in its original context. Admission requires a confirmed
 directory route and agreement on the exact regular child between the committed
 physical inventory and the native listing. This reuses the current directory
-walk and ledger. If a pruned directory conceals applicable configuration,
-coverage reports the gap with the affected source and skipped directory.
+walk and ledger. Simple nonmembership proves no exclusion. For a strict-child
+directory actually pruned by the existing route predicate, retain its first
+matching native `LocatedGlob` without another match. Only successful existing
+options replay can associate that exact anchor and normalized spelling with
+`analysisOptions.excludePatterns2`; analyzer 14.7.0 anchors patterns to the
+including options file's parent, uses POSIX split/join, and also emits the
+terminal `/**` pattern's directory form. The declaring file may therefore be a
+shared included document rather than the including file or context root.
+One unique effective authored pattern/declaration pair permits its authored
+pattern and declaring file in the gap message. Multiple origins or normalized
+spellings retain the actual effective native pattern and omit the declaring
+file. No local YAML guess, new read, parse, resolution or match supplies this
+explanation. Directory, pattern and nullable proven source detach before native
+state is released; only complete context atoms publish them. Failed or recovered
+routes retain no exclusion accusation. An independently admitted overlapping
+included root can remove the gap only through its actual positive membership.
+Coverage retains the affected source and the precisely skipped directory;
+ordinary direct-file exclusion recovery keeps dependency and part evidence.
+
+Assignment diagnostics consume the frozen candidate pairs after the existing
+conflict downgrade. Completed discovery with no candidate explains that actual
+inventory and points to declared roots and prepared project prerequisites;
+competing assignments enumerate every project/context pair in deterministic
+order, even when descriptors coincide across projects. Failed assignment keeps
+its mandatory original message and null project/range. Relevant admission-stage
+summaries identify their role at production and report each project's distinct
+failed assignments after final qualification, including zero. Each listed
+unresolved project counts a path once; overlapping projects do not multiply the
+global count derived on demand from finalized unique file coverage. Extraction,
+close and late replay failures retain their independent reasons and never gain
+an admission-impact claim or change an already known assignment.
 
 Import/export branches retain their direct physical compiler targets. Parts use
 the same directed Plan predicate. URI parts need a parsed library container and

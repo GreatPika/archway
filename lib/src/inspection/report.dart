@@ -10,6 +10,16 @@ class Report {
   final List<Map<String, Object?>> diagnostics;
   final String? adapterVersion;
   final String? analysisRuntimeVersion;
+
+  /// Distinct failed source assignments from the finalized unique coverage rows.
+  int get failedAssignmentCount {
+    final coverage = payload['coverage'] as Map<String, Object?>;
+    final files = coverage['files'] as List<Object?>;
+    return files
+        .where((row) => (row as Map<String, Object?>)['assignment'] == 'failed')
+        .length;
+  }
+
   Report(
     this.status,
     this.policyHash,

@@ -2025,6 +2025,12 @@ Future<void> _alternateCheck() async {
             },
             retire: () async {
               events.add('retire:$project');
+              if (project == 'app') {
+                evidence.toolErrors.add({
+                  'code': 'DART_ANALYSIS_FAILED',
+                  'message': 'Dart analysis context close failed.',
+                });
+              }
               if (project == 'b') {
                 await File('${root.path}/src/one.unit')
                     .writeAsString('changed after extraction');
@@ -2049,6 +2055,19 @@ Future<void> _alternateCheck() async {
   expect(report.status, 'incomplete');
   expect(report.adapterVersion, 'fixture-release');
   expect(report.analysisRuntimeVersion, 'fixture-runtime');
+  _expectNoAssignmentFailure(report, 1);
+  expect(report.payload['tool_errors'], [
+    {
+      'code': 'DART_ANALYSIS_FAILED',
+      'severity': 'error',
+      'message': 'Dart analysis context close failed.',
+      'project_id': 'app',
+      'path': null,
+      'rule_pointer': null,
+      'source_range': null,
+      'recovery_hints': <String>[],
+    },
+  ]);
   final denied = jsonObjects(report.payload['violations'])
       .singleWhere((row) => row['code'] == 'EXTERNAL_DEPENDENCY_NOT_ALLOWED');
   expect(denied['rule_pointer'], '/external_dependencies/modules/app/allow');
@@ -2514,8 +2533,8 @@ Future<void> _prepareDistinctPosixRoutes(List<Directory> directories) async {
   }
 }
 
-// One real admission lifetime keeps the controlled causes, actual native
-// callback and exact report checks together without another injection harness.
+// Six native contexts retain original refusal ordering and independent positive
+// peers across one corpus, with independent public report oracles below.
 // ignore: halstead-volume, source-lines-of-code
 Future<void> _stageSummary() async {
   final root = await _stageProjects();
@@ -2544,6 +2563,7 @@ Future<void> _stageSummary() async {
                 (value) => value + 1,
                 ifAbsent: () => 0,
               );
+              if (ordinal == 5) return;
               if (ordinal < typed) throw ordinal == 1 ? package : options;
               throw DartDiagnosticFailure(
                 ordinal.isEven
@@ -2553,9 +2573,10 @@ Future<void> _stageSummary() async {
             },
       },
     );
-    expect(counts, {'left': 4, 'right': 4});
+    expect(counts, {'left': 5, 'right': 5});
     expect(report.status, 'incomplete');
     expect(report.payload['tool_errors'], _stageErrors(typed));
+    _expectStageImpact(report);
     expect(
       jsonObjects(report.payload['unknowns']).any(
         (row) => [
@@ -2566,47 +2587,188 @@ Future<void> _stageSummary() async {
       false,
     );
   }
+  await _assignmentFailureControls(root);
+  await _zeroAssignmentImpact(root, options);
   await _listingFailures();
 }
 
-// Genuine independent packages yield five original native contexts per project.
+// One complete independent path/coverage oracle retains its authored expectations.
+// Splitting these literal facets would fragment the same qualified-row guarantee.
+// ignore: halstead-volume
+void _expectStageImpact(Report report) {
+  final coverage = jsonObject(report.payload['coverage']);
+  final rows = jsonObjects(coverage['files']);
+  expect(report.failedAssignmentCount, 200);
+  expect(rows, hasLength(200));
+  expect(
+    rows.map((row) => row['path']),
+    unorderedEquals([
+      for (final project in ['left', 'right'])
+        for (var package = 0; package < 6; package++) ...[
+          '$project/$package/lib/main.dart',
+          for (var file = 1; file < (package < 5 ? 16 : 20); file++)
+            '$project/$package/lib/extra_$file.dart',
+        ],
+    ]),
+  );
+  expect(rows.map((row) => row['assignment']), everyElement('failed'));
+  expect(
+    rows.map((row) => row['unresolved_project_ids']),
+    everyElement(['left', 'right']),
+  );
+  expect(
+    rows.where((row) => jsonObjects(row['candidates']).isNotEmpty),
+    hasLength(40),
+  );
+  expect(jsonObject(report.payload['observed'])['analyzed_files'], 40);
+  expect(
+    jsonObjects(coverage['projects']).map((row) => row['analyzed_files']),
+    [20, 20],
+  );
+}
+
+// Extraction and late replay share the same native run and complete assignment
+// oracle. Keeping both controls here preserves their identical noncausal boundary.
+// ignore: halstead-volume
+Future<void> _assignmentFailureControls(Directory root) async {
+  for (final fault in ['extraction', 'late']) {
+    final report = await runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayDartContextUse:
+            (String project, String file, Object context, Object parsed) {
+              if (fault == 'extraction') {
+                throw const DartDiagnosticFailure('Extraction refused.');
+              }
+            },
+        #archwayBeforeInputRecheck: () {
+          if (fault == 'late') {
+            File('${root.path}/left/0/lib/main.dart')
+                .writeAsStringSync('class Changed {}');
+          }
+        },
+      },
+    );
+    expect(report.status, 'incomplete');
+    _expectNoAssignmentFailure(report, 200);
+    if (fault == 'extraction') {
+      expect(jsonObjects(report.payload['tool_errors']), hasLength(2));
+    } else {
+      expect(
+        jsonObjects(report.payload['unknowns']).map((row) => row['code']),
+        contains('INPUT_CHANGED'),
+      );
+    }
+  }
+}
+
+// These common final-row guarantees apply to native extraction/replay and close.
+void _expectNoAssignmentFailure(Report report, int files) {
+  final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
+  expect(rows, hasLength(files));
+  expect(report.failedAssignmentCount, 0);
+  expect(rows.map((row) => row['assignment']), everyElement('assigned'));
+  expect(
+    jsonObjects(report.payload['tool_errors']).map((row) => row['message']),
+    everyElement(
+      isNot(contains('Failed source assignments for this project:')),
+    ),
+  );
+}
+
+// Empty source scope still reaches real admission. The complete literal wire
+// oracle must stay independent of production diagnostic formatting.
+// ignore: halstead-volume
+Future<void> _zeroAssignmentImpact(
+  Directory root,
+  DartOperationalFailure options,
+) async {
+  final policy = File('${root.path}/architecture.yaml');
+  await policy.writeAsString(
+    (await policy.readAsString()).replaceFirst(
+      'scope: [left/, right/]',
+      'scope: []',
+    ),
+  );
+  final empty = await runZoned(
+    () =>
+        Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path)),
+    zoneValues: {
+      #archwayDartContextAdmission:
+          (String stage, String project, Object context) {
+            if (stage == 'complete') throw options;
+          },
+    },
+  );
+  expect(empty.failedAssignmentCount, 0);
+  expect(jsonObjects(jsonObject(empty.payload['coverage'])['files']), isEmpty);
+  expect(
+    jsonObjects(empty.payload['tool_errors'])
+        .where((row) => row['code'] == 'DART_ANALYSIS_FAILED'),
+    [
+      for (final project in ['left', 'right'])
+        {
+          'code': 'DART_ANALYSIS_FAILED',
+          'severity': 'error',
+          'message': 'Dart context admission failed; see the specific operational causes. Failed source assignments for this project: 0.',
+          'rule_pointer': null,
+          'source_range': null,
+          'project_id': project,
+          'path': null,
+          'recovery_hints': <String>[],
+        },
+    ],
+  );
+}
+
+// Genuine independent packages yield six original native contexts per project.
 Future<Directory> _stageProjects() async {
   final root = await dartFixture(main: 'class Main {}');
   for (final project in ['left', 'right']) {
-    for (var index = 0; index < 5; index++) {
+    for (var index = 0; index < 6; index++) {
       final package = Directory('${root.path}/$project/$index');
-      await Directory('${package.path}/lib').create(recursive: true);
-      await Directory('${package.path}/.dart_tool').create();
-      await File('${package.path}/lib/main.dart')
-          .writeAsString('class Main {}');
-      await File('${package.path}/pubspec.yaml')
-          .writeAsString('name: fixture_$index');
-      await File('${package.path}/.dart_tool/package_config.json')
-          .writeAsString(
-            jsonEncode({
-              'configVersion': 2,
-              'packages': [
-                {
-                  'name': 'fixture_$index',
-                  'rootUri': '../',
-                  'packageUri': 'lib/',
-                  'languageVersion': '3.13',
-                },
-              ],
-            }),
-          );
+      await _writeStagePackage(package, index);
     }
   }
   await File('${root.path}/architecture.yaml').writeAsString("""version: 2
 subsystems: []
 projects:
-  - {id: left, adapter: dart, package_roots: [left/0/, left/1/, left/2/, left/3/, left/4/]}
-  - {id: right, adapter: dart, package_roots: [right/0/, right/1/, right/2/, right/3/, right/4/]}
+  - {id: left, adapter: dart, package_roots: [left/0/, left/1/, left/2/, left/3/, left/4/, left/5/]}
+  - {id: right, adapter: dart, package_roots: [right/0/, right/1/, right/2/, right/3/, right/4/, right/5/]}
 scope: [left/, right/]
 exclude: []
 nodes: [{id: code, responsibility: Source, owns: [left/, right/], allows: [], public: []}]
 """);
   return root;
+}
+
+// Prepare one genuine package atom before its native context can be discovered.
+Future<void> _writeStagePackage(Directory package, int index) async {
+  await Directory('${package.path}/lib').create(recursive: true);
+  await Directory('${package.path}/.dart_tool').create();
+  await File('${package.path}/lib/main.dart').writeAsString('class Main {}');
+  for (var file = 1; file < (index < 5 ? 16 : 20); file++) {
+    await File('${package.path}/lib/extra_$file.dart')
+        .writeAsString('const value = 1;');
+  }
+  await File('${package.path}/pubspec.yaml')
+      .writeAsString('name: fixture_$index');
+  await File('${package.path}/.dart_tool/package_config.json').writeAsString(
+    jsonEncode({
+      'configVersion': 2,
+      'packages': [
+        {
+          'name': 'fixture_$index',
+          'rootUri': '../',
+          'packageUri': 'lib/',
+          'languageVersion': '3.13',
+        },
+      ],
+    }),
+  );
 }
 
 // Independently authored full rows own the stage publication oracle; these are
@@ -2619,7 +2781,7 @@ List<Map<String, Object?>> _stageErrors(int typed) => <Map<String, Object?>>[
       {
         'code': 'DART_ANALYSIS_FAILED',
         'severity': 'error',
-        'message': 'Dart context admission failed; see the specific operational causes.',
+        'message': 'Dart context admission failed; see the specific operational causes. Failed source assignments for this project: 200.',
         'path': null,
         'source_range': null,
         'project_id': project,

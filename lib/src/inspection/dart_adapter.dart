@@ -50,7 +50,7 @@ typedef _ContextAdmissionObserver = void Function(
 
 typedef _DartContextAdmission = ({
   ContextAdmission atom,
-  Map<String, String> pruned,
+  Map<String, DartPruningEvidence> pruned,
 });
 
 /// Pinned analyzer implementation seams are intentional: see Dart feasibility
@@ -90,7 +90,7 @@ class DartAdapter {
     );
     final admitted = <ContextAdmission>[];
     final originals = <DriverBasedAnalysisContext>[];
-    final pruned = <String, Set<String>>{};
+    final pruned = <String, Set<DartPruningEvidence>>{};
     final failures = _AdmissionFailures(resources, _dartRuntime);
     AnalysisContextCollection? collection;
     final declarations = _needsDeclarations(request)
@@ -139,9 +139,9 @@ class DartAdapter {
           // This is the only publication point, after every fallible stage.
           admitted.add(discovery.atom);
           originals.add(context);
-          for (final MapEntry(key: file, value: directory)
+          for (final MapEntry(key: file, value: pruning)
               in discovery.pruned.entries) {
-            pruned.putIfAbsent(file, () => {}).add(directory);
+            pruned.putIfAbsent(file, () => {}).add(pruning);
           }
           observe?.call('publish', request.project.id, context);
         } on Object catch (error) {
@@ -193,11 +193,14 @@ class DartAdapter {
     final version = sdkVersion;
     if (version == null) throw StateError('Dart SDK has not been prepared.');
     final inventory = DartContextInventory(context);
-    final (:members, :pruned) = inventory.collect(resources, paths);
-    final descriptor = describeDartContext(context, resources, version, (
-      root: request.selection.root,
-      paths: members,
-    ));
+    final collected = inventory.collect(resources, paths);
+    final members = collected.members;
+    final (:descriptor, :pruned) = describeDartContext(
+      context,
+      resources,
+      version,
+      (root: request.selection.root, paths: members, pruned: collected.pruned),
+    );
     final contextId =
         'dart:${request.project.id}:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
     final cells = [
@@ -434,6 +437,7 @@ class _AdmissionFailures {
       errors.add({
         'code': code,
         'message': '$stage failed; see the specific operational causes.',
+        'assignment_failure_summary': true,
       });
     }
     errors.add({
@@ -511,28 +515,31 @@ List<Map<String, Object?>> _pruningIssues(
   ProjectRequest request,
   List<ContextAdmission> admitted,
   List<DriverBasedAnalysisContext> originals,
-  Map<String, Set<String>> pruned,
+  Map<String, Set<DartPruningEvidence>> pruned,
 ) {
   if (pruned.isEmpty) return [];
   for (var i = 0; i < admitted.length; i++) {
     for (final cell in admitted[i].cells) {
       pruned[cell.file]?.removeWhere(
-        (directory) => originals[i].contextRoot.includedPaths.any(
-          (anchor) => directory == anchor || p.isWithin(directory, anchor),
+        (pruning) => originals[i].contextRoot.includedPaths.any(
+          (anchor) =>
+              pruning.directory == anchor ||
+              p.isWithin(pruning.directory, anchor),
         ),
       );
     }
   }
   return [
-    for (final MapEntry(key: file, value: directories) in pruned.entries)
-      for (final directory in directories)
+    for (final MapEntry(key: file, value: evidence) in pruned.entries)
+      for (final pruning in evidence)
         {
           'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
           'path': file,
           'message':
               'Dart Analyzer skipped context discovery under '
-              '${p.split(p.relative(directory, from: request.selection.root)).join('/')} '
-              'because of analyzer.exclude.',
+              '${p.split(p.relative(pruning.directory, from: request.selection.root)).join('/')} '
+              'because of analyzer.exclude pattern ${jsonEncode(pruning.pattern)}'
+              '${pruning.source == null ? '' : ' declared in ${pruning.source}'}.',
         },
   ];
 }

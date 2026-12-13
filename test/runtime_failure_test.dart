@@ -162,12 +162,12 @@ void main() {
           (
             'first',
             'DART_SDK_UNAVAILABLE',
-            'Dart runtime preparation failed; see the specific operational causes.',
+            'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
           ),
           (
             'second',
             'DART_SDK_UNAVAILABLE',
-            'Dart runtime preparation failed; see the specific operational causes.',
+            'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
           ),
           ('first', code, message),
           ('second', code, message),
@@ -500,12 +500,12 @@ forbidden_reachability:
           (
             'first',
             'DART_SDK_UNAVAILABLE',
-            'Dart runtime preparation failed; see the specific operational causes.',
+            'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
           ),
           (
             'second',
             'DART_SDK_UNAVAILABLE',
-            'Dart runtime preparation failed; see the specific operational causes.',
+            'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
           ),
           (
             'first',

@@ -117,19 +117,46 @@ class _FileAssessment {
     if (unresolvedProjects.isNotEmpty) assignment = _Assignment.failed;
   }
 
-  Map<String, Object?>? assignmentDiagnostic() {
-    final code = switch (assignment) {
-      _Assignment.missing => 'ANALYSIS_CONTEXT_MISSING',
-      _Assignment.ambiguous => 'ANALYSIS_CONTEXT_AMBIGUOUS',
-      _Assignment.failed => 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+  void recordFailedAssignments(Map<String, int> counts) {
+    if (assignment != _Assignment.failed) return;
+    for (final projectId in unresolved) {
+      counts.update(projectId, (count) => count + 1, ifAbsent: () => 1);
+    }
+  }
+
+  Map<String, Object?>? assignmentDiagnostic(Plan plan) {
+    final diagnostic = switch (assignment) {
       _Assignment.assigned => null,
+      _Assignment.failed => (
+        code: 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        message: 'Source assignment is failed.',
+        hints: <String>[],
+      ),
+      _Assignment.missing => (
+        code: 'ANALYSIS_CONTEXT_MISSING',
+        message: 'Completed context discovery found no admitted project/context candidate for this source.',
+        hints: [
+          plan.projects.isNotEmpty
+              ? 'Check the declared project roots and prepared analysis configuration for this source, then rerun check.'
+              : 'Declare an analysis project covering this source, prepare its prerequisites outside check, then rerun check.',
+        ],
+      ),
+      _Assignment.ambiguous => (
+        code: 'ANALYSIS_CONTEXT_AMBIGUOUS',
+        message:
+            'Source assignment is ambiguous. Admitted candidates: ${candidates.map((pair) => 'project "${pair.projectId}", context "${pair.contextId}"').join('; ')}.',
+        hints: [
+          'Make the declared project/context coverage unique for this source, then rerun check.',
+        ],
+      ),
     };
-    return code == null
+    return diagnostic == null
         ? null
         : inspectionDiagnostic(
-            code,
-            'Source assignment is ${assignment.name}.',
+            diagnostic.code,
+            diagnostic.message,
             path: path,
+            recoveryHints: diagnostic.hints,
           );
   }
 
@@ -930,7 +957,8 @@ class InspectionAssessment {
   // Dependent uncertainty is prepared before the single coverage projection.
   // Once-only eligible policy evaluation prepares uncertainty before coverage.
   // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
-  int projectEvidence(
+  ({int analyzedFiles, Map<String, int> failedAssignmentsByProject})
+  projectEvidence(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
@@ -986,7 +1014,10 @@ class InspectionAssessment {
         _admitRequiredDeclarations(plan, project.id, acquired.declarations);
       }
     }
-    return coverage.analyzedFiles;
+    return (
+      analyzedFiles: coverage.analyzedFiles,
+      failedAssignmentsByProject: coverage.failedAssignmentsByProject,
+    );
   }
 
   // One terminal group admission preserves base and optional facet dispositions.
@@ -1035,7 +1066,11 @@ class InspectionAssessment {
     );
   }
 
-  ({Map<String, ({int files, int analyzedFiles})> projects, int analyzedFiles})
+  ({
+    Map<String, ({int files, int analyzedFiles})> projects,
+    int analyzedFiles,
+    Map<String, int> failedAssignmentsByProject,
+  })
   _projectFileCoverage(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
@@ -1043,6 +1078,7 @@ class InspectionAssessment {
     Map<SourceCell, WorkCoverage> groupCoverage,
   ) {
     final coverage = <String, ({int files, int analyzedFiles})>{};
+    final failedAssignmentsByProject = <String, int>{};
     var analyzedFiles = 0;
     for (final row in _files.values) {
       final analyzed = row.projectCoverage(
@@ -1052,6 +1088,7 @@ class InspectionAssessment {
         groupCoverage,
       );
       if (analyzed) analyzedFiles++;
+      row.recordFailedAssignments(failedAssignmentsByProject);
       String? previousProjectId;
       for (final candidate in row.candidates) {
         final projectId = candidate.projectId;
@@ -1063,10 +1100,14 @@ class InspectionAssessment {
           analyzedFiles: current.analyzedFiles + (analyzed ? 1 : 0),
         );
       }
-      final diagnostic = row.assignmentDiagnostic();
+      final diagnostic = row.assignmentDiagnostic(plan);
       if (diagnostic != null) unknowns.add(diagnostic);
     }
-    return (projects: coverage, analyzedFiles: analyzedFiles);
+    return (
+      projects: coverage,
+      analyzedFiles: analyzedFiles,
+      failedAssignmentsByProject: Map.unmodifiable(failedAssignmentsByProject),
+    );
   }
 
   void _recordProjectCoverage(

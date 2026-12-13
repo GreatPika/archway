@@ -21,6 +21,9 @@ import 'package:package_config/package_config_types.dart' as package_config;
 // Pinned analyzer internals supply physical context and SDK evidence.
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+// Retain the actual first matching native glob until atomic admission.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/context_root.dart';
 // Pinned analyzer internals supply physical context and SDK evidence.
 // ignore: implementation_imports
 import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
@@ -38,13 +41,16 @@ import 'dart_compatibility.dart';
 import 'physical_paths.dart';
 
 // Publish one canonical descriptor only after every independent admission stage.
-// Keep its path normalization and complete public field projection together.
-// ignore: halstead-volume
-Map<String, Object?> describeDartContext(
+// Descriptor, normalization and detached pruning share one admission transaction.
+// A wrapper for its short pruning projection would only forward replay facts.
+// ignore: halstead-volume, source-lines-of-code
+({Map<String, Object?> descriptor, Map<String, DartPruningEvidence> pruned})
+describeDartContext(
   DriverBasedAnalysisContext context,
   DartResources resources,
   String sdkVersion,
-  ({String root, Iterable<String> paths}) admission,
+  ({String root, Iterable<String> paths, Map<String, _NativePruning> pruned})
+  admission,
 ) {
   final options = _replayOptions(context, resources, admission.root);
   final packages = context.contextRoot.packagesFile;
@@ -78,22 +84,66 @@ Map<String, Object?> describeDartContext(
 
   List<String> paths(Iterable<String> values) =>
       values.map(normalize).toSet().toList()..sort(comparePlanText);
-  return {
+  final descriptor = <String, Object?>{
     'excluded_paths': paths(context.contextRoot.excludedPaths),
     'included_paths': paths(context.contextRoot.includedPaths),
-    'options_paths': paths(options),
+    'options_paths': paths(options.paths),
     'package_config_path': normalize(packages.path),
     'root': normalize(context.contextRoot.root.path),
     'sdk_version': sdkVersion,
   };
+  return (
+    descriptor: descriptor,
+    pruned: {
+      for (final entry in admission.pruned.entries)
+        entry.key: _detachPruning(
+          entry.value,
+          options.exclusions,
+          admission.root,
+        ),
+    },
+  );
 }
 
-Set<String> _replayOptions(
+typedef DartPruningEvidence = ({
+  String directory,
+  String pattern,
+  String? source,
+});
+typedef _NativePruning = ({String directory, LocatedGlob glob});
+typedef _GlobIdentity = ({String parent, String pattern});
+typedef _ExcludeOrigin = ({String pattern, String source});
+typedef _OptionsReplay = ({
+  Set<String> paths,
+  Map<_GlobIdentity, Set<_ExcludeOrigin>> exclusions,
+});
+
+DartPruningEvidence _detachPruning(
+  _NativePruning pruning,
+  Map<_GlobIdentity, Set<_ExcludeOrigin>> exclusions,
+  String repositoryRoot,
+) {
+  final glob = pruning.glob;
+  final origins =
+      exclusions[(parent: glob.parent.path, pattern: glob.glob.pattern)];
+  final origin = origins != null && origins.length == 1 ? origins.single : null;
+  final source = origin?.source;
+  return (
+    directory: pruning.directory,
+    pattern: origin?.pattern ?? glob.glob.pattern,
+    source: source == null
+        ? null
+        : repositoryRelativePath(repositoryRoot, source) ?? fileUri(source),
+  );
+}
+
+_OptionsReplay _replayOptions(
   DriverBasedAnalysisContext context,
   DartResources resources,
   String repositoryRoot,
 ) {
   final options = <String>{};
+  final exclusions = <_GlobIdentity, Set<_ExcludeOrigin>>{};
   final root = context.contextRoot;
   for (final file in root.optionsFileMap.keys) {
     final entry = _OptionsEntry(
@@ -102,9 +152,39 @@ Set<String> _replayOptions(
       root.root,
       context.driver.sourceFactory,
     );
-    options.addAll(entry.run(file));
+    final replay = entry.run(file);
+    options.addAll(replay.paths);
+    for (final item in replay.exclusions.entries) {
+      exclusions.putIfAbsent(item.key, () => {}).addAll(item.value);
+    }
   }
-  return options;
+  return (paths: options, exclusions: exclusions);
+}
+
+Map<_GlobIdentity, Set<_ExcludeOrigin>> _excludeOrigins(
+  AnalysisOptionsParseResult result,
+) {
+  final origins = <_GlobIdentity, Set<_ExcludeOrigin>>{};
+  for (final excluded in result.analysisOptions.excludePatterns2) {
+    final components = p.posix.split(excluded.pattern);
+    void add() {
+      final key = (
+        parent: result.file.parent.path,
+        pattern: p.posix.joinAll(components),
+      );
+      origins.putIfAbsent(key, () => {}).add((
+        pattern: excluded.pattern,
+        source: excluded.declaringFile.path,
+      ));
+    }
+
+    add();
+    if (components.length > 1 && components.last == '**') {
+      components.removeLast();
+      add();
+    }
+  }
+  return origins;
 }
 
 class _IncludeSourceFactory implements SourceFactory {
@@ -195,11 +275,13 @@ class _OptionsEntry {
     );
   }
 
-  Set<String> run(afs.File file) {
+  _OptionsReplay run(afs.File file) {
     _files[file.path] = file;
     try {
       return resources.captureReadAttempts(() {
-        return _validateEntryOptions(this, parse(file.path));
+        final result = parse(file.path);
+        final paths = _validateEntryOptions(this, result);
+        return (paths: paths, exclusions: _excludeOrigins(result));
       }, onTextRead: trace.read).value;
     } on Object catch (error, stack) {
       final failures = earlyFailures(file.path, error);
@@ -1117,7 +1199,7 @@ bool _matchesManifest(
           resources.getFolder(folder).resolveSymbolicLinksSync().path;
 });
 
-typedef _DirectoryRoute = ({bool included, String? pruned});
+typedef _DirectoryRoute = ({bool included, _NativePruning? pruned});
 typedef DartInventoryLimits = ({
   void Function(String) onPruned,
   void Function() checkBudget,
@@ -1137,7 +1219,7 @@ class DartContextInventory {
 
   bool get _hasGlobs => _context.contextRoot.excludedGlobs.isNotEmpty;
 
-  ({List<String> members, Map<String, String> pruned}) collect(
+  ({List<String> members, Map<String, _NativePruning> pruned}) collect(
     DartResources resources,
     Map<String, String> paths,
   ) {
@@ -1148,11 +1230,11 @@ class DartContextInventory {
       wantsFile: (path) => _hasGlobs && paths.containsKey(path),
     );
     final members = <String>[];
-    final pruned = <String, String>{};
+    final pruned = <String, _NativePruning>{};
     for (final MapEntry(key: absolute, value: file) in paths.entries) {
-      final directory = _hasGlobs ? _routes.prunedDirectory(absolute) : null;
-      if (directory != null) {
-        pruned[file] = directory;
+      final pruning = _hasGlobs ? _routes.prunedDirectory(absolute) : null;
+      if (pruning != null) {
+        pruned[file] = pruning;
       } else if (_hasGlobs
           ? observed.contains(absolute)
           : _context.contextRoot.isAnalyzed(absolute)) {
@@ -1205,7 +1287,7 @@ class _DartDirectoryRoutes {
 
   _DartDirectoryRoutes(this._context);
 
-  String? prunedDirectory(String file) => route(p.dirname(file)).pruned;
+  _NativePruning? prunedDirectory(String file) => route(p.dirname(file)).pruned;
 
   bool canRecover(String path) =>
       !p.basename(path).startsWith('.') &&
@@ -1232,11 +1314,21 @@ class _DartDirectoryRoutes {
     if (!parent.included || parent.pruned != null) return parent;
     // The locator prunes strict child folders even when analyzedFiles ignores
     // a glob that also matches its explicitly included starting folder.
-    return (included: true, pruned: _matches(directory) ? directory : null);
+    final glob = _matchingGlob(directory);
+    return (
+      included: true,
+      pruned: glob == null ? null : (directory: directory, glob: glob),
+    );
   }
 
-  bool _matches(String path) =>
-      _root.excludedGlobs.any((glob) => glob.matches(path));
+  bool _matches(String path) => _matchingGlob(path) != null;
+
+  LocatedGlob? _matchingGlob(String path) {
+    for (final glob in _root.excludedGlobs) {
+      if (glob.matches(path)) return glob;
+    }
+    return null;
+  }
 
   bool _structurallyExcluded(String path) => _root.excludedPaths.any(
     (excluded) => excluded == path || p.isWithin(excluded, path),
@@ -1285,7 +1377,7 @@ Map<String, String> _excludedContextEntries(
     limits?.checkBudget();
     final path = p.join(inventory.native, entry.name);
     if (entry.kind == 'directory') {
-      if (limits != null && routes.route(path).pruned == path) {
+      if (limits != null && routes.route(path).pruned?.directory == path) {
         limits.onPruned(path);
       }
     } else if (consumer.wantsFile(path) && routes.canRecover(path)) {
