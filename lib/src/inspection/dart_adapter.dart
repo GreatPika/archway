@@ -397,10 +397,7 @@ class _AdmissionFailures {
       );
       return;
     }
-    if (error is DartOperationalFailure) {
-      _recordSpecific(error, stage, code);
-      return;
-    }
+    if (_recordOperational(error, stage, code)) return;
     final message = error is RuntimeFailure
         ? '$stage (Dart SDK version preflight): ${error.safeMessage}'
         : error is DartDiagnosticFailure
@@ -414,6 +411,18 @@ class _AdmissionFailures {
           'Repair the reported input UTF-8 encoding outside check, then rerun check.',
         ],
     });
+  }
+
+  bool _recordOperational(Object error, String stage, String code) {
+    if (error is DartOperationalFailure) {
+      _recordSpecific(error, stage, code);
+      return true;
+    }
+    if (error is! DartOperationalFailures) return false;
+    for (final failure in error.failures) {
+      _recordSpecific(failure, stage, code);
+    }
+    return true;
   }
 
   void _recordSpecific(

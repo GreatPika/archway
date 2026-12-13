@@ -917,6 +917,23 @@ and other projects retain their actual descriptors, facts and findings. These
 details add no input reads, resolutions, native retries or preparation work and
 change no admission, verdict, public shape or policy/schema version.
 
+Options admission additionally publishes `DART_OPTIONS_INVALID` for every
+independent returned native blocker before rejecting that entry, and for a
+failed document/include shape or unsupported plugin/experiment guard. Retain one
+compatible project/stage `DART_ANALYSIS_FAILED` summary in `tool_errors` and each
+distinct specific, with the actual project, safe reason and literal external
+repair hint. Original decoded-text offsets and lengths establish exact one-based
+UTF-16, end-exclusive ranges, including zero-width EOF; positional YAML nodes
+from the existing capability parse identify its actual failed value. Wrapped
+diagnostics retain their returned source anchor and native code alongside
+existing safely verified nested detail, without implying leaf coordinates or
+an include chain. Reporting-only warnings stay nonblocking. Exact verification
+uses only observed completed cached nodes in the same entry-local session and
+SourceFactory identity, at most once per relevant source, even after an earlier
+blocker; it adds no native read, URI resolution, context admission or project
+operation. Accepted context identity, atomic rejection and generic unsupported
+failure paths remain unchanged. Source bodies and credentials are not displayed.
+
 SDK version preflight additionally publishes `RUNTIME_DEADLINE_EXCEEDED` and
 `RUNTIME_OUTPUT_LIMIT_EXCEEDED` beside the one per-project
 `DART_SDK_UNAVAILABLE` runtime-preparation summary. Specific messages name that

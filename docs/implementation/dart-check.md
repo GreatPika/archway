@@ -99,12 +99,26 @@ rules. The pinned parser's undefined-lint and unrecognized diagnostic-code
 messages affect only diagnostic reporting. For an included-file warning,
 admission requires an exact match to a typed diagnostic from the reported
 source before treating it as nonblocking. The same entry-local parse session
-reuses the loaded graph and reruns native validation only for reported sources.
+reuses the loaded graph and reruns native validation only for observed reported
+sources, at most once per source, with the unchanged SourceFactory identity.
+This cached computation also classifies later returned warnings after an earlier
+blocker; it performs no new read, URI resolution, context admission or project
+operation. Never treat a reporting-only warning as a blocking cause.
 When changing the analyzer pin, run the nested lint and invalid-exclude cases
 in the [Dart context tests](../../test/dart_context_test.dart) to verify the
-native diagnostic wrapping format. Other diagnostics still block admission and
-report the analyzer code, reason and available original file. Invalid document
-or include shapes and unsupported options also block admission.
+native diagnostic wrapping format. Collect every independent returned native
+blocker before rejecting that entry, publishing `DART_OPTIONS_INVALID` beside
+one compatible project/stage `DART_ANALYSIS_FAILED` summary. Use each returned
+diagnostic's original source, offset and length with the entry's already indexed
+text for one-based UTF-16, end-exclusive ranges, including zero-width EOF spans.
+A wrapped diagnostic keeps its original anchor and native code together with
+the existing safely verified nested detail; that detail does not prove a new
+leaf anchor or include chain. Invalid document/include shapes and unsupported
+plugin or experimental options also block admission: retain positional YAML
+nodes from the existing capability parse and attribute its actual failing value.
+Diagnostics retain fixed safe reasons and external repair hints without source
+bodies or credentials. These additions do not change warning admission, accepted
+context descriptors or atomic context rejection.
 Reads, absence, inventories and aliases join common independent revalidation.
 Nonregular resources are rejected before synchronous byte reads; this prevents a
 stable FIFO hang, not concurrent replacement. See [filesystem safety](filesystem-io.md).

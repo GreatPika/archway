@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:analyzer/diagnostic/diagnostic.dart';
 import 'package:analyzer/file_system/file_system.dart' as afs;
+import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' as yaml;
 import 'package:package_config/package_config_types.dart' as package_config;
@@ -36,7 +37,7 @@ Map<String, Object?> describeDartContext(
   String sdkVersion,
   ({String root, Iterable<String> paths}) admission,
 ) {
-  final options = _replayOptions(context, resources);
+  final options = _replayOptions(context, resources, admission.root);
   final packages = context.contextRoot.packagesFile;
   if (packages == null) {
     throw DartOperationalFailure(
@@ -81,28 +82,32 @@ Map<String, Object?> describeDartContext(
 Set<String> _replayOptions(
   DriverBasedAnalysisContext context,
   DartResources resources,
+  String repositoryRoot,
 ) {
   final options = <String>{};
   final root = context.contextRoot;
   for (final file in root.optionsFileMap.keys) {
     final session = AnalysisOptionsParseSession();
+    final sourceFactory = context.driver.sourceFactory;
     AnalysisOptionsParseResult parse(afs.File source) => session.parse(
-      sourceFactory: context.driver.sourceFactory,
+      sourceFactory: sourceFactory,
       contextRoot: root.root,
       file: source,
     );
     final capture = resources.captureReadAttempts(() => parse(file));
     final sources = capture.paths.toSet();
     _validateOptionsDiagnostics(
-      capture.value.diagnostics,
+      capture.value,
       sources,
       (path) => parse(resources.getFile(path)).diagnostics,
+      repositoryRoot,
     );
     options.addAll(sources);
     for (final source in sources) {
       _validateOptionsCapabilities(
         source,
         resources.getFile(source).readAsStringSync(),
+        repositoryRoot,
       );
     }
   }
@@ -110,14 +115,16 @@ Set<String> _replayOptions(
 }
 
 void _validateOptionsDiagnostics(
-  List<Diagnostic> diagnostics,
+  AnalysisOptionsParseResult result,
   Set<String> sources,
   List<Diagnostic> Function(String) diagnosticsFor,
+  String repositoryRoot,
 ) {
   // The parse session already owns the YAML and include graph. Cache only the
   // direct causes returned when a reported file is used as the root.
   final directCauses = <String, Map<String, Diagnostic>>{};
-  for (final diagnostic in diagnostics) {
+  final failures = <DartOperationalFailure>[];
+  for (final diagnostic in result.diagnostics) {
     if (_affectsOnlyDiagnosticReporting(diagnostic)) continue;
     var blocking = diagnostic;
     if (diagnostic.diagnosticCode == analyzer_codes.includedFileWarning) {
@@ -130,12 +137,75 @@ void _validateOptionsDiagnostics(
       if (cause != null && _affectsOnlyDiagnosticReporting(cause)) continue;
       blocking = cause ?? diagnostic;
     }
-    final code = blocking.diagnosticCode.lowerCaseName.toUpperCase();
-    throw DartDiagnosticFailure(
-      'Dart analysis options ${Uri.file(blocking.source.fullName)} [$code]: '
-      '${_safeOptionsDetail(blocking)}',
+    failures.add(
+      _optionsDiagnosticFailure(repositoryRoot, result, diagnostic, blocking),
     );
   }
+  if (failures.length == 1) throw failures.single;
+  if (failures.isNotEmpty) throw DartOperationalFailures(failures);
+}
+
+DartOperationalFailure _optionsDiagnosticFailure(
+  String repositoryRoot,
+  AnalysisOptionsParseResult result,
+  Diagnostic diagnostic,
+  Diagnostic blocking,
+) {
+  final code = blocking.diagnosticCode.lowerCaseName.toUpperCase();
+  final detail =
+      'Dart analysis options ${Uri.file(blocking.source.fullName)} [$code]: '
+      '${_safeOptionsDetail(blocking)}';
+  final originalCode = diagnostic.diagnosticCode.lowerCaseName.toUpperCase();
+  final content = result.content;
+  return _optionsFailure(
+    repositoryRoot,
+    diagnostic.source.fullName,
+    identical(blocking, diagnostic)
+        ? detail
+        : 'Dart analysis options ${Uri.file(diagnostic.source.fullName)} [$originalCode]: $detail',
+    content == null ||
+            diagnostic.source.fullName != result.file.path ||
+            diagnostic.offset < 0 ||
+            diagnostic.length < 0 ||
+            diagnostic.offset + diagnostic.length > content.text.length
+        ? null
+        : (
+            lines: content.lineInfo,
+            offset: diagnostic.offset,
+            length: diagnostic.length,
+          ),
+  );
+}
+
+DartOperationalFailure _optionsFailure(
+  String repositoryRoot,
+  String source,
+  String reason,
+  ({LineInfo lines, int offset, int length})? location,
+) {
+  final path = repositoryRelativePath(repositoryRoot, source) ?? source;
+  Map<String, Object?>? range;
+  if (location != null) {
+    Map<String, int> position(int offset) {
+      final point = location.lines.getLocation(offset);
+      return {'line': point.lineNumber, 'column': point.columnNumber};
+    }
+
+    range = {
+      'path': path,
+      'start': position(location.offset),
+      'end': position(location.offset + location.length),
+    };
+  }
+  return DartOperationalFailure(
+    'DART_OPTIONS_INVALID',
+    reason,
+    const [
+      'Repair the reported analysis options or their includes outside check, then rerun check.',
+    ],
+    path: path,
+    sourceRange: range,
+  );
 }
 
 // Publication only: the native code already decided admission above. The pinned
@@ -145,7 +215,8 @@ String _safeOptionsDetail(Diagnostic diagnostic) {
   return switch (diagnostic.diagnosticCode) {
         analyzer_codes.includeFileNotFound => _missingOptionsInclude(message),
         analyzer_codes.invalidSectionFormat
-            when message == "Invalid format for the 'exclude' section." =>
+            when message == "Invalid format for the 'exclude' section." ||
+                message == "Invalid format for the 'language' section." =>
           message,
         analyzer_codes.parseError when message == 'Expected node content.' =>
           message,
@@ -271,38 +342,76 @@ String _includedWarningMessage(Diagnostic cause) => Diagnostic.tmp(
   ],
 ).message;
 
-void _validateOptionsCapabilities(String source, String contents) {
-  final content = yaml.loadYaml(contents, sourceUrl: File(source).uri);
-  if (content == null) return;
-  if (content is! Map<Object?, Object?>) {
-    throw DartDiagnosticFailure(
-      'Dart analysis options $source must be a mapping.',
+// One synchronous input validation owns its single YAML parse, original guard
+// order and positioned failure projection; splitting would scatter that transaction.
+// ignore: halstead-volume
+void _validateOptionsCapabilities(
+  String source,
+  String contents,
+  String repositoryRoot,
+) {
+  final document = yaml.loadYamlNode(contents, sourceUrl: File(source).uri);
+  if (document.value == null) return;
+  DartOperationalFailure failure(String reason, yaml.YamlNode node) =>
+      _optionsFailure(repositoryRoot, source, reason, (
+        lines: LineInfo.fromContent(contents),
+        offset: node.span.start.offset,
+        length: node.span.length,
+      ));
+  if (document is! yaml.YamlMap) {
+    throw failure(
+      'Dart analysis options ${Uri.file(source)} must be a mapping.',
+      document,
     );
   }
+  final Map<Object?, Object?> content = document;
   switch (content['include']) {
     case null || String():
     case final List<Object?> includes
         when includes.every((uri) => uri is String):
       break;
     default:
-      throw DartDiagnosticFailure(
-        'Dart analysis options $source has an invalid include; '
+      throw failure(
+        'Dart analysis options ${Uri.file(source)} has an invalid include; '
         'expected a URI or a list of URIs.',
+        document.nodes['include'] ?? document,
       );
   }
-  final analyzer = content['analyzer'];
-  if (content['plugins'] != null ||
-      (analyzer is Map<Object?, Object?> && analyzer['plugins'] != null)) {
-    throw DartDiagnosticFailure(
-      'Plugin-dependent Dart analysis is unsupported in $source.',
+  final unsupported = _unsupportedOptions(document);
+  if (unsupported != null) {
+    throw failure(
+      '${unsupported.reason} in ${Uri.file(source)}.',
+      unsupported.node,
     );
   }
-  if (analyzer case {'enable-experiment': final List<Object?> flags}
-      when flags.isNotEmpty) {
-    throw DartDiagnosticFailure(
-      'Experimental Dart analysis flags are unsupported in $source.',
+}
+
+({yaml.YamlNode node, String reason})? _unsupportedOptions(
+  yaml.YamlMap document,
+) {
+  final analyzerNode = document.nodes['analyzer'];
+  final plugins = document.nodes['plugins'];
+  final configuredPlugins = plugins?.value != null
+      ? plugins
+      : analyzerNode is yaml.YamlMap
+      ? analyzerNode.nodes['plugins']
+      : null;
+  if (configuredPlugins != null && configuredPlugins.value != null) {
+    return (
+      node: configuredPlugins,
+      reason: 'Plugin-dependent Dart analysis is unsupported',
     );
   }
+  if (analyzerNode is yaml.YamlMap) {
+    final flags = analyzerNode.nodes['enable-experiment'];
+    if (flags is yaml.YamlList && flags.isNotEmpty) {
+      return (
+        node: flags,
+        reason: 'Experimental Dart analysis flags are unsupported',
+      );
+    }
+  }
+  return null;
 }
 
 typedef _PreparedPackages = ({

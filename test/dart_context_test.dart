@@ -228,10 +228,78 @@ linter:
 
 void _expectOptionsError(Report report, Matcher message) {
   expect(report.payload['analysis_complete'], false);
-  final diagnostic = jsonObjects(report.payload['tool_errors']).single;
-  expect(diagnostic['code'], 'DART_ANALYSIS_FAILED');
+  final errors = jsonObjects(report.payload['tool_errors']);
+  final specifics = errors.where(
+    (error) => error['code'] == 'DART_OPTIONS_INVALID',
+  );
+  final diagnostic = specifics.isEmpty ? errors.single : specifics.single;
+  expect(errors.map((error) => error['code']), [
+    'DART_ANALYSIS_FAILED',
+    if (specifics.isNotEmpty) 'DART_OPTIONS_INVALID',
+  ]);
   expect(diagnostic['message'], message);
 }
+
+// Authored wire expectations protect the complete options failure transaction,
+// including source assignment and the compatible project-only stage summary.
+void _expectLocatedOptionsPayload(
+  Map<String, Object?> payload,
+  List<Map<String, Object?>> specifics,
+) {
+  expect(payload['analysis_complete'], false);
+  expect(payload['tool_errors'], [
+    {
+      'code': 'DART_ANALYSIS_FAILED',
+      'severity': 'error',
+      'message':
+          'Dart context admission failed; see the specific operational causes.',
+      'rule_pointer': null,
+      'source_range': null,
+      'project_id': 'app',
+      'path': null,
+      'recovery_hints': <String>[],
+    },
+    ...specifics,
+  ]);
+  expect(payload['unknowns'], [
+    for (final path in ['lib/app/main.dart', 'lib/core/private.dart'])
+      {
+        'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'severity': 'error',
+        'message': 'Source assignment is failed.',
+        'rule_pointer': null,
+        'source_range': null,
+        'project_id': null,
+        'path': path,
+        'recovery_hints': <String>[],
+      },
+  ]);
+  final project = jsonObjects(jsonObject(payload['coverage'])['projects'])
+      .single;
+  expect(project['contexts'], isEmpty);
+}
+
+Map<String, Object?> _locatedOptionsError(
+  String message,
+  ({int line, int column}) start,
+  ({int line, int column}) end, {
+  String path = 'analysis_options.yaml',
+}) => {
+  'code': 'DART_OPTIONS_INVALID',
+  'severity': 'error',
+  'message': message,
+  'rule_pointer': null,
+  'source_range': {
+    'path': path,
+    'start': {'line': start.line, 'column': start.column},
+    'end': {'line': end.line, 'column': end.column},
+  },
+  'project_id': 'app',
+  'path': path,
+  'recovery_hints': [
+    'Repair the reported analysis options or their includes outside check, then rerun check.',
+  ],
+};
 
 // A real workspace-selected map and two separately prepared peer packages.
 Future<Directory> _packageMapFixture() async {
@@ -608,20 +676,109 @@ void main() {
     },
   );
   _testInvalidOptions();
-  test('invalid root YAML reports the analyzer parse code', () async {
+  test('every native options blocker retains its UTF16 range after reporting warnings', () async {
     final root = await dartFixture();
-    final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
-    await options.writeAsString('analyzer: [\n');
+    final options = File('${root.path}/analysis_options.yaml');
+    await options.writeAsString(
+      "# heading\r\nanalyzer: {errors: {'😀': ignore}, exclude: 3, language: 5}\r\n",
+    );
     final report = await _check(root);
     expect(report.status, 'incomplete');
-    _expectOptionsError(
-      report,
-      allOf(
-        contains(options.path),
-        contains('[PARSE_ERROR]'),
-        contains('Expected node content'),
+    _expectLocatedOptionsPayload(report.payload, [
+      _locatedOptionsError(
+        "Dart analysis options ${options.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'exclude' section.",
+        (line: 2, column: 45),
+        (line: 2, column: 46),
       ),
+      _locatedOptionsError(
+        "Dart analysis options ${options.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section.",
+        (line: 2, column: 58),
+        (line: 2, column: 59),
+      ),
+    ]);
+  });
+  test('invalid root YAML retains exact UTF16 CRLF EOF coordinates', () async {
+    final root = await dartFixture();
+    final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
+    await options.writeAsString('# 😀\r\nanalyzer: [');
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    _expectLocatedOptionsPayload(report.payload, [
+      _locatedOptionsError(
+        'Dart analysis options ${options.uri} [PARSE_ERROR]: Expected node content.',
+        (line: 2, column: 12),
+        (line: 2, column: 12),
+      ),
+    ]);
+  });
+  test('later wrapped blocker keeps its returned anchor and safe verified detail', () async {
+    final root = await dartFixture();
+    final options = File('${root.path}/analysis_options.yaml');
+    final blocking = File('${root.path}/blocking.yaml');
+    await options.writeAsString(
+      'analyzer: {exclude: 3}\ninclude: [reporting.yaml, blocking.yaml]\n',
     );
+    await File('${root.path}/reporting.yaml')
+        .writeAsString('linter: {rules: [unit5_unknown_lint]}\n');
+    await blocking.writeAsString('analyzer: {language: 5}\n');
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    _expectLocatedOptionsPayload(report.payload, [
+      _locatedOptionsError(
+        "Dart analysis options ${options.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'exclude' section.",
+        (line: 1, column: 21),
+        (line: 1, column: 22),
+      ),
+      _locatedOptionsError(
+        "Dart analysis options ${options.uri} [INCLUDED_FILE_WARNING]: Dart analysis options ${blocking.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section.",
+        (line: 2, column: 27),
+        (line: 2, column: 40),
+      ),
+    ]);
+  });
+  test('nonmapping options retain the actual YAML document span', () async {
+    final root = await dartFixture();
+    final options = File('${root.path}/analysis_options.yaml');
+    await options.writeAsString('# 😀\r\n[analyzer, ??]\r\n');
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    _expectLocatedOptionsPayload(report.payload, [
+      _locatedOptionsError(
+        'Dart analysis options ${options.uri} must be a mapping.',
+        (line: 2, column: 1),
+        (line: 2, column: 15),
+      ),
+    ]);
+  });
+  test('invalid include shape retains its actual YAML value span', () async {
+    final root = await dartFixture();
+    final options = File('${root.path}/analysis_options.yaml');
+    await options.writeAsString('# 😀\r\ninclude: [3]\r\n');
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    _expectLocatedOptionsPayload(report.payload, [
+      _locatedOptionsError(
+        'Dart analysis options ${options.uri} has an invalid include; expected a URI or a list of URIs.',
+        (line: 2, column: 10),
+        (line: 2, column: 13),
+      ),
+    ]);
+  });
+  test('experimental options retain their actual YAML flag span', () async {
+    final root = await dartFixture();
+    final options = File('${root.path}/analysis_options.yaml');
+    await options.writeAsString(
+      '# 😀\r\nanalyzer: {enable-experiment: [enhanced-parts]}\r\n',
+    );
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    _expectLocatedOptionsPayload(report.payload, [
+      _locatedOptionsError(
+        'Experimental Dart analysis flags are unsupported in ${options.uri}.',
+        (line: 2, column: 31),
+        (line: 2, column: 47),
+      ),
+    ]);
   });
   test('actual nested and package-included option sources define one context descriptor', () async {
     final root = await dartFixture();
@@ -793,9 +950,8 @@ analyzer:
 
   test('plugin-dependent analysis options remain incomplete', () async {
     final root = await dartFixture();
-    await File('${root.path}/analysis_options.yaml').writeAsString(
-      'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n',
-    );
+    await File('${root.path}/analysis_options.yaml')
+        .writeAsString('# 😀\r\nplugins: {custom: {path: tools/custom}}\r\n');
     final out = StringBuffer(), err = StringBuffer();
     final exit = await CLI().run([
       '--root',
@@ -806,14 +962,13 @@ analyzer:
     expect(exit, 2);
     expect(report['status'], 'incomplete');
     final payload = jsonObject(report['payload']);
-    expect(payload['analysis_complete'], false);
-    expect(
-      jsonObjects(payload['tool_errors']).single['message'],
-      allOf(
-        contains('Plugin-dependent Dart analysis'),
-        contains(File.fromUri(root.uri.resolve('analysis_options.yaml')).path),
+    _expectLocatedOptionsPayload(payload, [
+      _locatedOptionsError(
+        'Plugin-dependent Dart analysis is unsupported in ${root.uri.resolve('analysis_options.yaml')}.',
+        (line: 2, column: 10),
+        (line: 2, column: 40),
       ),
-    );
+    ]);
     expect(
       jsonObject(jsonObject(report['payload'])['input_identity'])['rechecked'],
       true,

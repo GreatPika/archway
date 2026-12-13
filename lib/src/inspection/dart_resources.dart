@@ -36,6 +36,14 @@ class DartOperationalFailure extends DartDiagnosticFailure {
   });
 }
 
+/// Detached independent causes from one atomic native admission transaction.
+class DartOperationalFailures extends DartDiagnosticFailure {
+  final List<DartOperationalFailure> failures;
+  DartOperationalFailures(Iterable<DartOperationalFailure> failures)
+    : failures = List.unmodifiable(failures),
+      super('Dart analysis options contain multiple blocking diagnostics.');
+}
+
 /// Recognize physical and strict-decoding failures without classifying opaque
 /// provider/programming exceptions as evidence about an installation.
 bool isDartInputReadFailure(Object error) =>
