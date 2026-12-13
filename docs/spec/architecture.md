@@ -372,16 +372,32 @@ deltas retain their producer cardinality; publication does not split their
 constituents. Generic-only stages gain no synthetic summary. Final Report
 normalization alone deduplicates exact values within their original channel.
 Options validation detaches every independent blocker already returned for one
-entry before rejecting its context atom. It retains original diagnostic anchors
-using the parse result's indexed text, and shape/capability value nodes from the
-existing YAML parse. A narrowly typed detached multiple-cause transport feeds
+entry before rejecting its context atom. An entry-local synchronous capture
+records actual resolution callers, URIs, ordinals, outcomes and text-read
+outcomes, using one delegating factory identity and the existing read-attempt
+owner. Nested capture rejects before changing outer state. Native interpretation
+and YAML projection remain in `dart_context.dart`; `dart_include_trace.dart`
+owns only detached facts and native-order graph traversal, without acquisition
+or external dependencies. Original include spans select proven branches;
+visited traversal chooses one shortest chain per original anchor and cause,
+retaining native order on ties and the closing edge for cycles. Valid typed leaf
+ranges replace parent ranges only with proven file/branch correspondence.
+Otherwise retain genuine parent anchors and proven links. Visible chain
+coordinates keep repeated initial anchors distinct under exact normalization.
+Shape/capability guards retain their actual YAML value nodes from the existing
+capability parse.
+A narrowly typed detached multiple-cause transport feeds
 the same project/stage publisher; it carries no native diagnostics, handles or
 YAML nodes. The existing exact warning filter may validate an observed completed
 cached node once in the same parse session and SourceFactory identity, including
 after an earlier blocker. This computation adds no read, URI resolution, context
-admission or project operation. Returned wrappers retain their actual native
-anchor/code and existing safely verified nested detail without inferred chains
-or leaf coordinates. Warning admission and accepted descriptors stay unchanged.
+admission or project operation. Early throws may project YAML once from already
+captured parent text when no public native node was returned, without retrying
+an incomplete cache. Resolved targets, null resolution, confirmed absence and
+read refusals remain distinct; target identity never replaces the parent
+include's source span. Only compact diagnostics escape. `finally` releases
+graph, text, failures, native file references, cached results, session and
+delegate on every exit. Warning admission and accepted descriptors stay unchanged.
 The existing invocation-local runtime cache retains one success or failure and
 its captured original preparation observations. Warm suppliers replay those
 observations with their own project identity; independent invocations prepare

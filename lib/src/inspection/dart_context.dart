@@ -7,6 +7,14 @@ import 'dart:io';
 import 'package:analyzer/diagnostic/diagnostic.dart';
 import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/source/line_info.dart';
+import 'package:analyzer/source/source.dart';
+import 'package:analyzer/source/file_source.dart';
+// Preserve every operation of the pinned native factory while observing includes.
+// ignore: implementation_imports
+import 'package:analyzer/src/generated/source.dart';
+// SourceFactory's SDK getter remains delegated, including nullability.
+// ignore: implementation_imports
+import 'package:analyzer/src/generated/sdk.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' as yaml;
 import 'package:package_config/package_config_types.dart' as package_config;
@@ -25,6 +33,7 @@ import 'observations.dart';
 import 'dart_project_format.dart';
 import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
+import 'dart_include_trace.dart';
 import 'dart_compatibility.dart';
 import 'physical_paths.dart';
 
@@ -87,38 +96,390 @@ Set<String> _replayOptions(
   final options = <String>{};
   final root = context.contextRoot;
   for (final file in root.optionsFileMap.keys) {
-    final session = AnalysisOptionsParseSession();
-    final sourceFactory = context.driver.sourceFactory;
-    AnalysisOptionsParseResult parse(afs.File source) => session.parse(
-      sourceFactory: sourceFactory,
-      contextRoot: root.root,
-      file: source,
-    );
-    final capture = resources.captureReadAttempts(() => parse(file));
-    final sources = capture.paths.toSet();
-    _validateOptionsDiagnostics(
-      capture.value,
-      sources,
-      (path) => parse(resources.getFile(path)).diagnostics,
+    final entry = _OptionsEntry(
+      resources,
       repositoryRoot,
+      root.root,
+      context.driver.sourceFactory,
     );
-    options.addAll(sources);
-    for (final source in sources) {
-      _validateOptionsCapabilities(
-        source,
-        resources.getFile(source).readAsStringSync(),
-        repositoryRoot,
-      );
-    }
+    options.addAll(entry.run(file));
   }
   return options;
 }
 
+class _IncludeSourceFactory implements SourceFactory {
+  SourceFactory? _delegate;
+  final DartIncludeTrace trace;
+  final Map<String, afs.File> files;
+  _IncludeSourceFactory(SourceFactory delegate, this.trace, this.files)
+    : _delegate = delegate;
+
+  SourceFactory get delegate =>
+      _delegate ?? (throw StateError('Options factory is closed.'));
+
+  void release() => _delegate = null;
+
+  @override
+  DartSdk? get dartSdk => delegate.dartSdk;
+  @override
+  Map<String, afs.Folder>? get packageMap => delegate.packageMap;
+  @override
+  Source? forUri(String absoluteUri) => delegate.forUri(absoluteUri);
+  @override
+  Source? forUri2(Uri absoluteUri) => delegate.forUri2(absoluteUri);
+  @override
+  Uri? pathToUri(String path) => delegate.pathToUri(path);
+
+  @override
+  Source? resolveUri(Source containingSource, String containedUri) {
+    Source? resolved;
+    Object? failure;
+    try {
+      resolved = delegate.resolveUri(containingSource, containedUri);
+      return resolved;
+    } on Object catch (error) {
+      failure = error;
+      rethrow;
+    } finally {
+      if (resolved is FileSource) {
+        final file = resolved.file;
+        files.putIfAbsent(file.path, () => file);
+      }
+      trace.resolved(containingSource.fullName, containedUri, (
+        path: resolved is FileSource ? resolved.fullName : null,
+        unresolved: resolved == null && failure == null,
+        failure: failure,
+      ));
+    }
+  }
+}
+
+// One native options transaction owns its factory/session, projected YAML and
+// detached failures. Splitting its lifetime would duplicate capture/release state.
+// ignore: coupling-between-object-classes, response-for-class, weighted-methods-per-class
+class _OptionsEntry {
+  final DartResources resources;
+  final String repositoryRoot;
+  final afs.Folder root;
+  final trace = DartIncludeTrace();
+  // Public parse results and the actual resolved FileSource handles are retained
+  // only for this entry. Cached-node projection reuses these handles instead of
+  // adding provider lookups; all three native indexes are released together.
+  final _results = <String, AnalysisOptionsParseResult>{};
+  final _files = <String, afs.File>{};
+  final _bound = <String>{};
+  late final _IncludeSourceFactory factory;
+  AnalysisOptionsParseSession? _session = AnalysisOptionsParseSession();
+
+  _OptionsEntry(
+    this.resources,
+    this.repositoryRoot,
+    this.root,
+    SourceFactory sourceFactory,
+  ) {
+    factory = _IncludeSourceFactory(sourceFactory, trace, _files);
+  }
+
+  AnalysisOptionsParseResult parse(String path, {afs.File? file}) {
+    final session = _session;
+    if (session == null) throw StateError('Options entry is closed.');
+    final source = file ?? _files[path];
+    if (source == null) throw StateError('Options file was not observed.');
+    return _results.putIfAbsent(
+      path,
+      () => session.parse(
+        sourceFactory: factory,
+        contextRoot: root,
+        file: source,
+      ),
+    );
+  }
+
+  Set<String> run(afs.File file) {
+    _files[file.path] = file;
+    try {
+      return resources.captureReadAttempts(() {
+        return _validateEntryOptions(this, parse(file.path));
+      }, onTextRead: trace.read).value;
+    } on Object catch (error, stack) {
+      final failures = earlyFailures(file.path, error);
+      if (failures.length == 1) {
+        Error.throwWithStackTrace(failures.single, stack);
+      }
+      if (failures.isNotEmpty) {
+        Error.throwWithStackTrace(DartOperationalFailures(failures), stack);
+      }
+      rethrow;
+    } finally {
+      trace.clear();
+      _results.clear();
+      _files.clear();
+      _bound.clear();
+      _session = null;
+      factory.release();
+    }
+  }
+
+  List<DartOperationalFailure> earlyFailures(String initial, Object error) {
+    final failedReads = trace.readFailures.entries.where(
+      (item) => identical(item.value, error),
+    );
+    final failures = <DartOperationalFailure>[];
+    for (final read in failedReads) {
+      for (final parent in trace.edges.map((edge) => edge.caller).toSet()) {
+        bind(parent, interrupted: true);
+      }
+      for (final start in trace.outgoing(initial)) {
+        final chain = trace.shortest(start, (edge) => edge.target == read.key);
+        if (chain == null || chain.any((edge) => edge.anchor == null)) continue;
+        failures.add(_readFailure(chain, error));
+      }
+    }
+    return failures;
+  }
+
+  DartOperationalFailure _readFailure(
+    List<DartIncludeEdge> chain,
+    Object error,
+  ) {
+    final edge = chain.last;
+    final anchor = edge.anchor;
+    final text = trace.texts[edge.caller];
+    final absent = error is ConfirmedAbsentInput;
+    final detail = absent
+        ? 'confirmed absent; ${safeDartFailure(error, 'readAsStringSync')}'
+        : safeDartFailure(error, 'readAsStringSync');
+    return _optionsFailure(
+      repositoryRoot,
+      edge.caller,
+      (
+        code: absent ? 'DART_INCLUDE_NOT_FOUND' : 'DART_OPTIONS_INVALID',
+        recoveryHints: absent
+            ? null
+            : const [
+                'Check that the included target is a readable regular UTF-8 file and check access permissions outside check, then rerun check.',
+              ],
+        message:
+            'Dart options include readAsStringSync: $detail. Include chain: ${_includeChain(chain)}.',
+      ),
+      anchor == null || text == null
+          ? null
+          : (
+              lines: LineInfo.fromContent(text),
+              offset: anchor.offset,
+              length: anchor.length,
+            ),
+    );
+  }
+
+  void bind(String path, {bool interrupted = false}) {
+    if (!_bound.add(path)) return;
+    final document = _entryDocument(this, path, interrupted);
+    if (document is! yaml.YamlMap) return;
+    final strings = _includeNodes(document);
+    for (final edge in trace.outgoing(path)) {
+      if (edge.ordinal >= strings.length) continue;
+      final node = strings[edge.ordinal];
+      if (node.value != edge.uri) continue;
+      final span = node.span;
+      edge.anchor = (
+        offset: span.start.offset,
+        length: span.length,
+        line: span.start.line + 1,
+        column: span.start.column + 1,
+      );
+    }
+  }
+
+  DartIncludeEdge? starting(Diagnostic diagnostic) {
+    bind(diagnostic.source.fullName);
+    return trace.starting(
+      diagnostic.source.fullName,
+      diagnostic.offset,
+      diagnostic.length,
+    );
+  }
+
+  List<DartIncludeEdge>? chain(Diagnostic diagnostic, Diagnostic blocking) {
+    final start = starting(diagnostic);
+    if (start == null) return null;
+    final path = trace.shortest(
+      start,
+      (edge) => edge.target == blocking.source.fullName,
+    );
+    if (path == null) return null;
+    for (final edge in path) {
+      bind(edge.caller);
+      if (edge.anchor == null) return null;
+    }
+    return path;
+  }
+
+  List<DartIncludeEdge>? cycle(Diagnostic diagnostic) {
+    for (final path in trace.edges.map((edge) => edge.caller).toSet()) {
+      bind(path);
+    }
+    final start = starting(diagnostic);
+    if (start == null) return null;
+    if (diagnostic.diagnosticCode == analyzer_codes.recursiveIncludeFile) {
+      return _anchoredIncludeChain(
+        trace.shortest(start, (edge) => _cycleMatches(diagnostic, edge)),
+      );
+    }
+    final candidates = <List<DartIncludeEdge>>[];
+    for (final edge in trace.edges) {
+      if (!_cycleMatches(diagnostic, edge)) continue;
+      final path = _cyclePath(trace, (start: start, edge: edge));
+      if (path != null) candidates.add(path);
+    }
+    if (candidates.isEmpty) return null;
+    final path = candidates.reduce(
+      (first, next) => next.length < first.length ? next : first,
+    );
+    return _anchoredIncludeChain(path);
+  }
+
+  DartOperationalFailure? includeFailure(Diagnostic diagnostic) {
+    if (diagnostic.diagnosticCode != analyzer_codes.includeFileNotFound) {
+      return null;
+    }
+    final start = starting(diagnostic);
+    if (start == null) return null;
+    final chain = trace.shortest(start, (edge) {
+      if (!edge.unresolved && !trace.readFailures.containsKey(edge.target)) {
+        return false;
+      }
+      return _missingIncludeMatches(diagnostic, edge, root.path);
+    });
+    if (chain == null) return null;
+    for (final edge in chain) {
+      bind(edge.caller);
+      if (edge.anchor == null) return null;
+    }
+    final edge = chain.last;
+    final readFailure = trace.readFailures[edge.target];
+    if (readFailure != null) return _readFailure(chain, readFailure);
+    return _unresolvedIncludeFailure(this, chain);
+  }
+}
+
+Set<String> _validateEntryOptions(
+  _OptionsEntry entry,
+  AnalysisOptionsParseResult result,
+) {
+  final sources = {...entry.trace.texts.keys, ...entry.trace.readFailures.keys};
+  _validateOptionsDiagnostics(result, entry);
+  for (final source in sources) {
+    _validateOptionsCapabilities(
+      source,
+      entry.resources.getFile(source).readAsStringSync(),
+      entry.repositoryRoot,
+    );
+  }
+  return sources;
+}
+
+yaml.YamlNode? _entryDocument(
+  _OptionsEntry entry,
+  String path,
+  bool interrupted,
+) {
+  if (!interrupted) return entry.parse(path).content?.yaml;
+  final content = entry._results[path]?.content;
+  if (content != null) return content.yaml;
+  final text = entry.trace.texts[path];
+  return text == null ? null : yaml.loadYamlNode(text);
+}
+
+List<yaml.YamlNode> _includeNodes(yaml.YamlMap document) {
+  final include = document.nodes['include'];
+  final nodes = switch (include) {
+    yaml.YamlScalar() => [include],
+    yaml.YamlList() => include.nodes,
+    _ => <yaml.YamlNode>[],
+  };
+  return nodes.where((node) => node.value is String).toList();
+}
+
+bool _cycleMatches(Diagnostic diagnostic, DartIncludeEdge edge) {
+  final anchor = edge.anchor;
+  if (anchor == null) return false;
+  final recursive =
+      diagnostic.diagnosticCode == analyzer_codes.recursiveIncludeFile;
+  if (recursive && edge.target != diagnostic.source.fullName) return false;
+  final expected = Diagnostic.tmp(
+    source: diagnostic.source,
+    offset: diagnostic.offset,
+    length: diagnostic.length,
+    diagnosticCode: diagnostic.diagnosticCode,
+    arguments: recursive
+        ? [edge.uri, edge.caller]
+        : [
+            edge.caller,
+            anchor.offset,
+            anchor.offset + anchor.length - 1,
+            'The file includes itself recursively.',
+          ],
+  );
+  return expected.message == diagnostic.message;
+}
+
+List<DartIncludeEdge>? _cyclePath(
+  DartIncludeTrace trace,
+  ({DartIncludeEdge start, DartIncludeEdge edge}) branch,
+) {
+  final prefix = trace.shortest(
+    branch.start,
+    (candidate) => candidate.target == branch.edge.caller,
+  );
+  final closing = trace.shortest(
+    branch.edge,
+    (candidate) => candidate.target == branch.edge.caller,
+  );
+  return prefix == null || closing == null ? null : [...prefix, ...closing];
+}
+
+List<DartIncludeEdge>? _anchoredIncludeChain(List<DartIncludeEdge>? path) =>
+    path != null && path.every((edge) => edge.anchor != null) ? path : null;
+
+bool _missingIncludeMatches(
+  Diagnostic diagnostic,
+  DartIncludeEdge edge,
+  String root,
+) =>
+    Diagnostic.tmp(
+      source: diagnostic.source,
+      offset: diagnostic.offset,
+      length: diagnostic.length,
+      diagnosticCode: analyzer_codes.includeFileNotFound,
+      arguments: [edge.uri, edge.caller, root],
+    ).message ==
+    diagnostic.message;
+
+DartOperationalFailure? _unresolvedIncludeFailure(
+  _OptionsEntry entry,
+  List<DartIncludeEdge> chain,
+) {
+  final edge = chain.last;
+  final anchor = edge.anchor;
+  final content = entry.parse(edge.caller).content;
+  if (anchor == null || content == null) return null;
+  return _optionsFailure(
+    entry.repositoryRoot,
+    edge.caller,
+    (
+      code: 'DART_INCLUDE_UNRESOLVED',
+      recoveryHints: null,
+      message:
+          'Dart options include [INCLUDE_FILE_NOT_FOUND]: resolveUri returned no source for ${_safeOptionsUri(edge.uri)} from ${Uri.file(edge.caller)}. Include chain: ${_includeChain(chain)}.',
+    ),
+    (lines: content.lineInfo, offset: anchor.offset, length: anchor.length),
+  );
+}
+
 void _validateOptionsDiagnostics(
   AnalysisOptionsParseResult result,
-  Set<String> sources,
-  List<Diagnostic> Function(String) diagnosticsFor,
-  String repositoryRoot,
+  _OptionsEntry entry,
 ) {
   // The parse session already owns the YAML and include graph. Cache only the
   // direct causes returned when a reported file is used as the root.
@@ -126,61 +487,183 @@ void _validateOptionsDiagnostics(
   final failures = <DartOperationalFailure>[];
   for (final diagnostic in result.diagnostics) {
     if (_affectsOnlyDiagnosticReporting(diagnostic)) continue;
-    var blocking = diagnostic;
-    if (diagnostic.diagnosticCode == analyzer_codes.includedFileWarning) {
-      final cause = _includedOptionsCause(diagnostic.message, sources, (path) {
-        return directCauses.putIfAbsent(
-          path,
-          () => _directOptionsCauses(diagnosticsFor(path)),
-        );
-      });
-      if (cause != null && _affectsOnlyDiagnosticReporting(cause)) continue;
-      blocking = cause ?? diagnostic;
+    final blocking = _optionsCause(entry, diagnostic, directCauses);
+    if (_affectsOnlyDiagnosticReporting(blocking)) continue;
+    final specific =
+        entry.includeFailure(diagnostic) ?? _cycleFailure(entry, diagnostic);
+    if (specific != null) {
+      failures.add(specific);
+      continue;
     }
     failures.add(
-      _optionsDiagnosticFailure(repositoryRoot, result, diagnostic, blocking),
+      _optionsDiagnosticFailure(entry, result, diagnostic, blocking),
     );
   }
   if (failures.length == 1) throw failures.single;
   if (failures.isNotEmpty) throw DartOperationalFailures(failures);
 }
 
+Diagnostic _optionsCause(
+  _OptionsEntry entry,
+  Diagnostic diagnostic,
+  Map<String, Map<String, Diagnostic>> directCauses,
+) {
+  if (diagnostic.diagnosticCode == analyzer_codes.includedFileWarning) {
+    return _includedOptionsCause(
+          diagnostic.message,
+          entry.trace.texts.keys.toSet(),
+          (path) => directCauses.putIfAbsent(
+            path,
+            () => _directOptionsCauses(
+              entry
+                  .parse(path, file: entry.resources.getFile(path))
+                  .diagnostics,
+            ),
+          ),
+        ) ??
+        diagnostic;
+  }
+  if (diagnostic.diagnosticCode == analyzer_codes.includedFileParseError) {
+    return _includedParseCause(entry, diagnostic) ?? diagnostic;
+  }
+  return diagnostic;
+}
+
+DartOperationalFailure? _cycleFailure(
+  _OptionsEntry entry,
+  Diagnostic diagnostic,
+) {
+  if (diagnostic.diagnosticCode != analyzer_codes.recursiveIncludeFile &&
+      diagnostic.diagnosticCode != analyzer_codes.includedFileWarning) {
+    return null;
+  }
+  final chain = entry.cycle(diagnostic);
+  if (chain == null) return null;
+  final closing = chain.last;
+  final anchor = closing.anchor;
+  final content = entry.parse(closing.caller).content;
+  if (anchor == null || content == null) return null;
+  return _optionsFailure(
+    entry.repositoryRoot,
+    closing.caller,
+    (
+      code: 'DART_INCLUDE_CYCLE',
+      recoveryHints: null,
+      message:
+          'Dart analysis options ${Uri.file(closing.caller)} [${diagnostic.diagnosticCode.lowerCaseName.toUpperCase()}]: The file includes itself recursively. Include chain: ${_includeChain(chain)}.',
+    ),
+    (lines: content.lineInfo, offset: anchor.offset, length: anchor.length),
+  );
+}
+
+Diagnostic? _includedParseCause(_OptionsEntry entry, Diagnostic diagnostic) {
+  final causes = <Diagnostic>[];
+  for (final path in entry.trace.texts.keys) {
+    for (final cause in entry.parse(path).diagnostics) {
+      if (cause.diagnosticCode != analyzer_codes.parseError) continue;
+      final expected = Diagnostic.tmp(
+        source: diagnostic.source,
+        offset: diagnostic.offset,
+        length: diagnostic.length,
+        diagnosticCode: analyzer_codes.includedFileParseError,
+        arguments: [
+          cause.source.fullName,
+          cause.offset,
+          cause.offset + cause.length,
+          cause.message,
+        ],
+      );
+      if (expected.message == diagnostic.message) causes.add(cause);
+    }
+  }
+  return causes.length == 1 ? causes.single : null;
+}
+
 DartOperationalFailure _optionsDiagnosticFailure(
-  String repositoryRoot,
+  _OptionsEntry entry,
   AnalysisOptionsParseResult result,
   Diagnostic diagnostic,
   Diagnostic blocking,
 ) {
-  final code = blocking.diagnosticCode.lowerCaseName.toUpperCase();
-  final detail =
-      'Dart analysis options ${Uri.file(blocking.source.fullName)} [$code]: '
-      '${_safeOptionsDetail(blocking)}';
+  final detail = _nativeOptionsDetail(blocking);
   final originalCode = diagnostic.diagnosticCode.lowerCaseName.toUpperCase();
+  final wrapper = identical(blocking, diagnostic)
+      ? detail
+      : 'Dart analysis options ${Uri.file(diagnostic.source.fullName)} [$originalCode]: $detail';
+  final chain = identical(blocking, diagnostic)
+      ? null
+      : entry.chain(diagnostic, blocking);
+  if (chain != null) {
+    final location = _nativeOptionsLocation(
+      entry.parse(blocking.source.fullName),
+      blocking,
+    );
+    if (location != null) {
+      return _optionsFailure(entry.repositoryRoot, blocking.source.fullName, (
+        code: 'DART_OPTIONS_INVALID',
+        recoveryHints: null,
+        message: '$detail Include chain: ${_includeChain(chain)}.',
+      ), location);
+    }
+  }
+  return _optionsFailure(entry.repositoryRoot, diagnostic.source.fullName, (
+    code: 'DART_OPTIONS_INVALID',
+    recoveryHints: null,
+    message: '$wrapper${_fallbackIncludeDetail(entry, diagnostic)}',
+  ), _nativeOptionsLocation(result, diagnostic));
+}
+
+String _nativeOptionsDetail(Diagnostic diagnostic) =>
+    'Dart analysis options ${Uri.file(diagnostic.source.fullName)} '
+    '[${diagnostic.diagnosticCode.lowerCaseName.toUpperCase()}]: '
+    '${_safeOptionsDetail(diagnostic)}';
+
+String _fallbackIncludeDetail(_OptionsEntry entry, Diagnostic diagnostic) {
+  if (diagnostic.diagnosticCode != analyzer_codes.includedFileWarning &&
+      diagnostic.diagnosticCode != analyzer_codes.includedFileParseError) {
+    return '';
+  }
+  final start = entry.starting(diagnostic);
+  if (start == null || start.target == null || start.anchor == null) return '';
+  return ' Include chain: ${_includeChain([start])}.';
+}
+
+({LineInfo lines, int offset, int length})? _nativeOptionsLocation(
+  AnalysisOptionsParseResult result,
+  Diagnostic diagnostic,
+) {
   final content = result.content;
-  return _optionsFailure(
-    repositoryRoot,
-    diagnostic.source.fullName,
-    identical(blocking, diagnostic)
-        ? detail
-        : 'Dart analysis options ${Uri.file(diagnostic.source.fullName)} [$originalCode]: $detail',
-    content == null ||
-            diagnostic.source.fullName != result.file.path ||
-            diagnostic.offset < 0 ||
-            diagnostic.length < 0 ||
-            diagnostic.offset + diagnostic.length > content.text.length
-        ? null
-        : (
-            lines: content.lineInfo,
-            offset: diagnostic.offset,
-            length: diagnostic.length,
-          ),
+  if (content == null ||
+      diagnostic.source.fullName != result.file.path ||
+      diagnostic.offset < 0 ||
+      diagnostic.length < 0 ||
+      diagnostic.offset + diagnostic.length > content.text.length) {
+    return null;
+  }
+  return (
+    lines: content.lineInfo,
+    offset: diagnostic.offset,
+    length: diagnostic.length,
   );
+}
+
+String _includeChain(List<DartIncludeEdge> chain) {
+  final result = StringBuffer();
+  for (final edge in chain) {
+    final anchor = edge.anchor;
+    result.write(
+      '${Uri.file(edge.caller)}:${anchor?.line}:${anchor?.column} --${_safeOptionsUri(edge.uri)}--> ',
+    );
+  }
+  final target = chain.last.target;
+  result.write(target == null ? '(unresolved)' : Uri.file(target));
+  return result.toString();
 }
 
 DartOperationalFailure _optionsFailure(
   String repositoryRoot,
   String source,
-  String reason,
+  ({String code, String message, List<String>? recoveryHints}) reason,
   ({LineInfo lines, int offset, int length})? location,
 ) {
   final path = repositoryRelativePath(repositoryRoot, source) ?? source;
@@ -198,11 +681,23 @@ DartOperationalFailure _optionsFailure(
     };
   }
   return DartOperationalFailure(
-    'DART_OPTIONS_INVALID',
-    reason,
-    const [
-      'Repair the reported analysis options or their includes outside check, then rerun check.',
-    ],
+    reason.code,
+    reason.message,
+    reason.recoveryHints ??
+        switch (reason.code) {
+          'DART_INCLUDE_UNRESOLVED' => const [
+            'Prepare the referenced package or repair the include URI outside check, then rerun check.',
+          ],
+          'DART_INCLUDE_NOT_FOUND' => const [
+            'Restore the included file or repair its include URI outside check, then rerun check.',
+          ],
+          'DART_INCLUDE_CYCLE' => const [
+            'Remove the recursive include outside check, then rerun check.',
+          ],
+          _ => const [
+            'Repair the reported analysis options or their includes outside check, then rerun check.',
+          ],
+        },
     path: path,
     sourceRange: range,
   );
@@ -353,11 +848,16 @@ void _validateOptionsCapabilities(
   final document = yaml.loadYamlNode(contents, sourceUrl: File(source).uri);
   if (document.value == null) return;
   DartOperationalFailure failure(String reason, yaml.YamlNode node) =>
-      _optionsFailure(repositoryRoot, source, reason, (
-        lines: LineInfo.fromContent(contents),
-        offset: node.span.start.offset,
-        length: node.span.length,
-      ));
+      _optionsFailure(
+        repositoryRoot,
+        source,
+        (code: 'DART_OPTIONS_INVALID', recoveryHints: null, message: reason),
+        (
+          lines: LineInfo.fromContent(contents),
+          offset: node.span.start.offset,
+          length: node.span.length,
+        ),
+      );
   if (document is! yaml.YamlMap) {
     throw failure(
       'Dart analysis options ${Uri.file(source)} must be a mapping.',

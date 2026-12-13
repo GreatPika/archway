@@ -111,9 +111,40 @@ blocker before rejecting that entry, publishing `DART_OPTIONS_INVALID` beside
 one compatible project/stage `DART_ANALYSIS_FAILED` summary. Use each returned
 diagnostic's original source, offset and length with the entry's already indexed
 text for one-based UTF-16, end-exclusive ranges, including zero-width EOF spans.
-A wrapped diagnostic keeps its original anchor and native code together with
-the existing safely verified nested detail; that detail does not prove a new
-leaf anchor or include chain. Invalid document/include shapes and unsupported
+A wrapped diagnostic uses a proven leaf's own typed range when available;
+otherwise it retains the original parent anchor and safely verified detail.
+Each options entry captures actual `resolveUri` callers, raw URIs, per-caller
+ordinals, original results or failures, and synchronous text-read outcomes. One
+delegating factory wraps the context's current factory for the whole entry;
+every actual call delegates exactly once and returns the original Source or
+throws the original error. Capture starts before parsing, rejects nested capture
+before changing outer state, and releases graph, text, errors, file handles,
+cached results, parse session and delegate in `finally` on every exit.
+
+The binding projects real YAML include nodes onto traced ordinals and selects
+the branch with the original diagnostic's exact include span. Native-order
+adjacency and visited breadth-first traversal select one shortest proven chain
+per distinct original anchor and cause; equal-length paths retain native order.
+Visible chain coordinates preserve repeated anchors even when their leaf ranges
+coincide. `DART_INCLUDE_CYCLE` identifies the actual closing edge. Missing or
+ambiguous evidence never establishes an edge or moves an offset to another file.
+Completed cached nodes may supply typed diagnostics and YAML at the existing
+warning-classification seam only. If native parsing throws before returning
+nodes, project YAML once per required observed parent from its already captured
+decoded text; never retry an incomplete native node or acquire another input.
+
+`DART_INCLUDE_UNRESOLVED` requires an actual null resolver result.
+`DART_INCLUDE_NOT_FOUND` requires a resolved target and the read owner's
+`ConfirmedAbsentInput` proof. A non-null resolver result alone proves no disk
+presence or absence. Other read refusals remain `DART_OPTIONS_INVALID` with the
+actual `readAsStringSync` operation, known target identity, true parent span,
+safe available reason and advice to check regularity, UTF-8 and readability or
+permissions. The pinned physical provider discards `osError` when wrapping
+filesystem failures; a chmod refusal can therefore retain only the actual
+filesystem failure category, never an inferred errno or permission-denied claim.
+Constructor failures before any context is returned keep their existing boundary.
+These explanations add no provider read, resolution, admission or project action.
+Invalid document/include shapes and unsupported
 plugin or experimental options also block admission: retain positional YAML
 nodes from the existing capability parse and attribute its actual failing value.
 Diagnostics retain fixed safe reasons and external repair hints without source

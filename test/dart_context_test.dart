@@ -1,9 +1,10 @@
-// The context tests exercise the real adapter, CLI and identity trace at their own seams.
-// ignore_for_file: number-of-imports
+// The context tests exercise real adapter/CLI/identity seams and synchronous replay refusal timing.
+// ignore_for_file: number-of-external-imports, number-of-imports
 
 import 'package:archway/src/inspection/dart_adapter.dart';
 
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -116,6 +117,17 @@ Future<Report> _check(Directory root) =>
     Inspection(adapter: dartAdapterBinding)
         .check(RepositorySelection(root.path));
 
+Future<Report> _checkReplayChange(Directory root, void Function() change) =>
+    runZoned(
+      () => _check(root),
+      zoneValues: {
+        #archwayDartContextAdmission:
+            (String stage, String project, Object context) {
+              if (stage == 'candidate') change();
+            },
+      },
+    );
+
 Future<(File, File)> _lintOptionsPackage(Directory root) async {
   final lib = await Directory('${root.path}/lints/lib').create(recursive: true);
   final configFile = File('${root.path}/.dart_tool/package_config.json');
@@ -149,7 +161,7 @@ const _invalidOptionsCases = [
     'invalid nested YAML',
     {'relay.yaml': 'include: leaf.yaml\n', 'leaf.yaml': 'analyzer: [\n'},
     'leaf.yaml',
-    '[INCLUDED_FILE_PARSE_ERROR]',
+    '[PARSE_ERROR]',
     'Expected node content',
   ),
   (
@@ -230,12 +242,17 @@ void _expectOptionsError(Report report, Matcher message) {
   expect(report.payload['analysis_complete'], false);
   final errors = jsonObjects(report.payload['tool_errors']);
   final specifics = errors.where(
-    (error) => error['code'] == 'DART_OPTIONS_INVALID',
+    (error) => const {
+      'DART_OPTIONS_INVALID',
+      'DART_INCLUDE_UNRESOLVED',
+      'DART_INCLUDE_NOT_FOUND',
+      'DART_INCLUDE_CYCLE',
+    }.contains(error['code']),
   );
   final diagnostic = specifics.isEmpty ? errors.single : specifics.single;
   expect(errors.map((error) => error['code']), [
     'DART_ANALYSIS_FAILED',
-    if (specifics.isNotEmpty) 'DART_OPTIONS_INVALID',
+    if (specifics.isNotEmpty) diagnostic['code'],
   ]);
   expect(diagnostic['message'], message);
 }
@@ -471,6 +488,70 @@ void _expectPackageMapFailure(
   );
 }
 
+// Each native refusal case keeps fixture mutation, its failed read and complete
+// published attribution together; splitting would hide the operational witness.
+// ignore: source-lines-of-code, halstead-volume
+void _testIncludeReadRefusals() {
+  for (final kind in ['directory', 'permission', 'invalid UTF-8']) {
+    test(
+      'early replay $kind refusal remains a read failure with its true parent',
+      () async {
+        final root = await dartFixture();
+        await File('${root.path}/analysis_options.yaml')
+            .writeAsString('include: relay.yaml\n');
+        await File('${root.path}/relay.yaml')
+            .writeAsString('include: leaf.yaml\n');
+        final leaf = File('${root.path}/leaf.yaml');
+        await leaf.writeAsString('{}');
+        final report = await _checkReplayChange(root, () {
+          switch (kind) {
+            case 'directory':
+              leaf.deleteSync();
+              Directory(leaf.path).createSync();
+            case 'permission':
+              expect(Process.runSync('chmod', ['000', leaf.path]).exitCode, 0);
+            case 'invalid UTF-8':
+              leaf.writeAsBytesSync([0xff, 0xfe]);
+          }
+        });
+        if (kind == 'permission') {
+          expect(Process.runSync('chmod', ['600', leaf.path]).exitCode, 0);
+        }
+        final failures = jsonObjects(report.payload['tool_errors']);
+        expect(failures.map((e) => e['code']), [
+          'DART_ANALYSIS_FAILED',
+          if (kind == 'permission') 'INPUT_RECHECK_FAILED',
+          'DART_OPTIONS_INVALID',
+        ]);
+        final failure = failures.last;
+        expect(failure['path'], 'relay.yaml');
+        expect(failure['source_range'], {
+          'path': 'relay.yaml',
+          'start': {'line': 1, 'column': 10},
+          'end': {'line': 1, 'column': 19},
+        });
+        expect(
+          failure['message'],
+          allOf(
+            contains('readAsStringSync'),
+            contains(leaf.uri.toString()),
+            contains(switch (kind) {
+              'directory' => 'not a file',
+              'permission' => 'FileSystemException',
+              _ => 'invalid UTF-8',
+            }),
+            isNot(contains('confirmed absent')),
+            contains('${root.uri}relay.yaml:1:10 --leaf.yaml--> ${leaf.uri}'),
+          ),
+        );
+      },
+      skip: kind == 'permission' && Platform.isWindows
+          ? 'POSIX file permissions require a POSIX host.'
+          : false,
+    );
+  }
+}
+
 // Keep context interpretation together: package maps, included descriptors,
 // exclusions and plugins retain their distinct Inspection and CLI evidence.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
@@ -676,6 +757,262 @@ void main() {
     },
   );
   _testInvalidOptions();
+  test('shared include faults retain shortest proven chains for every original anchor', () async {
+    final root = await dartFixture();
+    final texts = {
+      'analysis_options.yaml': 'include: [left.yaml, right.yaml, left.yaml]\n',
+      'left.yaml': 'include: [long.yaml, shared.yaml]\n',
+      'long.yaml': 'include: shared.yaml\n',
+      'right.yaml': 'include: shared.yaml\n',
+      'shared.yaml': 'analyzer: {language: 5}\n',
+    };
+    for (final entry in texts.entries) {
+      await File('${root.path}/${entry.key}').writeAsString(entry.value);
+    }
+    final report = await _check(root);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    final specifics = errors
+        .where((e) => e['code'] == 'DART_OPTIONS_INVALID')
+        .toList();
+    expect(specifics, hasLength(3));
+    expect(specifics.map((e) => e['path']), everyElement('shared.yaml'));
+    expect(
+      specifics.map((e) => e['source_range']),
+      everyElement({
+        'path': 'shared.yaml',
+        'start': {'line': 1, 'column': 22},
+        'end': {'line': 1, 'column': 23},
+      }),
+    );
+    final prefix = root.uri.toString();
+    expect(
+      specifics.map((e) => e['message']),
+      unorderedEquals([
+        for (final anchor in [
+          ('left.yaml', 11, 'left.yaml:1:22'),
+          ('right.yaml', 22, 'right.yaml:1:10'),
+          ('left.yaml', 34, 'left.yaml:1:22'),
+        ])
+          "Dart analysis options ${prefix}shared.yaml [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section. Include chain: ${prefix}analysis_options.yaml:1:${anchor.$2} --${anchor.$1}--> $prefix${anchor.$3} --shared.yaml--> ${prefix}shared.yaml.",
+      ]),
+    );
+  });
+  test('native include cycle reports its actual closing edge', () async {
+    final root = await dartFixture();
+    for (final entry in {
+      'analysis_options.yaml': 'include: relay.yaml\n',
+      'relay.yaml': 'include: leaf.yaml\n',
+      'leaf.yaml': 'include: relay.yaml\n',
+    }.entries) {
+      await File('${root.path}/${entry.key}').writeAsString(entry.value);
+    }
+    final report = await _check(root);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_INCLUDE_CYCLE',
+    ]);
+    final cycle = errors.last;
+    expect(cycle['path'], 'leaf.yaml');
+    expect(cycle['source_range'], {
+      'path': 'leaf.yaml',
+      'start': {'line': 1, 'column': 10},
+      'end': {'line': 1, 'column': 20},
+    });
+    final prefix = root.uri.toString();
+    expect(
+      cycle['message'],
+      contains(
+        'Include chain: ${prefix}analysis_options.yaml:1:10 --relay.yaml--> ${prefix}relay.yaml:1:10 --leaf.yaml--> ${prefix}leaf.yaml:1:10 --relay.yaml--> ${prefix}relay.yaml.',
+      ),
+    );
+  });
+  test('root include cycles preserve duplicate initial anchors and one native closing edge', () async {
+    final root = await dartFixture();
+    await File('${root.path}/analysis_options.yaml')
+        .writeAsString('include: [relay.yaml, relay.yaml]\n');
+    await File('${root.path}/relay.yaml').writeAsString(
+      'include: [analysis_options.yaml, analysis_options.yaml]\n',
+    );
+    final report = await _check(root);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_INCLUDE_CYCLE',
+      'DART_INCLUDE_CYCLE',
+    ]);
+    final cycles = errors.skip(1).toList();
+    expect(cycles.map((e) => e['path']), everyElement('relay.yaml'));
+    expect(
+      cycles.map((e) => e['source_range']),
+      everyElement({
+        'path': 'relay.yaml',
+        'start': {'line': 1, 'column': 11},
+        'end': {'line': 1, 'column': 32},
+      }),
+    );
+    for (final column in [11, 23]) {
+      expect(
+        cycles.map((e) => e['message']),
+        contains(
+          contains(
+            '${root.uri}analysis_options.yaml:1:$column --relay.yaml--> ${root.uri}relay.yaml:1:11 --analysis_options.yaml--> ${root.uri}analysis_options.yaml.',
+          ),
+        ),
+      );
+    }
+  });
+  test('null include resolution retains its real parent and URI without an absence claim', () async {
+    final root = await dartFixture();
+    await File('${root.path}/analysis_options.yaml')
+        .writeAsString('include: relay.yaml\n');
+    await File('${root.path}/relay.yaml')
+        .writeAsString('include: package:unknown/options.yaml\n');
+    final report = await _check(root);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_INCLUDE_UNRESOLVED',
+    ]);
+    final failure = errors.last;
+    expect(failure['path'], 'relay.yaml');
+    expect(failure['source_range'], {
+      'path': 'relay.yaml',
+      'start': {'line': 1, 'column': 10},
+      'end': {'line': 1, 'column': 38},
+    });
+    expect(
+      failure['message'],
+      allOf(
+        contains('resolveUri'),
+        contains('package:unknown/options.yaml'),
+        contains('returned no source'),
+        isNot(contains('missing on disk')),
+        contains(
+          '${root.uri}analysis_options.yaml:1:10 --relay.yaml--> ${root.uri}relay.yaml:1:10 --package:unknown/options.yaml--> (unresolved)',
+        ),
+      ),
+    );
+  });
+  test('early replay absence preserves the actual parent anchor and resolved resource', () async {
+    final root = await dartFixture();
+    await File('${root.path}/analysis_options.yaml')
+        .writeAsString('include: relay.yaml\n');
+    await File('${root.path}/relay.yaml')
+        .writeAsString('# 😀\r\ninclude: leaf.yaml\r\n');
+    final leaf = File('${root.path}/leaf.yaml');
+    await leaf.writeAsString('{}');
+    final report = await _checkReplayChange(root, () => leaf.deleteSync());
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_INCLUDE_NOT_FOUND',
+    ]);
+    final failure = errors.last;
+    expect(failure['path'], 'relay.yaml');
+    expect(failure['source_range'], {
+      'path': 'relay.yaml',
+      'start': {'line': 2, 'column': 10},
+      'end': {'line': 2, 'column': 19},
+    });
+    expect(
+      failure['message'],
+      allOf(
+        contains('readAsStringSync'),
+        contains(leaf.uri.toString()),
+        contains('confirmed absent'),
+        contains(
+          '${root.uri}analysis_options.yaml:1:10 --relay.yaml--> ${root.uri}relay.yaml:2:10 --leaf.yaml--> ${leaf.uri}',
+        ),
+      ),
+    );
+    expect(failure['recovery_hints'], contains(contains('outside check')));
+  });
+  _testIncludeReadRefusals();
+  test('package diamond parse faults choose the first shortest native branch without delimiter guesses', () async {
+    final root = await dartFixture();
+    final (_, recommended) = await _lintOptionsPackage(root);
+    await File('${root.path}/analysis_options.yaml')
+        .writeAsString('include: package:lints/recommended.yaml\n');
+    await recommended.writeAsString(
+      "include: ['./first(1..2): fake.yaml', second.yaml]\n",
+    );
+    final first = File('${root.path}/lints/lib/first(1..2): fake.yaml');
+    await first.writeAsString('include: broken.yaml\n');
+    await File('${root.path}/lints/lib/second.yaml')
+        .writeAsString('include: broken.yaml\n');
+    final broken = File('${root.path}/lints/lib/broken.yaml');
+    await broken.writeAsString('# 😀\r\nanalyzer: [');
+    final report = await _check(root);
+    final specifics = jsonObjects(report.payload['tool_errors'])
+        .where((e) => e['code'] == 'DART_OPTIONS_INVALID')
+        .toList();
+    expect(specifics, hasLength(1));
+    final failure = specifics.single;
+    expect(failure['path'], 'lints/lib/broken.yaml');
+    expect(failure['source_range'], {
+      'path': 'lints/lib/broken.yaml',
+      'start': {'line': 2, 'column': 12},
+      'end': {'line': 2, 'column': 12},
+    });
+    expect(
+      failure['message'],
+      allOf(
+        contains(
+          ' --package:lints/recommended.yaml--> ${recommended.uri}:1:11 --(unavailable URI)--> ${first.uri}:1:10 --broken.yaml--> ${broken.uri}.',
+        ),
+        isNot(contains('second.yaml')),
+      ),
+    );
+  });
+  test('ambiguous native wrappers retain original anchors and only their observed first links', () async {
+    final root = await dartFixture();
+    await File('${root.path}/analysis_options.yaml')
+        .writeAsString("include: [a.yaml, \"./a.yaml(17..38): 'prefix\"]\n");
+    await File('${root.path}/a.yaml')
+        .writeAsString("linter: {rules: [\"prefix(17..19): 'foo\"]}\n");
+    final alternative = File("${root.path}/a.yaml(17..38): 'prefix");
+    await alternative.writeAsString('linter: {rules: [foo]}\n');
+    final report = await _check(root);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_OPTIONS_INVALID',
+      'DART_OPTIONS_INVALID',
+    ]);
+    final specifics = errors.skip(1).toList();
+    expect(
+      specifics.map((e) => e['path']),
+      everyElement('analysis_options.yaml'),
+    );
+    expect(
+      specifics.map((e) => e['source_range']),
+      unorderedEquals([
+        for (final columns in [(11, 17), (19, 46)])
+          {
+            'path': 'analysis_options.yaml',
+            'start': {'line': 1, 'column': columns.$1},
+            'end': {'line': 1, 'column': columns.$2},
+          },
+      ]),
+    );
+    expect(
+      specifics.map((e) => e['message']),
+      contains(
+        contains(
+          'Include chain: ${root.uri}analysis_options.yaml:1:11 --a.yaml--> ${root.uri}a.yaml.',
+        ),
+      ),
+    );
+    expect(
+      specifics.map((e) => e['message']),
+      contains(
+        contains(
+          'Include chain: ${root.uri}analysis_options.yaml:1:19 --(unavailable URI)--> ${alternative.uri}.',
+        ),
+      ),
+    );
+  });
   test('every native options blocker retains its UTF16 range after reporting warnings', () async {
     final root = await dartFixture();
     final options = File('${root.path}/analysis_options.yaml');
@@ -711,7 +1048,7 @@ void main() {
       ),
     ]);
   });
-  test('later wrapped blocker keeps its returned anchor and safe verified detail', () async {
+  test('later wrapped blocker keeps its proven leaf and safe verified detail', () async {
     final root = await dartFixture();
     final options = File('${root.path}/analysis_options.yaml');
     final blocking = File('${root.path}/blocking.yaml');
@@ -730,9 +1067,10 @@ void main() {
         (line: 1, column: 22),
       ),
       _locatedOptionsError(
-        "Dart analysis options ${options.uri} [INCLUDED_FILE_WARNING]: Dart analysis options ${blocking.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section.",
-        (line: 2, column: 27),
-        (line: 2, column: 40),
+        "Dart analysis options ${blocking.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section. Include chain: ${options.uri}:2:27 --blocking.yaml--> ${blocking.uri}.",
+        (line: 1, column: 22),
+        (line: 1, column: 23),
+        path: 'blocking.yaml',
       ),
     ]);
   });

@@ -925,13 +925,30 @@ distinct specific, with the actual project, safe reason and literal external
 repair hint. Original decoded-text offsets and lengths establish exact one-based
 UTF-16, end-exclusive ranges, including zero-width EOF; positional YAML nodes
 from the existing capability parse identify its actual failed value. Wrapped
-diagnostics retain their returned source anchor and native code alongside
-existing safely verified nested detail, without implying leaf coordinates or
-an include chain. Reporting-only warnings stay nonblocking. Exact verification
+diagnostics use a proven typed leaf range only when actual resolution/read
+evidence establishes its branch and file; otherwise retain the genuine parent
+anchor and safely verified detail. Each distinct original include anchor and
+cause retains one shortest proven chain, using visited traversal and native
+order on ties. Visible chain coordinates preserve repeated anchors under exact
+deduplication even when their leaf ranges coincide. `DART_INCLUDE_CYCLE` shows
+the actual closing edge. `DART_INCLUDE_UNRESOLVED` requires a null resolver
+result; `DART_INCLUDE_NOT_FOUND` requires a resolved target and confirmed native
+absence. Wrong-kind, decoding and other read refusals remain
+`DART_OPTIONS_INVALID`, carrying the actual operation and safe available reason,
+known target separately from the true parent span, and external repair advice.
+Do not infer unavailable errno, disk absence, identity, edge or span.
+Reporting-only warnings stay nonblocking. Exact verification
 uses only observed completed cached nodes in the same entry-local session and
 SourceFactory identity, at most once per relevant source, even after an earlier
 blocker; it adds no native read, URI resolution, context admission or project
-operation. Accepted context identity, atomic rejection and generic unsupported
+operation. One synchronous entry capture records actual callers, raw URIs,
+ordinals, results/failures and read outcomes through the unchanged current
+factory semantics. It delegates once per call, uses one factory identity,
+rejects nested capture before touching outer state, and releases graph, text,
+errors and native references in `finally`. Early throws may project parent YAML
+once from captured decoded text when public cached nodes were not returned;
+incomplete native caches are never retried. Only compact diagnostic values
+escape. Accepted context identity, atomic rejection and generic unsupported
 failure paths remain unchanged. Source bodies and credentials are not displayed.
 
 SDK version preflight additionally publishes `RUNTIME_DEADLINE_EXCEEDED` and

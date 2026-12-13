@@ -155,6 +155,18 @@ typedef DartDirectoryObserver = void Function(
   List<afs.Resource> children,
 );
 
+typedef DartTextReadObserver = void Function(
+  String path,
+  String? text,
+  Object? failure,
+);
+
+class _ReadAttempts {
+  final paths = <String>[];
+  final DartTextReadObserver? onTextRead;
+  _ReadAttempts(this.onTextRead);
+}
+
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
 // Analyzer interface operations and invocation-local read/identity recording share
@@ -168,7 +180,7 @@ class DartResources implements afs.ResourceProvider {
   final String project;
   final String? repositoryRoot;
   final observations = <InputObservation>[];
-  List<String>? _readAttempts;
+  _ReadAttempts? _readAttempts;
   DartDirectoryObserver? _directoryObserver;
   final failures = <String>[];
   final _seen = <String>{};
@@ -207,15 +219,18 @@ class DartResources implements afs.ResourceProvider {
 
   /// Own actual read attempts only for this synchronous operation. Ordinary
   /// reads outside it retain no attempt state; identity recording is separate.
-  ({T value, List<String> paths}) captureReadAttempts<T>(T Function() action) {
+  ({T value, List<String> paths}) captureReadAttempts<T>(
+    T Function() action, {
+    DartTextReadObserver? onTextRead,
+  }) {
     if (_readAttempts != null) {
       throw StateError('An analyzer read-attempt capture is already active.');
     }
-    final attempts = <String>[];
+    final attempts = _ReadAttempts(onTextRead);
     _readAttempts = attempts;
     try {
       final value = action();
-      return (value: value, paths: List.unmodifiable(attempts));
+      return (value: value, paths: List.unmodifiable(attempts.paths));
     } finally {
       _readAttempts = null;
     }
@@ -245,7 +260,7 @@ class DartResources implements afs.ResourceProvider {
   // ignore: halstead-volume
   ({Uint8List bytes, InputObservation observation, String canonicalPath})
   readInput(String path, {bool packageMain = false}) {
-    _readAttempts?.add(path);
+    _readAttempts?.paths.add(path);
     final type = FileSystemEntity.typeSync(path);
     if (type != FileSystemEntityType.file) {
       if (type == FileSystemEntityType.notFound) {
@@ -309,6 +324,18 @@ class DartResources implements afs.ResourceProvider {
   /// Text clients share UTF-8 decoding at the same native read owner.
   ({String text, InputObservation observation, String canonicalPath})
   readTextInput(String path, {bool packageMain = false}) {
+    try {
+      final input = _readTextInput(path, packageMain: packageMain);
+      _readAttempts?.onTextRead?.call(path, input.text, null);
+      return input;
+    } on Object catch (error) {
+      _readAttempts?.onTextRead?.call(path, null, error);
+      rethrow;
+    }
+  }
+
+  ({String text, InputObservation observation, String canonicalPath})
+  _readTextInput(String path, {bool packageMain = false}) {
     final input = readInput(path, packageMain: packageMain);
     try {
       return (
