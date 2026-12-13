@@ -1302,8 +1302,26 @@ forbidden_reachability:
           .map((e) => [e['code'], e['project_id']]),
       [
         ['DART_ANALYSIS_FAILED', 'b'],
+        ['DART_OPTIONS_INVALID', 'b'],
       ],
     );
+    expect(jsonObjects(payload['tool_errors']).last, {
+      'code': 'DART_OPTIONS_INVALID',
+      'severity': 'error',
+      'message':
+          'Dart options include readAsStringSync: FileSystemException: Native input is not a file, path = ${shared.uri}. Include chain: ${root.uri}packages/b/analysis_options.yaml:1:10 --../../configs/shared.yaml--> ${shared.uri}.',
+      'rule_pointer': null,
+      'source_range': {
+        'path': 'packages/b/analysis_options.yaml',
+        'start': {'line': 1, 'column': 10},
+        'end': {'line': 1, 'column': 35},
+      },
+      'project_id': 'b',
+      'path': 'packages/b/analysis_options.yaml',
+      'recovery_hints': [
+        'Check that the included target is a readable regular UTF-8 file and check access permissions outside check, then rerun check.',
+      ],
+    });
     expectConservation(payload, expectedPaths: projectPaths);
   });
 
