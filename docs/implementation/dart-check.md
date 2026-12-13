@@ -26,6 +26,30 @@ version-specific implementation APIs. Unsupported package/file language versions
 and experimental flags remain incomplete; stable Dart 2 overrides are limited to
 2.12–2.19. Independent policy violations survive unsupported interpretation.
 
+SDK preparation retains typed selection, compatibility and metadata refusals
+before generic formatting. `DART_SDK_NOT_FOUND`,
+`DART_SDK_VERSION_UNSUPPORTED` and `DART_SDK_METADATA_INVALID` accompany one
+project/stage `DART_SDK_UNAVAILABLE` summary. Known versions and displayed bounds
+come from the same compatibility authority as admission; no copied maximum or
+extra probe is allowed. Physical/text decoding refusals name the actual attempted
+metadata resource safely, while unexpected provider exceptions remain generic.
+The selected embedded layout permits Flutter repair guidance even when later
+cache reads fail. Missing embedded binaries do not by themselves prove Flutter:
+the existing fallback and actual observed metadata remain authoritative. Check
+never runs a Flutter wrapper or prepares its cache, and publishes the SDK version
+only after all original metadata/library/Flutter checks complete.
+
+The invocation-local preparation cache stores its success or failure and captures
+only preparation-owned original observations before journal deduplication. Warm
+project suppliers reuse that outcome and replay the original identities under
+their own project attribution, without repeated preflight. The next independent
+invocation prepares again; failed or successful outcomes never cross invocations.
+Project-local operational publication retains distinct specifics and safe generic
+peers for each independently delivered event, with one family summary per stage
+only when typed causes exist. This does not alter context admission, listing work or the final exact-value normalization.
+Existing native grouped listing deltas retain their producer cardinality; this
+publication boundary does not split their constituents.
+
 A direct analyzer exclude glob can omit a file from native enumeration without
 preventing extraction in its original context. Admission requires a confirmed
 directory route and agreement on the exact regular child between the committed

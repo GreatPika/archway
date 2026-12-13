@@ -9,6 +9,8 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/cli/cli_output.dart';
 import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/inspection/corpus.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
@@ -51,6 +53,13 @@ ProjectFormat _format(
 );
 
 void main() {
+  // The callback compares independently authored ordered operational rows.
+  // ignore: missing-test-assertion
+  test(
+    'Dart stages retain distinct typed and generic causes for each supplier',
+    _stageSummary,
+  );
+
   // Complete authored fields are asserted by the callbacks at Inspection.check.
   // ignore: missing-test-assertion
   test(
@@ -2503,4 +2512,232 @@ Future<void> _prepareDistinctPosixRoutes(List<Directory> directories) async {
       'base',
     );
   }
+}
+
+// One real admission lifetime keeps the controlled causes, actual native
+// callback and exact report checks together without another injection harness.
+// ignore: halstead-volume, source-lines-of-code
+Future<void> _stageSummary() async {
+  final root = await _stageProjects();
+  const options = DartOperationalFailure(
+    'DART_OPTIONS_INVALID',
+    'Selected options are invalid.',
+    ['Repair the selected options before check.'],
+  );
+  const package = DartOperationalFailure(
+    'DART_PACKAGE_CONFIG_INVALID',
+    'Selected package map is invalid.',
+    ['Prepare the selected package map outside check.'],
+  );
+  for (final typed in [0, 1, 3]) {
+    final counts = <String, int>{};
+    final report = await runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayDartContextAdmission:
+            (String stage, String project, Object context) {
+              if (stage != 'complete') return;
+              final ordinal = counts.update(
+                project,
+                (value) => value + 1,
+                ifAbsent: () => 0,
+              );
+              if (ordinal < typed) throw ordinal == 1 ? package : options;
+              throw DartDiagnosticFailure(
+                ordinal.isEven
+                    ? 'Independent first refusal.'
+                    : 'Independent second refusal.',
+              );
+            },
+      },
+    );
+    expect(counts, {'left': 4, 'right': 4});
+    expect(report.status, 'incomplete');
+    expect(report.payload['tool_errors'], _stageErrors(typed));
+    expect(
+      jsonObjects(report.payload['unknowns']).any(
+        (row) => [
+          'DART_OPTIONS_INVALID',
+          'DART_PACKAGE_CONFIG_INVALID',
+        ].contains(row['code']),
+      ),
+      false,
+    );
+  }
+  await _listingFailures();
+}
+
+// Genuine independent packages yield five original native contexts per project.
+Future<Directory> _stageProjects() async {
+  final root = await dartFixture(main: 'class Main {}');
+  for (final project in ['left', 'right']) {
+    for (var index = 0; index < 5; index++) {
+      final package = Directory('${root.path}/$project/$index');
+      await Directory('${package.path}/lib').create(recursive: true);
+      await Directory('${package.path}/.dart_tool').create();
+      await File('${package.path}/lib/main.dart')
+          .writeAsString('class Main {}');
+      await File('${package.path}/pubspec.yaml')
+          .writeAsString('name: fixture_$index');
+      await File('${package.path}/.dart_tool/package_config.json')
+          .writeAsString(
+            jsonEncode({
+              'configVersion': 2,
+              'packages': [
+                {
+                  'name': 'fixture_$index',
+                  'rootUri': '../',
+                  'packageUri': 'lib/',
+                  'languageVersion': '3.13',
+                },
+              ],
+            }),
+          );
+    }
+  }
+  await File('${root.path}/architecture.yaml').writeAsString("""version: 2
+subsystems: []
+projects:
+  - {id: left, adapter: dart, package_roots: [left/0/, left/1/, left/2/, left/3/, left/4/]}
+  - {id: right, adapter: dart, package_roots: [right/0/, right/1/, right/2/, right/3/, right/4/]}
+scope: [left/, right/]
+exclude: []
+nodes: [{id: code, responsibility: Source, owns: [left/, right/], allows: [], public: []}]
+""");
+  return root;
+}
+
+// Independently authored full rows own the stage publication oracle; these are
+// separate from both the controlled causes and production projection helpers.
+// Full independent diagnostic values retain the eight-field wire oracle.
+// ignore: halstead-volume, source-lines-of-code
+List<Map<String, Object?>> _stageErrors(int typed) => <Map<String, Object?>>[
+  for (final project in ['left', 'right']) ...[
+    if (typed > 0)
+      {
+        'code': 'DART_ANALYSIS_FAILED',
+        'severity': 'error',
+        'message': 'Dart context admission failed; see the specific operational causes.',
+        'path': null,
+        'source_range': null,
+        'project_id': project,
+        'rule_pointer': null,
+        'recovery_hints': <String>[],
+      },
+    for (final refusal in ['first', 'second'])
+      {
+        'code': 'DART_ANALYSIS_FAILED',
+        'severity': 'error',
+        'message':
+            'Dart context admission: FormatException: Independent $refusal refusal.',
+        'path': null,
+        'source_range': null,
+        'project_id': project,
+        'rule_pointer': null,
+        'recovery_hints': <String>[],
+      },
+  ],
+  if (typed > 0)
+    for (final project in ['left', 'right'])
+      {
+        'code': 'DART_OPTIONS_INVALID',
+        'severity': 'error',
+        'message': 'Selected options are invalid.',
+        'path': null,
+        'source_range': null,
+        'project_id': project,
+        'rule_pointer': null,
+        'recovery_hints': ['Repair the selected options before check.'],
+      },
+  if (typed > 1)
+    for (final project in ['left', 'right'])
+      {
+        'code': 'DART_PACKAGE_CONFIG_INVALID',
+        'severity': 'error',
+        'message': 'Selected package map is invalid.',
+        'path': null,
+        'source_range': null,
+        'project_id': project,
+        'rule_pointer': null,
+        'recovery_hints': ['Prepare the selected package map outside check.'],
+      },
+];
+
+// The physical refusal window and literal rows share one native lifetime; keep
+// final replay recovery beside the original attempts rather than a second fixture.
+// ignore: halstead-volume, source-lines-of-code
+Future<void> _listingFailures() async {
+  final root = await siblingContextFixture();
+  final native = Zone.current;
+  var admitting = false;
+  final attempts = <String>[];
+  final refused = [
+    for (final name in ['a', 'z']) '${root.path}/$name/lib',
+  ];
+  final report = await IOOverrides.runZoned(
+    () => runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeInputRecheck: () => admitting = false,
+        #archwayDartContextAdmission:
+            (String stage, String project, Object context) {
+              if (stage == 'candidate') admitting = true;
+            },
+      },
+    ),
+    createDirectory: (path) {
+      final directory = native.run(() => Directory(path));
+      return admitting && refused.contains(path)
+          ? _RefusedNativeListing(directory, () => attempts.add(path))
+          : directory;
+    },
+  );
+  expect(attempts, containsAll(refused));
+  expect(report.status, 'incomplete');
+  expect(report.payload['tool_errors'], [
+    for (final path in refused)
+      {
+        'code': 'DART_ANALYSIS_FAILED',
+        'severity': 'error',
+        'message':
+            'Dart context admission failed (FileSystemException) at ${File(path).uri}.',
+        'path': null,
+        'source_range': null,
+        'project_id': 'combined',
+        'rule_pointer': null,
+        'recovery_hints': <String>[],
+      },
+  ]);
+}
+
+class _RefusedNativeListing implements Directory {
+  final Directory _directory;
+  final void Function() _onList;
+  _RefusedNativeListing(this._directory, this._onList);
+  @override
+  String get path => _directory.path;
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _directory.list(recursive: recursive, followLinks: followLinks);
+  @override
+  bool existsSync() => _directory.existsSync();
+  @override
+  String resolveSymbolicLinksSync() => _directory.resolveSymbolicLinksSync();
+  @override
+  List<FileSystemEntity> listSync({
+    bool recursive = false,
+    bool followLinks = true,
+  }) {
+    _onList();
+    throw FileSystemException('Untrusted listing body PASSWORD_SENTINEL', path);
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

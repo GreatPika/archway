@@ -115,8 +115,12 @@ nodes:
     try {
       final value = await invoke(damaged.path, 2);
       _check(
-        jsonObjects(jsonObject(value['payload'])['tool_errors'])[0]['code'] ==
-            'DART_SDK_UNAVAILABLE',
+        sameJson(
+          jsonObjects(jsonObject(value['payload'])['tool_errors'])
+              .map((row) => row['code'])
+              .toList(),
+          ['DART_SDK_METADATA_INVALID', 'DART_SDK_UNAVAILABLE'],
+        ),
         'Nonregular SDK version must reject the runtime',
       );
     } finally {
@@ -128,12 +132,14 @@ nodes:
     Directory(libraries).createSync();
     try {
       _check(
-        jsonObjects(
-              jsonObject(
-                (await invoke(damaged.path, 2))['payload'],
-              )['tool_errors'],
-            )[0]['code'] ==
-            'DART_SDK_UNAVAILABLE',
+        sameJson(
+          jsonObjects(
+            jsonObject(
+              (await invoke(damaged.path, 2))['payload'],
+            )['tool_errors'],
+          ).map((row) => row['code']).toList(),
+          ['DART_SDK_METADATA_INVALID', 'DART_SDK_UNAVAILABLE'],
+        ),
         'Nonregular SDK libraries must reject the runtime',
       );
       final options = at('analysis_options.yaml');

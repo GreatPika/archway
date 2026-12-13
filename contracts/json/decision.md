@@ -870,6 +870,31 @@ literal recovery hint with that row, alongside its message, path, range and
 policy pointer. No hint is executed; JSON2 shape, versions, status/exit
 precedence, pre-Plan errors and other command presentations remain unchanged.
 
+For each project and operational stage with typed causes, retain one compatible
+`DART_SDK_UNAVAILABLE` (runtime preparation) or `DART_ANALYSIS_FAILED` (context
+admission) summary and every distinct specific cause in `tool_errors`. A summary
+names the stage; it has the actual request's project identity and null path,
+source_range and rule_pointer. Each distinct independently delivered unclassified
+event remains a separate family-coded row with its stage and safe available original detail,
+even beside typed causes. Generic-only stages have no synthetic summary. Exact
+whole-value deduplication applies only within each channel and never merges
+separate causes or required context-specific messages.
+Native provider grouped listing deltas currently remain one delivered event;
+publication preserves that cardinality until the owning native producer changes.
+
+Runtime selection adds `DART_SDK_NOT_FOUND` for no admitted external executable,
+`DART_SDK_VERSION_UNSUPPORTED` for an established version rejected by the existing
+SDK/analyzer predicate, and `DART_SDK_METADATA_INVALID` for malformed, missing or
+contradictory selected SDK or Flutter metadata. Display only safe established
+versions, the actual compatibility bounds and resources, plus repair outside
+check appropriate to the selected installation. Do not infer a Flutter
+installation from an unproved launcher when its embedded binary is absent.
+`tool_versions.dart_sdk` remains null until all original readiness checks finish.
+Preparation success or failure and original observations are cached only for
+that invocation and replayed under each actual project's identity, without
+launching another preflight. Policy/public schema versions and wire shape remain
+unchanged; additional codes do not replace the compatible family codes.
+
 JSON Schema validates shape, enums and expressible implications. Cross-field arithmetic, sortedness, uniqueness by key, range ordering, candidate identity, residual subsets and direct policy predicates additionally require semantic conformance checks; the schema alone cannot certify them. `test/contracts/public_contract_test.dart` exercises `validate_contract.dart` with illustrative semantic checks and adversarial fixtures, not a complete validator for Archway implementations. The actual implementation acceptance suite must enforce every normative requirement here, the assignment/path matrix. Passing these contract fixtures closes a design-consistency gate only; it is not evidence that Dart, paths or process handling work on real platforms.
 
 ### Confirmed module dependency cycles

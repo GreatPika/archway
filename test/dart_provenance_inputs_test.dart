@@ -27,6 +27,117 @@ void main() {
     addTearDown(() => root.deleteSync(recursive: true));
   });
 
+  test('warm runtime replays original success and classified failure without another launch or stale invocation', () async {
+    final program = File('${root.path}/mismatch.dart')
+      ..writeAsStringSync(
+        "import 'dart:io'; void main() { stdout.write('Dart SDK version: 0.0.0 (controlled mismatch)'); }",
+      );
+    for (final initiallyFails in [true, false]) {
+      var fails = initiallyFails;
+      var launches = 0;
+      RuntimeProcesses processes() => RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) {
+        launches++;
+        return Process.start(
+          executable,
+          fails ? [program.path] : arguments,
+          workingDirectory: workingDirectory,
+          environment: environment,
+          includeParentEnvironment: false,
+        );
+      }, null);
+      final runtime = DartRuntime(processes());
+      final first = DartResources('first');
+      if (initiallyFails) {
+        await expectLater(
+          runtime.prepare(root.path, first),
+          throwsA(
+            isA<DartOperationalFailure>().having(
+              (error) => error.code,
+              'specific prerequisite',
+              'DART_SDK_METADATA_INVALID',
+            ),
+          ),
+        );
+      } else {
+        await runtime.prepare(root.path, first);
+      }
+      final originals = first.observations
+          .map(
+            (row) => [
+              row.native,
+              row.kind,
+              row.observed,
+              row.canonical,
+              row.hash,
+              row.role,
+              row.symlinkHops,
+            ],
+          )
+          .toList();
+      expect(originals, isNotEmpty);
+      expect(first.observations.every((row) => row.project == 'first'), true);
+      fails = !initiallyFails;
+      final warm = DartResources('warm');
+      if (initiallyFails) {
+        await expectLater(
+          runtime.prepare(root.path, warm),
+          throwsA(
+            isA<DartOperationalFailure>().having(
+              (error) => error.code,
+              'cached prerequisite',
+              'DART_SDK_METADATA_INVALID',
+            ),
+          ),
+        );
+      } else {
+        await runtime.prepare(root.path, warm);
+      }
+      expect(launches, 1);
+      expect(warm.observations.every((row) => row.project == 'warm'), true);
+      expect(
+        warm.observations
+            .map(
+              (row) => [
+                row.native,
+                row.kind,
+                row.observed,
+                row.canonical,
+                row.hash,
+                row.role,
+                row.symlinkHops,
+              ],
+            )
+            .toList(),
+        originals,
+      );
+      final next = DartRuntime(processes());
+      final later = DartResources('later');
+      if (fails) {
+        await expectLater(
+          next.prepare(root.path, later),
+          throwsA(
+            isA<DartOperationalFailure>().having(
+              (error) => error.code,
+              'new prerequisite',
+              'DART_SDK_METADATA_INVALID',
+            ),
+          ),
+        );
+        expect(next.sdkVersion, isNull);
+      } else {
+        await next.prepare(root.path, later);
+        expect(next.sdkVersion, Platform.version.split(' ').first);
+      }
+      expect(launches, 2);
+      expect(later.observations.every((row) => row.project == 'later'), true);
+    }
+  });
+
   test('warm SDK replay preserves acquired absent and refused native routes', () async {
     Directory('${root.path}/actual/child').createSync(recursive: true);
     Link('${root.path}/alias')

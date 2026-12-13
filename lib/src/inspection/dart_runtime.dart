@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'dart_resources.dart';
+import 'dart_sdk_metadata.dart';
 import 'dart_compatibility.dart';
 import 'dart_flutter.dart';
 import 'runtime_process.dart';
@@ -90,21 +91,52 @@ class DartRuntime {
       break;
     }
     if (executable == null) {
-      throw const DartDiagnosticFailure('No external Dart SDK on PATH.');
+      throw const DartOperationalFailure(
+        'DART_SDK_NOT_FOUND',
+        'Dart runtime preparation: no external Dart SDK on PATH.',
+        [
+          'Install a supported stable Dart SDK outside the project and add its bin directory to PATH before running check.',
+        ],
+      );
     }
     final sdkPath = p.dirname(p.dirname(executable));
     _sdkPath = sdkPath;
-    final version = resources
-        .getFile(p.join(sdkPath, 'version'))
-        .readAsStringSync()
-        .trim();
-    if (!supportsDartSdkVersion(version)) {
+    final flutter = FlutterSdk.installationRoot(sdkPath) != null;
+    final versionPath = p.join(sdkPath, 'version');
+    final version = readSdkMetadata(
+      resources,
+      versionPath,
+      flutter: flutter,
+    ).trim();
+    final bool supported;
+    try {
+      supported = supportsDartSdkVersion(version);
+    } on FormatException catch (_, stack) {
+      Error.throwWithStackTrace(
+        sdkMetadataFailure(
+          versionPath,
+          'Dart SDK version metadata is invalid.',
+          flutter: flutter,
+        ),
+        stack,
+      );
+    }
+    if (!supported) {
       final displayVersion =
-          RegExp(r'^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$').hasMatch(version)
+          RegExp(r'^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$')
+              .hasMatch(version)
           ? version
           : '(invalid version metadata)';
-      throw DartDiagnosticFailure(
-        'A supported stable Dart SDK is required; found $displayVersion.',
+      throw DartOperationalFailure(
+        'DART_SDK_VERSION_UNSUPPORTED',
+        'Dart runtime preparation: SDK version $displayVersion is unsupported. '
+            'Supported: $dartSdkSupportDescription. '
+            'Resource: ${observedFileUri(p.join(sdkPath, 'version'))}.',
+        [
+          flutter
+              ? 'Select or prepare a stable Flutter SDK embedding a supported Dart version outside check before running check.'
+              : 'Select a supported stable Dart SDK outside the project on PATH before running check.',
+        ],
       );
     }
     final output = utf8.decode(
@@ -120,16 +152,30 @@ class DartRuntime {
       ),
     );
     if (!output.startsWith('Dart SDK version: $version ')) {
-      throw const DartDiagnosticFailure(
-        'Dart SDK executable and metadata disagree.',
+      final detected = RegExp(
+        r'^Dart SDK version: (\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) ',
+      ).firstMatch(output)?.group(1);
+      throw sdkMetadataFailure(
+        executable,
+        'Dart SDK executable${detected == null ? '' : ' version $detected'} '
+        'and metadata version $version disagree. '
+        'Metadata: ${observedFileUri(versionPath)}. '
+        'Supported: $dartSdkSupportDescription.',
+        flutter: flutter,
       );
     }
-    resources
-        .getFile(p.join(sdkPath, 'lib', 'libraries.json'))
-        .readAsStringSync();
-    resources
-        .getFile(p.join(sdkPath, 'lib', 'core', 'core.dart'))
-        .readAsStringSync();
+    readSdkMetadata(
+      resources,
+      p.join(sdkPath, 'lib', 'libraries.json'),
+      flutter: flutter,
+      sdkVersion: version,
+    );
+    readSdkMetadata(
+      resources,
+      p.join(sdkPath, 'lib', 'core', 'core.dart'),
+      flutter: flutter,
+      sdkVersion: version,
+    );
     _flutterSdk = FlutterSdk.selected(sdkPath, version, resources);
     _sdkVersion = version;
   }

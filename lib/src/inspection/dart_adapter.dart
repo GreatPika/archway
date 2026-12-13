@@ -363,6 +363,7 @@ class _AdmissionFailures {
   final errors = <Map<String, Object?>>[];
   bool complete = true;
   int _reportedListings = 0;
+  final _summarizedStages = <String>{};
   _AdmissionFailures(this.resources, this.runtime);
 
   void record(Object error) {
@@ -370,18 +371,39 @@ class _AdmissionFailures {
     if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
       errors.add(diagnostic);
     }
+    final stage = runtime.sdkVersion == null
+        ? 'Dart runtime preparation'
+        : 'Dart context admission';
+    final code = runtime.sdkVersion == null
+        ? 'DART_SDK_UNAVAILABLE'
+        : 'DART_ANALYSIS_FAILED';
+    if (error is DartOperationalFailure) {
+      _recordSpecific(error, stage, code);
+      return;
+    }
+    final message = error is RuntimeFailure
+        ? '$stage: ${error.safeMessage}'
+        : error is DartDiagnosticFailure
+        ? '$stage: ${safeDartFailure(error, stage)}'
+        : safeDartFailure(error, stage);
+    errors.add({'code': code, 'message': message});
+  }
+
+  void _recordSpecific(
+    DartOperationalFailure error,
+    String stage,
+    String code,
+  ) {
+    if (_summarizedStages.add(stage)) {
+      errors.add({
+        'code': code,
+        'message': '$stage failed; see the specific operational causes.',
+      });
+    }
     errors.add({
-      'code': runtime.sdkVersion == null
-          ? 'DART_SDK_UNAVAILABLE'
-          : 'DART_ANALYSIS_FAILED',
-      'message': error is RuntimeFailure
-          ? error.safeMessage
-          : safeDartFailure(
-              error,
-              runtime.sdkVersion == null
-                  ? 'Dart runtime preparation'
-                  : 'Dart context admission',
-            ),
+      'code': error.code,
+      'message': error.message,
+      'recovery_hints': error.recoveryHints,
     });
   }
 

@@ -20,6 +20,21 @@ class DartDiagnosticFailure extends FormatException {
   const DartDiagnosticFailure(super.message);
 }
 
+/// Internal Dart binding transport for an already classified operational cause.
+/// Attribution and stage belong to the actual project publication boundary.
+class DartOperationalFailure extends DartDiagnosticFailure {
+  final String code;
+  final List<String> recoveryHints;
+  const DartOperationalFailure(this.code, super.message, this.recoveryHints);
+}
+
+/// Recognize physical and strict-decoding failures without classifying opaque
+/// provider/programming exceptions as evidence about an installation.
+bool isDartInputReadFailure(Object error) =>
+    error is FileSystemException ||
+    error is afs.FileSystemException ||
+    error is InputTextDataFailure;
+
 /// Preserve typed resource facts without formatting provider bodies or prose.
 String safeDartFailure(Object error, String operation) {
   if (error is DartDiagnosticFailure) {
