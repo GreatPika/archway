@@ -11,6 +11,7 @@ import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/dart_context_trace.dart';
@@ -217,7 +218,7 @@ linter:
       _expectOptionsError(
         report,
         allOf(
-          contains('${root.path}/$source'),
+          contains(p.join(root.path, source)),
           contains(code),
           contains(reason),
         ),
@@ -262,7 +263,7 @@ void main() {
   _testInvalidOptions();
   test('invalid root YAML reports the analyzer parse code', () async {
     final root = await dartFixture();
-    final options = File('${root.path}/analysis_options.yaml');
+    final options = File(p.join(root.path, 'analysis_options.yaml'));
     await options.writeAsString('analyzer: [\n');
     final report = await _check(root);
     expect(report.status, 'incomplete');
@@ -375,7 +376,7 @@ void main() {
       jsonObjects(payload['tool_errors']).single['message'],
       allOf(
         contains('Plugin-dependent Dart analysis'),
-        contains('${root.path}/analysis_options.yaml'),
+        contains(p.join(root.path, 'analysis_options.yaml')),
       ),
     );
     expect(
