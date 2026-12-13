@@ -326,17 +326,7 @@ class _OptionsEntry {
         trace.shortest(start, (edge) => _cycleMatches(diagnostic, edge)),
       );
     }
-    final candidates = <List<DartIncludeEdge>>[];
-    for (final edge in trace.edges) {
-      if (!_cycleMatches(diagnostic, edge)) continue;
-      final path = _cyclePath(trace, (start: start, edge: edge));
-      if (path != null) candidates.add(path);
-    }
-    if (candidates.isEmpty) return null;
-    final path = candidates.reduce(
-      (first, next) => next.length < first.length ? next : first,
-    );
-    return _anchoredIncludeChain(path);
+    return _nestedCycleChain(trace, diagnostic, start);
   }
 
   DartOperationalFailure? includeFailure(Diagnostic diagnostic) {
@@ -422,6 +412,28 @@ bool _cycleMatches(Diagnostic diagnostic, DartIncludeEdge edge) {
           ],
   );
   return expected.message == diagnostic.message;
+}
+
+List<DartIncludeEdge>? _nestedCycleChain(
+  DartIncludeTrace trace,
+  Diagnostic diagnostic,
+  DartIncludeEdge start,
+) {
+  // YAML aliases reuse the same scalar node and span. Keep the first native
+  // event for each exact closure query, without collapsing distinct evidence.
+  final traversed = <(String, String, String?, DartIncludeAnchor?)>{};
+  List<DartIncludeEdge>? best;
+  for (final edge in trace.edges) {
+    if (!_cycleMatches(diagnostic, edge)) continue;
+    if (!traversed.add((edge.caller, edge.uri, edge.target, edge.anchor))) {
+      continue;
+    }
+    final path = _cyclePath(trace, (start: start, edge: edge));
+    if (path != null && (best == null || path.length < best.length)) {
+      best = path;
+    }
+  }
+  return _anchoredIncludeChain(best);
 }
 
 List<DartIncludeEdge>? _cyclePath(
