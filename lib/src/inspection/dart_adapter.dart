@@ -366,6 +366,9 @@ class _AdmissionFailures {
   final _summarizedStages = <String>{};
   _AdmissionFailures(this.resources, this.runtime);
 
+  // One delivered event must retain its original stage, compatible family,
+  // cleanup peer and classified or generic cause before returning.
+  // ignore: source-lines-of-code
   void record(Object error) {
     complete = false;
     if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
@@ -403,7 +406,14 @@ class _AdmissionFailures {
         : error is DartDiagnosticFailure
         ? '$stage: ${safeDartFailure(error, stage)}'
         : safeDartFailure(error, stage);
-    errors.add({'code': code, 'message': message});
+    errors.add({
+      'code': code,
+      'message': message,
+      if (error is InputTextDataFailure)
+        'recovery_hints': const [
+          'Repair the reported input UTF-8 encoding outside check, then rerun check.',
+        ],
+    });
   }
 
   void _recordSpecific(
@@ -421,6 +431,8 @@ class _AdmissionFailures {
       'code': error.code,
       'message': error.message,
       'recovery_hints': error.recoveryHints,
+      'path': error.path,
+      'source_range': error.sourceRange,
     });
   }
 

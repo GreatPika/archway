@@ -39,11 +39,24 @@ Map<String, Object?> describeDartContext(
   final options = _replayOptions(context, resources);
   final packages = context.contextRoot.packagesFile;
   if (packages == null) {
-    throw const DartDiagnosticFailure(
-      'Prepared package_config.json is required.',
+    throw DartOperationalFailure(
+      'DART_PACKAGE_CONFIG_MISSING',
+      'Prepared package_config.json is required. '
+          'Analyzer selected no package configuration for context '
+          '${observedFileUri(context.contextRoot.root.path)}. '
+          'Expected: a prepared .dart_tool/package_config.json at the package or '
+          'enclosing workspace root; no workspace configuration location is established.',
+      const [
+        'Prepare dependencies at the package or workspace root outside check, then rerun check.',
+      ],
     );
   }
-  final config = _preparedPackages(resources, packages.path, sdkVersion);
+  final config = _preparedPackages(
+    resources,
+    packages.path,
+    sdkVersion,
+    admission.root,
+  );
   _validateContextMapping(context.contextRoot.root.path, config);
   _validateManifestMappings(context, admission.paths, resources, config);
   String normalize(String path) {
@@ -292,27 +305,51 @@ void _validateOptionsCapabilities(String source, String contents) {
   }
 }
 
-typedef _PreparedPackages = ({String path, List<Object?> entries});
+typedef _PreparedPackages = ({
+  String path,
+  String repositoryRoot,
+  List<Object?> entries,
+});
 
 // The selected config's format and every package language version are admitted
 // from the same observed bytes before any context or manifest mapping can use it.
-// ignore: halstead-volume
+// ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
 _PreparedPackages _preparedPackages(
   DartResources resources,
   String configPath,
   String sdkVersion,
+  String repositoryRoot,
 ) {
   final contents = resources.getFile(configPath).readAsStringSync();
-  package_config.PackageConfig.parseString(contents, File(configPath).uri);
+  try {
+    package_config.PackageConfig.parseString(contents, File(configPath).uri);
+  } on FormatException catch (error, stack) {
+    final offset = error.source == contents ? error.offset : null;
+    Error.throwWithStackTrace(
+      _packageConfigFailure(
+        repositoryRoot,
+        configPath,
+        offset == null
+            ? 'Invalid prepared package configuration: unsupported document structure or values.'
+            : 'Invalid package configuration JSON.',
+        source: offset == null ? null : (contents: contents, offset: offset),
+      ),
+      stack,
+    );
+  }
   final config = version2PackageConfigMap(jsonDecode(contents));
   if (config == null) {
-    throw const DartDiagnosticFailure(
+    throw _packageConfigFailure(
+      repositoryRoot,
+      configPath,
       'Prepared package config version 2 is required.',
     );
   }
   final entries = packageConfigEntries(config);
   if (entries == null) {
-    throw const DartDiagnosticFailure(
+    throw _packageConfigFailure(
+      repositoryRoot,
+      configPath,
       'Declared context lacks a prepared package mapping.',
     );
   }
@@ -329,12 +366,50 @@ _PreparedPackages _preparedPackages(
           int.parse(match[2] as String),
           sdkVersion,
         )) {
-      throw const DartDiagnosticFailure(
-        'Unsupported prepared package language version.',
+      throw _packageConfigFailure(
+        repositoryRoot,
+        configPath,
+        'Unsupported prepared package language version${match == null ? '' : ' $version'}; '
+        'selected SDK $sdkVersion; supported: $dartSdkSupportDescription.',
       );
     }
   }
-  return (path: configPath, entries: entries);
+  return (path: configPath, repositoryRoot: repositoryRoot, entries: entries);
+}
+
+// Positions are used only when the decoder supplies an offset in this text.
+DartOperationalFailure _packageConfigFailure(
+  String repositoryRoot,
+  String configPath,
+  String reason, {
+  ({String contents, int offset})? source,
+}) {
+  final path = repositoryRelativePath(repositoryRoot, configPath) ?? configPath;
+  Map<String, Object?>? range;
+  if (source case (:final contents, :final offset)
+      when offset >= 0 && offset <= contents.length) {
+    Map<String, int> position(int index) {
+      // Parser offsets and public columns count UTF-16 code units, not graphemes.
+      // ignore: avoid-substring
+      final lines = contents.substring(0, index).split(RegExp(r'\r\n|\r|\n'));
+      return {'line': lines.length, 'column': lines.last.length + 1};
+    }
+
+    range = {
+      'path': path,
+      'start': position(offset),
+      'end': position(offset == contents.length ? offset : offset + 1),
+    };
+  }
+  return DartOperationalFailure(
+    'DART_PACKAGE_CONFIG_INVALID',
+    reason,
+    const [
+      'Repair the selected package configuration and prepare dependencies at the package or workspace root outside check, then rerun check.',
+    ],
+    path: path,
+    sourceRange: range,
+  );
 }
 
 void _validateContextMapping(String contextRoot, _PreparedPackages config) {
@@ -347,7 +422,9 @@ void _validateContextMapping(String contextRoot, _PreparedPackages config) {
     final root = p.normalize(uri.toFilePath());
     return root == contextRoot || p.isWithin(root, contextRoot);
   })) {
-    throw const DartDiagnosticFailure(
+    throw _packageConfigFailure(
+      config.repositoryRoot,
+      config.path,
       'Declared context lacks a prepared package mapping.',
     );
   }
@@ -379,8 +456,11 @@ void _validateManifestMappings(
         final name = pubspec is Map<Object?, Object?> ? pubspec['name'] : null;
         if (name is! String ||
             !_matchesManifest(name, folder, resources, config)) {
-          throw const DartDiagnosticFailure(
-            'Package manifest disagrees with the selected prepared mapping.',
+          throw _packageConfigFailure(
+            config.repositoryRoot,
+            config.path,
+            'Package manifest disagrees with the selected prepared mapping. '
+            'Manifest: ${observedFileUri(manifest.path)}.',
           );
         }
         break;

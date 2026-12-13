@@ -50,6 +50,31 @@ only when typed causes exist. This does not alter context admission, listing wor
 Existing native grouped listing deltas retain their producer cardinality; this
 publication boundary does not split their constituents.
 
+Package configuration diagnostics use only the map selected by
+`contextRoot.packagesFile` in a genuinely returned native context. Missing
+selection emits `DART_PACKAGE_CONFIG_MISSING`; JSON, document-version, language
+or context/manifest mapping rejection emits `DART_PACKAGE_CONFIG_INVALID`, beside
+one compatible `DART_ANALYSIS_FAILED` context-admission summary. The selected
+map may belong to an enclosing pub workspace. A declared child package root
+never substitutes its plausible local config path for that actual selection.
+If no map was selected, name the actual context and describe the expected
+package/workspace preparation location explicitly as expected; when the
+workspace root is unknown, do not invent its path or a source span. Recovery
+prepares dependencies outside check.
+
+Parsing diagnostics reuse the selected text already read by the admission
+operation. Only an offset known to refer to that decoded string supplies
+one-based UTF-16, end-exclusive coordinates; structural and mapping predicates
+without source offsets retain null ranges. No explanation rereads, resolves or
+retries native admission. Invalid UTF-8 can instead abort the pinned collection
+constructor before it returns any context or selected-map fact. Preserve that
+constructor failure as a family-coded event with the actual attempted input
+identity, known UTF-8 cause and external repair, without turning a byte offset
+into a source span or a basename into proof of package-map selection. A failed
+constructor has no returned collection or recoverable sibling context; other
+projects and independently admitted siblings within returned collections retain
+their original evidence under the assignment contract.
+
 A direct analyzer exclude glob can omit a file from native enumeration without
 preventing extraction in its original context. Admission requires a confirmed
 directory route and agreement on the exact regular child between the committed

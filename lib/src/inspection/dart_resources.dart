@@ -25,7 +25,15 @@ class DartDiagnosticFailure extends FormatException {
 class DartOperationalFailure extends DartDiagnosticFailure {
   final String code;
   final List<String> recoveryHints;
-  const DartOperationalFailure(this.code, super.message, this.recoveryHints);
+  final String? path;
+  final Map<String, Object?>? sourceRange;
+  const DartOperationalFailure(
+    this.code,
+    super.message,
+    this.recoveryHints, {
+    this.path,
+    this.sourceRange,
+  });
 }
 
 /// Recognize physical and strict-decoding failures without classifying opaque
@@ -36,9 +44,17 @@ bool isDartInputReadFailure(Object error) =>
     error is InputTextDataFailure;
 
 /// Preserve typed resource facts without formatting provider bodies or prose.
+// Keep one safe projection for physical and decoding failures; splitting it
+// would scatter the rule forbidding arbitrary provider text and raw sources.
+// ignore: cyclomatic-complexity
 String safeDartFailure(Object error, String operation) {
   if (error is DartDiagnosticFailure) {
     return 'FormatException: ${error.message}';
+  }
+  if (error is InputTextDataFailure) {
+    final path = error.path;
+    return '$operation failed (InputTextDataFailure: invalid UTF-8)'
+        '${path == null ? '' : ' at ${observedFileUri(path)}'}.';
   }
   if (error is _DartResourceFailure) {
     final path = error.path;
@@ -67,7 +83,8 @@ class _DartResourceFailure extends FileSystemException {
 /// This exception is reduced synchronously before any acquisition yield.
 class InputTextDataFailure extends FormatException {
   final FormatException cause;
-  InputTextDataFailure(this.cause)
+  final String? path;
+  InputTextDataFailure(this.cause, {this.path})
     : super(cause.message, cause.source, cause.offset);
 }
 
@@ -285,11 +302,18 @@ class DartResources implements afs.ResourceProvider {
   ({String text, InputObservation observation, String canonicalPath})
   readTextInput(String path, {bool packageMain = false}) {
     final input = readInput(path, packageMain: packageMain);
-    return (
-      text: decodeInputText(input.bytes),
-      observation: input.observation,
-      canonicalPath: input.canonicalPath,
-    );
+    try {
+      return (
+        text: decodeInputText(input.bytes),
+        observation: input.observation,
+        canonicalPath: input.canonicalPath,
+      );
+    } on InputTextDataFailure catch (error, stack) {
+      Error.throwWithStackTrace(
+        InputTextDataFailure(error.cause, path: input.canonicalPath),
+        stack,
+      );
+    }
   }
 
   /// Acquire and record one native route before admitting the caller's kind.

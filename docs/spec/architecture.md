@@ -800,6 +800,19 @@ budget. Timeout, cancellation and unconfirmed cleanup preserve explicit failure
 and block further runtime launches where required. Analyzer facts are not policy
 decisions. No user code, plugin or preparation command runs during inspection.
 
+Dart context admission classifies absent selection and selected package-map
+format, language and mapping rejection before generic publication. Selection
+comes from the returned native context, including a shared workspace map;
+project package roots do not supply a replacement path. The internal operational
+carrier holds only detached optional path/range values, and the existing
+per-project stage publisher preserves one family summary and each specific.
+Shared strict text acquisition retains its actual failing input identity for
+UTF-8 refusals without new reads. An early constructor failure has no returned
+contexts or established selected-map fact: preserve its family code, precise
+resource and safe cause without inferring selection from the filename. Only
+returned collections supply independently admitted sibling evidence. Decoded
+string offsets may supply source coordinates; raw byte offsets cannot.
+
 Coverage, input identity, canonical paths, package provenance, target classification, context identity and invalidation are exact contracts in [assignment](../../contracts/assignment/design.md), [compatibility](../../contracts/compatibility/decisions.md), [package provenance](../../contracts/compatibility/package-provenance.md) and [public results](../../contracts/json/decision.md).
 
 ## Existing test interfaces
