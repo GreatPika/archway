@@ -376,6 +376,20 @@ its captured original preparation observations. Warm suppliers replay those
 observations with their own project identity; independent invocations prepare
 again. Diagnostics add no selection, metadata, analyzer or Flutter probes.
 
+The neutral RuntimeProcesses boundary owns first-event classification, configured
+Duration and output bounds, original completion conditions and bounded cleanup.
+It detaches typed stream/combined bound facts at the actual output guards and
+the deadline plus missing completions at the timer/elapsed guard. It introduces
+no SDK policy, extra process, polling, reread or parallel lifecycle. Dart admission
+adds the SDK version-preflight stage and recovery guidance, preserving the
+compatible family summary beside each specific limit cause. Known launch, exit
+and cancellation operations remain accurate. Cleanup publication is independent
+of the first fault; confirmed exit with stalled local disposal does not imply
+unconfirmed termination. Awaited failure cleanup is bounded to two seconds.
+Unconfirmed child termination blocks further launches throughout the invocation.
+A child that arrives late still receives best-effort disposal without extending
+that wait.
+
 ## Internal libraries
 
 The four owners above are responsibilities, not four large Dart libraries. Each
