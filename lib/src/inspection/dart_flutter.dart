@@ -16,7 +16,6 @@ import 'dart_resources.dart';
 import 'dart_sdk_metadata.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
-import 'physical_paths.dart';
 
 sealed class _FlutterStage<T> {
   const _FlutterStage();
@@ -201,23 +200,34 @@ class FlutterSdk {
       }
       final lockConflict = _lockConflict(candidate, package, resources);
       if (lockConflict != null) return lockConflict;
-      return candidate.identity.scheme == 'dart'
-          ? _embedder(candidate, package.lib, resources, entryFileKeys)
-          : DartProvenance.proven(
-              DartOrigin.builtin,
-              dartProjectFormat.packageKey(name),
-              entryFileKeys.contains(dartProjectFormat.packageKey(name))
-                  ? entryPhysicalFile(package.lib, candidate.target)
-                  : null,
-            );
+      if (candidate.identity.scheme == 'dart') {
+        return _embedder(candidate, package.lib, resources, entryFileKeys);
+      }
+      final key = dartProjectFormat.packageKey(name);
+      final entry = demandedEntryFile(
+        entryFileKeys,
+        key,
+        package.lib,
+        candidate.target,
+      );
+      return DartProvenance.proven(
+        DartOrigin.builtin,
+        key,
+        entry?.file,
+        entry?.failure,
+      );
     } on ProvenanceInputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
-    } on Object catch (_) {
-      return _failure(
-        ProvenanceOwner.packageConfig,
-        ProvenanceFailure.parseFailure,
-        configPath,
-      );
+    } on Object catch (error) {
+      return DartProvenance.unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.origin,
+          ProvenanceFailure.unexpectedFailure,
+          null,
+          'Flutter built-in origin',
+          safeDartFailure(error, 'Flutter built-in origin'),
+        ),
+      ]);
     }
   }
 
@@ -273,7 +283,9 @@ class FlutterSdk {
 
   // The optional declared flutterRoot must resolve to this installation before
   // any package row can contribute builtin evidence.
-  // ignore: halstead-volume, source-lines-of-code
+  // Selected config decoding, shape and physical Flutter-root agreement retain
+  // the original single input transaction and structured refusal boundary.
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   _FlutterStage<List<Object?>> _configuration(
     String configPath,
     DartResources resources,
@@ -289,10 +301,17 @@ class FlutterSdk {
       );
     } on Object catch (error) {
       if (error is ProvenanceInputFailure) rethrow;
-      return _refusal(
-        ProvenanceOwner.packageConfig,
-        ProvenanceFailure.parseFailure,
-        configPath,
+      return _FlutterDecision(
+        DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.packageConfig,
+            error is FormatException
+                ? ProvenanceFailure.parseFailure
+                : ProvenanceFailure.unexpectedFailure,
+            configPath,
+            'jsonDecode',
+          ),
+        ]),
       );
     }
     final mapping = packageConfigMap(config);
@@ -485,12 +504,16 @@ class FlutterSdk {
     bool lockExists;
     try {
       lockExists = lock.exists;
-    } on Object catch (_) {
-      return _failure(
-        ProvenanceOwner.lock,
-        ProvenanceFailure.readFailure,
-        lockPath,
-      );
+    } on Object catch (error) {
+      return DartProvenance.unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.lock,
+          ProvenanceFailure.readFailure,
+          lockPath,
+          'File.exists',
+          safeDartFailure(error, 'File.exists'),
+        ),
+      ]);
     }
     if (lockExists) {
       final content = readProvenanceYaml(
@@ -535,6 +558,8 @@ class FlutterSdk {
   // inside this package library; mapping and path failures have distinct inputs.
   // Keep the selected embedder read, exact lookup, canonical target/containment
   // checks and proved key publication in one indivisible mapping transaction.
+  // The one selected embedder lookup, canonical proof and optional lexical facet
+  // share their actual input and preserve the original fallback transaction.
   // ignore: halstead-volume, source-lines-of-code
   DartProvenance _embedder(
     _BuiltinCandidate candidate,
@@ -565,25 +590,33 @@ class FlutterSdk {
     final String expected;
     try {
       expected = resources.canonicalPath(expectedPath, expectedKind: 'file');
-    } on Object catch (_) {
-      return _failure(
-        ProvenanceOwner.flutterEmbedder,
-        ProvenanceFailure.pathFailure,
-        expectedPath,
+    } on Object catch (error) {
+      return DartProvenance.unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.flutterEmbedder,
+          error is NativeInputKindMismatch
+              ? nativeKindFailure(error.observedKind)
+              : ProvenanceFailure.pathFailure,
+          expectedPath,
+          'DartResources.canonicalPath(file)',
+          safeDartFailure(error, 'DartResources.canonicalPath(file)'),
+        ),
+      ]);
+    }
+    if (expected == candidate.target && p.isWithin(lib, expected)) {
+      final key = candidate.identity.toString();
+      final entry = demandedEntryFile(entryFileKeys, key, lib, expected);
+      return DartProvenance.proven(
+        DartOrigin.builtin,
+        key,
+        entry?.file,
+        entry?.failure,
       );
     }
-    return expected == candidate.target && p.isWithin(lib, expected)
-        ? DartProvenance.proven(
-            DartOrigin.builtin,
-            candidate.identity.toString(),
-            entryFileKeys.contains(candidate.identity.toString())
-                ? entryPhysicalFile(lib, expected)
-                : null,
-          )
-        : _failure(
-            ProvenanceOwner.flutterEmbedder,
-            ProvenanceFailure.mappingConflict,
-            embedderPath,
-          );
+    return _failure(
+      ProvenanceOwner.flutterEmbedder,
+      ProvenanceFailure.mappingConflict,
+      embedderPath,
+    );
   }
 }

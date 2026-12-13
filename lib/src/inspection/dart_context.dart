@@ -38,6 +38,7 @@ import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_include_trace.dart';
 import 'dart_compatibility.dart';
+import 'diagnostic_uri.dart';
 import 'physical_paths.dart';
 
 // Publish one canonical descriptor only after every independent admission stage.
@@ -847,22 +848,7 @@ String? _missingOptionsInclude(String message) {
   return null;
 }
 
-String _safeOptionsUri(String operand) {
-  if (operand.length > 4096 || RegExp(r'[\x00-\x20\x7f]').hasMatch(operand)) {
-    return '(unavailable URI)';
-  }
-  final uri = Uri.tryParse(operand);
-  if (uri == null ||
-      !{'', 'file', 'package', 'http', 'https'}.contains(uri.scheme)) {
-    return '(unavailable URI)';
-  }
-  return Uri(
-    scheme: uri.scheme.isEmpty ? null : uri.scheme,
-    host: uri.hasAuthority ? uri.host : null,
-    port: uri.hasPort ? uri.port : null,
-    path: uri.path,
-  ).toString();
-}
+String _safeOptionsUri(String operand) => safeDiagnosticUri(operand);
 
 Map<String, Diagnostic> _directOptionsCauses(List<Diagnostic> diagnostics) {
   final causes = <String, Diagnostic>{};

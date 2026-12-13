@@ -409,6 +409,29 @@ and canonical-target equality. For example, real `dart:io/io.dart` and `dart:io`
 targets share key `dart:io`, while their public URIs remain distinct. Missing or
 mismatched mappings stay unknown; no URI spelling establishes provenance.
 
+Directive diagnostics use the decoded AST operand and original full directive
+span while compiler branch evidence is already available. Their visible index is
+zero-based: primary 0, then conditional arms in authored order; a single part URI
+uses 0. Safe display removes userinfo, query and fragment while retaining the
+actual allowed scheme and path. Facts keep the original decoded specifier and
+existing occurrence/qualification rules. Repeated same-span literals therefore
+remain distinct diagnostics without another source read or occurrence cache.
+The lack of a usable compiler target does not establish filesystem absence.
+Native kind refusals carry the actual kind from their already completed
+observation, preserving confirmed absence separately without another probe.
+Provenance failures
+retain the real input, exact available operation and safe typed reason, including
+checked-input refusal before text reading, strict UTF-8/YAML errors and unexpected
+origin-stage failure without a guessed file. SDK rejection detail survives only
+when the original SDK/Flutter fallback remains unresolved.
+
+The optional demanded entry path and its unavailable reason are projected once
+from the verified namespace and endpoint in the Dart provenance layer. Neutral
+transport keeps the base target and existing policy decision independent; the
+existing external-dependency unknown explains nonportable names or actual
+qualified repeated-file disagreement. No demand adds no projection or unknown,
+and none of this diagnostic work adds native operations.
+
 Tests prepare hosted/path/workspace fixtures with the real offline pub resolver.
 The hosted cache must already contain the selected `collection` version and its
 archive hash. The Git fixture selected

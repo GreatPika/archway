@@ -435,6 +435,17 @@ Fault-test dependencies exercise failure behavior through these seams. Real comp
   positives; preserve exact earlier/later facts, source attempts and independent
   project/sibling completion. These bounded injections do not establish
   spontaneous native faults or additional platform acceptance.
+  Directive/provenance controls in `test/dart_inspection_test.dart` and
+  `test/dart_package_adversarial_test.dart` compare authored branch indices,
+  original spans, safe URI display and retained raw facts, including repeated
+  literals. Actual malformed/UTF-8/nonregular lock inputs and capability-checked
+  POSIX read refusal retain independent local/SDK findings; permission bypass is
+  an explicit skip. Entry-path controls preserve proved external bases and known
+  literal denial while explaining only the demanded unavailable facet. Existing
+  qualified supplier tests separately protect compatible and disputed file
+  evidence. Disposable operation-level fault witnesses distinguish record,
+  canonical-path and mapped-SDK refusals after native compiler validation; they
+  establish bounded catch/transport behavior, not spontaneous native failures.
   `test/dart_provenance_inputs_test.dart` observes actual cold/warm physical starts
   and original input identities under success and controlled OS-level failure,
   separate supplier attribution and a new runtime with the opposite outcome.

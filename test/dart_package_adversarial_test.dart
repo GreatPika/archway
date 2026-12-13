@@ -183,6 +183,30 @@ void main() {
         expect(jsonObjects(native.payload['unknowns']).map((v) => v['code']), [
           if (!portable) 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
         ]);
+        if (!portable) {
+          expect(jsonObjects(native.payload['unknowns']), [
+            {
+              'code': 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+              'severity': 'error',
+              'rule_pointer': null,
+              'message':
+                  'The selected entry file for external dependency package:$name is unavailable: the canonical entry path is not a portable repository file path.',
+              'path': 'lib/app/main.dart',
+              'project_id': 'app',
+              'source_range': {
+                'path': 'lib/app/main.dart',
+                'start': {'line': 1, 'column': 1},
+                'end': {
+                  'line': 1,
+                  'column': "import '${file.uri}';".length + 1,
+                },
+              },
+              'recovery_hints': [
+                'Use a portable canonical entry path in the prepared dependency namespace, then rerun check.',
+              ],
+            },
+          ]);
+        }
         expect(
           jsonObjects(native.payload['violations']).single['rule_pointer'],
           '/external_dependencies/modules/app/entrypoints/package:$name/specifiers/deny/0',
@@ -433,7 +457,10 @@ void main() {
       final issue = unknowns.singleWhere(
         (u) => u['path'] == part['source'] && u['code'] == 'UNRESOLVED_IMPORT',
       );
-      expect(issue['message'], contains('required pub lock is missing'));
+      expect(
+        issue['message'],
+        "Dart directive URI '../types.dart' at branch 0 has unproven target provenance: required pub lock is missing.",
+      );
       expect(issue['source_range'], {
         'path': 'lib/app/vendor/fe/lib/src/exhaustiveness/shapes/bool.dart',
         'start': {'line': 5, 'column': 1},
@@ -444,17 +471,40 @@ void main() {
     },
   );
 
-  for (final damage in ['nonregular lock', 'malformed lock']) {
+  for (final damage in [
+    'nonregular lock',
+    'malformed lock',
+    'invalid UTF-8 lock',
+    if (!Platform.isWindows) 'unreadable lock',
+  ]) {
     test(
       '$damage is isolated and diagnostic text does not expose metadata',
       () async {
         final root = await hostedFixture();
         final lock = File('${root.path}/pubspec.lock');
-        await lock.delete();
+        if (damage != 'unreadable lock') await lock.delete();
         const sensitive =
             'https://user:secret@example.invalid/PRIVATE_SENTINEL';
-        if (damage == 'nonregular lock') {
+        if (damage == 'unreadable lock') {
+          expect((await Process.run('chmod', ['000', lock.path])).exitCode, 0);
+          addTearDown(() async {
+            await Process.run('chmod', ['600', lock.path]);
+          });
+          Object? denied;
+          try {
+            lock.readAsBytesSync();
+          } on FileSystemException catch (error) {
+            denied = error;
+          }
+          if (denied == null) {
+            markTestSkipped('Host can bypass POSIX file read permissions.');
+            return;
+          }
+          expect(denied, isA<FileSystemException>());
+        } else if (damage == 'nonregular lock') {
           await Directory(lock.path).create();
+        } else if (damage == 'invalid UTF-8 lock') {
+          await lock.writeAsBytes([0xff, 0xfe]);
         } else {
           await lock.writeAsString('packages: [$sensitive');
         }
@@ -479,63 +529,113 @@ void main() {
         expect(
           issue['message'],
           contains(
-            damage == 'nonregular lock'
-                ? 'could not be read'
+            (damage == 'nonregular lock' || damage == 'unreadable lock')
+                ? 'could not be checked'
+                : damage == 'invalid UTF-8 lock'
+                ? 'invalid UTF-8'
                 : 'could not be parsed',
           ),
         );
-        expect(issue['recovery_hints'], contains(contains('pubspec.lock')));
-        expect(
-          jsonEncode(report.diagnostics),
-          isNot(contains('PRIVATE_SENTINEL')),
-        );
-        expect(jsonEncode(report.diagnostics), isNot(contains('user:secret')));
+        if (damage == 'unreadable lock') {
+          expect(
+            issue['message'],
+            contains(
+              'required input could not be checked during File.exists: File.exists failed (FileSystemException)',
+            ),
+          );
+          expect(issue['recovery_hints'], [
+            'Restore readable regular input for the selected pub lock at pubspec.lock and rerun check.',
+          ]);
+          expect(
+            jsonObjects(jsonObject(report.payload['input_identity'])['inputs'])
+                .where(
+                  (v) =>
+                      jsonObject(v['location'])['path'] == 'pubspec.lock' &&
+                      v['presence'] == 'absent',
+                ),
+            isEmpty,
+          );
+        } else if (damage == 'nonregular lock') {
+          expect(
+            issue['message'],
+            contains(
+              'required input could not be checked during File.exists: FileSystemException: Analyzer input is not a regular file',
+            ),
+          );
+          expect(issue['recovery_hints'], [
+            'Restore readable regular input for the selected pub lock at pubspec.lock and rerun check.',
+          ]);
+        } else if (damage == 'invalid UTF-8 lock') {
+          expect(
+            issue['message'],
+            contains('required input has invalid UTF-8 during readTextInput'),
+          );
+          expect(issue['recovery_hints'], [
+            'Restore valid UTF-8 for the selected pub lock at pubspec.lock, then rerun check.',
+          ]);
+        } else {
+          expect(
+            issue['message'],
+            contains('required input could not be parsed during loadYaml'),
+          );
+          expect(issue['recovery_hints'], [
+            'Repair the selected pub lock at pubspec.lock using valid metadata syntax and shape, then rerun check.',
+          ]);
+        }
+        _expectMetadataSentinelsAbsent(report.payload, report.diagnostics);
         expect(report.payload['tool_errors'], isEmpty);
       },
     );
   }
 
-  test(
-    'same-span identical cause messages retain distinct input hints',
-    () async {
-      final root = await dartFixture(
-        main: "import '../core/missing_a.dart' if (dart.library.io) '../core/missing_b.dart' if (dart.library.html) '../core/missing_a.dart';",
-      );
-      Future<List<Map<String, Object?>>> diagnostics() async {
-        final out = StringBuffer(), err = StringBuffer();
-        final exit = await CLI().run([
-          '--root',
-          root.path,
-          'check',
-        ], CliStreams(out, err));
-        expect(exit, 2);
-        expect(err.toString(), isEmpty);
-        final envelope = jsonObject(jsonDecode(out.toString()));
-        return jsonObjects(jsonObject(envelope['payload'])['unknowns'])
-            .where((u) => u['code'] == 'UNRESOLVED_IMPORT')
-            .toList();
-      }
+  test('same-span URI occurrences retain each identity and distinct input hints', () async {
+    final root = await dartFixture(
+      main: "import '../core/missing_a.dart' if (dart.library.io) '../core/missing_b.dart' if (dart.library.html) '../core/missing_a.dart';",
+    );
+    Future<List<Map<String, Object?>>> diagnostics() async {
+      final out = StringBuffer(), err = StringBuffer();
+      final exit = await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(out, err));
+      expect(exit, 2);
+      expect(err.toString(), isEmpty);
+      final envelope = jsonObject(jsonDecode(out.toString()));
+      return jsonObjects(jsonObject(envelope['payload'])['unknowns'])
+          .where((u) => u['code'] == 'UNRESOLVED_IMPORT')
+          .toList();
+    }
 
-      final first = await diagnostics();
-      final second = await diagnostics();
-      expect(first, second);
-      expect(first, hasLength(2));
-      expect(
-        first.map((u) => jsonEncode(u['source_range'])).toSet(),
-        hasLength(1),
-      );
-      expect(
-        first.map((u) => u['message']),
-        everyElement(contains('physical target is missing')),
-      );
-      expect(first.map((u) => u['code']).toSet(), {'UNRESOLVED_IMPORT'});
-      expect(first.map((u) => u['message']).toSet(), hasLength(1));
-      expect(first.map((u) => u['recovery_hints']).toList(), [
-        ['Check the physical target at lib/core/missing_a.dart.'],
-        ['Check the physical target at lib/core/missing_b.dart.'],
-      ]);
-    },
-  );
+    final first = await diagnostics();
+    final second = await diagnostics();
+    expect(first, second);
+    expect(first, hasLength(3));
+    expect(
+      first.map((u) => jsonEncode(u['source_range'])).toSet(),
+      hasLength(1),
+    );
+    expect(
+      first.map((u) => u['message']),
+      everyElement(contains('compiler target is unavailable')),
+    );
+    expect(first.map((u) => u['code']).toSet(), {'UNRESOLVED_IMPORT'});
+    expect(first.map((u) => u['message']), [
+      for (final (uri, ordinal) in [('a', 0), ('a', 2), ('b', 1)])
+        "Dart directive URI '../core/missing_$uri.dart' at branch $ordinal has unproven target provenance: compiler target is unavailable.",
+    ]);
+    expect(first.map((u) => u['recovery_hints']).toList(), [
+      [
+        'Verify the directive URI and the prepared compiler target at lib/core/missing_a.dart, then rerun check.',
+      ],
+      [
+        'Verify the directive URI and the prepared compiler target at lib/core/missing_a.dart, then rerun check.',
+      ],
+      [
+        'Verify the directive URI and the prepared compiler target at lib/core/missing_b.dart, then rerun check.',
+      ],
+    ]);
+  });
 
   test(
     'a nonportable external input is identified by its lossless file URI',
@@ -569,11 +669,7 @@ void main() {
       ).uri.toString();
       expect(issue['recovery_hints'], contains(contains(expected)));
       expect(expected, startsWith('file:'));
-      expect(
-        jsonEncode(report.diagnostics),
-        isNot(contains('PRIVATE_SENTINEL')),
-      );
-      expect(jsonEncode(report.diagnostics), isNot(contains('user:secret')));
+      _expectMetadataSentinelsAbsent(report.payload, report.diagnostics);
     },
   );
 
@@ -659,7 +755,9 @@ void main() {
         if (damage != 'wrong Git commit') {
           expect(
             issue['recovery_hints'],
-            contains('Check the source package manifest at pubspec.yaml.'),
+            contains(
+              'Repair the mapping evidence for the source package manifest at pubspec.yaml outside check, then rerun check.',
+            ),
           );
         }
         _rejectNestedHeadHint(issue['recovery_hints'], selected);
@@ -790,10 +888,14 @@ void main() {
       );
       final issue = jsonObjects(report.payload['unknowns'])
           .singleWhere((u) => u['code'] == 'UNRESOLVED_IMPORT');
-      expect(issue['message'], contains('path could not be verified'));
+      expect(issue['recovery_hints'], [
+        'Restore the required directory at ghost and verify the workspace manifest, then rerun check.',
+      ]);
       expect(
-        issue['recovery_hints'],
-        contains(contains('workspace manifest at ghost')),
+        issue['message'],
+        contains(
+          'required input is confirmed absent during DartResources.canonicalPath(directory)',
+        ),
       );
       expect(report.payload['tool_errors'], isEmpty);
     },
@@ -1042,7 +1144,7 @@ void main() {
       expect(
         issue['recovery_hints'],
         contains(
-          'Check the installed target manifest at lib/app/vendor/collection/pubspec.yaml.',
+          'Repair the mapping evidence for the installed target manifest at lib/app/vendor/collection/pubspec.yaml outside check, then rerun check.',
         ),
       );
       expect(
@@ -1051,6 +1153,23 @@ void main() {
       );
     },
   );
+}
+
+// Both malformed-metadata fixtures inspect the emitted diagnostic channels.
+// Raw fact specifiers remain independent contract evidence.
+void _expectMetadataSentinelsAbsent(
+  Map<String, Object?> payload,
+  List<Map<String, Object?>> diagnostics,
+) {
+  final text = jsonEncode([
+    diagnostics,
+    payload['unknowns'],
+    payload['tool_errors'],
+    payload['violations'],
+    payload['warnings'],
+  ]);
+  expect(text, isNot(contains('PRIVATE_SENTINEL')));
+  expect(text, isNot(contains('user:secret')));
 }
 
 final _otherHostedVersion =

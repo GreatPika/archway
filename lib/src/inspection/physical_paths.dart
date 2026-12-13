@@ -71,14 +71,3 @@ bool isConstrainedNativePath(String path) =>
 
 /// Project an already proved canonical target without native acquisition.
 /// Native spelling must already be a portable exact file; never rewrite it.
-String? entryPhysicalFile(String namespace, String target) {
-  final relative = repositoryRelativePath(namespace, target);
-  if (relative == null) return null;
-  try {
-    return normalizeRepositoryPath(relative, file: true) == relative
-        ? relative
-        : null;
-  } on FormatException {
-    return null;
-  }
-}

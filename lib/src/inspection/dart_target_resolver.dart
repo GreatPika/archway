@@ -70,7 +70,7 @@ class DartTargetResolver {
       return DartUnresolvedTarget([
         ProvenanceCause(
           ProvenanceOwner.target,
-          ProvenanceFailure.missingTarget,
+          ProvenanceFailure.compilerTargetUnavailable,
           target?.path,
         ),
       ]);
@@ -94,11 +94,13 @@ class DartTargetResolver {
         (actualUri.scheme == 'dart' ? actualUri : sourceUri).toString(),
         key,
         entryFile: origin.entryFile,
+        entryFileFailure: origin.entryFileFailure,
       ),
       DartOrigin.external when key != null => DartExternalTarget(
         sourceUri.toString(),
         key,
         entryFile: origin.entryFile,
+        entryFileFailure: origin.entryFileFailure,
       ),
       DartOrigin.local => _localResolution(physical),
       _ => DartUnresolvedTarget(origin.causes),
@@ -114,16 +116,20 @@ class DartTargetResolver {
     if (invalid != null) throw _TargetFailure(invalid);
     final logical = target.path;
     final String canonical;
+    var operation = 'DartResources.record';
     try {
       _resources.record(logical);
+      operation = 'File.resolveSymbolicLinksSync';
       canonical = File(logical).resolveSymbolicLinksSync();
-    } on Object catch (_, stackTrace) {
+    } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
         _TargetFailure(
           ProvenanceCause(
             ProvenanceOwner.target,
             ProvenanceFailure.pathFailure,
             logical,
+            operation,
+            safeDartFailure(error, operation),
           ),
         ),
         stackTrace,
@@ -142,14 +148,16 @@ class DartTargetResolver {
   }
 
   ProvenanceCause? _validateTarget(state.FileState target, bool libraryTarget) {
+    var operation = 'FileState.exists';
     try {
       if (!target.exists) {
         return ProvenanceCause(
           ProvenanceOwner.target,
-          ProvenanceFailure.missingTarget,
+          ProvenanceFailure.compilerTargetUnavailable,
           target.path,
         );
       }
+      operation = 'FileState.kind';
       if (libraryTarget && target.kind is! state.LibraryFileKind) {
         return ProvenanceCause(
           ProvenanceOwner.target,
@@ -157,40 +165,67 @@ class DartTargetResolver {
           target.path,
         );
       }
-    } on Object catch (_) {
+    } on Object catch (error) {
       return ProvenanceCause(
         ProvenanceOwner.target,
         ProvenanceFailure.readFailure,
         target.path,
+        operation,
+        safeDartFailure(error, operation),
       );
     }
     return null;
   }
 
+  // The selected mapping, real failed operation, fallback-only rejection and
+  // optional entry facet must remain one ordered SDK proof transaction.
+  // ignore: source-lines-of-code, halstead-volume
   DartProvenance _sdkOrigin(Uri identity, String canonical) {
     if (identity.scheme == 'dart' && p.isWithin(_sdkPath, canonical)) {
+      var operation = 'FolderBasedDartSdk.mapDartUri';
+      String? input;
       try {
         final selected = _verifiedSdk.mapDartUri(identity.toString());
-        if (selected != null &&
-            _resources.canonicalPath(selected.fullName, expectedKind: 'file') ==
-                canonical) {
-          final key = identity.toString().split('/').first;
-          return DartProvenance.proven(
-            DartOrigin.builtin,
-            key,
-            _entryFileKeys.contains(key)
-                ? entryPhysicalFile(_sdkPath, canonical)
-                : null,
-          );
+        if (selected != null) {
+          input = selected.fullName;
+          operation = 'DartResources.canonicalPath(file)';
+          if (_resources.canonicalPath(input, expectedKind: 'file') ==
+              canonical) {
+            final key = identity.toString().split('/').first;
+            final entry = demandedEntryFile(
+              _entryFileKeys,
+              key,
+              _sdkPath,
+              canonical,
+            );
+            return DartProvenance.proven(
+              DartOrigin.builtin,
+              key,
+              entry?.file,
+              entry?.failure,
+            );
+          }
         }
-      } on NativeInputKindMismatch catch (_) {
-        return const DartProvenance.notApplicable();
-      } on Object catch (_) {
+      } on NativeInputKindMismatch catch (error) {
+        return DartProvenance.notApplicable(
+          List.unmodifiable([
+            ProvenanceCause(
+              ProvenanceOwner.sdk,
+              nativeKindFailure(error.observedKind),
+              error.path,
+              operation,
+              safeDartFailure(error, operation),
+            ),
+          ]),
+        );
+      } on Object catch (error) {
         return DartProvenance.unresolved([
           ProvenanceCause(
             ProvenanceOwner.sdk,
             ProvenanceFailure.pathFailure,
-            canonical,
+            input,
+            operation,
+            safeDartFailure(error, operation),
           ),
         ]);
       }
@@ -224,10 +259,12 @@ class DartTargetResolver {
     if (flutter.origin == DartOrigin.builtin) return flutter;
     if (identity.scheme == 'dart') {
       return DartProvenance.unresolved([
-        const ProvenanceCause(
-          ProvenanceOwner.sdk,
-          ProvenanceFailure.mappingConflict,
-        ),
+        if (sdk.causes.isEmpty)
+          const ProvenanceCause(
+            ProvenanceOwner.sdk,
+            ProvenanceFailure.mappingConflict,
+          ),
+        ...sdk.causes,
         ...flutter.causes,
       ]);
     }

@@ -17,7 +17,6 @@ import 'dart_package_config_shape.dart';
 import 'dart_resources.dart';
 import 'dart_provenance.dart';
 import 'dart_provenance_inputs.dart';
-import 'physical_paths.dart';
 
 typedef _InputFailure = ProvenanceInputFailure;
 
@@ -118,10 +117,16 @@ class DartPackages {
     final file = _resources.getFile(path);
     try {
       if (!file.exists) return seen[root] = null;
-    } on Object catch (_, stackTrace) {
+    } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
         _InputFailure(
-          ProvenanceCause(owner, ProvenanceFailure.readFailure, path),
+          ProvenanceCause(
+            owner,
+            ProvenanceFailure.readFailure,
+            path,
+            'File.exists',
+            safeDartFailure(error, 'File.exists'),
+          ),
         ),
         stackTrace,
       );
@@ -157,13 +162,15 @@ class DartPackages {
     bool exists;
     try {
       exists = file.exists;
-    } on Object catch (_, stackTrace) {
+    } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
         _InputFailure(
           ProvenanceCause(
             ProvenanceOwner.sourceOverrides,
             ProvenanceFailure.readFailure,
             path,
+            'File.exists',
+            safeDartFailure(error, 'File.exists'),
           ),
         ),
         stackTrace,
@@ -294,7 +301,9 @@ class DartPackages {
   // Keep target selection, source/self admission and dependency-origin proof
   // explicit under the same input-failure boundary and invocation-local evidence.
   // Publish the joined name in this same complete origin-proof transaction.
-  // ignore: halstead-volume, source-lines-of-code
+  // Origin stages, structured refusal retention and selective lexical capture
+  // must share the same ordered proof transaction and catch boundary.
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   DartProvenance classify(Uri actualUri, String target, String source) {
     final seen = <String, Map<Object?, Object?>?>{};
     final configPath = _context.contextRoot.packagesFile?.path;
@@ -327,25 +336,32 @@ class DartPackages {
           dependency = value;
       }
       final result = _origin(join, dependency);
-      return result.origin == DartOrigin.external
-          ? DartProvenance.proven(
-              DartOrigin.external,
-              dartProjectFormat.packageKey('${instance.name}'),
-              _entryFileKeys.contains(
-                    dartProjectFormat.packageKey('${instance.name}'),
-                  )
-                  ? entryPhysicalFile(instance.lib, target)
-                  : null,
-            )
-          : result;
+      if (result.origin != DartOrigin.external) return result;
+      final key = dartProjectFormat.packageKey('${instance.name}');
+      final entry = demandedEntryFile(
+        _entryFileKeys,
+        key,
+        instance.lib,
+        target,
+      );
+      return DartProvenance.proven(
+        DartOrigin.external,
+        key,
+        entry?.file,
+        entry?.failure,
+      );
     } on _InputFailure catch (error) {
       return DartProvenance.unresolved([error.cause]);
-    } on Object catch (_) {
-      return _failure(
-        ProvenanceOwner.packageConfig,
-        ProvenanceFailure.parseFailure,
-        configPath,
-      );
+    } on Object catch (error) {
+      return DartProvenance.unresolved([
+        ProvenanceCause(
+          ProvenanceOwner.origin,
+          ProvenanceFailure.unexpectedFailure,
+          null,
+          'Dart package origin',
+          safeDartFailure(error, 'Dart package origin'),
+        ),
+      ]);
     }
   }
 
@@ -475,11 +491,18 @@ class DartPackages {
     final Object? config;
     try {
       config = jsonDecode(configText);
-    } on Object catch (_) {
-      return _refusal(
-        ProvenanceOwner.packageConfig,
-        ProvenanceFailure.parseFailure,
-        configPath,
+    } on Object catch (error) {
+      return _Decision(
+        DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.packageConfig,
+            error is FormatException
+                ? ProvenanceFailure.parseFailure
+                : ProvenanceFailure.unexpectedFailure,
+            configPath,
+            'jsonDecode',
+          ),
+        ]),
       );
     }
     final mapping = version2PackageConfigMap(config);
@@ -496,7 +519,9 @@ class DartPackages {
 
   // Scan every selected mapping in order, joining canonical library/root paths
   // to SourceFactory before choosing the deepest physical candidate.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  // Keep physical candidate discovery, source-map agreement and actual access
+  // refusal in the same ordered native join without another pass or acquisition.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
   _PubStage<List<_PackageMapping>> _physicalCandidates(
     List<Object?> entries,
     String target,
@@ -535,11 +560,17 @@ class DartPackages {
       bool exists;
       try {
         exists = folder.exists;
-      } on Object catch (_) {
-        return _refusal(
-          ProvenanceOwner.packageConfig,
-          ProvenanceFailure.readFailure,
-          libPath,
+      } on Object catch (error) {
+        return _Decision(
+          DartProvenance.unresolved([
+            ProvenanceCause(
+              ProvenanceOwner.packageConfig,
+              ProvenanceFailure.readFailure,
+              libPath,
+              provenanceFolderExistsOperation,
+              safeDartFailure(error, provenanceFolderExistsOperation),
+            ),
+          ]),
         );
       }
       if (!exists) continue;
@@ -815,11 +846,17 @@ class DartPackages {
     bool lockExists;
     try {
       lockExists = lock.exists;
-    } on Object catch (_) {
-      return _refusal(
-        ProvenanceOwner.lock,
-        ProvenanceFailure.readFailure,
-        lockPath,
+    } on Object catch (error) {
+      return _Decision(
+        DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.lock,
+            ProvenanceFailure.readFailure,
+            lockPath,
+            'File.exists',
+            safeDartFailure(error, 'File.exists'),
+          ),
+        ]),
       );
     }
     if (!lockExists) {

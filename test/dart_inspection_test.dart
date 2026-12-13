@@ -1029,7 +1029,8 @@ void main() {
           "import '../core/private.dart';\n"
           "export '../core/private.dart' if (dart.library.html) '../core/other.dart';\n"
           "export '../core/missing.dart' if (dart.library.io) '../core/missing.dart';\n"
-          "export '../core/missing.dart';\n",
+          "export '../core/missing.dart';\n"
+          "import 'https://user:secret@example.invalid/entry.dart?token=PRIVATE_SENTINEL#fragment';\n",
     );
     await File('${root.path}/lib/core/other.dart')
         .writeAsString('class Other {}\n');
@@ -1040,7 +1041,7 @@ void main() {
     expect(report.payload['observed'], {
       'files': 3,
       'analyzed_files': 3,
-      'edges': 6,
+      'edges': 7,
     });
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(
@@ -1059,6 +1060,12 @@ void main() {
         [3, 'export', '../core/private.dart', 'local'],
         [4, 'export', '../core/missing.dart', 'unresolved'],
         [5, 'export', '../core/missing.dart', 'unresolved'],
+        [
+          6,
+          'import',
+          'https://user:secret@example.invalid/entry.dart?token=PRIVATE_SENTINEL#fragment',
+          'unresolved',
+        ],
       ],
     );
     expect(
@@ -1079,13 +1086,41 @@ void main() {
         (d) => [
           jsonObject(jsonObject(d['source_range'])['start'])['line'],
           d['code'],
+          d['message'],
+          d['path'],
+          d['project_id'],
+          d['source_range'],
+          d['recovery_hints'],
         ],
       ),
       [
-        [4, 'UNRESOLVED_IMPORT'],
-        [5, 'UNRESOLVED_IMPORT'],
+        for (final (line, ordinal, end, uri, location) in [
+          (4, 0, 75, '../core/missing.dart', ' at lib/core/missing.dart'),
+          (4, 1, 75, '../core/missing.dart', ' at lib/core/missing.dart'),
+          (5, 0, 31, '../core/missing.dart', ' at lib/core/missing.dart'),
+          (6, 0, 89, 'https://example.invalid/entry.dart', ''),
+        ])
+          [
+            line,
+            'UNRESOLVED_IMPORT',
+            "Dart directive URI '$uri' at branch $ordinal has unproven target provenance: compiler target is unavailable.",
+            'lib/app/main.dart',
+            'app',
+            {
+              'path': 'lib/app/main.dart',
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+            [
+              'Verify the directive URI and the prepared compiler target$location, then rerun check.',
+            ],
+          ],
       ],
     );
+    final display = jsonEncode(report.diagnostics);
+    expect(display, isNot(contains('user:secret')));
+    expect(display, isNot(contains('PRIVATE_SENTINEL')));
+    expect(display, isNot(contains('fragment')));
     expect(report.payload['tool_errors'], isEmpty);
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
   });
