@@ -14,6 +14,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 
 import 'dart_project_format.dart';
+import 'dart_context.dart';
 import 'dart_resources.dart';
 
 class _DiscoveryExhausted implements Exception {
@@ -112,10 +113,17 @@ class DartParts {
     final seeds = <String>{};
     final seenFolders = <String>{};
     _budget();
-    for (final file in context.contextRoot.analyzedFiles()) {
-      _budget();
-      if (hasDartSourceSuffix(file)) _admit(seeds, file);
-    }
+    DartContextInventory(context).walk(
+      resources,
+      wantsFile: hasDartSourceSuffix,
+      onFile: (file) => _admit(seeds, file),
+      limits: (
+        onPruned: (directory) => _gaps.add(
+          'Dart Analyzer skipped owner discovery under $directory.',
+        ),
+        checkBudget: _budget,
+      ),
+    );
     _budget();
     for (final folder
         in context.driver.sourceFactory.packageMap?.values ?? <afs.Folder>[]) {

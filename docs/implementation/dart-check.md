@@ -26,11 +26,18 @@ version-specific implementation APIs. Unsupported package/file language versions
 and experimental flags remain incomplete; stable Dart 2 overrides are limited to
 2.12–2.19. Independent policy violations survive unsupported interpretation.
 
+A direct analyzer exclude glob can omit a file from native enumeration without
+preventing extraction in its original context. Admission requires a confirmed
+directory route and agreement on the exact regular child between the committed
+physical inventory and the native listing. This reuses the current directory
+walk and ledger. If a pruned directory conceals applicable configuration,
+coverage reports the gap with the affected source and skipped directory.
+
 Import/export branches retain their direct physical compiler targets. Parts use
 the same directed Plan predicate. URI parts need a parsed library container and
 reciprocal include in every declared context; conflicting mappings cannot pick the
 first owner. Named parts need a unique compatible owner found by inventorying
-analyzed files and selected package libraries, then following reachable directives
+analyzed files, proved file exclusions and selected package libraries, then following reachable directives
 to a fixed point. Discovery does not scan arbitrary disk. During construction of
 one index for one project collection, unique context-path candidates and elapsed work use the sole bounds in [DartParts](../../lib/src/inspection/dart_parts.dart); this guide does not define separate numerical limits. Repeated paths in one context are free and the allowance is cumulative across contexts. Admission covers analyzed and selected-package inventory, direct seed loading, pending and directive targets, and final owner extraction. Elapsed checks run at those boundaries and after synchronous operations; an operation already in progress is not interrupted. Analyzer-internal transitive work and filesystem operations are opaque to these limits. Upstream project inventory and later resolved-library queries are outside construction. Gaps and exhaustion remain incomplete while independent facts survive.
 

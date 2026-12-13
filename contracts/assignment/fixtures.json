@@ -303,13 +303,18 @@
   },
   {
     "id": "D04",
-    "scenario": "analyzer exclude does not remove corpus entry",
+    "scenario": "file glob with a proved original context retains corpus entry",
     "path": "app/lib/a.g.dart",
-    "candidates": [],
+    "candidates": [
+      {
+        "project_id": "mobile",
+        "context_id": "ctx-app"
+      }
+    ],
     "discovery_complete": true,
     "supported_source": true,
-    "expected_assignment": "missing",
-    "expected_analysis": "not_attempted"
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete"
   },
   {
     "id": "D05",

@@ -74,7 +74,13 @@ typedef _InputAcquisition = ({
   InputObservation observation,
   Uint8List? bytes,
   String? readPath,
+  ObservationInventory? inventory,
 });
+
+typedef DartDirectoryObserver = void Function(
+  ObservationInventory inventory,
+  List<afs.Resource> children,
+);
 
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
@@ -90,6 +96,7 @@ class DartResources implements afs.ResourceProvider {
   final String? repositoryRoot;
   final observations = <InputObservation>[];
   List<String>? _readAttempts;
+  DartDirectoryObserver? _directoryObserver;
   final failures = <String>[];
   final _seen = <String>{};
   Map<String, InputObservation>? _inputCapture;
@@ -142,6 +149,21 @@ class DartResources implements afs.ResourceProvider {
   }
 
   void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
+
+  void observeDirectoryListings(
+    DartDirectoryObserver observer,
+    void Function() walk,
+  ) {
+    if (_directoryObserver != null) {
+      throw StateError('A directory listing observation is already active.');
+    }
+    _directoryObserver = observer;
+    try {
+      walk();
+    } finally {
+      _directoryObserver = null;
+    }
+  }
 
   /// Return content and its admitted endpoint from one shared read/record transaction.
   /// Regularity is checked before opening; supplied bytes feed the observation.
@@ -414,6 +436,7 @@ class DartResources implements afs.ResourceProvider {
     final kind = observationKind(type);
     String? canonical;
     String? inventoryHash;
+    ObservationInventory? directoryInventory;
     Uint8List? readBytes;
     String? readPath;
     if (absenceOnly) {
@@ -458,6 +481,7 @@ class DartResources implements afs.ResourceProvider {
           ),
           bytes: null,
           readPath: null,
+          inventory: null,
         );
       }
       requireSupportedObservation(kind, path, analyzer: true);
@@ -494,6 +518,7 @@ class DartResources implements afs.ResourceProvider {
           );
         }
         inventoryHash = inventory.completeHash();
+        if (_directoryObserver != null) directoryInventory = inventory;
       }
     }
     canonical ??= fileUri(route.path);
@@ -510,6 +535,7 @@ class DartResources implements afs.ResourceProvider {
       ),
       bytes: readBytes,
       readPath: readPath,
+      inventory: directoryInventory,
     );
   }
 
@@ -639,12 +665,17 @@ class _DartFolder extends _DartResource implements afs.Folder {
   afs.Folder getChildAssumingFolder(String relative) => getFolder(relative);
   @override
   List<afs.Resource> getChildren() {
+    final observer = provider._directoryObserver;
+    final ObservationInventory? inventory;
+    final List<afs.Resource> children;
     try {
-      provider.record(path);
-      return folder.getChildren().map(provider._wrap).toList();
+      inventory = provider._record(path).inventory;
+      children = folder.getChildren().map(provider._wrap).toList();
     } on Object catch (error) {
       provider.failures.add('$path: $error');
       rethrow;
     }
+    if (inventory != null) observer?.call(inventory, children);
+    return children;
   }
 }

@@ -356,7 +356,7 @@ void main() {
         : false,
   );
   test(
-    'real Flutter URI parts and generated Dart sources remain fully analyzed',
+    'real Flutter URI parts and analyzer-excluded sources remain fully analyzed',
     () async {
       final root = await flutterFixture(
         "library app; import 'package:flutter/foundation.dart'; import 'dart:ui'; import '../core/value.g.dart'; part 'part.g.dart';",
@@ -364,7 +364,12 @@ void main() {
       await File('${root.path}/lib/app/part.g.dart')
           .writeAsString("part of 'main.dart'; class Part {}");
       await File('${root.path}/lib/core/value.g.dart')
-          .writeAsString('class Generated {}');
+          .writeAsString("import 'dart:ui'; class Generated {}");
+      final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
+      await options.writeAsString('analyzer:\n  exclude: []\n');
+      final control = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      await options.writeAsString("analyzer:\n  exclude: ['**/*.g.dart']\n");
       final report = await Inspection(adapter: dartAdapterBinding)
           .check(RepositorySelection(root.path));
       expect(
@@ -379,8 +384,10 @@ void main() {
       expect(report.payload['observed'], {
         'files': 4,
         'analyzed_files': 4,
-        'edges': 5,
+        'edges': 6,
       });
+      expect(report.payload['facts'], control.payload['facts']);
+      expect(report.payload['violations'], control.payload['violations']);
       expect(
         jsonObjects(report.payload['violations']).single['code'],
         'DEPENDENCY_NOT_ALLOWED',
