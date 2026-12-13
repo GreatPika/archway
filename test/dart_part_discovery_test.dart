@@ -20,8 +20,234 @@ import 'support/json_values.dart';
 // Rejected siblings, inactive URI closure and conflicting package contexts must
 // preserve proved forward facts without inventing a unique part owner. Exact
 // range controls distinguish budget exhaustion from unrelated owner uncertainty.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'complete named inventory with no reciprocal owner reports no candidate',
+    () async {
+      final root = await dartFixture(main: 'library app;');
+      await File('${root.path}/lib/core/private.dart')
+          .writeAsString('part of absent;');
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      final issue = jsonObjects(report.payload['unknowns'])
+          .singleWhere((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+      expect(issue['path'], 'lib/core/private.dart');
+      expect(issue['project_id'], 'app');
+      expect(issue['source_range'], {
+        'path': 'lib/core/private.dart',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 16},
+      });
+      expect(
+        issue['message'],
+        'A unique compatible physical part owner is not proven. Complete owner discovery found no compatible reciprocal library.',
+      );
+      expect(issue['recovery_hints'], [
+        'Make the part declaration and reciprocal includes identify one compatible physical library.',
+      ]);
+      final edge = jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .single;
+      expect(edge['resolution'], {'kind': 'unresolved'});
+      expect(report.payload['tool_errors'], isEmpty);
+    },
+  );
+
+  test('incomplete named index reports parsed source gap and preserves forward target', () async {
+    final root = await dartFixture(
+      main: "library named; part '../core/member.dart';",
+    );
+    await File('${root.path}/lib/core/member.dart')
+        .writeAsString('part of named;');
+    await File('${root.path}/lib/core/private.dart').writeAsString('class {');
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final issues = jsonObjects(report.payload['unknowns'])
+        .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+    expect(issues, hasLength(2));
+    for (final issue in issues) {
+      expect(
+        issue['message'],
+        'A unique compatible physical part owner is not proven. Owner discovery could not parse ${File('${root.path}/lib/core/private.dart').uri}.',
+      );
+      expect(issue['recovery_hints'], [
+        'Repair the reported owner-discovery input or inventory gap, then rerun inspection.',
+      ]);
+    }
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(edges.singleWhere((edge) => edge['kind'] == 'part')['resolution'], {
+      'kind': 'local',
+      'path': 'lib/core/member.dart',
+      'canonical_file_uri': File('${root.path}/lib/core/member.dart').uri
+          .toString(),
+      'via_path': null,
+    });
+    expect(
+      edges.singleWhere((edge) => edge['kind'] == 'part_of')['resolution'],
+      {'kind': 'unresolved'},
+    );
+  });
+
+  test('owner package inventory refusal retains native directory and independent provenance', () async {
+    final root = await dartFixture(
+      main: "library named; part '../core/member.dart';",
+    );
+    await File('${root.path}/lib/core/member.dart')
+        .writeAsString('part of named;');
+    final external = await createExternalBudgetPackage(1);
+    addTearDown(() => external.delete(recursive: true));
+    await selectBudgetPackage(root, external);
+    final folder = '${external.path}/lib';
+    final originalMode = (Directory(folder).statSync().mode & 0x1ff)
+        .toRadixString(8);
+    FileSystemException? listingFailure;
+    try {
+      expect(Process.runSync('chmod', ['000', folder]).exitCode, 0);
+      try {
+        Directory(folder).listSync();
+      } on FileSystemException catch (error) {
+        listingFailure = error;
+      }
+    } finally {
+      expect(Process.runSync('chmod', [originalMode, folder]).exitCode, 0);
+    }
+    if (listingFailure == null) {
+      markTestSkipped('Current privileges can list a mode-000 directory.');
+      return;
+    }
+    var refused = false;
+    final report =
+        await runZoned(
+          () =>
+              Inspection(adapter: dartAdapterBinding)
+                  .check(RepositorySelection(root.path)),
+          zoneValues: {
+            #archwayDartContextUse:
+                (
+                  String project,
+                  String file,
+                  Object context,
+                  Object parsedContext,
+                ) {
+                  if (!refused) {
+                    refused = true;
+                    expect(
+                      Process.runSync('chmod', ['000', folder]).exitCode,
+                      0,
+                    );
+                  }
+                },
+          },
+        ).whenComplete(() {
+          expect(Process.runSync('chmod', ['700', folder]).exitCode, 0);
+        });
+    expect(refused, true);
+    final issues = jsonObjects(report.payload['unknowns'])
+        .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+    expect(issues, hasLength(2));
+    for (final issue in issues) {
+      expect(
+        issue['message'],
+        allOf(
+          contains('Package inventory'),
+          contains(File(folder).uri.toString()),
+          contains('FileSystemException'),
+          isNot(contains('absent')),
+        ),
+      );
+      expect(issue['recovery_hints'], [
+        'Restore readable owner-discovery inputs for the reported operation, then rerun inspection.',
+      ]);
+    }
+    final mainIssue = issues.singleWhere(
+      (issue) => issue['path'] == 'lib/app/main.dart',
+    );
+    const mainRange = {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 1, 'column': 16},
+      'end': {'line': 1, 'column': 43},
+    };
+    expect(mainIssue['project_id'], 'app');
+    expect(mainIssue['source_range'], mainRange);
+    expect(
+      issues.singleWhere(
+        (issue) => issue['path'] == 'lib/core/member.dart',
+      )['source_range'],
+      {
+        'path': 'lib/core/member.dart',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 15},
+      },
+    );
+    final provenance = jsonObjects(report.payload['unknowns'])
+        .singleWhere((issue) => issue['code'] == 'UNRESOLVED_IMPORT');
+    expect(provenance['path'], 'lib/app/main.dart');
+    expect(provenance['source_range'], mainRange);
+    expect(provenance['recovery_hints'], isNotEmpty);
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(edges.singleWhere((edge) => edge['kind'] == 'part')['resolution'], {
+      'kind': 'unresolved',
+    });
+    expect(
+      edges.singleWhere((edge) => edge['kind'] == 'part_of')['resolution'],
+      {'kind': 'unresolved'},
+    );
+  }, skip: Platform.isWindows ? 'POSIX directory permission witness.' : false);
+
+  test('URI reciprocal owner parse gap names the actual library', () async {
+    final root = await dartFixture(main: 'library app;');
+    final owner = File('${root.path}/lib/core/owner.dart');
+    await owner.writeAsString("part 'private.dart'; class {");
+    await File('${root.path}/lib/core/private.dart')
+        .writeAsString("part of 'owner.dart';");
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final issue = jsonObjects(report.payload['unknowns']).singleWhere(
+      (issue) =>
+          issue['code'] == 'DART_PART_OWNER_UNPROVEN' &&
+          issue['path'] == 'lib/core/private.dart',
+    );
+    expect(
+      issue['message'],
+      'A unique compatible physical part owner is not proven. The reciprocal URI owner could not be parsed at ${owner.uri}.',
+    );
+    expect(issue['source_range'], {
+      'path': 'lib/core/private.dart',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 22},
+    });
+    expect(issue['recovery_hints'], [
+      'Repair the reported owner-discovery input or inventory gap, then rerun inspection.',
+    ]);
+  });
+
+  test('incompatible part shape explains reciprocal refusal without inventing a forward target', () async {
+    final root = await dartFixture(main: "part '../core/private.dart';");
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final issue = jsonObjects(report.payload['unknowns'])
+        .singleWhere((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+    expect(
+      issue['message'],
+      'A unique compatible physical part owner is not proven. The compiler did not establish a compatible reciprocal part include.',
+    );
+    expect(issue['source_range'], {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 29},
+    });
+    expect(issue['recovery_hints'], [
+      'Make the part declaration and reciprocal includes identify one compatible physical library.',
+    ]);
+    final edge = jsonObjects(jsonObject(report.payload['facts'])['edges'])
+        .single;
+    expect(edge['resolution'], {'kind': 'unresolved'});
+    expect(
+      jsonObjects(report.payload['unknowns']).map((issue) => issue['code']),
+      isNot(contains('UNRESOLVED_IMPORT')),
+    );
+  });
+
   test(
     'analyzer-excluded named owner outside lib keeps membership unproved',
     () async {
@@ -80,6 +306,15 @@ void main() {
       'a/lib/entry.dart',
       'a/lib/helper.dart',
     });
+    for (final issue in unproved) {
+      expect(
+        issue['message'],
+        'A unique compatible physical part owner is not proven. Own-project context admission is incomplete.',
+      );
+      expect(issue['recovery_hints'], [
+        'Repair the reported unsupported or incomplete project contexts, then rerun inspection.',
+      ]);
+    }
     expect(
       jsonObjects(report.payload['violations']).map((issue) => issue['path']),
       containsAll(['a/lib/entry.dart', 'm/lib/entry.dart']),
@@ -116,6 +351,18 @@ void main() {
       )['path'],
       'lib/core/private.dart',
     );
+    final ownershipIssues = jsonObjects(report.payload['unknowns'])
+        .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+    expect(ownershipIssues, hasLength(2));
+    for (final issue in ownershipIssues) {
+      expect(
+        issue['message'],
+        'A unique compatible physical part owner is not proven. Multiple compatible physical owners were discovered (2).',
+      );
+      expect(issue['recovery_hints'], [
+        'Make the part declaration and reciprocal includes identify one compatible physical library.',
+      ]);
+    }
     final inputs = jsonObjects(
       jsonObject(report.payload['input_identity'])['inputs'],
     );
@@ -238,10 +485,18 @@ void main() {
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
       'kind': 'unresolved',
     });
-    expect(
-      jsonObjects(report.payload['unknowns']).map((u) => u['code']),
-      contains('DART_PART_OWNER_UNPROVEN'),
+    final issue = jsonObjects(report.payload['unknowns']).singleWhere(
+      (issue) =>
+          issue['code'] == 'DART_PART_OWNER_UNPROVEN' &&
+          issue['path'] == 'lib/core/private.dart',
     );
+    expect(
+      issue['message'],
+      'A unique compatible physical part owner is not proven. Multiple compatible physical owners were discovered (2).',
+    );
+    expect(issue['recovery_hints'], [
+      'Make the part declaration and reciprocal includes identify one compatible physical library.',
+    ]);
   });
 }
 
@@ -312,6 +567,9 @@ void _expectRetainedImportDenial(Map<String, Object?> payload) {
 }
 
 // Named discovery exhaustion and the unrelated URI orphan have distinct reasons.
+// Keep their complete original spans, different actions and independent channels
+// in this one CLI-result oracle for both small and production candidate bounds.
+// ignore: halstead-volume
 void _expectPartOwnerUncertainty(
   Map<String, Object?> payload,
   int candidateLimit,
@@ -335,6 +593,9 @@ void _expectPartOwnerUncertainty(
       'Part-owner discovery candidate budget exhausted ($candidateLimit context-path candidates).',
     ),
   );
+  expect(namedIssue['recovery_hints'], [
+    'Reduce or partition the declared owner-discovery inputs, then rerun inspection within the candidate allowance.',
+  ]);
   final uriIssue = ownerUnknowns.singleWhere(
     (issue) => issue['path'] == 'lib/core/uri_orphan.dart',
   );
@@ -344,5 +605,11 @@ void _expectPartOwnerUncertainty(
     'start': {'line': 1, 'column': 1},
     'end': {'line': 1, 'column': 31},
   });
-  expect(uriIssue['message'], isNot(contains('budget exhausted')));
+  expect(
+    uriIssue['message'],
+    'A unique compatible physical part owner is not proven. The URI part has no reciprocal direct-library include.',
+  );
+  expect(uriIssue['recovery_hints'], [
+    'Make the part declaration and reciprocal includes identify one compatible physical library.',
+  ]);
 }
