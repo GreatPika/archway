@@ -14,7 +14,7 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'support/dart_context_trace.dart';
-import 'support/dart_fixture.dart' show dartFixture;
+import 'support/dart_fixture.dart' show dartFixture, siblingContextFixture;
 import 'support/json_values.dart';
 
 Future<(Report, Report)> _checkBuiltInLintOptions() async {
@@ -233,10 +233,358 @@ void _expectOptionsError(Report report, Matcher message) {
   expect(diagnostic['message'], message);
 }
 
-// Keep option interpretation together: included descriptors, exclusions, and
-// unsupported plugins retain their distinct Inspection and CLI evidence.
+// A real workspace-selected map and two separately prepared peer packages.
+Future<Directory> _packageMapFixture() async {
+  final root = await siblingContextFixture();
+  await File('${root.path}/a/.dart_tool/package_config.json').delete();
+  await File('${root.path}/pubspec.yaml').writeAsString(
+    'name: workspace\nworkspace: [a]\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
+  );
+  await File('${root.path}/a/pubspec.yaml').writeAsString(
+    'name: fixture_a\nresolution: workspace\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
+  );
+  final config = File('${root.path}/.dart_tool/package_config.json');
+  await config.create(recursive: true);
+  await config.writeAsString(_workspacePackageMap);
+  return root;
+}
+
+const _workspacePackageMap = '''{
+  "configVersion": 2,
+  "packages": [
+    {"name":"workspace","rootUri":"../","packageUri":"lib/","languageVersion":"3.13"},
+    {"name":"fixture_a","rootUri":"../a/","packageUri":"lib/","languageVersion":"3.13"}
+  ]
+}''';
+
+// The actual launch, original context lifetime and report belong to one check;
+// splitting that lifetime would weaken the same-context and no-pub witness.
+// ignore: source-lines-of-code, halstead-volume
+Future<Report> _checkPackageMap(
+  Directory root, {
+  String rejectedRoot = '.',
+  bool constructorFailed = false,
+}) async {
+  var launches = 0;
+  final trace = DartContextTrace(root.path);
+  final report = await trace.observe(
+    () => Inspection(
+      adapter: dartAdapterBinding,
+      startProcess:
+          (
+            executable,
+            arguments, {
+            required workingDirectory,
+            required environment,
+          }) {
+            launches++;
+            expect(arguments, ['--suppress-analytics', '--version']);
+            return Process.start(
+              executable,
+              arguments,
+              workingDirectory: workingDirectory,
+              environment: environment,
+            );
+          },
+    ).check(RepositorySelection(root.path)),
+  );
+  expect(
+    launches,
+    1,
+    reason: 'One SDK preflight; no pub or diagnostic process.',
+  );
+  trace.expectContexts({
+    if (!constructorFailed) ...{
+      ('combined', rejectedRoot): null,
+      ('combined', 'z'): [
+        'z/lib/entry.dart',
+        'z/lib/helper.dart',
+        'z/lib/value.dart',
+      ],
+    },
+    ('independent', 'm'): [
+      'm/lib/entry.dart',
+      'm/lib/helper.dart',
+      'm/lib/value.dart',
+    ],
+  });
+  final config = File('${root.path}/.dart_tool/package_config.json');
+  if (await config.exists()) {
+    _expectPackageMapInput(report, await config.readAsBytes());
+  }
+  return report;
+}
+
+Future<void> _expectValidWorkspace(Directory root) async {
+  final report = await _check(root);
+  expect(report.status, 'negative');
+  expect(report.payload['analysis_complete'], true);
+  expect(report.payload['tool_errors'], isEmpty);
+  final projects = jsonObjects(
+    jsonObject(report.payload['coverage'])['projects'],
+  );
+  final contexts = jsonObjects(projects.first['contexts']);
+  final workspace = contexts
+      .map((e) => jsonObject(e['descriptor']))
+      .singleWhere((e) => e['root'] == './');
+  expect(workspace['package_config_path'], '.dart_tool/package_config.json');
+  expect(workspace['included_paths'], ['a']);
+  expect(workspace['excluded_paths'], ['z']);
+  expect(jsonObject(report.payload['observed'])['analyzed_files'], 9);
+  _expectPackageMapInput(report, utf8.encode(_workspacePackageMap));
+}
+
+void _expectPackageMapInput(Report report, List<int> bytes) {
+  final identity = jsonObject(report.payload['input_identity']);
+  expect(identity['rechecked'], true);
+  expect(
+    jsonObjects(identity['inputs']),
+    contains(
+      allOf(
+        containsPair('location', {
+          'kind': 'repository',
+          'path': '.dart_tool/package_config.json',
+        }),
+        containsPair('presence', 'present'),
+        containsPair('hash', 'sha256:${sha256.convert(bytes)}'),
+      ),
+    ),
+  );
+}
+
+// This one admission failure contract includes exact diagnostics, surviving
+// native peers, useful findings and conserved coverage from the same report.
+// ignore: halstead-volume
+void _expectPackageMapFailure(
+  Report report,
+  String code,
+  String reason, {
+  String? path = '.dart_tool/package_config.json',
+}) {
+  expect(report.status, 'incomplete');
+  expect(report.payload['analysis_complete'], false);
+  final errors = jsonObjects(report.payload['tool_errors']);
+  expect(errors.map((e) => e['code']), ['DART_ANALYSIS_FAILED', code]);
+  expect(errors.map((e) => e['project_id']), ['combined', 'combined']);
+  expect(errors.first['path'], isNull);
+  expect(errors.first['source_range'], isNull);
+  final specific = errors.last;
+  expect(specific['path'], path);
+  expect(specific['message'], contains(reason));
+  expect(
+    specific['message'],
+    isNot(contains('a/.dart_tool/package_config.json')),
+  );
+  expect(
+    specific['recovery_hints'],
+    contains(allOf(contains('outside check'), contains('workspace'))),
+  );
+  final projects = jsonObjects(
+    jsonObject(report.payload['coverage'])['projects'],
+  );
+  final combined = projects.first;
+  expect(combined['status'], 'partial');
+  final descriptor = jsonObject(
+    jsonObjects(combined['contexts']).single['descriptor'],
+  );
+  expect(descriptor['package_config_path'], 'z/.dart_tool/package_config.json');
+  expect(descriptor['root'], 'z');
+  expect(projects.last['status'], 'complete');
+  expect(jsonObject(report.payload['observed'])['files'], 9);
+  expect(jsonObject(report.payload['observed'])['analyzed_files'], 6);
+  expect(
+    jsonObjects(report.payload['violations']),
+    contains(
+      allOf(
+        containsPair('code', 'DEPENDENCY_NOT_ALLOWED'),
+        containsPair('path', 'z/lib/entry.dart'),
+      ),
+    ),
+  );
+}
+
+// Keep context interpretation together: package maps, included descriptors,
+// exclusions and plugins retain their distinct Inspection and CLI evidence.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('invalid UTF8 before returned collection names actual input and retains independent project', () async {
+    final root = await _packageMapFixture();
+    await File('${root.path}/.dart_tool/package_config.json')
+        .writeAsBytes([0xff, 0xfe]);
+    final report = await _checkPackageMap(root, constructorFailed: true);
+    expect(report.status, 'incomplete');
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => (e['code'], e['project_id'])), [
+      ('DART_ANALYSIS_FAILED', 'combined'),
+    ]);
+    expect(
+      errors.single['message'],
+      allOf(
+        contains('invalid UTF-8'),
+        contains('/.dart_tool/package_config.json'),
+      ),
+    );
+    expect(errors.single['path'], isNull);
+    expect(errors.single['source_range'], isNull);
+    expect(
+      errors.single['recovery_hints'],
+      contains(contains('outside check')),
+    );
+    final projects = jsonObjects(
+      jsonObject(report.payload['coverage'])['projects'],
+    );
+    expect(projects.first['contexts'], isEmpty);
+    expect(projects.first['status'], 'failed');
+    expect(projects.last['status'], 'complete');
+    expect(jsonObject(report.payload['observed'])['files'], 9);
+    expect(jsonObject(report.payload['observed'])['analyzed_files'], 3);
+    expect(
+      jsonObjects(report.payload['violations']),
+      contains(
+        allOf(
+          containsPair('code', 'DEPENDENCY_NOT_ALLOWED'),
+          containsPair('path', 'm/lib/entry.dart'),
+        ),
+      ),
+    );
+  });
+
+  test('missing workspace package map reports no selection without guessing child config', () async {
+    final root = await _packageMapFixture();
+    await File('${root.path}/.dart_tool/package_config.json').delete();
+    final report = await _checkPackageMap(root, rejectedRoot: 'a');
+    _expectPackageMapFailure(
+      report,
+      'DART_PACKAGE_CONFIG_MISSING',
+      'Analyzer selected no package configuration',
+      path: null,
+    );
+    final error = jsonObjects(report.payload['tool_errors']).last;
+    expect(error['source_range'], isNull);
+    expect(
+      error['message'],
+      allOf(
+        contains('/a'),
+        contains('enclosing workspace'),
+        contains('Expected'),
+      ),
+    );
+    expect(
+      error['message'],
+      isNot(contains('a/.dart_tool/package_config.json')),
+    );
+  });
+
+  test(
+    'selected workspace package map requires actual manifest mapping',
+    () async {
+      final root = await _packageMapFixture();
+      final config = jsonObject(jsonDecode(_workspacePackageMap));
+      jsonObjects(config['packages']).removeLast();
+      await File('${root.path}/.dart_tool/package_config.json')
+          .writeAsString(jsonEncode(config));
+      final report = await _checkPackageMap(root);
+      _expectPackageMapFailure(
+        report,
+        'DART_PACKAGE_CONFIG_INVALID',
+        'Package manifest disagrees with the selected prepared mapping.',
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors']).last['source_range'],
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'selected workspace package map requires context root mapping',
+    () async {
+      final root = await _packageMapFixture();
+      final config = jsonObject(jsonDecode(_workspacePackageMap));
+      jsonObjects(config['packages']).removeAt(0);
+      await File('${root.path}/.dart_tool/package_config.json')
+          .writeAsString(jsonEncode(config));
+      final report = await _checkPackageMap(root);
+      _expectPackageMapFailure(
+        report,
+        'DART_PACKAGE_CONFIG_INVALID',
+        'Declared context lacks a prepared package mapping.',
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors']).last['source_range'],
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'selected workspace package map rejects language beyond selected SDK',
+    () async {
+      final root = await _packageMapFixture();
+      await File('${root.path}/.dart_tool/package_config.json').writeAsString(
+        _workspacePackageMap.replaceFirst(
+          '"languageVersion":"3.13"',
+          '"languageVersion":"3.99"',
+        ),
+      );
+      final report = await _checkPackageMap(root);
+      _expectPackageMapFailure(
+        report,
+        'DART_PACKAGE_CONFIG_INVALID',
+        'Unsupported prepared package language version 3.99',
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors']).last['source_range'],
+        isNull,
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors']).last['message'],
+        contains(Platform.version.split(' ').first),
+      );
+    },
+  );
+
+  test(
+    'selected workspace package map rejects legacy document version',
+    () async {
+      final root = await _packageMapFixture();
+      await File('${root.path}/.dart_tool/package_config.json').writeAsString(
+        _workspacePackageMap.replaceFirst(
+          '"configVersion": 2',
+          '"configVersion": 1',
+        ),
+      );
+      final report = await _checkPackageMap(root);
+      _expectPackageMapFailure(
+        report,
+        'DART_PACKAGE_CONFIG_INVALID',
+        'Prepared package config version 2 is required.',
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors']).last['source_range'],
+        isNull,
+      );
+    },
+  );
+
+  test('selected workspace package map reports original JSON position and retains peers', () async {
+    final root = await _packageMapFixture();
+    await _expectValidWorkspace(root);
+    await File('${root.path}/.dart_tool/package_config.json')
+        .writeAsString('{"note":"😀",\r\n"packages": @}');
+    final report = await _checkPackageMap(root);
+    _expectPackageMapFailure(
+      report,
+      'DART_PACKAGE_CONFIG_INVALID',
+      'Invalid package configuration JSON',
+    );
+    expect(jsonObjects(report.payload['tool_errors']).last['source_range'], {
+      'path': '.dart_tool/package_config.json',
+      'start': {'line': 2, 'column': 13},
+      'end': {'line': 2, 'column': 14},
+    });
+  });
+
   test('built-in lint rules preserve complete architecture evidence', () async {
     final (baseline, report) = await _checkBuiltInLintOptions();
     expect(

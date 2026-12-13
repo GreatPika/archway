@@ -895,6 +895,28 @@ that invocation and replayed under each actual project's identity, without
 launching another preflight. Policy/public schema versions and wire shape remain
 unchanged; additional codes do not replace the compatible family codes.
 
+Context admission additionally publishes `DART_PACKAGE_CONFIG_MISSING` when
+analyzer selected no prepared map and `DART_PACKAGE_CONFIG_INVALID` when its
+selected document, language or context/manifest mapping is rejected. Retain
+one compatible per-project context-admission `DART_ANALYSIS_FAILED` summary and
+each distinct specific in `tool_errors`. A selected map may be at the workspace
+root; attribute that actual resource, never a guessed child-local config. With
+no selection, distinguish the actual context identity from the explicitly
+expected package/workspace preparation location; an unknown workspace root
+provides no concrete file anchor. Use available original decoded-text offsets
+for one-based UTF-16, end-exclusive ranges; document-shape and mapping failures
+without offsets have null ranges. All hints prepare or repair outside check.
+
+The pinned native constructor can fail on invalid UTF-8 before returning any
+contexts or selected-map evidence. Such an event retains its family code,
+actual safe input identity, known UTF-8 cause and recovery, with null source
+range; its byte offset is not a source coordinate and its filename does not
+prove package-map selection. There is no returned handle or recoverable sibling
+from that collection. Independently admitted siblings from returned collections
+and other projects retain their actual descriptors, facts and findings. These
+details add no input reads, resolutions, native retries or preparation work and
+change no admission, verdict, public shape or policy/schema version.
+
 SDK version preflight additionally publishes `RUNTIME_DEADLINE_EXCEEDED` and
 `RUNTIME_OUTPUT_LIMIT_EXCEEDED` beside the one per-project
 `DART_SDK_UNAVAILABLE` runtime-preparation summary. Specific messages name that
