@@ -257,8 +257,8 @@ const _workspacePackageMap = '''{
   ]
 }''';
 
-// The actual launch, original context lifetime and report belong to one check;
-// splitting that lifetime would weaken the same-context and no-pub witness.
+// This check observes the actual SDK launch, original contexts and report.
+// Keeping these observations together proves context identity and no pub launch.
 // ignore: source-lines-of-code, halstead-volume
 Future<Report> _checkPackageMap(
   Directory root, {
