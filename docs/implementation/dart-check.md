@@ -142,6 +142,18 @@ analyzed files, proved file exclusions and selected package libraries, then foll
 to a fixed point. Discovery does not scan arbitrary disk. During construction of
 one index for one project collection, unique context-path candidates and elapsed work use the sole bounds in [DartParts](../../lib/src/inspection/dart_parts.dart); this guide does not define separate numerical limits. Repeated paths in one context are free and the allowance is cumulative across contexts. Admission covers analyzed and selected-package inventory, direct seed loading, pending and directive targets, and final owner extraction. Elapsed checks run at those boundaries and after synchronous operations; an operation already in progress is not interrupted. Analyzer-internal transitive work and filesystem operations are opaque to these limits. Upstream project inventory and later resolved-library queries are outside construction. Gaps and exhaustion remain incomplete while independent facts survive.
 
+Part membership failures keep `DART_PART_OWNER_UNPROVEN` in unknowns on each
+original directive. Detached ownership results distinguish complete zero-owner
+and competing-owner discovery from incomplete inventory, parse or reciprocal
+proof, rejected own-project admission and observed resource refusal. The named
+index retains one first safe relevant gap, with actual typed budget exhaustion
+preferred. Its legacy exhaustion display derives from that same cause. Fresh
+provider listing failures use their captured event, operation and directory;
+no message parsing or retry infers absence. Each cause supplies its own repair
+hint. URI proof reports the actual existing parse/kind/reciprocity boundary in
+its original order, independently of forward target classification. No new
+native work, compiler call, scope scan or second ownership state is introduced.
+
 The [assignment owner](../../contracts/assignment/design.md#algorithm-and-evidence) defines the global admission barrier and compiler execution order. Descriptor, inventory and memberships are staged atomically for each actual context; rejected siblings cannot erase independent namespace facts. Both named and URI ownership require complete admission of the current project, never a reduced surviving context set. A separately proved forward part target remains usable when membership is unknown; a reverse part_of has no target without proved ownership. Execution follows canonical projects, original collection context ordinal and corpus paths, not context hash rank. A recorded provider failure predating first lazy named-index creation remains a fail-closed historic gap in that index. A later unrelated failure stays in the raw ledger without invalidating an already established index or fact; a fresh failed operand still cannot prove its own claim. All raw observations proceed to ordered consolidation and independent recheck.
 
 Actual options mappings and a fresh include-graph replay through the same

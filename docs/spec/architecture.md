@@ -700,7 +700,12 @@ projects containing Dart parts remains supported.
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete
-  implementation owners. Ordinary SDK proof transports the successful mapping's
+  implementation owners. `dart_parts.dart` returns detached membership outcomes
+  from its existing named-index and URI-reciprocity boundaries, keeping one
+  primary safe gap and typed actual exhaustion on the same cumulative index.
+  `dart_directives.dart` independently retains target resolution and membership,
+  projecting the cause and recovery at the original directive without additional
+  acquisition or compiler resolution. Ordinary SDK proof transports the successful mapping's
   raw library prefix after mapped-file/canonical-target validation; Plan alone
   matches its exact selector. `dart_flutter.dart` supplies the selected SDK package name or the full successful embedder lookup key after canonical-target equality and containment; the common named-fact handoff and Plan predicate preserve that distinction without narrowing proof keys to selector grammar. SDK proof admission and public URI identity remain
   unchanged, with no catalogue, extra classifier read or URI parsing in Assessment.

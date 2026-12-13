@@ -968,6 +968,21 @@ Git, SDK or mapping producer. Unattributed unexpected origin failures identify
 the real origin stage with no invented rejected file. These projections add no
 reads, resolutions, retries or source re-parsing and preserve reliable peer facts.
 
+`DART_PART_OWNER_UNPROVEN` remains an unknown at each original part or
+part-of directive's source, full range and project. Its membership cause is
+independent of target provenance: distinguish complete discovery with no
+compatible owner, multiple compatible physical owners, incomplete discovery or
+parse/reciprocity proof, incomplete own-project admission, observed operation
+refusal, and the actual exhausted candidate or elapsed-time measure. Include a
+cause-specific literal repair action. Missing logical compiler proof alone does
+not establish physical absence. Retain the first safe discovery gap, preferring
+actual exhaustion when the existing guard throws; retain freshly delivered
+listing events from the actual attempted range without reinterpreting prose.
+Keep one cumulative named index, candidate count and construction clock with
+unchanged limits and check order. Diagnostics add no compiler calls, reads,
+retries, discovery scans or budget restarts. A proved forward target and any
+independent `UNRESOLVED_IMPORT` remain; an unproved reverse owner gains no target.
+
 SDK version preflight additionally publishes `RUNTIME_DEADLINE_EXCEEDED` and
 `RUNTIME_OUTPUT_LIMIT_EXCEEDED` beside the one per-project
 `DART_SDK_UNAVAILABLE` runtime-preparation summary. Specific messages name that

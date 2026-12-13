@@ -17,11 +17,74 @@ import 'dart_project_format.dart';
 import 'dart_context.dart';
 import 'dart_resources.dart';
 
+/// Detached membership proof; target resolution remains independently owned.
+enum DartPartOwnerCause {
+  admissionIncomplete,
+  proofUnavailable,
+  multipleCandidates,
+  noCandidates,
+  incompleteDiscovery,
+  candidateExhausted,
+  timeExhausted,
+  reciprocalRejected,
+  operationRefused,
+}
+
+class DartPartOwnership {
+  final String? owner;
+  final DartPartOwnerCause? cause;
+  final String detail;
+  const DartPartOwnership.proven(String this.owner) : cause = null, detail = '';
+  const DartPartOwnership.unproven(DartPartOwnerCause this.cause, this.detail)
+    : owner = null;
+
+  static const admissionIncomplete = DartPartOwnership.unproven(
+    DartPartOwnerCause.admissionIncomplete,
+    'Own-project context admission is incomplete.',
+  );
+
+  static const reciprocalUnproven = DartPartOwnership.unproven(
+    DartPartOwnerCause.reciprocalRejected,
+    'The compiler did not establish a compatible reciprocal part include.',
+  );
+
+  factory DartPartOwnership.refused(Object error, String operation) =>
+      DartPartOwnership.unproven(
+        isDartInputReadFailure(error)
+            ? DartPartOwnerCause.operationRefused
+            : DartPartOwnerCause.proofUnavailable,
+        safeDartFailure(error, operation),
+      );
+
+  factory DartPartOwnership.listing(DartListingFailure failure) =>
+      DartPartOwnership.unproven(
+        DartPartOwnerCause.operationRefused,
+        '${failure.operation}: ${failure.description}',
+      );
+
+  bool get exhausted =>
+      cause == DartPartOwnerCause.candidateExhausted ||
+      cause == DartPartOwnerCause.timeExhausted;
+
+  List<String> get recoveryHints => [
+    if (cause == DartPartOwnerCause.admissionIncomplete) 'Repair the reported unsupported or incomplete project contexts, then rerun inspection.',
+    if (cause == DartPartOwnerCause.multipleCandidates ||
+        cause == DartPartOwnerCause.noCandidates ||
+        cause == DartPartOwnerCause.reciprocalRejected)
+      'Make the part declaration and reciprocal includes identify one compatible physical library.',
+    if (cause == DartPartOwnerCause.proofUnavailable) 'Check the reported ownership proof and prepared analysis inputs, then rerun inspection.',
+    if (cause == DartPartOwnerCause.incompleteDiscovery) 'Repair the reported owner-discovery input or inventory gap, then rerun inspection.',
+    if (cause == DartPartOwnerCause.candidateExhausted) 'Reduce or partition the declared owner-discovery inputs, then rerun inspection within the candidate allowance.',
+    if (cause == DartPartOwnerCause.operationRefused) 'Restore readable owner-discovery inputs for the reported operation, then rerun inspection.',
+    if (cause == DartPartOwnerCause.timeExhausted) 'Reduce or partition the declared owner-discovery work, then rerun inspection within the elapsed-time allowance.',
+  ];
+}
+
 class _DiscoveryExhausted implements Exception {
-  final String cause;
-  const _DiscoveryExhausted(this.cause);
+  final DartPartOwnership ownership;
+  const _DiscoveryExhausted(this.ownership);
   @override
-  String toString() => cause;
+  String toString() => ownership.detail;
 }
 
 /// Uniqueness is over each declared context's analyzed files, prepared package
@@ -38,12 +101,14 @@ class DartParts {
   static const _elapsedLimit = Duration(seconds: 120);
   final int _candidateLimit;
   final _owners = <String, Set<String>>{};
-  final _gaps = <String>[];
+  DartPartOwnership? _gap;
   final _clock = Stopwatch()..start();
   var _candidateCount = 0;
-  String? _exhaustionCause;
-
-  String? get exhaustionCause => _exhaustionCause;
+  String? get exhaustionCause => switch (_gap?.cause) {
+    DartPartOwnerCause.candidateExhausted ||
+    DartPartOwnerCause.timeExhausted => _gap?.detail,
+    _ => null,
+  };
 
   DartParts(
     AnalysisContextCollection collection,
@@ -60,16 +125,24 @@ class DartParts {
         } on _DiscoveryExhausted {
           rethrow;
         } on Object catch (error) {
-          _gaps.add(error.toString());
+          _gap ??= DartPartOwnership.refused(error, 'Part-owner discovery');
         }
         _budget();
       }
     } on _DiscoveryExhausted catch (error) {
-      _exhaustionCause = error.cause;
-      _gaps.add(error.cause);
+      _gap = error.ownership;
     } finally {
-      _gaps.addAll(resources.failures.map((failure) => failure.description));
+      if (resources.failures.isNotEmpty) {
+        _gap ??= DartPartOwnership.listing(resources.failures.first);
+      }
     }
+  }
+
+  void _recordGap(String detail) {
+    _gap ??= DartPartOwnership.unproven(
+      DartPartOwnerCause.incompleteDiscovery,
+      detail,
+    );
   }
 
   // The optional witness value is internal; later discovery uses only the
@@ -83,7 +156,10 @@ class DartParts {
   void _budget() {
     if (_clock.elapsed > _elapsedLimit) {
       throw _DiscoveryExhausted(
-        'Part-owner discovery time budget exhausted (${_elapsedLimit.inSeconds} seconds).',
+        DartPartOwnership.unproven(
+          DartPartOwnerCause.timeExhausted,
+          'Part-owner discovery time budget exhausted (${_elapsedLimit.inSeconds} seconds).',
+        ),
       );
     }
   }
@@ -93,7 +169,10 @@ class DartParts {
     if (seeds.contains(path)) return;
     if (_candidateCount >= _candidateLimit) {
       throw _DiscoveryExhausted(
-        'Part-owner discovery candidate budget exhausted ($_candidateLimit context-path candidates).',
+        DartPartOwnership.unproven(
+          DartPartOwnerCause.candidateExhausted,
+          'Part-owner discovery candidate budget exhausted ($_candidateLimit context-path candidates).',
+        ),
       );
     }
     seeds.add(path);
@@ -118,8 +197,8 @@ class DartParts {
       wantsFile: hasDartSourceSuffix,
       onFile: (file) => _admit(seeds, file),
       limits: (
-        onPruned: (directory) => _gaps.add(
-          'Dart Analyzer skipped owner discovery under $directory.',
+        onPruned: (directory) => _recordGap(
+          'Dart Analyzer skipped owner discovery under ${File(directory).uri}.',
         ),
         checkBudget: _budget,
       ),
@@ -161,7 +240,7 @@ class DartParts {
     } on _DiscoveryExhausted {
       rethrow;
     } on Object catch (error) {
-      _gaps.add('Package inventory ${folder.path}: $error');
+      _gap ??= DartPartOwnership.refused(error, 'Package inventory');
     }
   }
 
@@ -203,11 +282,15 @@ class DartParts {
       if (uri is state.DirectiveUriWithFile) {
         final path = uri.file.path;
         _admit(seeds, path);
-        if (!uri.file.exists) _gaps.add('Missing reachable source $path');
+        if (!uri.file.exists) {
+          _recordGap(
+            'Reachable physical owner source is absent at ${File(path).uri}.',
+          );
+        }
         _budget();
       } else {
         // Summary-only sources are not covered by this physical SDK route.
-        _gaps.add('Unproven reachable physical source $uri');
+        _recordGap('A reachable owner source has no proven physical file.');
       }
     }
     _budget();
@@ -219,14 +302,16 @@ class DartParts {
     Set<String> seeds,
   ) {
     if (!file.exists) {
-      _gaps.add('Missing discovered source ${file.path}');
+      _recordGap(
+        'Discovered physical owner source is absent at ${File(file.path).uri}.',
+      );
       return;
     }
     _budget();
     final parsed = context.currentSession.getParsedUnit(file.path);
     _budget();
     if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty) {
-      _gaps.add('Incomplete parse ${file.path}');
+      _recordGap('Owner discovery could not parse ${File(file.path).uri}.');
     }
     final kind = file.kind;
     _budget();
@@ -262,7 +347,9 @@ class DartParts {
         if (!part.includedFile.exists) continue;
         _budget();
         if (part.includedPart == null) {
-          _gaps.add('Invalid containing library ${file.path}');
+          _recordGap(
+            'Reciprocal inclusion is not established for ${File(file.path).uri}.',
+          );
           continue;
         }
         resources.record(targetPath);
@@ -278,30 +365,62 @@ class DartParts {
     _budget();
   }
 
-  bool hasUniqueOwner(String target) =>
-      _gaps.isEmpty && _owners[target]?.length == 1;
+  bool hasUniqueOwner(String target) => ownership(target).owner != null;
 
-  Future<String?> uniqueOwner(
+  DartPartOwnership ownership(String target) {
+    final gap = _gap;
+    if (gap != null) return gap;
+    final candidates = _owners[target];
+    if (candidates == null || candidates.isEmpty) {
+      return const DartPartOwnership.unproven(
+        DartPartOwnerCause.noCandidates,
+        'Complete owner discovery found no compatible reciprocal library.',
+      );
+    }
+    if (candidates.length != 1) {
+      return DartPartOwnership.unproven(
+        DartPartOwnerCause.multipleCandidates,
+        'Multiple compatible physical owners were discovered (${candidates.length}).',
+      );
+    }
+    return DartPartOwnership.proven(candidates.single);
+  }
+
+  Future<DartPartOwnership> uniqueOwner(
     String path,
     DriverBasedAnalysisContext context,
   ) async {
-    if (_gaps.isNotEmpty) return null;
-    final candidates = _owners[File(path).resolveSymbolicLinksSync()];
-    if (candidates == null || candidates.length != 1) return null;
+    if (_gap != null) return ownership(path);
+    final proof = ownership(File(path).resolveSymbolicLinksSync());
+    if (proof.owner == null) return proof;
     final result = await context.currentSession.getResolvedLibraryContaining(
       path,
     );
-    if (result is! ResolvedLibraryResult) return null;
+    if (result is! ResolvedLibraryResult) {
+      return DartPartOwnership.unproven(
+        DartPartOwnerCause.proofUnavailable,
+        'The resolved-library response did not prove a containing library (${result.runtimeType}).',
+      );
+    }
     final selected = File(result.element.firstFragment.source.fullName)
         .resolveSymbolicLinksSync();
-    return candidates.single == selected ? selected : null;
+    return proof.owner == selected
+        ? proof
+        : const DartPartOwnership.unproven(
+            DartPartOwnerCause.reciprocalRejected,
+            'The resolved containing library disagrees with the discovered compatible owner.',
+          );
   }
 }
 
 /// A URI part fixes its owner by compiler URI semantics, unlike a named part.
 /// Prove the reciprocal direct-library include in every declared context and
 /// deduplicate physical identities; do not trust the first selected owner.
-String? dartUriPartOwner(
+// Keep native parse, kind, reciprocal and physical checks in their original
+// short-circuit order; each returned failure describes that exact boundary.
+// Splitting the loop would obscure the all-context uniqueness requirement.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+DartPartOwnership dartUriPartOwner(
   String path,
   AnalysisContextCollection collection,
   DartResources resources,
@@ -311,21 +430,50 @@ String? dartUriPartOwner(
       in collection.contexts.cast<DriverBasedAnalysisContext>()) {
     final parsed = context.currentSession.getParsedUnit(path);
     if (parsed is! ParsedUnitResult || parsed.diagnostics.isNotEmpty) {
-      return null;
+      return DartPartOwnership.unproven(
+        DartPartOwnerCause.incompleteDiscovery,
+        'The URI part could not be parsed at ${File(path).uri}.',
+      );
     }
     final kind = context.driver.fsState.getFileForPath(path).kind;
-    if (kind is! state.PartOfUriKnownFileKind ||
-        kind.includingContainer is! state.LibraryFileKind ||
-        !kind.uriFile.exists) {
-      return null;
+    if (kind is! state.PartOfUriKnownFileKind) {
+      return const DartPartOwnership.unproven(
+        DartPartOwnerCause.proofUnavailable,
+        'The compiler did not establish a physical URI owner.',
+      );
+    }
+    if (kind.includingContainer is! state.LibraryFileKind) {
+      return const DartPartOwnership.unproven(
+        DartPartOwnerCause.reciprocalRejected,
+        'The URI part has no reciprocal direct-library include.',
+      );
+    }
+    if (!kind.uriFile.exists) {
+      return DartPartOwnership.unproven(
+        DartPartOwnerCause.reciprocalRejected,
+        'The compiler-referenced physical owner is absent at ${File(kind.uriFile.path).uri}.',
+      );
     }
     final owner = kind.uriFile.path;
     final library = context.currentSession.getParsedUnit(owner);
     if (library is! ParsedUnitResult || library.diagnostics.isNotEmpty) {
-      return null;
+      return DartPartOwnership.unproven(
+        DartPartOwnerCause.incompleteDiscovery,
+        'The reciprocal URI owner could not be parsed at ${File(owner).uri}.',
+      );
     }
     resources.record(owner);
     owners.add(File(owner).resolveSymbolicLinksSync());
   }
-  return owners.length == 1 ? owners.single : null;
+  if (owners.length == 1) return DartPartOwnership.proven(owners.single);
+  if (owners.isEmpty) {
+    return const DartPartOwnership.unproven(
+      DartPartOwnerCause.noCandidates,
+      'No declared context established a compatible URI owner.',
+    );
+  }
+  return DartPartOwnership.unproven(
+    DartPartOwnerCause.multipleCandidates,
+    'Multiple compatible physical owners were discovered (${owners.length}).',
+  );
 }

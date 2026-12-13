@@ -32,7 +32,7 @@ import 'diagnostic_uri.dart';
 typedef _PartRelation = ({
   DartTargetResolution? target,
   bool membershipProven,
-  String? ownerExhaustionCause,
+  DartPartOwnership ownership,
 });
 
 typedef DartContextUseObserver = void Function(
@@ -166,27 +166,35 @@ class DartDirectives {
         _publishPart(relation, parsed, directive, cell);
       } else if (directive is ast.PartOfDirective) {
         String? owner;
-        String? ownerExhaustionCause;
+        var ownership = DartPartOwnership.admissionIncomplete;
         final before = _resources.failures.length;
         try {
           // A reduced own-project set cannot prove either kind of owner.
           if (projectAdmissionComplete && directive.uri != null) {
-            owner = dartUriPartOwner(absolute, _collection, _resources);
+            ownership = dartUriPartOwner(absolute, _collection, _resources);
+            owner = ownership.owner;
           } else if (projectAdmissionComplete) {
             final index = _namedPartIndex;
-            owner = await index.uniqueOwner(absolute, context);
-            ownerExhaustionCause = index.exhaustionCause;
+            ownership = await index.uniqueOwner(absolute, context);
+            owner = ownership.owner;
           }
-        } on Object catch (_) {
-          // An unproven owner has no target to classify.
+        } on Object catch (error) {
+          ownership = DartPartOwnership.refused(error, 'Part-owner proof');
         }
-        if (_resources.failures.length != before) owner = null;
+        if (_resources.failures.length != before) {
+          owner = null;
+          if (!ownership.exhausted) {
+            ownership = DartPartOwnership.listing(_resources.failures[before]);
+          }
+        }
         final relation = (
           target: owner == null
               ? null
               : _resolvePartOwner(directive, context, absolute, owner),
           membershipProven: owner != null,
-          ownerExhaustionCause: ownerExhaustionCause,
+          ownership: projectAdmissionComplete
+              ? ownership
+              : DartPartOwnership.admissionIncomplete,
         );
         _publishPart(relation, parsed, directive, cell);
       } else if (directive is ast.NamespaceDirective) {
@@ -205,7 +213,7 @@ class DartDirectives {
   ) {
     DartTargetResolution? targetResolution;
     var membershipProven = false;
-    String? ownerExhaustionCause;
+    var ownership = DartPartOwnership.reciprocalUnproven;
     if (part is state.PartIncludeWithFile && part.includedPart != null) {
       final target = part.includedFile;
       final branch = part.uris.primary;
@@ -219,45 +227,61 @@ class DartDirectives {
       );
       final proof = _proveIncludedPart(part, absolute);
       membershipProven = proof.membershipProven;
-      ownerExhaustionCause = proof.ownerExhaustionCause;
+      ownership = proof.ownership;
     }
     return (
       target: targetResolution,
       membershipProven: membershipProven,
-      ownerExhaustionCause: ownerExhaustionCause,
+      ownership: projectAdmissionComplete
+          ? ownership
+          : DartPartOwnership.admissionIncomplete,
     );
   }
 
-  ({bool membershipProven, String? ownerExhaustionCause}) _proveIncludedPart(
+  // One attempt retains the independent membership result, native refusal delta
+  // and actual exhausted measure without repeating resolution or discovery.
+  // ignore: halstead-volume
+  ({bool membershipProven, DartPartOwnership ownership}) _proveIncludedPart(
     state.PartIncludeWithFile part,
     String absolute,
   ) {
     var membershipProven = false;
-    String? ownerExhaustionCause;
+    var ownership = DartPartOwnership.reciprocalUnproven;
     final before = _resources.failures.length;
     try {
       final targetPath = File(part.includedFile.path)
           .resolveSymbolicLinksSync();
       if (!projectAdmissionComplete) {
-        return (membershipProven: false, ownerExhaustionCause: null);
+        return (
+          membershipProven: false,
+          ownership: DartPartOwnership.admissionIncomplete,
+        );
       }
       if (part.includedPart is state.PartOfUriFileKind) {
+        ownership = dartUriPartOwner(targetPath, _collection, _resources);
         membershipProven =
-            dartUriPartOwner(targetPath, _collection, _resources) ==
-            File(absolute).resolveSymbolicLinksSync();
+            ownership.owner == File(absolute).resolveSymbolicLinksSync();
+        if (!membershipProven && ownership.owner != null) {
+          ownership = const DartPartOwnership.unproven(
+            DartPartOwnerCause.reciprocalRejected,
+            'The reciprocal URI owner differs from this including library.',
+          );
+        }
       } else {
         final index = _namedPartIndex;
-        membershipProven = index.hasUniqueOwner(targetPath);
-        ownerExhaustionCause = index.exhaustionCause;
+        ownership = index.ownership(targetPath);
+        membershipProven = ownership.owner != null;
       }
-    } on Object catch (_) {
-      // Membership discovery is independent of known target origin.
+    } on Object catch (error) {
+      ownership = DartPartOwnership.refused(error, 'Part membership proof');
     }
-    if (_resources.failures.length != before) membershipProven = false;
-    return (
-      membershipProven: membershipProven,
-      ownerExhaustionCause: ownerExhaustionCause,
-    );
+    if (_resources.failures.length != before) {
+      membershipProven = false;
+      if (!ownership.exhausted) {
+        ownership = DartPartOwnership.listing(_resources.failures[before]);
+      }
+    }
+    return (membershipProven: membershipProven, ownership: ownership);
   }
 
   DartTargetResolution _resolvePartOwner(
@@ -337,12 +361,14 @@ class DartDirectives {
     }
     if (!relation.membershipProven) {
       _complete = false;
-      final cause = relation.ownerExhaustionCause;
+      final ownership = relation.ownership;
+      final cause = ownership.detail;
       _issue(
         'DART_PART_OWNER_UNPROVEN',
-        'A unique compatible physical part owner is not proven.${cause == null ? '' : ' $cause'}',
+        'A unique compatible physical part owner is not proven. $cause',
         file,
         directRangeWire(file, span),
+        ownership.recoveryHints,
       );
     }
     _facts.add(fact);
