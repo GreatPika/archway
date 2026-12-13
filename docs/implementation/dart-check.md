@@ -38,6 +38,17 @@ The [assignment owner](../../contracts/assignment/design.md#algorithm-and-eviden
 
 Actual options mappings and a fresh include-graph replay through the same
 SourceFactory determine context identities. Invalid graphs have no context ID.
+Archway admits standard lint configurations without registering or running lint
+rules. The pinned parser's undefined-lint and unrecognized diagnostic-code
+messages affect only diagnostic reporting. For an included-file warning,
+admission requires an exact match to a typed diagnostic from the reported
+source before treating it as nonblocking. The same entry-local parse session
+reuses the loaded graph and reruns native validation only for reported sources.
+When changing the analyzer pin, run the nested lint and invalid-exclude cases
+in the [Dart context tests](../../test/dart_context_test.dart) to verify the
+native diagnostic wrapping format. Other diagnostics still block admission and
+report the analyzer code, reason and available original file. Invalid document
+or include shapes and unsupported options also block admission.
 Reads, absence, inventories and aliases join common independent revalidation.
 Nonregular resources are rejected before synchronous byte reads; this prevents a
 stable FIFO hang, not concurrent replacement. See [filesystem safety](filesystem-io.md).
