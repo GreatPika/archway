@@ -1464,6 +1464,24 @@ Name, required-presence and placement findings remain independent. Legacy name-o
 and registration-only bindings without a role-dependent rule demand no physical
 role proof. An explicit role grants no target-file permission.
 
+Declaration acquisition refusals retain the actual selected main/companion or
+actually demanded input, operation and safe typed reason. Raw exception bodies
+and source text are not diagnostic content. Original project, section and policy
+pointers remain authoritative. Native YAML parser spans and already parsed section
+nodes provide one-based UTF-16, end-exclusive ranges only on their exact resource;
+no diagnostic rereads or reparses an input. A demanded target refusal keeps the
+principal source occurrence path and policy pointer; its distinct safe resource
+identity and known target coordinates belong in display text, never in a source
+manifest range. Nonportable physical identities use safe file URIs without
+inventing a portable path. Recovery names the established repair or rerun action.
+Physical role diagnostics distinguish competing registered roles on the same
+canonical manifest, incompatible available owner evidence and unavailable portable
+identity/owner facets. Conditional decisions consume that same local role table;
+native failure with unavailable canonical evidence does not add a duplicate role
+message. Independent names, placement, completed presence/absence and source facts
+survive. Unfinished sections prove no absence. Same-byte name memoization retains
+only canonical reusable format evidence, never a first requester's alias spelling.
+
 Only dependencies and dev_dependencies also accept optional `required` arrays
 of exact bare Pub names. An empty list adds no work; duplicates retain the first
 original element. A required name denied by that section or excluded by its allow

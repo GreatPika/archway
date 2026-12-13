@@ -26,6 +26,8 @@ typedef _RepeatedAdmission = ({
   Set<String> partialProjects,
 });
 
+typedef _ManifestRoleRefusal = ({String message, String recoveryHint});
+
 enum _Assignment { assigned, missing, ambiguous, failed }
 
 class _FileAssessment {
@@ -1138,7 +1140,10 @@ class InspectionAssessment {
   // The primary declaration index is traversed directly.
   // Retaining a flat mirror would duplicate factual membership.
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
-  ({Set<String> partial, Set<(String, String, String?)> unavailable})
+  ({
+    Set<String> partial,
+    Map<(String, String, String?), _ManifestRoleRefusal> unavailable,
+  })
   _admitManifestRoles(
     Plan plan,
     Map<String, ProjectEvidence> evidence,
@@ -1147,12 +1152,19 @@ class InspectionAssessment {
     final suppliers =
         <
           (String, String, String?),
-          ({PackageDependencyBinding binding, bool admitted, bool source})
+          ({
+            PackageDependencyBinding binding,
+            bool admitted,
+            bool source,
+            ({String canonical, String? path})? manifest,
+            String? refusal,
+          })
         >{};
     final roles = <String, Set<String>>{};
     // One D-008 role table serves source and demanded endpoint suppliers.
     // Source provenance and reused association must be updated atomically.
-    // ignore: cyclomatic-complexity, halstead-volume
+    // Association and its captured refusal must update atomically for source/demand reuse.
+    // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
     void associate(
       String project,
       PackageDependencyBinding binding,
@@ -1172,6 +1184,8 @@ class InspectionAssessment {
             binding: previous.binding,
             admitted: previous.admitted,
             source: true,
+            manifest: previous.manifest,
+            refusal: previous.refusal,
           );
         }
         return;
@@ -1187,7 +1201,26 @@ class InspectionAssessment {
           (lexical != null
               ? owner.ownerId == lexical
               : owner.ownerId == null || owner.ownerId == role);
-      suppliers[key] = (binding: binding, admitted: admitted, source: source);
+      final refusal = admitted
+          ? null
+          : physical == null
+          ? 'portable physical manifest path is unavailable'
+          : owner?.ownership != 'owned'
+          ? switch (owner?.ownership) {
+              'outside_scope' =>
+                'physical manifest is outside inspection scope',
+              'excluded' => 'physical manifest is excluded from inspection',
+              'unowned' => 'physical manifest has no owner in inspection scope',
+              _ => 'physical owner evidence is unavailable',
+            }
+          : 'physical owner ${owner?.ownerId} disagrees with ${lexical == null ? 'binding role $role' : 'lexical owner $lexical'}';
+      suppliers[key] = (
+        binding: binding,
+        admitted: admitted,
+        source: source,
+        manifest: manifest,
+        refusal: refusal,
+      );
       if (canonical != null) roles.putIfAbsent(canonical, () => {}).add(role);
     }
 
@@ -1218,29 +1251,44 @@ class InspectionAssessment {
       }
     }
     final partial = <String>{};
-    final unavailable = <(String, String, String?)>{};
+    final unavailable = <(String, String, String?), _ManifestRoleRefusal>{};
     for (final entry in suppliers.entries) {
       final supplier = entry.value;
       final (project, _, canonical) = entry.key;
       if (supplier.admitted && (roles[canonical]?.length ?? 0) <= 1) {
         continue;
       }
-      unavailable.add(entry.key);
-      if (!supplier.source || !supplier.binding.requiresRole) continue;
-      partial.add(project);
-      // Native failure already carries its attributed issue.
-      if (canonical == null) {
-        continue;
-      }
       final binding = supplier.binding;
       final prefix = binding.root == './' ? '' : binding.root;
+      final resource =
+          supplier.manifest?.path ??
+          (canonical == null
+              ? 'binding ${binding.root}'
+              : Uri.file(canonical).toString());
+      final competing = (roles[canonical]?.length ?? 0) > 1;
+      final registered = roles[canonical]?.toList() ?? <String>[];
+      registered.sort();
+      final refusal = (
+        message: competing
+            ? 'Manifest role at ${binding.root}: physical manifest $resource has competing roles ${registered.join(', ')}.'
+            : 'Manifest role at ${binding.root} for $resource: ${supplier.refusal}.',
+        recoveryHint: competing
+            ? 'Align the registered roles for the same physical manifest $resource and rerun check.'
+            : 'Provide portable physical owner evidence compatible with binding ${binding.root} and role ${binding.owner} for $resource, then rerun check.',
+      );
+      unavailable[entry.key] = refusal;
+      if (!supplier.source || !binding.requiresRole) continue;
+      partial.add(project);
+      // Native failure already carries its attributed issue.
+      if (canonical == null) continue;
       unknowns.add(
         inspectionDiagnostic(
           'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
-          'Manifest role at ${binding.root} has unavailable or ambiguous physical owner evidence.',
+          refusal.message,
           project: project,
           path: '$prefix${plan.format.mainManifestBasename}',
           pointer: binding.pointer,
+          recoveryHints: [refusal.recoveryHint],
         ),
       );
     }
@@ -1254,7 +1302,7 @@ class InspectionAssessment {
     Plan plan,
     String project,
     PackageDeclarationIndex index,
-    Set<(String, String, String?)> unavailableRoles,
+    Map<(String, String, String?), _ManifestRoleRefusal> unavailableRoles,
   ) {
     var partial = false;
     for (final root in index.entries) {
@@ -1329,7 +1377,7 @@ class InspectionAssessment {
     Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
-    Set<(String, String, String?)> unavailableRoles,
+    Map<(String, String, String?), _ManifestRoleRefusal> unavailableRoles,
   ) {
     final rules =
         <
@@ -1361,7 +1409,7 @@ class InspectionAssessment {
           rule,
           native,
           mainPath: original?.mainPath,
-          roleUnknown: unavailableRoles.contains((
+          roleUnknown: unavailableRoles.containsKey((
             project,
             package.binding.root,
             native?.mainManifest?.canonical,
@@ -1732,21 +1780,40 @@ Map<String, Object?>? _declarationConstraint(
   String name,
   PackageDependencyOccurrence occurrence,
   DependencyPathConstraint constraint,
-  Set<(String, String, String?)> unavailableRoles,
+  Map<(String, String, String?), _ManifestRoleRefusal> unavailableRoles,
 ) {
   final detail = occurrence.detail;
   final stage = detail?.stage ?? 'source';
+  final refusal = detail?.refusal;
+  final refusedAt = refusal?.sourceRange;
   final pointer = stage == 'name'
       ? constraint.pointer
       : '${constraint.pointer}/$stage';
-  Map<String, Object?> finding(String code, String? rule) =>
-      inspectionDiagnostic(
-        code,
-        'Dependency $name in $collection at $root cannot satisfy $stage.',
-        project: project,
-        path: occurrence.path,
-        pointer: rule,
-      );
+  Map<String, Object?> finding(
+    String code,
+    String? rule, {
+    _ManifestRoleRefusal? role,
+  }) {
+    final principalRefusal =
+        detail?.status != 'valid' ||
+            code == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED'
+        ? refusal
+        : null;
+    return inspectionDiagnostic(
+      code,
+      'Dependency $name in $collection at $root cannot satisfy $stage.${principalRefusal == null ? (role == null ? '' : ' ${role.message}') : ' ${principalRefusal.operation} at ${principalRefusal.resource}${refusedAt == null ? '' : diagnosticCoordinates(refusedAt)}: ${principalRefusal.reason}'}',
+      project: project,
+      path: occurrence.path,
+      pointer: rule,
+      recoveryHints: [
+        if (principalRefusal != null)
+          principalRefusal.recoveryHint
+        else if (role != null)
+          role.recoveryHint,
+      ],
+    );
+  }
+
   if (detail?.status == 'invalid') {
     return finding('PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION', pointer);
   }
@@ -1762,19 +1829,26 @@ Map<String, Object?>? _declarationConstraint(
   if (targetScope != null) {
     return finding(targetScope.code, targetScope.pointer);
   }
+  _ManifestRoleRefusal? targetRole;
+  for (final ref in detail.targets) {
+    targetRole ??=
+        unavailableRoles[(ref.$1, ref.$2, detail.manifest?.canonical)];
+  }
   if (!detail.rootCandidatesComplete ||
       detail.manifest == null ||
       detail.targets.isEmpty ||
-      detail.targets.any(
-        (ref) => unavailableRoles.contains((
-          ref.$1,
-          ref.$2,
-          detail.manifest?.canonical,
-        )),
-      )) {
+      targetRole != null) {
     return finding(
       'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
       '${constraint.pointer}/entrypoint',
+      role:
+          targetRole ??
+          (
+            message:
+                'Required target role or physical manifest facet is unavailable for the demanded dependency $name.',
+            recoveryHint:
+                'Provide complete physical target and registered role evidence for $name, then rerun check.',
+          ),
     );
   }
   if (detail.targets.any(
@@ -1787,10 +1861,17 @@ Map<String, Object?>? _declarationConstraint(
   }
   final sourceOwner = plan.manifestBinding(project, root)?.owner;
   if (sourceOwner == null ||
-      unavailableRoles.contains((project, root, sourceManifest))) {
+      unavailableRoles.containsKey((project, root, sourceManifest))) {
     return finding(
       'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
       '${constraint.pointer}/entrypoint',
+      role:
+          unavailableRoles[(project, root, sourceManifest)] ??
+          (
+            message: 'Binding $root has no known declaration role.',
+            recoveryHint:
+                'Register the declaration role for binding $root and rerun check.',
+          ),
     );
   }
   final permission = plan.declarationEntryPermission(sourceOwner, target);

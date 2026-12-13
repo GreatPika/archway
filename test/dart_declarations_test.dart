@@ -28,6 +28,60 @@ import 'support/process_support.dart';
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test(
+    'malformed selected MAIN identifies original YAML range and recovery',
+    () async {
+      final root = await _prepared(sources: false);
+      await _manifest(root, 'broken', 'name: broken\ndependencies: [\n');
+      await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+      await _manifest(root, 'inactive', 'dependencies: [\n');
+      await _policy(root, '''  packages:
+    - {project: app, root: broken/, owner: app, dependencies: {required: [missing]}}
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
+''');
+      final broken = p.join(root.path, 'broken', 'pubspec.yaml');
+      final inactive = p.join(root.path, 'inactive', 'pubspec.yaml');
+      final events = <String>[];
+      final report = await _FileTrace({broken, inactive}, events).run(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+      );
+      expect(report.diagnostics, isEmpty);
+      final issue = jsonObjects(report.payload['unknowns']).single;
+      expect(issue['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+      expect(issue['project_id'], 'app');
+      expect(issue['path'], 'broken/pubspec.yaml');
+      expect(
+        issue['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies',
+      );
+      expect(issue['source_range'], {
+        'path': 'broken/pubspec.yaml',
+        'start': {'line': 3, 'column': 1},
+        'end': {'line': 3, 'column': 1},
+      });
+      expect(
+        issue['message'],
+        allOf(
+          contains('loadYaml'),
+          contains('Invalid YAML'),
+          contains('dependencies'),
+        ),
+      );
+      expect(issue['recovery_hints'], [
+        'Repair YAML syntax in broken/pubspec.yaml and rerun check.',
+      ]);
+      expect(
+        jsonObjects(report.payload['violations']).map((row) => row['code']),
+        ['PACKAGE_DEPENDENCY_NOT_ALLOWED'],
+      );
+      expect(events, isNot(contains('sync:$inactive')));
+      expect(events.where((event) => event == 'sync:$broken'), hasLength(1));
+      expect(report.status, 'incomplete');
+    },
+  );
+
+  test(
     'selected MAIN facts use the native endpoint of a parent traversal',
     () async {
       final temp = await Directory.systemTemp.createTemp('archway-main-route-');
@@ -171,12 +225,7 @@ structure:
           .where((row) => row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
       expect(
         native.map(
-          (row) => (
-            row['rule_pointer'],
-            row['path'],
-            row['project_id'],
-            row['source_range'],
-          ),
+          (row) => (row['rule_pointer'], row['path'], row['project_id']),
         ),
         unorderedEquals([
           if (mode == 'nonmap' || mode == 'positive' || mode == 'unreadable')
@@ -184,18 +233,28 @@ structure:
               '/external_dependencies/packages/0/dev_dependencies',
               'pubspec.yaml',
               'app',
-              null,
             ),
           if (mode == 'unreadable')
             (
               '/external_dependencies/packages/0/dependencies',
               'pubspec.yaml',
               'app',
-              null,
             ),
         ]),
         reason: mode,
       );
+      for (final row in native) {
+        expect(
+          row['source_range'],
+          mode == 'unreadable'
+              ? null
+              : {
+                  'path': 'pubspec.yaml',
+                  'start': {'line': 3, 'column': 19},
+                  'end': {'line': 3, 'column': 25},
+                },
+        );
+      }
       expect(
         jsonObjects(report.payload['violations'])
             .where((row) => row['rule_pointer'] == pointer)
@@ -645,9 +704,11 @@ structure:
     await _manifest(root, 'selected', '{}\n');
     await _manifest(root, 'target', 'name: core\n');
     await _manifest(root, 'other', 'name: core\n');
+    await _manifest(root, 'good', 'dependencies: {kept: any}\n');
     await _policy(root, """  packages:
     - {project: app, root: selected/, owner: app, dependencies: {constraints: {core: {source: path, roots: [{project: app, root: target/}], entrypoint: lib/core.dart}}}}
     - {project: app, root: target/, owner: core}
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
 """);
     for (final (path, text, stage) in [
       ('../other', 'name: wrong\n', 'roots'),
@@ -689,12 +750,40 @@ structure:
           .check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: '$path $text');
       expect(jsonObjects(report.payload['unknowns']), isEmpty);
-      final row = jsonObjects(report.payload['violations']).single;
+      final violations = jsonObjects(report.payload['violations']);
+      expect(violations, hasLength(2));
+      final peer = violations.singleWhere(
+        (row) => row['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+      );
+      expect(
+        (peer['path'], peer['project_id'], peer['rule_pointer']),
+        (
+          'good/pubspec.yaml',
+          'app',
+          '/external_dependencies/packages/2/dependencies/deny/0',
+        ),
+      );
+      final row = violations.singleWhere(
+        (row) => row['code'] == 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+      );
+      expect(row['path'], 'selected/pubspec.yaml');
+      expect(row['project_id'], 'app');
+      expect(row['source_range'], isNull);
       expect(row['code'], 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION');
       expect(
         row['rule_pointer'],
         '/external_dependencies/packages/0/dependencies/constraints/core${stage.isEmpty ? '' : '/$stage'}',
       );
+      if (path.startsWith('../target/pubspec.yaml/')) {
+        expect(
+          row['message'],
+          'Dependency core in dependencies at selected/ cannot satisfy roots. canonicalPath(directory) at target/pubspec.yaml: Invalid intermediate filesystem component (file) blocks prefix traversal.',
+        );
+        expect(row['recovery_hints'], [
+          'Restore a traversable directory or valid alias at target/pubspec.yaml and rerun check.',
+        ]);
+        expect(row['message'], isNot(contains(path)));
+      }
     }
   });
   test('path entry proof requires a regular portable file inside the proved package', () async {
@@ -950,6 +1039,19 @@ structure:
           dependent.single['rule_pointer'],
           '/external_dependencies/packages/0/dependencies/constraints/core',
         );
+        expect(
+          dependent.single['message'],
+          allOf(
+            contains('readInput'),
+            contains('target/pubspec.yaml'),
+            contains('Input read failed.'),
+          ),
+        );
+        expect(dependent.single['source_range'], isNull);
+        expect(dependent.single['project_id'], 'app');
+        expect(dependent.single['recovery_hints'], [
+          'Check access to ${Directory(root.path).uri}selected/../target/pubspec.yaml and rerun check against stable inputs.',
+        ]);
         expect(
           jsonObjects(jsonObject(report.payload['coverage'])['projects'])
               .single['status'],
@@ -2485,7 +2587,22 @@ dependency_overrides: {shared: null, override_only: any, mapped: {path: ../unuse
           expect(issue['message'], contains(issue['rule_pointer']));
           expect(issue['path'], 'selected/pubspec.yaml');
           expect(issue['project_id'], 'app');
-          expect(issue['source_range'], isNull);
+          expect(
+            issue['source_range'],
+            pointers.length == 1
+                ? {
+                    'path': 'selected/pubspec.yaml',
+                    'start': {
+                      'line': pointers.single == 'dependencies' ? 1 : 2,
+                      'column': pointers.single == 'dependencies' ? 15 : 19,
+                    },
+                    'end': {
+                      'line': pointers.single == 'dependencies' ? 1 : 2,
+                      'column': pointers.single == 'dependencies' ? 20 : 24,
+                    },
+                  }
+                : null,
+          );
         }
         expect(report.payload['tool_errors'], isEmpty);
         expect(report.payload['observed'], {
@@ -2704,7 +2821,27 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
         for (final issue in issues) {
           expect(issue['path'], 'broken/$fileName');
           expect(issue['project_id'], 'app');
-          expect(issue['source_range'], isNull);
+          if (fault == 'syntax') {
+            expect(issue['source_range'], {
+              'path': 'broken/$fileName',
+              'start': {'line': 3, 'column': 1},
+              'end': {'line': 3, 'column': 1},
+            });
+          } else if (fault == 'section') {
+            expect(issue['source_range'], {
+              'path': 'broken/$fileName',
+              'start': {'line': 2, 'column': 23},
+              'end': {'line': 2, 'column': 28},
+            });
+          } else if (fault != 'duplicate') {
+            expect(issue['source_range'], isNull);
+          }
+          expect(
+            issue['recovery_hints'],
+            isNotEmpty,
+            reason: '$fileName $fault',
+          );
+          expect(issue['message'], isNot(contains('Native read refused.')));
           expect(
             issue['rule_pointer'],
             startsWith('/external_dependencies/packages/0/'),

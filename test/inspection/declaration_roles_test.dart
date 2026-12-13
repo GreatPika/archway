@@ -9,6 +9,119 @@ import 'package:test/test.dart';
 // manifest cases share the same policy and expected coverage.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('manifest role refusals distinguish physical facets and preserve positive evidence', () {
+    final project = PlanProject('a', 'dart', ['./'], 0);
+    for (final (root, physical, reason) in <(String, String?, String?)>[
+      ('logical/', null, 'portable physical manifest path is unavailable'),
+      (
+        'logical/',
+        'unowned/pubspec.yaml',
+        'physical manifest is outside inspection scope',
+      ),
+      (
+        'logical/',
+        'core/pubspec.yaml',
+        'physical owner core disagrees with lexical owner app',
+      ),
+      (
+        'alias/',
+        'core/pubspec.yaml',
+        'physical owner core disagrees with binding role app',
+      ),
+      ('logical/', 'logical/pubspec.yaml', null),
+    ]) {
+      final plan = Plan.validated(
+        [project],
+        ['logical/', 'core/'],
+        [],
+        [
+          PlanNode('app', 'App', ['logical/'], [], [], [], 0),
+          PlanNode('core', 'Core', ['core/'], [], [], [], 1),
+        ],
+        packageBindings: {
+          'a': {
+            root: PackageDependencyBinding(
+              root,
+              '/binding/a',
+              {
+                'dependencies': DependencyDeclarationRules(
+                  pointer: '/binding/a/dependencies',
+                  deny: ['forbidden'],
+                  required: ['present'],
+                ),
+              },
+              owner: 'app',
+              requiresRole: true,
+            ),
+          },
+        },
+        format: dartProjectFormat,
+      );
+      final rows = {
+        'a': ProjectEvidence(
+          ProjectRequest(
+            const RepositorySelection('/admitted'),
+            project,
+            CanonicalCorpus.fromAdmitted({}),
+            adapterLabel: dartProjectFormat.adapterLabel,
+            repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          ),
+          [],
+          [],
+          [],
+          discoveryComplete: true,
+          declarations: {
+            root: PackageDeclarationRoot(
+              {
+                'dependencies': PackageDeclarationCollection({
+                  'present': [
+                    PackageDependencyOccurrence('${root}pubspec.yaml'),
+                  ],
+                  'forbidden': [
+                    PackageDependencyOccurrence('${root}pubspec.yaml'),
+                  ],
+                }, mainNamesComplete: true),
+              },
+              mainManifest: (
+                canonical: '/admitted/${physical ?? 'native/pubspec.yaml'}',
+                path: physical,
+              ),
+            ),
+          },
+        ),
+      };
+      final assessment = assignEvidence(plan, [], rows);
+      assessment.projectEvidence(plan, rows, {});
+      expect(
+        assessment.unknowns,
+        hasLength(reason == null ? 0 : 1),
+        reason: '$root $physical',
+      );
+      if (reason != null) {
+        final issue = assessment.unknowns.single;
+        expect(issue['message'], contains(reason));
+        expect(issue['path'], '${root}pubspec.yaml');
+        expect(issue['project_id'], 'a');
+        expect(issue['rule_pointer'], '/binding/a');
+        expect(issue['source_range'], isNull);
+        expect(issue['recovery_hints'], isNotEmpty);
+        if (physical == null) {
+          expect(
+            issue['message'],
+            contains('file:///admitted/native/pubspec.yaml'),
+          );
+        }
+      }
+      expect(assessment.violations.map((row) => row['code']), [
+        'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+      ]);
+      expect(
+        assessment.projects.single['status'],
+        reason == null ? 'complete' : 'partial',
+      );
+    }
+  });
+
   test('raw-conflicted manifest suppliers cannot poison eligible roles before coverage', () {
     final projects = [
       PlanProject('a', 'dart', ['./'], 0),
@@ -72,6 +185,26 @@ void main() {
       final assessment = assignEvidence(plan, [], evidence);
       assessment.projectEvidence(plan, evidence, {if (conflict) 'b'});
       expect(assessment.unknowns, hasLength(conflict ? 0 : 1));
+      if (!conflict) {
+        final issue = assessment.unknowns.single;
+        expect(issue['project_id'], 'a');
+        expect(issue['path'], 'logical/pubspec.yaml');
+        expect(issue['rule_pointer'], '/binding/a');
+        expect(issue['source_range'], isNull);
+        expect(
+          issue['message'],
+          allOf(
+            contains('shared/pubspec.yaml'),
+            contains('competing roles'),
+            contains('app'),
+            contains('core'),
+          ),
+        );
+        expect(issue['recovery_hints'], [
+          'Align the registered roles for the same physical manifest shared/pubspec.yaml and rerun check.',
+        ]);
+      }
+
       expect(
         assessment.projects.singleWhere(
           (row) => row['project_id'] == 'a',
@@ -214,6 +347,23 @@ void main() {
         unorderedEquals(['a', if (state == 'eligible') 'b']),
         reason: state,
       );
+      final dependent = assessment.unknowns.singleWhere(
+        (row) => row['project_id'] == 'a',
+      );
+      expect(
+        dependent['message'],
+        allOf(
+          contains('lib/app/pubspec.yaml'),
+          contains('physical owner app disagrees with binding role core'),
+        ),
+      );
+      expect(
+        dependent['rule_pointer'],
+        '/binding/a/dependencies/constraints/core/entrypoint',
+      );
+      expect(dependent['path'], 'logical/pubspec.yaml');
+      expect(dependent['source_range'], isNull);
+      expect(dependent['recovery_hints'], isNotEmpty);
       expect(assessment.violations, isEmpty);
       expect(
         assessment.projects.singleWhere(

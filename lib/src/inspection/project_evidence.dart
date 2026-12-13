@@ -143,6 +143,22 @@ class PackageDependencyOccurrence {
   const PackageDependencyOccurrence(this.path, {this.detail, this.main = true});
 }
 
+/// Detached acquisition evidence, reduced before bytes and exceptions are released.
+class DeclarationInputRefusal {
+  final String resource;
+  final String operation;
+  final String reason;
+  final String recoveryHint;
+  final Map<String, Object?>? sourceRange;
+  const DeclarationInputRefusal(
+    this.resource,
+    this.operation,
+    this.reason,
+    this.recoveryHint, {
+    this.sourceRange,
+  });
+}
+
 /// Compact factual path proof. Native acquisition never decides permission.
 class DeclarationPathDetail {
   final String stage;
@@ -151,6 +167,7 @@ class DeclarationPathDetail {
   final ({String canonical, String? path})? manifest;
   final String? entry;
   final bool rootCandidatesComplete;
+  final DeclarationInputRefusal? refusal;
   DeclarationPathDetail(
     this.stage,
     this.status, {
@@ -158,6 +175,7 @@ class DeclarationPathDetail {
     this.manifest,
     this.entry,
     this.rootCandidatesComplete = true,
+    this.refusal,
   }) : targets = List.unmodifiable(targets);
 }
 

@@ -815,7 +815,14 @@ native resource/observation owners. All selected source documents finish first,
 with one decode per logical document and no raw parse state across yields. Phase
 two observes every actual path/root/manifest/entry route, then memoizes only compact
 name/validity by requesting project, canonical MAIN and admitted content identity.
-The memo does not cache native or role proof and ends with acquisition. Consumed
+The memo does not cache native or role proof and ends with acquisition. Detached
+refusals retain only safe operation, canonical reusable resource identity and
+known coordinates, never raw exception/source objects or a first caller's alias.
+The YAML owner reduces original parse/value-node spans synchronously. Source
+issues and demanded target details preserve actual refusal stages, section and
+policy attribution. One shared transient role table also retains the precise
+physical-role refusal for surviving conditional consumers; it neither repeats
+qualification nor guesses ownership from a logical spelling. Consumed
 O(D) raw demands are dropped before yields. Immutable occurrence details retain
 actual MAIN identity, all matched logical refs, typed stage validity and an admitted
 portable entry; Assessment imports no native I/O to interpret them. Its transient
