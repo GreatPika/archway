@@ -210,7 +210,6 @@ class Inspection {
         for (final input in result.observations) {
           inputs.add(input);
         }
-        _recordProjectDiagnostics(project.id, result, unknowns, errors);
       }
       if (openedAdapter != null) {
         adapterVersion = adapter.adapterVersion;
@@ -302,11 +301,24 @@ class Inspection {
         paths: structuralConflicts,
         originalChanged: inputs.originalChanged,
       ), evidence);
-      analyzedFiles = assessment.projectEvidence(
+      final qualifiedCoverage = assessment.projectEvidence(
         plan,
         evidence,
         inputs.conflictedProjects,
       );
+      analyzedFiles = qualifiedCoverage.analyzedFiles;
+      for (final project in orderedProjects) {
+        _recordProjectDiagnostics(
+          (
+            id: project.id,
+            failedAssignments:
+                qualifiedCoverage.failedAssignmentsByProject[project.id] ?? 0,
+          ),
+          evidence[project.id]!,
+          unknowns,
+          errors,
+        );
+      }
       assessment.assessOccupancy(plan, corpus, structuralConflicts);
       assessment.appendFilesTo(files);
       projects.addAll(assessment.projects);
@@ -461,16 +473,22 @@ Future<void> _observePolicy(
 }
 
 void _recordProjectDiagnostics(
-  String projectId,
+  ({String id, int failedAssignments}) project,
   ProjectEvidence result,
   List<Map<String, Object?>> unknowns,
   List<Map<String, Object?>> errors,
 ) {
   unknowns.addAll(
-    result.unknowns.map((issue) => _projectDiagnostic(projectId, issue)),
+    result.unknowns.map(
+      (issue) =>
+          _projectDiagnostic(project.id, issue, project.failedAssignments),
+    ),
   );
   errors.addAll(
-    result.toolErrors.map((issue) => _projectDiagnostic(projectId, issue)),
+    result.toolErrors.map(
+      (issue) =>
+          _projectDiagnostic(project.id, issue, project.failedAssignments),
+    ),
   );
 }
 
@@ -479,12 +497,17 @@ void _recordProjectDiagnostics(
 Map<String, Object?> _projectDiagnostic(
   String projectId,
   Map<String, Object?> issue,
+  int failedAssignments,
 ) {
   final rawPath = issue['path'] as String?;
   final source = issue['source_range'];
   final path = portableDiagnosticPath(rawPath);
   final range = diagnosticSourceRange(rawPath, source);
   var message = issue['message'] as String;
+  if (issue['assignment_failure_summary'] == true) {
+    message =
+        '$message Failed source assignments for this project: $failedAssignments.';
+  }
   if (rawPath != null && path == null) {
     final identity = p.isAbsolute(rawPath)
         ? observedFileUri(rawPath)

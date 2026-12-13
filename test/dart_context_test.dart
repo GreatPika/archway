@@ -268,8 +268,7 @@ void _expectLocatedOptionsPayload(
     {
       'code': 'DART_ANALYSIS_FAILED',
       'severity': 'error',
-      'message':
-          'Dart context admission failed; see the specific operational causes.',
+      'message': 'Dart context admission failed; see the specific operational causes. Failed source assignments for this project: 2.',
       'rule_pointer': null,
       'source_range': null,
       'project_id': 'app',
@@ -1270,7 +1269,12 @@ analyzer:
         contains(
           allOf(
             containsPair('code', 'ANALYSIS_CONTEXT_DISCOVERY_FAILED'),
-            containsPair('message', contains('analyzer.exclude')),
+            containsPair(
+              'message',
+              'Dart Analyzer skipped context discovery under lib/nested '
+                  'because of analyzer.exclude pattern "lib/nested" '
+                  'declared in analysis_options.yaml.',
+            ),
           ),
         ),
       );
@@ -1280,6 +1284,72 @@ analyzer:
           allOf(
             containsPair('path', 'lib/app/main.dart'),
             containsPair('code', 'DEPENDENCY_NOT_ALLOWED'),
+          ),
+        ),
+      );
+      await File('${root.path}/shared.yaml')
+          .writeAsString('analyzer: {exclude: [lib/nested/**]}\n');
+      await File('${root.path}/analysis_options.yaml')
+          .writeAsString('include: shared.yaml\n');
+      final shared = await _check(root);
+      expect(
+        jsonObjects(shared.payload['unknowns']),
+        contains(
+          allOf(
+            containsPair('path', path),
+            containsPair('project_id', 'app'),
+            containsPair(
+              'message',
+              'Dart Analyzer skipped context discovery under lib/nested because of analyzer.exclude pattern "lib/nested/**" declared in shared.yaml.',
+            ),
+          ),
+        ),
+      );
+      await File('${root.path}/other.yaml')
+          .writeAsString('analyzer: {exclude: [lib//nested/**]}\n');
+      await File('${root.path}/analysis_options.yaml')
+          .writeAsString('include: [shared.yaml, other.yaml]\n');
+      final nonunique = await _check(root);
+      expect(
+        jsonObjects(nonunique.payload['unknowns']),
+        contains(
+          allOf(
+            containsPair('path', path),
+            containsPair('project_id', 'app'),
+            containsPair(
+              'message',
+              'Dart Analyzer skipped context discovery under lib/nested because of analyzer.exclude pattern "lib/nested".',
+            ),
+          ),
+        ),
+      );
+      await File('${root.path}/analysis_options.yaml')
+          .writeAsString('analyzer: {exclude: [lib/nested]}\n');
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        (await policy.readAsString()).replaceFirst(
+          'package_roots: [./]',
+          'package_roots: [./, lib/nested/]',
+        ),
+      );
+      final recovered = await _check(root);
+      expect(
+        jsonObjects(recovered.payload['unknowns']).where(
+          (issue) => issue['code'] == 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        ),
+        isEmpty,
+      );
+      expect(
+        jsonObjects(jsonObject(recovered.payload['coverage'])['files'])
+            .singleWhere((row) => row['path'] == path)['assignment'],
+        'assigned',
+      );
+      expect(
+        jsonObjects(jsonObject(recovered.payload['facts'])['edges']),
+        contains(
+          allOf(
+            containsPair('source', path),
+            containsPair('specifier', 'package:nested/target.dart'),
           ),
         ),
       );

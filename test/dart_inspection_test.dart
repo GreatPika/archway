@@ -304,7 +304,7 @@ void main() {
         {
           'code': 'DART_SDK_UNAVAILABLE',
           'severity': 'error',
-          'message': 'Dart runtime preparation failed; see the specific operational causes.',
+          'message': 'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
           'path': null,
           'source_range': null,
           'project_id': 'app',

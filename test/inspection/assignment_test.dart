@@ -14,6 +14,139 @@ import '../support/json_values.dart';
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  test('assignment reasons retain every frozen pair and final failure precedence', () {
+    const hash =
+        '86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
+    for (final count in [0, 1, 2]) {
+      for (final gap in [false, true]) {
+        for (final conflict in [false, true]) {
+          final projects = [
+            PlanProject('right', 'dart', ['./'], 1),
+            PlanProject('left', 'dart', ['./'], 0),
+          ];
+          final plan = Plan.validated(
+            projects,
+            ['lib/'],
+            [],
+            [
+              PlanNode('app', 'App', ['lib/'], [], [], [], 0),
+            ],
+            format: dartProjectFormat,
+          );
+          final corpus = CanonicalCorpus.fromAdmitted({'lib/a.dart'});
+          final results = <String, ProjectEvidence>{};
+          for (final project in projects) {
+            final positive = count == 2 || count == 1 && project.id == 'left';
+            final id = 'dart:${project.id}:$hash';
+            results[project.id] = ProjectEvidence(
+              ProjectRequest(
+                const RepositorySelection('/not-read'),
+                project,
+                corpus,
+                adapterLabel: 'Dart',
+                repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+              ),
+              [
+                ContextAdmission(
+                  id,
+                  _descriptor(),
+                  [
+                    if (positive)
+                      SourceCell('lib/a.dart', id)
+                        ..coverage = WorkCoverage.complete,
+                  ],
+                  [if (!positive) 'lib/a.dart'],
+                ),
+              ],
+              [],
+              [],
+              discoveryComplete: !gap || project.id == 'left',
+            );
+          }
+          final assessment = assignEvidence(plan, corpus.files, results);
+          final analyzed = assessment.projectEvidence(plan, results, {
+            if (conflict) 'left',
+          });
+          final failed = gap || conflict;
+          final assignment = failed
+              ? 'failed'
+              : count == 0
+              ? 'missing'
+              : count == 1
+              ? 'assigned'
+              : 'ambiguous';
+          expect(assessment.files.single, {
+            'path': 'lib/a.dart',
+            'project_id': assignment == 'assigned' ? 'left' : null,
+            'context_id': assignment == 'assigned' ? 'dart:left:$hash' : null,
+            'candidates': [
+              if (count > 0)
+                {'project_id': 'left', 'context_id': 'dart:left:$hash'},
+              if (count > 1)
+                {'project_id': 'right', 'context_id': 'dart:right:$hash'},
+            ],
+            'assignment': assignment,
+            'analysis': count == 0
+                ? 'not_attempted'
+                : assignment == 'assigned'
+                ? 'complete'
+                : 'partial',
+            'discovery_complete': !failed,
+            'unresolved_project_ids': [if (conflict) 'left', if (gap) 'right'],
+          });
+          expect(analyzed.analyzedFiles, count == 0 ? 0 : 1);
+          expect(analyzed.failedAssignmentsByProject, {
+            if (conflict) 'left': 1,
+            if (gap) 'right': 1,
+          });
+          expect(assessment.unknowns, [
+            if (assignment != 'assigned')
+              {
+                'code': failed
+                    ? 'ANALYSIS_CONTEXT_DISCOVERY_FAILED'
+                    : count == 0
+                    ? 'ANALYSIS_CONTEXT_MISSING'
+                    : 'ANALYSIS_CONTEXT_AMBIGUOUS',
+                'severity': 'error',
+                'message': failed
+                    ? 'Source assignment is failed.'
+                    : count == 0
+                    ? 'Completed context discovery found no admitted project/context candidate for this source.'
+                    : 'Source assignment is ambiguous. Admitted candidates: project "left", context "dart:left:$hash"; project "right", context "dart:right:$hash".',
+                'rule_pointer': null,
+                'source_range': null,
+                'project_id': null,
+                'path': 'lib/a.dart',
+                'recovery_hints': failed
+                    ? <String>[]
+                    : count == 0
+                    ? [
+                        'Check the declared project roots and prepared analysis configuration for this source, then rerun check.',
+                      ]
+                    : [
+                        'Make the declared project/context coverage unique for this source, then rerun check.',
+                      ],
+              },
+          ]);
+        }
+      }
+    }
+    final emptyPlan = Plan.validated(
+      [],
+      ['lib/'],
+      [],
+      [
+        PlanNode('app', 'App', ['lib/'], [], [], [], 0),
+      ],
+      format: dartProjectFormat,
+    );
+    final missing = assignEvidence(emptyPlan, ['lib/a.dart'], {});
+    missing.projectEvidence(emptyPlan, {}, {});
+    expect(missing.unknowns.single['recovery_hints'], [
+      'Declare an analysis project covering this source, prepare its prerequisites outside check, then rerun check.',
+    ]);
+  });
+
   test(
     'equal logical descriptors keep sticky membership gaps and union positives',
     () {
@@ -409,7 +542,7 @@ void main() {
             {'app': evidence},
           );
           final count = result.projectEvidence(plan, {'app': evidence}, {});
-          expect(count, 1);
+          expect(count.analyzedFiles, 1);
           expect(
             result.facts.length,
             baseConflict ? 1 : 2,

@@ -343,8 +343,14 @@ unimplemented language host is presumed.
 CLI depends on Plan, common Inspection, the concrete Dart binding and Bootstrap. Only `cli.dart` selects `dartAdapterBinding`; policy-only commands pass its same format directly to Plan. Common Inspection depends on Plan and neutral bound acquisition operations, never the concrete Dart implementation or analyzer, directly or transitively. The adapter reports facts and uncertainty; it does not know policy decisions or CLI output shape. Types stay with their owning module. Do not add a shared catch-all models, services or utilities module, or a universal renderer.
 
 Project diagnostics cross one neutral projection from ProjectEvidence to Report,
-using the canonical diagnostic factory for both original channels. The actual
-request supplies project identity; producer severity, pointers, available source
+using the canonical diagnostic factory for both original channels. Original
+observations still join after terminal retirement; diagnostic projection follows
+F's qualified coverage result before final list merging and independent G replay.
+The single qualified file pass returns ephemeral per-project failed-assignment
+counts beside original analyzed progress. Only explicitly producer-marked
+admission summaries consume these counts; Report derives the global count on
+demand from finalized unique file rows, without another retained authority or
+wire field. The actual request supplies project identity; producer severity, pointers, available source
 coordinates and an immutable snapshot of literal hints survive. Report validates
 portable lexical anchors without reading inputs or repairing identity; external
 or unrepresentable anchors remain null, with safe identity and coordinates in
