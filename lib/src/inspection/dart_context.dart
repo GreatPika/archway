@@ -386,8 +386,11 @@ DartOperationalFailure _packageConfigFailure(
 }) {
   final path = repositoryRelativePath(repositoryRoot, configPath) ?? configPath;
   Map<String, Object?>? range;
-  if (source case (:final contents, :final offset)
-      when offset >= 0 && offset <= contents.length) {
+  if (source != null &&
+      source.offset >= 0 &&
+      source.offset <= source.contents.length) {
+    final contents = source.contents;
+    final offset = source.offset;
     Map<String, int> position(int index) {
       // Parser offsets and public columns count UTF-16 code units, not graphemes.
       // ignore: avoid-substring
