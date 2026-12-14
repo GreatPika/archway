@@ -2843,7 +2843,7 @@ Future<void> _listingFailures() async {
   var admitting = false;
   final attempts = <String>[];
   final refused = [
-    for (final name in ['a', 'z']) '${root.path}/$name/lib',
+    for (final name in ['a', 'z']) p.join(root.path, name, 'lib'),
   ];
   final report = await IOOverrides.runZoned(
     () => runZoned(
