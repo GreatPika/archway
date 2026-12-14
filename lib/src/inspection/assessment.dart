@@ -668,15 +668,15 @@ class InspectionAssessment {
           }
         }
         details.removeWhere((key, _) => represented.contains(key));
-        final independentGaps = search.gaps
+        late final independentGaps = search.gaps
             .followedBy(searchConflicts)
             .where((path) => !unresolvedExpected.hasPhysicalOverlap(path))
             .toList(growable: false);
-        final independentPaths = SourcePathIndex(independentGaps);
-        final detailedPaths = SourcePathIndex(
+        late final independentPaths = SourcePathIndex(independentGaps);
+        late final detailedPaths = SourcePathIndex(
           details.values.map((detail) => detail.path),
         );
-        final unexplainedPaths = SourcePathIndex(
+        late final unexplainedPaths = SourcePathIndex(
           independentGaps.where(
             (path) => !detailedPaths.hasPhysicalOverlap(path),
           ),
