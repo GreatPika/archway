@@ -556,8 +556,8 @@ void _testIncludeReadRefusals() {
 
 // Keep context interpretation together: package maps, included descriptors,
 // exclusions and plugins retain their distinct Inspection and CLI evidence.
-// Complexity 11 exceeds 10. Scenario loops prepare real include graphs and
-// compare every native cause.
+// Complexity 32 exceeds 10. Scenario loops prepare real include graphs and
+// package maps and compare every native cause.
 // Keep their registration at the shared context boundary.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity
 void main() {
@@ -720,6 +720,62 @@ void main() {
       );
     },
   );
+
+  for (final (label, contents, reason) in [
+    (
+      'missing packages',
+      '{"configVersion":2,"note":"PRIVATE_PACKAGE_CONFIG_SENTINEL"}',
+      'missing packages list',
+    ),
+    (
+      'packages type',
+      '{"configVersion":2,"packages":{"note":"PRIVATE_PACKAGE_CONFIG_SENTINEL"}}',
+      'packages is not a JSON array',
+    ),
+    (
+      'missing rootUri',
+      '{"configVersion":2,"packages":[{"name":"PRIVATE_PACKAGE_CONFIG_SENTINEL"}]}',
+      'missing rootUri entry',
+    ),
+    (
+      'dynamic parser message',
+      '{"configVersion":2,"packages":[{"name":"PRIVATE_PACKAGE_CONFIG_SENTINEL","rootUri":3}]}',
+      'unsupported document structure or values',
+    ),
+  ]) {
+    test(
+      'selected workspace package map safely reports $label and retains peers',
+      () async {
+        final root = await _packageMapFixture();
+        await File('${root.path}/.dart_tool/package_config.json')
+            .writeAsString(contents);
+        final report = await _checkPackageMap(root);
+        _expectPackageMapFailure(report, 'DART_PACKAGE_CONFIG_INVALID', reason);
+        final error = jsonObjects(report.payload['tool_errors']).last;
+        expect(
+          error['message'],
+          'Invalid prepared package configuration: $reason.',
+        );
+        expect(error['source_range'], isNull);
+        expect(error['recovery_hints'], [
+          'Repair the selected package configuration and prepare dependencies at the package or workspace root outside check, then rerun check.',
+        ]);
+        expect(
+          jsonObjects(report.payload['violations']),
+          contains(
+            allOf(
+              containsPair('code', 'DEPENDENCY_NOT_ALLOWED'),
+              containsPair('path', 'm/lib/entry.dart'),
+            ),
+          ),
+        );
+        expect(
+          jsonEncode(report.payload['tool_errors']),
+          isNot(contains('PRIVATE_PACKAGE_CONFIG_SENTINEL')),
+        );
+      },
+    );
+  }
 
   test('selected workspace package map reports original JSON position and retains peers', () async {
     final root = await _packageMapFixture();
