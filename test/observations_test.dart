@@ -260,6 +260,134 @@ void main() {
       {'kind': 'repository', 'path': 'pubspec.yaml'},
     ]);
   });
+  test('late replay kind refusal names the issuing operation and preserves later work', () async {
+    final root = await dartFixture();
+    final main = File(p.join(root.path, 'lib', 'app', 'main.dart'));
+    final later = File(p.join(root.path, 'lib', 'core', 'private.dart'));
+    final clean = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(clean.status, 'negative');
+    expect(clean.payload['observed'], {
+      'files': 2,
+      'analyzed_files': 2,
+      'edges': 1,
+    });
+    final refusal = FileSystemException(
+      'private refusal detail',
+      main.path,
+      const OSError('private OS detail', 13),
+    );
+    var replay = false;
+    var noFollow = 0;
+    final attempts = <bool>[];
+    final successful = <bool>[];
+    final report = await IOOverrides.runZoned(
+      () => runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () {
+            later.writeAsStringSync('class Changed {}\n');
+            replay = true;
+          },
+        },
+      ),
+      fseGetType: (path, follow) async {
+        if (replay && path == main.path) {
+          attempts.add(follow);
+          if (!follow && ++noFollow == 2) throw refusal;
+          final type = await Zone.root.run(
+            () => FileSystemEntity.type(path, followLinks: follow),
+          );
+          expect(type, FileSystemEntityType.file);
+          successful.add(follow);
+          return type;
+        }
+        return Zone.root.run(
+          () => FileSystemEntity.type(path, followLinks: follow),
+        );
+      },
+    );
+    // Inventory and corpus replay precede the independent analyzer original.
+    expect(attempts, [false, true, false, false, true]);
+    expect(successful, [false, true, false, true]);
+    expect(report.status, 'incomplete');
+    expect(report.payload['analysis_complete'], false);
+    expect(report.payload['observed'], clean.payload['observed']);
+    expect(report.payload['coverage'], clean.payload['coverage']);
+    expect(report.payload['facts'], clean.payload['facts']);
+    expect(report.payload['violations'], clean.payload['violations']);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], false);
+    expect(jsonObject(report.payload['input_identity'])['changed_inputs'], [
+      {'kind': 'repository', 'path': 'lib/core/private.dart'},
+    ]);
+    final error = jsonObjects(report.payload['tool_errors']).single;
+    expect(error['code'], 'INPUT_RECHECK_FAILED');
+    expect(
+      error['message'],
+      'Cannot inspect kind lib/app/main.dart: permission denied.',
+    );
+    expect(error['recovery_hints'], [
+      'Restore access and a stable physical route, then run check again.',
+    ]);
+    expect(
+      report.payload.toString(),
+      isNot(contains('private refusal detail')),
+    );
+    expect(report.payload.toString(), isNot(contains('private OS detail')));
+
+    final inputs = ObservedInputs(root.path)
+      ..add(
+        (await observeCorpusInput(
+          main.path,
+          'source',
+          root.path,
+          FileSystemEntityType.file,
+        )).observation,
+      )
+      ..add(await observeInput(later.path, 'source'));
+    await inputs.recheck();
+    expect(inputs.rechecked, true);
+    later.writeAsStringSync('class ChangedAgain {}\n');
+    final originalRoutes = <(String, bool)>[];
+    Object? thrown;
+    StackTrace? originalStack;
+    StackTrace? thrownStack;
+    try {
+      await IOOverrides.runZoned(
+        () => inputs.recheck(),
+        fseGetType: (path, follow) {
+          if (path == main.path || path == later.path) {
+            originalRoutes.add((path, follow));
+          }
+          if (path == main.path && !follow) {
+            originalStack = StackTrace.current;
+            Error.throwWithStackTrace(
+              refusal,
+              originalStack ?? StackTrace.empty,
+            );
+          }
+          return Zone.root.run(
+            () => FileSystemEntity.type(path, followLinks: follow),
+          );
+        },
+      );
+    } on Object catch (error, stack) {
+      thrown = error;
+      thrownStack = stack;
+    }
+    expect(originalRoutes, [
+      (main.path, true),
+      (main.path, false),
+      (later.path, true),
+    ]);
+    expect(thrown, same(refusal));
+    expect(originalStack, isNotNull);
+    expect(thrownStack?.toString(), originalStack?.toString());
+    expect(inputs.rechecked, false);
+    expect(inputs.changed, {later.uri.toString()});
+  });
   test(
     'structural kind witnesses refine content and replay every original',
     () async {
