@@ -773,7 +773,8 @@ class InspectionAssessment {
   // root obligation; splitting the classification could discard either result.
   // One original root obligation joins expected membership, physical kind and conflict evidence without dropping independent outcomes.
   // One original root may retain both unavailable proof and a confirmed invalid kind; keep both projections beside that classification.
-  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code
+  // Missing-endpoint refusal belongs to this same kind/conflict decision; splitting would duplicate its precedence.
+  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code, maintainability-index
   void _assessSourceRootKinds(
     PackageDiscoveryProfile profile,
     PackageSearchEvidence search,
@@ -790,6 +791,9 @@ class InspectionAssessment {
       final prefix = package.key == './' ? '' : package.key;
       for (final root in profile.sourceRoots.entries) {
         final fact = package.value.sourceRoots[root.key];
+        final refusal = fact == null
+            ? package.value.sourceRootRefusals[root.key]
+            : null;
         final requested = root.key == './' ? package.key : '$prefix${root.key}';
         final disputed =
             fact != null &&
@@ -804,13 +808,15 @@ class InspectionAssessment {
                   ? 'Conflicting observations of source root ${fact.path} prevent endpoint proof.'
                   : fact?.kind == 'symlink'
                   ? 'Source root ${fact?.path ?? requested} is a symbolic link; no real directory endpoint is proved.'
-                  : 'Source-root endpoint $requested was not observed.',
+                  : refusal?.message ??
+                        'Source-root endpoint $requested was not observed.',
               recoveryHints: [
                 disputed
                     ? 'Stabilize this source-root route, then rerun check.'
                     : fact?.kind == 'symlink'
                     ? 'Configure a real no-follow source-root directory instead of this linked route, then rerun check.'
-                    : 'Restore observation of source-root endpoint $requested, then rerun check.',
+                    : refusal?.recoveryHint ??
+                          'Restore observation of source-root endpoint $requested, then rerun check.',
               ],
               path: fact?.path ?? requested,
               project: profile.project.id,
