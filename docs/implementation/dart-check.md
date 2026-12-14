@@ -206,10 +206,14 @@ per distinct original anchor and cause; equal-length paths retain native order.
 Visible chain coordinates preserve repeated anchors even when their leaf ranges
 coincide. `DART_INCLUDE_CYCLE` identifies the actual closing edge. Missing or
 ambiguous evidence never establishes an edge or moves an offset to another file.
-Completed cached nodes may supply typed diagnostics and YAML at the existing
-warning-classification seam only. If native parsing throws before returning
-nodes, project YAML once per required observed parent from its already captured
-decoded text; never retry an incomplete native node or acquire another input.
+Native warning and cause classification keep their existing parse-result path.
+Coordinate projection reuses YAML and line indexes from completed retained
+results. A required observed source without such a result uses captured decoded
+text. It receives at most one fallback YAML projection and one lazy line index
+per entry. This also applies when the root parse succeeds. Coordinate projection
+never invokes native parsing or acquires another input. It never retries an
+incomplete native node. Binding state and fallback line indexes are released on
+every exit.
 
 `DART_INCLUDE_UNRESOLVED` requires an actual null resolver result.
 `DART_INCLUDE_NOT_FOUND` requires a resolved target and the read owner's
