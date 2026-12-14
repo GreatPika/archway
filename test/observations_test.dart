@@ -55,6 +55,128 @@ void main() {
     },
   );
 
+  test('required target reports the confirming prefix refusal instead of its provisional kind', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-required-prefix-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    final pkg = Directory(p.join(root.path, 'pkg'))..createSync();
+    final block = File(p.join(pkg.path, 'BLOCK'))
+      ..writeAsStringSync('ordinary file');
+    final target = p.join(block.path, 'TARGET');
+    final refusal = FileSystemException(
+      'private prefix refusal',
+      pkg.path,
+      const OSError('private OS detail', 13),
+    );
+    final inputs = ObservedInputs(root.path);
+    final details = <(String, InputRefusal)>[];
+    final attempts = <String>[];
+    var prefixSamples = 0;
+    final proofs = await IOOverrides.runZoned(
+      () => observeRequiredTargets(
+        inputs,
+        ['pkg/BLOCK/TARGET'],
+        isCancelled: () => false,
+        onRefusal: (path, detail) => details.add((path, detail)),
+      ),
+      fseGetTypeSync: (path, follow) {
+        final type = Zone.root.run(
+          () => FileSystemEntity.typeSync(path, followLinks: follow),
+        );
+        if (!follow && [pkg.path, block.path, target].contains(path)) {
+          attempts.add(path);
+        }
+        if (path == pkg.path && !follow) {
+          expect(type, FileSystemEntityType.directory);
+          if (++prefixSamples == 2) throw refusal;
+        }
+        return type;
+      },
+    );
+
+    expect(proofs, isEmpty, reason: 'A refused prefix cannot prove a target.');
+    expect(inputs.toJson()['inputs'], isEmpty);
+    expect(inputs.toJson()['aliases'], isEmpty);
+    expect(attempts, [pkg.path, block.path, pkg.path]);
+    final (path, detail) = details.single;
+    expect(path, 'pkg/BLOCK/TARGET');
+    expect(detail.resource, 'pkg');
+    expect(detail.operation, 'inspect kind');
+    expect(detail.reason, 'permission denied');
+    expect(detail.message, 'Cannot inspect kind pkg: permission denied.');
+    expect(
+      detail.recoveryHint,
+      'Restore access and a stable physical route, then run check again.',
+    );
+    expect(block.readAsStringSync(), 'ordinary file');
+  });
+
+  test('required target retains a refusal during final negative-route confirmation', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-required-negative-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    final pkg = Directory(p.join(root.path, 'pkg'))..createSync();
+    final block = File(p.join(pkg.path, 'BLOCK'))
+      ..writeAsStringSync('ordinary file');
+    final refusal = FileSystemException(
+      'private confirmation refusal',
+      pkg.path,
+      const OSError('private OS detail', 13),
+    );
+    final inputs = ObservedInputs(root.path);
+    final details = <(String, InputRefusal)>[];
+    var prefixSamples = 0;
+    final proofs = await IOOverrides.runZoned(
+      () => observeRequiredTargets(
+        inputs,
+        ['pkg/BLOCK/TARGET'],
+        isCancelled: () => false,
+        onRefusal: (path, detail) => details.add((path, detail)),
+      ),
+      fseGetTypeSync: (path, follow) {
+        final type = Zone.root.run(
+          () => FileSystemEntity.typeSync(path, followLinks: follow),
+        );
+        if (path == pkg.path && !follow) {
+          expect(type, FileSystemEntityType.directory);
+          // Initial target, prefix admission and brackets, then two route checks.
+          if (++prefixSamples == 6) throw refusal;
+        }
+        return type;
+      },
+    );
+
+    expect(prefixSamples, 6);
+    expect(proofs, isEmpty);
+    expect(inputs.toJson()['inputs'], isEmpty);
+    final (path, detail) = details.single;
+    expect(path, 'pkg/BLOCK/TARGET');
+    expect(detail.resource, 'pkg');
+    expect(detail.operation, 'inspect kind');
+    expect(detail.reason, 'permission denied');
+    expect(detail.message, 'Cannot inspect kind pkg: permission denied.');
+    final retained = await observeRequiredTargets(inputs, [
+      'pkg/BLOCK',
+    ], isCancelled: () => true);
+    expect(retained['pkg/BLOCK']?.kind, 'file');
+    final confirmedRefusals = <InputRefusal>[];
+    final confirmed = await observeRequiredTargets(
+      inputs,
+      ['pkg/BLOCK/TARGET'],
+      isCancelled: () => false,
+      onRefusal: (_, detail) => confirmedRefusals.add(detail),
+    );
+    expect(confirmed['pkg/BLOCK/TARGET']?.kind, 'invalid_route');
+    expect(confirmed['pkg/BLOCK/TARGET']?.canonical, isNull);
+    expect(confirmed['pkg/BLOCK/TARGET']?.hash, isNull);
+    expect(confirmedRefusals, isEmpty);
+    expect(block.readAsStringSync(), 'ordinary file');
+  });
+
   test(
     'cancelled exact probes reuse only corpus-admitted original routes',
     () async {
