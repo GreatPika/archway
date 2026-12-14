@@ -1070,11 +1070,11 @@ DartOperationalFailure _packageConfigFailure(
       source.offset <= source.contents.length) {
     final contents = source.contents;
     final offset = source.offset;
+    final lines = LineInfo.fromContent(contents);
     Map<String, int> position(int index) {
       // Parser offsets and public columns count UTF-16 code units, not graphemes.
-      // ignore: avoid-substring
-      final lines = contents.substring(0, index).split(RegExp(r'\r\n|\r|\n'));
-      return {'line': lines.length, 'column': lines.last.length + 1};
+      final point = lines.getLocation(index);
+      return {'line': point.lineNumber, 'column': point.columnNumber};
     }
 
     range = {
