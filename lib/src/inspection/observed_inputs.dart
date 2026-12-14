@@ -497,7 +497,9 @@ Future<Map<String, InputObservation>> observeRequiredTargets(
 }
 
 // Recursive prefix proof and optional detached refusal share this same original-target demand.
-// ignore: number-of-parameters
+// Keep provisional, prefix and final route attempts with their ledger writes and
+// escaping exception; splitting them would distribute the refusal selection lifetime.
+// ignore: number-of-parameters, cyclomatic-complexity, halstead-volume, source-lines-of-code
 Future<InputObservation> _observeRequiredTarget(
   ObservedInputs inputs,
   String native,
@@ -509,33 +511,49 @@ Future<InputObservation> _observeRequiredTarget(
   if (isCancelled()) {
     throw FileSystemException('Required probe cancelled', native);
   }
+  InputRefusal? refusal;
   try {
-    final acquired = await observeRequiredInput(
-      native,
-      root,
-      onRefusal: onRefusal,
-    );
-    inputs.add(acquired.observation);
-    return acquired.observation;
-  } on InvalidIntermediate catch (error) {
-    final failed = error.path;
-    if (failed == null) rethrow;
-    final prefix =
-        proofs[failed] ??
-        await _observeRequiredTarget(
-          inputs,
-          failed,
-          proofs,
-          isCancelled,
-          onRefusal,
-        );
-    proofs[failed] = prefix;
-    if (isCancelled()) {
-      rethrow;
+    try {
+      final acquired = await observeRequiredInput(
+        native,
+        root,
+        onRefusal: (detail) => refusal ??= detail,
+      );
+      inputs.add(acquired.observation);
+      return acquired.observation;
+    } on InvalidIntermediate catch (error) {
+      final failed = error.path;
+      if (failed == null) rethrow;
+      final prefix =
+          proofs[failed] ??
+          await _observeRequiredTarget(
+            inputs,
+            failed,
+            proofs,
+            isCancelled,
+            // Only an escaping prefix attempt supersedes this provisional cause.
+            (detail) => refusal = detail,
+          );
+      proofs[failed] = prefix;
+      if (isCancelled()) {
+        rethrow;
+      }
+      // A proven prefix starts a separate attempt to confirm the refused route.
+      refusal = null;
+      final observed = observeCorpusRefusal(
+        native,
+        prefix,
+        root,
+        onRefusal: (detail) => refusal ??= detail,
+      );
+      inputs.add(observed);
+      return observed;
     }
-    final refusal = observeCorpusRefusal(native, prefix, root);
-    inputs.add(refusal);
-    return refusal;
+  } on FileSystemException catch (error) {
+    onRefusal?.call(
+      refusal ?? inputRefusal('inspect kind', native, root, error),
+    );
+    rethrow;
   }
 }
 

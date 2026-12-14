@@ -558,12 +558,13 @@ Future<ObservedInputAcquisition> _acquireCorpusKind(
 InputObservation observeCorpusRefusal(
   String native,
   InputObservation prefix,
-  String root,
-) {
+  String root, {
+  void Function(InputRefusal)? onRefusal,
+}) {
   root = nativePathSeparators(root);
   InvalidIntermediate sample() {
     try {
-      _sampleCorpusKind(native, root);
+      _sampleCorpusKind(native, root, onRefusal: onRefusal);
     } on InvalidIntermediate catch (error) {
       if (error.path == nativePathSeparators(prefix.native) &&
           _structuralKind(error.kind) == prefix.kind) {
