@@ -243,12 +243,15 @@ class _OptionsEntry {
   final String repositoryRoot;
   final afs.Folder root;
   final trace = DartIncludeTrace();
-  // Public parse results and the actual resolved FileSource handles are retained
-  // only for this entry. Cached-node projection reuses these handles instead of
-  // adding provider lookups; all three native indexes are released together.
+  // Native results and resolved handles remain entry-local for warning
+  // classification. Coordinate projection uses retained content or captured
+  // text without another native parse; all entry state is released together.
   final _results = <String, AnalysisOptionsParseResult>{};
   final _files = <String, afs.File>{};
   final _bound = <String>{};
+  // Completed results already own their line index. Only captured-only sources
+  // need a lazy index shared by all diagnostic ranges until this entry closes.
+  final _lineInfos = <String, LineInfo>{};
   late final _IncludeSourceFactory factory;
   AnalysisOptionsParseSession? _session = AnalysisOptionsParseSession();
 
@@ -276,6 +279,14 @@ class _OptionsEntry {
     );
   }
 
+  LineInfo? lineInfo(String path) {
+    final content = _results[path]?.content;
+    if (content != null) return content.lineInfo;
+    final text = trace.texts[path];
+    if (text == null) return null;
+    return _lineInfos.putIfAbsent(path, () => LineInfo.fromContent(text));
+  }
+
   _OptionsReplay run(afs.File file) {
     _files[file.path] = file;
     try {
@@ -298,6 +309,7 @@ class _OptionsEntry {
       _results.clear();
       _files.clear();
       _bound.clear();
+      _lineInfos.clear();
       _session = null;
       factory.release();
     }
@@ -310,7 +322,7 @@ class _OptionsEntry {
     final failures = <DartOperationalFailure>[];
     for (final read in failedReads) {
       for (final parent in trace.edges.map((edge) => edge.caller).toSet()) {
-        bind(parent, interrupted: true);
+        bind(parent);
       }
       for (final start in trace.outgoing(initial)) {
         final chain = trace.shortest(start, (edge) => edge.target == read.key);
@@ -327,7 +339,7 @@ class _OptionsEntry {
   ) {
     final edge = chain.last;
     final anchor = edge.anchor;
-    final text = trace.texts[edge.caller];
+    final lines = lineInfo(edge.caller);
     final absent = error is ConfirmedAbsentInput;
     final detail = absent
         ? 'confirmed absent; ${safeDartFailure(error, 'readAsStringSync')}'
@@ -345,19 +357,15 @@ class _OptionsEntry {
         message:
             'Dart options include readAsStringSync: $detail. Include chain: ${_includeChain(chain)}.',
       ),
-      anchor == null || text == null
+      anchor == null || lines == null
           ? null
-          : (
-              lines: LineInfo.fromContent(text),
-              offset: anchor.offset,
-              length: anchor.length,
-            ),
+          : (lines: lines, offset: anchor.offset, length: anchor.length),
     );
   }
 
-  void bind(String path, {bool interrupted = false}) {
+  void bind(String path) {
     if (!_bound.add(path)) return;
-    final document = _entryDocument(this, path, interrupted);
+    final document = _entryDocument(this, path);
     if (document is! yaml.YamlMap) return;
     final strings = _includeNodes(document);
     for (final edge in trace.outgoing(path)) {
@@ -452,16 +460,18 @@ Set<String> _validateEntryOptions(
   return sources;
 }
 
-yaml.YamlNode? _entryDocument(
-  _OptionsEntry entry,
-  String path,
-  bool interrupted,
-) {
-  if (!interrupted) return entry.parse(path).content?.yaml;
+yaml.YamlNode? _entryDocument(_OptionsEntry entry, String path) {
   final content = entry._results[path]?.content;
   if (content != null) return content.yaml;
   final text = entry.trace.texts[path];
-  return text == null ? null : yaml.loadYamlNode(text);
+  if (text == null) return null;
+  // Binding is attempted at most once per path, including malformed documents.
+  // Preserve the native failure if a partial transaction has no completed node.
+  try {
+    return yaml.loadYamlNode(text);
+  } on yaml.YamlException {
+    return null;
+  }
 }
 
 List<yaml.YamlNode> _includeNodes(yaml.YamlMap document) {
@@ -559,8 +569,8 @@ DartOperationalFailure? _unresolvedIncludeFailure(
 ) {
   final edge = chain.last;
   final anchor = edge.anchor;
-  final content = entry.parse(edge.caller).content;
-  if (anchor == null || content == null) return null;
+  final lines = entry.lineInfo(edge.caller);
+  if (anchor == null || lines == null) return null;
   return _optionsFailure(
     entry.repositoryRoot,
     edge.caller,
@@ -570,7 +580,7 @@ DartOperationalFailure? _unresolvedIncludeFailure(
       message:
           'Dart options include [INCLUDE_FILE_NOT_FOUND]: resolveUri returned no source for ${_safeOptionsUri(edge.uri)} from ${Uri.file(edge.caller)}. Include chain: ${_includeChain(chain)}.',
     ),
-    (lines: content.lineInfo, offset: anchor.offset, length: anchor.length),
+    (lines: lines, offset: anchor.offset, length: anchor.length),
   );
 }
 
@@ -592,9 +602,7 @@ void _validateOptionsDiagnostics(
       failures.add(specific);
       continue;
     }
-    failures.add(
-      _optionsDiagnosticFailure(entry, result, diagnostic, blocking),
-    );
+    failures.add(_optionsDiagnosticFailure(entry, diagnostic, blocking));
   }
   if (failures.length == 1) throw failures.single;
   if (failures.isNotEmpty) throw DartOperationalFailures(failures);
@@ -638,8 +646,8 @@ DartOperationalFailure? _cycleFailure(
   if (chain == null) return null;
   final closing = chain.last;
   final anchor = closing.anchor;
-  final content = entry.parse(closing.caller).content;
-  if (anchor == null || content == null) return null;
+  final lines = entry.lineInfo(closing.caller);
+  if (anchor == null || lines == null) return null;
   return _optionsFailure(
     entry.repositoryRoot,
     closing.caller,
@@ -649,7 +657,7 @@ DartOperationalFailure? _cycleFailure(
       message:
           'Dart analysis options ${Uri.file(closing.caller)} [${diagnostic.diagnosticCode.lowerCaseName.toUpperCase()}]: The file includes itself recursively. Include chain: ${_includeChain(chain)}.',
     ),
-    (lines: content.lineInfo, offset: anchor.offset, length: anchor.length),
+    (lines: lines, offset: anchor.offset, length: anchor.length),
   );
 }
 
@@ -678,7 +686,6 @@ Diagnostic? _includedParseCause(_OptionsEntry entry, Diagnostic diagnostic) {
 
 DartOperationalFailure _optionsDiagnosticFailure(
   _OptionsEntry entry,
-  AnalysisOptionsParseResult result,
   Diagnostic diagnostic,
   Diagnostic blocking,
 ) {
@@ -691,10 +698,7 @@ DartOperationalFailure _optionsDiagnosticFailure(
       ? null
       : entry.chain(diagnostic, blocking);
   if (chain != null) {
-    final location = _nativeOptionsLocation(
-      entry.parse(blocking.source.fullName),
-      blocking,
-    );
+    final location = _entryLocation(entry, blocking);
     if (location != null) {
       return _optionsFailure(entry.repositoryRoot, blocking.source.fullName, (
         code: 'DART_OPTIONS_INVALID',
@@ -707,7 +711,7 @@ DartOperationalFailure _optionsDiagnosticFailure(
     code: 'DART_OPTIONS_INVALID',
     recoveryHints: null,
     message: '$wrapper${_fallbackIncludeDetail(entry, diagnostic)}',
-  ), _nativeOptionsLocation(result, diagnostic));
+  ), _entryLocation(entry, diagnostic));
 }
 
 String _nativeOptionsDetail(Diagnostic diagnostic) =>
@@ -725,23 +729,21 @@ String _fallbackIncludeDetail(_OptionsEntry entry, Diagnostic diagnostic) {
   return ' Include chain: ${_includeChain([start])}.';
 }
 
-({LineInfo lines, int offset, int length})? _nativeOptionsLocation(
-  AnalysisOptionsParseResult result,
+({LineInfo lines, int offset, int length})? _entryLocation(
+  _OptionsEntry entry,
   Diagnostic diagnostic,
 ) {
-  final content = result.content;
-  if (content == null ||
-      diagnostic.source.fullName != result.file.path ||
+  final path = diagnostic.source.fullName;
+  final text = entry._results[path]?.content?.text ?? entry.trace.texts[path];
+  if (text == null ||
       diagnostic.offset < 0 ||
       diagnostic.length < 0 ||
-      diagnostic.offset + diagnostic.length > content.text.length) {
+      diagnostic.offset + diagnostic.length > text.length) {
     return null;
   }
-  return (
-    lines: content.lineInfo,
-    offset: diagnostic.offset,
-    length: diagnostic.length,
-  );
+  final lines = entry.lineInfo(path);
+  if (lines == null) return null;
+  return (lines: lines, offset: diagnostic.offset, length: diagnostic.length);
 }
 
 String _includeChain(List<DartIncludeEdge> chain) {
