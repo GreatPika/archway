@@ -345,7 +345,12 @@ void _severityInvariants(Map<String, Object?> p) {
   for (final key in ['violations', 'unknowns', 'tool_errors']) {
     _require(
       (p[key] as List<Object?>).cast<Map<String, Object?>>().every(
-        (d) => d['severity'] == 'error',
+        // Project contributions keep supplied severity in their original channel.
+        (d) =>
+            d['severity'] == 'error' ||
+            key != 'violations' &&
+                d['project_id'] != null &&
+                const {'warning', 'info'}.contains(d['severity']),
       ),
       'error severity',
     );
