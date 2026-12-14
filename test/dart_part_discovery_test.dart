@@ -436,18 +436,28 @@ void main() {
   // ignore: missing-test-assertion
   test(
     'small count exhaustion retains the matched import denial and distinct owner reasons',
-    () => _budgetReportWitness(literalScale: false),
+    () => _budgetReportWitness(_PartBudget.smallCount),
   );
 
   // Reuse the same CLI report assertions at the literal candidate limit.
   // ignore: missing-test-assertion
   test(
     'count exhaustion reports named uncertainty while retaining independent evidence',
-    () => _budgetReportWitness(literalScale: true),
+    () => _budgetReportWitness(_PartBudget.candidateLimit),
     skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1'
         ? false
         : 'opt-in 100001-file report case',
     timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  // The same CLI oracle distinguishes the actual 120-second time allowance
+  // from candidate exhaustion without changing either production bound.
+  // ignore: missing-test-assertion
+  test(
+    'time exhaustion reports the actual 120-second owner limit and retains independent evidence',
+    () => _budgetReportWitness(_PartBudget.timeLimit),
+    skip: Platform.environment['ARCHWAY_PART_BUDGET'] == '1' ? false : 'Set ARCHWAY_PART_BUDGET=1 for a real 121-second owner inventory wait.',
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 
   test('URI parts cannot choose between conflicting context-specific package owners', () async {
@@ -500,11 +510,13 @@ void main() {
   });
 }
 
-// Both candidate limits exercise one real CLI invocation and the same report
+enum _PartBudget { smallCount, candidateLimit, timeLimit }
+
+// All budget limits exercise one real CLI invocation and the same report
 // envelope and retained evidence. Keep preparation and limit selection together
 // with that shared invocation so both scales reach the same assertion groups.
 // ignore: halstead-volume
-Future<void> _budgetReportWitness({required bool literalScale}) async {
+Future<void> _budgetReportWitness(_PartBudget budget) async {
   final root = await dartFixture(
     main: "library budgeted;\nimport '../core/private.dart';\npart '../core/member.dart';\n",
   );
@@ -512,19 +524,36 @@ Future<void> _budgetReportWitness({required bool literalScale}) async {
       .writeAsString('part of budgeted; class Member {}');
   await File('${root.path}/lib/core/uri_orphan.dart')
       .writeAsString("part of '../app/missing.dart';\n");
-  if (literalScale) {
-    final external = await createExternalBudgetPackage(100001);
+  PartOwnerInventoryDelay? delay;
+  if (budget != _PartBudget.smallCount) {
+    final external = await createExternalBudgetPackage(
+      budget == _PartBudget.candidateLimit ? 100001 : 1,
+    );
     addTearDown(() => external.delete(recursive: true));
     await selectBudgetPackage(root, external);
+    if (budget == _PartBudget.timeLimit) {
+      delay = PartOwnerInventoryDelay(external);
+    }
   }
 
   final out = StringBuffer();
   final err = StringBuffer();
   Future<int> check() =>
       CLI().run(['check', '--root', root.path], CliStreams(out, err));
-  final exit = literalScale
-      ? await check()
-      : await runZoned(check, zoneValues: {#archwayDartPartCandidateLimit: 2});
+  final exit = switch (budget) {
+    _PartBudget.smallCount => await runZoned(
+      check,
+      zoneValues: {#archwayDartPartCandidateLimit: 2},
+    ),
+    _PartBudget.candidateLimit => await check(),
+    _PartBudget.timeLimit =>
+      await (delay ?? (throw StateError('Missing inventory delay.'))).run(
+        check,
+      ),
+  };
+  if (delay != null) {
+    expect(delay.listings, 1, reason: 'Owner discovery must not restart.');
+  }
   final report = jsonObject(jsonDecode(out.toString()));
   expect(err.toString(), '');
   expect(exit, 2);
@@ -532,7 +561,7 @@ Future<void> _budgetReportWitness({required bool literalScale}) async {
   expect(report['status'], 'incomplete');
   final payload = jsonObject(report['payload']);
   _expectRetainedImportDenial(payload);
-  _expectPartOwnerUncertainty(payload, literalScale ? 100000 : 2);
+  _expectPartOwnerUncertainty(payload, budget);
 }
 
 // Keep the literal import range with its project, path and local resolution
@@ -568,12 +597,26 @@ void _expectRetainedImportDenial(Map<String, Object?> payload) {
 
 // Named discovery exhaustion and the unrelated URI orphan have distinct reasons.
 // Keep their complete original spans, different actions and independent channels
-// in this one CLI-result oracle for both small and production candidate bounds.
+// in this one CLI-result oracle for candidate and actual elapsed-time bounds.
 // ignore: halstead-volume
 void _expectPartOwnerUncertainty(
   Map<String, Object?> payload,
-  int candidateLimit,
+  _PartBudget budget,
 ) {
+  final (detail, hint) = switch (budget) {
+    _PartBudget.smallCount => (
+      'Part-owner discovery candidate budget exhausted (2 context-path candidates).',
+      'Reduce or partition the declared owner-discovery inputs, then rerun inspection within the candidate allowance.',
+    ),
+    _PartBudget.candidateLimit => (
+      'Part-owner discovery candidate budget exhausted (100000 context-path candidates).',
+      'Reduce or partition the declared owner-discovery inputs, then rerun inspection within the candidate allowance.',
+    ),
+    _PartBudget.timeLimit => (
+      'Part-owner discovery time budget exhausted (120 seconds).',
+      'Reduce or partition the declared owner-discovery work, then rerun inspection within the elapsed-time allowance.',
+    ),
+  };
   final ownerUnknowns = jsonObjects(payload['unknowns'])
       .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
   final namedIssue = ownerUnknowns.singleWhere(
@@ -587,15 +630,31 @@ void _expectPartOwnerUncertainty(
             }),
   );
   expect(namedIssue['project_id'], 'app');
-  expect(
-    namedIssue['message'],
-    contains(
-      'Part-owner discovery candidate budget exhausted ($candidateLimit context-path candidates).',
-    ),
+  expect(namedIssue['message'], contains(detail));
+  expect(namedIssue['recovery_hints'], [hint]);
+  final edges = jsonObjects(jsonObject(payload['facts'])['edges']);
+  final forward = edges.singleWhere((edge) => edge['kind'] == 'part');
+  expect(forward['source_range'], namedIssue['source_range']);
+  expect(jsonObject(forward['resolution'])['kind'], 'local');
+  expect(jsonObject(forward['resolution'])['path'], 'lib/core/member.dart');
+  final reverse = edges.singleWhere(
+    (edge) => edge['source'] == 'lib/core/member.dart',
   );
-  expect(namedIssue['recovery_hints'], [
-    'Reduce or partition the declared owner-discovery inputs, then rerun inspection within the candidate allowance.',
-  ]);
+  expect(reverse['kind'], 'part_of');
+  expect(reverse['resolution'], {'kind': 'unresolved'});
+  const memberRange = {
+    'path': 'lib/core/member.dart',
+    'start': {'line': 1, 'column': 1},
+    'end': {'line': 1, 'column': 18},
+  };
+  expect(reverse['source_range'], memberRange);
+  final memberIssue = ownerUnknowns.singleWhere(
+    (issue) => issue['path'] == 'lib/core/member.dart',
+  );
+  expect(memberIssue['project_id'], 'app');
+  expect(memberIssue['source_range'], memberRange);
+  expect(memberIssue['message'], contains(detail));
+  expect(memberIssue['recovery_hints'], [hint]);
   final uriIssue = ownerUnknowns.singleWhere(
     (issue) => issue['path'] == 'lib/core/uri_orphan.dart',
   );
