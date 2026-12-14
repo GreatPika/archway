@@ -668,8 +668,18 @@ class InspectionAssessment {
           }
         }
         details.removeWhere((key, _) => represented.contains(key));
-        final independentPaths = SourcePathIndex(
+        final independentGaps = search.gaps
+            .followedBy(searchConflicts)
+            .where((path) => !unresolvedExpected.hasPhysicalOverlap(path))
+            .toList(growable: false);
+        final independentPaths = SourcePathIndex(independentGaps);
+        final detailedPaths = SourcePathIndex(
           details.values.map((detail) => detail.path),
+        );
+        final unexplainedPaths = SourcePathIndex(
+          independentGaps.where(
+            (path) => !detailedPaths.hasPhysicalOverlap(path),
+          ),
         );
         final allMissingKnown = missing.values.every((known) => known);
         final summaryScopes = allMissingKnown
@@ -693,15 +703,15 @@ class InspectionAssessment {
                       : 'Package discovery for $domain is unfinished.',
                 ...details.values.map((detail) => detail.refusal.message),
               ].join(' '),
-              recoveryHints: details.isEmpty
-                  ? [
-                      for (final domain in summaryScopes)
-                        'Restore complete stable package search in $domain, then rerun check.',
-                    ]
-                  : details.values
-                        .map((detail) => detail.refusal.recoveryHint)
-                        .toSet()
-                        .toList(),
+              recoveryHints: [
+                ...details.values
+                    .map((detail) => detail.refusal.recoveryHint)
+                    .toSet(),
+                for (final domain in summaryScopes)
+                  if (details.isEmpty ||
+                      unexplainedPaths.hasPhysicalOverlap(domain))
+                    'Restore complete stable package search in $domain, then rerun check.',
+              ],
               path: structuralDiagnosticPath(
                 gap == './'
                     ? gap
