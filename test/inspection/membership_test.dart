@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/inspection/input_observation.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/plan.dart';
@@ -241,6 +242,19 @@ void main() {
         ],
         reason: scenario,
       );
+      if (['unfinished', 'invalid-document', 'conflict'].contains(scenario)) {
+        final finding = jsonObjects(report.payload['unknowns'])
+            .singleWhere((row) => row['rule_pointer'] == pointer);
+        expect(
+          finding['message'],
+          contains(
+            scenario == 'invalid-document'
+                ? 'MAIN document current/pubspec.yaml is invalid'
+                : 'Owner condition a in current/ is unproved',
+          ),
+        );
+        expect(finding['recovery_hints'], isNotEmpty);
+      }
       expect(report.status, 'incomplete');
     }
   });
@@ -555,6 +569,22 @@ void main() {
           unknown ? [('STRUCTURE_UNAVAILABLE', 'current/', null)] : <Object?>[],
           reason: scenario,
         );
+        if (unknown) {
+          final finding = jsonObjects(report.payload['unknowns'])
+              .singleWhere((row) => row['rule_pointer'] == pointer);
+          expect(finding['project_id'], 'app');
+          expect(
+            finding['message'],
+            contains(switch (scenario) {
+              'excluded' => 'Policy exclusion current/lib/hidden/',
+              'masked-file-with-physical-gap' => 'current/lib/hidden.dart',
+              _ => 'Source inventory for current/lib/ is unfinished',
+            }),
+            reason: scenario,
+          );
+          expect(finding['message'], isNot(contains('package.name')));
+          expect(finding['recovery_hints'], isNotEmpty, reason: scenario);
+        }
       }
     },
   );
@@ -670,6 +700,148 @@ void main() {
       }
     },
   );
+
+  test('discovery explains only the selected unfinished search and source-root proof', () {
+    for (final scenario in [
+      'search-gap',
+      'source-conflict',
+      'root-link',
+      'root-missing',
+    ]) {
+      const pointer = '/structure/discovery/workspace';
+      final project = PlanProject('app', 'dart', ['./'], 0);
+      final bindings = [
+        for (final name in ['wanted', 'good'])
+          PackageDependencyBinding(
+            '$name/',
+            '/external_dependencies/packages/$name',
+            {},
+          ),
+      ];
+      final profile = PackageDiscoveryProfile(
+        pointer,
+        project,
+        bindings,
+        ['./'],
+        [],
+        {'lib/': '$pointer/source_roots/0'},
+      );
+      final plan = Plan.validated(
+        [project],
+        ['./'],
+        [],
+        [
+          PlanNode('a', 'A', ['./'], [], [], [], 0),
+        ],
+        structure: StructuralConfiguration(discovery: {'workspace': profile}),
+        format: dartProjectFormat,
+      );
+      final corpus = CanonicalCorpus.fromAdmitted(
+        {'good/lib/a.dart'},
+        completedScopes: ['./'],
+        packageSearches: {
+          'workspace': PackageSearchEvidence(
+            {
+              for (final name in ['wanted', 'good'])
+                '$name/': DiscoveredPackage(
+                  true,
+                  {
+                    if (name == 'good' || scenario != 'root-missing')
+                      'lib/': SourceRootFact(
+                        '$name/lib/',
+                        name == 'wanted' && scenario == 'root-link'
+                            ? 'symlink'
+                            : 'directory',
+                        canonical: '/native/$name/lib',
+                        inSearch: true,
+                      ),
+                  },
+                  mainInSearch: true,
+                  mainPath: '$name/pubspec.yaml',
+                ),
+            },
+            ['./'],
+            [if (scenario == 'search-gap') 'wanted/hidden/'],
+            refusals: {
+              if (scenario == 'search-gap')
+                'wanted/hidden/': const InputRefusal(
+                  'list directory',
+                  'wanted/hidden',
+                  'permission denied',
+                  'Restore wanted directory access.',
+                ),
+              'unrelated/': const InputRefusal(
+                'list directory',
+                'unrelated',
+                'permission denied',
+                'Restore unrelated access.',
+              ),
+            },
+          ),
+        },
+      );
+      final assessment = assignEvidence(plan, corpus.files, {});
+      assessment.assessPackageDiscovery(plan, corpus, [
+        if (scenario == 'source-conflict') 'wanted/lib',
+      ]);
+      final expected = switch (scenario) {
+        'search-gap' => [
+          (
+            'wanted/hidden',
+            pointer,
+            'Cannot list directory wanted/hidden: permission denied',
+          ),
+        ],
+        'source-conflict' => [
+          (
+            'wanted/lib/',
+            '$pointer/source_roots/0',
+            'Conflicting observations of source root wanted/lib/',
+          ),
+          (
+            'wanted/',
+            pointer,
+            'Conflicting observations leave package discovery for wanted/ unproved',
+          ),
+        ],
+        'root-link' => [
+          (
+            'wanted/lib/',
+            '$pointer/source_roots/0',
+            'Source root wanted/lib/ is a symbolic link',
+          ),
+        ],
+        _ => [
+          (
+            'wanted/lib/',
+            '$pointer/source_roots/0',
+            'Source-root endpoint wanted/lib/ was not observed',
+          ),
+        ],
+      };
+      expect(
+        assessment.unknowns.map((row) => (row['path'], row['rule_pointer'])),
+        expected.map((row) => (row.$1, row.$2)),
+        reason: scenario,
+      );
+      for (final (index, row) in assessment.unknowns.indexed) {
+        expect(row['code'], 'STRUCTURE_UNAVAILABLE');
+        expect(row['project_id'], 'app');
+        expect(row['source_range'], isNull);
+        expect(row['message'], contains(expected[index].$3), reason: scenario);
+        expect(row['message'], isNot(contains('unrelated')), reason: scenario);
+        expect(row['recovery_hints'], isNotEmpty, reason: scenario);
+      }
+      expect(assessment.violations.map((row) => (row['code'], row['path'])), [
+        if (scenario == 'root-link')
+          ('STRUCTURE_SOURCE_ROOT_INVALID', 'wanted/lib/'),
+        if (scenario == 'root-missing')
+          ('STRUCTURE_PACKAGE_MISSING', 'wanted/'),
+      ], reason: scenario);
+      expect(corpus.files, ['good/lib/a.dart']);
+      expect(assessment.files.single['path'], 'good/lib/a.dart');
+    }
+  });
 
   test('pure package membership preserves the corpus and assignments across evidence scenarios', () {
     for (final scenario in [
@@ -873,6 +1045,43 @@ void main() {
               ],
         reason: scenario,
       );
+      if (!partition && scenario != 'known-ambiguity') {
+        final unknown = assessment.unknowns.single;
+        expect(
+          unknown['message'],
+          contains(switch (scenario) {
+            'source-conflict' =>
+              'Conflicting observations of source inner/lib/a.dart',
+            'native-main-conflict' => 'Conflicting observations of MAIN MAIN',
+            'unproved' => 'Source-root endpoint ./ is unproved',
+            _ => 'Source-root endpoint inner/ is unproved',
+          }),
+          reason: scenario,
+        );
+        expect(unknown['recovery_hints'], isNotEmpty, reason: scenario);
+      }
+      if (scenario == 'native-main-conflict') {
+        assessment.assessPackageMains(plan, corpus, evidence, ['MAIN']);
+        final mainUnknowns = assessment.unknowns
+            .where((row) => row['rule_pointer'] == '/structure/discovery/outer')
+            .toList();
+        expect(
+          mainUnknowns.map(
+            (row) => (row['code'], row['path'], row['project_id']),
+          ),
+          [
+            ('STRUCTURE_UNAVAILABLE', './', 'outer'),
+            ('STRUCTURE_UNAVAILABLE', 'MAIN', 'outer'),
+          ],
+        );
+        for (final row in mainUnknowns) {
+          expect(
+            row['message'],
+            contains('Conflicting observations of MAIN MAIN'),
+          );
+          expect(row['recovery_hints'], isNotEmpty);
+        }
+      }
       expect(assessment.files.toList(), before, reason: scenario);
       expect(corpus.files, ['inner/lib/a.dart']);
     }

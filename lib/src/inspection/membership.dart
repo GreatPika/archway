@@ -4,6 +4,23 @@ import '../plan/repository_path.dart';
 import 'project_evidence.dart';
 import 'source_coverage.dart';
 
+/// Explain the selected native name facet without inferring a missing document.
+StructuralProofFailure packageNameFailure(
+  PackageDeclarationRoot? native,
+  String root, {
+  String? observedMain,
+}) {
+  final path = native?.mainPath ?? native?.mainManifest?.path ?? observedMain;
+  final fact = native?.mainFact;
+  final status = fact == null
+      ? 'document/name unavailable'
+      : 'document ${fact.documentStatus}, name ${fact.nameStatus}';
+  return StructuralProofFailure(
+    'Native package.name for $root is unproved: MAIN ${path ?? '(location unavailable)'} $status.',
+    'Restore stable native MAIN document and name proof for $root${path == null ? '' : ' at $path'}, then rerun check.',
+  );
+}
+
 /// Invocation-local immutable relation; compiler context membership stays separate.
 class PackageMembershipEvidence {
   final List<MembershipFileFact> files;
@@ -23,6 +40,7 @@ class MembershipRootFact {
   final PackageDeclarationRoot? nativePackage;
   final String path;
   final bool available;
+  final StructuralProofFailure? failure;
   const MembershipRootFact(
     this.profile,
     this.binding,
@@ -30,8 +48,9 @@ class MembershipRootFact {
     this.source,
     this.nativePackage,
     this.path,
-    this.available,
-  );
+    this.available, {
+    this.failure,
+  });
 }
 
 class MembershipFileFact {
@@ -40,6 +59,13 @@ class MembershipFileFact {
   final List<MembershipRootFact> roots;
   final List<MembershipRootFact> unfinishedRoots;
   final bool sourceAvailable;
+  StructuralProofFailure? get failure => !sourceAvailable
+      ? StructuralProofFailure(
+          'Conflicting observations of source ${ownership.path}.',
+          'Stabilize this source and its route, then rerun check.',
+        )
+      : unfinishedRoots.firstOrNull?.failure;
+
   bool get unique =>
       sourceAvailable && roots.length == 1 && unfinishedRoots.isEmpty;
   MembershipFileFact(
@@ -77,6 +103,23 @@ class PackageMembershipFact {
   final bool complete;
   final Set<String> owners;
   final PackageIdentityFact? identity;
+  final PackageDeclarationRoot? nativePackage;
+  final StructuralProofFailure? coverageFailure;
+  // Missing-owner rules share the first failed membership witness lazily.
+  late final StructuralProofFailure? failure = complete
+      ? null
+      : coverageFailure ?? _fileFailure();
+
+  StructuralProofFailure _fileFailure() {
+    final file = files.where((file) => !file.unique).firstOrNull;
+    return file?.failure ??
+        StructuralProofFailure(
+          file == null
+              ? 'Selected current package membership is incomplete.'
+              : 'Current source ${file.ownership.path} has ${file.roots.length} proved package/source-root relations; unique membership is unproved.',
+          'Restore complete unique current membership in the selected package/source-root domain, then rerun check.',
+        );
+  }
 
   /// A unique actual member proves presence even when another domain is unfinished.
   bool? hasCurrentOwner(String owner) => owners.contains(owner)
@@ -92,6 +135,8 @@ class PackageMembershipFact {
     List<MembershipFileFact> files,
     bool complete, {
     this.identity,
+    this.nativePackage,
+    this.coverageFailure,
   }) : roots = List.unmodifiable(roots),
        files = List.unmodifiable(files),
        complete = complete && files.every((file) => file.unique),
@@ -229,7 +274,8 @@ class PackageMembershipJoin {
   }
 
   // Every conjunct qualifies the same original no-follow root/native identity.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // Each ordered conjunct qualifies this one no-follow root/native identity; its first failed guard supplies a cause without a second qualification walk.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   MembershipRootFact _root(
     PackageDiscoveryProfile profile,
     PackageDependencyBinding binding,
@@ -244,17 +290,40 @@ class PackageMembershipJoin {
         '${binding.root == './' ? '' : binding.root}${key == './' ? '' : key}';
     final logical = path.isEmpty ? './' : path;
     final directory = native?.canonicalDirectory;
-    final available =
-        source?.kind == 'directory' &&
-        source?.endpoint == true &&
-        source?.path == logical &&
-        directory != null &&
-        native?.mainManifest != null &&
-        source?.withinCanonicalDirectory(directory) == true &&
-        !conflictedProjects.contains(profile.project.id) &&
-        !_conflicted(binding.root) &&
-        !_conflicted(logical) &&
-        (mainPath == null || !_conflicted(mainPath));
+    final failure =
+        source?.kind != 'directory' ||
+            source?.endpoint != true ||
+            source?.path != logical
+        ? StructuralProofFailure(
+            'Source-root endpoint $logical is unproved (observed kind: ${source?.kind ?? 'unavailable'}).',
+            'Provide a real no-follow directory at $logical and restore its endpoint proof, then rerun check.',
+          )
+        : directory == null || native?.mainManifest == null
+        ? StructuralProofFailure(
+            'Native package directory or MAIN identity at ${binding.root} is unproved.',
+            'Restore native directory and MAIN identity proof for ${binding.root}, then rerun check.',
+          )
+        : source?.withinCanonicalDirectory(directory) != true
+        ? StructuralProofFailure(
+            'Source root $logical is not proved within the native package directory ${binding.root}.',
+            'Restore the source-root route within this package directory, then rerun check.',
+          )
+        : conflictedProjects.contains(profile.project.id)
+        ? StructuralProofFailure(
+            'Conflicting project observations for ${profile.project.id}.',
+            'Stabilize project inputs and rerun check.',
+          )
+        : _conflicted(binding.root) || _conflicted(logical)
+        ? StructuralProofFailure(
+            'Conflicting observations of package/source-root route $logical.',
+            'Stabilize this package and source-root route, then rerun check.',
+          )
+        : mainPath != null && _conflicted(mainPath)
+        ? StructuralProofFailure(
+            'Conflicting observations of MAIN $mainPath.',
+            'Stabilize MAIN $mainPath and its route, then rerun check.',
+          )
+        : null;
     return MembershipRootFact(
       profile,
       binding,
@@ -262,7 +331,8 @@ class PackageMembershipJoin {
       source,
       native,
       logical,
-      available,
+      failure == null,
+      failure: failure,
     );
   }
 
@@ -275,13 +345,17 @@ class PackageMembershipJoin {
     final packages = <PackageMembershipFact>[];
     for (final entry in _roots.entries) {
       for (final package in entry.value.entries) {
+        final failure = _incomplete(entry.key, package.value);
         packages.add(
           PackageMembershipFact(
             entry.key,
             package.key,
             package.value,
             _members[(entry.key, package.key)] ?? const [],
-            _complete(entry.key, package.value),
+            failure == null,
+            coverageFailure: failure,
+            nativePackage:
+                evidence[entry.key.project.id]?.declarations[package.key.root],
             identity: _identity(package.value),
           ),
         );
@@ -333,22 +407,35 @@ class PackageMembershipJoin {
 
   // Selected domains subtract only explicit membership exclusions; an ordinary
   // excluded subtree is an unobserved gap even under a completed ancestor.
-  bool _complete(
+  StructuralProofFailure? _incomplete(
     PackageDiscoveryProfile profile,
     List<MembershipRootFact> roots,
   ) {
     final selection = profile.membership;
-    if (selection == null) return false;
+    if (selection == null) {
+      return const StructuralProofFailure(
+        'Package membership selection is unavailable.',
+        'Select the package membership domain before checking owner presence.',
+      );
+    }
     final exclusions = _exclusions[profile]!;
-    return roots.every((root) {
+    for (final root in roots) {
       final domains = selection.scope == null
           ? [root.path]
           : _scopes[profile]!.intersections(root.path);
-      return domains.every(
-        (domain) =>
-            exclusions.covers(domain) ||
-            root.available && _coverage.complete(domain, excluded: exclusions),
-      );
-    });
+      for (final domain in domains) {
+        if (exclusions.covers(domain)) continue;
+        if (!root.available) {
+          return root.failure ??
+              StructuralProofFailure(
+                'Source-root proof for ${root.path} is unavailable.',
+                'Restore this selected source-root proof and rerun check.',
+              );
+        }
+        final failure = _coverage.failure(domain, excluded: exclusions);
+        if (failure != null) return failure;
+      }
+    }
+    return null;
   }
 }

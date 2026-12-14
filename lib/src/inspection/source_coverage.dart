@@ -1,6 +1,37 @@
 import '../plan/repository_path.dart';
 import '../plan/project_format.dart';
+import 'input_observation.dart';
 import 'project_evidence.dart' show CanonicalCorpus, PackageSearchEvidence;
+
+/// Publish only the original portable structural file, directory or root scope.
+String? structuralDiagnosticPath(String? path) {
+  if (path == null) return null;
+  try {
+    return normalizeRepositoryPath(path) == path ? path : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Detached explanation of the predicate that could not be established.
+final class StructuralProofFailure {
+  final String message;
+  final String recoveryHint;
+  const StructuralProofFailure(this.message, this.recoveryHint);
+}
+
+/// The same detached cause supplies text and recovery without another decision.
+extension StructuralProofExplanation on StructuralProofFailure? {
+  String explain(String context) => switch (this) {
+    final failure? => '$context ${failure.message}',
+    null => context,
+  };
+
+  List<String> get recoveryHints => switch (this) {
+    final failure? => [failure.recoveryHint],
+    null => const [],
+  };
+}
 
 // An observed inventory/route can qualify every descendant of its native path.
 // Scope and owns retain exact/prefix semantics in their own admission checks.
@@ -91,8 +122,15 @@ final class SourcePathIndex {
 
   /// Returns original lexical paths. A directory includes an exact path at
   /// its own stem only when that endpoint is also a candidate.
-  Iterable<String> overlapping(String domain, {bool includeEndpoint = false}) =>
-      _overlapping(domain, includeEndpoint: includeEndpoint);
+  Iterable<String> overlapping(
+    String domain, {
+    bool includeEndpoint = false,
+    bool physical = false,
+  }) => _overlapping(
+    domain,
+    includeEndpoint: includeEndpoint,
+    physical: physical,
+  );
 
   Iterable<String> _overlapping(
     String path, {
@@ -187,15 +225,21 @@ final class SourceCoverage {
   final SourcePathIndex _completed;
   final SourcePathIndex _policyExclusions;
   final SourcePathIndex _physicalGaps;
+  final Map<String, InputRefusal> _refusals;
+  final Set<String> _conflicts;
 
   SourceCoverage({
     required this.format,
     required Iterable<String> completed,
     required Iterable<String> policyExclusions,
     required Iterable<String> physicalGaps,
+    Map<String, InputRefusal> refusals = const {},
+    Iterable<String> conflicts = const [],
   }) : _completed = SourcePathIndex(completed),
        _policyExclusions = SourcePathIndex(policyExclusions),
-       _physicalGaps = SourcePathIndex(physicalGaps);
+       _physicalGaps = SourcePathIndex(physicalGaps),
+       _refusals = refusals.isEmpty ? const {} : Map.unmodifiable(refusals),
+       _conflicts = conflicts.toSet();
 
   factory SourceCoverage.forCorpus(
     CanonicalCorpus corpus,
@@ -215,6 +259,8 @@ final class SourceCoverage {
       completed: corpus.completedScopes.followedBy(exactEndpoints),
       policyExclusions: literalExclusions.followedBy(prunedDirectories),
       physicalGaps: corpus.sourceGaps.followedBy(conflicts),
+      refusals: corpus.sourceRefusals,
+      conflicts: conflicts,
     );
   }
 
@@ -222,19 +268,60 @@ final class SourceCoverage {
     String domain, {
     SourcePathIndex? excluded,
     bool direct = false,
-  }) =>
-      excluded?.covers(domain) == true ||
-      _completed.covers(domain) &&
-          !_policyExclusions
-              ._overlapping(domain, directFormat: direct ? format : null)
-              .any((path) => excluded?.covers(path) != true) &&
-          !_physicalGaps
-              ._overlapping(
-                domain,
-                physical: true,
-                directFormat: direct ? format : null,
-              )
-              .any((gap) => !_excludedGap(gap, domain, excluded, direct));
+  }) => failure(domain, excluded: excluded, direct: direct) == null;
+
+  StructuralProofFailure? failure(
+    String domain, {
+    SourcePathIndex? excluded,
+    bool direct = false,
+  }) {
+    if (excluded?.covers(domain) == true) return null;
+    final completed = _completed.covers(domain);
+    if (completed) {
+      for (final path in _policyExclusions._overlapping(
+        domain,
+        directFormat: direct ? format : null,
+      )) {
+        if (excluded?.covers(path) == true) continue;
+        return StructuralProofFailure(
+          'Policy exclusion $path leaves source inventory for $domain unobserved.',
+          'Include this source domain or explicitly align the structural membership exclusion, then rerun check.',
+        );
+      }
+    }
+    return _gapFailure(domain, excluded, direct) ??
+        (completed
+            ? null
+            : StructuralProofFailure(
+                'Source inventory for $domain is unfinished.',
+                'Include and finish observing the selected source domain $domain, then rerun check.',
+              ));
+  }
+
+  StructuralProofFailure? _gapFailure(
+    String domain,
+    SourcePathIndex? excluded,
+    bool direct,
+  ) {
+    for (final gap in _physicalGaps._overlapping(
+      domain,
+      physical: true,
+      directFormat: direct ? format : null,
+    )) {
+      if (_excludedGap(gap, domain, excluded, direct)) continue;
+      final refusal = _refusals[gap];
+      final path = structuralDiagnosticPath(gap);
+      final location = path == null ? '' : ' at $path';
+      return StructuralProofFailure(
+        _conflicts.contains(gap)
+            ? 'Conflicting observations$location leave source inventory for $domain unproved.'
+            : 'Source inventory for $domain is unfinished$location.${refusal == null ? '' : ' ${refusal.message}'}',
+        refusal?.recoveryHint ??
+            'Restore complete stable source inventory for $domain, then rerun check.',
+      );
+    }
+    return null;
+  }
 
   // An untyped failed endpoint may hide both a file and descendants. An
   // exact mask alone cannot close the descendant part of that failed route.

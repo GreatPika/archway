@@ -170,6 +170,11 @@ class _ForbiddenPaths {
   final Map<bool, _ForbiddenPathDispatch> dispatch = {};
   final List<Map<String, Object?>> violations;
   final List<Map<String, Object?>> unknowns;
+  // Preserve one unavailable row for each original pointer, path and project.
+  // Index only grounded causes so a placeholder cannot hide a later known cause.
+  // Nonportable paths retain their original internal identity when the public
+  // anchor is null. Confirmed findings bypass this invocation-local index.
+  late final _unavailableAssertions = <(String, String?, String?)>{};
   final _sourceModes = <bool>{};
   final _sourceProfiles = <PackageDiscoveryProfile>{};
   final _mainModes = <bool>{};
@@ -383,7 +388,8 @@ class _ForbiddenPaths {
       _extraOwners.putIfAbsent(path, () => plan.owner(path));
 
   // One C progression performs dispatch, exact subtraction and OR reduction.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // Each current source reduces all applicable OR branches once, carrying the selected branch cause only when no branch is decisive.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
   void sources(Iterable<Ownership> sources) {
     if (!needsSources) return;
     for (final ownership in sources) {
@@ -392,7 +398,11 @@ class _ForbiddenPaths {
       for (final entry in dispatch.entries) {
         if (!_sourceModes.contains(entry.key)) continue;
         final view = _ForbiddenPathView(entry.key ? path.toLowerCase() : path);
-        final matches = <ForbiddenPathRule, bool?>{};
+        final matches =
+            <
+              ForbiddenPathRule,
+              ({bool? selected, StructuralProofFailure? failure})
+            >{};
         for (final (rule, branch) in entry.value.select(view.parts)) {
           if (_sourceInert.contains((rule, branch)) ||
               rule.exempt.contains(view.path) ||
@@ -407,18 +417,19 @@ class _ForbiddenPaths {
             path,
             rawAvailable: rawAvailable,
           );
-          if (result == false) continue;
-          if (result == true || !matches.containsKey(rule)) {
+          if (result.selected == false) continue;
+          if (result.selected == true || !matches.containsKey(rule)) {
             matches[rule] = result;
           }
         }
         for (final entry in matches.entries) {
           finding(
             entry.key,
-            entry.value == true
+            entry.value.selected == true
                 ? 'STRUCTURE_PATH_FORBIDDEN'
                 : 'STRUCTURE_UNAVAILABLE',
             path,
+            failure: entry.value.failure,
           );
         }
       }
@@ -449,8 +460,9 @@ class _ForbiddenPaths {
 
   // Membership, native name and prior placement are separate finite conjuncts.
   // Reduce known false before unknown in this one owner-boundary decision.
-  // ignore: halstead-volume, cyclomatic-complexity
-  bool? sourceSelection(
+  // One finite conjunction retains false-before-unknown and the exact unavailable operand; a separate diagnostic evaluator could disagree with selector eligibility.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
+  ({bool? selected, StructuralProofFailure? failure}) sourceSelection(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
     String path, {
@@ -458,12 +470,21 @@ class _ForbiddenPaths {
   }) {
     final profile = rule.profile;
     final values = <bool?>[rawAvailable ? true : null];
-    if (profile == null) return values.single;
+    var failure = rawAvailable
+        ? null
+        : StructuralProofFailure(
+            'Conflicting observations of source $path prevent current-path eligibility proof.',
+            'Stabilize this source and its route, then rerun check.',
+          );
+    if (profile == null) return (selected: values.single, failure: failure);
     final member = _members[(profile, path)];
-    if (member == null) return false;
+    if (member == null) return (selected: false, failure: null);
     final file = member.file;
     final selectedRoot = member.rootsByBinding[branch.root];
-    if (branch.root != null && selectedRoot == null) return false;
+    final root = selectedRoot ?? member.roots.singleOrNull;
+    if (branch.root != null && selectedRoot == null) {
+      return (selected: false, failure: null);
+    }
     values.add(
       file.unique
           ? true
@@ -472,9 +493,14 @@ class _ForbiddenPaths {
           ? false
           : null,
     );
+    if (values.last == null) failure ??= file.failure;
     if (branch.packageName case final expected?) {
-      final root = selectedRoot ?? member.roots.singleOrNull;
       values.add(root == null ? null : _sourceNameMatches(root, expected));
+      if (values.last == null && root != null) {
+        failure ??=
+            root.failure ??
+            packageNameFailure(root.nativePackage, root.binding.root);
+      }
     }
     if (branch.route != null || branch.placement != null) {
       final placement = _placements[(profile, path)];
@@ -484,9 +510,20 @@ class _ForbiddenPaths {
             ? null
             : selected,
       );
+      if (values.last == null) {
+        failure ??=
+            file.failure ??
+            packageNameFailure(
+              selectedRoot?.nativePackage ??
+                  member.roots.singleOrNull?.nativePackage,
+              selectedRoot?.binding.root ??
+                  member.roots.singleOrNull?.binding.root ??
+                  profile.pointer,
+            );
+      }
     }
-    if (values.contains(false)) return false;
-    return values.contains(null) ? null : true;
+    if (values.contains(false)) return (selected: false, failure: null);
+    return (selected: values.contains(null) ? null : true, failure: failure);
   }
 
   // Selected and discovered actual MAINs merge by logical path/project. The
@@ -549,6 +586,22 @@ class _ForbiddenPaths {
       if (!main.current) continue;
       final rawAvailable = _mainAvailable(main);
       final name = _qualifiedMainName(main);
+      final nativePath = main.native?.mainPath;
+      late final resource = main.displayResource;
+      late final subject = resource == null
+          ? 'the selected MAIN'
+          : 'MAIN $resource';
+      late final failure =
+          !rawAvailable ||
+              (nativePath != null && _rawConflicts.covers(nativePath))
+          ? StructuralProofFailure(
+              _rawConflicts.covers(main.path) ||
+                      (nativePath != null && _rawConflicts.covers(nativePath))
+                  ? 'Conflicting observations of $subject prevent current MAIN eligibility proof.'
+                  : 'Original regular-file proof for $subject is unavailable after qualification.',
+              'Restore stable regular-file proof for $subject, then rerun check.',
+            )
+          : _mainNameFailure(main, resource);
       for (final entry in dispatch.entries) {
         if (!_mainModes.contains(entry.key)) continue;
         final view = _ForbiddenPathView(
@@ -589,10 +642,31 @@ class _ForbiddenPaths {
                 : 'STRUCTURE_UNAVAILABLE',
             main.publicPath,
             project: main.project,
+            identityPath: main.path,
+            failure: entry.value == null ? failure : null,
           );
         }
       }
     }
+  }
+
+  StructuralProofFailure _mainNameFailure(
+    _ForbiddenMain main,
+    String? resource,
+  ) {
+    final root = structuralDiagnosticPath(main.root);
+    final native = main.native;
+    final path = native?.mainPath ?? native?.mainManifest?.path;
+    if (root != null &&
+        resource != null &&
+        (path == null || structuralDiagnosticPath(path) != null)) {
+      return packageNameFailure(native, root, observedMain: resource);
+    }
+    final subject = resource == null ? 'the selected MAIN' : 'MAIN $resource';
+    return StructuralProofFailure(
+      'Native package.name proof for $subject is unavailable.',
+      'Restore stable native MAIN document and name proof for $subject, then rerun check.',
+    );
   }
 
   void coverage(PackageMembershipEvidence? membership) {
@@ -672,6 +746,11 @@ class _ForbiddenPaths {
       // Raw failures may name an unclassified physical ancestor. Intersect that
       // region with the original selected exact/prefix bound before dispatch.
       final region = gap.endsWith('/') ? gap : '$gap/';
+      final failure = _coverageFailure(
+        'Source inventory',
+        gap,
+        corpus.sourceRefusals[gap],
+      );
       final knownDirectory = gap.endsWith('/');
       for (final selection in domains.overlapping(
         gap,
@@ -686,7 +765,12 @@ class _ForbiddenPaths {
         if (_excludedCovers(bounded)) continue;
         final includeEndpoint = !knownDirectory && bounded != selection.path;
         if (profile == null) {
-          unavailable('source', bounded, includeEndpoint: includeEndpoint);
+          unavailable(
+            'source',
+            bounded,
+            includeEndpoint: includeEndpoint,
+            failure: failure,
+          );
         } else if (!_excludedCovers(bounded, profile: profile)) {
           unavailable(
             'source',
@@ -695,6 +779,7 @@ class _ForbiddenPaths {
             profileOnly: true,
             sourceRoot: selection.root,
             includeEndpoint: includeEndpoint,
+            failure: failure,
           );
         }
       }
@@ -725,6 +810,22 @@ class _ForbiddenPaths {
     _selectedMainCoverage();
   }
 
+  StructuralProofFailure _coverageFailure(
+    String subject,
+    String gap,
+    InputRefusal? refusal,
+  ) {
+    final path = structuralDiagnosticPath(gap);
+    final location = path == null ? 'in the selected domain' : 'at $path';
+    return StructuralProofFailure(
+      _rawConflicts.covers(gap)
+          ? 'Conflicting observations $location prevent $subject coverage proof.'
+          : '$subject $location is unfinished.${refusal == null ? '' : ' ${refusal.message}'}',
+      refusal?.recoveryHint ??
+          'Restore complete stable $subject $location, then rerun check.',
+    );
+  }
+
   void _mainSearchGap(
     PackageDiscoveryProfile profile,
     SourcePathIndex selected,
@@ -732,6 +833,11 @@ class _ForbiddenPaths {
     String gap,
   ) {
     final region = gap.endsWith('/') ? gap : '$gap/';
+    final failure = _coverageFailure(
+      'MAIN search',
+      region,
+      _packageSearches[profile]?.refusals[gap],
+    );
     // An untyped raw path can affect an endpoint as well as its descendants.
     // Only the original search bounds can authorize either part of that gap.
     if (gap != region && selected.covers(gap) && !excluded.covers(gap)) {
@@ -742,6 +848,7 @@ class _ForbiddenPaths {
         project: profile.project.id,
         findingDomain: region,
         fixedBasename: plan.format.mainManifestBasename,
+        failure: failure,
       );
     }
     final domains = selected.covers(region)
@@ -759,6 +866,7 @@ class _ForbiddenPaths {
         includeEndpoint: false,
         completed: excluded,
         fixedBasename: plan.format.mainManifestBasename,
+        failure: failure,
       );
     }
   }
@@ -787,10 +895,16 @@ class _ForbiddenPaths {
         includeEndpoint: false,
         completed: completed,
         fixedBasename: plan.format.mainManifestBasename,
+        failure: StructuralProofFailure(
+          'Cancelled traversal left MAIN search in $scope unfinished.',
+          'Rerun check and allow the selected MAIN search to finish.',
+        ),
       );
     }
   }
 
+  // Qualified original/current MAIN evidence must close both unscoped and selected-profile coverage in one pass without another declaration inventory.
+  // ignore: halstead-volume
   void _selectedMainCoverage() {
     for (final project in evidence.values) {
       for (final entry in project.declarations.entries) {
@@ -805,11 +919,16 @@ class _ForbiddenPaths {
                     .isNotEmpty)) {
           continue;
         }
+        final failure = StructuralProofFailure(
+          'Current MAIN regular-file presence at $path is unproved.',
+          'Restore stable regular-file MAIN observation at $path, then rerun check.',
+        );
         unavailable(
           'main',
           path,
           project: project.request.project.id,
           unscopedOnly: true,
+          failure: failure,
         );
         for (final profile
             in _selectedProfiles[(project.request.project.id, entry.key)] ??
@@ -820,6 +939,7 @@ class _ForbiddenPaths {
             profile: profile,
             profileOnly: true,
             project: project.request.project.id,
+            failure: failure,
           );
         }
       }
@@ -869,6 +989,10 @@ class _ForbiddenPaths {
         sourceRoot: selection.root,
         includeEndpoint: false,
         completed: completed,
+        failure: StructuralProofFailure(
+          'Cancelled traversal left source inventory for $path unfinished.',
+          'Rerun check and allow this selected source inventory to finish.',
+        ),
       );
     }
   }
@@ -889,6 +1013,7 @@ class _ForbiddenPaths {
     SourcePathIndex? completed,
     String? findingDomain,
     String? fixedBasename,
+    StructuralProofFailure? failure,
   }) {
     final exact = repositoryPathKind(domain) == RepositoryPathKind.exact;
     if (kind == 'source' && exact && !plan.format.isSourcePath(domain)) return;
@@ -992,6 +1117,7 @@ class _ForbiddenPaths {
         'STRUCTURE_UNAVAILABLE',
         findingDomain ?? domain,
         project: project,
+        failure: failure,
       );
     }
   }
@@ -1612,18 +1738,37 @@ class _ForbiddenPaths {
         (branch.owner == null || _ownerOf(path).ownerId == branch.owner?.id);
   }
 
+  // Original rule, code, public path, project and detached cause are independent fields.
+  // A hidden public anchor cannot replace the original MAIN identity used for deduplication.
+  // ignore: number-of-parameters
   void finding(
     ForbiddenPathRule rule,
     String code,
     String? path, {
     String? project,
+    String? identityPath,
+    StructuralProofFailure? failure,
   }) {
+    final effectiveProject = project ?? rule.profile?.project.id;
+    final portablePath = structuralDiagnosticPath(path);
+    if (code == 'STRUCTURE_UNAVAILABLE' &&
+        failure != null &&
+        !_unavailableAssertions.add((
+          rule.pointer,
+          identityPath ?? portablePath ?? path,
+          effectiveProject,
+        ))) {
+      return;
+    }
     (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
       inspectionDiagnostic(
         code,
-        'Configured current path assertion at ${rule.pointer}.',
-        path: path,
-        project: project ?? rule.profile?.project.id,
+        failure.explain(
+          'Configured current path assertion at ${rule.pointer}.',
+        ),
+        recoveryHints: failure.recoveryHints,
+        path: portablePath,
+        project: effectiveProject,
         pointer: rule.pointer,
       ),
     );
@@ -1700,6 +1845,36 @@ class _ForbiddenMain {
   bool get current =>
       selected.any((original) => original.original.kind == 'file') ||
       discovered?.mainFile == true && discovered?.mainInSearch == true;
+
+  String? get displayResource {
+    final portable = structuralDiagnosticPath(publicPath);
+    if (portable != null) return portable;
+    String? observed;
+    for (final input in selected) {
+      if (input.original.kind != 'file') continue;
+      final canonical = _encodedFileUri(input.original.canonical);
+      if (canonical != null) return canonical;
+      observed ??= _encodedFileUri(input.original.observed);
+    }
+    return observed;
+  }
+
+  static String? _encodedFileUri(String? value) {
+    if (value == null) return null;
+    // URI parsing may collapse an original alias/.. route. Validate its encoded
+    // literal portions without replacing the already detached display string.
+    final literalParts = value.replaceAll(RegExp(r'%[0-9a-fA-F]{2}'), '');
+    if (Uri.encodeFull(literalParts) != literalParts) return null;
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+            uri.scheme == 'file' &&
+            uri.hasAbsolutePath &&
+            uri.userInfo.isEmpty &&
+            !uri.hasQuery &&
+            !uri.hasFragment
+        ? value
+        : null;
+  }
 
   String _portablePrefix() {
     final parts = path.split('/');
