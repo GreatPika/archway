@@ -137,6 +137,97 @@ void main() {
   });
 
   test(
+    'selected MAIN string provider failure stays generic beside invalid names',
+    () async {
+      final root = await _prepared(sources: false);
+      await _manifest(root, 'broken', 'dependencies: {unreadable: any}\n');
+      await _manifest(
+        root,
+        'good',
+        'dependencies: {kept: any, bad-name: any}\n',
+      );
+      await _manifest(root, 'inactive', 'dependencies: [\n');
+      await _policy(root, '''  packages:
+    - {project: app, root: broken/, owner: app, dependencies: {required: [missing]}}
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
+''');
+      final broken = p.join(root.path, 'broken', 'pubspec.yaml');
+      final inactive = p.join(root.path, 'inactive', 'pubspec.yaml');
+      final events = <String>[];
+      var refused = false;
+      final report =
+          await _FileTrace(
+            {broken, inactive},
+            events,
+            onRead: (path, phase) {
+              if (p.normalize(path) == broken &&
+                  phase == 'before' &&
+                  !refused) {
+                refused = true;
+                Error.throwWithStackTrace(
+                  'PRIVATE_PROVIDER_STRING_SENTINEL',
+                  StackTrace.current,
+                );
+              }
+            },
+          ).run(
+            () =>
+                Inspection(adapter: dartAdapterBinding)
+                    .check(RepositorySelection(root.path)),
+          );
+      expect(report.diagnostics, isEmpty);
+      final issues = jsonObjects(report.payload['unknowns']);
+      expect(issues, hasLength(2));
+      final nameIssue = issues.singleWhere(
+        (row) => row['path'] == 'good/pubspec.yaml',
+      );
+      expect(
+        nameIssue['message'],
+        contains(
+          'section entry admission: Invalid dependencies name at entry 2.',
+        ),
+      );
+      expect(nameIssue['recovery_hints'], [
+        'Repair the invalid dependency name in good/pubspec.yaml and rerun check.',
+      ]);
+      final issue = issues.singleWhere(
+        (row) => row['path'] == 'broken/pubspec.yaml',
+      );
+      expect(issue['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+      expect(issue['project_id'], 'app');
+      expect(
+        issue['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies',
+      );
+      expect(issue['source_range'], isNull);
+      expect(
+        {
+          'message': issue['message'],
+          'recovery_hints': issue['recovery_hints'],
+        },
+        {
+          'message': 'Cannot analyze dependencies in broken/pubspec.yaml (/external_dependencies/packages/0/dependencies): readInput: Declaration acquisition failed (String).',
+          'recovery_hints': [
+            'Rerun check against stable selected declaration inputs; inspect the reported operation if the failure persists.',
+          ],
+        },
+      );
+      expect(
+        jsonEncode(report.payload),
+        isNot(contains('PRIVATE_PROVIDER_STRING_SENTINEL')),
+      );
+      expect(
+        jsonObjects(report.payload['violations']).map((row) => row['code']),
+        ['PACKAGE_DEPENDENCY_NOT_ALLOWED'],
+      );
+      expect(events, contains('sync:$broken'));
+      expect(events, isNot(contains('sync:$inactive')));
+      expect(events, isNot(contains('async:$inactive')));
+      expect(report.status, 'incomplete');
+    },
+  );
+
+  test(
     'malformed selected MAIN identifies original YAML range and recovery',
     () async {
       final root = await _prepared(sources: false);

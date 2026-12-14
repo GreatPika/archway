@@ -233,6 +233,12 @@ class _DeclarationCancelled implements Exception {
   const _DeclarationCancelled();
 }
 
+class _InvalidDependencyName implements Exception {
+  final String section;
+  final int position;
+  const _InvalidDependencyName(this.section, this.position);
+}
+
 class _PathDemand {
   final String path;
   final String native;
@@ -591,7 +597,7 @@ _readBinding(
               sectionName,
               path,
               _declarationRefusal(
-                'Invalid $sectionName name at entry $sectionPosition.',
+                _InvalidDependencyName(sectionName, sectionPosition),
                 path,
                 'section entry admission',
               ),
@@ -736,8 +742,8 @@ DeclarationInputRefusal _declarationRefusal(
       'Inspection cancelled.',
       'Rerun check after cancellation with stable selected manifests.',
     ),
-    String() => (
-      failure,
+    _InvalidDependencyName() => (
+      'Invalid ${failure.section} name at entry ${failure.position}.',
       'Repair the invalid dependency name in $resource and rerun check.',
     ),
     DartDiagnosticFailure() => (
