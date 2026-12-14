@@ -284,7 +284,7 @@ class DartParts {
         _admit(seeds, path);
         if (!uri.file.exists) {
           _recordGap(
-            'Reachable physical owner source is absent at ${File(path).uri}.',
+            'Reachable physical owner source is unavailable at ${File(path).uri}.',
           );
         }
         _budget();
@@ -303,7 +303,7 @@ class DartParts {
   ) {
     if (!file.exists) {
       _recordGap(
-        'Discovered physical owner source is absent at ${File(file.path).uri}.',
+        'Discovered physical owner source is unavailable at ${File(file.path).uri}.',
       );
       return;
     }

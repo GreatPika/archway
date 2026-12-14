@@ -88,6 +88,80 @@ void main() {
     );
   });
 
+  for (final imported in [false, true]) {
+    test(
+      '${imported ? 'imported' : 'inventoried'} undecodable owner source stays unavailable without losing forward facts',
+      () async {
+        final root = await dartFixture(
+          main:
+              "library named; ${imported ? "import 'package:budget_package/c000000.dart'; " : ''}import '../core/private.dart'; part '../core/member.dart';",
+        );
+        await File('${root.path}/lib/core/member.dart')
+            .writeAsString('part of named;');
+        final external = await createExternalBudgetPackage(1);
+        addTearDown(() => external.delete(recursive: true));
+        final undecodable = File('${external.path}/lib/c000000.dart');
+        await undecodable.writeAsBytes([0xff]);
+        await selectBudgetPackage(root, external);
+        expect(await undecodable.exists(), true);
+        final report = await Inspection(adapter: dartAdapterBinding)
+            .check(RepositorySelection(root.path));
+        expect(await undecodable.exists(), true);
+        expect(report.status, 'incomplete');
+        final issues = jsonObjects(report.payload['unknowns'])
+            .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
+        expect(issues, hasLength(2));
+        for (final issue in issues) {
+          expect(issue['project_id'], 'app');
+          expect(
+            issue['message'],
+            'A unique compatible physical part owner is not proven. ${imported ? 'Reachable' : 'Discovered'} physical owner source is unavailable at ${undecodable.uri}.',
+          );
+          expect(issue['recovery_hints'], [
+            'Repair the reported owner-discovery input or inventory gap, then rerun inspection.',
+          ]);
+        }
+        final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+        expect(
+          edges.singleWhere((edge) => edge['kind'] == 'part')['resolution'],
+          {
+            'kind': 'local',
+            'path': 'lib/core/member.dart',
+            'canonical_file_uri': File('${root.path}/lib/core/member.dart').uri
+                .toString(),
+            'via_path': null,
+          },
+        );
+        expect(
+          edges.singleWhere((edge) => edge['kind'] == 'part_of')['resolution'],
+          {'kind': 'unresolved'},
+        );
+        final independent = edges.singleWhere(
+          (edge) => edge['specifier'] == '../core/private.dart',
+        );
+        expect(independent['project_id'], 'app');
+        expect(independent['source'], 'lib/app/main.dart');
+        expect(independent['kind'], 'import');
+        expect(jsonObject(independent['resolution'])['kind'], 'local');
+        expect(
+          jsonObject(independent['resolution'])['path'],
+          'lib/core/private.dart',
+        );
+        expect(
+          jsonObjects(report.payload['violations']).where(
+            (issue) =>
+                issue['code'] == 'DEPENDENCY_NOT_ALLOWED' &&
+                issue['path'] == 'lib/app/main.dart' &&
+                issue['project_id'] == 'app' &&
+                jsonEncode(issue['source_range']) ==
+                    jsonEncode(independent['source_range']),
+          ),
+          hasLength(1),
+        );
+      },
+    );
+  }
+
   test('owner package inventory refusal retains native directory and independent provenance', () async {
     final root = await dartFixture(
       main: "library named; part '../core/member.dart';",
