@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+const _aliasHopLimit = 40;
+
 /// Private filesystem reader shared by root selection and input observation.
 /// Link witnesses use the text exposed by dart:io, not raw OS bytes.
 // One private namespace owns lossless URI decoding and link-witness acquisition.
@@ -115,12 +117,10 @@ class PhysicalPaths {
         if (type != FileSystemEntityType.link) {
           continue;
         }
-        if (++hops > 40 || !active.add(current)) {
-          throw FileSystemException(
-            'Cannot verify cyclic alias chain',
-            current,
-          );
+        if (++hops > _aliasHopLimit) {
+          throw AliasHopLimitExceeded(current, _aliasHopLimit);
         }
+        if (!active.add(current)) throw CyclicAliasChain(current);
         final link = current;
         // Admit the original link before acquiring any target information.
         onLink?.call(link);
@@ -214,6 +214,18 @@ class PhysicalFileTrace extends PhysicalPathTrace {
   final String readPath;
   PhysicalFileTrace(String path, List<Map<String, String>> hops, this.readPath)
     : super(path, FileSystemEntityType.file, hops);
+}
+
+final class CyclicAliasChain extends FileSystemException {
+  CyclicAliasChain(String path)
+    : super('Cannot verify cyclic alias chain', path);
+}
+
+final class AliasHopLimitExceeded extends FileSystemException {
+  final int limit;
+
+  AliasHopLimitExceeded(String path, this.limit)
+    : super('Cannot verify alias chain beyond $limit links', path);
 }
 
 /// First non-directory prefix encountered before a native continuation.

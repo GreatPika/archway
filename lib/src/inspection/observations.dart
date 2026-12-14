@@ -973,6 +973,9 @@ Future<T> captureInputOperation<T>(
   }
 }
 
+// Keep each safe reason paired with its repair and the existing operation-based
+// fallback in one refusal projection rather than splitting its classification.
+// ignore: cyclomatic-complexity
 InputRefusal inputRefusal(
   String operation,
   String native,
@@ -983,22 +986,34 @@ InputRefusal inputRefusal(
     FileSystemException(path: final path?) => path,
     _ => native,
   };
-  final reason = switch (error) {
-    FileSystemException(osError: OSError(errorCode: 13 || 1)) =>
+  final (reason, recoveryHint) = switch (error) {
+    CyclicAliasChain() => (
+      'the symbolic link route contains a cycle',
+      'Remove the symbolic link cycle and run check again.',
+    ),
+    AliasHopLimitExceeded(:final limit) => (
+      'the symbolic link route exceeds the $limit-link limit',
+      'Shorten the symbolic link route to at most $limit links and run check again.',
+    ),
+    FileSystemException(osError: OSError(errorCode: 13 || 1)) => (
       'permission denied',
-    InvalidIntermediate() => 'a route component is not a directory',
-    FormatException() => 'the physical spelling is not representable',
-    _ => 'filesystem operation refused',
+      null,
+    ),
+    InvalidIntermediate() => ('a route component is not a directory', null),
+    FormatException() => ('the physical spelling is not representable', null),
+    _ => ('filesystem operation refused', null),
   };
   return InputRefusal(
     operation,
     _inputResource(resource, root),
     reason,
-    switch (operation) {
-      'read file' => 'Restore read access to the file and run check again.',
-      'validate physical spelling' => 'Use a portable NFC physical spelling for the selected path and run check again.',
-      _ => 'Restore access and a stable physical route, then run check again.',
-    },
+    recoveryHint ??
+        switch (operation) {
+          'read file' => 'Restore read access to the file and run check again.',
+          'validate physical spelling' => 'Use a portable NFC physical spelling for the selected path and run check again.',
+          _ =>
+            'Restore access and a stable physical route, then run check again.',
+        },
   );
 }
 
