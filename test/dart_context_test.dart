@@ -618,7 +618,7 @@ void main() {
     expect(
       error['message'],
       allOf(
-        contains('/a'),
+        contains('context ${root.uri}a.'),
         contains('enclosing workspace'),
         contains('Expected'),
       ),
@@ -627,6 +627,9 @@ void main() {
       error['message'],
       isNot(contains('a/.dart_tool/package_config.json')),
     );
+    expect(error['recovery_hints'], [
+      'Prepare dependencies at the package or workspace root outside check, then rerun check.',
+    ]);
   });
 
   test(
@@ -1088,6 +1091,9 @@ void main() {
         ),
       ),
     );
+    expect(failure['recovery_hints'], [
+      'Prepare the referenced package or repair the include URI outside check, then rerun check.',
+    ]);
   });
   test('early replay absence preserves the actual parent anchor and resolved resource', () async {
     final root = await dartFixture();
@@ -1121,7 +1127,9 @@ void main() {
         ),
       ),
     );
-    expect(failure['recovery_hints'], contains(contains('outside check')));
+    expect(failure['recovery_hints'], [
+      'Restore the included file or repair its include URI outside check, then rerun check.',
+    ]);
   });
   _testIncludeReadRefusals();
   test('package diamond parse faults choose the first shortest native branch without delimiter guesses', () async {

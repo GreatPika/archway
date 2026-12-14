@@ -3023,6 +3023,11 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
               'start': {'line': 3, 'column': 1},
               'end': {'line': 3, 'column': 1},
             });
+            if (fileName == 'pubspec_overrides.yaml') {
+              expect(issue['recovery_hints'], [
+                'Repair YAML syntax in broken/pubspec_overrides.yaml and rerun check.',
+              ]);
+            }
           } else if (fault == 'section') {
             expect(issue['source_range'], {
               'path': 'broken/$fileName',
