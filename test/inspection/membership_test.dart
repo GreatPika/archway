@@ -843,6 +843,133 @@ void main() {
     }
   });
 
+  test('discovery retains independent search coverage when an expected root is unresolved', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-search-coverage-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    for (final directory in ['west', 'east', 'good/lib', 'missing', 'target']) {
+      await Directory('${root.path}/$directory').create(recursive: true);
+    }
+    for (final directory in ['west', 'east']) {
+      await Link('${root.path}/$directory/hidden').create('../target');
+    }
+    await Link('${root.path}/independent.dart').create('good/lib/a.dart');
+    await File('${root.path}/good/lib/a.dart').writeAsString('class A {}');
+    await File('${root.path}/good/pubspec.yaml').writeAsString('name: good');
+    const pointer = '/structure/discovery/workspace';
+    for (final expectedWest in [false, true]) {
+      final bindings = ['good/', 'missing/', if (expectedWest) 'west/'];
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 2,
+          'subsystems': <Object?>[],
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': ['good/lib/', 'independent.dart'],
+          'exclude': <Object?>[],
+          'nodes': [
+            {
+              'id': 'a',
+              'responsibility': 'A',
+              'owns': ['./'],
+              'public': <Object?>[],
+              'allows': <Object?>[],
+            },
+          ],
+          'external_dependencies': {
+            'packages': [
+              for (final binding in bindings)
+                {'project': 'app', 'root': binding},
+            ],
+          },
+          'structure': {
+            'discovery': {
+              'workspace': {
+                'project': 'app',
+                'bindings': bindings,
+                'scope': ['west/', 'east/', 'good/', 'missing/'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+              },
+            },
+          },
+        }),
+      );
+      final report = await Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
+      ).check(RepositorySelection(root.path));
+      expect(report.diagnostics, isEmpty);
+      final unknowns = jsonObjects(report.payload['unknowns']);
+      final discovery = unknowns
+          .where(
+            (row) =>
+                row['rule_pointer'] == pointer &&
+                (row['message']! as String).startsWith(
+                  'Package discovery for ',
+                ),
+          )
+          .toList();
+      expect(discovery.map((row) => row['path']), [
+        'east/hidden',
+        if (expectedWest) 'west/',
+      ], reason: 'expected west: $expectedWest');
+      final summary = discovery.first;
+      expect(summary['code'], 'STRUCTURE_UNAVAILABLE');
+      expect(summary['project_id'], 'app');
+      expect(summary['source_range'], isNull);
+      expect(
+        summary['message'],
+        'Package discovery for east/ is unfinished.'
+        '${expectedWest ? '' : ' Package discovery for west/ is unfinished.'}',
+      );
+      expect(summary['recovery_hints'], [
+        'Restore complete stable package search in east/, then rerun check.',
+        if (!expectedWest)
+          'Restore complete stable package search in west/, then rerun check.',
+      ]);
+      if (expectedWest) {
+        expect(
+          discovery.last['message'],
+          'Package discovery for west/ is unfinished.',
+        );
+        expect(discovery.last['recovery_hints'], [
+          'Restore complete stable package search for west/, then rerun check.',
+        ]);
+      }
+      expect(
+        jsonObjects(report.payload['violations'])
+            .where((row) => row['rule_pointer'] == pointer)
+            .map((row) => (row['code'], row['path'])),
+        [('STRUCTURE_PACKAGE_MISSING', 'missing/')],
+      );
+      expect(
+        unknowns.map((row) => (row['code'], row['path'])),
+        contains(('SOURCE_SYMLINK', 'independent.dart')),
+      );
+      expect(
+        jsonObjects((report.payload['coverage']! as Map)['files'])
+            .map((row) => row['path']),
+        ['good/lib/a.dart'],
+      );
+      expect(report.status, 'incomplete');
+    }
+  });
+
   for (final expectedObserved in [true, false]) {
     test(
       expectedObserved
@@ -861,7 +988,7 @@ void main() {
               {},
             ),
           ],
-          ['west/', 'west/nested/', 'east/', 'complete/'],
+          ['west/', 'west/nested/', 'east/', 'bare/', 'complete/'],
           [],
           {'lib/': '$pointer/source_roots/0'},
         );
@@ -899,6 +1026,7 @@ void main() {
               [
                 'west/nested/denied/',
                 'east/denied/',
+                'bare/unfinished/',
                 'outside/denied/',
                 if (!expectedObserved) 'west/good/hidden/',
               ],
@@ -954,12 +1082,14 @@ void main() {
           'Package discovery for west/ is unfinished. '
           'Package discovery for west/nested/ is unfinished. '
           'Package discovery for east/ is unfinished. '
+          'Package discovery for bare/ is unfinished. '
           'Cannot resolve directory east/denied: symbolic link loop. '
           'Cannot list directory west/nested/denied: permission denied.',
         );
         expect(diagnostic['recovery_hints'], [
           'Repair the east link loop.',
           'Restore west directory access.',
+          'Restore complete stable package search in bare/, then rerun check.',
         ]);
         if (!expectedObserved) {
           final expectedPackage = assessment.unknowns.last;
