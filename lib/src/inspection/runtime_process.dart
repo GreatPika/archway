@@ -47,21 +47,35 @@ class _RuntimeDeadlineFailure extends _RuntimeProcessFailure {
       );
 }
 
-enum RuntimeFailureReason { spawnRefused, nonzeroExit }
+enum RuntimeFailureReason {
+  spawnRefused,
+  nonzeroExit,
+  outputReadFailed,
+  inputFailed,
+}
 
 class RuntimeFailure implements Exception {
   final Object _cause;
   final bool _cleanupUnconfirmed;
   final String? _operation;
-  RuntimeFailure(this._cause, this._cleanupUnconfirmed, [this._operation]);
+  final RuntimeFailureReason? _reason;
+  RuntimeFailure(
+    this._cause,
+    this._cleanupUnconfirmed, [
+    this._operation,
+    this._reason,
+  ]);
   Map<String, dynamic>? get cleanupDiagnostic =>
       _cleanupUnconfirmed ? _cleanupDiagnostic() : null;
 
-  RuntimeFailureReason? get reason => switch ((_operation, _cause)) {
-    ('Runtime spawn', ProcessException()) => RuntimeFailureReason.spawnRefused,
-    (_, _RuntimeExitFailure()) => RuntimeFailureReason.nonzeroExit,
-    _ => null,
-  };
+  RuntimeFailureReason? get reason =>
+      _reason ??
+      switch ((_operation, _cause)) {
+        ('Runtime spawn', ProcessException()) =>
+          RuntimeFailureReason.spawnRefused,
+        (_, _RuntimeExitFailure()) => RuntimeFailureReason.nonzeroExit,
+        _ => null,
+      };
 
   String? get limitCode => switch (_cause) {
     _RuntimeOutputFailure() => 'RUNTIME_OUTPUT_LIMIT_EXCEEDED',
@@ -172,13 +186,19 @@ class RuntimeProcesses {
     var terminationConfirmed = false;
     int? exit;
     String? failedOperation;
+    RuntimeFailureReason? failedReason;
     Process? process;
     Future<void>? inputClose;
     final elapsed = Stopwatch()..start();
     StreamSubscription<List<int>>? stdoutSubscription, stderrSubscription;
-    void fail(Object error, [String operation = 'Runtime operation']) {
+    void fail(
+      Object error, [
+      String operation = 'Runtime operation',
+      RuntimeFailureReason? reason,
+    ]) {
       if (!completed.isCompleted) {
         failedOperation = operation;
+        failedReason = reason;
         completed.completeError(error);
       }
     }
@@ -257,7 +277,11 @@ class RuntimeProcesses {
                 }
               },
               onError: (Object error) {
-                fail(error, 'Runtime stdout read');
+                fail(
+                  error,
+                  'Runtime stdout read',
+                  RuntimeFailureReason.outputReadFailed,
+                );
               },
               onDone: () {
                 stdoutEnded = true;
@@ -277,7 +301,11 @@ class RuntimeProcesses {
                 }
               },
               onError: (Object error) {
-                fail(error, 'Runtime stderr read');
+                fail(
+                  error,
+                  'Runtime stderr read',
+                  RuntimeFailureReason.outputReadFailed,
+                );
               },
               onDone: () {
                 stderrEnded = true;
@@ -299,10 +327,17 @@ class RuntimeProcesses {
                 current.stdin.add(input);
                 inputOperation = 'Runtime stdin close';
                 await (inputClose = current.stdin.close());
-              }).then((_) {
-                inputEnded = true;
-                finish();
-              }, onError: (Object error) => fail(error, inputOperation)),
+              }).then(
+                (_) {
+                  inputEnded = true;
+                  finish();
+                },
+                onError: (Object error) => fail(
+                  error,
+                  inputOperation,
+                  RuntimeFailureReason.inputFailed,
+                ),
+              ),
             );
           } on Object catch (error) {
             fail(error, 'Runtime pipe setup');
@@ -354,7 +389,7 @@ class RuntimeProcesses {
         stderrSubscription?.cancel().ignore();
       }
       Error.throwWithStackTrace(
-        RuntimeFailure(error, _launchBlocked, failedOperation),
+        RuntimeFailure(error, _launchBlocked, failedOperation, failedReason),
         stackTrace,
       );
     } finally {
