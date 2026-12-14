@@ -984,6 +984,109 @@ void main() {
     );
   }
 
+  test('discovery retains distinct native refusals in one normalized domain', () {
+    for (final expectedObserved in [true, false]) {
+      const pointer = '/structure/discovery/workspace';
+      final project = PlanProject('app', 'dart', ['./'], 0);
+      final profile = PackageDiscoveryProfile(
+        pointer,
+        project,
+        [
+          PackageDependencyBinding(
+            'café/',
+            '/external_dependencies/packages/0',
+            {},
+          ),
+        ],
+        ['./'],
+        [],
+        {'lib/': '$pointer/source_roots/0'},
+      );
+      final plan = Plan.validated(
+        [project],
+        ['./'],
+        [],
+        [
+          PlanNode('a', 'A', ['./'], [], [], [], 0),
+        ],
+        structure: StructuralConfiguration(discovery: {'workspace': profile}),
+        format: dartProjectFormat,
+      );
+      final corpus = CanonicalCorpus.fromAdmitted(
+        {'peer/a.dart'},
+        completedScopes: ['./'],
+        packageSearches: {
+          'workspace': PackageSearchEvidence(
+            {
+              if (expectedObserved)
+                'café/': DiscoveredPackage(
+                  true,
+                  {
+                    'lib/': const SourceRootFact(
+                      'café/lib/',
+                      'directory',
+                      canonical: '/native/café/lib',
+                      inSearch: true,
+                    ),
+                  },
+                  mainInSearch: true,
+                  mainPath: 'café/pubspec.yaml',
+                ),
+            },
+            ['./'],
+            ['café/'],
+            // Finite supplied evidence preserves two native spellings even on
+            // filesystems that cannot represent both entries simultaneously.
+            refusals: const {
+              'cafe\u0341': InputRefusal(
+                'validate physical spelling',
+                'file:///native/cafe%CD%81',
+                'the physical spelling is not representable',
+                'Rename cafe\\u0341 to a portable NFC spelling, then rerun check.',
+              ),
+              'cafe\u0301': InputRefusal(
+                'validate physical spelling',
+                'file:///native/cafe%CC%81',
+                'the physical spelling is not representable',
+                'Rename cafe\\u0301 to a portable NFC spelling, then rerun check.',
+              ),
+              'cafe\u0301/': InputRefusal(
+                'validate physical spelling',
+                'file:///native/cafe%CC%81',
+                'the physical spelling is not representable',
+                'Rename cafe\\u0301 to a portable NFC spelling, then rerun check.',
+              ),
+            },
+          ),
+        },
+      );
+      final assessment = assignEvidence(plan, corpus.files, {});
+      final files = jsonEncode(assessment.files.toList());
+      assessment.assessPackageDiscovery(plan, corpus, []);
+      final diagnostic = assessment.unknowns.single;
+      expect(diagnostic['code'], 'STRUCTURE_UNAVAILABLE');
+      expect(diagnostic['path'], expectedObserved ? 'café' : 'café/');
+      expect(diagnostic['project_id'], 'app');
+      expect(diagnostic['rule_pointer'], pointer);
+      expect(diagnostic['source_range'], isNull);
+      expect(
+        diagnostic['message'],
+        'Package discovery for ${expectedObserved ? './' : 'café/'} is unfinished. '
+        'Cannot validate physical spelling file:///native/cafe%CC%81: '
+        'the physical spelling is not representable. '
+        'Cannot validate physical spelling file:///native/cafe%CD%81: '
+        'the physical spelling is not representable.',
+      );
+      expect(diagnostic['recovery_hints'], [
+        'Rename cafe\\u0301 to a portable NFC spelling, then rerun check.',
+        'Rename cafe\\u0341 to a portable NFC spelling, then rerun check.',
+      ]);
+      expect(assessment.violations, isEmpty);
+      expect(corpus.files, ['peer/a.dart']);
+      expect(jsonEncode(assessment.files.toList()), files);
+    }
+  });
+
   test('pure package membership preserves the corpus and assignments across evidence scenarios', () {
     for (final scenario in [
       'unfinished',

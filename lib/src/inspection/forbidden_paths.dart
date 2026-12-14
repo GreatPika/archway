@@ -836,7 +836,7 @@ class _ForbiddenPaths {
     final failure = _coverageFailure(
       'MAIN search',
       region,
-      _packageSearches[profile]?.refusals[gap],
+      _packageSearches[profile]?.logicalRefusals[gap]?.firstOrNull,
     );
     // An untyped raw path can affect an endpoint as well as its descendants.
     // Only the original search bounds can authorize either part of that gap.

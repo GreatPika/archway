@@ -576,7 +576,9 @@ class InspectionAssessment {
 
   /// Compare actual bounded candidates, independently of compiler admission.
   // Completion, both set differences and their original attribution must agree.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  // Per-domain native causes share expected/summary attribution; nesting avoids
+  // another cause list or passing their qualification and deduplication state.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
   void assessPackageDiscovery(
     Plan plan,
     CanonicalCorpus corpus,
@@ -586,13 +588,13 @@ class InspectionAssessment {
     for (final entry in plan.structure.discovery.entries) {
       final profile = entry.value;
       final search = corpus.packageSearches[entry.key]!;
-      final refusals = {
-        for (final entry in search.refusals.entries)
-          entry.key == './' || entry.key.endsWith('/')
-                  ? entry.key
-                  : '${entry.key}/':
-              entry.value,
-      };
+      final refusals = <String, List<InputRefusal>>{};
+      for (final entry in search.logicalRefusals.entries) {
+        final domain = entry.key == './' || entry.key.endsWith('/')
+            ? entry.key
+            : '${entry.key}/';
+        (refusals[domain] ??= []).addAll(entry.value);
+      }
       final refusalIndex = SourcePathIndex(refusals.keys);
       final pruned = discoveryPrunes(search, conflicts);
       final prunedIndex = pruned.isEmpty ? null : SourcePathIndex(pruned);
@@ -649,17 +651,20 @@ class InspectionAssessment {
             >{};
         final refusalPaths = refusals.keys.toList()..sort(comparePlanText);
         for (final path in refusalPaths) {
-          final refusal = refusals[path]!;
-          final key = (
-            refusal.operation,
-            refusal.resource,
-            refusal.reason,
-            refusal.recoveryHint,
-          );
-          if (unresolvedExpected.hasPhysicalOverlap(path)) represented.add(key);
-          if (unfinishedIndex.hasPhysicalOverlap(path) &&
-              gaps.hasPhysicalOverlap(path)) {
-            details.putIfAbsent(key, () => (path: path, refusal: refusal));
+          for (final refusal in refusals[path]!) {
+            final key = (
+              refusal.operation,
+              refusal.resource,
+              refusal.reason,
+              refusal.recoveryHint,
+            );
+            if (unresolvedExpected.hasPhysicalOverlap(path)) {
+              represented.add(key);
+            }
+            if (unfinishedIndex.hasPhysicalOverlap(path) &&
+                gaps.hasPhysicalOverlap(path)) {
+              details.putIfAbsent(key, () => (path: path, refusal: refusal));
+            }
           }
         }
         details.removeWhere((key, _) => represented.contains(key));
@@ -724,15 +729,20 @@ class InspectionAssessment {
         plan.format,
       );
       for (final root in missing.entries) {
-        final details = root.value
-            ? const <InputRefusal>[]
-            : [
-                for (final gap in refusalIndex.overlapping(
-                  root.key,
-                  includeEndpoint: true,
-                ))
-                  ?refusals[gap],
-              ];
+        final details = <(String, String, String, String), InputRefusal>{
+          if (!root.value)
+            for (final gap in refusalIndex.overlapping(
+              root.key,
+              includeEndpoint: true,
+            ))
+              for (final refusal in refusals[gap]!)
+                (
+                  refusal.operation,
+                  refusal.resource,
+                  refusal.reason,
+                  refusal.recoveryHint,
+                ): refusal,
+        }.values;
         (root.value ? violations : unknowns).add(
           inspectionDiagnostic(
             root.value ? 'STRUCTURE_PACKAGE_MISSING' : 'STRUCTURE_UNAVAILABLE',

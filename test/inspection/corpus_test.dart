@@ -750,6 +750,88 @@ structure:
   );
 
   test(
+    'search retains normalization-distinct native refusal resources',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-search-nfc-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      const names = ['cafe\u0301', 'cafe\u0341'];
+      for (final name in names) {
+        await Directory('${root.path}/$name').create();
+      }
+      final actualNames = root
+          .listSync()
+          .map((entry) => p.basename(entry.path))
+          .toSet();
+      if (!names.every(actualNames.contains)) {
+        markTestSkipped(
+          'Host does not expose both normalization-distinct native names.',
+        );
+        return;
+      }
+      await Directory('${root.path}/healthy/lib').create(recursive: true);
+      await File('${root.path}/healthy/pubspec.yaml')
+          .writeAsString('name: healthy');
+      await File('${root.path}/architecture.yaml').writeAsString('''
+version: 2
+subsystems: []
+projects:
+  - {id: app, adapter: dart, package_roots: [./]}
+scope: []
+exclude: []
+nodes: []
+external_dependencies:
+  packages:
+    - {project: app, root: healthy/}
+structure:
+  discovery:
+    workspace:
+      project: app
+      bindings: [healthy/]
+      scope: [./]
+      exclude: []
+      source_roots: [lib/]
+''');
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      final plan = loaded.plan ?? fail('Expected valid normalization fixture.');
+      final unknowns = <Map<String, Object?>>[];
+      final corpus = await enumerateCorpus(
+        plan,
+        ObservedInputs(root.path),
+        unknowns,
+        [],
+        isCancelled: () => false,
+      );
+      final search = corpus.packageSearches['workspace']!;
+      expect(search.refusals.keys, unorderedEquals(names));
+      expect(search.gaps, ['café']);
+      for (final name in names) {
+        final refusal = search.refusals[name]!;
+        expect(refusal.operation, 'validate physical spelling');
+        expect(
+          refusal.resource,
+          '${File('${root.path}/$name').uri} '
+          '(observed spelling: $name)',
+        );
+        expect(refusal.reason, 'the physical spelling is not representable');
+        expect(
+          refusal.recoveryHint,
+          'Use a portable NFC physical spelling for the selected path and run check again.',
+        );
+      }
+      expect(search.packages.keys, ['healthy/']);
+      expect(corpus.files, isEmpty);
+      expect(corpus.sourceGaps, isEmpty);
+      expect(unknowns, isEmpty);
+    },
+  );
+
+  test(
     'a broad source refusal qualifies the normalized occupancy domain',
     () async {
       final temporary = await Directory.systemTemp.createTemp(

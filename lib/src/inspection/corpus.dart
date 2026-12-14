@@ -154,7 +154,7 @@ class _CorpusTraversal {
               : path,
         );
       }
-      if (purpose.descend) purpose.search?.fail(logicalGap, refusal);
+      if (purpose.descend) purpose.search?.fail(gap, refusal);
       if (purpose case _Purpose(rootKey: final rootKey?, probe: final probe?)
           when refusal != null) {
         probe.sourceRootRefusals[rootKey] = refusal;
@@ -877,7 +877,7 @@ class _SearchProgress {
   Set<String>? prunedDirectories;
   _SearchProgress(this.profile);
   void fail(String gap, InputRefusal? refusal) {
-    gaps.add(gap);
+    gaps.add(unicode.nfc(gap));
     if (refusal != null) refusals[gap] = refusal;
   }
 
