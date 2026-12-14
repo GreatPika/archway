@@ -347,6 +347,11 @@ void main() {
             ),
           ),
         );
+        if (damage == 'missing lock') {
+          expect(provenance['recovery_hints'], [
+            'Prepare the selected pub lock at pubspec.lock outside check with the package resolver, then rerun check.',
+          ]);
+        }
       },
     );
   }

@@ -253,7 +253,13 @@ void main() {
                 : 'Owner condition a in current/ is unproved',
           ),
         );
-        expect(finding['recovery_hints'], isNotEmpty);
+        if (scenario == 'invalid-document') {
+          expect(finding['recovery_hints'], [
+            'Restore the MAIN document and finish its selected dependency-name scans, then rerun check.',
+          ]);
+        } else {
+          expect(finding['recovery_hints'], isNotEmpty);
+        }
       }
       expect(report.status, 'incomplete');
     }
