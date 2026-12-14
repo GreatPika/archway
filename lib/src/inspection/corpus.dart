@@ -252,7 +252,15 @@ class _CorpusTraversal {
         );
         return;
       }
-      if (admittedType != null) requireCorpusKind(native, admittedType, type);
+      if (admittedType != null) {
+        requireCorpusKind(
+          native,
+          admittedType,
+          type,
+          root: inputs.root,
+          onRefusal: (detail) => refusal ??= detail,
+        );
+      }
       active = active
           .where((purpose) => purpose.selects(relative, type, plan.format))
           .toList();

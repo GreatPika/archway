@@ -92,6 +92,67 @@ void main() {
   });
 
   test(
+    'listed file kind change keeps both kinds before corpus visit',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-listed-kind-refusal-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/lib').create();
+      final target = p.join(root.path, 'lib', 'changed.dart');
+      await File(target).writeAsString('class Old {}');
+      await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+      );
+      final outside = Zone.current;
+      var changes = 0;
+      final report = await IOOverrides.runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        fseGetType: (path, followLinks) async {
+          final type = await outside.run(
+            () => FileSystemEntity.type(path, followLinks: followLinks),
+          );
+          if (path == target && !followLinks && changes == 0) {
+            expect(type, FileSystemEntityType.file);
+            // Return the genuine listing sample, then visit the replacement.
+            File(path).deleteSync();
+            Directory(path).createSync();
+            changes++;
+          }
+          return type;
+        },
+      );
+      expect(changes, 1);
+      expect(report.status, 'incomplete');
+      final failure = jsonObjects(report.payload['unknowns'])
+          .singleWhere((row) => row['path'] == 'lib/changed.dart');
+      expect(failure['code'], 'CORPUS_ENUMERATION_FAILED');
+      expect(failure['message'], contains('inspect kind'));
+      expect(failure['message'], contains('lib/changed.dart'));
+      expect(failure['message'], contains('changed from file to directory'));
+      expect(failure['recovery_hints'], [
+        allOf(contains('stable selected input kind'), contains('run check')),
+      ]);
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(
+        jsonObjects(identity['inputs']).where(
+          (row) => jsonObject(row['location'])['path'] == 'lib/changed.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['files'])
+            .map((row) => row['path']),
+        ['lib/peer.dart'],
+      );
+    },
+  );
+
+  test(
     'kind refusal reports the actual handoff without reading its replacement',
     () async {
       final temporary = await Directory.systemTemp.createTemp(
