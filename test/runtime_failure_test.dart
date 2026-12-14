@@ -114,6 +114,19 @@ void main() {
           ('second', 'DART_SDK_UNAVAILABLE', message),
         ],
       );
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => row['recovery_hints']),
+        everyElement(
+          refused
+              ? [
+                  'Restore executable access to the external Dart SDK or select a usable external Dart SDK, then rerun check.',
+                ]
+              : [
+                  'Repair or select an external Dart SDK whose version command succeeds, then rerun check.',
+                ],
+        ),
+      );
       expect(report.payload.toString(), isNot(contains('credential-secret')));
       expect(report.payload.toString(), isNot(contains('private-secret')));
     }

@@ -22,6 +22,10 @@ class _RuntimeProcessFailure extends FormatException {
   const _RuntimeProcessFailure(super.message);
 }
 
+class _RuntimeExitFailure extends _RuntimeProcessFailure {
+  _RuntimeExitFailure(int code) : super('Helper exited with code $code.');
+}
+
 enum _OutputScope { stdout, stderr, combined }
 
 class _RuntimeOutputFailure extends _RuntimeProcessFailure {
@@ -43,6 +47,8 @@ class _RuntimeDeadlineFailure extends _RuntimeProcessFailure {
       );
 }
 
+enum RuntimeFailureReason { spawnRefused, nonzeroExit }
+
 class RuntimeFailure implements Exception {
   final Object _cause;
   final bool _cleanupUnconfirmed;
@@ -50,6 +56,12 @@ class RuntimeFailure implements Exception {
   RuntimeFailure(this._cause, this._cleanupUnconfirmed, [this._operation]);
   Map<String, dynamic>? get cleanupDiagnostic =>
       _cleanupUnconfirmed ? _cleanupDiagnostic() : null;
+
+  RuntimeFailureReason? get reason => switch ((_operation, _cause)) {
+    ('Runtime spawn', ProcessException()) => RuntimeFailureReason.spawnRefused,
+    (_, _RuntimeExitFailure()) => RuntimeFailureReason.nonzeroExit,
+    _ => null,
+  };
 
   String? get limitCode => switch (_cause) {
     _RuntimeOutputFailure() => 'RUNTIME_OUTPUT_LIMIT_EXCEEDED',
@@ -276,10 +288,7 @@ class RuntimeProcesses {
               current.exitCode.then((code) {
                 exit = code;
                 if (code != 0) {
-                  fail(
-                    _RuntimeProcessFailure('Helper exited with code $code.'),
-                    'Runtime exit wait',
-                  );
+                  fail(_RuntimeExitFailure(code), 'Runtime exit wait');
                 }
                 finish();
               }, onError: (Object error) => fail(error, 'Runtime exit wait')),
