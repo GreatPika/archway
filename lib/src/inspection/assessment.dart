@@ -617,7 +617,7 @@ class InspectionAssessment {
       late final conflictIndex = SourcePathIndex(searchConflicts);
       final unfinished = profile.scope
           .where((domain) => !sourceDomainComplete(domain, completed, gaps))
-          .firstOrNull;
+          .toList(growable: false);
       final observed = {
         for (final package in search.packages.entries)
           if (_packageCandidate(
@@ -635,39 +635,79 @@ class InspectionAssessment {
               !selected.covers(root) ||
               sourceDomainComplete(root, completed, gaps),
       };
-      if (unfinished != null && missing.values.every((known) => known)) {
-        final gap = gaps
-            .overlapping(unfinished, includeEndpoint: true, physical: true)
-            .firstOrNull;
-        final details = [
-          for (final key in refusalIndex.overlapping(
-            unfinished,
-            includeEndpoint: true,
-          ))
-            if (gaps.hasPhysicalOverlap(key)) ?refusals[key],
-        ];
-        unknowns.add(
-          inspectionDiagnostic(
-            'STRUCTURE_UNAVAILABLE',
-            [
-              conflictIndex.hasPhysicalOverlap(unfinished)
-                  ? 'Conflicting observations leave package discovery for $unfinished unproved.'
-                  : 'Package discovery for $unfinished is unfinished.',
-              ...details.map((detail) => detail.message),
-            ].join(' '),
-            recoveryHints: details.isEmpty
-                ? ['Restore complete stable package search in $unfinished, then rerun check.']
-                : details.map((detail) => detail.recoveryHint).toSet().toList(),
-            path: structuralDiagnosticPath(
-              gap == './'
-                  ? gap
-                  : gap?.replaceFirst(RegExp(r'/$'), '') ??
-                        profile.scope.firstOrNull,
-            ),
-            project: profile.project.id,
-            pointer: profile.pointer,
-          ),
+      if (unfinished.isNotEmpty) {
+        final unfinishedIndex = SourcePathIndex(unfinished);
+        final unresolvedExpected = SourcePathIndex([
+          for (final root in missing.entries)
+            if (!root.value) root.key,
+        ]);
+        final represented = <(String, String, String, String)>{};
+        final details =
+            <
+              (String, String, String, String),
+              ({String path, InputRefusal refusal})
+            >{};
+        final refusalPaths = refusals.keys.toList()..sort(comparePlanText);
+        for (final path in refusalPaths) {
+          final refusal = refusals[path]!;
+          final key = (
+            refusal.operation,
+            refusal.resource,
+            refusal.reason,
+            refusal.recoveryHint,
+          );
+          if (unresolvedExpected.hasPhysicalOverlap(path)) represented.add(key);
+          if (unfinishedIndex.hasPhysicalOverlap(path) &&
+              gaps.hasPhysicalOverlap(path)) {
+            details.putIfAbsent(key, () => (path: path, refusal: refusal));
+          }
+        }
+        details.removeWhere((key, _) => represented.contains(key));
+        final independentPaths = SourcePathIndex(
+          details.values.map((detail) => detail.path),
         );
+        final allMissingKnown = missing.values.every((known) => known);
+        final summaryScopes = allMissingKnown
+            ? unfinished
+            : unfinished.where(independentPaths.hasPhysicalOverlap).toList();
+        if (summaryScopes.isNotEmpty) {
+          final gap = (allMissingKnown ? gaps : independentPaths)
+              .overlapping(
+                summaryScopes.first,
+                includeEndpoint: true,
+                physical: true,
+              )
+              .firstOrNull;
+          unknowns.add(
+            inspectionDiagnostic(
+              'STRUCTURE_UNAVAILABLE',
+              [
+                for (final domain in summaryScopes)
+                  conflictIndex.hasPhysicalOverlap(domain)
+                      ? 'Conflicting observations leave package discovery for $domain unproved.'
+                      : 'Package discovery for $domain is unfinished.',
+                ...details.values.map((detail) => detail.refusal.message),
+              ].join(' '),
+              recoveryHints: details.isEmpty
+                  ? [
+                      for (final domain in summaryScopes)
+                        'Restore complete stable package search in $domain, then rerun check.',
+                    ]
+                  : details.values
+                        .map((detail) => detail.refusal.recoveryHint)
+                        .toSet()
+                        .toList(),
+              path: structuralDiagnosticPath(
+                gap == './'
+                    ? gap
+                    : gap?.replaceFirst(RegExp(r'/$'), '') ??
+                          profile.scope.firstOrNull,
+              ),
+              project: profile.project.id,
+              pointer: profile.pointer,
+            ),
+          );
+        }
       }
       _assessSourceRootKinds(
         profile,

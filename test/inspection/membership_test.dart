@@ -843,6 +843,147 @@ void main() {
     }
   });
 
+  for (final expectedObserved in [true, false]) {
+    test(
+      expectedObserved
+          ? 'discovery retains independent refusals across unfinished profile scopes'
+          : 'discovery retains independent refusals alongside an unfinished expected package',
+      () {
+        const pointer = '/structure/discovery/workspace';
+        final project = PlanProject('app', 'dart', ['./'], 0);
+        final profile = PackageDiscoveryProfile(
+          pointer,
+          project,
+          [
+            PackageDependencyBinding(
+              'west/good/',
+              '/external_dependencies/packages/0',
+              {},
+            ),
+          ],
+          ['west/', 'west/nested/', 'east/', 'complete/'],
+          [],
+          {'lib/': '$pointer/source_roots/0'},
+        );
+        final plan = Plan.validated(
+          [project],
+          ['./'],
+          [],
+          [
+            PlanNode('a', 'A', ['./'], [], [], [], 0),
+          ],
+          structure: StructuralConfiguration(discovery: {'workspace': profile}),
+          format: dartProjectFormat,
+        );
+        final corpus = CanonicalCorpus.fromAdmitted(
+          {'west/good/lib/a.dart'},
+          completedScopes: ['./'],
+          packageSearches: {
+            'workspace': PackageSearchEvidence(
+              {
+                'west/good/': DiscoveredPackage(
+                  expectedObserved,
+                  {
+                    'lib/': const SourceRootFact(
+                      'west/good/lib/',
+                      'directory',
+                      canonical: '/native/west/good/lib',
+                      inSearch: true,
+                    ),
+                  },
+                  mainInSearch: true,
+                  mainPath: 'west/good/pubspec.yaml',
+                ),
+              },
+              ['./'],
+              [
+                'west/nested/denied/',
+                'east/denied/',
+                'outside/denied/',
+                if (!expectedObserved) 'west/good/hidden/',
+              ],
+              refusals: {
+                if (!expectedObserved)
+                  'west/good/hidden/': const InputRefusal(
+                    'list directory',
+                    'west/good/hidden',
+                    'permission denied',
+                    'Restore expected package access.',
+                  ),
+                'east/denied/': const InputRefusal(
+                  'resolve directory',
+                  'east/denied',
+                  'symbolic link loop',
+                  'Repair the east link loop.',
+                ),
+                'outside/denied/': const InputRefusal(
+                  'list directory',
+                  'outside/denied',
+                  'permission denied',
+                  'Restore outside access.',
+                ),
+                'west/nested/denied/': const InputRefusal(
+                  'list directory',
+                  'west/nested/denied',
+                  'permission denied',
+                  'Restore west directory access.',
+                ),
+                'complete/stale/': const InputRefusal(
+                  'list directory',
+                  'complete/stale',
+                  'permission denied',
+                  'Restore stale access.',
+                ),
+              },
+            ),
+          },
+        );
+        final assessment = assignEvidence(plan, corpus.files, {});
+        final files = jsonEncode(assessment.files.toList());
+        assessment.assessPackageDiscovery(plan, corpus, []);
+
+        expect(assessment.unknowns, hasLength(expectedObserved ? 1 : 2));
+        final diagnostic = assessment.unknowns.first;
+        expect(diagnostic['code'], 'STRUCTURE_UNAVAILABLE');
+        expect(diagnostic['path'], 'west/nested/denied');
+        expect(diagnostic['project_id'], 'app');
+        expect(diagnostic['rule_pointer'], pointer);
+        expect(diagnostic['source_range'], isNull);
+        expect(
+          diagnostic['message'],
+          'Package discovery for west/ is unfinished. '
+          'Package discovery for west/nested/ is unfinished. '
+          'Package discovery for east/ is unfinished. '
+          'Cannot resolve directory east/denied: symbolic link loop. '
+          'Cannot list directory west/nested/denied: permission denied.',
+        );
+        expect(diagnostic['recovery_hints'], [
+          'Repair the east link loop.',
+          'Restore west directory access.',
+        ]);
+        if (!expectedObserved) {
+          final expectedPackage = assessment.unknowns.last;
+          expect(expectedPackage['code'], 'STRUCTURE_UNAVAILABLE');
+          expect(expectedPackage['path'], 'west/good/');
+          expect(expectedPackage['project_id'], 'app');
+          expect(expectedPackage['rule_pointer'], pointer);
+          expect(expectedPackage['source_range'], isNull);
+          expect(
+            expectedPackage['message'],
+            'Package discovery for west/good/ is unfinished. '
+            'Cannot list directory west/good/hidden: permission denied.',
+          );
+          expect(expectedPackage['recovery_hints'], [
+            'Restore expected package access.',
+          ]);
+        }
+        expect(assessment.violations, isEmpty);
+        expect(corpus.files, ['west/good/lib/a.dart']);
+        expect(jsonEncode(assessment.files.toList()), files);
+      },
+    );
+  }
+
   test('pure package membership preserves the corpus and assignments across evidence scenarios', () {
     for (final scenario in [
       'unfinished',
