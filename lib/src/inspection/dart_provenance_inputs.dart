@@ -2,6 +2,7 @@ import 'package:yaml/yaml.dart' as yaml;
 
 import 'dart_provenance.dart';
 import 'dart_resources.dart';
+import 'diagnostic_yaml.dart';
 
 /// Transports an attributed acquisition failure without replacing its origin.
 class ProvenanceInputFailure implements Exception {
@@ -128,6 +129,7 @@ Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
           ProvenanceFailure.parseFailure,
           path,
           'loadYaml',
+          safeYamlSyntaxReason(error.message),
         ),
         error,
       ),

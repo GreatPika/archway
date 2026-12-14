@@ -703,7 +703,8 @@ String _declarationResource(String repository, String native) =>
 // This exhaustive reduction keeps typed classification and safe recovery together.
 // Obstruction identity, kind and traversal stage must stay with their repair; a
 // separate formatter would hide which captured route facts actually justify it.
-// ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume
+// A single projection keeps each safe YAML reason with its resource and recovery.
+// ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume, maintainability-index
 DeclarationInputRefusal _declarationRefusal(
   Object failure,
   String input,
@@ -719,7 +720,7 @@ DeclarationInputRefusal _declarationRefusal(
   final osCode = nativeFileSystemErrorCode(failure);
   final (reason, recovery) = switch (failure) {
     ProvenanceDataFailure() => (
-      'Invalid YAML.',
+      failure.cause.detail ?? 'Invalid YAML.',
       'Repair YAML syntax in $resource and rerun check.',
     ),
     ConfirmedAbsentInput() => (

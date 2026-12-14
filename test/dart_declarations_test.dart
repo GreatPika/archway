@@ -262,11 +262,7 @@ void main() {
       });
       expect(
         issue['message'],
-        allOf(
-          contains('loadYaml'),
-          contains('Invalid YAML'),
-          contains('dependencies'),
-        ),
+        'Cannot analyze dependencies in broken/pubspec.yaml (/external_dependencies/packages/0/dependencies): loadYaml: Expected node content.',
       );
       expect(issue['recovery_hints'], [
         'Repair YAML syntax in broken/pubspec.yaml and rerun check.',
