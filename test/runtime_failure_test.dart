@@ -384,6 +384,21 @@ forbidden_reachability:
         zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
       );
       expect(cancelled.isCompleted, true);
+      final cancellation = jsonObjects(late.payload['tool_errors']).single;
+      expect(
+        cancellation['message'],
+        'Inspection cancellation observed during final input revalidation; retained known files: 2; analyzed files: 2; facts: ${positive ? 1 : 0}; projects: 1.',
+      );
+      expect(cancellation['recovery_hints'], [
+        'Run check again without cancellation to complete the remaining work.',
+      ]);
+      expect(late.payload['coverage'], clean.payload['coverage']);
+      expect(late.payload['facts'], clean.payload['facts']);
+      expect(late.payload['observed'], {
+        'files': 2,
+        'analyzed_files': 2,
+        'edges': positive ? 1 : 0,
+      });
       expect(late.status, 'incomplete');
       expect(late.payload['analysis_complete'], false);
       expect(jsonObject(late.payload['input_identity'])['rechecked'], true);
@@ -883,7 +898,7 @@ forbidden_reachability:
           (
             null,
             'INSPECTION_CANCELLED',
-            'Inspection was cancelled; verified evidence collected before cancellation is retained.',
+            'Inspection cancellation observed during project admission; retained known files: 2; analyzed files: 0; facts: 0; projects: 2.',
           ),
           (
             'first',

@@ -80,6 +80,15 @@ class Inspection {
     final runtime = plan == null
         ? null
         : RuntimeProcesses(startProcess, cancelled);
+    var stage = 'policy observation';
+    String? cancellationStage;
+    // Sample at existing boundaries before advancing: cancellation during an
+    // awaited operation belongs to that operation, without another listener.
+    void reachStage(String next) {
+      if (runtime?.cancelled ?? false) cancellationStage ??= stage;
+      stage = next;
+    }
+
     // An accepted-byte baseline still belongs to a load that returned no Plan.
     await _observePolicy(selection, loaded, inputs, errors);
     var complete = false;
@@ -87,6 +96,7 @@ class Inspection {
     if (plan != null && runtime != null) {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
+      reachStage('source enumeration');
       final corpus = await enumerateCorpus(
         plan,
         inputs,
@@ -94,6 +104,7 @@ class Inspection {
         warnings,
         isCancelled: () => runtime.cancelled,
       );
+      reachStage('project admission');
       final openedAdapter = plan.projects.isEmpty
           ? null
           : adapter.open(
@@ -166,6 +177,7 @@ class Inspection {
       try {
         if (openedAdapter != null) {
           for (final project in orderedProjects) {
+            reachStage('project admission');
             {
               final request = ProjectRequest(
                 selection,
@@ -193,18 +205,22 @@ class Inspection {
           }
         }
         // C/D: all factual admissions are frozen before pure semantic assignment.
+        reachStage('assignment');
         assessment = assignEvidence(plan, corpus.files, evidence);
+        reachStage('source acquisition');
         for (final session in sessions) {
           await session.acquire();
         }
       } finally {
         // Terminal retirement begins only when no B/E unit remains. Every
         // returned session detaches before observations and conflicts reach F.
+        reachStage('session retirement');
         for (final session in sessions) {
           await session.retire();
         }
         sessions.clear();
       }
+      reachStage('conflict qualification and assessment');
       for (final project in orderedProjects) {
         final result = evidence[project.id]!;
         for (final input in result.observations) {
@@ -328,19 +344,43 @@ class Inspection {
       facts.addAll(assessment.facts);
       violations.addAll(assessment.violations);
       unknowns.addAll(assessment.unknowns);
+      reachStage('final input revalidation');
+      final failures = InputReplayFailures();
       try {
         (Zone.current[#archwayBeforeInputRecheck] as void Function()?)?.call();
-        await inputs.recheck();
+        await inputs.recheck(failures: failures);
       } on Object catch (error) {
+        final detail = inputRefusal(
+          'recheck input',
+          selection.root,
+          selection.root,
+          error,
+        );
         errors.add(
-          inspectionDiagnostic('INPUT_RECHECK_FAILED', error.toString()),
+          inspectionDiagnostic(
+            'INPUT_RECHECK_FAILED',
+            detail.message,
+            recoveryHints: [detail.recoveryHint],
+          ),
         );
       }
+      errors.addAll(
+        failures.values.map(
+          (detail) => inspectionDiagnostic(
+            'INPUT_RECHECK_FAILED',
+            detail.message,
+            recoveryHints: [detail.recoveryHint],
+          ),
+        ),
+      );
+      reachStage('completion');
       for (final changed in inputs.changed.toList()..sort(comparePlanText)) {
+        final detail = inputs.changeDetail(changed);
         unknowns.add(
           inspectionDiagnostic(
             'INPUT_CHANGED',
-            'Observed input changed during inspection.',
+            detail.message,
+            recoveryHints: [detail.recoveryHint],
             path: publicPhysicalPath(
               inputs.location(changed)['path'] as String?,
             ),
@@ -351,7 +391,10 @@ class Inspection {
         errors.add(
           inspectionDiagnostic(
             'INSPECTION_CANCELLED',
-            'Inspection was cancelled; verified evidence collected before cancellation is retained.',
+            'Inspection cancellation observed during $cancellationStage; retained known files: ${files.length}; analyzed files: $analyzedFiles; facts: ${facts.length}; projects: ${projects.length}.',
+            recoveryHints: [
+              'Run check again without cancellation to complete the remaining work.',
+            ],
           ),
         );
       }
