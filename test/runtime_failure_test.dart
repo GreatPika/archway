@@ -218,31 +218,45 @@ void main() {
         });
         return process;
       }, null);
-      await expectLater(
-        runtime.run(
-          Platform.resolvedExecutable,
-          const {},
-          const [],
-          const [],
-          timeout: Duration(microseconds: micros),
-          stdoutLimit: 47,
-          stderrLimit: 59,
-        ),
-        throwsA(
-          isA<RuntimeFailure>()
-              .having(
-                (error) => error.safeMessage,
-                'actual deadline and pending EOF',
-                'Helper deadline exceeded ($micros microseconds); pending: ${missingStdout ? 'stdout' : 'stderr'} EOF.',
-              )
-              .having(
-                (error) => error.cleanupDiagnostic,
-                'confirmed exit',
-                isNull,
-              ),
-        ),
-      );
-      expect(process.killed, true);
+      var competingFailureDelivered = false;
+      // A pipe error must lose to the configured deadline, without a tight
+      // wall-clock assertion. EOF would itself recheck the elapsed deadline.
+      final competingFailure = Timer(const Duration(milliseconds: 500), () {
+        competingFailureDelivered = true;
+        (missingStdout ? process.output : process.errors).addError(
+          StateError('late pipe failure'),
+        );
+      });
+      try {
+        await expectLater(
+          runtime.run(
+            Platform.resolvedExecutable,
+            const {},
+            const [],
+            const [],
+            timeout: Duration(microseconds: micros),
+            stdoutLimit: 47,
+            stderrLimit: 59,
+          ),
+          throwsA(
+            isA<RuntimeFailure>()
+                .having(
+                  (error) => error.safeMessage,
+                  'actual deadline and pending EOF',
+                  'Helper deadline exceeded ($micros microseconds); pending: ${missingStdout ? 'stdout' : 'stderr'} EOF.',
+                )
+                .having(
+                  (error) => error.cleanupDiagnostic,
+                  'confirmed exit',
+                  isNull,
+                ),
+          ),
+        );
+        expect(process.killed, true);
+        expect(competingFailureDelivered, false);
+      } finally {
+        competingFailure.cancel();
+      }
     }
   });
   test(
