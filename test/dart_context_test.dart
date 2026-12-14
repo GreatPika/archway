@@ -1179,6 +1179,49 @@ void main() {
       ),
     ]);
   });
+  test('aliased invalid options retain every distinct fixed section cause', () async {
+    for (final (contents, sections, startColumn, endColumn) in [
+      (
+        'code-style: &bad secret_value_u04\nformatter: *bad\nlinter: *bad\n',
+        ['code-style', 'formatter', 'linter'],
+        13,
+        34,
+      ),
+      (
+        'analyzer: {language: {strict-casts: &bad [], strict-inference: *bad, strict-raw-types: *bad}}\n',
+        ['strict-casts', 'strict-inference', 'strict-raw-types'],
+        37,
+        44,
+      ),
+      (
+        'analyzer: {optional-checks: {chrome-os-manifest-checks: &bad [], propagate-linter-exceptions: *bad}}\n',
+        ['chrome-os-manifest-checks', 'propagate-linter-exceptions'],
+        57,
+        64,
+      ),
+      (
+        'analyzer: {strong-mode: {implicit-casts: &bad [], implicit-dynamic: *bad}}\n',
+        ['implicit-casts', 'implicit-dynamic'],
+        42,
+        49,
+      ),
+    ]) {
+      final root = await dartFixture();
+      final options = File('${root.path}/analysis_options.yaml');
+      await options.writeAsString(contents);
+      final report = await _check(root);
+      expect(report.status, 'incomplete');
+      _expectLocatedOptionsPayload(report.payload, [
+        for (final section in sections)
+          _locatedOptionsError(
+            "Dart analysis options ${options.uri} [INVALID_SECTION_FORMAT]: Invalid format for the '$section' section.",
+            (line: 1, column: startColumn),
+            (line: 1, column: endColumn),
+          ),
+      ]);
+      expect(jsonEncode(report.payload), isNot(contains('secret_value_u04')));
+    }
+  });
   test('duplicate YAML keys retain safe causes and include coordinates', () async {
     for (final nested in [false, true]) {
       for (final (contents, endColumn) in [
@@ -1218,6 +1261,66 @@ void main() {
             isNot(contains('secret_other_u08')),
           ),
         );
+      }
+    }
+  });
+  test('YAML syntax causes and dynamic tag redaction retain include coordinates', () async {
+    for (final nested in [false, true]) {
+      for (final (contents, reason, start, end) in [
+        (
+          'analyzer: *secret_alias_u04\n',
+          'Undefined alias.',
+          (line: 1, column: 11),
+          (line: 1, column: 28),
+        ),
+        (
+          'analyzer: !!secretTagU04 secret_value_u04\n',
+          'Invalid YAML syntax.',
+          (line: 1, column: 11),
+          (line: 1, column: 42),
+        ),
+        (
+          'analyzer: !!bool secret_u04\n',
+          'Invalid bool scalar.',
+          (line: 1, column: 11),
+          (line: 1, column: 28),
+        ),
+        (
+          'analyzer:\n  exclude: []\n  secret_key_u04\n',
+          "Expected ':'.",
+          (line: 4, column: 1),
+          (line: 4, column: 1),
+        ),
+        (
+          'analyzer:\n  exclude: []\n secret_key_u04: []\n',
+          'Expected a key while parsing a block mapping.',
+          (line: 3, column: 2),
+          (line: 3, column: 2),
+        ),
+      ]) {
+        final root = await dartFixture();
+        final options = File('${root.path}/analysis_options.yaml');
+        final source = nested ? File('${root.path}/leaf.yaml') : options;
+        if (nested) {
+          await options.writeAsString('include: relay.yaml\n');
+          await File('${root.path}/relay.yaml')
+              .writeAsString('include: leaf.yaml\n');
+        }
+        await source.writeAsString(contents);
+        final report = await _check(root);
+        expect(report.status, 'incomplete');
+        final chain = nested
+            ? ' Include chain: ${options.uri}:1:10 --relay.yaml--> ${root.uri}relay.yaml:1:10 --leaf.yaml--> ${source.uri}.'
+            : '';
+        _expectLocatedOptionsPayload(report.payload, [
+          _locatedOptionsError(
+            'Dart analysis options ${source.uri} [PARSE_ERROR]: $reason$chain',
+            start,
+            end,
+            path: nested ? 'leaf.yaml' : 'analysis_options.yaml',
+          ),
+        ]);
+        expect(jsonEncode(report.payload), isNot(contains('secret')));
       }
     }
   });

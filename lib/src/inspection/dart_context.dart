@@ -39,6 +39,7 @@ import 'dart_resources.dart';
 import 'dart_include_trace.dart';
 import 'dart_compatibility.dart';
 import 'diagnostic_uri.dart';
+import 'diagnostic_yaml.dart';
 import 'physical_paths.dart';
 
 // Publish one canonical descriptor only after every independent admission stage.
@@ -816,15 +817,33 @@ String _safeOptionsDetail(Diagnostic diagnostic) {
   final message = diagnostic.message;
   return switch (diagnostic.diagnosticCode) {
         analyzer_codes.includeFileNotFound => _missingOptionsInclude(message),
+        // Only fixed native names are public; plugin section paths can contain YAML text.
         analyzer_codes.invalidSectionFormat
-            when message == "Invalid format for the 'analyzer' section." ||
-                message == "Invalid format for the 'exclude' section." ||
-                message == "Invalid format for the 'language' section." =>
+            when const {
+              "Invalid format for the 'analyzer' section.",
+              "Invalid format for the 'cannot-ignore' section.",
+              "Invalid format for the 'chrome-os-manifest-checks' section.",
+              "Invalid format for the 'code-style' section.",
+              "Invalid format for the 'enable-experiment' section.",
+              "Invalid format for the 'errors' section.",
+              "Invalid format for the 'exclude' section.",
+              "Invalid format for the 'format' section.",
+              "Invalid format for the 'formatter' section.",
+              "Invalid format for the 'implicit-casts' section.",
+              "Invalid format for the 'implicit-dynamic' section.",
+              "Invalid format for the 'language' section.",
+              "Invalid format for the 'linter' section.",
+              "Invalid format for the 'optional-checks' section.",
+              "Invalid format for the 'plugins' section.",
+              "Invalid format for the 'plugins/dependency_overrides' section.",
+              "Invalid format for the 'propagate-linter-exceptions' section.",
+              "Invalid format for the 'strict-casts' section.",
+              "Invalid format for the 'strict-inference' section.",
+              "Invalid format for the 'strict-raw-types' section.",
+              "Invalid format for the 'strong-mode' section.",
+            }.contains(message) =>
           message,
-        analyzer_codes.parseError
-            when message == 'Expected node content.' ||
-                message == 'Duplicate mapping key.' =>
-          message,
+        analyzer_codes.parseError => safeYamlSyntaxReason(message),
         analyzer_codes.includedFileParseError => _optionsParseDetail(message),
         analyzer_codes.includedFileWarning => _optionsCycleDetail(message),
         _ => null,
