@@ -539,8 +539,9 @@ examples:
     Future<void> compare(
       String command,
       String status,
-      int expectedExit,
-    ) async {
+      int expectedExit, {
+      bool expectHostedProvenanceFailure = false,
+    }) async {
       final args = ['--root', root.path, command, '--policy=selected.yaml'];
       final json = StringBuffer(), jsonErr = StringBuffer();
       expect(
@@ -595,10 +596,8 @@ examples:
           channels[channel] = payload[channel];
         }
       }
-      if (command == 'check' &&
-          status == 'incomplete' &&
-          (jsonObject(payload)['observed'] as Map<String, Object?>)['edges'] ==
-              3) {
+      if (expectHostedProvenanceFailure) {
+        expect(jsonObject(jsonObject(payload)['observed'])['edges'], 3);
         final unresolved = jsonObjects(channels['unknowns'])
             .where((row) => row['code'] == 'UNRESOLVED_IMPORT')
             .toList();
@@ -673,7 +672,12 @@ examples:
     }
 
     await compare('validate', 'ok', 0);
-    await compare('check', 'incomplete', 2);
+    await compare(
+      'check',
+      'incomplete',
+      2,
+      expectHostedProvenanceFailure: true,
+    );
     await File('${root.path}/lib/app/main.dart')
         .writeAsString("import '../core/private.dart';\n");
     await compare('check', 'negative', 1);
