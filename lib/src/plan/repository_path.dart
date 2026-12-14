@@ -99,8 +99,12 @@ String normalizeRepositoryPathAffix(String affix, {required bool beforeToken}) {
 String repositoryComponentComparison(String component) =>
     unicode.nfd(component);
 
+/// Normalizes Unicode only, retaining separators and otherwise invalid spelling.
+String normalizeRepositoryNfcSpelling(String value) => unicode.nfc(value);
+
 /// Test NFC spelling for components or partial text, without path admission.
-bool hasRepositoryNfcSpelling(String value) => unicode.nfc(value) == value;
+bool hasRepositoryNfcSpelling(String value) =>
+    normalizeRepositoryNfcSpelling(value) == value;
 
 /// Shape only: callers retain ownership of normalization and physical admission.
 enum RepositoryPathKind { root, directory, exact }
