@@ -1,9 +1,18 @@
+// Native Inspection and finite Assessment proofs require their explicit boundary types; a barrel would obscure the separate proof claims.
+// ignore_for_file: number-of-imports
+
 import 'package:archway/src/inspection/dart_adapter.dart';
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/inspection/input_observation.dart';
+import 'package:archway/src/inspection/project_evidence.dart';
+import 'package:archway/src/inspection/report.dart';
+import 'package:archway/src/plan/plan.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
@@ -14,6 +23,566 @@ import '../support/json_values.dart';
 // inspect the combined report after each policy or filesystem mutation.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('selected nonportable MAINs retain distinct safe resources', () {
+    for (final canonical in [true, false]) {
+      final project = PlanProject('app', 'dart', ['./'], 0);
+      final plan = Plan.validated(
+        [project],
+        ['peer/'],
+        [],
+        [
+          PlanNode('peer', 'Peer', ['peer/'], [], [], [], 0),
+        ],
+        format: dartProjectFormat,
+        structure: StructuralConfiguration(
+          forbiddenPaths: [
+            ForbiddenPathRule('/structure/forbidden_paths/0', null, [
+              ForbiddenPathSelection(
+                kind: 'main',
+                path: ForbiddenPathPredicate(prefix: './'),
+              ),
+            ]),
+            ForbiddenPathRule('/structure/forbidden_paths/1', null, [
+              ForbiddenPathSelection(
+                kind: 'main',
+                packageName: 'wanted',
+                path: ForbiddenPathPredicate(exact: 'normal/pubspec.yaml'),
+              ),
+            ]),
+            ForbiddenPathRule('/structure/forbidden_paths/2', null, [
+              ForbiddenPathSelection(
+                kind: 'source',
+                path: ForbiddenPathPredicate(exact: 'peer/a.dart'),
+              ),
+            ]),
+          ],
+        ),
+      );
+      final corpus = CanonicalCorpus.fromAdmitted(
+        {'peer/a.dart'},
+        completedScopes: ['peer/'],
+      );
+      final selected = [
+        for (final name in ['one', 'two'])
+          SelectedPackageMain(
+            'retired/$name\nname/pubspec.yaml',
+            'retired/$name\nname/',
+            InputObservation(
+              '/native/source/../route-$name/../pubspec.yaml',
+              'file',
+              'file:///native/source/../route-$name/../pubspec.yaml',
+              canonical
+                  ? 'file:///native/retired/$name%0Aname/pubspec.yaml'
+                  : null,
+              name,
+              'package main',
+              'app',
+            ),
+            publicPath: null,
+          ),
+      ];
+      final originals = [
+        ...selected,
+        selected.first,
+        SelectedPackageMain(
+          'normal/pubspec.yaml',
+          'normal/',
+          InputObservation(
+            '/native/normal/pubspec.yaml',
+            'file',
+            'file:///native/normal/pubspec.yaml',
+            'file:///native/normal/pubspec.yaml',
+            'normal',
+            'package main',
+            'app',
+          ),
+          publicPath: 'normal/pubspec.yaml',
+        ),
+      ];
+      final evidence = ProjectEvidence(
+        ProjectRequest(
+          const RepositorySelection('/native'),
+          project,
+          corpus,
+          adapterLabel: dartProjectFormat.adapterLabel,
+          repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        ),
+        [],
+        [],
+        [],
+        discoveryComplete: true,
+        selectedMains: originals,
+      );
+      final assessment = assignEvidence(plan, corpus.files, {'app': evidence});
+      assessment.assessPackageMembership(
+        plan,
+        corpus,
+        {'app': evidence},
+        {},
+        [],
+      );
+      assessment.assessFilePlacements(plan);
+      assessment.assessForbiddenPaths(
+        plan,
+        corpus,
+        (paths: [], originalChanged: (_) => false),
+        {'app': evidence},
+      );
+      finalizeInspectionValues(
+        assessment.unknowns,
+        compareInspectionDiagnostics,
+      );
+      final unavailable = assessment.unknowns
+          .where((row) => row['rule_pointer'] == '/structure/forbidden_paths/0')
+          .toList();
+      expect(unavailable.map(_findingKey), [
+        (
+          'STRUCTURE_UNAVAILABLE',
+          '/structure/forbidden_paths/0',
+          null,
+          'app',
+          null,
+        ),
+        (
+          'STRUCTURE_UNAVAILABLE',
+          '/structure/forbidden_paths/0',
+          null,
+          'app',
+          null,
+        ),
+      ], reason: 'canonical=$canonical');
+      for (final name in ['one', 'two']) {
+        final uri = canonical
+            ? 'file:///native/retired/$name%0Aname/pubspec.yaml'
+            : 'file:///native/source/../route-$name/../pubspec.yaml';
+        final row = unavailable.singleWhere(
+          (row) => (row['message'] as String).contains(uri),
+        );
+        expect(row['recovery_hints'], isNotEmpty);
+        for (final text in [row['message'], ...row['recovery_hints'] as List]) {
+          expect(text, contains(uri));
+          expect(text, isNot(contains('\n')));
+          expect(text, isNot(contains('\r')));
+        }
+      }
+      expect(
+        assessment.unknowns
+            .where(
+              (row) => row['rule_pointer'] == '/structure/forbidden_paths/1',
+            )
+            .map(_findingKey),
+        [
+          (
+            'STRUCTURE_UNAVAILABLE',
+            '/structure/forbidden_paths/1',
+            'normal/pubspec.yaml',
+            'app',
+            null,
+          ),
+        ],
+      );
+      final normal = assessment.unknowns.singleWhere(
+        (row) => row['rule_pointer'] == '/structure/forbidden_paths/1',
+      );
+      expect(normal['message'], contains('normal/pubspec.yaml'));
+      expect(
+        assessment.violations.map(_findingKey),
+        unorderedEquals([
+          (
+            'STRUCTURE_PATH_FORBIDDEN',
+            '/structure/forbidden_paths/0',
+            'normal/pubspec.yaml',
+            'app',
+            null,
+          ),
+          (
+            'STRUCTURE_PATH_FORBIDDEN',
+            '/structure/forbidden_paths/2',
+            'peer/a.dart',
+            null,
+            null,
+          ),
+        ]),
+      );
+      expect(evidence.selectedMains.map((row) => row.path), [
+        'retired/one\nname/pubspec.yaml',
+        'retired/two\nname/pubspec.yaml',
+        'retired/one\nname/pubspec.yaml',
+        'normal/pubspec.yaml',
+      ]);
+      expect(corpus.files, ['peer/a.dart']);
+    }
+  });
+
+  test('finite structural proofs retain exact source and MAIN causes with decisive peers', () {
+    for (final scenario in [
+      'unsafe-gap',
+      'same-domain',
+      'main-projects',
+      'source-refused',
+      'main-unavailable',
+      'main-conflict',
+      'cancelled',
+    ]) {
+      final project = PlanProject('app', 'dart', ['./'], 0);
+      final binding = PackageDependencyBinding(
+        'pkg/',
+        '/external_dependencies/packages/0',
+        {},
+      );
+      final profile = PackageDiscoveryProfile(
+        '/structure/discovery/workspace',
+        project,
+        [binding],
+        ['pkg/'],
+        [],
+        {'lib/': '/structure/discovery/workspace/source_roots/0'},
+      );
+      final next = PlanProject('next', 'dart', ['./'], 1);
+      final profiles = {
+        'workspace': profile,
+        if (scenario == 'main-projects')
+          'next': PackageDiscoveryProfile(
+            '/structure/discovery/next',
+            next,
+            [binding],
+            ['pkg/'],
+            [],
+            {'lib/': '/structure/discovery/next/source_roots/0'},
+          ),
+      };
+      final plan = Plan.validated(
+        [project, if (scenario == 'main-projects') next],
+        scenario == 'same-domain'
+            ? ['lib/a.dart', 'lib/b.dart', 'peer/']
+            : ['lib/', 'peer/'],
+        [],
+        [
+          PlanNode(
+            'a',
+            'A',
+            scenario == 'unsafe-gap' ? ['peer/'] : ['lib/', 'peer/'],
+            [],
+            [],
+            [],
+            0,
+          ),
+          if (scenario == 'unsafe-gap')
+            PlanNode('b', 'B', ['lib/'], [], [], [], 1),
+        ],
+        format: dartProjectFormat,
+        structure: StructuralConfiguration(
+          discovery: profiles,
+          occupiedNodes: {
+            if (scenario == 'unsafe-gap') 'b': '/structure/occupancy/nodes/0',
+          },
+          forbiddenPaths: [
+            ForbiddenPathRule('/structure/forbidden_paths/0', null, [
+              ForbiddenPathSelection(
+                kind: 'source',
+                path: ForbiddenPathPredicate(prefix: 'lib/'),
+              ),
+            ]),
+            ForbiddenPathRule('/structure/forbidden_paths/1', profile, [
+              ForbiddenPathSelection(
+                kind: 'main',
+                packageName: 'wanted',
+                path: ForbiddenPathPredicate(exact: 'pkg/pubspec.yaml'),
+              ),
+            ]),
+            ForbiddenPathRule('/structure/forbidden_paths/2', null, [
+              ForbiddenPathSelection(
+                kind: 'main',
+                path: ForbiddenPathPredicate(exact: 'pkg/pubspec.yaml'),
+              ),
+            ]),
+            ForbiddenPathRule('/structure/forbidden_paths/3', null, [
+              ForbiddenPathSelection(
+                kind: 'source',
+                path: ForbiddenPathPredicate(exact: 'peer/a.dart'),
+              ),
+            ]),
+          ],
+        ),
+      );
+      final corpus = CanonicalCorpus.fromAdmitted(
+        {'peer/a.dart'},
+        completedScopes: ['peer/'],
+        sourceGaps: [
+          if (scenario == 'source-refused') 'lib/refused',
+          if (scenario == 'unsafe-gap') ...[
+            'lib/bad\n.dart',
+            'lib/other\n.dart',
+          ],
+          if (scenario == 'same-domain') 'lib/',
+        ],
+        sourceRefusals: {
+          if (scenario == 'unsafe-gap')
+            for (final name in ['bad', 'other'])
+              'lib/$name\n.dart': InputRefusal(
+                'validate physical spelling',
+                'file:///native/lib/$name%0A.dart',
+                'nonportable physical spelling',
+                'Use a portable filename and run check again.',
+              ),
+          if (scenario == 'same-domain')
+            'lib/': const InputRefusal(
+              'list directory',
+              'lib',
+              'permission denied',
+              'Restore lib access.',
+            ),
+          if (scenario == 'source-refused')
+            'lib/refused': const InputRefusal(
+              'list directory',
+              'file:///native/lib/refused',
+              'permission denied',
+              'Restore source directory access.',
+            ),
+        },
+        traversalCancelled: scenario == 'cancelled',
+        packageSearches: {
+          for (final id in profiles.keys)
+            id: PackageSearchEvidence(
+              {
+                if (scenario != 'cancelled')
+                  'pkg/': DiscoveredPackage(
+                    true,
+                    {
+                      'lib/': const SourceRootFact(
+                        'pkg/lib/',
+                        'directory',
+                        canonical: '/native/pkg/lib',
+                        inSearch: true,
+                      ),
+                    },
+                    mainInSearch: true,
+                    mainPath: 'pkg/pubspec.yaml',
+                  ),
+              },
+              scenario == 'cancelled' ? [] : ['pkg/'],
+              [if (scenario == 'unsafe-gap') 'pkg/bad\n/'],
+              refusals: {
+                if (scenario == 'unsafe-gap')
+                  'pkg/bad\n/': const InputRefusal(
+                    'validate physical spelling',
+                    'file:///native/pkg/bad%0A',
+                    'nonportable physical spelling',
+                    'Use a portable directory name and run check again.',
+                  ),
+              },
+            ),
+        },
+      );
+      if (scenario == 'unsafe-gap') {
+        for (final refusal in [
+          ...corpus.sourceRefusals.values,
+          ...corpus.packageSearches['workspace']!.refusals.values,
+        ]) {
+          expect(refusal.message, isNot(contains('\n')));
+          expect(refusal.message, contains('%0A'));
+        }
+      }
+      final assessment = assignEvidence(plan, corpus.files, {});
+      if (scenario == 'unsafe-gap') {
+        assessment.assessPackageDiscovery(plan, corpus, []);
+      }
+      assessment.assessPackageMembership(plan, corpus, {}, {}, []);
+      assessment.assessFilePlacements(plan);
+      final conflicts = [
+        if (['main-conflict', 'main-projects'].contains(scenario))
+          'pkg/pubspec.yaml',
+        if (scenario == 'same-domain') 'lib/a.dart',
+      ];
+      assessment.assessOccupancy(plan, corpus, conflicts);
+      assessment.assessForbiddenPaths(plan, corpus, (
+        paths: conflicts,
+        originalChanged: (_) => false,
+      ), {});
+      finalizeInspectionValues(
+        assessment.unknowns,
+        compareInspectionDiagnostics,
+      );
+      final expected = switch (scenario) {
+        'unsafe-gap' => [
+          (1, 'pkg/pubspec.yaml', 'app'),
+          (0, null, null),
+          (0, null, null),
+        ],
+        'same-domain' => [
+          (1, 'pkg/pubspec.yaml', 'app'),
+          (0, 'lib/a.dart', null),
+          (0, 'lib/b.dart', null),
+        ],
+        'main-projects' => [
+          (1, 'pkg/pubspec.yaml', 'app'),
+          (2, 'pkg/pubspec.yaml', 'app'),
+          (1, 'pkg/pubspec.yaml/', 'app'),
+          (2, 'pkg/pubspec.yaml/', 'app'),
+          (2, 'pkg/pubspec.yaml', 'next'),
+          (2, 'pkg/pubspec.yaml/', 'next'),
+        ],
+        'cancelled' => [
+          (0, 'lib/', null),
+          (1, 'pkg/', 'app'),
+          (2, 'pkg/', 'app'),
+        ],
+        'main-conflict' => [
+          (1, 'pkg/pubspec.yaml', 'app'),
+          (2, 'pkg/pubspec.yaml', 'app'),
+          (1, 'pkg/pubspec.yaml/', 'app'),
+          (2, 'pkg/pubspec.yaml/', 'app'),
+        ],
+        'source-refused' => [
+          (1, 'pkg/pubspec.yaml', 'app'),
+          (0, 'lib/refused/', null),
+        ],
+        _ => [(1, 'pkg/pubspec.yaml', 'app')],
+      };
+      expect(
+        assessment.unknowns
+            .where(
+              (row) => (row['rule_pointer'] as String).startsWith(
+                '/structure/forbidden_paths/',
+              ),
+            )
+            .map(_findingKey),
+        unorderedEquals([
+          for (final (index, path, project) in expected)
+            (
+              'STRUCTURE_UNAVAILABLE',
+              '/structure/forbidden_paths/$index',
+              path,
+              project,
+              null,
+            ),
+        ]),
+        reason: scenario,
+      );
+      expect(
+        assessment.violations.map(_findingKey),
+        unorderedEquals([
+          (
+            'STRUCTURE_PATH_FORBIDDEN',
+            '/structure/forbidden_paths/3',
+            'peer/a.dart',
+            null,
+            null,
+          ),
+          if (![
+            'main-conflict',
+            'main-projects',
+            'cancelled',
+          ].contains(scenario))
+            (
+              'STRUCTURE_PATH_FORBIDDEN',
+              '/structure/forbidden_paths/2',
+              'pkg/pubspec.yaml',
+              'app',
+              null,
+            ),
+        ]),
+        reason: scenario,
+      );
+      for (final row in assessment.unknowns) {
+        expect(row['recovery_hints'], isNotEmpty, reason: scenario);
+        expect(
+          row['message'],
+          contains(switch (scenario) {
+            'main-conflict' || 'main-projects' => 'Conflicting observations',
+            'unsafe-gap' when row['project_id'] == null =>
+              'file:///native/lib/',
+            'unsafe-gap'
+                when row['rule_pointer'] == '/structure/discovery/workspace' =>
+              'file:///native/pkg/bad%0A',
+            'same-domain' when row['project_id'] == null =>
+              'Cannot list directory lib: permission denied',
+            'cancelled' => 'Cancelled traversal',
+            'source-refused' when row['project_id'] == null => 'Cannot list directory file:///native/lib/refused: permission denied',
+            _ => 'package.name',
+          }),
+          reason: scenario,
+        );
+      }
+      expect(conflicts, [
+        if (['main-conflict', 'main-projects'].contains(scenario))
+          'pkg/pubspec.yaml',
+        if (scenario == 'same-domain') 'lib/a.dart',
+      ]);
+      if (scenario == 'unsafe-gap') {
+        final discovery = assessment.unknowns.singleWhere(
+          (row) => row['rule_pointer'] == '/structure/discovery/workspace',
+        );
+        expect(_findingKey(discovery), (
+          'STRUCTURE_UNAVAILABLE',
+          '/structure/discovery/workspace',
+          null,
+          'app',
+          null,
+        ));
+        expect(discovery['message'], isNot(contains('\n')));
+        expect(discovery['recovery_hints'], [
+          'Use a portable directory name and run check again.',
+        ]);
+        expect(corpus.sourceGaps, ['lib/bad\n.dart', 'lib/other\n.dart']);
+        expect(corpus.packageSearches['workspace']!.gaps, ['pkg/bad\n/']);
+        final rows = assessment.unknowns
+            .where((row) => row['project_id'] == null)
+            .toList();
+        expect(rows.length, 3);
+        expect(
+          rows
+              .where(
+                (row) => row['rule_pointer'] == '/structure/occupancy/nodes/0',
+              )
+              .map(_findingKey),
+          [
+            (
+              'STRUCTURE_UNAVAILABLE',
+              '/structure/occupancy/nodes/0',
+              null,
+              null,
+              null,
+            ),
+          ],
+        );
+        for (final row in rows) {
+          expect(row['path'], isNull);
+          expect(row['source_range'], isNull);
+          expect(row['message'], isNot(contains('\n')));
+          expect(row['message'], isNot(contains('\r')));
+          expect(row['message'], isNot(contains('lib/bad.dart')));
+          expect(row['recovery_hints'], [
+            'Use a portable filename and run check again.',
+          ]);
+        }
+        final forbidden = rows
+            .where(
+              (row) => row['rule_pointer'] == '/structure/forbidden_paths/0',
+            )
+            .toList();
+        expect(
+          forbidden.any(
+            (row) => (row['message'] as String).contains(
+              'file:///native/lib/bad%0A.dart',
+            ),
+          ),
+          isTrue,
+        );
+        expect(
+          forbidden.any(
+            (row) => (row['message'] as String).contains(
+              'file:///native/lib/other%0A.dart',
+            ),
+          ),
+          isTrue,
+        );
+      }
+      expect(corpus.files, ['peer/a.dart']);
+      expect(assessment.files.single['path'], 'peer/a.dart');
+    }
+  });
+
   test('complete configured structure executes every selected family on a real tree', () async {
     final root = await dartFixture(main: 'class Replaced {}');
     await Directory('${root.path}/lib').delete(recursive: true);
@@ -318,6 +887,10 @@ void main() {
     final baseline = jsonEncode(policy);
     for (final (scenario, code, pointer, path, project)
         in <(String, String?, String?, String?, String?)>[
+          ('occupancy-gap', null, null, null, null),
+          ('required-condition-gap', null, null, null, null),
+          ('required-source-gap', null, null, null, null),
+          ('forbidden-main-gap', null, null, null, null),
           ('positive', null, null, null, null),
           (
             'qualified',
@@ -636,6 +1209,50 @@ void main() {
               {'kind': 'source', 'route': 'native', 'path': nativePath},
             ],
           });
+          bans.add({
+            'profile': 'workspace',
+            'select': [
+              {
+                'kind': 'main',
+                'package_name': 'fixture',
+                'path': {'exact': 'pubspec.yaml'},
+              },
+            ],
+          });
+        case 'forbidden-main-gap':
+          await Directory('${root.path}/outside').create();
+          await Link('${root.path}/retired').create('outside');
+          (structure['forbidden_paths'] as List).add({
+            'profile': 'workspace',
+            'select': [
+              {
+                'kind': 'main',
+                'path': {'prefix': 'retired/'},
+              },
+            ],
+          });
+        case 'required-condition-gap' || 'required-source-gap':
+          configured['scope'] = ['lib/zone/service/two/b.dart'];
+          (nodes.first as Map)['public'] = <Object?>[];
+          ((structure['required_files'] as List).first as Map)['public'] =
+              false;
+          if (scenario == 'required-source-gap') {
+            ((structure['required_files'] as List).first as Map).remove('when');
+          }
+        case 'occupancy-gap':
+          await File('${root.path}/lib/zone/service/two/b.dart').delete();
+          await Directory('${root.path}/outside').create();
+          await Link('${root.path}/lib/zone/service/two/hidden.dart')
+              .create('../../../../outside');
+          (structure['forbidden_paths'] as List).add({
+            'profile': 'workspace',
+            'select': [
+              {
+                'kind': 'source',
+                'path': {'prefix': 'lib/zone/service/two/'},
+              },
+            ],
+          });
         case 'unavailable':
           forbidden['exempt'] = <Object?>[];
           await Directory('${root.path}/outside').create();
@@ -667,7 +1284,102 @@ void main() {
       );
       final negatives = jsonObjects(report.payload['violations']);
       final unavailable = jsonObjects(report.payload['unknowns']);
-      if (code == null) {
+      if (scenario == 'forbidden-main-gap') {
+        expect(negatives, isEmpty);
+        final finding = unavailable.singleWhere(
+          (row) => row['rule_pointer'] == '/structure/forbidden_paths/3',
+        );
+        expect(_findingKey(finding), (
+          'STRUCTURE_UNAVAILABLE',
+          '/structure/forbidden_paths/3',
+          'retired/',
+          'app',
+          null,
+        ));
+        expect(
+          finding['message'],
+          contains('MAIN search at retired/ is unfinished'),
+        );
+        expect(finding['message'], isNot(contains('package.name')));
+        expect(finding['recovery_hints'], isNotEmpty);
+        expect(
+          unavailable.any(
+            (row) => row['rule_pointer'] == '/structure/required_files/0',
+          ),
+          isFalse,
+        );
+        expect(report.status, 'incomplete');
+      } else if (scenario.startsWith('required-')) {
+        final finding = unavailable.singleWhere(
+          (row) => row['rule_pointer'] == '/structure/required_files/0',
+        );
+        expect(_findingKey(finding), (
+          'STRUCTURE_UNAVAILABLE',
+          '/structure/required_files/0',
+          'lib/fixture.dart',
+          'app',
+          null,
+        ));
+        expect(
+          finding['message'],
+          contains(
+            scenario == 'required-condition-gap'
+                ? 'Owner condition a in ./ is unproved'
+                : 'Source inventory for lib/fixture.dart is unfinished',
+          ),
+        );
+        expect(finding['recovery_hints'], isNotEmpty);
+        expect(
+          negatives
+              .where(
+                (row) => row['rule_pointer'] == '/structure/required_files/0',
+              )
+              .map((row) => row['code']),
+          scenario == 'required-source-gap'
+              ? ['STRUCTURE_REQUIRED_OWNER']
+              : <Object?>[],
+        );
+        expect(
+          unavailable.any(
+            (row) => row['rule_pointer'] == '/structure/occupancy/nodes/1',
+          ),
+          isFalse,
+        );
+        expect(report.status, 'incomplete');
+      } else if (scenario == 'occupancy-gap') {
+        expect(negatives, isEmpty);
+        for (final expected in [
+          ('/structure/occupancy/nodes/1', null),
+          ('/nodes/1/owns/0', 'lib/zone/service/two/'),
+          ('$groupPointer/rows/1', 'lib/zone/service/two/'),
+          ('/structure/forbidden_paths/3', 'lib/zone/service/two/hidden.dart/'),
+        ]) {
+          final finding = unavailable.singleWhere(
+            (row) =>
+                row['rule_pointer'] == expected.$1 &&
+                row['path'] == expected.$2,
+          );
+          expect(finding['code'], 'STRUCTURE_UNAVAILABLE');
+          expect(
+            finding['message'],
+            contains('lib/zone/service/two/hidden.dart'),
+          );
+          expect(finding['recovery_hints'], isNotEmpty);
+        }
+        expect(
+          unavailable.any(
+            (row) => row['rule_pointer'] == '/structure/required_files/0',
+          ),
+          isFalse,
+        );
+        expect(
+          unavailable.any(
+            (row) => row['rule_pointer'] == '/structure/occupancy/nodes/0',
+          ),
+          isFalse,
+        );
+        expect(report.status, 'incomplete');
+      } else if (code == null) {
         expect(negatives, isEmpty);
         expect(unavailable, isEmpty);
         expect(report.status, 'ok');
@@ -680,6 +1392,23 @@ void main() {
         );
       }
       if (scenario == 'unknown-OR') {
+        for (final expected in [
+          ('/structure/forbidden_paths/4', 'lib/fixture/native.dart'),
+          ('$groupPointer/rows/4', 'lib/fixture/native.dart'),
+          ('/structure/required_files/0', './'),
+          ('$groupPointer/rows/4', null),
+        ]) {
+          final finding = unavailable.firstWhere(
+            (row) =>
+                row['rule_pointer'] == expected.$1 &&
+                row['path'] == expected.$2,
+          );
+          expect(finding['project_id'], 'app');
+          expect(finding['message'], contains('package.name'));
+          expect(finding['message'], contains('pubspec.yaml'));
+          expect(finding['message'], contains('invalid'));
+          expect(finding['recovery_hints'], isNotEmpty);
+        }
         expect(
           unavailable.map(_findingKey),
           contains((
@@ -697,6 +1426,18 @@ void main() {
           ].any((row) => row['rule_pointer'] == '/structure/forbidden_paths/3'),
           isFalse,
         );
+        expect(
+          unavailable.any(
+            (row) => row['rule_pointer'] == '/structure/forbidden_paths/5',
+          ),
+          isFalse,
+        );
+        expect(
+          negatives.any(
+            (row) => row['rule_pointer'] == '/structure/forbidden_paths/5',
+          ),
+          isFalse,
+        );
         expect(report.status, 'incomplete');
       }
       if (scenario == 'unavailable') {
@@ -705,6 +1446,13 @@ void main() {
           unavailable.any((row) => row['code'] == 'STRUCTURE_UNAVAILABLE'),
           isTrue,
         );
+      }
+      if (scenario == 'forbidden-main-gap') {
+        await Link('${root.path}/retired').delete();
+        await Directory('${root.path}/outside').delete();
+      }
+      if (scenario == 'occupancy-gap') {
+        await Directory('${root.path}/outside').delete();
       }
       if (scenario == 'root-kind') await File('${root.path}/top').delete();
       if (scenario == 'identity-duplicate') {

@@ -12,11 +12,13 @@ class RequiredFileFact {
   final PlacementAddressResult address;
   final bool? active;
   final PackageDeclarationRoot? nameSource;
+  final StructuralProofFailure? conditionFailure;
   const RequiredFileFact(
     this.rule,
     this.address,
     this.active, {
     this.nameSource,
+    this.conditionFailure,
   });
 }
 
@@ -63,16 +65,39 @@ List<RequiredFileFact> qualifyRequiredFiles(
     for (final package in relation?.packages ?? <PackageMembershipFact>[])
       (package.profile, package.binding): package,
   };
-  return [
-    for (final fact in required)
-      RequiredFileFact(fact.rule, fact.address, switch (fact.rule.condition) {
-        null => true,
-        final condition =>
-          packages[(condition.profile, fact.rule.binding)]?.hasCurrentOwner(
-            condition.owner,
-          ),
-      }, nameSource: fact.nameSource),
-  ];
+  final qualified = <RequiredFileFact>[];
+  for (final fact in required) {
+    final condition = fact.rule.condition;
+    final package = packages[(condition?.profile, fact.rule.binding)];
+    final active = condition == null
+        ? true
+        : package?.hasCurrentOwner(condition.owner);
+    qualified.add(
+      RequiredFileFact(
+        fact.rule,
+        fact.address,
+        active,
+        nameSource: fact.nameSource,
+        conditionFailure: active == null
+            ? _requiredConditionFailure(fact, package)
+            : null,
+      ),
+    );
+  }
+  return qualified;
+}
+
+StructuralProofFailure _requiredConditionFailure(
+  RequiredFileFact fact,
+  PackageMembershipFact? package,
+) {
+  final failure = package?.failure;
+  return StructuralProofFailure(
+    failure.explain(
+      'Owner condition ${fact.rule.condition?.owner} in ${fact.rule.binding.root} is unproved.',
+    ),
+    failure?.recoveryHint ?? 'Restore complete selected membership for this owner condition, then rerun check.',
+  );
 }
 
 final class RequiredFileAssessment {
@@ -114,19 +139,27 @@ final class RequiredFileAssessment {
         conflictedPaths,
         conflictedProjects,
       );
-      if (addressFailure != null ||
-          path == null ||
-          structuralDependencyConflicted(path, conflictedPaths)) {
-        _requiredFinding(fact, addressFailure ?? 'STRUCTURE_UNAVAILABLE', path);
-        continue;
-      }
-      final code = _requiredPresenceFailure(plan, fact, proofs[path]);
-      if (code != null) {
+      if (addressFailure != null) {
         _requiredFinding(
           fact,
-          code,
+          addressFailure.code,
           path,
-          refusal: code == 'STRUCTURE_UNAVAILABLE' ? refusals[path] : null,
+          failure: addressFailure.failure,
+        );
+        continue;
+      }
+      final presenceFailure = _requiredPresenceFailure(
+        plan,
+        fact,
+        proofs[path],
+        refusals[path],
+      );
+      if (presenceFailure != null) {
+        _requiredFinding(
+          fact,
+          presenceFailure.code,
+          path,
+          failure: presenceFailure.failure,
         );
         continue;
       }
@@ -142,7 +175,7 @@ final class RequiredFileAssessment {
     Plan plan,
     RequiredFileFact fact,
     Map<String, Ownership> owners,
-    bool Function(String path) corpusComplete,
+    StructuralProofFailure? Function(String path) corpusComplete,
   ) {
     final path = fact.address.value;
     if (path == null) return;
@@ -160,11 +193,12 @@ final class RequiredFileAssessment {
       }
     }
     if (fact.rule.inCorpus && !_containsSource(path)) {
-      final complete = corpusComplete(path);
+      final failure = corpusComplete(path);
       _requiredFinding(
         fact,
-        complete ? 'STRUCTURE_REQUIRED_CORPUS' : 'STRUCTURE_UNAVAILABLE',
+        failure == null ? 'STRUCTURE_REQUIRED_CORPUS' : 'STRUCTURE_UNAVAILABLE',
         path,
+        failure: failure,
       );
     }
   }
@@ -173,16 +207,15 @@ final class RequiredFileAssessment {
     RequiredFileFact fact,
     String code,
     String? path, {
-    InputRefusal? refusal,
+    StructuralProofFailure? failure,
   }) {
     (code == 'STRUCTURE_UNAVAILABLE' ? _unknowns : _violations).add(
       inspectionDiagnostic(
         code,
-        [
+        failure.explain(
           'Exact required file assertion at ${fact.rule.pointer}.',
-          if (refusal != null) refusal.message,
-        ].join(' '),
-        recoveryHints: [if (refusal != null) refusal.recoveryHint],
+        ),
+        recoveryHints: failure.recoveryHints,
         path: path ?? fact.rule.binding.root,
         project: fact.rule.project.id,
         pointer: fact.rule.pointer,
@@ -210,12 +243,8 @@ PlacementAddressResult _requiredAddress(
   final native = evidence[rule.project.id]?.declarations[rule.binding.root];
   final name = native?.mainFact?.qualifiedName;
   if (name == null ||
-      !_requiredNameQualified(
-        rule,
-        native,
-        conflictedProjects,
-        conflictedPaths,
-      )) {
+      _requiredNameFailure(rule, native, conflictedProjects, conflictedPaths) !=
+          null) {
     return const PlacementAddressResult.pendingName();
   }
   return rendered.putIfAbsent((
@@ -228,48 +257,91 @@ PlacementAddressResult _requiredAddress(
 // Identity, native name and each independent ledger dependency form one
 // conjunctive qualification; splitting it would duplicate its terminal guard.
 // ignore: cyclomatic-complexity
-bool _requiredNameQualified(
+StructuralProofFailure? _requiredNameFailure(
   RequiredFileObligation rule,
   PackageDeclarationRoot? native,
   Set<String> conflictedProjects,
   List<String> conflicts,
-) =>
-    native?.mainFact?.qualifiedName != null &&
-    native?.canonicalDirectory != null &&
-    native?.mainManifest != null &&
-    !conflictedProjects.contains(rule.project.id) &&
-    !structuralDependencyConflicted(rule.binding.root, conflicts) &&
-    switch (native?.mainPath) {
-      null => true,
-      final path => !structuralDependencyConflicted(path, conflicts),
-    };
+) {
+  if (native?.mainFact?.qualifiedName == null) {
+    return packageNameFailure(native, rule.binding.root);
+  }
+  if (native?.canonicalDirectory == null || native?.mainManifest == null) {
+    return StructuralProofFailure(
+      'Native directory/MAIN identity for ${rule.binding.root} is unproved; package.name cannot render this address.',
+      'Restore native package-directory and MAIN identity proof, then rerun check.',
+    );
+  }
+  if (conflictedProjects.contains(rule.project.id)) {
+    return StructuralProofFailure(
+      'Conflicting project observations for ${rule.project.id} leave package.name unqualified.',
+      'Stabilize project inputs and rerun check.',
+    );
+  }
+  final path = native?.mainPath;
+  if (structuralDependencyConflicted(rule.binding.root, conflicts) ||
+      path != null && structuralDependencyConflicted(path, conflicts)) {
+    return StructuralProofFailure(
+      'Conflicting package/MAIN observations at ${path ?? rule.binding.root} leave package.name unqualified.',
+      'Stabilize the selected package and MAIN route, then rerun check.',
+    );
+  }
+  return null;
+}
 
-String? _requiredAddressFailure(
+({String code, StructuralProofFailure? failure})? _requiredAddressFailure(
   RequiredFileFact fact,
   List<String> conflicts,
   Set<String> conflictedProjects,
 ) {
-  if (fact.active == null ||
-      fact.nameSource != null &&
-          !_requiredNameQualified(
-            fact.rule,
-            fact.nameSource,
-            conflictedProjects,
-            conflicts,
-          )) {
-    return 'STRUCTURE_UNAVAILABLE';
+  if (fact.active == null) {
+    return (code: 'STRUCTURE_UNAVAILABLE', failure: fact.conditionFailure);
   }
-  return fact.address.status == PlacementAddressStatus.invalid
-      ? 'STRUCTURE_REQUIRED_INVALID'
-      : null;
+  if (fact.nameSource != null) {
+    final failure = _requiredNameFailure(
+      fact.rule,
+      fact.nameSource,
+      conflictedProjects,
+      conflicts,
+    );
+    if (failure != null) {
+      return (code: 'STRUCTURE_UNAVAILABLE', failure: failure);
+    }
+  }
+  if (fact.address.status == PlacementAddressStatus.pendingName) {
+    return (
+      code: 'STRUCTURE_UNAVAILABLE',
+      failure: packageNameFailure(fact.nameSource, fact.rule.binding.root),
+    );
+  }
+  if (fact.address.status == PlacementAddressStatus.invalid) {
+    return (code: 'STRUCTURE_REQUIRED_INVALID', failure: null);
+  }
+  final path = fact.address.value;
+  if (path == null || structuralDependencyConflicted(path, conflicts)) {
+    return (
+      code: 'STRUCTURE_UNAVAILABLE',
+      failure: StructuralProofFailure(
+        'Conflicting observations of required target $path prevent route proof.',
+        'Stabilize this required target and its route, then rerun check.',
+      ),
+    );
+  }
+  return null;
 }
 
-String? _requiredPresenceFailure(
+({String code, StructuralProofFailure? failure})? _requiredPresenceFailure(
   Plan plan,
   RequiredFileFact fact,
   InputObservation? proof,
+  InputRefusal? refusal,
 ) {
-  if (proof == null) return 'STRUCTURE_UNAVAILABLE';
+  if (proof == null) {
+    return (
+      code: 'STRUCTURE_UNAVAILABLE',
+      failure: _requiredProbeFailure(fact, proof, refusal),
+    );
+  }
   final absent =
       proof.kind == 'absent' ||
       proof is NativeRouteRefusal &&
@@ -282,13 +354,31 @@ String? _requiredPresenceFailure(
           )
           .decision ==
       'denied') {
-    return 'STRUCTURE_REQUIRED_MISSING';
+    return (code: 'STRUCTURE_REQUIRED_MISSING', failure: null);
   }
-  if (proof is NativeRouteRefusal) return 'STRUCTURE_UNAVAILABLE';
-  return proof.kind == fact.rule.kind ? null : 'STRUCTURE_REQUIRED_KIND';
+  if (proof is NativeRouteRefusal) {
+    return (
+      code: 'STRUCTURE_UNAVAILABLE',
+      failure: _requiredProbeFailure(fact, proof, refusal),
+    );
+  }
+  return proof.kind == fact.rule.kind
+      ? null
+      : (code: 'STRUCTURE_REQUIRED_KIND', failure: null);
 }
 
-bool Function(String path) _requiredCorpusCoverage(
+StructuralProofFailure _requiredProbeFailure(
+  RequiredFileFact fact,
+  InputObservation? proof,
+  InputRefusal? refusal,
+) => refusal != null
+    ? StructuralProofFailure(refusal.message, refusal.recoveryHint)
+    : StructuralProofFailure(
+        'Required target regularity at ${fact.address.value} is unproved (${proof?.kind ?? 'probe unavailable'}).',
+        'Restore a completed no-follow target probe for ${fact.address.value}, then rerun check.',
+      );
+
+StructuralProofFailure? Function(String path) _requiredCorpusCoverage(
   Plan plan,
   CanonicalCorpus corpus,
   List<String> conflictedPaths,
@@ -299,8 +389,21 @@ bool Function(String path) _requiredCorpusCoverage(
   );
   late final completed = SourcePathIndex(corpus.completedScopes);
   late final gaps = SourcePathIndex(corpus.sourceGaps);
-  return (path) =>
-      selected.covers(path) &&
-      !exclusions.covers(path) &&
-      sourceDomainComplete(path, completed, gaps);
+  return (path) {
+    if (selected.covers(path) &&
+        !exclusions.covers(path) &&
+        sourceDomainComplete(path, completed, gaps)) {
+      return null;
+    }
+    final gap = gaps.overlapping(path, physical: true).firstOrNull;
+    final gapPath = structuralDiagnosticPath(gap);
+    final refusal = corpus.sourceRefusals[gap];
+    return StructuralProofFailure(
+      exclusions.covers(path)
+          ? 'Policy exclusion leaves source membership for $path unobserved.'
+          : 'Source inventory for $path is unfinished.${gapPath == null ? '' : ' Gap at $gapPath.'}${refusal == null ? '' : ' ${refusal.message}'}',
+      refusal?.recoveryHint ??
+          'Restore complete selected source inventory for $path, then rerun check.',
+    );
+  };
 }

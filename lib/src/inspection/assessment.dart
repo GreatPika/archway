@@ -323,10 +323,17 @@ class InspectionAssessment {
     final owner = fact.file.ownership.ownerId;
     final dependency = fact.nameDependency;
     if (dependency != null) {
+      final failure = packageNameFailure(
+        fact.root.nativePackage,
+        fact.root.binding.root,
+      );
       unknowns.add(
         inspectionDiagnostic(
           'STRUCTURE_PLACEMENT_UNAVAILABLE',
-          'Current placement depends on unavailable package.name.',
+          failure.explain(
+            'Current placement depends on unavailable package.name.',
+          ),
+          recoveryHints: failure.recoveryHints,
           path: fact.file.ownership.path,
           pointer: dependency.original.pointer,
           project: fact.file.profile.project.id,
@@ -391,7 +398,8 @@ class InspectionAssessment {
   }
 
   // Original obligations share one binding index and each package's owner set.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // Original contains obligations and singular attribution reuse this sole binding join; cause projection does not add another package pass.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
   void _assessContainsMembership(
     Plan plan,
     PackageMembershipEvidence relation,
@@ -421,12 +429,16 @@ class InspectionAssessment {
           in obligations[package.profile]?[package.binding] ??
               <ContainsOwnerObligation>[]) {
         if (package.owners.contains(obligation.owner)) continue;
+        final failure = package.failure;
         (package.complete ? violations : unknowns).add(
           inspectionDiagnostic(
             package.complete
                 ? 'STRUCTURE_OWNER_MISSING'
                 : 'STRUCTURE_UNAVAILABLE',
-            'Selected package requires a uniquely owned current source of ${obligation.owner}.',
+            failure.explain(
+              'Selected package requires a uniquely owned current source of ${obligation.owner}.',
+            ),
+            recoveryHints: failure.recoveryHints,
             path: package.binding.root,
             project: package.profile.project.id,
             pointer: obligation.pointer,
@@ -450,10 +462,14 @@ class InspectionAssessment {
       code = null;
     }
     if (code == null) return;
+    final failure = code == 'STRUCTURE_UNAVAILABLE' ? file.failure : null;
     (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
       inspectionDiagnostic(
         code,
-        'Source requires one proved package/source-root relation.',
+        failure.explain(
+          'Source requires one proved package/source-root relation.',
+        ),
+        recoveryHints: failure.recoveryHints,
         path: file.ownership.path,
         pointer: '${file.profile.pointer}/membership',
         project: file.profile.project.id,
@@ -462,6 +478,8 @@ class InspectionAssessment {
   }
 
   // Ordered prerequisites retain independent negatives before any exemption.
+  // Preserve the ordered owner-invalid, completeness, emptiness and exemption guards with their original diagnostic; splitting would duplicate attribution precedence.
+  // ignore: halstead-volume, cyclomatic-complexity
   void _assessSingularMembership(
     PackageMembershipFact package,
     bool hasUnownedSource,
@@ -484,10 +502,14 @@ class InspectionAssessment {
       code = null;
     }
     if (code == null) return;
+    final failure = code == 'STRUCTURE_UNAVAILABLE' ? package.failure : null;
     (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
       inspectionDiagnostic(
         code,
-        'Selected package requires complete singular owner attribution.',
+        failure.explain(
+          'Selected package requires complete singular owner attribution.',
+        ),
+        recoveryHints: failure.recoveryHints,
         path: package.binding.root,
         project: package.profile.project.id,
         pointer: '${selection.pointer}/singular',
@@ -584,15 +606,18 @@ class InspectionAssessment {
           (path) => repositoryPathKind(path) != RepositoryPathKind.exact,
         ),
       ]);
-      final searchConflicts = conflicts.where(
-        (path) =>
-            _discoveryConflictRelevant(profile, selected, path) &&
-            prunedIndex?.covers(path) != true,
-      );
+      final searchConflicts = conflicts
+          .where(
+            (path) =>
+                _discoveryConflictRelevant(profile, selected, path) &&
+                prunedIndex?.covers(path) != true,
+          )
+          .toList(growable: false);
       final gaps = SourcePathIndex(search.gaps.followedBy(searchConflicts));
-      final complete = profile.scope.every(
-        (domain) => sourceDomainComplete(domain, completed, gaps),
-      );
+      late final conflictIndex = SourcePathIndex(searchConflicts);
+      final unfinished = profile.scope
+          .where((domain) => !sourceDomainComplete(domain, completed, gaps))
+          .firstOrNull;
       final observed = {
         for (final package in search.packages.entries)
           if (_packageCandidate(
@@ -610,23 +635,35 @@ class InspectionAssessment {
               !selected.covers(root) ||
               sourceDomainComplete(root, completed, gaps),
       };
-      if (!complete && missing.values.every((known) => known)) {
-        final gap = search.gaps.firstOrNull;
+      if (unfinished != null && missing.values.every((known) => known)) {
+        final gap = gaps
+            .overlapping(unfinished, includeEndpoint: true, physical: true)
+            .firstOrNull;
+        final details = [
+          for (final key in refusalIndex.overlapping(
+            unfinished,
+            includeEndpoint: true,
+          ))
+            if (gaps.hasPhysicalOverlap(key)) ?refusals[key],
+        ];
         unknowns.add(
           inspectionDiagnostic(
             'STRUCTURE_UNAVAILABLE',
             [
-              'Package discovery is unfinished.',
-              ...search.refusals.values.map((detail) => detail.message),
+              conflictIndex.hasPhysicalOverlap(unfinished)
+                  ? 'Conflicting observations leave package discovery for $unfinished unproved.'
+                  : 'Package discovery for $unfinished is unfinished.',
+              ...details.map((detail) => detail.message),
             ].join(' '),
-            recoveryHints: search.refusals.values
-                .map((detail) => detail.recoveryHint)
-                .toSet()
-                .toList(),
-            path: gap == './'
-                ? gap
-                : gap?.replaceFirst(RegExp(r'/$'), '') ??
-                      profile.scope.firstOrNull,
+            recoveryHints: details.isEmpty
+                ? ['Restore complete stable package search in $unfinished, then rerun check.']
+                : details.map((detail) => detail.recoveryHint).toSet().toList(),
+            path: structuralDiagnosticPath(
+              gap == './'
+                  ? gap
+                  : gap?.replaceFirst(RegExp(r'/$'), '') ??
+                        profile.scope.firstOrNull,
+            ),
             project: profile.project.id,
             pointer: profile.pointer,
           ),
@@ -662,13 +699,16 @@ class InspectionAssessment {
             root.value
                 ? 'Expected package was not observed.'
                 : [
-                    'Package discovery is unfinished.',
+                    conflictIndex.hasPhysicalOverlap(root.key)
+                        ? 'Conflicting observations leave package discovery for ${root.key} unproved.'
+                        : 'Package discovery for ${root.key} is unfinished.',
                     ...details.map((detail) => detail.message),
                   ].join(' '),
-            recoveryHints: details
-                .map((detail) => detail.recoveryHint)
-                .toSet()
-                .toList(),
+            recoveryHints: root.value
+                ? const []
+                : details.isEmpty
+                ? ['Restore complete stable package search for ${root.key}, then rerun check.']
+                : details.map((detail) => detail.recoveryHint).toSet().toList(),
             path: root.key,
             project: profile.project.id,
             pointer: profile.pointer,
@@ -692,7 +732,8 @@ class InspectionAssessment {
   // Unknown proof and independently known invalid kinds share one original
   // root obligation; splitting the classification could discard either result.
   // One original root obligation joins expected membership, physical kind and conflict evidence without dropping independent outcomes.
-  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters
+  // One original root may retain both unavailable proof and a confirmed invalid kind; keep both projections beside that classification.
+  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code
   void _assessSourceRootKinds(
     PackageDiscoveryProfile profile,
     PackageSearchEvidence search,
@@ -719,7 +760,18 @@ class InspectionAssessment {
           unknowns.add(
             inspectionDiagnostic(
               'STRUCTURE_UNAVAILABLE',
-              'Configured source-root proof is unavailable or hides a linked domain.',
+              disputed
+                  ? 'Conflicting observations of source root ${fact.path} prevent endpoint proof.'
+                  : fact?.kind == 'symlink'
+                  ? 'Source root ${fact?.path ?? requested} is a symbolic link; no real directory endpoint is proved.'
+                  : 'Source-root endpoint $requested was not observed.',
+              recoveryHints: [
+                disputed
+                    ? 'Stabilize this source-root route, then rerun check.'
+                    : fact?.kind == 'symlink'
+                    ? 'Configure a real no-follow source-root directory instead of this linked route, then rerun check.'
+                    : 'Restore observation of source-root endpoint $requested, then rerun check.',
+              ],
               path: fact?.path ?? requested,
               project: profile.project.id,
               pointer: root.value,
@@ -765,16 +817,19 @@ class InspectionAssessment {
       final names = <String>{};
       final identities = <(String, String)>{};
       for (final root in roots) {
-        final path =
-            '${root == './' ? '' : root}${plan.format.mainManifestBasename}';
         final declaration = evidence[profile.project.id]?.declarations[root];
+        final path =
+            declaration?.mainPath ??
+            search.packages[root]?.mainPath ??
+            declaration?.mainManifest?.path ??
+            '${root == './' ? '' : root}${plan.format.mainManifestBasename}';
         _assessPackageIdentity(
           profile,
           root,
           declaration,
           identities,
           conflicts,
-          plan.format,
+          path,
         );
         final fact = declaration?.mainFact;
         final String? code;
@@ -793,7 +848,15 @@ class InspectionAssessment {
           (code == 'STRUCTURE_UNAVAILABLE' ? unknowns : violations).add(
             inspectionDiagnostic(
               code,
-              'Package MAIN must supply a valid distinct native name.',
+              code == 'STRUCTURE_UNAVAILABLE'
+                  ? structuralDependencyConflicted(path, conflicts)
+                        ? 'Conflicting observations of MAIN $path prevent native document/name proof.'
+                        : 'MAIN document/name proof at $path is ${fact?.documentStatus ?? 'unavailable'}.'
+                  : 'Package MAIN must supply a valid distinct native name.',
+              recoveryHints: [
+                if (code == 'STRUCTURE_UNAVAILABLE')
+                  'Restore stable readable MAIN document/name proof at $path, then rerun check.',
+              ],
               path: path,
               project: profile.project.id,
               pointer: profile.pointer,
@@ -834,11 +897,10 @@ class InspectionAssessment {
     PackageDeclarationRoot? declaration,
     Set<(String, String)> identities,
     List<String> conflicts,
-    ProjectFormat format,
+    String path,
   ) {
     final directory = declaration?.canonicalDirectory;
     final main = declaration?.mainManifest?.canonical;
-    final path = '${root == './' ? '' : root}${format.mainManifestBasename}';
     final unavailable =
         directory == null ||
         main == null ||
@@ -850,7 +912,17 @@ class InspectionAssessment {
           unavailable
               ? 'STRUCTURE_UNAVAILABLE'
               : 'STRUCTURE_PACKAGE_IDENTITY_DUPLICATE',
-          unavailable ? 'Native package identity is unavailable.' : 'Distinct logical packages claim the same native directory and MAIN.',
+          unavailable
+              ? structuralDependencyConflicted(path, conflicts)
+                    ? 'Conflicting observations of MAIN $path prevent native package identity proof.'
+                    : structuralDependencyConflicted(root, conflicts)
+                    ? 'Conflicting observations of package route $root prevent native identity proof.'
+                    : 'Native ${directory == null ? 'package directory at $root' : 'MAIN identity at $path'} is unproved.'
+              : 'Distinct logical packages claim the same native directory and MAIN.',
+          recoveryHints: [
+            if (unavailable)
+              'Restore stable native package-directory and MAIN identity proof for $root ($path), then rerun check.',
+          ],
           path: root,
           project: profile.project.id,
           pointer: profile.pointer,
@@ -901,13 +973,20 @@ class InspectionAssessment {
     for (final node in plan.nodes) {
       final pointer = plan.occupiedNodes[node.id];
       if (pointer == null || witnessed.contains(node.id)) continue;
-      final complete = node.owns.every(coverage.complete);
+      final failure = node.owns
+          .map(coverage.failure)
+          .whereType<StructuralProofFailure>()
+          .firstOrNull;
+      final complete = failure == null;
       (complete ? violations : unknowns).add(
         inspectionDiagnostic(
           complete ? 'STRUCTURE_NODE_EMPTY' : 'STRUCTURE_UNAVAILABLE',
           complete
               ? 'Selected node ${node.id} has no current owned source.'
-              : 'Cannot establish current source occupancy for node ${node.id}.',
+              : failure.explain(
+                  'Cannot establish current source occupancy for node ${node.id}.',
+                ),
+          recoveryHints: failure.recoveryHints,
           pointer: pointer,
         ),
       );
@@ -921,14 +1000,18 @@ class InspectionAssessment {
     for (final selected in originals) {
       for (final obligation in selected.obligations.values) {
         if (obligation.witnessed) continue;
-        final complete = coverage.complete(obligation.path);
+        final failure = coverage.failure(obligation.path);
+        final complete = failure == null;
         for (final original in obligation.originals) {
           (complete ? violations : unknowns).add(
             inspectionDiagnostic(
               complete ? 'STRUCTURE_OWNS_EMPTY' : 'STRUCTURE_UNAVAILABLE',
               complete
                   ? 'Selected owns declaration has no current owned source.'
-                  : 'Cannot establish current source occupancy for this owns declaration.',
+                  : failure.explain(
+                      'Cannot establish current source occupancy for this owns declaration.',
+                    ),
+              recoveryHints: failure.recoveryHints,
               path: original.path,
               pointer: original.pointer,
             ),
@@ -938,6 +1021,8 @@ class InspectionAssessment {
     }
   }
 
+  // This terminal row pass combines existing occupancy blockers, selected coverage and original pointers once; causes cannot be projected from whole-package coverage.
+  // ignore: halstead-volume, cyclomatic-complexity
   void _assessPlacementOccupancy(SourceCoverage coverage) {
     final selections = <PackageDiscoveryProfile, _PlacementSourceSelection?>{};
     for (final declaration in placementDeclarations) {
@@ -951,15 +1036,24 @@ class InspectionAssessment {
         declaration.profile,
         () => _PlacementSourceSelection.forProfile(declaration.profile),
       );
-      final complete =
-          !_uncertainPlacements.contains(declaration) &&
-          selection?.complete(declaration, coverage) == true;
+      final failure =
+          selection?.failure(declaration, coverage) ??
+          (_uncertainPlacements.contains(declaration) || selection == null
+              ? StructuralProofFailure(
+                  'Current membership or placement matching at ${declaration.effectiveAddress ?? declaration.group.binding.root} is unproved.',
+                  'Restore unique current source membership and placement matching for this row, then rerun check.',
+                )
+              : null);
+      final complete = failure == null;
       (complete ? violations : unknowns).add(
         inspectionDiagnostic(
           complete ? 'STRUCTURE_PLACEMENT_EMPTY' : 'STRUCTURE_UNAVAILABLE',
           complete
               ? 'Selected placement has no uniquely matched current owned source.'
-              : 'Cannot establish current source occupancy for this placement.',
+              : failure.explain(
+                  'Cannot establish current source occupancy for this placement.',
+                ),
+          recoveryHints: failure.recoveryHints,
           path: declaration.effectiveAddress,
           pointer: row.pointer,
           project: declaration.profile.project.id,
@@ -1442,11 +1536,12 @@ class InspectionAssessment {
           rule,
           native,
           mainPath: original?.mainPath,
-          roleUnknown: unavailableRoles.containsKey((
-            project,
-            package.binding.root,
-            native?.mainManifest?.canonical,
-          )),
+          roleFailure:
+              unavailableRoles[(
+                project,
+                package.binding.root,
+                native?.mainManifest?.canonical,
+              )],
         );
       }
     }
@@ -1454,28 +1549,44 @@ class InspectionAssessment {
 
   // Attribution and conditional absence consume the same original rule and native
   // facets, preserving their independent negative/unknown decisions together.
-  // ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity
+  // Occurrence violations and required absence share one owner condition and lazy MAIN/role cause; separating them would duplicate conditional precedence.
+  // ignore: number-of-parameters, source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   void _admitConditionalDeclaration(
     Plan plan,
     PackageMembershipFact package,
     DeclarationPresenceObligation rule,
     PackageDeclarationRoot? native, {
     required String? mainPath,
-    required bool roleUnknown,
+    required _ManifestRoleRefusal? roleFailure,
   }) {
     final active = package.hasCurrentOwner(rule.owner);
     final project = package.profile.project.id;
+    late final failure = active == null
+        ? StructuralProofFailure(
+            'Owner condition ${rule.owner} in ${package.binding.root} is unproved. ${package.failure?.message ?? 'Current source membership is unavailable.'}',
+            package.failure?.recoveryHint ?? 'Restore complete source membership for this owner condition, then rerun check.',
+          )
+        : roleFailure != null
+        ? StructuralProofFailure(roleFailure.message, roleFailure.recoveryHint)
+        : StructuralProofFailure(
+            'MAIN document ${mainPath ?? package.binding.root} is ${native?.mainFact?.documentStatus ?? 'unavailable'}; complete raw MAIN dependency-name membership is unproved.',
+            'Restore the MAIN document and finish its selected dependency-name scans, then rerun check.',
+          );
     for (final entry in rule.mainRequired.entries) {
       for (final occurrence
           in native?.occurrencesOf(entry.key) ??
               <PackageDependencyOccurrence>[]) {
-        if (active == true && !roleUnknown) continue;
+        if (active == true && roleFailure == null) continue;
+        final cause = active == false ? null : failure;
         (active == false ? violations : unknowns).add(
           inspectionDiagnostic(
             active == false
                 ? 'STRUCTURE_DECLARATION_WRONG_OWNER'
                 : 'STRUCTURE_UNAVAILABLE',
-            'Dependency ${entry.key} at ${package.binding.root} requires actual owner ${rule.owner}.',
+            cause.explain(
+              'Dependency ${entry.key} at ${package.binding.root} requires actual owner ${rule.owner}.',
+            ),
+            recoveryHints: cause.recoveryHints,
             project: project,
             path: occurrence.path,
             pointer: entry.value,
@@ -1490,12 +1601,16 @@ class InspectionAssessment {
         namesComplete: active == true && (presence?.complete ?? false),
       );
       if (decision.decision == 'allowed') continue;
+      final cause = decision.decision == 'undetermined' ? failure : null;
       (decision.decision == 'denied' ? violations : unknowns).add(
         inspectionDiagnostic(
           decision.decision == 'denied'
               ? 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'
               : 'STRUCTURE_UNAVAILABLE',
-          'Conditional MAIN dependency ${entry.key} at ${package.binding.root} is ${decision.decision}.',
+          cause.explain(
+            'Conditional MAIN dependency ${entry.key} at ${package.binding.root} is ${decision.decision}.',
+          ),
+          recoveryHints: cause.recoveryHints,
           project: project,
           path: mainPath ?? package.binding.root,
           pointer: entry.value,
@@ -2145,6 +2260,8 @@ class _OwnsOccupancyObligation {
 
 // Intersect the row with its actual selected roots and membership masks. Whole
 // package completeness would let an unrelated unfinished root hide this empty row.
+// The coverage intersection must retain the original row, package/root, address status and captured format instead of flattening their independent proof boundaries.
+// ignore: coupling-between-object-classes
 final class _PlacementSourceSelection {
   final SourcePathIndex? _scopes;
   final SourcePathIndex _exclusions;
@@ -2163,10 +2280,26 @@ final class _PlacementSourceSelection {
     null => null,
   };
 
-  bool complete(RenderedFilePlacement declaration, SourceCoverage coverage) {
+  // Keep row directness, root selection, exclusions and native coverage in the same short-circuit walk; the first failed predicate supplies its detached cause.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+  StructuralProofFailure? failure(
+    RenderedFilePlacement declaration,
+    SourceCoverage coverage,
+  ) {
     final address = declaration.effectiveAddress;
     final package = declaration.package;
-    if (address == null || package == null) return false;
+    if (address == null || package == null) {
+      return StructuralProofFailure(
+        declaration.address.status == PlacementAddressStatus.pendingName
+            ? packageNameFailure(
+                package?.nativePackage,
+                declaration.group.binding.root,
+              ).message
+            : declaration.address.reason ??
+                  'Selected package membership is unavailable.',
+        'Restore selected package name/address and membership proof for this placement row, then rerun check.',
+      );
+    }
     final row = declaration.original;
     final direct = !row.special && row.route.match == 'parent';
     for (final root in package.roots) {
@@ -2177,20 +2310,24 @@ final class _PlacementSourceSelection {
         direct,
         coverage.format,
       );
-      if (domains.any(
-        (path) =>
-            !_exclusions.covers(path) &&
-            (!root.available ||
-                !coverage.complete(
-                  path,
-                  excluded: _exclusions,
-                  direct: direct,
-                )),
-      )) {
-        return false;
+      for (final path in domains) {
+        if (_exclusions.covers(path)) continue;
+        if (!root.available) {
+          return root.failure ??
+              StructuralProofFailure(
+                'Source-root proof for ${root.path} is unavailable.',
+                'Restore the selected source-root proof, then rerun check.',
+              );
+        }
+        final failure = coverage.failure(
+          path,
+          excluded: _exclusions,
+          direct: direct,
+        );
+        if (failure != null) return failure;
       }
     }
-    return true;
+    return null;
   }
 
   // Row address, selected root, source-root key and directness are qualified together by the captured format.
