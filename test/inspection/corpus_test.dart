@@ -345,6 +345,127 @@ void main() {
     );
   });
 
+  for (final stage in ['before', 'after', 'absence']) {
+    test('structural root kind change $stage bracket retains both kinds', () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-structural-kind-change-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/pkg').create();
+      final target = p.join(root.path, 'pkg', 'lib');
+      if (stage != 'absence') {
+        await File(target).writeAsString('ordinary file');
+      }
+      await Directory('${root.path}/peer').create();
+      await File('${root.path}/peer/ok.dart').writeAsString('class Peer {}');
+      await File('${root.path}/architecture.yaml').writeAsString('''version: 2
+subsystems: []
+projects: [{id: app, adapter: dart, package_roots: [pkg/]}]
+scope: [peer/]
+exclude: []
+nodes: []
+external_dependencies:
+  packages: [{project: app, root: pkg/}]
+structure:
+  discovery:
+    selected:
+      project: app
+      bindings: [pkg/]
+      scope: []
+      exclude: []
+      source_roots: [lib/]
+''');
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      final plan =
+          loaded.plan ?? fail('Expected valid structural kind fixture.');
+      final inputs = ObservedInputs(root.path);
+      final outside = Zone.current;
+      var asyncSamples = 0;
+      var followedSamples = 0;
+      var syncSamples = 0;
+      var changes = 0;
+      final corpus = await IOOverrides.runZoned(
+        () => enumerateCorpus(plan, inputs, [], [], isCancelled: () => false),
+        fseGetType: (path, followLinks) async {
+          final type = await outside.run(
+            () => FileSystemEntity.type(path, followLinks: followLinks),
+          );
+          if (path != target) return type;
+          if (followLinks) {
+            followedSamples++;
+            return type;
+          }
+          asyncSamples++;
+          if (asyncSamples == 2 && stage != 'after') {
+            expect(
+              type,
+              stage == 'absence'
+                  ? FileSystemEntityType.notFound
+                  : FileSystemEntityType.file,
+            );
+            // Preserve the genuine sample; the closing bracket sees the new kind.
+            if (stage != 'absence') File(path).deleteSync();
+            Directory(path).createSync();
+            changes++;
+          }
+          return type;
+        },
+        fseGetTypeSync: (path, followLinks) {
+          final type = outside.run(
+            () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+          );
+          if (path != target || followLinks) return type;
+          syncSamples++;
+          if (stage != 'after' || syncSamples != 1) return type;
+          expect(type, FileSystemEntityType.file);
+          // The first bracket sample is real; only the second sees a directory.
+          File(path).deleteSync();
+          Directory(path).createSync();
+          changes++;
+          return type;
+        },
+      );
+      expect(changes, 1);
+      final package = corpus.packageSearches['selected']?.packages['pkg/'];
+      final refusal = package?.sourceRootRefusals['lib/'];
+      expect(refusal?.operation, 'inspect kind');
+      expect(refusal?.resource, 'pkg/lib');
+      expect(
+        refusal?.reason,
+        stage == 'absence'
+            ? 'the selected input kind changed from absent to directory'
+            : 'the selected input kind changed from file to directory',
+      );
+      expect(
+        refusal?.recoveryHint,
+        'Restore a stable selected input kind and run check again.',
+      );
+      expect(package?.sourceRoots['lib/'], isNull);
+      expect(corpus.files, ['peer/ok.dart']);
+      expect(corpus.sourceGaps, isEmpty);
+      expect(corpus.completedScopes, ['peer/']);
+      expect(
+        asyncSamples,
+        2,
+        reason: 'Only existing no-follow samples; no retry.',
+      );
+      expect(syncSamples, {'before': 1, 'after': 2, 'absence': 3}[stage]);
+      expect(followedSamples, stage == 'absence' ? 1 : 0);
+      final identity = inputs.toJson();
+      expect(
+        jsonObjects(identity['inputs'])
+            .where((row) => jsonObject(row['location'])['path'] == 'pkg/lib'),
+        isEmpty,
+        reason:
+            'A refused structural bracket cannot publish an input or absence.',
+      );
+    });
+  }
+
   test('expected source-root refusal outside search retains its actual failed prefix', () async {
     final temporary = await Directory.systemTemp.createTemp(
       'archway-expected-root-refusal-',
