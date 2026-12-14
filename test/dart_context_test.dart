@@ -1316,6 +1316,9 @@ analyzer:
       final report = await _check(root);
       expect(report.status, 'incomplete');
       const path = 'lib/nested/lib/entry.dart';
+      const recoveryHints = [
+        "If context discovery is intended, narrow the reported analyzer.exclude pattern. For an intended prepared nested package, list its root under the project's package_roots, then rerun check.",
+      ];
       final rows = jsonObjects(jsonObject(report.payload['coverage'])['files']);
       expect(
         rows.singleWhere((row) => row['path'] == path)['candidates'],
@@ -1328,6 +1331,9 @@ analyzer:
         contains(
           allOf(
             containsPair('code', 'ANALYSIS_CONTEXT_DISCOVERY_FAILED'),
+            containsPair('project_id', 'app'),
+            containsPair('path', path),
+            containsPair('recovery_hints', recoveryHints),
             containsPair(
               'message',
               'Dart Analyzer skipped context discovery under lib/nested '
@@ -1357,6 +1363,7 @@ analyzer:
           allOf(
             containsPair('path', path),
             containsPair('project_id', 'app'),
+            containsPair('recovery_hints', recoveryHints),
             containsPair(
               'message',
               'Dart Analyzer skipped context discovery under lib/nested because of analyzer.exclude pattern "lib/nested/**" declared in shared.yaml.',
@@ -1375,6 +1382,7 @@ analyzer:
           allOf(
             containsPair('path', path),
             containsPair('project_id', 'app'),
+            containsPair('recovery_hints', recoveryHints),
             containsPair(
               'message',
               'Dart Analyzer skipped context discovery under lib/nested because of analyzer.exclude pattern "lib/nested".',

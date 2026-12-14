@@ -2635,7 +2635,6 @@ void _expectStageImpact(Report report) {
 
 // Extraction and late replay share the same native run and complete assignment
 // oracle. Keeping both controls here preserves their identical noncausal boundary.
-// ignore: halstead-volume
 Future<void> _assignmentFailureControls(Directory root) async {
   for (final fault in ['extraction', 'late']) {
     final report = await runZoned(
