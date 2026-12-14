@@ -474,6 +474,7 @@ void main() {
   for (final damage in [
     'nonregular lock',
     'malformed lock',
+    'duplicate-key lock',
     'invalid UTF-8 lock',
     if (!Platform.isWindows) 'unreadable lock',
   ]) {
@@ -503,6 +504,8 @@ void main() {
           expect(denied, isA<FileSystemException>());
         } else if (damage == 'nonregular lock') {
           await Directory(lock.path).create();
+        } else if (damage == 'duplicate-key lock') {
+          await lock.writeAsString('packages: {}\npackages: {}\n');
         } else if (damage == 'invalid UTF-8 lock') {
           await lock.writeAsBytes([0xff, 0xfe]);
         } else {
@@ -576,7 +579,11 @@ void main() {
         } else {
           expect(
             issue['message'],
-            contains('required input could not be parsed during loadYaml'),
+            contains(
+              damage == 'duplicate-key lock'
+                  ? 'required input could not be parsed during loadYaml: Duplicate mapping key.'
+                  : 'required input could not be parsed during loadYaml',
+            ),
           );
           expect(issue['recovery_hints'], [
             'Repair the selected pub lock at pubspec.lock using valid metadata syntax and shape, then rerun check.',
