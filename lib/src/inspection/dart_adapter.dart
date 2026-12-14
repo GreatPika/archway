@@ -460,6 +460,17 @@ class _AdmissionFailures {
   }
 
   List<String> _recoveryHints(Object error, bool admittedSdk) {
+    if (!admittedSdk && error is RuntimeFailure) {
+      return switch (error.reason) {
+        RuntimeFailureReason.spawnRefused => const [
+          'Restore executable access to the external Dart SDK or select a usable external Dart SDK, then rerun check.',
+        ],
+        RuntimeFailureReason.nonzeroExit => const [
+          'Repair or select an external Dart SDK whose version command succeeds, then rerun check.',
+        ],
+        null => const [],
+      };
+    }
     if (error is InputTextDataFailure) {
       return const [
         'Repair the reported input UTF-8 encoding outside check, then rerun check.',
