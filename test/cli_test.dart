@@ -214,14 +214,33 @@ void main() {
         '    Files: 200\n${paths.map((path) => '    Path: $path\n').join()}',
       ),
     );
+    const groupMarker = '    Files: 200\n    Path: lib/failed_000.dart\n';
+    expect(RegExp(RegExp.escape(groupMarker)).allMatches(text), hasLength(1));
+    final groupOffset = text.indexOf(groupMarker);
+    for (final causeMarker in const [
+      'DART_OPTIONS_INVALID: Invalid options.',
+      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Source assignment is failed.\n'
+          '    Path: lib/complete.dart\n',
+      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Project discovery failed.',
+      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Pruned directory "lib/pruned/".',
+      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Source assignment is failed.\n'
+          '    Path: lib/anchored.dart\n',
+      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Repeated context "one" disagrees.',
+      'UNRESOLVED_IMPORT: Unresolved URI "absent.dart".',
+    ]) {
+      expect(RegExp(RegExp.escape(causeMarker)).allMatches(text), hasLength(1));
+      expect(
+        text.indexOf(causeMarker),
+        lessThan(groupOffset),
+        reason: causeMarker,
+      );
+    }
+    const violationMarker = 'DEPENDENCY_NOT_ALLOWED: Denied edge.';
     expect(
-      text.indexOf('DART_OPTIONS_INVALID:'),
-      lessThan(text.indexOf('Source assignment is failed.')),
+      RegExp(RegExp.escape(violationMarker)).allMatches(text),
+      hasLength(1),
     );
-    expect(
-      text.indexOf('Source assignment is failed.'),
-      lessThan(text.indexOf('DEPENDENCY_NOT_ALLOWED:')),
-    );
+    expect(groupOffset, lessThan(text.indexOf(violationMarker)));
     expect(
       RegExp('Source assignment is failed[.]').allMatches(text),
       hasLength(6),
