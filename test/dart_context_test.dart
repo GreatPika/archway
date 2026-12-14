@@ -229,7 +229,7 @@ linter:
       _expectOptionsError(
         report,
         allOf(
-          contains(File.fromUri(root.uri.resolve(source)).path),
+          contains(root.uri.resolve(source).toString()),
           contains(code),
           contains(reason),
         ),
@@ -759,7 +759,8 @@ void main() {
   test('shared include faults retain shortest proven chains for every original anchor', () async {
     final root = await dartFixture();
     final texts = {
-      'analysis_options.yaml': 'include: [left.yaml, right.yaml, left.yaml]\n',
+      'analysis_options.yaml':
+          'include: [left.yaml, right.yaml, left.yaml, ./left.yaml]\n',
       'left.yaml': 'include: [long.yaml, shared.yaml]\n',
       'long.yaml': 'include: shared.yaml\n',
       'right.yaml': 'include: shared.yaml\n',
@@ -773,7 +774,7 @@ void main() {
     final specifics = errors
         .where((e) => e['code'] == 'DART_OPTIONS_INVALID')
         .toList();
-    expect(specifics, hasLength(3));
+    expect(specifics, hasLength(4));
     expect(specifics.map((e) => e['path']), everyElement('shared.yaml'));
     expect(
       specifics.map((e) => e['source_range']),
@@ -791,6 +792,7 @@ void main() {
           ('left.yaml', 11, 'left.yaml:1:22'),
           ('right.yaml', 22, 'right.yaml:1:10'),
           ('left.yaml', 34, 'left.yaml:1:22'),
+          ('left.yaml', 45, 'left.yaml:1:22'),
         ])
           "Dart analysis options ${prefix}shared.yaml [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section. Include chain: ${prefix}analysis_options.yaml:1:${anchor.$2} --${anchor.$1}--> $prefix${anchor.$3} --shared.yaml--> ${prefix}shared.yaml.",
       ]),
@@ -993,9 +995,9 @@ void main() {
     await File('${root.path}/analysis_options.yaml')
         .writeAsString('include: package:lints/recommended.yaml\n');
     await recommended.writeAsString(
-      "include: ['./first(1..2): fake.yaml', second.yaml]\n",
+      "include: ['./first(1..2) - fake.yaml', second.yaml]\n",
     );
-    final first = File('${root.path}/lints/lib/first(1..2): fake.yaml');
+    final first = File('${root.path}/lints/lib/first(1..2) - fake.yaml');
     await first.writeAsString('include: broken.yaml\n');
     await File('${root.path}/lints/lib/second.yaml')
         .writeAsString('include: broken.yaml\n');
@@ -1023,54 +1025,60 @@ void main() {
       ),
     );
   });
-  test('ambiguous native wrappers retain original anchors and only their observed first links', () async {
-    final root = await dartFixture();
-    await File('${root.path}/analysis_options.yaml')
-        .writeAsString("include: [a.yaml, \"./a.yaml(17..38): 'prefix\"]\n");
-    await File('${root.path}/a.yaml')
-        .writeAsString("linter: {rules: [\"prefix(17..19): 'foo\"]}\n");
-    final alternative = File("${root.path}/a.yaml(17..38): 'prefix");
-    await alternative.writeAsString('linter: {rules: [foo]}\n');
-    final report = await _check(root);
-    final errors = jsonObjects(report.payload['tool_errors']);
-    expect(errors.map((e) => e['code']), [
-      'DART_ANALYSIS_FAILED',
-      'DART_OPTIONS_INVALID',
-      'DART_OPTIONS_INVALID',
-    ]);
-    final specifics = errors.skip(1).toList();
-    expect(
-      specifics.map((e) => e['path']),
-      everyElement('analysis_options.yaml'),
-    );
-    expect(
-      specifics.map((e) => e['source_range']),
-      unorderedEquals([
-        for (final columns in [(11, 17), (19, 46)])
-          {
-            'path': 'analysis_options.yaml',
-            'start': {'line': 1, 'column': columns.$1},
-            'end': {'line': 1, 'column': columns.$2},
-          },
-      ]),
-    );
-    expect(
-      specifics.map((e) => e['message']),
-      contains(
+  test(
+    'ambiguous native wrappers retain original anchors and only their observed first links',
+    () async {
+      final root = await dartFixture();
+      await File('${root.path}/analysis_options.yaml')
+          .writeAsString("include: [a.yaml, \"./a.yaml(17..38): 'prefix\"]\n");
+      await File('${root.path}/a.yaml')
+          .writeAsString("linter: {rules: [\"prefix(17..19): 'foo\"]}\n");
+      final alternative = File("${root.path}/a.yaml(17..38): 'prefix");
+      await alternative.writeAsString('linter: {rules: [foo]}\n');
+      final report = await _check(root);
+      final errors = jsonObjects(report.payload['tool_errors']);
+      expect(errors.map((e) => e['code']), [
+        'DART_ANALYSIS_FAILED',
+        'DART_OPTIONS_INVALID',
+        'DART_OPTIONS_INVALID',
+      ]);
+      final specifics = errors.skip(1).toList();
+      expect(
+        specifics.map((e) => e['path']),
+        everyElement('analysis_options.yaml'),
+      );
+      expect(
+        specifics.map((e) => e['source_range']),
+        unorderedEquals([
+          for (final columns in [(11, 17), (19, 46)])
+            {
+              'path': 'analysis_options.yaml',
+              'start': {'line': 1, 'column': columns.$1},
+              'end': {'line': 1, 'column': columns.$2},
+            },
+        ]),
+      );
+      expect(
+        specifics.map((e) => e['message']),
         contains(
-          'Include chain: ${root.uri}analysis_options.yaml:1:11 --a.yaml--> ${root.uri}a.yaml.',
+          contains(
+            'Include chain: ${root.uri}analysis_options.yaml:1:11 --a.yaml--> ${root.uri}a.yaml.',
+          ),
         ),
-      ),
-    );
-    expect(
-      specifics.map((e) => e['message']),
-      contains(
+      );
+      expect(
+        specifics.map((e) => e['message']),
         contains(
-          'Include chain: ${root.uri}analysis_options.yaml:1:19 --(unavailable URI)--> ${alternative.uri}.',
+          contains(
+            'Include chain: ${root.uri}analysis_options.yaml:1:19 --(unavailable URI)--> ${alternative.uri}.',
+          ),
         ),
-      ),
-    );
-  });
+      );
+    },
+    skip: Platform.isWindows
+        ? 'The exact native (...): wrapper collision requires a colon in an ordinary POSIX filename; Windows colon paths are not this input.'
+        : false,
+  );
   test('every native options blocker retains its UTF16 range after reporting warnings', () async {
     final root = await dartFixture();
     final options = File('${root.path}/analysis_options.yaml');
