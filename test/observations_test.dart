@@ -389,6 +389,76 @@ void main() {
     expect(inputs.changed, {later.uri.toString()});
   });
   test(
+    'input refusal preserves the raw alias route instead of naming a lexical decoy',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-refusal-route-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/actual/nested').create(recursive: true);
+      await Link('${root.path}/alias').create('actual/nested');
+      final actual = File('${root.path}/actual/target #% café')
+        ..writeAsStringSync('actual');
+      final decoy = File('${root.path}/target #% café')
+        ..writeAsStringSync('decoy');
+      final raw = '${root.path}/alias/../target #% café';
+      final uri = '${root.uri}alias/../target%20%23%25%20caf%C3%A9';
+      expect(File(raw).resolveSymbolicLinksSync(), actual.path);
+      expect(
+        (await observeInput(raw, 'source')).canonical,
+        actual.uri.toString(),
+      );
+      final refusal = FileSystemException(
+        'private refusal detail',
+        raw,
+        const OSError('private OS detail', 13),
+      );
+      final details = <InputRefusal>[];
+      var attempts = 0;
+      await expectLater(
+        IOOverrides.runZoned(
+          () => captureInputOperation(
+            'inspect kind',
+            raw,
+            root.path,
+            () => FileSystemEntity.type(raw),
+            onRefusal: details.add,
+          ),
+          fseGetType: (path, follow) async {
+            expect(path, raw);
+            expect(follow, true);
+            expect(
+              await Zone.root.run(
+                () => FileSystemEntity.type(path, followLinks: follow),
+              ),
+              FileSystemEntityType.file,
+            );
+            attempts++;
+            throw refusal;
+          },
+        ),
+        throwsA(same(refusal)),
+      );
+      expect(attempts, 1);
+      final detail = details.single;
+      expect(detail.resource, uri);
+      expect(detail.operation, 'inspect kind');
+      expect(detail.reason, 'permission denied');
+      expect(detail.message, 'Cannot inspect kind $uri: permission denied.');
+      expect(
+        detail.recoveryHint,
+        'Restore access and a stable physical route, then run check again.',
+      );
+      expect(actual.readAsStringSync(), 'actual');
+      expect(decoy.readAsStringSync(), 'decoy');
+    },
+    skip: Platform.isWindows
+        ? 'Requires POSIX symlink and dot-segment resolution order.'
+        : false,
+  );
+
+  test(
     'structural kind witnesses refine content and replay every original',
     () async {
       final temporary = await Directory.systemTemp.createTemp('archway-kind-');
