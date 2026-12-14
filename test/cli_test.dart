@@ -1,8 +1,15 @@
+// The finalized Report-to-CLI rendering seam needs direct outcome/report imports
+// beside existing command, schema and prepared-fixture seams; no barrel hides them.
+// ignore_for_file: number-of-imports
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
+import 'package:archway/src/cli/cli_output.dart'
+    show CliIdentity, CliOutcome, CliRenderer;
+import 'package:archway/src/inspection/report.dart' show Report;
 import 'package:test/test.dart';
 import 'package:crypto/crypto.dart';
 
@@ -25,6 +32,207 @@ void main() {
       ),
     ),
   );
+  test('grouped check text expands to every finalized JSON diagnostic', () {
+    final paths = [
+      for (var index = 0; index < 200; index++)
+        'lib/failed_${index.toString().padLeft(3, '0')}.dart',
+    ];
+    final assignments = [
+      for (final path in paths)
+        _textDiagnostic(
+          'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+          'Source assignment is failed.',
+          path: path,
+        ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Source assignment is failed.',
+        path: 'lib/hint.dart',
+        hints: ['Repair A.', 'Repair B.'],
+      ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Source assignment is failed.',
+        path: 'lib/reversed.dart',
+        hints: ['Repair B.', 'Repair A.'],
+      ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Source assignment is failed.',
+        path: 'lib/scope.dart',
+      ),
+    ];
+    final independent = [
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Source assignment is failed.',
+        path: 'lib/complete.dart',
+      ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Project discovery failed.',
+        project: 'alpha',
+        hints: ['Prepare alpha outside check.'],
+      ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Pruned directory "lib/pruned/".',
+        path: 'lib/pruned',
+      ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Source assignment is failed.',
+        path: 'lib/anchored.dart',
+        project: 'alpha',
+      ),
+      _textDiagnostic(
+        'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'Repeated context "one" disagrees.',
+        project: 'alpha',
+      ),
+      _textDiagnostic(
+        'UNRESOLVED_IMPORT',
+        'Unresolved URI "absent.dart".',
+        path: 'lib/source.dart',
+        project: 'beta',
+        pointer: '/projects/1',
+        range: {
+          'path': 'lib/source.dart',
+          'start': {'line': 2, 'column': 3},
+          'end': {'line': 2, 'column': 19},
+        },
+        hints: ['Repair URI.', 'Keep literal \$(echo never).'],
+      ),
+    ];
+    final channels = <String, List<Map<String, Object?>>>{
+      'unknowns': [...assignments, ...independent],
+      'violations': [
+        _textDiagnostic(
+          'DEPENDENCY_NOT_ALLOWED',
+          'Denied edge.',
+          path: 'lib/good.dart',
+          project: 'beta',
+          pointer: '/nodes/0/allows',
+          range: {
+            'path': 'lib/good.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 31},
+          },
+          hints: ['Review policy.'],
+        ),
+      ],
+      'warnings': [
+        _textDiagnostic(
+          'POLICY_WARNING',
+          'Independent warning.',
+          pointer: '/nodes',
+          hints: ['Review warning.'],
+          severity: 'warning',
+        ),
+      ],
+      'tool_errors': [
+        _textDiagnostic(
+          'DART_OPTIONS_INVALID',
+          'Invalid options.',
+          path: 'options/nested.yaml',
+          project: 'alpha',
+          hints: ['Repair nested YAML.', 'Rerun check.'],
+        ),
+      ],
+    };
+    final payload = <String, Object?>{
+      'projects': 2,
+      'nodes': 2,
+      'policy_valid': true,
+      'analysis_complete': false,
+      'observed': {'files': 206, 'analyzed_files': 1, 'edges': 1},
+      'coverage': {
+        'projects': [
+          {'project_id': 'alpha'},
+          {'project_id': 'beta'},
+        ],
+        'files': [
+          for (final path in [
+            ...paths,
+            'lib/hint.dart',
+            'lib/reversed.dart',
+            'lib/anchored.dart',
+          ])
+            {
+              'path': path,
+              'assignment': 'failed',
+              'unresolved_project_ids': ['alpha', 'beta'],
+            },
+          {
+            'path': 'lib/scope.dart',
+            'assignment': 'failed',
+            'unresolved_project_ids': ['beta'],
+          },
+          {
+            'path': 'lib/complete.dart',
+            'assignment': 'assigned',
+            'unresolved_project_ids': <String>[],
+          },
+        ],
+      },
+      ...channels,
+    };
+    final envelopeRows = [
+      _textDiagnostic(
+        'POLICY_NOTE',
+        'Original policy note.',
+        pointer: '/projects',
+        severity: 'warning',
+        hints: ['Read policy note.'],
+      ),
+    ];
+    final report = Report('incomplete', 'hash', payload, envelopeRows);
+    final outcome = CliOutcome.inspection(
+      const CliIdentity('check', '/repo', 'chosen.yaml', 'hash'),
+      report,
+    );
+    final before = jsonEncode(payload);
+    final captures = <String>[];
+    for (final text in [false, true, false, true]) {
+      final out = StringBuffer(), err = StringBuffer();
+      expect(CliRenderer(CliStreams(out, err), text: text).write(outcome), 2);
+      expect(err.toString(), '');
+      captures.add(out.toString());
+    }
+    expect(captures[0], captures[2]);
+    expect(captures[1], captures[3]);
+    expect(jsonEncode(payload), before);
+    final wire = jsonObject(jsonDecode(captures.first));
+    expect(wire['payload'], payload);
+    final text = captures[1];
+    expect(text, startsWith('check: incomplete\nPolicy: chosen.yaml\n'));
+    expect(text, contains('Files: 206; analyzed: 1; edges: 1'));
+    expect(text, contains('Failed assignments: 204'));
+    expect(
+      text,
+      contains(
+        '    Files: 200\n${paths.map((path) => '    Path: $path\n').join()}',
+      ),
+    );
+    expect(
+      text.indexOf('DART_OPTIONS_INVALID:'),
+      lessThan(text.indexOf('Source assignment is failed.')),
+    );
+    expect(
+      text.indexOf('Source assignment is failed.'),
+      lessThan(text.indexOf('DEPENDENCY_NOT_ALLOWED:')),
+    );
+    expect(
+      RegExp('Source assignment is failed[.]').allMatches(text),
+      hasLength(6),
+    );
+    final expected = <String>[
+      for (final row in envelopeRows) jsonEncode(['diagnostics', row]),
+      for (final MapEntry(key: channel, value: rows) in channels.entries)
+        for (final row in rows) jsonEncode([channel, row]),
+    ]..sort();
+    expect(_expandedTextRows(text), expected);
+  });
   test('examples report all original rows in both validating views and isolate queries', () async {
     final root = await Directory.systemTemp.createTemp('archway-cli-examples-');
     addTearDown(() => root.delete(recursive: true));
@@ -1533,4 +1741,111 @@ forbidden_reachability:
       }
     },
   );
+}
+
+// Authored wire values deliberately do not call a production diagnostic factory.
+// ignore: number-of-parameters
+Map<String, Object?> _textDiagnostic(
+  String code,
+  String message, {
+  String severity = 'error',
+  String? path,
+  String? project,
+  String? pointer,
+  Map<String, Object?>? range,
+  List<String> hints = const [],
+}) => {
+  'code': code,
+  'severity': severity,
+  'message': message,
+  'rule_pointer': pointer,
+  'source_range': range,
+  'project_id': project,
+  'path': path,
+  'recovery_hints': hints,
+};
+
+// Parse the public display grammar, expanding each complete path list back to
+// wire rows. This independent decoder detects missing and misassociated fields.
+// One streaming state machine must keep the current channel, row and full path
+// list together to catch field misassociation; splitting states obscures the oracle.
+// ignore: halstead-volume
+List<String> _expandedTextRows(String text) {
+  final rows = <String>[];
+  String? channel;
+  Map<String, Object?>? row;
+  var paths = <String>[];
+  void finish() {
+    final current = row;
+    if (current == null) return;
+    for (final path in paths.isEmpty ? <String?>[null] : paths) {
+      rows.add(
+        jsonEncode([
+          channel,
+          {...current, 'path': path},
+        ]),
+      );
+    }
+  }
+
+  for (final line in const LineSplitter().convert(text)) {
+    final heading = RegExp(
+      r'^(diagnostics|tool_errors|unknowns|violations|warnings):$',
+    ).firstMatch(line);
+    final diagnostic = RegExp(r'^  (\S+) (\S+): (.*)$').firstMatch(line);
+    if (heading != null) {
+      finish();
+      row = null;
+      channel = heading[1];
+    } else if (diagnostic != null) {
+      finish();
+      paths = [];
+      row = _textDiagnostic(
+        diagnostic[2] as String,
+        diagnostic[3] as String,
+        severity: diagnostic[1] as String,
+        hints: [],
+      );
+    } else if (row case final current?) {
+      _readTextField(current, paths, line);
+    }
+  }
+  finish();
+  return rows..sort();
+}
+
+void _readTextField(Map<String, Object?> row, List<String> paths, String line) {
+  final field = RegExp(r'^    (Path|Project|Policy|Hint|Source): (.*)$')
+      .firstMatch(line);
+  if (field == null) return;
+  final value = field[2] as String;
+  switch (field[1]) {
+    case 'Path':
+      paths.add(value);
+    case 'Project':
+      row['project_id'] = value;
+    case 'Policy':
+      row['rule_pointer'] = value.split('#').skip(1).join('#');
+    case 'Hint':
+      (row['recovery_hints'] as List<String>).add(value);
+    case 'Source':
+      row['source_range'] = _readTextRange(value);
+  }
+}
+
+Map<String, Object?> _readTextRange(String value) {
+  final span = RegExp(
+    r'^(.*):(\d+):(\d+)-(\d+):(\d+)$',
+  ).firstMatch(value) as RegExpMatch;
+  return {
+    'path': span[1],
+    'start': {
+      'line': int.parse(span[2] as String),
+      'column': int.parse(span[3] as String),
+    },
+    'end': {
+      'line': int.parse(span[4] as String),
+      'column': int.parse(span[5] as String),
+    },
+  };
 }

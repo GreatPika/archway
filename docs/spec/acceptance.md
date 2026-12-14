@@ -387,6 +387,31 @@ Fault-test dependencies exercise failure behavior through these seams. Real comp
 - Finite module cycles: `test/contracts/public_contract_test.dart` supplies independent policy/facts and literal two-component JSON2 findings to `verifyLinked(expectedCycleEdges: ...)`. Correct full evidence passes; coherent fact/finding removal, omitted or fabricated transitions, unclosed chains, duplicate/missing findings and wrong spans, path, project or pointer fail. Standalone schema and semantic checks precede linked corruption checks where applicable, so an unrelated malformed fixture cannot stand in for cycle rejection. Parallel facts are pinned even when they do not supply the representative witness; reversed inventory order preserves the verdict. The independent oracle uses finite all-pairs distances, imports no production solver and preserves previous linked scopes. This route does not certify production cycle detection, compiler extraction, qualification/replay, work bounds or actual process/installation behavior; those remain separate evidence obligations.
 - Finite linked reachability: [`test/contracts/public_contract_test.dart`](../../test/contracts/public_contract_test.dart) exercises the actual [`verifyLinked`](../../contracts/json/oracle/linked.dart) entrypoint under [linked dispatch semantics](../../contracts/json/decision.md#linked-finite-reachability-dispatch). An independently authored `ReachabilityInventory` first passes standalone comparison and then linked comparison. Missing inventories, mismatched/duplicate rule identities and original pointers, coherent fact/finding deletion, wrong channels with legitimate rows retained and inactive unauthorized diagnostics are rejected. The identical unowned-source input remains valid standalone but is refused with the existing linked owned-source precondition. Legacy cycle, access and declaration consumers retain their existing coverage. This finite route establishes dispatch and scope only; it does not certify runtime selectors, qualification, compiler provenance, replay, process or installed/platform acceptance.
 - Explicit operational text: `test/cli_test.dart` exercises both one-value option syntaxes on validate/check, invalid-format and wrong-command controls, information/export isolation, selected-policy validation/read failures and check status/diagnostic channels. Text and JSON share completed outcomes and exits, with original YAML pointers and source ranges. Compile the current candidate and run actual validate/check processes against independently authored valid and invalid policies in both presentations, checking stdout, stderr and OS exits 0/2 with runtime discovery cleared. Captured streams establish presentation only; compiled observations apply only to the executed host/candidate and do not establish installed-command acceptance.
+- Lossless check consequences: at the existing CLI result-rendering seam in
+  `test/cli_test.dart`, independently enumerate 200 failed paths with overlapping
+  unresolved projects, equal and differing literal hint sequences, differing
+  unresolved sets and same-code non-role/nonfailed controls. Expand captured text
+  into exact eight-field channel rows and compare the complete multiset with the
+  independently authored JSON expectations, including nulls, pointers, both UTF-16
+  endpoints, projects, all hints, pruning/repeated/project rows and retained
+  violations/warnings. Check cause-before-consequence-before-violation order,
+  complete ordered group paths/counts, status/progress and successive text/JSON
+  renders of the same finalized report. In a disposable instrumented copy trace
+  actual output selection, each text view's creation and release, unchanged final
+  arrays and absent provider/input/query activity during rendering; default JSON
+  creates no group and independent text renders share no view/cache. Captured or
+  finite fields alone cannot establish that lifetime or native transport.
+  Separately execute the actual SDK-installed candidate from a foreign cwd with
+  real nested malformed options, an independently viable sibling's confirmed
+  violation, and a real missing external SDK. Inspect exact stdout/stderr through
+  EOF, OS exit, actual resources/ranges/projects/hints, group expansion and
+  pre-Plan controls in both formats. Correlate other cause families with their
+  original completed owner evidence: real native inputs and exits, supplied
+  finite evidence and injected deadline/output/cleanup faults establish their
+  respective seams only. Record host, candidate/source hashes, preparation,
+  genuine standalone and matching Flutter SDK routes, executed installed/AOT
+  checks and named skips separately. None certifies an unexecuted platform,
+  spontaneous injected fault, hosted remote installation or exact signal timing.
 - Project diagnostic projection: `test/inspection/adapter_boundary_test.dart`
   supplies authored neutral diagnostics through the alternate binding and real
   `Inspection.check`, comparing all eight fields in both original channels,

@@ -867,10 +867,27 @@ query and fragments. Ambiguous operands use safe code/source and recovery text.
 Unadmitted declaration names use their actual section encounter position instead
 of raw key text, preserving separate safe rows without publishing key contents.
 Existing whole-value channel ordering and exact deduplication remain unchanged.
-Explicit check text displays each finalized row's actual project and every
-literal recovery hint with that row, alongside its message, path, range and
-policy pointer. No hint is executed; JSON2 shape, versions, status/exit
-precedence, pre-Plan errors and other command presentations remain unchanged.
+Explicit check text after a valid Plan derives a temporary Inspection-owned
+view only after text selection, using the existing finalized payload. Show status
+and known file/analyzed/edge progress, tool errors and independent unknowns before
+mandatory failed-assignment consequences, then confirmed violations and warnings.
+Only file-level `ANALYSIS_CONTEXT_DISCOVERY_FAILED` rows with exact message
+`Source assignment is failed.`, null project/range and a matching final
+`assignment: failed` coverage row are eligible. Group only when every non-path
+diagnostic value (including pointer, severity and the complete ordered literal
+hint list) and final sorted unresolved_project_ids are equal. Repeated groups
+show their common diagnostic once, the count and every ordered path; singletons
+retain the original row. Independent project, pruning, repeated-context, source
+and policy rows remain separately available. Every row retains channel, actual
+project, original pointer/span and all literal hints. The global count includes
+each distinct known final failed path once; per-project totals include it once
+for each listed unresolved project, without total-cause or extraction claims.
+Neither Report nor CLI outcome retains the view or grouping index after rendering.
+No diagnostic read, native query, payload mutation, status recomputation or
+cross-call cache is introduced. JSON2 retains the original flat channel arrays,
+cardinalities, exact-value deduplication and ordering. No hint is executed;
+JSON2 shape, versions, status/exit precedence, pre-Plan errors and other command
+presentations remain unchanged.
 
 For each project and operational stage with typed causes, retain one compatible
 `DART_SDK_UNAVAILABLE` (runtime preparation) or `DART_ANALYSIS_FAILED` (context
