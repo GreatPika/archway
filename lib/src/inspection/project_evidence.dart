@@ -1,7 +1,6 @@
 import 'dart:collection';
 
 import 'package:path/path.dart' as p;
-import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
@@ -78,7 +77,7 @@ class PackageSearchEvidence {
     final grouped = <String, List<InputRefusal>>{};
     final nativeGaps = refusals.keys.toList()..sort(comparePlanText);
     for (final gap in nativeGaps) {
-      (grouped[unicode.nfc(gap)] ??= []).add(refusals[gap]!);
+      (grouped[normalizeRepositoryNfcSpelling(gap)] ??= []).add(refusals[gap]!);
     }
     return Map.unmodifiable({
       for (final entry in grouped.entries)
