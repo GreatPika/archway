@@ -166,3 +166,26 @@ class SelectedPackageMain {
     required this.publicPath,
   });
 }
+
+/// Detached acquisition evidence. No native handle, exception or content survives.
+final class InputRefusal {
+  final String operation;
+  final String resource;
+  final String reason;
+  final String recoveryHint;
+  const InputRefusal(
+    this.operation,
+    this.resource,
+    this.reason,
+    this.recoveryHint,
+  );
+
+  String get message => 'Cannot $operation $resource: $reason.';
+}
+
+/// Accepted Plan bytes without a physical baseline. Replay compares only these
+/// established facts; this row grants no endpoint, alias or location evidence.
+final class AcceptedPolicyDigest extends InputObservation {
+  AcceptedPolicyDigest(String native, String observed, String hash)
+    : super(native, 'file', observed, null, hash, 'policy');
+}

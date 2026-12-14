@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/corpus.dart';
+import 'package:archway/src/inspection/observed_inputs.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:path/path.dart' as p;
@@ -23,6 +25,532 @@ import '../support/json_values.dart';
 // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
 void main() {
   _testDirectoryBasenameExclusions();
+
+  test('a requested policy hop refusal preserves its acquired baseline and real alias', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-policy-hop-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await File('${root.path}/original.yaml').writeAsString(
+      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+    );
+    final selected = '${root.path}/architecture.yaml';
+    await Link(selected).create('original.yaml');
+    var attempts = 0;
+    final report = await runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeObservationCanonical: (String path) {
+          if (path == selected && ++attempts == 2) {
+            // The already requested standalone hop fails after the baseline exists.
+            throw FileSystemException(
+              'private hop diagnostic',
+              path,
+              const OSError('denied', 13),
+            );
+          }
+        },
+      },
+    );
+    final failure = jsonObjects(report.payload['tool_errors']).single;
+    expect(failure['code'], 'INPUT_OBSERVATION_FAILED');
+    expect(failure['path'], 'architecture.yaml');
+    expect(failure['message'], contains('resolve canonical path'));
+    expect(failure['message'], contains('architecture.yaml'));
+    expect(failure['message'], isNot(contains('private hop')));
+    expect(failure['recovery_hints'], [
+      allOf(
+        contains('Restore access'),
+        contains('stable physical route'),
+        contains('run check'),
+      ),
+    ]);
+    expect(
+      attempts,
+      4,
+      reason: 'Baseline, requested hop, and two unchanged original replays.',
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    expect(identity['rechecked'], true);
+    expect(identity['changed_inputs'], isEmpty);
+    expect(identity['aliases'], [
+      {
+        'observed_file_uri': File(selected).uri.toString(),
+        'canonical_file_uri': File('${root.path}/original.yaml').uri.toString(),
+      },
+    ]);
+    expect(
+      jsonObjects(identity['inputs']).map(
+        (row) =>
+            (row['kind'], jsonObject(row['location'])['path'], row['hash']),
+      ),
+      [('policy', 'original.yaml', report.policyHash)],
+    );
+  });
+
+  test(
+    'kind refusal reports the actual handoff without reading its replacement',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-kind-refusal-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/lib').create();
+      final target = '${root.path}/lib/changed.dart';
+      await File(target).writeAsString('class Old {}');
+      await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+      );
+      var changes = 0;
+      final report = await runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeObservationCanonical: (String path) {
+            if (path == target) {
+              changes++;
+              File(path).deleteSync();
+              Directory(path).createSync();
+            }
+          },
+        },
+      );
+      final failure = jsonObjects(report.payload['unknowns'])
+          .singleWhere((row) => row['path'] == 'lib/changed.dart');
+      expect(failure['code'], 'CORPUS_ENUMERATION_FAILED');
+      expect(failure['message'], contains('inspect kind'));
+      expect(failure['message'], contains('lib/changed.dart'));
+      expect(failure['message'], contains('changed from file to directory'));
+      expect(failure['recovery_hints'], [
+        allOf(contains('stable selected input kind'), contains('run check')),
+      ]);
+      expect(changes, 1);
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(
+        jsonObjects(identity['inputs']).where(
+          (row) => jsonObject(row['location'])['path'] == 'lib/changed.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['files'])
+            .map((row) => row['path']),
+        ['lib/peer.dart'],
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .where((row) => row['code'] == 'INPUT_READ_FAILED'),
+        isEmpty,
+      );
+    },
+  );
+
+  test('accepted policy bytes survive refused alias baselining without invented identity', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-policy-refusal-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    const policy =
+        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+    await File('${root.path}/original.yaml').writeAsString(policy);
+    final selected = '${root.path}/architecture.yaml';
+    await Link(selected).create('original.yaml');
+    var attempts = 0;
+    final report = await runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeObservationCanonical: (String path) {
+          if (path == selected && ++attempts == 1) {
+            // Bounded canonical-stage refusal on an otherwise stable native alias.
+            throw FileSystemException(
+              'private diagnostic text',
+              path,
+              const OSError('denied', 13),
+            );
+          }
+        },
+      },
+    );
+    expect(
+      report.policyHash,
+      'sha256:8a738f877e788a12f07ad4e158de80b5e1cf96a97715498a2181e20cca30f7d6',
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    expect(identity['changed_inputs'], isEmpty);
+    expect(identity['inputs'], isEmpty);
+    expect(identity['aliases'], isEmpty);
+    expect(identity['rechecked'], true);
+    expect(
+      attempts,
+      2,
+      reason: 'Original baseline attempt and mandatory replay only.',
+    );
+    final failure = jsonObjects(report.payload['tool_errors']).single;
+    expect(failure['code'], 'INPUT_OBSERVATION_FAILED');
+    expect(failure['path'], 'architecture.yaml');
+    expect(failure['message'], contains('resolve canonical path'));
+    expect(failure['message'], contains('architecture.yaml'));
+    expect(failure['message'], contains('permission denied'));
+    expect(failure['message'], isNot(contains('private diagnostic')));
+    expect(failure['recovery_hints'], [
+      allOf(
+        contains('Restore access'),
+        contains('stable physical route'),
+        contains('run check'),
+      ),
+    ]);
+    expect(report.status, 'incomplete');
+  });
+
+  test('inventory metadata refusal names the actual child and preserves independent scopes', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-child-refusal-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/broken').create();
+    await Directory('${root.path}/peer').create();
+    final child = File('${root.path}/broken/child.dart');
+    await child.writeAsString('class Child {}');
+    await File('${root.path}/peer/ok.dart').writeAsString('class Ok {}');
+    await File('${root.path}/architecture.yaml').writeAsString(
+      'version: 2\nsubsystems: []\nprojects: []\nscope: [broken/, peer/]\nexclude: []\nnodes: []\n',
+    );
+    final outside = Zone.current;
+    final attempts = <String>[];
+    final report = await IOOverrides.runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      fseGetType: (path, followLinks) async {
+        if (path == child.path) {
+          attempts.add(path);
+          // Bounded issuing-stage refusal; every other operation remains native.
+          if (attempts.length == 1) {
+            throw FileSystemException(
+              'private content must not leak',
+              path,
+              const OSError('denied', 13),
+            );
+          }
+        }
+        return outside.run(
+          () => FileSystemEntity.type(path, followLinks: followLinks),
+        );
+      },
+    );
+    final failure = jsonObjects(report.payload['unknowns'])
+        .singleWhere((row) => row['code'] == 'CORPUS_ENUMERATION_FAILED');
+    expect(failure['path'], 'broken/');
+    expect(failure['message'], contains('inspect kind'));
+    expect(failure['message'], contains('broken/child.dart'));
+    expect(failure['message'], contains('permission denied'));
+    expect(failure['message'], isNot(contains('private content')));
+    expect(failure['recovery_hints'], [
+      allOf(
+        contains('Restore access'),
+        contains('stable physical route'),
+        contains('run check'),
+      ),
+    ]);
+    expect(attempts, [child.path]);
+    expect(
+      jsonObjects(jsonObject(report.payload['coverage'])['files'])
+          .map((row) => row['path']),
+      ['peer/ok.dart'],
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    expect(identity['rechecked'], true);
+    expect(identity['changed_inputs'], isEmpty);
+    expect(
+      jsonObjects(identity['inputs']).where(
+        (row) => jsonObject(row['location'])['path'] == 'broken/child.dart',
+      ),
+      isEmpty,
+    );
+    expect(
+      jsonObjects(identity['inputs'])
+          .where((row) => jsonObject(row['location'])['path'] == 'broken'),
+      isEmpty,
+    );
+  });
+
+  test('listing refusal keeps source and search gaps separate with genuine directory proof', () async {
+    for (final source in [true, false]) {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-list-refusal-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final blocked = await Directory('${root.path}/pkg/lib')
+          .create(recursive: true);
+      await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
+      await File('${root.path}/pkg/peer.dart').writeAsString('class Peer {}');
+      await Directory('${root.path}/other/lib').create(recursive: true);
+      await File('${root.path}/other/pubspec.yaml')
+          .writeAsString('name: other');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 2,
+          'subsystems': <Object?>[],
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+          'scope': source ? ['pkg/'] : <String>[],
+          'exclude': <Object?>[],
+          'nodes': <Object?>[],
+          'external_dependencies': {
+            'packages': [
+              {'project': 'app', 'root': 'pkg/'},
+              {'project': 'app', 'root': 'other/'},
+            ],
+          },
+          'structure': {
+            'discovery': {
+              'independent': {
+                'project': 'app',
+                'bindings': ['other/'],
+                'scope': ['other/'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+              },
+              'selected': {
+                'project': 'app',
+                'bindings': ['pkg/'],
+                'scope': ['pkg/'],
+                'exclude': <Object?>[],
+                'source_roots': ['lib/'],
+              },
+            },
+          },
+        }),
+      );
+      final selection = RepositorySelection(root.path);
+      final loaded = await loadPlan(selection, format: dartProjectFormat);
+      final plan = loaded.plan ?? fail('Expected valid listing fixture.');
+      expect((await Process.run('chmod', ['000', blocked.path])).exitCode, 0);
+      addTearDown(() => Process.run('chmod', ['700', blocked.path]));
+      final inputs = ObservedInputs(root.path);
+      final unknowns = <Map<String, Object?>>[];
+      final corpus = await enumerateCorpus(
+        plan,
+        inputs,
+        unknowns,
+        [],
+        isCancelled: () => false,
+      );
+      expect(corpus.sourceGaps, source ? ['pkg/lib/'] : isEmpty);
+      expect(corpus.sourceRefusals.keys, source ? ['pkg/lib/'] : isEmpty);
+      if (source) {
+        expect(
+          identical(
+            corpus.sourceRefusals['pkg/lib/'],
+            corpus.packageSearches['selected']?.refusals['pkg/lib/'],
+          ),
+          true,
+        );
+      }
+      expect(corpus.packageSearches['independent']?.refusals, isEmpty);
+      expect(corpus.packageSearches['selected']?.gaps, ['pkg/lib/']);
+      expect(corpus.packageSearches['independent']?.gaps, isEmpty);
+      expect(corpus.packageSearches['independent']?.completedScopes, [
+        'other/',
+      ]);
+      expect(
+        corpus.packageSearches['independent']?.packages['other/']?.isCandidate,
+        true,
+      );
+      expect(
+        corpus
+            .packageSearches['selected']
+            ?.packages['pkg/']
+            ?.sourceRoots['lib/']
+            ?.kind,
+        'directory',
+      );
+      expect(corpus.files, source ? ['pkg/peer.dart'] : isEmpty);
+      await inputs.recheck();
+      final identity = inputs.toJson();
+      expect(identity['rechecked'], true);
+      expect(identity['changed_inputs'], isEmpty);
+      expect(
+        jsonObjects(identity['inputs'])
+            .where((row) => jsonObject(row['location'])['path'] == 'pkg/lib'),
+        isEmpty,
+      );
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(selection);
+      final refusals = jsonObjects(report.payload['unknowns']);
+      final sourceRows = refusals.where(
+        (row) => row['code'] == 'CORPUS_ENUMERATION_FAILED',
+      );
+      expect(sourceRows.length, source ? 1 : 0);
+      final discovery = refusals.singleWhere(
+        (row) => row['rule_pointer'] == '/structure/discovery/selected',
+      );
+      expect(discovery['project_id'], 'app');
+      expect(discovery['message'], contains('list directory'));
+      expect(discovery['message'], contains('pkg/lib'));
+      expect(discovery['message'], contains('permission denied'));
+      expect(discovery['recovery_hints'], [
+        allOf(
+          contains('Restore access'),
+          contains('stable physical route'),
+          contains('run check'),
+        ),
+      ]);
+      expect(
+        refusals.where(
+          (row) =>
+              (row['rule_pointer'] as String?)?.startsWith(
+                '/structure/discovery/independent',
+              ) ==
+              true,
+        ),
+        isEmpty,
+      );
+      if (source) {
+        expect(sourceRows.single['message'], contains('list directory'));
+        expect(sourceRows.single['path'], 'pkg/lib');
+      }
+      expect(
+        refusals.where(
+          (row) =>
+              row['rule_pointer'] ==
+              '/structure/discovery/selected/source_roots/0',
+        ),
+        isEmpty,
+      );
+    }
+  }, skip: Platform.isWindows ? 'Native chmod refusal requires POSIX.' : false);
+
+  test(
+    'content refusal identifies the read without inventing an absent source',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-read-refusal-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      await Directory('${root.path}/lib').create();
+      final refused = File('${root.path}/lib/refused.dart');
+      await refused.writeAsString('class Refused {}');
+      await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+      );
+      expect((await Process.run('chmod', ['000', refused.path])).exitCode, 0);
+      addTearDown(() => Process.run('chmod', ['600', refused.path]));
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      final failure = jsonObjects(report.payload['unknowns'])
+          .singleWhere((row) => row['path'] == 'lib/refused.dart');
+      expect(failure['code'], 'INPUT_READ_FAILED');
+      expect(failure['message'], contains('read file'));
+      expect(failure['message'], contains('lib/refused.dart'));
+      expect(failure['message'], contains('permission denied'));
+      expect(failure['recovery_hints'], [
+        allOf(
+          contains('Restore read access'),
+          contains('file'),
+          contains('run check'),
+        ),
+      ]);
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['files'])
+            .map((row) => row['path']),
+        ['lib/peer.dart'],
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(identity['aliases'], isEmpty);
+      expect(identity['changed_inputs'], isEmpty);
+      final inputs = jsonObjects(identity['inputs']);
+      expect(
+        inputs.where(
+          (row) => jsonObject(row['location'])['path'] == 'lib/refused.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        inputs
+            .where((row) => row['kind'] == 'source')
+            .map(
+              (row) => (jsonObject(row['location'])['path'], row['presence']),
+            ),
+        [('lib/peer.dart', 'present')],
+      );
+    },
+    skip: Platform.isWindows ? 'Native chmod refusal requires POSIX.' : false,
+  );
+
+  test(
+    'control-only source spelling keeps the refused resource escaped',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-source-control-',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      const name = 'bad\n.dart';
+      final source = File('${root.path}/$name');
+      await source.writeAsString('class Refused {}');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 2\nsubsystems: []\nprojects: []\nscope: [./]\nexclude: []\nnodes: []\n',
+      );
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      final refusal = jsonObjects(report.payload['unknowns'])
+          .singleWhere((row) => row['code'] == 'CORPUS_ENUMERATION_FAILED');
+      expect(refusal['path'], isNull);
+      expect(refusal['source_range'], isNull);
+      expect(refusal['message'], contains('validate physical spelling'));
+      expect(
+        refusal['message'],
+        contains('the physical spelling is not representable'),
+      );
+      expect(refusal['message'], isNot(contains('\n')));
+      expect(refusal['message'], contains(source.uri.toString()));
+      expect(refusal['message'], contains('bad%0A.dart'));
+      expect(
+        refusal['message'],
+        contains(r'observed spelling: bad\u000a.dart'),
+      );
+      expect(refusal['recovery_hints'], [
+        allOf(
+          contains('portable'),
+          contains('NFC'),
+          contains('selected path'),
+          contains('run check'),
+        ),
+      ]);
+      expect(jsonObject(report.payload['observed'])['files'], 0);
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(identity['changed_inputs'], isEmpty);
+      expect(identity['aliases'], isEmpty);
+      expect(
+        jsonObjects(identity['inputs']).where((row) => row['kind'] == 'source'),
+        isEmpty,
+      );
+    },
+    skip: Platform.isWindows
+        ? 'Native control filename requires POSIX.'
+        : false,
+  );
 
   test(
     'a broad source refusal qualifies the normalized occupancy domain',
@@ -86,7 +614,23 @@ void main() {
       final refusal = jsonObjects(report.payload['unknowns'])
           .singleWhere((row) => row['code'] == 'CORPUS_ENUMERATION_FAILED');
       expect(refusal['path'], isNull);
-      expect(refusal['message'], contains(raw));
+      expect(refusal['message'], contains('validate physical spelling'));
+      expect(
+        refusal['message'],
+        contains('the physical spelling is not representable'),
+      );
+      expect(refusal['recovery_hints'], [
+        allOf(
+          contains('portable'),
+          contains('NFC'),
+          contains('selected path'),
+          contains('run check'),
+        ),
+      ]);
+      expect(
+        refusal['message'],
+        contains(File('${root.path}/$raw').uri.toString()),
+      );
       expect((report.payload['observed'] as Map)['files'], 0);
       expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
     },

@@ -50,6 +50,10 @@ class ObservedInputs {
   }
 
   void add(InputObservation item) {
+    if (item is AcceptedPolicyDigest) {
+      _observations.add(item);
+      return;
+    }
     _observed
         .putIfAbsent(item.observed, () => _ObservedRouteBucket(item))
         .add(item, _markConflicted);
@@ -172,7 +176,7 @@ class ObservedInputs {
     final aliases = <String, Map<String, Object?>>{};
     for (final item in _observations) {
       // An unresolved full route has neither a public endpoint nor an alias.
-      if (item is NativeRouteRefusal) continue;
+      if (item is NativeRouteRefusal || item is AcceptedPolicyDigest) continue;
       final loc = location(item.canonical ?? item.observed);
       final kind = item.kind == 'directory' ? 'inventory' : item.role;
       // Refusal has no content input row; its truthful native alias remains public.
@@ -315,11 +319,13 @@ class _ObservationBucket {
 /// One transient exact-target group reuses only original no-follow proofs.
 /// Prefix facts serve only actual refusals; they never invent a child endpoint.
 // Original targets, eligible prior proofs and cancellation share one acquisition group.
-// ignore: cyclomatic-complexity, halstead-volume
+// Keep deduplication, reused original proofs and the sole issuing loop together; capture adds no work.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
 Future<Map<String, InputObservation>> observeRequiredTargets(
   ObservedInputs inputs,
   Iterable<String> paths, {
   required bool Function() isCancelled,
+  void Function(String, InputRefusal)? onRefusal,
 }) async {
   final root = inputs.root;
   final targets = {
@@ -343,14 +349,19 @@ Future<Map<String, InputObservation>> observeRequiredTargets(
   }
   for (final native in targets) {
     if (proofs.containsKey(native) || isCancelled()) continue;
+    InputRefusal? refusal;
     try {
       proofs[native] = await _observeRequiredTarget(
         inputs,
         native,
         proofs,
         isCancelled,
+        (detail) => refusal ??= detail,
       );
     } on FileSystemException {
+      final detail = refusal;
+      final path = repositoryRelativePath(root, native);
+      if (detail != null && path != null) onRefusal?.call(path, detail);
       // Unavailable routes remain unknown; independently completed facts stay.
     }
   }
@@ -362,18 +373,25 @@ Future<Map<String, InputObservation>> observeRequiredTargets(
   return result;
 }
 
+// Recursive prefix proof and optional detached refusal share this same original-target demand.
+// ignore: number-of-parameters
 Future<InputObservation> _observeRequiredTarget(
   ObservedInputs inputs,
   String native,
   Map<String, InputObservation> proofs,
   bool Function() isCancelled,
+  void Function(InputRefusal)? onRefusal,
 ) async {
   final root = inputs.root;
   if (isCancelled()) {
     throw FileSystemException('Required probe cancelled', native);
   }
   try {
-    final acquired = await observeRequiredInput(native, root);
+    final acquired = await observeRequiredInput(
+      native,
+      root,
+      onRefusal: onRefusal,
+    );
     inputs.add(acquired.observation);
     return acquired.observation;
   } on InvalidIntermediate catch (error) {
@@ -381,7 +399,13 @@ Future<InputObservation> _observeRequiredTarget(
     if (failed == null) rethrow;
     final prefix =
         proofs[failed] ??
-        await _observeRequiredTarget(inputs, failed, proofs, isCancelled);
+        await _observeRequiredTarget(
+          inputs,
+          failed,
+          proofs,
+          isCancelled,
+          onRefusal,
+        );
     proofs[failed] = prefix;
     if (isCancelled()) {
       rethrow;

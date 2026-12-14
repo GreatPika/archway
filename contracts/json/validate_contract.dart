@@ -230,20 +230,43 @@ void _sourceCandidateReferences(
 }
 
 void _policyHashInvariant(Map<String, Object?> result, Map<String, Object?> p) {
-  if (p['policy_valid'] == true) {
-    _require(
+  if (p['policy_valid'] != true) return;
+  final policies =
       ((p['input_identity'] as Map<String, Object?>)['inputs'] as List<Object?>)
           .cast<Map<String, Object?>>()
-          .any(
-            (input) =>
-                input['kind'] == 'policy' &&
-                input['presence'] == 'present' &&
-                input['hash'] == result['policy_hash'],
-          ),
-      'valid policy evidence matches envelope hash',
-    );
-  }
+          .where((input) => input['kind'] == 'policy');
+  final matching = policies.any(
+    (input) =>
+        input['presence'] == 'present' &&
+        input['hash'] == result['policy_hash'],
+  );
+  final unavailable = policies.isEmpty && _policyBaselineUnavailable(result, p);
+  _require(
+    matching || unavailable,
+    'valid policy evidence matches envelope hash or has qualified baseline refusal',
+  );
 }
+
+bool _policyBaselineUnavailable(
+  Map<String, Object?> result,
+  Map<String, Object?> p,
+) =>
+    result['policy_hash'] != null &&
+    p['analysis_complete'] == false &&
+    (p['tool_errors'] as List<Object?>).cast<Map<String, Object?>>().any(
+      (error) => _policyObservationFailure(error, result['policy_path']),
+    );
+
+bool _policyObservationFailure(Map<String, Object?> error, Object? path) =>
+    const {
+      'INPUT_OBSERVATION_FAILED',
+      'INPUT_READ_FAILED',
+    }.contains(error['code']) &&
+    error['path'] == path &&
+    error['severity'] == 'error' &&
+    error['project_id'] == null &&
+    error['rule_pointer'] == null &&
+    error['source_range'] == null;
 
 void _completenessInvariants(
   Map<String, Object?> result,

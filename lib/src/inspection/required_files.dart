@@ -97,8 +97,9 @@ final class RequiredFileAssessment {
     Map<String, InputObservation> proofs,
     List<String> conflictedPaths,
     CanonicalCorpus corpus,
-    Set<String> conflictedProjects,
-  ) {
+    Set<String> conflictedProjects, {
+    Map<String, InputRefusal> refusals = const {},
+  }) {
     final owners = <String, Ownership>{};
     final corpusComplete = _requiredCorpusCoverage(
       plan,
@@ -108,13 +109,25 @@ final class RequiredFileAssessment {
     for (final fact in required) {
       if (fact.active == false) continue;
       final path = fact.address.value;
-      final code =
-          _requiredAddressFailure(fact, conflictedPaths, conflictedProjects) ??
-          (path == null || structuralDependencyConflicted(path, conflictedPaths)
-              ? 'STRUCTURE_UNAVAILABLE'
-              : _requiredPresenceFailure(plan, fact, proofs[path]));
+      final addressFailure = _requiredAddressFailure(
+        fact,
+        conflictedPaths,
+        conflictedProjects,
+      );
+      if (addressFailure != null ||
+          path == null ||
+          structuralDependencyConflicted(path, conflictedPaths)) {
+        _requiredFinding(fact, addressFailure ?? 'STRUCTURE_UNAVAILABLE', path);
+        continue;
+      }
+      final code = _requiredPresenceFailure(plan, fact, proofs[path]);
       if (code != null) {
-        _requiredFinding(fact, code, path);
+        _requiredFinding(
+          fact,
+          code,
+          path,
+          refusal: code == 'STRUCTURE_UNAVAILABLE' ? refusals[path] : null,
+        );
         continue;
       }
       _assessRequiredFacets(plan, fact, owners, corpusComplete);
@@ -156,11 +169,20 @@ final class RequiredFileAssessment {
     }
   }
 
-  void _requiredFinding(RequiredFileFact fact, String code, String? path) {
+  void _requiredFinding(
+    RequiredFileFact fact,
+    String code,
+    String? path, {
+    InputRefusal? refusal,
+  }) {
     (code == 'STRUCTURE_UNAVAILABLE' ? _unknowns : _violations).add(
       inspectionDiagnostic(
         code,
-        'Exact required file assertion at ${fact.rule.pointer}.',
+        [
+          'Exact required file assertion at ${fact.rule.pointer}.',
+          if (refusal != null) refusal.message,
+        ].join(' '),
+        recoveryHints: [if (refusal != null) refusal.recoveryHint],
         path: path ?? fact.rule.binding.root,
         project: fact.rule.project.id,
         pointer: fact.rule.pointer,

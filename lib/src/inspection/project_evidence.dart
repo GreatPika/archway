@@ -11,6 +11,9 @@ final class CanonicalCorpus {
   final List<String> files;
   final List<String> completedScopes;
   final List<String> sourceGaps;
+  // Only actual selected-source failures, keyed by the same NFC source gap.
+  // Search-only work contributes no source refusal or synthetic observation.
+  final Map<String, InputRefusal> sourceRefusals;
   final List<String> prunedSourceDirectories;
   final Map<String, PackageSearchEvidence> packageSearches;
   final bool traversalCancelled;
@@ -18,6 +21,7 @@ final class CanonicalCorpus {
     this.files,
     this.completedScopes,
     this.sourceGaps,
+    this.sourceRefusals,
     this.prunedSourceDirectories,
     this.packageSearches,
     this.traversalCancelled,
@@ -28,6 +32,7 @@ final class CanonicalCorpus {
     Set<String> admitted, {
     Iterable<String> completedScopes = const [],
     Iterable<String> sourceGaps = const [],
+    Map<String, InputRefusal> sourceRefusals = const {},
     Iterable<String> prunedSourceDirectories = const [],
     Map<String, PackageSearchEvidence> packageSearches = const {},
     bool traversalCancelled = false,
@@ -37,6 +42,7 @@ final class CanonicalCorpus {
       UnmodifiableListView(files),
       List.unmodifiable(completedScopes),
       List.unmodifiable(sourceGaps),
+      sourceRefusals.isEmpty ? const {} : Map.unmodifiable(sourceRefusals),
       List.unmodifiable(prunedSourceDirectories),
       Map.unmodifiable(packageSearches),
       traversalCancelled,
@@ -50,12 +56,15 @@ class PackageSearchEvidence {
   final List<String> completedScopes;
   final List<String> gaps;
   final List<String> prunedDirectories;
+  final Map<String, InputRefusal> refusals;
   PackageSearchEvidence(
     Map<String, DiscoveredPackage> packages,
     List<String> completedScopes,
     Iterable<String> gaps, {
     Iterable<String> prunedDirectories = const [],
-  }) : packages = Map.unmodifiable(packages),
+    Map<String, InputRefusal> refusals = const {},
+  }) : refusals = Map.unmodifiable(refusals),
+       packages = Map.unmodifiable(packages),
        completedScopes = List.unmodifiable(completedScopes),
        gaps = List.unmodifiable(gaps),
        prunedDirectories = List.unmodifiable(prunedDirectories);
