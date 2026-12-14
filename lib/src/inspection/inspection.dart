@@ -387,6 +387,7 @@ class Inspection {
           ),
         );
       }
+      finalizeInspectionValues(facts, compareInspectionFacts);
       if (runtime.cancelled) {
         errors.add(
           inspectionDiagnostic(
@@ -415,7 +416,6 @@ class Inspection {
     for (final list in [violations, unknowns, warnings, errors, diagnostics]) {
       finalizeInspectionValues(list, compareInspectionDiagnostics);
     }
-    finalizeInspectionValues(facts, compareInspectionFacts);
     final status = plan == null
         ? loaded.status
         : !complete

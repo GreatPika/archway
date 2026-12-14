@@ -355,10 +355,13 @@ void main() {
     },
   );
 
-  test('delivered final cancellation suppresses reachability absence warnings and retains proof', () async {
+  test('delivered final cancellation reports unique facts and retains proof without absence warnings', () async {
     for (final positive in [true, false]) {
       final root = await dartFixture(
-        main: positive ? "import '../core/private.dart';\n" : 'class Main {}\n',
+        main: positive
+            ? "import '../core/private.dart'\n"
+                  "    if (dart.library.io) '../core/private.dart';\n"
+            : 'class Main {}\n',
         policy:
             '''${dartPolicy.replaceFirst('allows: []', 'allows: [core]').replaceFirst('owns: [lib/core/]\n    allows: []\n    public: []', 'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]')}
 forbidden_reachability:
@@ -397,6 +400,10 @@ forbidden_reachability:
         zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
       );
       expect(cancelled.isCompleted, true);
+      expect(
+        jsonObject(late.payload['facts'])['edges'],
+        hasLength(positive ? 1 : 0),
+      );
       final cancellation = jsonObjects(late.payload['tool_errors']).single;
       expect(
         cancellation['message'],
