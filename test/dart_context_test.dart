@@ -493,7 +493,7 @@ void _expectPackageMapFailure(
 void _testIncludeReadRefusals() {
   for (final kind in ['directory', 'permission', 'invalid UTF-8']) {
     test(
-      'early replay $kind refusal remains a read failure with its true parent',
+      'early replay $kind refusal retains its true parent and included-target recovery',
       () async {
         final root = await dartFixture();
         await File('${root.path}/analysis_options.yaml')
@@ -523,6 +523,9 @@ void _testIncludeReadRefusals() {
           'DART_OPTIONS_INVALID',
         ]);
         final failure = failures.last;
+        expect(failure['recovery_hints'], [
+          'Check that the included target is a readable regular UTF-8 file and check access permissions outside check, then rerun check.',
+        ]);
         expect(failure['path'], 'relay.yaml');
         expect(failure['source_range'], {
           'path': 'relay.yaml',
