@@ -249,6 +249,7 @@ class Inspection {
         inputs.changed.length,
         inputs.conflictedProjects.length,
       );
+      final requiredRefusals = <String, InputRefusal>{};
       final requiredProofs = await observeRequiredTargets(
         inputs,
         required
@@ -256,6 +257,7 @@ class Inspection {
             .map((fact) => fact.address.value)
             .whereType<String>(),
         isCancelled: () => runtime.cancelled,
+        onRefusal: (path, detail) => requiredRefusals[path] = detail,
       );
       if (qualification !=
           (inputs.changed.length, inputs.conflictedProjects.length)) {
@@ -280,6 +282,7 @@ class Inspection {
         structuralConflicts,
         corpus,
         inputs.conflictedProjects,
+        refusals: requiredRefusals,
       );
       assessment.assessPackageDiscovery(plan, corpus, structuralConflicts);
       assessment.assessPackageMains(
@@ -409,8 +412,8 @@ class Inspection {
 
 // Publish the accepted-byte baseline before physical and hop evidence so any
 // disagreement remains visible. Raw routes require a proved physical location.
-// The accepted-byte hash survives independently when acquisition fails.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// The accepted-byte hash survives independently when acquisition fails. Keep this original baseline/hop chronology together; splitting its state only to lower a metric obscures acquisition precedence.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 Future<void> _observePolicy(
   RepositorySelection selection,
   PlanLoad loaded,
@@ -422,20 +425,33 @@ Future<void> _observePolicy(
     final policyNative = p.join(selection.root, selection.policyPath);
     final policyUri = observedFileUri(policyNative);
     InputObservation? physical;
+    InputRefusal? refusal;
     if (loaded.plan != null) {
       try {
-        physical = await observeInput(policyNative, 'policy');
-      } on Object catch (error) {
-        errors.add(
-          inspectionDiagnostic(
-            'INPUT_OBSERVATION_FAILED',
-            error.toString(),
-            path: selection.policyPath,
-          ),
+        physical = await observeInput(
+          policyNative,
+          'policy',
+          null,
+          (detail) => refusal ??= detail,
         );
+      } on Object catch (error) {
+        final detail =
+            refusal ??
+            inputRefusal('observe input', policyNative, selection.root, error);
+        errors.add(_policyObservationDiagnostic(detail, selection.policyPath));
       }
     }
     if (physical == null && hasNativeDotSegments(policyNative)) return;
+    if (loaded.plan != null && physical == null) {
+      inputs.add(
+        AcceptedPolicyDigest(
+          policyNative,
+          policyUri,
+          policyHash.replaceFirst('sha256:', ''),
+        ),
+      );
+      return;
+    }
     inputs.add(
       InputObservation(
         policyNative,
@@ -450,27 +466,43 @@ Future<void> _observePolicy(
     );
     if (physical != null) {
       inputs.add(physical);
+      var attempted = policyNative;
+      refusal = null;
       try {
         for (final hop in physical.symlinkHops) {
+          attempted = PhysicalPaths.fromFileUri(
+            Uri.parse(hop['observed_uri']!),
+          );
           inputs.add(
             await observeInput(
-              PhysicalPaths.fromFileUri(Uri.parse(hop['observed_uri']!)),
+              attempted,
               'policy',
+              null,
+              (detail) => refusal ??= detail,
             ),
           );
         }
       } on Object catch (error) {
-        errors.add(
-          inspectionDiagnostic(
-            'INPUT_OBSERVATION_FAILED',
-            error.toString(),
-            path: selection.policyPath,
-          ),
-        );
+        final detail =
+            refusal ??
+            inputRefusal('observe input', attempted, selection.root, error);
+        errors.add(_policyObservationDiagnostic(detail, selection.policyPath));
       }
     }
   }
 }
+
+Map<String, Object?> _policyObservationDiagnostic(
+  InputRefusal detail,
+  String path,
+) => inspectionDiagnostic(
+  detail.operation == 'read file'
+      ? 'INPUT_READ_FAILED'
+      : 'INPUT_OBSERVATION_FAILED',
+  detail.message,
+  path: path,
+  recoveryHints: [detail.recoveryHint],
+);
 
 void _recordProjectDiagnostics(
   ({String id, int failedAssignments}) project,

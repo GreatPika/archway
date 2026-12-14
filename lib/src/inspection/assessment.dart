@@ -268,8 +268,9 @@ class InspectionAssessment {
     Map<String, InputObservation> proofs,
     List<String> conflictedPaths,
     CanonicalCorpus corpus,
-    Set<String> conflictedProjects,
-  ) {
+    Set<String> conflictedProjects, {
+    Map<String, InputRefusal> refusals = const {},
+  }) {
     final assessment = RequiredFileAssessment(
       (path) => _files[path]?.ownership,
       _files.containsKey,
@@ -283,6 +284,7 @@ class InspectionAssessment {
       conflictedPaths,
       corpus,
       conflictedProjects,
+      refusals: refusals,
     );
   }
 
@@ -562,6 +564,14 @@ class InspectionAssessment {
     for (final entry in plan.structure.discovery.entries) {
       final profile = entry.value;
       final search = corpus.packageSearches[entry.key]!;
+      final refusals = {
+        for (final entry in search.refusals.entries)
+          entry.key == './' || entry.key.endsWith('/')
+                  ? entry.key
+                  : '${entry.key}/':
+              entry.value,
+      };
+      final refusalIndex = SourcePathIndex(refusals.keys);
       final pruned = discoveryPrunes(search, conflicts);
       final prunedIndex = pruned.isEmpty ? null : SourcePathIndex(pruned);
       late final selected = SourcePathIndex(profile.scope);
@@ -605,7 +615,14 @@ class InspectionAssessment {
         unknowns.add(
           inspectionDiagnostic(
             'STRUCTURE_UNAVAILABLE',
-            'Package discovery is unfinished.',
+            [
+              'Package discovery is unfinished.',
+              ...search.refusals.values.map((detail) => detail.message),
+            ].join(' '),
+            recoveryHints: search.refusals.values
+                .map((detail) => detail.recoveryHint)
+                .toSet()
+                .toList(),
             path: gap == './'
                 ? gap
                 : gap?.replaceFirst(RegExp(r'/$'), '') ??
@@ -630,12 +647,28 @@ class InspectionAssessment {
         plan.format,
       );
       for (final root in missing.entries) {
+        final details = root.value
+            ? const <InputRefusal>[]
+            : [
+                for (final gap in refusalIndex.overlapping(
+                  root.key,
+                  includeEndpoint: true,
+                ))
+                  ?refusals[gap],
+              ];
         (root.value ? violations : unknowns).add(
           inspectionDiagnostic(
             root.value ? 'STRUCTURE_PACKAGE_MISSING' : 'STRUCTURE_UNAVAILABLE',
             root.value
                 ? 'Expected package was not observed.'
-                : 'Package discovery is unfinished.',
+                : [
+                    'Package discovery is unfinished.',
+                    ...details.map((detail) => detail.message),
+                  ].join(' '),
+            recoveryHints: details
+                .map((detail) => detail.recoveryHint)
+                .toSet()
+                .toList(),
             path: root.key,
             project: profile.project.id,
             pointer: profile.pointer,

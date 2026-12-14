@@ -16,6 +16,167 @@ import '../support/json_values.dart';
 void main() {
   _testPrunedSourceCoverage();
 
+  test('attempted required metadata refusals retain each rule and independent exact proofs', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-required-metadata-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/pkg/denied').create(recursive: true);
+    await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
+    await File('${root.path}/pkg/denied/TARGET')
+        .writeAsString('ordinary bytes');
+    await File('${root.path}/pkg/GOOD').writeAsString('ordinary bytes');
+    await Directory('${root.path}/pkg/DIRECTORY').create();
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        'version': 2,
+        'subsystems': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
+        'scope': <Object?>[],
+        'exclude': <Object?>[],
+        'nodes': <Object?>[],
+        'external_dependencies': {
+          'packages': [
+            {'project': 'app', 'root': 'pkg/'},
+          ],
+        },
+        'structure': {
+          'required_files': [
+            for (final path in [
+              'denied/TARGET',
+              'denied/TARGET',
+              'ABSENT',
+              'DIRECTORY',
+              'GOOD',
+            ])
+              {'project': 'app', 'root': 'pkg/', 'path': path},
+          ],
+        },
+      }),
+    );
+    final outside = Zone.current;
+    final attempts = <String>[];
+    final report = await IOOverrides.runZoned(
+      () => Inspection(
+        startProcess:
+            (
+              command,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async =>
+                throw ProcessException(command, arguments, 'Unavailable SDK'),
+        adapter: dartAdapterBinding,
+      ).check(RepositorySelection(root.path)),
+      fseGetTypeSync: (path, followLinks) {
+        if (path == '${root.path}/pkg/denied') {
+          attempts.add(path);
+          // Bounded refusal of the actual attempted component metadata call.
+          throw FileSystemException(
+            'private metadata exception',
+            path,
+            const OSError('denied', 13),
+          );
+        }
+        return outside.run(
+          () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+        );
+      },
+    );
+    expect(report.diagnostics, isEmpty);
+    final unknowns = jsonObjects(report.payload['unknowns'])
+        .where(
+          (row) =>
+              (row['rule_pointer'] as String?)?.startsWith(
+                '/structure/required_files/',
+              ) ==
+              true,
+        )
+        .toList();
+    expect(
+      unknowns.map(
+        (row) => (
+          row['code'],
+          row['path'],
+          row['project_id'],
+          row['rule_pointer'],
+          row['source_range'],
+        ),
+      ),
+      [
+        for (final index in [0, 1])
+          (
+            'STRUCTURE_UNAVAILABLE',
+            'pkg/denied/TARGET',
+            'app',
+            '/structure/required_files/$index',
+            null,
+          ),
+      ],
+    );
+    for (final row in unknowns) {
+      expect(row['message'], contains('inspect kind'));
+      expect(row['message'], contains('pkg/denied'));
+      expect(row['message'], isNot(contains('pkg/denied/TARGET:')));
+      expect(row['message'], contains('permission denied'));
+      expect(row['message'], isNot(contains('private metadata')));
+      expect(row['recovery_hints'], [
+        allOf(
+          contains('Restore access'),
+          contains('stable physical route'),
+          contains('run check'),
+        ),
+      ]);
+    }
+    expect(attempts, [
+      '${root.path}/pkg/denied',
+    ], reason: 'Shared exact target has one issuing attempt.');
+    final findings = jsonObjects(report.payload['violations']).where(
+      (row) =>
+          (row['rule_pointer'] as String?)?.startsWith(
+            '/structure/required_files/',
+          ) ==
+          true,
+    );
+    expect(
+      findings.map((row) => (row['code'], row['path'], row['rule_pointer'])),
+      [
+        (
+          'STRUCTURE_REQUIRED_MISSING',
+          'pkg/ABSENT',
+          '/structure/required_files/2',
+        ),
+        (
+          'STRUCTURE_REQUIRED_KIND',
+          'pkg/DIRECTORY',
+          '/structure/required_files/3',
+        ),
+      ],
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    expect(identity['rechecked'], true);
+    expect(identity['changed_inputs'], isEmpty);
+    expect(
+      jsonObjects(identity['inputs']).where(
+        (row) => jsonObject(row['location'])['path'] == 'pkg/denied/TARGET',
+      ),
+      isEmpty,
+    );
+    expect(
+      jsonObjects(identity['inputs'])
+          .where((row) => row['kind'] == 'resolution')
+          .map((row) => (jsonObject(row['location'])['path'], row['presence'])),
+      [('pkg/ABSENT', 'absent')],
+    );
+  });
+
   test('required exact files retain acquired refused routes through delivered cancellation', () async {
     for (final cancel in [false, true]) {
       final temporary = await Directory.systemTemp.createTemp(

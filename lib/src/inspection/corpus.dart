@@ -46,6 +46,7 @@ class _CorpusTraversal {
   final _files = <String>{};
   final _completed = <String>[];
   final _gaps = <String>{};
+  Map<String, InputRefusal>? _sourceRefusals;
   Set<String>? _prunedSourceDirectories;
   final _searches = <String, _SearchProgress>{};
   _CorpusTraversal(
@@ -81,6 +82,7 @@ class _CorpusTraversal {
       _files,
       completedScopes: _completed,
       sourceGaps: _gaps,
+      sourceRefusals: _sourceRefusals ?? const {},
       prunedSourceDirectories: _prunedSourceDirectories ?? const [],
       traversalCancelled: isCancelled(),
       packageSearches: _searches.map(
@@ -126,12 +128,15 @@ class _CorpusTraversal {
 
   // A failure qualifies only the purposes that actually attempted this route.
   // Pending narrow requests keep their own gap even if a broad purpose succeeds.
+  // Source attribution and independent search propagation share the selected-purpose fork; splitting would repeat selection.
+  // ignore: number-of-parameters, cyclomatic-complexity
   void _fail(
     String gap,
     Iterable<_Purpose> purposes,
     String code,
-    Object message,
-  ) {
+    Object message, {
+    InputRefusal? refusal,
+  }) {
     final path = gap == './' ? gap : gap.replaceFirst(RegExp(r'/$'), '');
     // A refused physical spelling cannot certify the corresponding normalized
     // policy domain. Only coverage uses NFC; diagnostics retain the actual route
@@ -141,7 +146,7 @@ class _CorpusTraversal {
     final sourceLocations = <String>{};
     for (final purpose in selected) {
       if (purpose.source) {
-        _gaps.add(logicalGap);
+        _recordSourceGap(logicalGap, refusal);
         sourceLocations.add(
           path == purpose.scope ||
                   repositoryPathMatches(_directoryPath(path), purpose.scope)
@@ -149,17 +154,25 @@ class _CorpusTraversal {
               : path,
         );
       }
-      if (purpose.descend) purpose.search?.gaps.add(logicalGap);
+      if (purpose.descend) purpose.search?.fail(logicalGap, refusal);
     }
     for (final location in sourceLocations) {
       unknowns.add(
         inspectionDiagnostic(
           code,
-          message.toString(),
+          refusal?.message ?? message.toString(),
           path: publicPhysicalPath(location),
+          recoveryHints: [if (refusal != null) refusal.recoveryHint],
         ),
       );
     }
+  }
+
+  // Register source coverage and its optional cause as one paired source fact.
+  // Search-only failures never enter this invocation-local source lookup.
+  void _recordSourceGap(String gap, InputRefusal? refusal) {
+    _gaps.add(gap);
+    if (refusal != null) (_sourceRefusals ??= {})[gap] = refusal;
   }
 
   // Record both evidence facets while retiring the exact same pending starts.
@@ -210,11 +223,14 @@ class _CorpusTraversal {
     var pending = boundary?.all.toList() ?? <_Purpose>[];
     if (active.isEmpty && pending.isEmpty) return;
     final native = _native(relative);
+    InputRefusal? refusal;
     try {
-      if (normalizeRepositoryPath(relative) != relative ||
-          unicode.nfc(relative) != relative) {
-        throw const FormatException('Noncanonical source spelling.');
-      }
+      captureInputStep('validate physical spelling', native, inputs.root, () {
+        if (normalizeRepositoryPath(relative) != relative ||
+            unicode.nfc(relative) != relative) {
+          throw const FormatException('Noncanonical source spelling.');
+        }
+      }, onRefusal: (detail) => refusal ??= detail);
       if (admittedType == FileSystemEntityType.directory &&
           _prunesDirectories) {
         _pruneDirectory(relative, active, pending);
@@ -262,6 +278,7 @@ class _CorpusTraversal {
             'structure-kind',
             inputs.root,
             type,
+            onRefusal: (detail) => refusal ??= detail,
           );
           inputs.add(acquired.observation);
           _recordKinds(
@@ -304,6 +321,7 @@ class _CorpusTraversal {
             'structure-kind',
             inputs.root,
             type,
+            onRefusal: (detail) => refusal ??= detail,
           );
           inputs.add(acquired.observation);
           _recordKinds(
@@ -322,6 +340,7 @@ class _CorpusTraversal {
               'inventory',
               inputs.root,
               type,
+              onRefusal: (detail) => refusal ??= detail,
             );
           } on CorpusInventoryFailure catch (failure) {
             if (active.any((purpose) => purpose.rootKey != null)) {
@@ -455,6 +474,7 @@ class _CorpusTraversal {
             'source',
             inputs.root,
             type,
+            onRefusal: (detail) => refusal ??= detail,
           );
           inputs.add(acquired.observation);
           proof = acquired.observation;
@@ -472,6 +492,7 @@ class _CorpusTraversal {
             'structure-kind',
             inputs.root,
             type,
+            onRefusal: (detail) => refusal ??= detail,
           );
           inputs.add(acquired.observation);
           proof = acquired.observation;
@@ -490,6 +511,7 @@ class _CorpusTraversal {
               'structure-kind',
               inputs.root,
               type,
+              onRefusal: (detail) => refusal ??= detail,
             );
             inputs.add(acquired.observation);
             proof = acquired.observation;
@@ -514,6 +536,7 @@ class _CorpusTraversal {
               : 'resolution',
           inputs.root,
           type,
+          onRefusal: (detail) => refusal ??= detail,
         );
         inputs.add(acquired.observation);
         _recordKinds(
@@ -542,6 +565,7 @@ class _CorpusTraversal {
           'structure-kind',
           inputs.root,
           type,
+          onRefusal: (detail) => refusal ??= detail,
         );
         inputs.add(acquired.observation);
         _recordKinds(
@@ -594,8 +618,12 @@ class _CorpusTraversal {
       _fail(
         error is CorpusInventoryFailure ? _directoryPath(relative) : relative,
         [...active, ...pending],
-        'CORPUS_ENUMERATION_FAILED',
-        'Cannot enumerate selected input $relative: $error',
+        refusal?.operation == 'read file'
+            ? 'INPUT_READ_FAILED'
+            : 'CORPUS_ENUMERATION_FAILED',
+        'Cannot enumerate selected input $relative.',
+        refusal:
+            refusal ?? inputRefusal('inspect kind', native, inputs.root, error),
       );
     }
   }
@@ -831,13 +859,20 @@ class _SearchProgress {
   final packages = <String, _PackageProgress>{};
   final completed = <String>[];
   final gaps = <String>{};
+  final refusals = <String, InputRefusal>{};
   Set<String>? prunedDirectories;
   _SearchProgress(this.profile);
+  void fail(String gap, InputRefusal? refusal) {
+    gaps.add(gap);
+    if (refusal != null) refusals[gap] = refusal;
+  }
+
   PackageSearchEvidence freeze() => PackageSearchEvidence(
     {for (final entry in packages.entries) entry.key: entry.value.freeze()},
     completed,
     gaps,
     prunedDirectories: prunedDirectories ?? const [],
+    refusals: refusals,
   );
 }
 

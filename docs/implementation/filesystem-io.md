@@ -59,6 +59,13 @@ path remains, including failure before creation; it does not promise deletion.
   including directory intent, in its diagnostic. Descendant failures inside an
   admitted scope use the actual child path. Completion gaps still qualify the
   actual failed logical prefix independently of diagnostic attribution.
+  Capture the issuing read, listing, metadata/kind or route/canonical stage before
+  its refusal loses the actual attempted resource or verified failed component.
+  Keep only detached safe reason and recovery values, preserving the original
+  exception and stack for callers. Otherwise indistinct content-read failure uses
+  `INPUT_READ_FAILED`; a failed read never proves absence. Source and search-only
+  gaps remain separate and qualify only their dependent claims. A genuine
+  directory-kind witness survives listing failure without an inventory/hash.
 - Inspect MAIN and configured source-root obligations before child ordering.
   Freeze selected bindings' exact expected MAIN/root endpoint purposes before
   traversal, independently of broad search bounds/exclusions. These purposes
@@ -95,6 +102,12 @@ path remains, including failure before creation; it does not promise deletion.
   every-original/every-hop replay mandatory. New raw qualifications refresh the
   shared affected-path view and the pure conditional relation once; unchanged
   inputs retain the original relation without repeating the C join.
+  Keep compact refusal detail separately from the unchanged proof map for an
+  actually attempted target. A failed metadata component is reported under each
+  affected original rule path, project and pointer in the existing unknown branch;
+  absent and known invalid-kind/route proofs keep their original verdicts.
+  A skipped cancelled probe has no refusal detail. Diagnostic capture issues no
+  extra component probe, content read or retry.
 - The sole observation ledger compares known route/kind facets and optional
   content proof. Hash-less kind evidence can agree with richer content; later
   contradictory content still conflicts with every supplier. Affected original
@@ -177,6 +190,14 @@ path remains, including failure before creation; it does not promise deletion.
   endpoint in the same baseline slot. Warm SDK copying preserves these facts
   while reattributing the supplier. Observed URIs preserve dot segments and are
   only output/conflict keys; final replay never reconstructs a route from them.
+- A valid accepted policy whose ordinary normalized physical baseline fails
+  retains its already established kind/digest privately for the same mandatory
+  original-route replay. It supplies no canonical input row, alias or physical
+  conflict claim. That replay compares only accepted kind/content, so a stable
+  alias cannot appear changed solely because its first canonicalization failed.
+  Successful physical baselines and later standalone hop refusals retain their
+  real identities. Pre-Plan and unbaselined raw-dot routes keep their existing
+  behavior and issue no additional diagnostic acquisition.
 - Every original route and every completed old hop is independently rechecked,
   even after another failure. This detects newly introduced links as well as old
   link retargets and absent-target appearance. Inputs and aliases retain baseline

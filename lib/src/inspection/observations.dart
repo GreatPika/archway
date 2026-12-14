@@ -273,12 +273,24 @@ String _windowsListingPath(String native) {
 }
 
 // Kind handoffs compare existing samples; they must not issue confirming I/O.
+// Expected/actual samples and original-route/root attribution remain independent; optional capture adds no confirming I/O.
+// ignore: number-of-parameters
 void requireCorpusKind(
   String native,
   FileSystemEntityType expected,
-  FileSystemEntityType actual,
-) {
+  FileSystemEntityType actual, {
+  String? root,
+  void Function(InputRefusal)? onRefusal,
+}) {
   if (actual != expected) {
+    onRefusal?.call(
+      InputRefusal(
+        'inspect kind',
+        _inputResource(native, root),
+        'the selected input kind changed from ${inventoryEntryKind(expected)} to ${inventoryEntryKind(actual)}',
+        'Restore a stable selected input kind and run check again.',
+      ),
+    );
     throw FileSystemException('Selected input kind changed', native);
   }
 }
@@ -302,17 +314,37 @@ Future<InputObservation> observeInput(
   String native,
   String role, [
   String? project,
-]) async => (await _acquireInput(native, role, project)).observation;
+  void Function(InputRefusal)? onRefusal,
+]) async => (await _acquireInput(
+  native,
+  role,
+  project,
+  onRefusal: onRefusal,
+)).observation;
 
+// Root, original route, role and admitted kind define acquisition rights; optional capture preserves existing callers.
+// ignore: number-of-parameters
 Future<ObservedInputAcquisition> observeCorpusInput(
   String native,
   String role,
   String root,
-  FileSystemEntityType admittedType,
-) {
+  FileSystemEntityType admittedType, {
+  void Function(InputRefusal)? onRefusal,
+}) {
   root = nativePathSeparators(root);
   return role == 'structure-kind'
-      ? _acquireCorpusKind(native, root, admittedType)
+      ? captureInputOperation(
+          'inspect kind',
+          native,
+          root,
+          () => _acquireCorpusKind(
+            native,
+            root,
+            admittedType,
+            onRefusal: onRefusal,
+          ),
+          onRefusal: onRefusal,
+        )
       : _acquireInput(
           native,
           role,
@@ -320,15 +352,35 @@ Future<ObservedInputAcquisition> observeCorpusInput(
           corpusRoot: root,
           admittedType: admittedType,
           retainEntries: true,
+          onRefusal: onRefusal,
         );
 }
 
 Future<ObservedInputAcquisition> observeRequiredInput(
   String native,
-  String root,
-) {
-  final sample = _sampleCorpusKind(native, root);
-  return observeCorpusInput(native, 'structure-kind', root, sample.type);
+  String root, {
+  void Function(InputRefusal)? onRefusal,
+}) {
+  final sample = captureInputStep(
+    'inspect kind',
+    native,
+    root,
+    () => _sampleCorpusKind(native, root),
+    onRefusal: onRefusal,
+  );
+  return captureInputOperation(
+    'inspect kind',
+    native,
+    root,
+    () => observeCorpusInput(
+      native,
+      'structure-kind',
+      root,
+      sample.type,
+      onRefusal: onRefusal,
+    ),
+    onRefusal: onRefusal,
+  );
 }
 
 // The current inventory does not replace the child's original route proof.
@@ -376,8 +428,9 @@ _sampleCorpusKind(String native, String root) {
 Future<ObservedInputAcquisition> _acquireCorpusKind(
   String native,
   String root,
-  FileSystemEntityType admittedType,
-) async {
+  FileSystemEntityType admittedType, {
+  void Function(InputRefusal)? onRefusal,
+}) async {
   final before = _sampleCorpusKind(native, root);
   requireCorpusKind(native, admittedType, before.type);
   if (admittedType == FileSystemEntityType.notFound) {
@@ -409,7 +462,13 @@ Future<ObservedInputAcquisition> _acquireCorpusKind(
     );
   }
   if (admittedType != FileSystemEntityType.link) {
-    final canonical = fileUri(await File(native).resolveSymbolicLinks());
+    final canonical = await captureInputOperation<String>(
+      'resolve canonical path',
+      native,
+      root,
+      () async => fileUri(await File(native).resolveSymbolicLinks()),
+      onRefusal: onRefusal,
+    );
     requireCanonicalAgreement(
       native,
       before.canonical ??
@@ -494,9 +553,21 @@ Future<ObservedInputAcquisition> _acquireInput(
   String? corpusRoot,
   FileSystemEntityType? admittedType,
   bool retainEntries = false,
+  void Function(InputRefusal)? onRefusal,
 }) async {
   native = absoluteObservationPath(native);
   Set<String?>? rootHopUris;
+  void reportRouteChange(String resource) {
+    onRefusal?.call(
+      InputRefusal(
+        'resolve physical route',
+        _inputResource(resource, corpusRoot),
+        'Physical route changed during canonicalization',
+        'Restore a stable physical route and run check again.',
+      ),
+    );
+  }
+
   void admitHop(String link) {
     if (corpusRoot == null) return;
     if (!p.isWithin(corpusRoot, link)) {
@@ -506,6 +577,7 @@ Future<ObservedInputAcquisition> _acquireInput(
       };
       if (allowed.contains(fileUri(link))) return;
     }
+    reportRouteChange(link);
     throw FileSystemException(
       'Physical route changed during canonicalization',
       native,
@@ -514,9 +586,16 @@ Future<ObservedInputAcquisition> _acquireInput(
 
   void requireCorpusRoute(PhysicalPathTrace route, FileSystemEntityType type) {
     final fresh = PhysicalPaths.trace(native, onLink: admitHop);
-    requireCorpusKind(native, type, fresh.type);
+    requireCorpusKind(
+      native,
+      type,
+      fresh.type,
+      root: corpusRoot,
+      onRefusal: onRefusal,
+    );
     if (fresh.path != route.path ||
         jsonEncode(fresh.hops) != jsonEncode(route.hops)) {
+      reportRouteChange(native);
       throw FileSystemException(
         'Physical route changed during canonicalization',
         native,
@@ -524,9 +603,29 @@ Future<ObservedInputAcquisition> _acquireInput(
     }
   }
 
-  final route = PhysicalPaths.trace(native, onLink: admitHop);
-  final type = await FileSystemEntity.type(native);
-  if (admittedType != null) requireCorpusKind(native, admittedType, type);
+  final route = captureInputStep(
+    'resolve physical route',
+    native,
+    corpusRoot,
+    () => PhysicalPaths.trace(native, onLink: admitHop),
+    onRefusal: onRefusal,
+  );
+  final type = await captureInputOperation(
+    'inspect kind',
+    native,
+    corpusRoot,
+    () => FileSystemEntity.type(native),
+    onRefusal: onRefusal,
+  );
+  if (admittedType != null) {
+    requireCorpusKind(
+      native,
+      admittedType,
+      type,
+      root: corpusRoot,
+      onRefusal: onRefusal,
+    );
+  }
   final kind = observationKind(type);
   String? canonical;
   List<int>? bytes;
@@ -535,13 +634,30 @@ Future<ObservedInputAcquisition> _acquireInput(
   if (kind == 'absent') {
     final noFollow = await FileSystemEntity.type(native, followLinks: false);
     requireResolvableAbsence(native, noFollow, route);
-    if (admittedType != null) requireCorpusKind(native, admittedType, noFollow);
+    if (admittedType != null) {
+      requireCorpusKind(
+        native,
+        admittedType,
+        noFollow,
+        root: corpusRoot,
+        onRefusal: onRefusal,
+      );
+    }
     canonical = fileUri(route.path);
   } else {
-    (Zone.current[#archwayBeforeObservationCanonical] as void Function(String)?)
-        ?.call(native);
-    if (admittedType != null) requireCorpusRoute(route, admittedType);
-    canonical = fileUri(await File(native).resolveSymbolicLinks());
+    canonical = await captureInputOperation<String>(
+      'resolve canonical path',
+      native,
+      corpusRoot,
+      () async {
+        (Zone.current[#archwayBeforeObservationCanonical]
+                as void Function(String)?)
+            ?.call(native);
+        if (admittedType != null) requireCorpusRoute(route, admittedType);
+        return fileUri(await File(native).resolveSymbolicLinks());
+      },
+      onRefusal: onRefusal,
+    );
     if (needsCanonicalBracket(route.path, canonical)) {
       // Sample both routes on each side of the independent endpoint resolver.
       final beforeEndpoint = PhysicalPaths.trace(route.path, onLink: admitHop);
@@ -561,17 +677,26 @@ Future<ObservedInputAcquisition> _acquireInput(
         native,
         admittedType,
         await FileSystemEntity.type(native, followLinks: false),
+        root: corpusRoot,
+        onRefusal: onRefusal,
       );
       requireCorpusRoute(route, admittedType);
     }
     if (kind == 'file') {
-      bytes = await File(native).readAsBytes();
+      bytes = await captureInputOperation(
+        'read file',
+        native,
+        corpusRoot,
+        () => File(native).readAsBytes(),
+        onRefusal: onRefusal,
+      );
     } else {
       final inventory = await _acquireInventory(
         native,
         canonical,
         route.hops,
         retainEntries ? corpusRoot : null,
+        onRefusal,
       );
       inventoryHash = inventory.hash;
       entries = inventory.entries;
@@ -593,14 +718,28 @@ Future<ObservedInputAcquisition> _acquireInput(
   );
 }
 
+// Listing retention and optional capture preserve the original independent route and native failure.
+// ignore: number-of-parameters
 Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
   String native,
   String canonical,
   List<Map<String, String>> hops,
   String? corpusRoot,
+  void Function(InputRefusal)? onRefusal,
 ) async {
   try {
-    return await _directoryInventory(native, retainEntries: corpusRoot != null);
+    return await captureInputOperation(
+      'list directory',
+      native,
+      corpusRoot,
+      () => _directoryInventory(
+        native,
+        retainEntries: corpusRoot != null,
+        root: corpusRoot,
+        onRefusal: onRefusal,
+      ),
+      onRefusal: onRefusal,
+    );
   } on FileSystemException catch (failure, stack) {
     if (corpusRoot == null) rethrow;
     final after = _sampleCorpusKind(native, corpusRoot);
@@ -629,13 +768,24 @@ Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
 // Validate and hash one complete immediate listing before returning either the
 // names used for traversal or their identity. Later acquisitions list afresh.
 Future<({String hash, List<ObservedInventoryEntry> entries})>
-_directoryInventory(String native, {required bool retainEntries}) async {
+_directoryInventory(
+  String native, {
+  required bool retainEntries,
+  String? root,
+  void Function(InputRefusal)? onRefusal,
+}) async {
   final inventory = ObservationInventory(native);
   final entries = retainEntries ? <ObservedInventoryEntry>[] : null;
   await for (final entry in observedDirectoryEntries(native)) {
     (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
         ?.call(entry.path);
-    final kind = await FileSystemEntity.type(entry.path, followLinks: false);
+    final kind = await captureInputOperation(
+      'inspect kind',
+      entry.path,
+      root,
+      () => FileSystemEntity.type(entry.path, followLinks: false),
+      onRefusal: onRefusal,
+    );
     inventory.add(entry, kind);
     entries?.add((path: entry.path, type: kind));
   }
@@ -658,7 +808,10 @@ bool corpusKindUnchanged(NativeKindWitness old) {
 Future<bool> contentObservationUnchanged(InputObservation old) async {
   final root = old.corpusRoot;
   if (root == null) {
-    return (await observeInput(old.native, old.role)).identity == old.identity;
+    final fresh = await observeInput(old.native, old.role);
+    return old is AcceptedPolicyDigest
+        ? fresh.kind == old.kind && fresh.hash == old.hash
+        : fresh.identity == old.identity;
   }
   try {
     final sample = _sampleCorpusKind(old.native, root);
@@ -677,5 +830,84 @@ Future<bool> contentObservationUnchanged(InputObservation old) async {
   } on InvalidIntermediate {
     // The original route no longer admits reaching its previously proved leaf.
     return false;
+  }
+}
+
+/// Report only the issuing stage, retaining the original throw and stack.
+// Issuing stage, attempted route/root, native action and optional sink remain explicit to preserve the original throw.
+// ignore: number-of-parameters
+Future<T> captureInputOperation<T>(
+  String operation,
+  String native,
+  String? root,
+  FutureOr<T> Function() acquire, {
+  void Function(InputRefusal)? onRefusal,
+}) async {
+  try {
+    return await acquire();
+  } on Object catch (error) {
+    onRefusal?.call(inputRefusal(operation, native, root, error));
+    rethrow;
+  }
+}
+
+InputRefusal inputRefusal(
+  String operation,
+  String native,
+  String? root,
+  Object error,
+) {
+  final resource = switch (error) {
+    FileSystemException(path: final path?) => path,
+    _ => native,
+  };
+  final reason = switch (error) {
+    FileSystemException(osError: OSError(errorCode: 13 || 1)) =>
+      'permission denied',
+    InvalidIntermediate() => 'a route component is not a directory',
+    FormatException() => 'the physical spelling is not representable',
+    _ => 'filesystem operation refused',
+  };
+  return InputRefusal(
+    operation,
+    _inputResource(resource, root),
+    reason,
+    switch (operation) {
+      'read file' => 'Restore read access to the file and run check again.',
+      'validate physical spelling' => 'Use a portable NFC physical spelling for the selected path and run check again.',
+      _ => 'Restore access and a stable physical route, then run check again.',
+    },
+  );
+}
+
+String _inputResource(String native, String? root) {
+  final relative = root == null ? null : repositoryRelativePath(root, native);
+  final portable = publicPhysicalPath(relative);
+  if (portable != null) return portable;
+  final uri = observedFileUri(native);
+  if (relative == null) return uri;
+  final spelling = relative.replaceAllMapped(RegExp(r'[\x00-\x1f\x7f]'), (
+    match,
+  ) {
+    final code = match[0]?.codeUnitAt(0) ?? 0;
+    return '\\u${code.toRadixString(16).padLeft(4, '0')}';
+  });
+  return '$uri (observed spelling: $spelling)';
+}
+
+// Synchronous stages retain independent attribution, action and sink without adding an async suspension.
+// ignore: number-of-parameters
+T captureInputStep<T>(
+  String operation,
+  String native,
+  String? root,
+  T Function() acquire, {
+  void Function(InputRefusal)? onRefusal,
+}) {
+  try {
+    return acquire();
+  } on Object catch (error) {
+    onRefusal?.call(inputRefusal(operation, native, root, error));
+    rethrow;
   }
 }
