@@ -1053,7 +1053,14 @@ _PreparedPackages _preparedPackages(
         repositoryRoot,
         configPath,
         offset == null
-            ? 'Invalid prepared package configuration: unsupported document structure or values.'
+            // Only these fixed native messages exclude input values; other
+            // parser messages can contain package names, URIs or source maps.
+            ? switch (error.message) {
+                'Missing packages list' => 'Invalid prepared package configuration: missing packages list.',
+                'packages is not a JSON array' => 'Invalid prepared package configuration: packages is not a JSON array.',
+                'Missing rootUri entry' => 'Invalid prepared package configuration: missing rootUri entry.',
+                _ => 'Invalid prepared package configuration: unsupported document structure or values.',
+              }
             : 'Invalid package configuration JSON.',
         source: offset == null ? null : (contents: contents, offset: offset),
       ),
