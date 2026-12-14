@@ -35,7 +35,7 @@ void main() {
     await File('${root.path}/original.yaml').writeAsString(
       'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
-    final selected = '${root.path}/architecture.yaml';
+    final selected = p.join(root.path, 'architecture.yaml');
     await Link(selected).create('original.yaml');
     var attempts = 0;
     final report = await runZoned(
@@ -100,7 +100,7 @@ void main() {
       final root = Directory(await temporary.resolveSymbolicLinks());
       addTearDown(() => root.delete(recursive: true));
       await Directory('${root.path}/lib').create();
-      final target = '${root.path}/lib/changed.dart';
+      final target = p.join(root.path, 'lib', 'changed.dart');
       await File(target).writeAsString('class Old {}');
       await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
       await File('${root.path}/architecture.yaml').writeAsString(
@@ -160,7 +160,7 @@ void main() {
     const policy =
         'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
     await File('${root.path}/original.yaml').writeAsString(policy);
-    final selected = '${root.path}/architecture.yaml';
+    final selected = p.join(root.path, 'architecture.yaml');
     await Link(selected).create('original.yaml');
     var attempts = 0;
     final report = await runZoned(
@@ -219,7 +219,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/broken').create();
     await Directory('${root.path}/peer').create();
-    final child = File('${root.path}/broken/child.dart');
+    final child = File(p.join(root.path, 'broken', 'child.dart'));
     await child.writeAsString('class Child {}');
     await File('${root.path}/peer/ok.dart').writeAsString('class Ok {}');
     await File('${root.path}/architecture.yaml').writeAsString(

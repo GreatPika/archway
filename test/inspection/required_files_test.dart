@@ -22,7 +22,8 @@ void main() {
     );
     final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
-    await Directory('${root.path}/pkg/denied').create(recursive: true);
+    final deniedPath = File.fromUri(root.uri.resolve('pkg/denied')).path;
+    await Directory(deniedPath).create(recursive: true);
     await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
     await File('${root.path}/pkg/denied/TARGET')
         .writeAsString('ordinary bytes');
@@ -76,7 +77,7 @@ void main() {
         adapter: dartAdapterBinding,
       ).check(RepositorySelection(root.path)),
       fseGetTypeSync: (path, followLinks) {
-        if (path == '${root.path}/pkg/denied') {
+        if (path == deniedPath) {
           attempts.add(path);
           // Bounded refusal of the actual attempted component metadata call.
           throw FileSystemException(
@@ -136,7 +137,7 @@ void main() {
       ]);
     }
     expect(attempts, [
-      '${root.path}/pkg/denied',
+      deniedPath,
     ], reason: 'Shared exact target has one issuing attempt.');
     final findings = jsonObjects(report.payload['violations']).where(
       (row) =>
