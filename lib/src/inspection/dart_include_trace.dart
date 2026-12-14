@@ -58,13 +58,15 @@ class DartIncludeTrace {
 
   /// Breadth first, preserving native edge order on equal-length alternatives.
   /// Each established file is expanded at most once for this original anchor.
+  /// Prior active nodes remain terminal; a matching closing edge is still eligible.
   List<DartIncludeEdge>? shortest(
     DartIncludeEdge start,
-    bool Function(DartIncludeEdge) matches,
-  ) {
+    bool Function(DartIncludeEdge) matches, {
+    Iterable<String> initiallyVisited = const [],
+  }) {
     final pending = <DartIncludeEdge>[start];
     final previous = <DartIncludeEdge, DartIncludeEdge?>{start: null};
-    final visited = <String>{start.caller};
+    final visited = <String>{start.caller, ...initiallyVisited};
     for (var index = 0; index < pending.length; index++) {
       final edge = pending[index];
       if (matches(edge)) {

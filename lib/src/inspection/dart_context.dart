@@ -527,11 +527,13 @@ List<DartIncludeEdge>? _cyclePath(
     branch.start,
     (candidate) => candidate.target == branch.edge.caller,
   );
+  if (prefix == null) return null;
   final closing = trace.shortest(
     branch.edge,
     (candidate) => candidate.target == branch.edge.caller,
+    initiallyVisited: prefix.map((edge) => edge.caller),
   );
-  return prefix == null || closing == null ? null : [...prefix, ...closing];
+  return closing == null ? null : [...prefix, ...closing];
 }
 
 List<DartIncludeEdge>? _anchoredIncludeChain(List<DartIncludeEdge>? path) =>
