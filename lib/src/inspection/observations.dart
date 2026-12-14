@@ -1002,6 +1002,8 @@ InputRefusal inputRefusal(
 }
 
 String _inputResource(String native, String? root) {
+  // Lexical dot removal can name another file after an unbound alias route.
+  if (hasNativeDotSegments(native)) return observedFileUri(native);
   final relative = root == null ? null : repositoryRelativePath(root, native);
   final portable = publicPhysicalPath(relative);
   if (portable != null) return portable;
