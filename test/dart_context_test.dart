@@ -739,6 +739,27 @@ void main() {
     });
   });
 
+  test(
+    'selected workspace package map preserves JSON range across CRLF',
+    () async {
+      final root = await _packageMapFixture();
+      await _expectValidWorkspace(root);
+      await File('${root.path}/.dart_tool/package_config.json')
+          .writeAsString('{"package":"\r\n"}');
+      final report = await _checkPackageMap(root);
+      _expectPackageMapFailure(
+        report,
+        'DART_PACKAGE_CONFIG_INVALID',
+        'Invalid package configuration JSON',
+      );
+      expect(jsonObjects(report.payload['tool_errors']).last['source_range'], {
+        'path': '.dart_tool/package_config.json',
+        'start': {'line': 1, 'column': 13},
+        'end': {'line': 1, 'column': 14},
+      });
+    },
+  );
+
   test('built-in lint rules preserve complete architecture evidence', () async {
     final (baseline, report) = await _checkBuiltInLintOptions();
     expect(
