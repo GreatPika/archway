@@ -677,78 +677,90 @@ forbidden_reachability:
     'stdin async',
     'kill throws',
   ]) {
-    test(
-      '$fault preflight failure is bounded, reaped, and a later check can recover',
-      () async {
-        final root = await dartFixture(policy: _twoProjects);
-        var launches = 0;
-        final failed = _ProcessFault()
-          ..throwOnKill = fault == 'kill throws'
-          ..brokenInput = switch (fault) {
-            'stdin' => _FailingSink(),
-            'stdin async' => _AsyncFailingSink(),
-            _ => null,
-          };
-        final inspection = Inspection(
-          startProcess:
-              (
-                executable,
-                arguments, {
-                required workingDirectory,
-                required environment,
-              }) async {
-                launches++;
-                if (launches > 1) {
-                  return Process.start(
-                    executable,
-                    arguments,
-                    workingDirectory: workingDirectory,
-                    environment: environment,
-                    includeParentEnvironment: false,
-                  );
-                }
-                Timer(const Duration(milliseconds: 10), () {
-                  (fault == 'stdout' ? failed.output : failed.errors).addError(
-                    const FileSystemException('injected pipe read failure'),
-                  );
-                  Timer(
-                    const Duration(milliseconds: 50),
-                    () => failed.exited.complete(0),
-                  );
-                });
-                return failed;
-              },
-          adapter: dartAdapterBinding,
-        );
-        final report = await inspection.check(RepositorySelection(root.path));
-        expect(report.status, 'incomplete');
-        expect(launches, 1);
-        expect(failed.killed, true);
-        if (fault == 'stdin' || fault == 'stdin async') {
-          expect(
-            jsonObjects(report.payload['tool_errors']).map((e) => e['message']),
-            contains(
-              contains(
-                fault == 'stdin'
-                    ? 'Runtime stdin write failed (StateError).'
-                    : 'Runtime stdin close failed (StateError).',
-              ),
+    test('$fault preflight failure is bounded, reaped, and a later check can recover', () async {
+      final root = await dartFixture(policy: _twoProjects);
+      var launches = 0;
+      final failed = _ProcessFault()
+        ..throwOnKill = fault == 'kill throws'
+        ..brokenInput = switch (fault) {
+          'stdin' => _FailingSink(),
+          'stdin async' => _AsyncFailingSink(),
+          _ => null,
+        };
+      final inspection = Inspection(
+        startProcess:
+            (
+              executable,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async {
+              launches++;
+              if (launches > 1) {
+                return Process.start(
+                  executable,
+                  arguments,
+                  workingDirectory: workingDirectory,
+                  environment: environment,
+                  includeParentEnvironment: false,
+                );
+              }
+              Timer(const Duration(milliseconds: 10), () {
+                (fault == 'stdout' ? failed.output : failed.errors).addError(
+                  const FileSystemException('injected pipe read failure'),
+                );
+                Timer(
+                  const Duration(milliseconds: 50),
+                  () => failed.exited.complete(0),
+                );
+              });
+              return failed;
+            },
+        adapter: dartAdapterBinding,
+      );
+      final report = await inspection.check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(launches, 1);
+      expect(failed.killed, true);
+      final failureMessage = switch (fault) {
+        'stdout' => 'Runtime stdout read failed (FileSystemException).',
+        'stdin' => 'Runtime stdin write failed (StateError).',
+        'stdin async' => 'Runtime stdin close failed (StateError).',
+        _ => 'Runtime stderr read failed (FileSystemException).',
+      };
+      final hint = fault == 'stdin' || fault == 'stdin async'
+          ? 'Restore standard-input access for the external Dart SDK or select a usable external Dart SDK, then rerun check.'
+          : 'Restore readable standard-output and standard-error pipes for the external Dart SDK or select a usable external Dart SDK, then rerun check.';
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => (row['project_id'], row['code'], row['message'])),
+        [
+          for (final projectId in ['first', 'second'])
+            (
+              projectId,
+              'DART_SDK_UNAVAILABLE',
+              'Dart runtime preparation (Dart SDK version preflight): $failureMessage',
             ),
-          );
-        }
-        expect(
-          jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
-          isNot(contains('RUNTIME_CLEANUP_UNCONFIRMED')),
-        );
-        final recoveryRoot = await dartFixture();
-        final recovered = await inspection.check(
-          RepositorySelection(recoveryRoot.path),
-        );
-        expect(launches, 2);
-        expect(recovered.status, 'negative');
-        expect(recovered.payload['analysis_complete'], true);
-      },
-    );
+        ],
+      );
+      expect(
+        jsonObjects(report.payload['tool_errors'])
+            .map((row) => row['recovery_hints']),
+        everyElement([hint]),
+      );
+      expect(report.payload.toString(), isNot(contains('injected')));
+      expect(
+        jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
+        isNot(contains('RUNTIME_CLEANUP_UNCONFIRMED')),
+      );
+      final recoveryRoot = await dartFixture();
+      final recovered = await inspection.check(
+        RepositorySelection(recoveryRoot.path),
+      );
+      expect(launches, 2);
+      expect(recovered.status, 'negative');
+      expect(recovered.payload['analysis_complete'], true);
+    });
   }
 
   test(

@@ -468,6 +468,12 @@ class _AdmissionFailures {
         RuntimeFailureReason.nonzeroExit => const [
           'Repair or select an external Dart SDK whose version command succeeds, then rerun check.',
         ],
+        RuntimeFailureReason.outputReadFailed => const [
+          'Restore readable standard-output and standard-error pipes for the external Dart SDK or select a usable external Dart SDK, then rerun check.',
+        ],
+        RuntimeFailureReason.inputFailed => const [
+          'Restore standard-input access for the external Dart SDK or select a usable external Dart SDK, then rerun check.',
+        ],
         null => const [],
       };
     }
