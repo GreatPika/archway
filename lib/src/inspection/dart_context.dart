@@ -235,9 +235,9 @@ class _IncludeSourceFactory implements SourceFactory {
   }
 }
 
-// One native options transaction owns its factory/session, projected YAML and
-// detached failures. Splitting its lifetime would duplicate capture/release state.
-// ignore: coupling-between-object-classes, response-for-class, weighted-methods-per-class
+// One native options transaction owns capture, cached coordinates and release.
+// Splitting these methods would distribute its cache and cleanup invariants.
+// ignore: coupling-between-object-classes, response-for-class, weighted-methods-per-class, number-of-methods
 class _OptionsEntry {
   final DartResources resources;
   final String repositoryRoot;
