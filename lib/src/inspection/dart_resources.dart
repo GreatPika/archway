@@ -61,6 +61,10 @@ bool isDartInputReadFailure(Object error) =>
     error is afs.FileSystemException ||
     error is InputTextDataFailure;
 
+/// Only a native structured failure supplies an OS code; provider prose does not.
+int? nativeFileSystemErrorCode(Object error) =>
+    error is FileSystemException ? error.osError?.errorCode : null;
+
 /// Preserve typed resource facts without formatting provider bodies or prose.
 // Keep one safe projection for physical and decoding failures; splitting it
 // would scatter the rule forbidding arbitrary provider text and raw sources.
@@ -82,7 +86,7 @@ String safeDartFailure(Object error, String operation) {
   }
   if (error is FileSystemException) {
     final path = error.path;
-    final code = error.osError?.errorCode;
+    final code = nativeFileSystemErrorCode(error);
     return '$operation failed (FileSystemException'
         '${code == null ? '' : ', OS code $code'})'
         '${path == null ? '' : ' at ${observedFileUri(path)}'}.';
@@ -123,11 +127,14 @@ class ConfirmedAbsentInput extends _DartResourceFailure {
 
 /// An expected-kind refusal from a completed native observation, not an I/O fault.
 class NativeInputKindMismatch extends _DartResourceFailure {
+  /// The native kind required by the refusing operation.
+  final String expectedKind;
+
   /// The actual kind already acquired by this refusing native operation.
   final String? observedKind;
 
-  NativeInputKindMismatch(String path, String expected, {this.observedKind})
-    : super('Native input is not a $expected', path);
+  NativeInputKindMismatch(String path, this.expectedKind, {this.observedKind})
+    : super('Native input is not a $expectedKind', path);
 }
 
 // POSIX follows aliases in filesystem order. The first hop from the completed
