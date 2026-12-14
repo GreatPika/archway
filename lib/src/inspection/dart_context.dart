@@ -792,10 +792,13 @@ String _safeOptionsDetail(Diagnostic diagnostic) {
   return switch (diagnostic.diagnosticCode) {
         analyzer_codes.includeFileNotFound => _missingOptionsInclude(message),
         analyzer_codes.invalidSectionFormat
-            when message == "Invalid format for the 'exclude' section." ||
+            when message == "Invalid format for the 'analyzer' section." ||
+                message == "Invalid format for the 'exclude' section." ||
                 message == "Invalid format for the 'language' section." =>
           message,
-        analyzer_codes.parseError when message == 'Expected node content.' =>
+        analyzer_codes.parseError
+            when message == 'Expected node content.' ||
+                message == 'Duplicate mapping key.' =>
           message,
         analyzer_codes.includedFileParseError => _optionsParseDetail(message),
         analyzer_codes.includedFileWarning => _optionsCycleDetail(message),

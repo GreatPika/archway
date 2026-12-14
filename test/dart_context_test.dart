@@ -1158,6 +1158,80 @@ void main() {
       ),
     ]);
   });
+  test('duplicate YAML keys retain safe causes and include coordinates', () async {
+    for (final nested in [false, true]) {
+      for (final (contents, endColumn) in [
+        ('analyzer: {}\nanalyzer: {}\n', 9),
+        (
+          'secret_key_u08: secret_value_u08\nsecret_key_u08: secret_other_u08\n',
+          15,
+        ),
+      ]) {
+        final root = await dartFixture();
+        final options = File('${root.path}/analysis_options.yaml');
+        final source = nested ? File('${root.path}/leaf.yaml') : options;
+        if (nested) {
+          await options.writeAsString('include: relay.yaml\n');
+          await File('${root.path}/relay.yaml')
+              .writeAsString('include: leaf.yaml\n');
+        }
+        await source.writeAsString(contents);
+        final report = await _check(root);
+        expect(report.status, 'incomplete');
+        final chain = nested
+            ? ' Include chain: ${options.uri}:1:10 --relay.yaml--> ${root.uri}relay.yaml:1:10 --leaf.yaml--> ${source.uri}.'
+            : '';
+        _expectLocatedOptionsPayload(report.payload, [
+          _locatedOptionsError(
+            'Dart analysis options ${source.uri} [PARSE_ERROR]: Duplicate mapping key.$chain',
+            (line: 2, column: 1),
+            (line: 2, column: endColumn),
+            path: nested ? 'leaf.yaml' : 'analysis_options.yaml',
+          ),
+        ]);
+        expect(
+          jsonEncode(report.payload),
+          allOf(
+            isNot(contains('secret_key_u08')),
+            isNot(contains('secret_value_u08')),
+            isNot(contains('secret_other_u08')),
+          ),
+        );
+      }
+    }
+  });
+  test('nonmapping analyzer sections retain safe causes and include coordinates', () async {
+    for (final nested in [false, true]) {
+      for (final (contents, endColumn) in [
+        ('analyzer: []\n', 13),
+        ('analyzer: secret_value_u08\n', 27),
+      ]) {
+        final root = await dartFixture();
+        final options = File('${root.path}/analysis_options.yaml');
+        final source = nested ? File('${root.path}/leaf.yaml') : options;
+        if (nested) {
+          await options.writeAsString('include: relay.yaml\n');
+          await File('${root.path}/relay.yaml')
+              .writeAsString('include: leaf.yaml\n');
+        }
+        await source.writeAsString(contents);
+        final report = await _check(root);
+        expect(report.status, 'incomplete');
+        final chain = nested
+            ? ' Include chain: ${options.uri}:1:10 --relay.yaml--> ${root.uri}relay.yaml:1:10 --leaf.yaml--> ${source.uri}.'
+            : '';
+        _expectLocatedOptionsPayload(report.payload, [
+          _locatedOptionsError(
+            "Dart analysis options ${source.uri} [INVALID_SECTION_FORMAT]: Invalid format for the 'analyzer' section.$chain",
+            (line: 1, column: 11),
+            (line: 1, column: endColumn),
+            path: nested ? 'leaf.yaml' : 'analysis_options.yaml',
+          ),
+        ]);
+        expect(jsonEncode(report.payload), isNot(contains('secret_value_u08')));
+      }
+    }
+  });
   test('invalid root YAML retains exact UTF16 CRLF EOF coordinates', () async {
     final root = await dartFixture();
     final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
