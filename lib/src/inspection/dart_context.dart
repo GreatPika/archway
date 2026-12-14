@@ -644,27 +644,52 @@ DartOperationalFailure? _cycleFailure(
   );
 }
 
+// Analyzer 14.7.0 retains only "{reason} in {file}({start}..{end})".
+// Match its terminal framing and exact captured sources, never split a path on
+// a guessed delimiter or rerun native validation to recover the discarded cause.
+// Keep captured-source identity, bounded UTF-16 span and uniqueness proof
+// together; splitting this projection would distribute one native boundary.
+// ignore: halstead-volume
 Diagnostic? _includedParseCause(_OptionsEntry entry, Diagnostic diagnostic) {
-  final causes = <Diagnostic>[];
-  for (final path in entry.trace.texts.keys) {
-    for (final cause in entry.parse(path).diagnostics) {
-      if (cause.diagnosticCode != analyzer_codes.parseError) continue;
-      final expected = Diagnostic.tmp(
-        source: diagnostic.source,
-        offset: diagnostic.offset,
-        length: diagnostic.length,
-        diagnosticCode: analyzer_codes.includedFileParseError,
-        arguments: [
-          cause.source.fullName,
-          cause.offset,
-          cause.offset + cause.length,
-          cause.message,
-        ],
-      );
-      if (expected.message == diagnostic.message) causes.add(cause);
-    }
+  final message = diagnostic.message;
+  final range = _includedParseRange(message);
+  if (range == null) return null;
+  Diagnostic? cause;
+  for (
+    var separator = message.indexOf(' in ');
+    separator >= 0 && separator < range.pathEnd;
+    separator = message.indexOf(' in ', separator + 1)
+  ) {
+    // These are the original UTF-16 framing indices, including for file names
+    // containing " in " or parentheses. Only an exact captured name is eligible.
+    // ignore: avoid-substring
+    final path = message.substring(separator + 4, range.pathEnd);
+    final text = entry.trace.texts[path];
+    final file = entry._files[path];
+    if (text == null || file == null || range.end > text.length) continue;
+    if (cause != null) return null;
+    // The reason stays private until the existing native-code allowlist renders
+    // it. Unknown YAML messages cannot publish arbitrary source token content.
+    // ignore: avoid-substring
+    final reason = message.substring(0, separator);
+    cause = Diagnostic.tmp(
+      source: FileSource(file),
+      offset: range.start,
+      length: range.end - range.start,
+      diagnosticCode: analyzer_codes.parseError,
+      arguments: [reason],
+    );
   }
-  return causes.length == 1 ? causes.single : null;
+  return cause;
+}
+
+({int pathEnd, int start, int end})? _includedParseRange(String message) {
+  final offsets = RegExp(r'\(([0-9]+)\.\.([0-9]+)\)$').firstMatch(message);
+  if (offsets == null) return null;
+  final start = int.tryParse(offsets[1] ?? '');
+  final end = int.tryParse(offsets[2] ?? '');
+  if (start == null || end == null || end < start) return null;
+  return (pathEnd: offsets.start, start: start, end: end);
 }
 
 DartOperationalFailure _optionsDiagnosticFailure(
