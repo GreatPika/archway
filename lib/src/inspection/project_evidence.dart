@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:path/path.dart' as p;
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
@@ -56,7 +57,11 @@ class PackageSearchEvidence {
   final List<String> completedScopes;
   final List<String> gaps;
   final List<String> prunedDirectories;
+  // Keys retain native spelling; several refusals may share one NFC domain.
   final Map<String, InputRefusal> refusals;
+  // Cache immutable exact NFC groups once over the immutable native map.
+  // File/directory gap keys stay distinct; consumers decide scope overlap.
+  late final Map<String, List<InputRefusal>> logicalRefusals = _groupRefusals();
   PackageSearchEvidence(
     Map<String, DiscoveredPackage> packages,
     List<String> completedScopes,
@@ -68,6 +73,18 @@ class PackageSearchEvidence {
        completedScopes = List.unmodifiable(completedScopes),
        gaps = List.unmodifiable(gaps),
        prunedDirectories = List.unmodifiable(prunedDirectories);
+
+  Map<String, List<InputRefusal>> _groupRefusals() {
+    final grouped = <String, List<InputRefusal>>{};
+    final nativeGaps = refusals.keys.toList()..sort(comparePlanText);
+    for (final gap in nativeGaps) {
+      (grouped[unicode.nfc(gap)] ??= []).add(refusals[gap]!);
+    }
+    return Map.unmodifiable({
+      for (final entry in grouped.entries)
+        entry.key: List<InputRefusal>.unmodifiable(entry.value),
+    });
+  }
 }
 
 class DiscoveredPackage {

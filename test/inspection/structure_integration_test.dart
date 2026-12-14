@@ -214,6 +214,111 @@ void main() {
     }
   });
 
+  test('forbidden MAIN gaps retain the first exact logical native refusal', () {
+    for (final typedDirectory in [false, true]) {
+      final project = PlanProject('app', 'dart', ['./'], 0);
+      final profile = PackageDiscoveryProfile(
+        '/structure/discovery/workspace',
+        project,
+        [
+          PackageDependencyBinding(
+            'café/',
+            '/external_dependencies/packages/0',
+            {},
+          ),
+        ],
+        ['café/'],
+        [],
+        {'lib/': '/structure/discovery/workspace/source_roots/0'},
+      );
+      final plan = Plan.validated(
+        [project],
+        ['peer/'],
+        [],
+        [
+          PlanNode('peer', 'Peer', ['peer/'], [], [], [], 0),
+        ],
+        format: dartProjectFormat,
+        structure: StructuralConfiguration(
+          discovery: {'workspace': profile},
+          forbiddenPaths: [
+            ForbiddenPathRule('/structure/forbidden_paths/0', profile, [
+              ForbiddenPathSelection(
+                kind: 'main',
+                path: ForbiddenPathPredicate(exact: 'café/pubspec.yaml'),
+              ),
+            ]),
+          ],
+        ),
+      );
+      final corpus = CanonicalCorpus.fromAdmitted(
+        {'peer/a.dart'},
+        completedScopes: ['peer/'],
+        packageSearches: {
+          'workspace': PackageSearchEvidence(
+            {},
+            [],
+            [typedDirectory ? 'café/' : 'café'],
+            refusals: const {
+              'cafe\u0341/': InputRefusal(
+                'list directory',
+                'file:///native/cafe%CD%81',
+                'permission denied',
+                'Restore access to cafe\\u0341.',
+              ),
+              'cafe\u0341': InputRefusal(
+                'validate physical spelling',
+                'file:///native/cafe%CD%81',
+                'the physical spelling is not representable',
+                'Rename cafe\\u0341 to a portable NFC spelling.',
+              ),
+              'cafe\u0301/': InputRefusal(
+                'list directory',
+                'file:///native/cafe%CC%81',
+                'permission denied',
+                'Restore access to cafe\\u0301.',
+              ),
+              'cafe\u0301': InputRefusal(
+                'validate physical spelling',
+                'file:///native/cafe%CC%81',
+                'the physical spelling is not representable',
+                'Rename cafe\\u0301 to a portable NFC spelling.',
+              ),
+            },
+          ),
+        },
+      );
+      final assessment = assignEvidence(plan, corpus.files, {});
+      final files = jsonEncode(assessment.files.toList());
+      assessment.assessPackageMembership(plan, corpus, {}, {}, []);
+      assessment.assessFilePlacements(plan);
+      assessment.assessForbiddenPaths(plan, corpus, (
+        paths: <String>[],
+        originalChanged: (_) => false,
+      ), {});
+      final row = assessment.unknowns.single;
+      expect(row['code'], 'STRUCTURE_UNAVAILABLE');
+      expect(row['rule_pointer'], '/structure/forbidden_paths/0');
+      expect(row['path'], 'café/');
+      expect(row['project_id'], 'app');
+      expect(row['source_range'], isNull);
+      expect(
+        row['message'],
+        'Configured current path assertion at /structure/forbidden_paths/0. '
+        'MAIN search at café/ is unfinished. '
+        '${typedDirectory ? 'Cannot list directory file:///native/cafe%CC%81: permission denied.' : 'Cannot validate physical spelling file:///native/cafe%CC%81: the physical spelling is not representable.'}',
+      );
+      expect(row['recovery_hints'], [
+        typedDirectory
+            ? 'Restore access to cafe\\u0301.'
+            : 'Rename cafe\\u0301 to a portable NFC spelling.',
+      ]);
+      expect(assessment.violations, isEmpty);
+      expect(corpus.files, ['peer/a.dart']);
+      expect(jsonEncode(assessment.files.toList()), files);
+    }
+  });
+
   test('finite structural proofs retain exact source and MAIN causes with decisive peers', () {
     for (final scenario in [
       'unsafe-gap',
