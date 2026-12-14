@@ -81,6 +81,38 @@ void main() {
     x['status'] = 'negative';
     x['exit_code'] = 1;
   });
+  test('missing policy baseline requires the selected diagnostic path', () {
+    final value = _fixture(incomplete);
+    final payload = jsonObject(value['payload']);
+    jsonObject(payload['input_identity'])['inputs'] = <Object?>[];
+    payload['tool_errors'] = [
+      {
+        'code': 'INPUT_OBSERVATION_FAILED',
+        'severity': 'error',
+        'message': 'Policy baseline could not be acquired',
+        'rule_pointer': null,
+        'source_range': null,
+        'project_id': null,
+        'path': value['policy_path'],
+        'recovery_hints': <Object?>[],
+      },
+    ];
+    expect(schema.errors(value), isEmpty);
+    expect(() => invariants(value), returnsNormally);
+
+    jsonObjects(payload['tool_errors']).single['path'] = 'unrelated.yaml';
+    expect(schema.errors(value), isEmpty);
+    expect(
+      () => invariants(value),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          'valid policy evidence matches envelope hash or has qualified baseline refusal',
+        ),
+      ),
+    );
+  });
   contractCase(
     'policy-hash-disagrees-input-identity',
     complete,
