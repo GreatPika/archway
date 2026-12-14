@@ -726,6 +726,38 @@ void main() {
 
   for (final (label, contents, reason) in [
     (
+      'configVersion range',
+      '{"configVersion":3,"packages":[]}',
+      'configVersion is outside the parser range 1 to 2. Version 2 is required',
+    ),
+    (
+      'invalid package name',
+      '{"configVersion":2,"packages":[{"name":"PRIVATE_PACKAGE_CONFIG_SENTINEL/invalid","rootUri":"../"}]}',
+      'invalid package name',
+    ),
+    (
+      'name type',
+      '{"configVersion":2,"packages":[{"name":3,"rootUri":"../"}]}',
+      'name is not a JSON string',
+    ),
+    (
+      'package entry type',
+      '{"configVersion":2,"packages":["PRIVATE_PACKAGE_CONFIG_SENTINEL"]}',
+      'package entry is not a JSON object',
+    ),
+    (
+      'configVersion type',
+      '{"configVersion":"PRIVATE_PACKAGE_CONFIG_SENTINEL","packages":[]}',
+      'configVersion is not a JSON integer',
+    ),
+    ('document type', '[]', 'document is not a JSON object'),
+    (
+      'missing name',
+      '{"configVersion":2,"packages":[{"rootUri":"../","languageVersion":"3.13"}]}',
+      'missing name entry',
+    ),
+    ('missing configVersion', '{"packages":[]}', 'missing configVersion entry'),
+    (
       'missing packages',
       '{"configVersion":2,"note":"PRIVATE_PACKAGE_CONFIG_SENTINEL"}',
       'missing packages list',

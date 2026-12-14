@@ -1034,6 +1034,37 @@ typedef _PreparedPackages = ({
   List<Object?> entries,
 });
 
+// Exact fixed messages from the pinned parser and its validators exclude input
+// values. Named-field, URI and conflict messages can expose names, URIs or maps.
+const _packageConfigReasons = {
+  'Missing configVersion entry': 'missing configVersion entry',
+  'Missing packages list': 'missing packages list',
+  'Missing name entry': 'missing name entry',
+  'Missing rootUri entry': 'missing rootUri entry',
+  'value is not a JSON object': 'document is not a JSON object',
+  'configVersion is not a JSON int': 'configVersion is not a JSON integer',
+  'packages is not a JSON array': 'packages is not a JSON array',
+  'package entry is not a JSON object': 'package entry is not a JSON object',
+  'name is not a JSON string': 'name is not a JSON string',
+  'rootUri is not a JSON string': 'rootUri is not a JSON string',
+  'packageUri is not a JSON string': 'packageUri is not a JSON string',
+  'languageVersion is not a JSON string':
+      'languageVersion is not a JSON string',
+  'Must be in the range 1 to 2':
+      'configVersion is outside the parser range 1 to 2. Version 2 is required',
+  'Not a valid package name': 'invalid package name',
+  'Must not be a package URI': 'rootUri must not use the package scheme',
+  'The package URI root is not below the package root':
+      'packageUri resolves outside the package root',
+  'Missing number': 'languageVersion is missing a number',
+  'Number too large':
+      'languageVersion contains a number exceeding the supported integer range',
+  'Leading zero not allowed': 'languageVersion contains a leading zero',
+  "Missing '.'": 'languageVersion is missing the version separator',
+  'Unexpected trailing character':
+      'languageVersion contains an unexpected trailing character',
+};
+
 // The selected config's format and every package language version are admitted
 // from the same observed bytes before any context or manifest mapping can use it.
 // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
@@ -1053,14 +1084,8 @@ _PreparedPackages _preparedPackages(
         repositoryRoot,
         configPath,
         offset == null
-            // Only these fixed native messages exclude input values; other
-            // parser messages can contain package names, URIs or source maps.
-            ? switch (error.message) {
-                'Missing packages list' => 'Invalid prepared package configuration: missing packages list.',
-                'packages is not a JSON array' => 'Invalid prepared package configuration: packages is not a JSON array.',
-                'Missing rootUri entry' => 'Invalid prepared package configuration: missing rootUri entry.',
-                _ => 'Invalid prepared package configuration: unsupported document structure or values.',
-              }
+            ? 'Invalid prepared package configuration: '
+                  '${_packageConfigReasons[error.message] ?? 'unsupported document structure or values'}.'
             : 'Invalid package configuration JSON.',
         source: offset == null ? null : (contents: contents, offset: offset),
       ),
