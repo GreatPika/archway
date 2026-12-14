@@ -710,6 +710,7 @@ DeclarationInputRefusal _declarationRefusal(
       : location == null
       ? observedFileUri(blocked)
       : _declarationResource(location.repository, blocked);
+  final osCode = nativeFileSystemErrorCode(failure);
   final (reason, recovery) = switch (failure) {
     ProvenanceDataFailure() => (
       'Invalid YAML.',
@@ -720,8 +721,8 @@ DeclarationInputRefusal _declarationRefusal(
       'Restore the required manifest $resource and rerun check.',
     ),
     NativeInputKindMismatch() => (
-      'Expected the required native kind; observed ${failure.observedKind ?? 'unknown kind'}.',
-      'Replace $resource with the required native kind and rerun check.',
+      'Expected ${failure.expectedKind} at $resource; observed ${failure.observedKind ?? 'unknown kind'}.',
+      'Replace ${failure.observedKind ?? 'unknown kind'} at $resource with a ${failure.expectedKind} and rerun check.',
     ),
     InvalidIntermediate() => (
       'Invalid intermediate filesystem component (${failure.kind}) blocks ${failure.targetFailure ? 'alias target' : 'prefix'} traversal.',
@@ -745,7 +746,7 @@ DeclarationInputRefusal _declarationRefusal(
     ),
     _ => (
       isDartInputReadFailure(failure)
-          ? 'Input read failed.'
+          ? 'Input read failed${osCode == null ? '' : ' (OS code $osCode)'}.'
           : 'Declaration acquisition failed (${failure.runtimeType}).',
       isDartInputReadFailure(failure)
           ? 'Check access to $resource and rerun check against stable inputs.'

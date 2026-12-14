@@ -28,6 +28,115 @@ import 'support/process_support.dart';
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 void main() {
   test(
+    'selected MAIN directory identifies the required file kind and recovery',
+    () async {
+      final root = await _prepared(sources: false);
+      final broken = p.join(root.path, 'broken', 'pubspec.yaml');
+      await Directory(broken).create(recursive: true);
+      await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+      await _manifest(root, 'inactive', 'dependencies: [\n');
+      await _policy(root, '''  packages:
+    - {project: app, root: broken/, owner: app, dependencies: {required: [missing]}}
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
+''');
+      final inactive = p.join(root.path, 'inactive', 'pubspec.yaml');
+      final events = <String>[];
+      final report = await _FileTrace({broken, inactive}, events).run(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+      );
+      expect(report.diagnostics, isEmpty);
+      final issue = jsonObjects(report.payload['unknowns']).single;
+      expect(issue['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+      expect(issue['project_id'], 'app');
+      expect(issue['path'], 'broken/pubspec.yaml');
+      expect(
+        issue['rule_pointer'],
+        '/external_dependencies/packages/0/dependencies',
+      );
+      expect(issue['source_range'], isNull);
+      expect(
+        issue['message'],
+        'Cannot analyze dependencies in broken/pubspec.yaml (/external_dependencies/packages/0/dependencies): readInput: Expected file at broken/pubspec.yaml; observed directory.',
+      );
+      expect(issue['recovery_hints'], [
+        'Replace directory at broken/pubspec.yaml with a file and rerun check.',
+      ]);
+      expect(
+        jsonObjects(report.payload['violations']).map((row) => row['code']),
+        ['PACKAGE_DEPENDENCY_NOT_ALLOWED'],
+      );
+      expect(events.where((event) => event.startsWith('sync:')), isEmpty);
+      expect(events, isNot(contains('sync:$inactive')));
+      expect(events, isNot(contains('async:$inactive')));
+      expect(report.status, 'incomplete');
+    },
+  );
+
+  test('selected MAIN native probe failure retains the OS code without private text', () async {
+    final root = await _prepared(sources: false);
+    await _manifest(root, 'physical', 'dependencies: {unreadable: any}\n');
+    await Link(p.join(root.path, 'broken')).create('physical');
+    await _manifest(root, 'good', 'dependencies: {kept: any}\n');
+    await _manifest(root, 'inactive', 'dependencies: [\n');
+    await _policy(root, '''  packages:
+    - {project: app, root: broken/, owner: app, dependencies: {required: [missing]}}
+    - {project: app, root: good/, dependencies: {deny: [kept]}}
+''');
+    final broken = p.join(root.path, 'broken', 'pubspec.yaml');
+    final inactive = p.join(root.path, 'inactive', 'pubspec.yaml');
+    final events = <String>[];
+    final report = await _FileTrace({broken, inactive}, events).run(
+      () => IOOverrides.runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        fseGetTypeSync: (path, followLinks) {
+          if (p.normalize(path) == broken) {
+            events.add('probe:$path');
+            throw FileSystemException(
+              'PRIVATE_PROVIDER_MESSAGE_SENTINEL',
+              path,
+              const OSError('PRIVATE_OS_MESSAGE_SENTINEL', 13),
+            );
+          }
+          return Zone.root.run(
+            () => FileSystemEntity.typeSync(path, followLinks: followLinks),
+          );
+        },
+      ),
+    );
+    expect(report.diagnostics, isEmpty);
+    final issue = jsonObjects(report.payload['unknowns']).single;
+    expect(issue['code'], 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED');
+    expect(issue['project_id'], 'app');
+    expect(issue['path'], 'broken/pubspec.yaml');
+    expect(
+      issue['rule_pointer'],
+      '/external_dependencies/packages/0/dependencies',
+    );
+    expect(issue['source_range'], isNull);
+    expect(
+      issue['message'],
+      'Cannot analyze dependencies in broken/pubspec.yaml (/external_dependencies/packages/0/dependencies): readInput: Input read failed (OS code 13).',
+    );
+    expect(issue['recovery_hints'], [
+      'Check access to broken/pubspec.yaml and rerun check against stable inputs.',
+    ]);
+    expect(jsonEncode(report.payload), isNot(contains('PRIVATE_')));
+    expect(
+      jsonObjects(report.payload['violations']).map((row) => row['code']),
+      ['PACKAGE_DEPENDENCY_NOT_ALLOWED'],
+    );
+    expect(events, contains('probe:$broken'));
+    expect(events, isNot(contains('sync:$broken')));
+    expect(events, isNot(contains('sync:$inactive')));
+    expect(events, isNot(contains('async:$inactive')));
+    expect(report.status, 'incomplete');
+  });
+
+  test(
     'malformed selected MAIN identifies original YAML range and recovery',
     () async {
       final root = await _prepared(sources: false);
