@@ -325,11 +325,16 @@ void requireCorpusKind(
   void Function(InputRefusal)? onRefusal,
 }) {
   if (actual != expected) {
+    String describeKind(FileSystemEntityType type) =>
+        type == FileSystemEntityType.notFound
+        ? 'absent'
+        : inventoryEntryKind(type);
+
     onRefusal?.call(
       InputRefusal(
         'inspect kind',
         _inputResource(native, root),
-        'the selected input kind changed from ${inventoryEntryKind(expected)} to ${inventoryEntryKind(actual)}',
+        'the selected input kind changed from ${describeKind(expected)} to ${describeKind(actual)}',
         'Restore a stable selected input kind and run check again.',
       ),
     );
@@ -476,15 +481,28 @@ _sampleCorpusKind(
 
 // Before/after route brackets and typed absence publication share one atomic
 // acquisition lifetime; no bytes are acquired for a present kind witness.
-// ignore: source-lines-of-code, halstead-volume
+// Keep refusal context and publication with those brackets so splitting the
+// lifetime cannot separate their ordering guarantees merely to lower metrics.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 Future<ObservedInputAcquisition> _acquireCorpusKind(
   String native,
   String root,
   FileSystemEntityType admittedType, {
   void Function(InputRefusal)? onRefusal,
 }) async {
+  void requireKind(
+    FileSystemEntityType expected,
+    FileSystemEntityType actual,
+  ) => requireCorpusKind(
+    native,
+    expected,
+    actual,
+    root: root,
+    onRefusal: onRefusal,
+  );
+
   final before = _sampleCorpusKind(native, root, onRefusal: onRefusal);
-  requireCorpusKind(native, admittedType, before.type);
+  requireKind(admittedType, before.type);
   if (admittedType == FileSystemEntityType.notFound) {
     final acquired = await _acquireInput(
       native,
@@ -495,7 +513,7 @@ Future<ObservedInputAcquisition> _acquireCorpusKind(
       onRefusal: onRefusal,
     );
     final after = _sampleCorpusKind(native, root, onRefusal: onRefusal);
-    requireCorpusKind(native, admittedType, after.type);
+    requireKind(admittedType, after.type);
     if (before.canonical != after.canonical ||
         jsonEncode(before.hops) != jsonEncode(after.hops)) {
       throw FileSystemException('Structural absence route changed', native);
@@ -532,7 +550,7 @@ Future<ObservedInputAcquisition> _acquireCorpusKind(
     );
   }
   final after = _sampleCorpusKind(native, root, onRefusal: onRefusal);
-  requireCorpusKind(native, before.type, after.type);
+  requireKind(before.type, after.type);
   if (before.canonical != after.canonical ||
       jsonEncode(before.hops) != jsonEncode(after.hops)) {
     throw FileSystemException(
