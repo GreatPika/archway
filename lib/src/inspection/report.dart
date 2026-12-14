@@ -12,13 +12,7 @@ class Report {
   final String? analysisRuntimeVersion;
 
   /// Distinct failed source assignments from the finalized unique coverage rows.
-  int get failedAssignmentCount {
-    final coverage = payload['coverage'] as Map<String, Object?>;
-    final files = coverage['files'] as List<Object?>;
-    return files
-        .where((row) => (row as Map<String, Object?>)['assignment'] == 'failed')
-        .length;
-  }
+  int get failedAssignmentCount => _failedCoverageRows(payload).length;
 
   Report(
     this.status,
@@ -29,6 +23,77 @@ class Report {
     this.analysisRuntimeVersion,
   });
 }
+
+/// The mandatory file-assignment role shared with its Assessment publisher.
+const failedAssignmentCode = 'ANALYSIS_CONTEXT_DISCOVERY_FAILED';
+const failedAssignmentMessage = 'Source assignment is failed.';
+
+/// A render-local partition of finalized unknowns; never retained by Report.
+class InspectionTextView {
+  final List<Map<String, Object?>> independent = [];
+  final List<AssignmentTextGroup> assignments = [];
+  final int failedAssignmentCount;
+
+  InspectionTextView(Map<String, Object?> payload)
+    : this._(payload, _failedCoverage(payload));
+
+  InspectionTextView._(
+    Map<String, Object?> payload,
+    Map<String, Object?> failed,
+  ) : failedAssignmentCount = failed.length {
+    final groups = <String, AssignmentTextGroup>{};
+    for (final row
+        in (payload['unknowns'] as List<Object?>)
+            .cast<Map<String, Object?>>()) {
+      final path = row['path'];
+      if (!_isFailedAssignment(row) || !failed.containsKey(path)) {
+        independent.add(row);
+        continue;
+      }
+      final key = jsonEncode([
+        _canonicalInspectionValue({
+          for (final field in row.entries)
+            if (field.key != 'path') field.key: field.value,
+        }),
+        failed[path],
+      ]);
+      final group = groups.putIfAbsent(key, () {
+        final created = AssignmentTextGroup(row);
+        assignments.add(created);
+        return created;
+      });
+      group.paths.add(path as String);
+    }
+  }
+}
+
+/// Common diagnostic fields and the complete ordered paths for one text row.
+class AssignmentTextGroup {
+  final Map<String, Object?> diagnostic;
+  final List<String> paths = [];
+  AssignmentTextGroup(this.diagnostic);
+}
+
+Iterable<Map<String, Object?>> _failedCoverageRows(
+  Map<String, Object?> payload,
+) {
+  final coverage = payload['coverage'] as Map<String, Object?>;
+  return (coverage['files'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .where((row) => row['assignment'] == 'failed');
+}
+
+Map<String, Object?> _failedCoverage(Map<String, Object?> payload) => {
+  for (final row in _failedCoverageRows(payload))
+    row['path'] as String: row['unresolved_project_ids'],
+};
+
+bool _isFailedAssignment(Map<String, Object?> row) =>
+    row['code'] == failedAssignmentCode &&
+    row['message'] == failedAssignmentMessage &&
+    row['project_id'] == null &&
+    row['source_range'] == null &&
+    row['path'] is String;
 
 // This factory owns the diagnostic wire fields; named optional fields avoid
 // a parallel mutable builder or an additional transport representation.

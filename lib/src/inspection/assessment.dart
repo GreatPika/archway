@@ -130,8 +130,8 @@ class _FileAssessment {
     final diagnostic = switch (assignment) {
       _Assignment.assigned => null,
       _Assignment.failed => (
-        code: 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
-        message: 'Source assignment is failed.',
+        code: failedAssignmentCode,
+        message: failedAssignmentMessage,
         hints: <String>[],
       ),
       _Assignment.missing => (

@@ -365,6 +365,35 @@ renderer consumes finalized rows and adds each row's project and every hint;
 CLI does not interpret native causes or execute suggested actions. Pre-Plan
 and non-check output retain their existing dialect.
 
+For explicit check text after a valid Plan, CLI selects text before JSON
+serialization and asks the Report owner for one ephemeral pure view of the
+existing finalized payload. Neither Report nor CliOutcome retains that view.
+A shared lazy failed-coverage predicate supplies the existing count getter and
+the text-only path index; the view uses its index size without another file pass.
+One ordered unknown pass partitions independent rows and groups only the shared
+mandatory failed-assignment role with real failed coverage. A keyed lookup uses
+all non-path diagnostic values and the final sorted unresolved-project set.
+Groups retain original common rows and complete ordered paths without mutating
+the payload. The renderer owns headings/streams and reuses row anchors, project
+and literal hints: tool errors and independent unknowns precede assignment
+consequences, then confirmed violations and warnings. Singletons remain exact.
+The view and lookup expire on return from rendering; default JSON, pre-Plan and
+other commands construct no view. No native read, query, cache, causal inference
+from prose or alternate completeness calculation is introduced.
+
+Observation producers preserve the actual operation, safe resource and refusal
+before semantic gaps discard them. The sole ledger keeps observation facts
+independent of diagnostic wording. After handle retirement, raw conflict
+qualification and assessment, independent replay visits every original and old
+hop, even after failure. Its optional Inspection collector synchronously appends
+only detached failure details and cannot reenter or mutate the ledger; any failure
+keeps rechecked false, while absent collection rethrows the first original fault
+after traversal. Earlier supplier conflicts and later changes remain distinct.
+Delivered cancellation stops optional issuance, including with zero known files,
+retains mandatory replay and finalizes the existing completeness predicate only
+after that replay. Invocation and native acquisition state retain their existing
+release boundaries.
+
 Dart runtime preparation classifies SDK selection, compatibility and metadata
 refusals at their existing guards. The compatibility owner supplies both the
 admission predicate and displayed language bounds. Only known physical or text
