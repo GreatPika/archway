@@ -50,15 +50,39 @@ String _structuralKind(FileSystemEntityType type) =>
 
 /// Replay a refused route without opening its current endpoint, even if replaced.
 /// Stable route/kind samples admit comparison; inaccessible/unstable proof throws.
-bool nativeRefusalUnchanged(NativeKindRefusal old) {
-  final route = PhysicalPaths.trace(old.native);
-  final type = FileSystemEntity.typeSync(old.native);
+// The native refusal comparison retains its route and endpoint brackets in
+// their original order. Stage capture adds no observations.
+// ignore: halstead-volume
+bool nativeRefusalUnchanged(
+  NativeKindRefusal old, {
+  void Function(InputRefusal)? onRefusal,
+}) {
+  final route = captureInputStep(
+    'resolve physical route',
+    old.native,
+    null,
+    () => PhysicalPaths.trace(old.native),
+    onRefusal: onRefusal,
+  );
+  final type = captureInputStep(
+    'inspect kind',
+    old.native,
+    null,
+    () => FileSystemEntity.typeSync(old.native),
+    onRefusal: onRefusal,
+  );
   if (route.type != type) {
     throw FileSystemException('Native kind changed during replay', old.native);
   }
   final canonical = type == FileSystemEntityType.notFound
       ? fileUri(route.path)
-      : fileUri(File(old.native).resolveSymbolicLinksSync());
+      : captureInputStep(
+          'resolve canonical path',
+          old.native,
+          null,
+          () => fileUri(File(old.native).resolveSymbolicLinksSync()),
+          onRefusal: onRefusal,
+        );
   final endpoint = PhysicalPaths.trace(route.path);
   final fresh = PhysicalPaths.trace(old.native);
   requireUnchangedRoute(old.native, route, endpoint, fresh);
@@ -73,15 +97,30 @@ bool nativeRefusalUnchanged(NativeKindRefusal old) {
 
 // The independently acquired prefix owns content/kind replay. This negative
 // route must also replay: a new hop can bypass an unchanged failed prefix.
-bool nativeRouteRefusalUnchanged(NativeRouteRefusal old) {
+bool nativeRouteRefusalUnchanged(
+  NativeRouteRefusal old, {
+  void Function(InputRefusal)? onRefusal,
+}) {
   final prefix = old.prefix;
   final root =
       old.noFollowRoot ?? (prefix is NativeKindWitness ? prefix.root : null);
   try {
     if (root == null) {
-      PhysicalPaths.trace(old.native);
+      captureInputStep(
+        'resolve physical route',
+        old.native,
+        root,
+        () => PhysicalPaths.trace(old.native),
+        onRefusal: onRefusal,
+      );
     } else {
-      _sampleCorpusKind(old.native, root);
+      captureInputStep(
+        'inspect kind',
+        old.native,
+        root,
+        () => _sampleCorpusKind(old.native, root),
+        onRefusal: onRefusal,
+      );
     }
     return false;
   } on InvalidIntermediate catch (error) {
@@ -797,24 +836,45 @@ _directoryInventory(
   );
 }
 
-bool corpusKindUnchanged(NativeKindWitness old) {
-  final fresh = _sampleCorpusKind(old.native, old.root);
+bool corpusKindUnchanged(
+  NativeKindWitness old, {
+  void Function(InputRefusal)? onRefusal,
+}) {
+  final fresh = captureInputStep(
+    'inspect kind',
+    old.native,
+    old.root,
+    () => _sampleCorpusKind(old.native, old.root),
+    onRefusal: onRefusal,
+  );
   final kind = _structuralKind(fresh.type);
   return kind == old.kind &&
       fresh.canonical == old.canonical &&
       jsonEncode(fresh.hops) == jsonEncode(old.symlinkHops);
 }
 
-Future<bool> contentObservationUnchanged(InputObservation old) async {
+// No-follow admission, negative-route comparison and fresh content share the
+// original replay verdict; optional capture must preserve its InvalidIntermediate cut.
+// ignore: halstead-volume
+Future<bool> contentObservationUnchanged(
+  InputObservation old, {
+  void Function(InputRefusal)? onRefusal,
+}) async {
   final root = old.corpusRoot;
   if (root == null) {
-    final fresh = await observeInput(old.native, old.role);
+    final fresh = await observeInput(old.native, old.role, null, onRefusal);
     return old is AcceptedPolicyDigest
         ? fresh.kind == old.kind && fresh.hash == old.hash
         : fresh.identity == old.identity;
   }
   try {
-    final sample = _sampleCorpusKind(old.native, root);
+    final sample = captureInputStep(
+      'inspect kind',
+      old.native,
+      root,
+      () => _sampleCorpusKind(old.native, root),
+      onRefusal: onRefusal,
+    );
     if (observationKind(sample.type) != old.kind ||
         jsonEncode(sample.hops) != jsonEncode(old.symlinkHops)) {
       return false;
@@ -825,6 +885,7 @@ Future<bool> contentObservationUnchanged(InputObservation old) async {
       old.project,
       corpusRoot: root,
       admittedType: sample.type,
+      onRefusal: onRefusal,
     );
     return fresh.observation.identity == old.identity;
   } on InvalidIntermediate {

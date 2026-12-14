@@ -11,7 +11,9 @@ import 'physical_paths.dart';
 
 // One authoritative ledger owns conflict quarantine, every-row replay and public
 // projection for content and private kind refusals; no second evidence index.
-// ignore: response-for-class
+// Conflict qualification, sparse change detail and independent replay share the
+// same original ledger; splitting them would introduce a second synchronization owner.
+// ignore: response-for-class, number-of-methods, weighted-methods-per-class, coupling-between-object-classes
 class ObservedInputs {
   final String root;
   // add is the sole writer: retain every original row in insertion order for
@@ -25,6 +27,7 @@ class ObservedInputs {
   final _canonical = <String, _ObservationBucket>{};
   final _hops = <String?, _ObservationBucket>{};
   final changed = <String>{};
+  final _changes = <String, _InputChange>{};
   final conflictedProjects = <String>{};
   bool rechecked = false;
   ObservedInputs(String root) : root = nativePathSeparators(root);
@@ -80,47 +83,115 @@ class ObservedInputs {
     _observations.add(item);
   }
 
-  void _markChanged(InputObservation item) {
+  _InputChange _change(InputObservation item) {
     final baseline = _observed[item.observed]?.first;
-    changed.add(
-      baseline is NativeRouteRefusal ? baseline.prefix.observed : item.observed,
-    );
+    final observed = baseline is NativeRouteRefusal
+        ? baseline.prefix.observed
+        : item.observed;
+    changed.add(observed);
+    return _changes.putIfAbsent(observed, _InputChange.new);
   }
 
-  void _markConflicted(InputObservation item) {
-    _markChanged(item);
+  void _markChanged(InputObservation item) => _change(item).revalidated = true;
+
+  void _markConflicted(InputObservation item, _InputConflict conflict) {
+    _change(item).conflicts.add(conflict);
     final project = item.project;
-    if (project != null) conflictedProjects.add(project);
+    if (project != null) {
+      conflictedProjects.add(project);
+      conflict.projects.add(project);
+    }
+  }
+
+  /// Project only the sparse changed resources; qualification stays at add.
+  // Both phases and actual bucket suppliers form one per-resource explanation.
+  // ignore: cyclomatic-complexity
+  ({String message, String recoveryHint}) changeDetail(String observed) {
+    final place = location(observed);
+    final path = place['path'] as String?;
+    final resource =
+        publicPhysicalPath(path) ??
+        place['canonical_file_uri'] ??
+        fileUri(p.join(root, path ?? ''));
+    final detail = _changes[observed];
+    final phases = <String>[];
+    if (detail != null && detail.conflicts.isNotEmpty) {
+      final projects = {
+        for (final conflict in detail.conflicts) ...conflict.projects,
+      }.toList()..sort(comparePlanText);
+      phases.add(
+        projects.isEmpty
+            ? 'earlier observations conflict'
+            : 'earlier observations conflict (projects: ${projects.join(', ')})',
+      );
+    }
+    if (detail?.revalidated ?? false) {
+      phases.add('final revalidation changed an original observation');
+    }
+    return (
+      message: 'Input $resource: ${phases.join('; ')}.',
+      recoveryHint: detail != null && detail.conflicts.isNotEmpty
+          ? 'Restore one stable input for the recorded suppliers and run check again.'
+          : 'Keep the recorded input stable until check finishes and run check again.',
+    );
   }
 
   // Recheck every original row and every hop even after a failure, retaining
   // changed identities before reporting the first observation failure.
   // Both factual modes retain the same every-old-hop and every-original replay.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
-  Future<void> recheck() async {
-    Object? failure;
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+  Future<void> recheck({InputReplayFailures? failures}) async {
+    rechecked = false;
+    ({Object error, StackTrace stack})? failure;
     for (final old in _observations) {
+      // The fixed collector receives detached values only at the failed attempt.
+      InputRefusal? detail;
+      void recordRefusal(InputRefusal refusal) {
+        detail ??= refusal;
+      }
+
+      final capture = failures == null ? null : recordRefusal;
       // Hop-only helper evidence must not depend on redundant standalone input
       // rows, or on successful traversal through an earlier hop in the route.
       for (final hop in old.symlinkHops) {
+        detail = null;
         try {
           final path = PhysicalPaths.fromFileUri(
             Uri.parse(hop['observed_uri']!),
           );
-          if (FileSystemEntity.typeSync(path, followLinks: false) !=
+          if (captureInputStep(
+                    'inspect kind',
+                    path,
+                    root,
+                    () => FileSystemEntity.typeSync(path, followLinks: false),
+                    onRefusal: capture,
+                  ) !=
                   FileSystemEntityType.link ||
-              PhysicalPaths.readLinkTarget(path) != hop['target']) {
+              captureInputStep(
+                    'read link target',
+                    path,
+                    root,
+                    () => PhysicalPaths.readLinkTarget(path),
+                    onRefusal: capture,
+                  ) !=
+                  hop['target']) {
             _markChanged(old);
           }
-        } on Object catch (error) {
-          failure ??= error;
+        } on Object catch (error, stack) {
+          failure ??= (error: error, stack: stack);
+          failures?._append(
+            detail ?? inputRefusal('recheck link hop', old.native, root, error),
+          );
         }
       }
+      detail = null;
       try {
         if (old is NativeRouteRefusal) {
-          if (!nativeRouteRefusalUnchanged(old)) _markChanged(old);
+          if (!nativeRouteRefusalUnchanged(old, onRefusal: capture)) {
+            _markChanged(old);
+          }
         } else if (old is NativeKindWitness) {
-          if (!corpusKindUnchanged(old)) {
+          if (!corpusKindUnchanged(old, onRefusal: capture)) {
             _markChanged(old);
           } else if (old.kind == 'absent') {
             final checked = await observeCorpusInput(
@@ -128,22 +199,35 @@ class ObservedInputs {
               'structure-kind',
               old.root,
               FileSystemEntityType.notFound,
+              onRefusal: capture,
             );
             if (checked.observation.identity != old.identity) _markChanged(old);
           }
         } else if (old is NativeKindRefusal) {
-          if (!nativeRefusalUnchanged(old)) _markChanged(old);
+          if (!nativeRefusalUnchanged(old, onRefusal: capture)) {
+            _markChanged(old);
+          }
         } else {
-          if (!await contentObservationUnchanged(old)) _markChanged(old);
+          if (!await contentObservationUnchanged(old, onRefusal: capture)) {
+            _markChanged(old);
+          }
         }
-      } on Object catch (error) {
+      } on Object catch (error, stack) {
         if (old is NativeKindWitness && error is InvalidIntermediate) {
           _markChanged(old);
         }
-        failure ??= error;
+        failure ??= (error: error, stack: stack);
+        failures?._append(
+          detail ?? inputRefusal('recheck input', old.native, root, error),
+        );
       }
     }
-    if (failure != null) Error.throwWithStackTrace(failure, StackTrace.current);
+    if (failure != null) {
+      if (failures == null) {
+        Error.throwWithStackTrace(failure.error, failure.stack);
+      }
+      return;
+    }
     rechecked = true;
   }
 
@@ -216,6 +300,25 @@ class ObservedInputs {
   }
 }
 
+// Groups retain only actual incompatible-bucket participants; affected resource
+// details share the group so later sticky suppliers remain visible everywhere.
+final class _InputConflict {
+  final projects = <String>{};
+}
+
+final class _InputChange {
+  final conflicts = <_InputConflict>{};
+  bool revalidated = false;
+}
+
+/// A narrow append capability for replay, with detached read-only delivery.
+/// Callers cannot provide executable callbacks or gain access to ledger state.
+final class InputReplayFailures {
+  final _values = <InputRefusal>[];
+  Iterable<InputRefusal> get values => List<InputRefusal>.unmodifiable(_values);
+  void _append(InputRefusal refusal) => _values.add(refusal);
+}
+
 /// One original route can prove a no-follow leaf link and a followed endpoint.
 /// These partial/full facets retain original baselines and one supplier list;
 /// ordinary full route/content agreement and sticky quarantine are unchanged.
@@ -224,18 +327,23 @@ class _ObservedRouteBucket {
   InputObservation? _structuralLink;
   InputObservation? _followed;
   List<InputObservation>? _suppliers = [];
+  _InputConflict? _conflict;
   _ObservedRouteBucket(this.first);
 
   // Facet agreement and sticky marking must publish atomically into this sole
   // route bucket; the two baselines reference originals, never shadow facts.
-  // ignore: halstead-volume, cyclomatic-complexity
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
   void add(
     InputObservation item,
-    void Function(InputObservation) markConflicted,
+    void Function(InputObservation, _InputConflict) markConflicted,
   ) {
     final suppliers = _suppliers;
     if (suppliers == null) {
-      markConflicted(item);
+      markConflicted(
+        item,
+        _conflict ??
+            (throw StateError('Conflicted input has no supplier group.')),
+      );
       return;
     }
     final link = _structuralLinkUri(item);
@@ -257,11 +365,16 @@ class _ObservedRouteBucket {
                   (hop) => hop['observed_uri'] == requiredHop,
                 ));
     if (!compatible) {
+      final conflict = _conflict = _InputConflict();
       for (final supplier in suppliers) {
-        markConflicted(supplier);
+        markConflicted(supplier, conflict);
       }
       _suppliers = null;
-      markConflicted(item);
+      markConflicted(
+        item,
+        _conflict ??
+            (throw StateError('Conflicted input has no supplier group.')),
+      );
       return;
     }
     if (partial) {
@@ -290,28 +403,38 @@ class _ObservationBucket {
   // Index the original baseline row, never a second stored location.
   final InputObservation first;
   List<InputObservation>? _suppliers = [];
+  _InputConflict? _conflict;
 
   _ObservationBucket(this._signature, this.first);
 
   void add(
     String? signature,
     InputObservation item,
-    void Function(InputObservation) markConflicted, {
+    void Function(InputObservation, _InputConflict) markConflicted, {
     String? hash,
   }) {
     final suppliers = _suppliers;
     if (suppliers == null) {
-      markConflicted(item);
+      markConflicted(
+        item,
+        _conflict ??
+            (throw StateError('Conflicted input has no supplier group.')),
+      );
     } else if (signature == _signature &&
         (_hash == null || hash == null || hash == _hash)) {
       _hash ??= hash;
       suppliers.add(item);
     } else {
+      final conflict = _conflict = _InputConflict();
       for (final supplier in suppliers) {
-        markConflicted(supplier);
+        markConflicted(supplier, conflict);
       }
       _suppliers = null;
-      markConflicted(item);
+      markConflicted(
+        item,
+        _conflict ??
+            (throw StateError('Conflicted input has no supplier group.')),
+      );
     }
   }
 }

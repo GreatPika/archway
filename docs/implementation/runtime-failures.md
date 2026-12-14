@@ -75,10 +75,52 @@ witness. Controlled fault evidence does not establish installed execution,
 unexecuted platforms or universal cleanup. Original TS-helper transport limits
 are not a supported interface in this branch.
 
-As each diagnostic slice lands, update its existing normative authorities and
-refresh contracts/manifest.json after the final normative bytes for that slice.
-Keep later cancellation/replay obligations at their existing owners; incremental
-runtime evidence does not claim completion of those unimplemented slices.
+Inspection observes cancellation at its existing stage boundaries: policy
+observation after accepted Plan loading, source enumeration, project admission,
+assignment, source acquisition, terminal session retirement, conflict
+qualification/assessment and final input revalidation. INSPECTION_CANCELLED names
+the stage where delivery was observed and the actual retained known-file,
+analyzed-file, fact and project counts, including zero. These counts describe
+qualified report evidence, not a forecast of skipped work. Existing coverage
+retains each project's actual status, candidates and progress. Start no new
+optional acquisition after observed delivery; already-issued work can settle.
+Retirement and independent final replay remain mandatory. A cancelled SDK
+preflight keeps its original runtime cause and any independent cleanup finding;
+the final cancellation diagnostic does not replace either one. Independently
+known violations and positive facts survive; absence-based reachability warnings
+are published only after the original completeness predicate succeeds.
+
+After terminal retirement, merge and qualify conflicting original observations
+before Assessment. INPUT_CHANGED uses the ledger's existing safe location and
+identifies earlier incompatible suppliers separately from changes found during
+final replay. A conflict survives even when final bytes match the first supplier.
+Only actual participants in an incompatible route, canonical or old-hop bucket
+contribute project IDs; unrelated successful observations do not become causal.
+Late changes never reassign files or requalify already retained findings. Distinct
+external resources retain their absolute encoded URIs in messages and null
+repository paths, so exact-value normalization cannot collapse them.
+
+Final replay resets rechecked to false on every invocation and uses the sole
+existing every-original-row/every-old-hop traversal, in original order. Each
+failed attempt synchronously appends detached operation, actual resource, safe
+reason and recovery evidence to the optional Inspection collector. The fixed
+collector has no caller-provided executable callback or mutable ledger access.
+Every distinct failure reaches tool_errors as INPUT_RECHECK_FAILED, even when
+several attempts fail; later checks and actual changed inputs survive. No second
+pass, retry or diagnostic probe is issued. Expected negative-route and
+InvalidIntermediate comparisons retain their existing change verdicts. Without
+the collector, traversal still finishes before rethrowing the first original
+exception with its original stack. A previous successful replay cannot leave
+rechecked true after a later failure. Only a traversal with no failed attempt sets
+it true; actual changes independently prevent complete. After replay, finalize
+the original completeness conjunction and status/exit precedence. Unexpected
+failures outside existing catches continue to propagate.
+
+The [public identity and conflict decision](../../contracts/json/decision.md#input-identity-and-determinism)
+owns wire semantics; the [filesystem guide](filesystem-io.md) owns physical
+route, kind, alias and working-copy limits. This guide owns runtime and
+cancellation recovery. Refresh contracts/manifest.json only when its normative
+bundle bytes change, retaining policy/public schema versions.
 
 Record actual host, commands, passes and skips. Socket/trace restrictions and
 unrun macOS/Windows cases are gaps, not successful acceptance. Inspection performs

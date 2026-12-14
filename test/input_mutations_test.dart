@@ -54,6 +54,115 @@ void main() {
     },
   );
 
+  test('late repository alias and distinct external changes retain qualified facts', () async {
+    final root = await dartFixture(
+      main: "import 'package:one/one.dart';\nimport 'package:two/two.dart';\nimport '../core/private.dart';\n",
+    );
+    final outside = Directory.systemTemp.createTempSync(
+      'archway-external-changes-',
+    );
+    final base = Directory(outside.resolveSymbolicLinksSync());
+    addTearDown(() => base.deleteSync(recursive: true));
+    final targets = <File>[];
+    for (final name in ['one', 'two']) {
+      final folder = Directory('${base.path}/$name')..createSync();
+      Directory('${folder.path}/lib').createSync();
+      File('${folder.path}/pubspec.yaml').writeAsStringSync(
+        'name: $name\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\n',
+      );
+      targets.add(
+        File('${folder.path}/lib/$name.dart')
+          ..writeAsStringSync('const $name = 1;\n'),
+      );
+    }
+    File('${root.path}/pubspec.yaml').writeAsStringSync(
+      'name: fixture\nenvironment:\n  sdk: ">=3.13.0 <4.0.0"\ndependencies:\n  one: {path: ${jsonEncode(p.join(base.path, 'one'))}}\n  two: {path: ${jsonEncode(p.join(base.path, 'two'))}}\n',
+    );
+    final prepared = await Process.run(Platform.resolvedExecutable, [
+      '--suppress-analytics',
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: root.path);
+    expect(
+      prepared.exitCode,
+      0,
+      reason: '${prepared.stdout}\n${prepared.stderr}',
+    );
+    File('${root.path}/first.yaml').writeAsStringSync('analyzer: {}\n');
+    File('${root.path}/second.yaml').writeAsStringSync('analyzer: {}\n');
+    final alias = Link('${root.path}/analysis_options.yaml')
+      ..createSync('first.yaml');
+    final clean = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(clean.status, 'negative');
+    expect(clean.payload['observed'], {
+      'files': 2,
+      'analyzed_files': 2,
+      'edges': 3,
+    });
+    final late = await runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      zoneValues: {
+        #archwayBeforeInputRecheck: () {
+          File('${root.path}/lib/app/main.dart')
+              .writeAsStringSync('class Changed {}\n');
+          alias.updateSync('second.yaml');
+          for (final target in targets) {
+            target.writeAsStringSync('// changed\n');
+          }
+        },
+      },
+    );
+    expect(late.status, 'incomplete');
+    expect(late.payload['analysis_complete'], false);
+    expect(late.payload['facts'], clean.payload['facts']);
+    expect(late.payload['coverage'], clean.payload['coverage']);
+    expect(late.payload['violations'], clean.payload['violations']);
+    expect(late.payload['observed'], clean.payload['observed']);
+    expect(late.payload['tool_errors'], isEmpty);
+    final identity = jsonObject(late.payload['input_identity']);
+    expect(identity['rechecked'], true);
+    expect(
+      identity['changed_inputs'],
+      unorderedEquals([
+        {'kind': 'repository', 'path': 'analysis_options.yaml'},
+        {'kind': 'repository', 'path': 'lib/app/main.dart'},
+        for (final target in targets)
+          {'kind': 'external', 'canonical_file_uri': target.uri.toString()},
+      ]),
+    );
+    final changes = jsonObjects(late.payload['unknowns'])
+        .where((row) => row['code'] == 'INPUT_CHANGED')
+        .toList();
+    expect(
+      changes.map((row) => row['message']),
+      unorderedEquals([
+        'Input analysis_options.yaml: final revalidation changed an original observation.',
+        'Input lib/app/main.dart: final revalidation changed an original observation.',
+        for (final target in targets)
+          'Input ${target.uri}: final revalidation changed an original observation.',
+      ]),
+    );
+    expect(
+      changes.map((row) => row['path']),
+      unorderedEquals([
+        'analysis_options.yaml',
+        'lib/app/main.dart',
+        null,
+        null,
+      ]),
+    );
+    expect(
+      changes.map((row) => row['recovery_hints']),
+      everyElement([
+        'Keep the recorded input stable until check finishes and run check again.',
+      ]),
+    );
+  });
+
   test('reachability warnings wait for actual final input replay', () async {
     for (final positive in [true, false]) {
       final root = await dartFixture(
@@ -141,72 +250,68 @@ forbidden_reachability:
       ]);
     }
   });
-  test(
-    'raw policy changes report the baseline endpoint in INPUT_CHANGED',
-    () async {
-      final temporary = await Directory.systemTemp.createTemp(
-        'archway-policy-replay-',
-      );
-      final base = Directory(await temporary.resolveSymbolicLinks());
-      addTearDown(() => base.delete(recursive: true));
-      for (final outside in [false, true]) {
-        final root = await Directory(p.join(base.path, 'repo-$outside'))
-            .create();
-        final actual = p.join(outside ? base.path : root.path, 'actual');
-        await Directory('$actual/child').create(recursive: true);
-        await Link('${root.path}/alias')
-            .create(Platform.isWindows ? actual : p.join(actual, 'child'));
-        const policy =
-            'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
-        final baseline = File(p.join(actual, 'architecture.yaml'))
-          ..writeAsStringSync(policy);
-        File('${root.path}/architecture.yaml').writeAsStringSync(policy);
-        final route = Platform.isWindows
-            ? 'alias/child/../architecture.yaml'
-            : 'alias/../architecture.yaml';
-        final raw = p.join(root.path, route);
-        expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
-        final report = await runZoned(
-          () =>
-              Inspection(adapter: dartAdapterBinding)
-                  .check(RepositorySelection(root.path, route)),
-          zoneValues: {
-            #archwayBeforeInputRecheck: () {
-              baseline.writeAsStringSync('$policy# changed\n');
-            },
+  test('raw policy changes report the baseline endpoint in INPUT_CHANGED', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-policy-replay-',
+    );
+    final base = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => base.delete(recursive: true));
+    for (final outside in [false, true]) {
+      final root = await Directory(p.join(base.path, 'repo-$outside')).create();
+      final actual = p.join(outside ? base.path : root.path, 'actual');
+      await Directory('$actual/child').create(recursive: true);
+      await Link('${root.path}/alias')
+          .create(Platform.isWindows ? actual : p.join(actual, 'child'));
+      const policy =
+          'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+      final baseline = File(p.join(actual, 'architecture.yaml'))
+        ..writeAsStringSync(policy);
+      File('${root.path}/architecture.yaml').writeAsStringSync(policy);
+      final route = Platform.isWindows
+          ? 'alias/child/../architecture.yaml'
+          : 'alias/../architecture.yaml';
+      final raw = p.join(root.path, route);
+      expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
+      final report = await runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path, route)),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () {
+            baseline.writeAsStringSync('$policy# changed\n');
           },
-        );
-        expect(File(raw).readAsStringSync(), '$policy# changed\n');
-        expect(report.status, 'incomplete');
-        expect(report.payload['analysis_complete'], false);
-        expect(
-          jsonObjects(report.payload['unknowns'])
-              .where((row) => row['code'] == 'INPUT_CHANGED')
-              .map((row) => row['path']),
-          [outside ? null : 'actual/architecture.yaml'],
-        );
-        final identity = jsonObject(report.payload['input_identity']);
-        expect(identity['rechecked'], true);
-        expect(identity['changed_inputs'], [
-          outside
-              ? {
-                  'kind': 'external',
-                  'canonical_file_uri': baseline.uri.toString(),
-                }
-              : {'kind': 'repository', 'path': 'actual/architecture.yaml'},
-        ]);
-        expect(
-          identity['aliases'],
-          contains(
-            equals({
-              'observed_file_uri': '${root.uri}$route',
-              'canonical_file_uri': baseline.uri.toString(),
-            }),
-          ),
-        );
-      }
-    },
-  );
+        },
+      );
+      expect(File(raw).readAsStringSync(), '$policy# changed\n');
+      expect(report.status, 'incomplete');
+      expect(report.payload['analysis_complete'], false);
+      expect(
+        jsonObjects(report.payload['unknowns'])
+            .where((row) => row['code'] == 'INPUT_CHANGED')
+            .map((row) => row['path']),
+        [outside ? null : 'actual/architecture.yaml'],
+      );
+      final identity = jsonObject(report.payload['input_identity']);
+      expect(identity['rechecked'], true);
+      expect(identity['changed_inputs'], [
+        outside
+            ? {
+                'kind': 'external',
+                'canonical_file_uri': baseline.uri.toString(),
+              }
+            : {'kind': 'repository', 'path': 'actual/architecture.yaml'},
+      ]);
+      expect(
+        identity['aliases'],
+        contains(
+          equals({
+            'observed_file_uri': '${root.uri}$route',
+            'canonical_file_uri': baseline.uri.toString(),
+          }),
+        ),
+      );
+    }
+  });
 
   test(
     'raw policy without a physical baseline never fabricates a location',
@@ -1125,6 +1230,20 @@ forbidden_reachability:
     expect(shared.readAsStringSync(), original);
     expect(report.status, 'incomplete');
     expectConflict(report.payload);
+    final changed = jsonObjects(report.payload['unknowns'])
+        .where((row) => row['code'] == 'INPUT_CHANGED')
+        .single;
+    expect(jsonObject(report.payload['input_identity'])['changed_inputs'], [
+      {'kind': 'repository', 'path': 'configs/shared.yaml'},
+    ]);
+    expect(changed['path'], 'configs/shared.yaml');
+    expect(
+      changed['message'],
+      'Input configs/shared.yaml: earlier observations conflict (projects: a, b); final revalidation changed an original observation.',
+    );
+    expect(changed['recovery_hints'], [
+      'Restore one stable input for the recorded suppliers and run check again.',
+    ]);
   });
   test('parent absence remains evidence when the compiler subsequently reads the new source', () async {
     final root = await dartFixture(

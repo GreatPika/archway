@@ -1,6 +1,18 @@
+// Native I/O controls, real inspection/Plan and detached identity assertions
+// verify the same replay lifetime through its two existing public consumers.
+// ignore_for_file: number-of-imports
+
+import 'dart:async';
 import 'dart:io';
 
 import 'package:archway/src/inspection/input_observation.dart';
+import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/plan/policy_definition.dart';
+
+import 'support/dart_fixture.dart';
+import 'support/json_values.dart';
+
 import 'package:archway/src/inspection/dart_resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
@@ -112,6 +124,142 @@ void main() {
       expect(inputs.rechecked, false);
     },
   );
+  test('failed replay resets prior success and rethrows the original after all routes', () async {
+    final temporary = await Directory.systemTemp.createTemp('archway-replay-');
+    final base = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => base.delete(recursive: true));
+    final root = Directory(p.join(base.path, 'repo'))..createSync();
+    final first = File(p.join(root.path, 'first'))..writeAsStringSync('first');
+    final second = File(p.join(root.path, 'second'))
+      ..writeAsStringSync('second');
+    File(p.join(root.path, 'before')).writeAsStringSync('same');
+    File(p.join(root.path, 'after')).writeAsStringSync('same');
+    final alias = Link(p.join(root.path, 'alias'))..createSync('before');
+    final external = File(p.join(base.path, 'external'))
+      ..writeAsStringSync('old');
+    final originals = [first.path, second.path, alias.path, external.path];
+    final inputs = ObservedInputs(root.path);
+    for (final native in originals) {
+      inputs.add(await observeInput(native, 'config'));
+    }
+    await inputs.recheck();
+    expect(inputs.rechecked, true);
+    expect(inputs.changed, isEmpty);
+    first.deleteSync();
+    Link(first.path).createSync('first');
+    second.deleteSync();
+    Link(second.path).createSync('second');
+    alias.deleteSync();
+    alias.createSync('after');
+    external.writeAsStringSync('new');
+    final attempts = <String>{};
+    Object? original;
+    StackTrace? originalStack;
+    Object? thrown;
+    StackTrace? thrownStack;
+    try {
+      await IOOverrides.runZoned(
+        () => inputs.recheck(),
+        fseGetTypeSync: (path, follow) {
+          if (originals.contains(path)) attempts.add(path);
+          try {
+            return Zone.root.run(
+              () => FileSystemEntity.typeSync(path, followLinks: follow),
+            );
+          } on Object catch (error, stack) {
+            original ??= error;
+            originalStack ??= stack;
+            rethrow;
+          }
+        },
+      );
+    } on Object catch (error, stack) {
+      thrown = error;
+      thrownStack = stack;
+    }
+    expect(attempts.toList(), originals);
+    expect(thrown, isA<FileSystemException>());
+    // The failing self-link is raised by tracing, after the native kind query.
+    // Captured native failures, when supplied by the host, keep exact identity.
+    if (original != null) {
+      expect(thrown, same(original));
+      expect(thrownStack?.toString(), originalStack?.toString());
+    }
+    expect((thrown as FileSystemException).path, first.path);
+    expect(inputs.toJson()['changed_inputs'], [
+      {'kind': 'external', 'canonical_file_uri': external.uri.toString()},
+      {'kind': 'repository', 'path': 'alias'},
+    ]);
+    expect(inputs.rechecked, false);
+  });
+  test('inspection reports every failed replay resource and retains later changes', () async {
+    final root = await dartFixture();
+    final main = File(p.join(root.path, 'lib', 'app', 'main.dart'));
+    final core = File(p.join(root.path, 'lib', 'core', 'private.dart'));
+    final later = File(p.join(root.path, 'pubspec.yaml'));
+    var replay = false;
+    final attempts = <String>{};
+    final report = await IOOverrides.runZoned(
+      () => runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeInputRecheck: () {
+            main.deleteSync();
+            Link(main.path).createSync('main.dart');
+            core.deleteSync();
+            Link(core.path).createSync('private.dart');
+            later.writeAsStringSync('name: changed\n');
+            replay = true;
+          },
+        },
+      ),
+      fseGetTypeSync: (path, follow) {
+        if (replay && [main.path, core.path, later.path].contains(path)) {
+          attempts.add(path);
+        }
+        return Zone.root.run(
+          () => FileSystemEntity.typeSync(path, followLinks: follow),
+        );
+      },
+    );
+    expect(report.status, 'incomplete');
+    expect(report.payload['analysis_complete'], false);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], false);
+    expect(attempts.toList(), [main.path, core.path, later.path]);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((row) => row['code']), [
+      'INPUT_RECHECK_FAILED',
+      'INPUT_RECHECK_FAILED',
+    ]);
+    expect(errors.map((row) => row['message']), [
+      'Cannot resolve physical route ${main.uri}: filesystem operation refused.',
+      'Cannot resolve physical route ${core.uri}: filesystem operation refused.',
+    ]);
+    expect(
+      errors.map((row) => row['recovery_hints']),
+      everyElement([
+        'Restore access and a stable physical route, then run check again.',
+      ]),
+    );
+    expect(
+      jsonObjects(report.payload['violations']).single['code'],
+      'DEPENDENCY_NOT_ALLOWED',
+    );
+    expect(
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .single['source'],
+      'lib/app/main.dart',
+    );
+    expect(jsonObject(report.payload['input_identity'])['changed_inputs'], [
+      {'kind': 'repository', 'path': 'lib/app'},
+      {'kind': 'repository', 'path': 'lib/app/main.dart'},
+      {'kind': 'repository', 'path': 'lib/core'},
+      {'kind': 'repository', 'path': 'lib/core/private.dart'},
+      {'kind': 'repository', 'path': 'pubspec.yaml'},
+    ]);
+  });
   test(
     'structural kind witnesses refine content and replay every original',
     () async {
