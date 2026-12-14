@@ -1328,7 +1328,17 @@ void main() {
                 : 'Source inventory for lib/fixture.dart is unfinished',
           ),
         );
-        expect(finding['recovery_hints'], isNotEmpty);
+        expect(
+          finding['recovery_hints'],
+          scenario == 'required-condition-gap'
+              ? [
+                  'Include and finish observing the selected source domain lib/, then rerun check.',
+                ]
+              : [
+                  'Restore complete selected source inventory for lib/fixture.dart, then rerun check.',
+                ],
+          reason: scenario,
+        );
         expect(
           negatives
               .where(
