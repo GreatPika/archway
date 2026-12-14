@@ -203,6 +203,12 @@ The binding projects real YAML include nodes onto traced ordinals and selects
 the branch with the original diagnostic's exact include span. Native-order
 adjacency and visited breadth-first traversal select one shortest proven chain
 per distinct original anchor and cause; equal-length paths retain native order.
+For a nested cycle, the wrapped span identifies the repeated file's departing
+include. Disjoint shortest prefix and cycle paths establish the shortest complete
+route directly. If those paths overlap, iterative deepening considers complete
+anchored routes in native order, stops at earlier repeated files and is bounded
+by the number of observed callers. It uses no recursive call stack or additional
+native operations.
 Visible chain coordinates preserve repeated anchors even when their leaf ranges
 coincide. `DART_INCLUDE_CYCLE` identifies the actual closing edge. Missing or
 ambiguous evidence never establishes an edge or moves an offset to another file.

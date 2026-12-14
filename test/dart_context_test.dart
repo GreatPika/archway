@@ -556,7 +556,10 @@ void _testIncludeReadRefusals() {
 
 // Keep context interpretation together: package maps, included descriptors,
 // exclusions and plugins retain their distinct Inspection and CLI evidence.
-// ignore: halstead-volume, source-lines-of-code, maintainability-index
+// Complexity 11 exceeds 10. Scenario loops prepare real include graphs and
+// compare every native cause.
+// Keep their registration at the shared context boundary.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity
 void main() {
   test('invalid UTF8 before returned collection names actual input and retains independent project', () async {
     final root = await _packageMapFixture();
@@ -800,6 +803,58 @@ void main() {
           "Dart analysis options ${prefix}shared.yaml [INVALID_SECTION_FORMAT]: Invalid format for the 'language' section. Include chain: ${prefix}analysis_options.yaml:1:${anchor.$2} --${anchor.$1}--> $prefix${anchor.$3} --shared.yaml--> ${prefix}shared.yaml.",
       ]),
     );
+  });
+  test('nested include cycles choose complete routes across equal prefixes', () async {
+    final root = await dartFixture();
+    for (final entry in {
+      'analysis_options.yaml': 'include: x.yaml\n',
+      'x.yaml': 'include: [b.yaml, c.yaml]\n',
+      'b.yaml': 'include: a.yaml\n',
+      'c.yaml': 'include: a.yaml\n',
+      'a.yaml': 'include: b.yaml\n',
+    }.entries) {
+      await File('${root.path}/${entry.key}').writeAsString(entry.value);
+    }
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    expect(report.payload['analysis_complete'], false);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_INCLUDE_CYCLE',
+      'DART_INCLUDE_CYCLE',
+    ]);
+    final prefix = root.uri.toString();
+    expect(errors.skip(1).toList(), [
+      for (final cause in [
+        (
+          'a.yaml',
+          '${prefix}analysis_options.yaml:1:10 --x.yaml--> ${prefix}x.yaml:1:11 --b.yaml--> ${prefix}b.yaml:1:10 --a.yaml--> ${prefix}a.yaml:1:10 --b.yaml--> ${prefix}b.yaml',
+        ),
+        (
+          'b.yaml',
+          '${prefix}analysis_options.yaml:1:10 --x.yaml--> ${prefix}x.yaml:1:19 --c.yaml--> ${prefix}c.yaml:1:10 --a.yaml--> ${prefix}a.yaml:1:10 --b.yaml--> ${prefix}b.yaml:1:10 --a.yaml--> ${prefix}a.yaml',
+        ),
+      ])
+        {
+          'code': 'DART_INCLUDE_CYCLE',
+          'severity': 'error',
+          'message':
+              'Dart analysis options $prefix${cause.$1} [INCLUDED_FILE_WARNING]: The file includes itself recursively. Include chain: ${cause.$2}.',
+          'rule_pointer': null,
+          'source_range': {
+            'path': cause.$1,
+            'start': {'line': 1, 'column': 10},
+            'end': {'line': 1, 'column': 16},
+          },
+          'project_id': 'app',
+          'path': cause.$1,
+          'recovery_hints': [
+            'Remove the recursive include outside check, then rerun check.',
+          ],
+        },
+    ]);
+    expect(report.payload['violations'], isEmpty);
   });
   test('native include cycle reports its actual closing edge', () async {
     final root = await dartFixture();

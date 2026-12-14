@@ -26,6 +26,10 @@ typedef DartIncludeResolution = ({
 });
 
 /// Entry-local facts only; graph queries never acquire or resolve resources.
+// Weighted complexity 36 exceeds 35. Keep traversal with its captured adjacency
+// and evidence lifetime. Splitting the cycle query would distribute one
+// read-free graph responsibility.
+// ignore: weighted-methods-per-class
 class DartIncludeTrace {
   final edges = <DartIncludeEdge>[];
   final texts = <String, String>{};
@@ -86,6 +90,71 @@ class DartIncludeTrace {
         previous[next] = edge;
         pending.add(next);
       }
+    }
+    return null;
+  }
+
+  /// The diagnostic identifies the repeated file's departure, not its closure.
+  /// Disjoint shortest halves attain the lower bound without enumerating paths.
+  List<DartIncludeEdge>? shortestCycle(
+    DartIncludeEdge start,
+    DartIncludeEdge departure,
+  ) {
+    bool reachesDeparture(DartIncludeEdge edge) =>
+        edge.target == departure.caller;
+    final prefix = shortest(start, reachesDeparture);
+    final cycle = shortest(departure, reachesDeparture);
+    if (prefix == null || cycle == null) return null;
+    final lowerBound = prefix.length + cycle.length;
+    final combined = [...prefix, ...cycle];
+    if (combined.every((edge) => edge.anchor != null) &&
+        combined.map((edge) => edge.caller).toSet().length == lowerBound) {
+      return combined;
+    }
+    for (var limit = lowerBound; limit <= _outgoing.length; limit++) {
+      final path = _cycleWithin(start, departure, limit);
+      if (path != null) return path;
+    }
+    return null;
+  }
+
+  /// Iterative deepening keeps native-order ties and linear working space.
+  /// No file repeats before closure, so observed callers bound the route length.
+  // Halstead volume 1033 exceeds 1000. Keep advancement and backtracking
+  // together so path, active files and frames stay synchronized. Splitting
+  // these transitions would obscure that invariant.
+  // ignore: halstead-volume
+  List<DartIncludeEdge>? _cycleWithin(
+    DartIncludeEdge start,
+    DartIncludeEdge departure,
+    int limit,
+  ) {
+    final path = <DartIncludeEdge>[];
+    final active = <String>{start.caller};
+    final pending = <Iterator<DartIncludeEdge>>[
+      [start].iterator,
+    ];
+    while (pending.isNotEmpty) {
+      if (!pending.last.moveNext()) {
+        pending.removeLast();
+        if (path.isNotEmpty) active.remove(path.removeLast().target);
+        continue;
+      }
+      final edge = pending.last.current;
+      final target = edge.target;
+      if (edge.anchor == null || target == null) continue;
+      if (active.contains(target)) {
+        // A nested warning's departure is below the root. Its first visit
+        // forces that exact departure, so returning here proves the closure.
+        if (target == departure.caller) return [...path, edge];
+        continue;
+      }
+      if (path.length + 1 >= limit) continue;
+      path.add(edge);
+      active.add(target);
+      pending.add(
+        (target == departure.caller ? [departure] : outgoing(target)).iterator,
+      );
     }
     return null;
   }

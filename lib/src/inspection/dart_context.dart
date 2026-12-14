@@ -521,29 +521,12 @@ List<DartIncludeEdge>? _nestedCycleChain(
     if (!traversed.add((edge.caller, edge.uri, edge.target, edge.anchor))) {
       continue;
     }
-    final path = _cyclePath(trace, (start: start, edge: edge));
+    final path = trace.shortestCycle(start, edge);
     if (path != null && (best == null || path.length < best.length)) {
       best = path;
     }
   }
   return _anchoredIncludeChain(best);
-}
-
-List<DartIncludeEdge>? _cyclePath(
-  DartIncludeTrace trace,
-  ({DartIncludeEdge start, DartIncludeEdge edge}) branch,
-) {
-  final prefix = trace.shortest(
-    branch.start,
-    (candidate) => candidate.target == branch.edge.caller,
-  );
-  if (prefix == null) return null;
-  final closing = trace.shortest(
-    branch.edge,
-    (candidate) => candidate.target == branch.edge.caller,
-    initiallyVisited: prefix.map((edge) => edge.caller),
-  );
-  return closing == null ? null : [...prefix, ...closing];
 }
 
 List<DartIncludeEdge>? _anchoredIncludeChain(List<DartIncludeEdge>? path) =>
