@@ -575,9 +575,16 @@ String _ownerLabel(ProvenanceOwner owner) => switch (owner) {
   ProvenanceOwner.origin => 'the dependency origin proof',
 };
 
+// Keep raw-route admission and portable/lossless fallbacks in one ordered safe
+// projection; splitting these checks would obscure their fallback semantics.
+// ignore: cyclomatic-complexity
 String? _safeInputPath(String root, String? native) {
   if (native == null) return null;
   try {
+    // Dot removal can name another input after native alias traversal.
+    if (p.isAbsolute(native) && hasNativeDotSegments(native)) {
+      return observedFileUri(native);
+    }
     final relative = repositoryRelativePath(root, native);
     if (relative != null &&
         !relative.contains('\\') &&

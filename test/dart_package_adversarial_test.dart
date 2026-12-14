@@ -900,6 +900,49 @@ void main() {
       expect(report.payload['tool_errors'], isEmpty);
     },
   );
+  test(
+    'workspace recovery preserves a parent-dot route through an alias',
+    () async {
+      final root = await workspaceFixture();
+      await Directory('${root.path}/actual/child').create(recursive: true);
+      await Link('${root.path}/alias').create('actual/child');
+      await Directory('${root.path}/ghost').create();
+      expect(await Directory('${root.path}/alias/../ghost').exists(), isFalse);
+      final spec = File('${root.path}/pubspec.yaml');
+      await spec.writeAsString(
+        (await spec.readAsString()).replaceFirst(
+          'workspace: [packages/app, packages/core]',
+          'workspace: [packages/app, packages/core, alias/../ghost]',
+        ),
+      );
+      await File(
+        '${root.path}/packages/app/lib/main.dart',
+      ).writeAsString("import 'package:core/value.g.dart'; import 'dart:io';");
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(
+        jsonObjects(jsonObject(report.payload['facts'])['edges'])
+            .map((edge) => jsonObject(edge['resolution'])['kind']),
+        ['unresolved', 'builtin'],
+      );
+      final issue = jsonObjects(report.payload['unknowns'])
+          .singleWhere((unknown) => unknown['code'] == 'UNRESOLVED_IMPORT');
+      expect(issue['recovery_hints'], [
+        'Restore the required directory at ${root.uri}alias/../ghost and verify the workspace manifest, then rerun check.',
+      ]);
+      expect(
+        issue['message'],
+        contains(
+          'required input is confirmed absent during DartResources.canonicalPath(directory)',
+        ),
+      );
+      expect(report.payload['tool_errors'], isEmpty);
+    },
+    skip: Platform.isWindows
+        ? 'POSIX expands aliases before parent-dot traversal.'
+        : false,
+  );
   test('an absolute file URI joins an aliased hosted package root', () async {
     final root = await hostedFixture();
     final file = File('${root.path}/.dart_tool/package_config.json');
