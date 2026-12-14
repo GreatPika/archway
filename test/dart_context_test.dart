@@ -826,6 +826,65 @@ void main() {
       ),
     );
   });
+  test('overlapping native include cycles stop at existing prefix ancestors', () async {
+    final root = await dartFixture();
+    for (final entry in {
+      'analysis_options.yaml': 'include: a.yaml\n',
+      'a.yaml': 'include: b.yaml\n',
+      'b.yaml': 'include: [analysis_options.yaml, c.yaml]\n',
+      'c.yaml': 'include: a.yaml\n',
+    }.entries) {
+      await File('${root.path}/${entry.key}').writeAsString(entry.value);
+    }
+    final report = await _check(root);
+    expect(report.status, 'incomplete');
+    expect(report.payload['analysis_complete'], false);
+    final errors = jsonObjects(report.payload['tool_errors']);
+    expect(errors.map((e) => e['code']), [
+      'DART_ANALYSIS_FAILED',
+      'DART_INCLUDE_CYCLE',
+      'DART_INCLUDE_CYCLE',
+    ]);
+    expect(errors.first['path'], isNull);
+    expect(errors.first['source_range'], isNull);
+    final prefix = root.uri.toString();
+    expect(errors.skip(1).toList(), [
+      for (final cause in [
+        (
+          'b.yaml',
+          11,
+          32,
+          'RECURSIVE_INCLUDE_FILE',
+          '${prefix}analysis_options.yaml:1:10 --a.yaml--> ${prefix}a.yaml:1:10 --b.yaml--> ${prefix}b.yaml:1:11 --analysis_options.yaml--> ${prefix}analysis_options.yaml',
+        ),
+        (
+          'c.yaml',
+          10,
+          16,
+          'INCLUDED_FILE_WARNING',
+          '${prefix}analysis_options.yaml:1:10 --a.yaml--> ${prefix}a.yaml:1:10 --b.yaml--> ${prefix}b.yaml:1:34 --c.yaml--> ${prefix}c.yaml:1:10 --a.yaml--> ${prefix}a.yaml',
+        ),
+      ])
+        {
+          'code': 'DART_INCLUDE_CYCLE',
+          'severity': 'error',
+          'message':
+              'Dart analysis options $prefix${cause.$1} [${cause.$4}]: The file includes itself recursively. Include chain: ${cause.$5}.',
+          'rule_pointer': null,
+          'source_range': {
+            'path': cause.$1,
+            'start': {'line': 1, 'column': cause.$2},
+            'end': {'line': 1, 'column': cause.$3},
+          },
+          'project_id': 'app',
+          'path': cause.$1,
+          'recovery_hints': [
+            'Remove the recursive include outside check, then rerun check.',
+          ],
+        },
+    ]);
+    expect(report.payload['violations'], isEmpty);
+  });
   test('root include cycles preserve duplicate initial anchors and one native closing edge', () async {
     final root = await dartFixture();
     await File('${root.path}/analysis_options.yaml')
