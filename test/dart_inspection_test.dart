@@ -1055,6 +1055,63 @@ void main() {
     }
   });
 
+  test('URI display failure retains unresolved and later forbidden imports', () async {
+    const operand =
+        'https://example.invalid:999999999999999999999999/entry.dart?token=QUERY_SECRET#FRAGMENT_SECRET';
+    final root = await dartFixture(
+      main: "import '$operand';\nimport '../core/private.dart';\n",
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    expect(report.payload['analysis_complete'], false);
+    expect(report.payload['observed'], {
+      'files': 2,
+      'analyzed_files': 2,
+      'edges': 2,
+    });
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(
+      edges.map(
+        (edge) => [edge['specifier'], jsonObject(edge['resolution'])['kind']],
+      ),
+      [
+        [operand, 'unresolved'],
+        ['../core/private.dart', 'local'],
+      ],
+    );
+    final violation = jsonObjects(report.payload['violations']).single;
+    expect(violation['code'], 'DEPENDENCY_NOT_ALLOWED');
+    expect(violation['path'], 'lib/app/main.dart');
+    expect(violation['source_range'], {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 2, 'column': 1},
+      'end': {'line': 2, 'column': 31},
+    });
+    final unknown = jsonObjects(report.payload['unknowns']).single;
+    expect(unknown['code'], 'UNRESOLVED_IMPORT');
+    expect(
+      unknown['message'],
+      "Dart directive URI '(unavailable URI)' at branch 0 has unproven target provenance: compiler target is unavailable.",
+    );
+    expect(unknown['path'], 'lib/app/main.dart');
+    expect(unknown['project_id'], 'app');
+    expect(unknown['source_range'], {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 105},
+    });
+    expect(unknown['recovery_hints'], [
+      'Verify the directive URI and the prepared compiler target, then rerun check.',
+    ]);
+    final display = jsonEncode(report.diagnostics);
+    expect(display, isNot(contains('QUERY_SECRET')));
+    expect(display, isNot(contains('FRAGMENT_SECRET')));
+    expect(display, isNot(contains('FormatException')));
+    expect(report.payload['tool_errors'], isEmpty);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
+
   test('conditional branches retain unique facts and diagnostics at distinct spans', () async {
     final root = await dartFixture(
       main:
