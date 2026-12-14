@@ -184,7 +184,6 @@ class DartAdapter {
 
   // The descriptor, observed inventory and all memberships form one private atom.
   // The caller publishes it only after the complete resource-failure delta check.
-  // ignore: halstead-volume
   _DartContextAdmission _admitContext(
     DriverBasedAnalysisContext context,
     ProjectRequest request,
@@ -419,7 +418,6 @@ class _AdmissionFailures {
 
   // One delivered event must retain its original stage, compatible family,
   // cleanup peer and classified or generic cause before returning.
-  // ignore: source-lines-of-code
   void record(Object error) {
     complete = false;
     if (error case RuntimeFailure(cleanupDiagnostic: final diagnostic?)) {
