@@ -345,6 +345,142 @@ void main() {
     );
   });
 
+  test('expected source-root refusal outside search retains its actual failed prefix', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-expected-root-refusal-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => root.delete(recursive: true));
+    for (final name in ['pkg', 'healthy', 'unrelated']) {
+      await Directory('${root.path}/$name/lib').create(recursive: true);
+      await File('${root.path}/$name/pubspec.yaml')
+          .writeAsString('name: $name');
+      await File('${root.path}/$name/lib/source.dart')
+          .writeAsString('class Source {}');
+      if (name == 'unrelated') continue;
+      await Directory('${root.path}/$name/.dart_tool').create();
+      await File('${root.path}/$name/.dart_tool/package_config.json')
+          .writeAsString(
+            jsonEncode({
+              'configVersion': 2,
+              'packages': [
+                {
+                  'name': name,
+                  'rootUri': '../',
+                  'packageUri': 'lib/',
+                  'languageVersion': '3.13',
+                },
+              ],
+            }),
+          );
+    }
+    await File('${root.path}/architecture.yaml').writeAsString('''
+version: 2
+subsystems: []
+projects:
+  - id: app
+    adapter: dart
+    package_roots: [pkg/, healthy/]
+scope: []
+exclude: []
+nodes: []
+external_dependencies:
+  packages:
+    - {project: app, root: pkg/}
+    - {project: app, root: healthy/}
+structure:
+  discovery:
+    selected:
+      project: app
+      bindings: [pkg/, healthy/]
+      scope: [healthy/]
+      exclude: []
+      source_roots: [lib/]
+''');
+    final outside = Zone.current;
+    final attempted = <String>[];
+    var prefixAttempts = 0;
+    final report = await IOOverrides.runZoned(
+      () =>
+          Inspection(adapter: dartAdapterBinding)
+              .check(RepositorySelection(root.path)),
+      fseGetType: (path, followLinks) async {
+        attempted.add(path);
+        if (path == '${root.path}/pkg' && ++prefixAttempts == 2) {
+          // The root inventory succeeds; the demanded prefix visit is refused.
+          throw FileSystemException(
+            'private prefix content',
+            path,
+            const OSError('denied', 13),
+          );
+        }
+        return outside.run(
+          () => FileSystemEntity.type(path, followLinks: followLinks),
+        );
+      },
+    );
+    final unknowns = jsonObjects(report.payload['unknowns']);
+    expect(report.payload['tool_errors'], isEmpty);
+    expect(report.payload['policy_valid'], true);
+    final failure = unknowns.singleWhere(
+      (row) =>
+          row['rule_pointer'] == '/structure/discovery/selected/source_roots/0',
+    );
+    expect(failure['code'], 'STRUCTURE_UNAVAILABLE');
+    expect(failure['path'], 'pkg/lib/');
+    expect(failure['project_id'], 'app');
+    expect(
+      failure['message'],
+      contains('Cannot inspect kind pkg: permission denied.'),
+    );
+    expect(failure['message'], isNot(contains('private prefix content')));
+    expect(failure['recovery_hints'], [
+      'Restore access and a stable physical route, then run check again.',
+    ]);
+    expect(
+      unknowns.where(
+        (row) => row['rule_pointer'] == '/structure/discovery/selected',
+      ),
+      isEmpty,
+      reason: 'The independent healthy search remains complete.',
+    );
+    expect(
+      jsonObjects(report.payload['violations']).where(
+        (row) =>
+            row['path'] == 'healthy/' ||
+            row['code'] == 'STRUCTURE_SOURCE_ROOT_INVALID',
+      ),
+      isEmpty,
+    );
+    expect(
+      jsonObjects(jsonObject(report.payload['coverage'])['files']),
+      isEmpty,
+    );
+    final identity = jsonObject(report.payload['input_identity']);
+    expect(identity['rechecked'], true);
+    expect(identity['changed_inputs'], isEmpty);
+    final inputs = jsonObjects(identity['inputs']);
+    expect(
+      inputs.where((row) => jsonObject(row['location'])['path'] == 'healthy'),
+      isNotEmpty,
+    );
+    expect(
+      inputs.where(
+        (row) =>
+            jsonObject(row['location'])['path'] == 'pkg/lib' &&
+            row['presence'] == 'absent',
+      ),
+      isEmpty,
+      reason: 'A refused probe cannot create source-root absence evidence.',
+    );
+    expect(
+      attempted.where((path) => p.isWithin('${root.path}/unrelated', path)),
+      isEmpty,
+      reason:
+          'Exact probes add no recursive search or unrelated sibling visits.',
+    );
+  });
+
   test('listing refusal keeps source and search gaps separate with genuine directory proof', () async {
     for (final source in [true, false]) {
       final temporary = await Directory.systemTemp.createTemp(

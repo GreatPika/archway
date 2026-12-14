@@ -128,8 +128,8 @@ class _CorpusTraversal {
 
   // A failure qualifies only the purposes that actually attempted this route.
   // Pending narrow requests keep their own gap even if a broad purpose succeeds.
-  // Source attribution and independent search propagation share the selected-purpose fork; splitting would repeat selection.
-  // ignore: number-of-parameters, cyclomatic-complexity
+  // Source/search coverage and exact-probe refusal share the selected-purpose fork; splitting would repeat selection.
+  // ignore: number-of-parameters, cyclomatic-complexity, halstead-volume
   void _fail(
     String gap,
     Iterable<_Purpose> purposes,
@@ -155,6 +155,10 @@ class _CorpusTraversal {
         );
       }
       if (purpose.descend) purpose.search?.fail(logicalGap, refusal);
+      if (purpose case _Purpose(rootKey: final rootKey?, probe: final probe?)
+          when refusal != null) {
+        probe.sourceRootRefusals[rootKey] = refusal;
+      }
     }
     for (final location in sourceLocations) {
       unknowns.add(
@@ -854,11 +858,13 @@ class _PackageProgress {
   bool mainInSearch = false;
   String? mainPath;
   final roots = <String, SourceRootFact>{};
+  final sourceRootRefusals = <String, InputRefusal>{};
   DiscoveredPackage freeze() => DiscoveredPackage(
     mainFile,
     roots,
     mainInSearch: mainInSearch,
     mainPath: mainPath,
+    sourceRootRefusals: sourceRootRefusals,
   );
 }
 

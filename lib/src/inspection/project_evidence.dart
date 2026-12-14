@@ -75,6 +75,8 @@ class DiscoveredPackage {
   final bool mainInSearch;
   final String? mainPath;
   final Map<String, SourceRootFact> sourceRoots;
+  // Refused demands carry no kind or absence proof; sourceRoots owns known facts.
+  final Map<String, InputRefusal> sourceRootRefusals;
   bool get isCandidate =>
       mainFile &&
       mainInSearch &&
@@ -86,7 +88,9 @@ class DiscoveredPackage {
     Map<String, SourceRootFact> sourceRoots, {
     required this.mainInSearch,
     this.mainPath,
-  }) : sourceRoots = Map.unmodifiable(sourceRoots);
+    Map<String, InputRefusal> sourceRootRefusals = const {},
+  }) : sourceRoots = Map.unmodifiable(sourceRoots),
+       sourceRootRefusals = Map.unmodifiable(sourceRootRefusals);
 }
 
 class SourceRootFact {
