@@ -596,14 +596,23 @@ List<Map<String, Object?>> _pruningIssues(
   return [
     for (final MapEntry(key: file, value: evidence) in pruned.entries)
       for (final pruning in evidence)
-        {
-          'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
-          'path': file,
-          'message':
-              'Dart Analyzer skipped context discovery under '
-              '${p.split(p.relative(pruning.directory, from: request.selection.root)).join('/')} '
-              'because of analyzer.exclude pattern ${jsonEncode(pruning.pattern)}'
-              '${pruning.source == null ? '' : ' declared in ${pruning.source}'}.',
-        },
+        _pruningIssue(pruning, file, request.selection.root),
   ];
 }
+
+Map<String, Object?> _pruningIssue(
+  DartPruningEvidence pruning,
+  String file,
+  String repositoryRoot,
+) => {
+  'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+  'path': file,
+  'recovery_hints': const [
+    "If context discovery is intended, narrow the reported analyzer.exclude pattern. For an intended prepared nested package, list its root under the project's package_roots, then rerun check.",
+  ],
+  'message':
+      'Dart Analyzer skipped context discovery under '
+      '${p.split(p.relative(pruning.directory, from: repositoryRoot)).join('/')} '
+      'because of analyzer.exclude pattern ${jsonEncode(pruning.pattern)}'
+      '${pruning.source == null ? '' : ' declared in ${pruning.source}'}.',
+};
