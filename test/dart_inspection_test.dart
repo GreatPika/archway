@@ -202,59 +202,146 @@ void main() {
     },
   );
 
-  test(
-    'selected real Flutter metadata failures preserve preparation guidance and valid source control',
-    () async {
-      final root = await dartFixture(main: 'class Main {}');
+  group('Dart SDK preparation', () {
+    Directory? probeDirectory;
+    late File probe;
+    setUpAll(() async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-sdk-check-',
+      );
+      probeDirectory = temporary;
+      probe = await _compileSdkProbe(temporary);
+    });
+    tearDownAll(() async {
+      final temporary = probeDirectory;
+      if (temporary != null) await temporary.delete(recursive: true);
+    });
+
+    test(
+      'selected real Flutter metadata failures preserve preparation guidance and valid source control',
+      () async {
+        final root = await dartFixture(main: 'class Main {}');
+        final actual = File(Platform.resolvedExecutable).parent.parent;
+        final flutter = actual.parent.parent.parent;
+        final version = File('${actual.path}/version')
+            .readAsStringSync()
+            .trim();
+        for (final state in [
+          'malformed',
+          'contradictory',
+          'incomplete',
+          'engine-disagreement',
+          'missing-library',
+          'valid',
+        ]) {
+          final installation = await _controlledSdk('unused launcher metadata');
+          final sdk = Directory('${installation.path}/bin/cache/dart-sdk');
+          await Directory('${sdk.path}/bin').create(recursive: true);
+          final binary = File(
+            '${sdk.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
+          );
+          await File(
+            '${actual.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
+          ).copy(binary.path);
+          await File('${actual.path}/version').copy('${sdk.path}/version');
+          if (state != 'missing-library') {
+            await Link('${sdk.path}/lib').create('${actual.path}/lib');
+          }
+          final manifest = File(
+            '${installation.path}/bin/cache/flutter.version.json',
+          );
+          await File('${flutter.path}/bin/cache/flutter.version.json')
+              .copy(manifest.path);
+          if (state == 'contradictory') {
+            final value = jsonObject(jsonDecode(await manifest.readAsString()));
+            value['channel'] = 'dev';
+            await manifest.writeAsString(jsonEncode(value));
+          }
+          if (state == 'malformed') {
+            await manifest.writeAsString('PASSWORD_SENTINEL {bad json');
+          }
+          if (state != 'incomplete') {
+            await File('${flutter.path}/bin/cache/engine.stamp')
+                .copy('${installation.path}/bin/cache/engine.stamp');
+          }
+          if (state == 'engine-disagreement') {
+            await File('${installation.path}/bin/cache/engine.stamp')
+                .writeAsString('wrong engine');
+          }
+          final witness = await _sdkCheck(
+            probe,
+            root,
+            '${installation.path}/bin',
+          );
+          expect(witness['launches'], [
+            {
+              'executable': binary.uri.toFilePath(),
+              'arguments': ['--suppress-analytics', '--version'],
+            },
+          ]);
+          final payload = jsonObject(witness['payload']);
+          final errors = jsonObjects(payload['tool_errors']);
+          if (state == 'valid') {
+            expect(witness['sdk_version'], version);
+            expect(errors, isEmpty);
+            expect(payload['analysis_complete'], true);
+          } else {
+            expect(witness['sdk_version'], isNull);
+            expect(errors.map((row) => row['code']), [
+              'DART_SDK_METADATA_INVALID',
+              'DART_SDK_UNAVAILABLE',
+            ]);
+            expect(
+              errors.first['message'],
+              contains(
+                ['malformed', 'contradictory'].contains(state)
+                    ? manifest.uri.toString()
+                    : state == 'missing-library'
+                    ? 'libraries.json'
+                    : 'engine.stamp',
+              ),
+            );
+            expect(errors.first['recovery_hints'], [
+              'Repair or prepare the selected stable Flutter SDK cache outside check before running check; check never runs Flutter launchers or preparation.',
+            ]);
+            expect(errors.first['message'], contains(version));
+            expect(jsonEncode(witness), isNot(contains('PASSWORD_SENTINEL')));
+          }
+        }
+        final genuine = await _sdkCheck(probe, root, '${actual.path}/bin');
+        expect(genuine['sdk_version'], version);
+        expect(jsonObject(genuine['payload'])['tool_errors'], isEmpty);
+        expect(jsonObject(genuine['payload'])['analysis_complete'], true);
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+      skip: Platform.environment['ARCHWAY_FLUTTER_FIXTURE'] == null
+          ? 'Requires the prepared Flutter fixture and its embedded Dart test driver.'
+          : false,
+    );
+
+    test('selected SDK library metadata and real binary disagreement retain safe version with valid control', () async {
+      final root = await dartFixture();
       final actual = File(Platform.resolvedExecutable).parent.parent;
-      final flutter = actual.parent.parent.parent;
       final version = File('${actual.path}/version').readAsStringSync().trim();
-      for (final state in [
-        'malformed',
-        'contradictory',
-        'incomplete',
-        'engine-disagreement',
-        'missing-library',
-        'valid',
-      ]) {
-        final installation = await _controlledSdk('unused launcher metadata');
-        final sdk = Directory('${installation.path}/bin/cache/dart-sdk');
-        await Directory('${sdk.path}/bin').create(recursive: true);
-        final binary = File(
-          '${sdk.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
+      for (final state in ['missing-library', 'mismatch', 'valid']) {
+        final sdk = await _controlledSdk(
+          state == 'mismatch' ? '3.0.0' : version,
+          executable: File.fromUri(
+            actual.uri.resolve(
+              'bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
+            ),
+          ),
         );
-        await File(
-          '${actual.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
-        ).copy(binary.path);
-        await File('${actual.path}/version').copy('${sdk.path}/version');
+        final binary = File.fromUri(
+          sdk.uri.resolve('bin/${Platform.isWindows ? 'dart.exe' : 'dart'}'),
+        );
         if (state != 'missing-library') {
           await Link('${sdk.path}/lib').create('${actual.path}/lib');
         }
-        final manifest = File(
-          '${installation.path}/bin/cache/flutter.version.json',
-        );
-        await File('${flutter.path}/bin/cache/flutter.version.json')
-            .copy(manifest.path);
-        if (state == 'contradictory') {
-          final value = jsonObject(jsonDecode(await manifest.readAsString()));
-          value['channel'] = 'dev';
-          await manifest.writeAsString(jsonEncode(value));
-        }
-        if (state == 'malformed') {
-          await manifest.writeAsString('PASSWORD_SENTINEL {bad json');
-        }
-        if (state != 'incomplete') {
-          await File('${flutter.path}/bin/cache/engine.stamp')
-              .copy('${installation.path}/bin/cache/engine.stamp');
-        }
-        if (state == 'engine-disagreement') {
-          await File('${installation.path}/bin/cache/engine.stamp')
-              .writeAsString('wrong engine');
-        }
-        final witness = await _sdkCheck(root, '${installation.path}/bin');
+        final witness = await _sdkCheck(probe, root, '${sdk.path}/bin');
         expect(witness['launches'], [
           {
-            'executable': binary.path,
+            'executable': binary.uri.toFilePath(),
             'arguments': ['--suppress-analytics', '--version'],
           },
         ]);
@@ -273,171 +360,117 @@ void main() {
           expect(
             errors.first['message'],
             contains(
-              ['malformed', 'contradictory'].contains(state)
-                  ? manifest.uri.toString()
-                  : state == 'missing-library'
-                  ? 'libraries.json'
-                  : 'engine.stamp',
+              state == 'mismatch'
+                  ? 'metadata version 3.0.0 disagree'
+                  : sdk.uri.resolve('lib/libraries.json').toString(),
             ),
           );
-          expect(errors.first['recovery_hints'], [
-            'Repair or prepare the selected stable Flutter SDK cache outside check before running check; check never runs Flutter launchers or preparation.',
-          ]);
-          expect(errors.first['message'], contains(version));
-          expect(jsonEncode(witness), isNot(contains('PASSWORD_SENTINEL')));
+          expect(errors.first['message'], contains('version $version'));
+          expect(errors.first['recovery_hints'], isNotEmpty);
         }
       }
-      final genuine = await _sdkCheck(root, '${actual.path}/bin');
-      expect(genuine['sdk_version'], version);
-      expect(jsonObject(genuine['payload'])['tool_errors'], isEmpty);
-      expect(jsonObject(genuine['payload'])['analysis_complete'], true);
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-    skip: Platform.environment['ARCHWAY_FLUTTER_FIXTURE'] == null
-        ? 'Requires the prepared Flutter fixture and its embedded Dart test driver.'
-        : false,
-  );
+    });
 
-  test('selected SDK library metadata and real binary disagreement retain safe version with valid control', () async {
-    final root = await dartFixture();
-    final actual = File(Platform.resolvedExecutable).parent.parent;
-    final version = File('${actual.path}/version').readAsStringSync().trim();
-    for (final state in ['missing-library', 'mismatch', 'valid']) {
-      final sdk = await _controlledSdk(state == 'mismatch' ? '3.0.0' : version);
-      final binary = File(
-        '${sdk.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
-      );
-      await File(
-        '${actual.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}',
-      ).copy(binary.path);
-      if (state != 'missing-library') {
-        await Link('${sdk.path}/lib').create('${actual.path}/lib');
-      }
-      final witness = await _sdkCheck(root, '${sdk.path}/bin');
-      expect(witness['launches'], [
-        {
-          'executable': binary.path,
-          'arguments': ['--suppress-analytics', '--version'],
-        },
-      ]);
-      final payload = jsonObject(witness['payload']);
-      final errors = jsonObjects(payload['tool_errors']);
-      if (state == 'valid') {
-        expect(witness['sdk_version'], version);
-        expect(errors, isEmpty);
-        expect(payload['analysis_complete'], true);
-      } else {
-        expect(witness['sdk_version'], isNull);
+    test('malformed and absent SDK version metadata retain the actual resource without leaking bodies', () async {
+      final root = await dartFixture();
+      for (final present in [true, false]) {
+        final sdk = await _controlledSdk(
+          'PASSWORD_SENTINEL [invalid metadata]',
+        );
+        final metadata = File('${sdk.path}/version');
+        if (!present) await metadata.delete();
+        final witness = await _sdkCheck(probe, root, '${sdk.path}/bin');
+        final errors = jsonObjects(
+          jsonObject(witness['payload'])['tool_errors'],
+        );
         expect(errors.map((row) => row['code']), [
           'DART_SDK_METADATA_INVALID',
           'DART_SDK_UNAVAILABLE',
         ]);
-        expect(
-          errors.first['message'],
-          contains(
-            state == 'mismatch'
-                ? 'metadata version 3.0.0 disagree'
-                : '${sdk.path}/lib/libraries.json',
-          ),
-        );
-        expect(errors.first['message'], contains('version $version'));
-        expect(errors.first['recovery_hints'], isNotEmpty);
+        expect(errors.first['message'], contains(metadata.uri.toString()));
+        expect(errors.first['recovery_hints'], [
+          'Repair or reinstall the selected external Dart SDK before running check; check does not prepare SDK files.',
+        ]);
+        expect(jsonEncode(witness), isNot(contains('PASSWORD_SENTINEL')));
+        expect(witness['sdk_version'], isNull);
+        expect(witness['launches'], isEmpty);
       }
-    }
-  });
+    });
 
-  test('malformed and absent SDK version metadata retain the actual resource without leaking bodies', () async {
-    final root = await dartFixture();
-    for (final present in [true, false]) {
-      final sdk = await _controlledSdk('PASSWORD_SENTINEL [invalid metadata]');
-      final metadata = File('${sdk.path}/version');
-      if (!present) await metadata.delete();
-      final witness = await _sdkCheck(root, '${sdk.path}/bin');
-      final errors = jsonObjects(jsonObject(witness['payload'])['tool_errors']);
-      expect(errors.map((row) => row['code']), [
-        'DART_SDK_METADATA_INVALID',
-        'DART_SDK_UNAVAILABLE',
-      ]);
-      expect(errors.first['message'], contains(metadata.uri.toString()));
-      expect(errors.first['recovery_hints'], [
-        'Repair or reinstall the selected external Dart SDK before running check; check does not prepare SDK files.',
-      ]);
-      expect(jsonEncode(witness), isNot(contains('PASSWORD_SENTINEL')));
-      expect(witness['sdk_version'], isNull);
-      expect(witness['launches'], isEmpty);
-    }
-  });
-
-  test('unsupported stable and prerelease SDK metadata report actual bounds without launching', () async {
-    final root = await dartFixture();
-    final maximum = ExperimentStatus.currentVersion;
-    for (final version in [
-      '${maximum.major}.${maximum.minor + 1}.0',
-      '3.13.0-dev.1',
-      '2.11.0',
-      '3.13.0+build.1',
-    ]) {
-      final sdk = await _controlledSdk(version);
-      final witness = await _sdkCheck(root, '${sdk.path}/bin');
-      expect(witness['sdk_version'], isNull);
-      expect(witness['launches'], isEmpty);
-      final errors = jsonObjects(jsonObject(witness['payload'])['tool_errors']);
-      expect(errors.map((row) => row['code']), [
-        'DART_SDK_UNAVAILABLE',
-        'DART_SDK_VERSION_UNSUPPORTED',
-      ]);
-      expect(
-        errors.last['message'],
-        'Dart runtime preparation: SDK version $version is unsupported. '
-        'Supported: stable Dart 2.12–2.19 or Dart 3 with language at most $maximum. '
-        'Resource: ${File('${sdk.path}/version').uri}.',
-      );
-      expect(errors.last['recovery_hints'], [
-        'Select a supported stable Dart SDK outside the project on PATH before running check.',
-      ]);
-      for (final error in errors) {
-        expect(error['project_id'], 'app');
-        expect(error['path'], isNull);
-        expect(error['source_range'], isNull);
-      }
-    }
-  });
-
-  test(
-    'missing external SDK reports its prerequisite without launching',
-    () async {
+    test('unsupported stable and prerelease SDK metadata report actual bounds without launching', () async {
       final root = await dartFixture();
-      final witness = await _sdkCheck(root, '');
-      expect(witness['sdk_version'], isNull);
-      expect(witness['launches'], isEmpty);
-      final payload = jsonObject(witness['payload']);
-      expect(payload['tool_errors'], [
-        {
-          'code': 'DART_SDK_NOT_FOUND',
-          'severity': 'error',
-          'message': 'Dart runtime preparation: no external Dart SDK on PATH.',
-          'path': null,
-          'source_range': null,
-          'project_id': 'app',
-          'rule_pointer': null,
-          'recovery_hints': [
-            'Install a supported stable Dart SDK outside the project and add its bin directory to PATH before running check.',
-          ],
-        },
-        {
-          'code': 'DART_SDK_UNAVAILABLE',
-          'severity': 'error',
-          'message': 'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
-          'path': null,
-          'source_range': null,
-          'project_id': 'app',
-          'rule_pointer': null,
-          'recovery_hints': <String>[],
-        },
-      ]);
-      expect(payload['analysis_complete'], false);
-    },
-  );
+      final maximum = ExperimentStatus.currentVersion;
+      for (final version in [
+        '${maximum.major}.${maximum.minor + 1}.0',
+        '3.13.0-dev.1',
+        '2.11.0',
+        '3.13.0+build.1',
+      ]) {
+        final sdk = await _controlledSdk(version);
+        final witness = await _sdkCheck(probe, root, '${sdk.path}/bin');
+        expect(witness['sdk_version'], isNull);
+        expect(witness['launches'], isEmpty);
+        final errors = jsonObjects(
+          jsonObject(witness['payload'])['tool_errors'],
+        );
+        expect(errors.map((row) => row['code']), [
+          'DART_SDK_UNAVAILABLE',
+          'DART_SDK_VERSION_UNSUPPORTED',
+        ]);
+        expect(
+          errors.last['message'],
+          'Dart runtime preparation: SDK version $version is unsupported. '
+          'Supported: stable Dart 2.12–2.19 or Dart 3 with language at most $maximum. '
+          'Resource: ${File('${sdk.path}/version').uri}.',
+        );
+        expect(errors.last['recovery_hints'], [
+          'Select a supported stable Dart SDK outside the project on PATH before running check.',
+        ]);
+        for (final error in errors) {
+          expect(error['project_id'], 'app');
+          expect(error['path'], isNull);
+          expect(error['source_range'], isNull);
+        }
+      }
+    });
+
+    test(
+      'missing external SDK reports its prerequisite without launching',
+      () async {
+        final root = await dartFixture();
+        final witness = await _sdkCheck(probe, root, '');
+        expect(witness['sdk_version'], isNull);
+        expect(witness['launches'], isEmpty);
+        final payload = jsonObject(witness['payload']);
+        expect(payload['tool_errors'], [
+          {
+            'code': 'DART_SDK_NOT_FOUND',
+            'severity': 'error',
+            'message':
+                'Dart runtime preparation: no external Dart SDK on PATH.',
+            'path': null,
+            'source_range': null,
+            'project_id': 'app',
+            'rule_pointer': null,
+            'recovery_hints': [
+              'Install a supported stable Dart SDK outside the project and add its bin directory to PATH before running check.',
+            ],
+          },
+          {
+            'code': 'DART_SDK_UNAVAILABLE',
+            'severity': 'error',
+            'message': 'Dart runtime preparation failed; see the specific operational causes. Failed source assignments for this project: 2.',
+            'path': null,
+            'source_range': null,
+            'project_id': 'app',
+            'rule_pointer': null,
+            'recovery_hints': <String>[],
+          },
+        ]);
+        expect(payload['analysis_complete'], false);
+      },
+    );
+  });
 
   test(
     'passing file examples preserve real clean and violating check facts',
@@ -1575,10 +1608,8 @@ void main() {
 
 // Isolated PATH controls genuine external selection. The runner uses the real
 // binding and records only physical starts at Inspection's existing OS boundary.
-Future<Map<String, Object?>> _sdkCheck(Directory root, String path) async {
-  final temporary = await Directory.systemTemp.createTemp('archway-sdk-check-');
-  addTearDown(() => temporary.delete(recursive: true));
-  final runner = File('${temporary.path}/check.dart');
+Future<File> _compileSdkProbe(Directory temporary) async {
+  final runner = File.fromUri(temporary.uri.resolve('check.dart'));
   await runner.writeAsString(r"""
 import 'dart:convert';
 import 'dart:io';
@@ -1599,32 +1630,63 @@ Future<void> main(List<String> args) async {
     'sdk_version': report.analysisRuntimeVersion, 'launches': launches}));
 }
 """);
+  final kernel = File.fromUri(temporary.uri.resolve('check.dill'));
   final result = await Process.run(
     File(Platform.resolvedExecutable).uri
         .resolve(Platform.isWindows ? 'dart.exe' : 'dart')
         .toFilePath(),
     [
+      '--suppress-analytics',
+      'compile',
+      'kernel',
       '--packages=${File('.dart_tool/package_config.json').absolute.path}',
       runner.path,
-      root.path,
+      '-o',
+      kernel.path,
     ],
+    stdoutEncoding: utf8,
+    stderrEncoding: utf8,
+  );
+  expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+  expect(await kernel.exists(), true);
+  return kernel;
+}
+
+Future<Map<String, Object?>> _sdkCheck(
+  File probe,
+  Directory root,
+  String path,
+) async {
+  final result = await Process.run(
+    File(Platform.resolvedExecutable).uri
+        .resolve(Platform.isWindows ? 'dart.exe' : 'dart')
+        .toFilePath(),
+    [probe.path, root.path],
     environment: {...Platform.environment, 'PATH': path},
     includeParentEnvironment: false,
+    stdoutEncoding: utf8,
+    stderrEncoding: utf8,
   );
   expect(result.exitCode, 0, reason: '${result.stderr}');
   expect(result.stderr, '');
   return jsonObject(jsonDecode(result.stdout as String));
 }
 
-Future<Directory> _controlledSdk(String version) async {
+Future<Directory> _controlledSdk(String version, {File? executable}) async {
   final temporary = await Directory.systemTemp.createTemp(
     'archway-sdk-metadata-',
   );
   final sdk = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => sdk.delete(recursive: true));
   await Directory('${sdk.path}/bin').create();
-  await File('${sdk.path}/bin/${Platform.isWindows ? 'dart.exe' : 'dart'}')
-      .writeAsString('Rejected candidates must never execute.');
+  final binary = File.fromUri(
+    sdk.uri.resolve('bin/${Platform.isWindows ? 'dart.exe' : 'dart'}'),
+  );
+  if (executable == null) {
+    await binary.writeAsString('Rejected candidates must never execute.');
+  } else {
+    await executable.copy(binary.path);
+  }
   await File('${sdk.path}/version').writeAsString(version);
   return sdk;
 }

@@ -1,6 +1,5 @@
 // Explicit dependencies keep selected SDK metadata checks connected to the same
 // native provider used for package and embedder proof.
-// ignore_for_file: number-of-imports
 
 import 'dart:convert';
 import 'dart:io';
