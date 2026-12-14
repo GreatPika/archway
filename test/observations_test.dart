@@ -331,7 +331,12 @@ void main() {
             main.deleteSync();
             Link(main.path).createSync('main.dart');
             core.deleteSync();
-            Link(core.path).createSync('private.dart');
+            Link(core.path).createSync('hop-0');
+            for (var index = 0; index < 40; index++) {
+              Link(p.join(core.parent.path, 'hop-$index'))
+                  .createSync(index == 39 ? 'endpoint' : 'hop-${index + 1}');
+            }
+            File(p.join(core.parent.path, 'endpoint')).writeAsStringSync('end');
             later.writeAsStringSync('name: changed\n');
             replay = true;
           },
@@ -356,15 +361,15 @@ void main() {
       'INPUT_RECHECK_FAILED',
     ]);
     expect(errors.map((row) => row['message']), [
-      'Cannot resolve physical route ${main.uri}: filesystem operation refused.',
-      'Cannot resolve physical route ${core.uri}: filesystem operation refused.',
+      'Cannot resolve physical route ${main.uri}: the symbolic link route contains a cycle.',
+      'Cannot resolve physical route ${File(p.join(core.parent.path, 'hop-39')).uri}: the symbolic link route exceeds the 40-link limit.',
     ]);
-    expect(
-      errors.map((row) => row['recovery_hints']),
-      everyElement([
-        'Restore access and a stable physical route, then run check again.',
-      ]),
-    );
+    expect(errors.map((row) => row['recovery_hints']), [
+      ['Remove the symbolic link cycle and run check again.'],
+      [
+        'Shorten the symbolic link route to at most 40 links and run check again.',
+      ],
+    ]);
     expect(
       jsonObjects(report.payload['violations']).single['code'],
       'DEPENDENCY_NOT_ALLOWED',
