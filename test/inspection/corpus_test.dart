@@ -398,16 +398,19 @@ structure:
       source_roots: [lib/]
 ''');
     final outside = Zone.current;
+    final prefix = p.join(root.path, 'pkg');
     final attempted = <String>[];
     var prefixAttempts = 0;
+    var refusalInjected = false;
     final report = await IOOverrides.runZoned(
       () =>
           Inspection(adapter: dartAdapterBinding)
               .check(RepositorySelection(root.path)),
       fseGetType: (path, followLinks) async {
         attempted.add(path);
-        if (path == '${root.path}/pkg' && ++prefixAttempts == 2) {
+        if (path == prefix && !followLinks && ++prefixAttempts == 2) {
           // The root inventory succeeds; the demanded prefix visit is refused.
+          refusalInjected = true;
           throw FileSystemException(
             'private prefix content',
             path,
@@ -418,6 +421,11 @@ structure:
           () => FileSystemEntity.type(path, followLinks: followLinks),
         );
       },
+    );
+    expect(
+      refusalInjected,
+      true,
+      reason: 'The second no-follow sample must refuse the demanded prefix.',
     );
     final unknowns = jsonObjects(report.payload['unknowns']);
     expect(report.payload['tool_errors'], isEmpty);
@@ -474,7 +482,9 @@ structure:
       reason: 'A refused probe cannot create source-root absence evidence.',
     );
     expect(
-      attempted.where((path) => p.isWithin('${root.path}/unrelated', path)),
+      attempted.where(
+        (path) => p.isWithin(p.join(root.path, 'unrelated'), path),
+      ),
       isEmpty,
       reason:
           'Exact probes add no recursive search or unrelated sibling visits.',
