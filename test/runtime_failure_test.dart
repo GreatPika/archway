@@ -721,7 +721,22 @@ forbidden_reachability:
               }
               Timer(const Duration(milliseconds: 10), () {
                 (fault == 'stdout' ? failed.output : failed.errors).addError(
-                  const FileSystemException('injected pipe read failure'),
+                  switch (fault) {
+                    'stdout' => SocketException(
+                      'injected socket read failure',
+                      osError: const OSError('injected OS failure', 5),
+                      address: InternetAddress('192.0.2.24'),
+                      port: 9417,
+                    ),
+                    'stderr' => const FileSystemException(
+                      'injected pipe read failure',
+                      '/injected/private/pipe',
+                      OSError('injected OS failure', 13),
+                    ),
+                    _ => const FileSystemException(
+                      'injected pipe read failure',
+                    ),
+                  },
                 );
                 Timer(
                   const Duration(milliseconds: 50),
@@ -737,7 +752,9 @@ forbidden_reachability:
       expect(launches, 1);
       expect(failed.killed, true);
       final failureMessage = switch (fault) {
-        'stdout' => 'Runtime stdout read failed (FileSystemException).',
+        'stdout' => 'Runtime stdout read failed (SocketException, OS code 5).',
+        'stderr' =>
+          'Runtime stderr read failed (FileSystemException, OS code 13).',
         'stdin' => 'Runtime stdin write failed (StateError).',
         'stdin async' => 'Runtime stdin close failed (StateError).',
         _ => 'Runtime stderr read failed (FileSystemException).',
@@ -763,6 +780,8 @@ forbidden_reachability:
         everyElement([hint]),
       );
       expect(report.payload.toString(), isNot(contains('injected')));
+      expect(report.payload.toString(), isNot(contains('192.0.2.24')));
+      expect(report.payload.toString(), isNot(contains('9417')));
       expect(
         jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
         isNot(contains('RUNTIME_CLEANUP_UNCONFIRMED')),

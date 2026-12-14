@@ -92,7 +92,12 @@ class RuntimeFailure implements Exception {
     if (cause is _RuntimeProcessFailure) {
       return '${_operation ?? 'Runtime operation'}: ${cause.message}';
     }
-    final code = cause is ProcessException ? cause.errorCode : null;
+    final code = switch (cause) {
+      ProcessException(:final errorCode) => errorCode,
+      SocketException(osError: OSError(:final errorCode)) => errorCode,
+      FileSystemException(osError: OSError(:final errorCode)) => errorCode,
+      _ => null,
+    };
     return '${_operation ?? 'Runtime operation'} failed (${cause.runtimeType}'
         '${code == null ? '' : ', OS code $code'}).';
   }
