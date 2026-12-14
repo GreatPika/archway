@@ -1245,6 +1245,120 @@ forbidden_reachability:
       'Restore one stable input for the recorded suppliers and run check again.',
     ]);
   });
+  test(
+    'each changed resource names only its own conflicting suppliers',
+    () async {
+      final root = await projectsFixture(includeIndependentPackage: true);
+      for (final path in [
+        'lib/main.dart',
+        'lib/private.dart',
+        'pubspec.yaml',
+        '.dart_tool/package_config.json',
+      ]) {
+        final source = File('${root.path}/packages/c/$path');
+        final target = File('${root.path}/packages/e/$path');
+        await target.parent.create(recursive: true);
+        await target.writeAsString(
+          source.readAsStringSync().replaceAll('package_c', 'package_e'),
+        );
+      }
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        policy
+            .readAsStringSync()
+            .replaceFirst(
+              'projects:\n',
+              'projects:\n  - {id: e, adapter: dart, package_roots: [packages/e/]}\n',
+            )
+            .replaceFirst(
+              'owns: [packages/a/lib/main.dart',
+              'owns: [packages/e/lib/main.dart, packages/a/lib/main.dart',
+            )
+            .replaceFirst(
+              'owns: [packages/a/lib/private.dart',
+              'owns: [packages/e/lib/private.dart, packages/a/lib/private.dart',
+            ),
+      );
+      final first = File('${root.path}/configs/shared.yaml');
+      final second = File('${root.path}/configs/second.yaml');
+      await second.writeAsString('{}');
+      for (final id in ['c', 'e']) {
+        await File('${root.path}/packages/$id/analysis_options.yaml')
+            .writeAsString('include: ../../configs/second.yaml\n');
+      }
+      final inspected = <String>[];
+      final report = await runZoned(
+        () =>
+            Inspection(adapter: dartAdapterBinding)
+                .check(RepositorySelection(root.path)),
+        zoneValues: {
+          #archwayBeforeProjectInspection: (String id) {
+            inspected.add(id);
+            if (id == 'b') {
+              first.writeAsStringSync('{}\n');
+            }
+            if (id == 'c') {
+              first.writeAsStringSync('{}');
+            }
+            if (id == 'e') {
+              second.writeAsStringSync('{}\n');
+            }
+          },
+        },
+      );
+      expect(inspected, ['a', 'b', 'c', 'd', 'e']);
+      expect(report.status, 'incomplete');
+      final payload = report.payload;
+      expect(payload['tool_errors'], isEmpty);
+      expect(
+        jsonObjects(payload['unknowns'])
+            .where((row) => row['code'] == 'INPUT_CHANGED')
+            .map((row) => [row['path'], row['message'], row['recovery_hints']]),
+        [
+          [
+            'configs/second.yaml',
+            'Input configs/second.yaml: earlier observations conflict (projects: c, e); final revalidation changed an original observation.',
+            [
+              'Restore one stable input for the recorded suppliers and run check again.',
+            ],
+          ],
+          [
+            'configs/shared.yaml',
+            'Input configs/shared.yaml: earlier observations conflict (projects: a, b); final revalidation changed an original observation.',
+            [
+              'Restore one stable input for the recorded suppliers and run check again.',
+            ],
+          ],
+        ],
+      );
+      expect(jsonObject(payload['input_identity'])['changed_inputs'], [
+        {'kind': 'repository', 'path': 'configs/second.yaml'},
+        {'kind': 'repository', 'path': 'configs/shared.yaml'},
+      ]);
+      expect(jsonObject(payload['input_identity'])['rechecked'], true);
+      expect(first.readAsStringSync(), '{}');
+      expect(second.readAsStringSync(), '{}\n');
+      expect(
+        jsonObjects(jsonObject(payload['facts'])['edges']).map(
+          (row) => [
+            row['project_id'],
+            row['source'],
+            jsonObject(row['resolution'])['path'],
+          ],
+        ),
+        [
+          ['d', 'lib/app/main.dart', 'lib/core/private.dart'],
+        ],
+      );
+      expect(
+        jsonObjects(payload['violations'])
+            .map((row) => [row['project_id'], row['path'], row['code']]),
+        [
+          ['d', 'lib/app/main.dart', 'DEPENDENCY_NOT_ALLOWED'],
+        ],
+      );
+    },
+  );
   test('parent absence remains evidence when the compiler subsequently reads the new source', () async {
     final root = await dartFixture(
       policy: dartPolicy
