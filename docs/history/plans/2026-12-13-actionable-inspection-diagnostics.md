@@ -8,7 +8,7 @@ Archway explains incomplete architecture checks with stable causes, known resour
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `inspection-design` | docs/planning/designs/2026-12-13-actionable-inspection-diagnostics.md |
+| Design | `inspection-design` | docs/history/designs/2026-12-13-actionable-inspection-diagnostics.md |
 | Research | none | none |
 | PLAN | none | none |
 | Other | `request` | user request |
@@ -177,7 +177,7 @@ Work Budget And Cost Displacement: Construction and import retain invocation-loc
 
 ## Execution Units
 
-### [ ] Unit 1: Preserve project diagnostics across both channels
+### [x] Unit 1: Preserve project diagnostics across both channels
 
 Owner: Inspection report projection
 Boundary: ProjectEvidence to Report
@@ -196,7 +196,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Identify the failed SDK prerequisite
+### [x] Unit 2: Identify the failed SDK prerequisite
 
 Owner: Dart runtime preparation
 Boundary: External selection through verified SDK or Flutter metadata
@@ -216,7 +216,7 @@ Depends On:
 
 - Unit 1 — produces: channel-preserving projection; consumed as: publication of project preparation faults
 
-### [ ] Unit 3: Expose preflight termination reasons
+### [x] Unit 3: Expose preflight termination reasons
 
 Owner: Runtime process boundary
 Boundary: Version launch through bounded cleanup
@@ -234,7 +234,7 @@ Depends On:
 
 - Unit 2 — produces: preparation failure reporting; consumed as: preflight stage and warm fault attribution
 
-### [ ] Unit 4: Distinguish missing and invalid package configuration
+### [x] Unit 4: Distinguish missing and invalid package configuration
 
 Owner: Dart context preparation
 Boundary: Selected package map and workspace eligibility
@@ -251,7 +251,7 @@ Depends On:
 
 - Unit 2 — produces: stage-specific operational publication; consumed as: package configuration admission
 
-### [ ] Unit 5: Locate options errors in their original document
+### [x] Unit 5: Locate options errors in their original document
 
 Owner: Dart options validation
 Boundary: Entry-local validation and rejection
@@ -268,7 +268,7 @@ Depends On:
 
 - Unit 2 — produces: stage-specific operational publication; consumed as: options admission
 
-### [ ] Unit 6: Recover proven include chains
+### [x] Unit 6: Recover proven include chains
 
 Owner: Dart options replay
 Boundary: Actual include resolution and attempted reads for one entry
@@ -288,7 +288,7 @@ Depends On:
 
 - Unit 5 — produces: retained blockers and source spans; consumed as: initial branch selection and fallback
 
-### [ ] Unit 7: Explain context assignment gaps
+### [x] Unit 7: Explain context assignment gaps
 
 Owner: Inspection assignment
 Boundary: Proven exclusion evidence through frozen candidate projection
@@ -309,7 +309,7 @@ Depends On:
 - Unit 2 — produces: project summary publication; consumed as: admission impact attribution
 - Unit 6 — produces: resolved options origins; consumed as: exclusion declaration evidence
 
-### [ ] Unit 8: Localize analyzer session failures
+### [x] Unit 8: Localize analyzer session failures
 
 Owner: Dart acquisition session
 Boundary: Constructor, listing, parsed cell and disposal failure isolation
@@ -328,7 +328,7 @@ Depends On:
 
 - Unit 2 — produces: stage-aware project diagnostic publication; consumed as: operational fallback and classified session failures
 
-### [ ] Unit 9: Attribute unresolved operands to their originating URI
+### [x] Unit 9: Attribute unresolved operands to their originating URI
 
 Owner: Dart directive resolution
 Boundary: Physical and package provenance through directive publication
@@ -346,7 +346,7 @@ Depends On:
 
 - Unit 1 — produces: lossless unknown projection; consumed as: directive evidence and corrective hints
 
-### [ ] Unit 10: Explain part ownership failures
+### [x] Unit 10: Explain part ownership failures
 
 Owner: Dart membership discovery
 Boundary: Reciprocal and named owner evidence
@@ -363,7 +363,7 @@ Depends On:
 
 - Unit 9 — produces: URI-attributed target diagnostics; consumed as: independent target side of part publication
 
-### [ ] Unit 11: Identify unavailable package declaration evidence
+### [x] Unit 11: Identify unavailable package declaration evidence
 
 Owner: Declaration assessment
 Boundary: Selected main, companion and demanded package manifests
@@ -381,7 +381,7 @@ Depends On:
 
 - Unit 1 — produces: project issue projection; consumed as: section hints and pointer publication
 
-### [ ] Unit 12: Preserve physical acquisition refusals
+### [x] Unit 12: Preserve physical acquisition refusals
 
 Owner: Inspection observation boundary
 Boundary: Accepted policy, corpus inventory, search and required probes
@@ -399,7 +399,7 @@ Depends On:
 
 - Unit 1 — produces: safe location and detail handling; consumed as: physical resource attribution
 
-### [ ] Unit 13: Explain unavailable structural judgments
+### [x] Unit 13: Explain unavailable structural judgments
 
 Owner: Structural Assessment
 Boundary: Qualification of observed structural facts
@@ -417,7 +417,7 @@ Depends On:
 
 - Unit 12 — produces: actual probe and traversal failure details; consumed as: qualification of uncovered structural claims
 
-### [ ] Unit 14: Preserve every revalidation failure and changed resource
+### [x] Unit 14: Preserve every revalidation failure and changed resource
 
 Owner: ObservedInputs and Inspection completion
 Boundary: Conflict overlay and independent replay through verdict
@@ -439,7 +439,7 @@ Depends On:
 - Unit 12 — produces: operation-specific resource reporting; consumed as: consistent replay and change attribution
 - Unit 3 — produces: preflight cancellation and cleanup attribution; consumed as: preserved separate faults on final cancellation
 
-### [ ] Unit 15: Present root causes before grouped consequences
+### [x] Unit 15: Present root causes before grouped consequences
 
 Owner: Inspection report and CLI renderer
 Boundary: Final coverage to JSON2 and explicit text
