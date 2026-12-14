@@ -32,8 +32,9 @@ class PartOwnerInventoryDelay {
 }
 
 // A native Directory proxy preserves every operation except one sync inventory
-// delay. Keeping the forwarding methods together makes that boundary explicit.
-// ignore: number-of-methods
+// delay. The Directory interface requires these native forwarding methods.
+// Keeping them on one proxy preserves the full boundary without dynamic fallback.
+// ignore: number-of-methods, response-for-class
 class _DelayedInventoryDirectory implements Directory {
   final Directory native;
   final PartOwnerInventoryDelay delay;

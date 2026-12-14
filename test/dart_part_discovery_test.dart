@@ -588,8 +588,9 @@ enum _PartBudget { smallCount, candidateLimit, timeLimit }
 
 // All budget limits exercise one real CLI invocation and the same report
 // envelope and retained evidence. Keep preparation and limit selection together
-// with that shared invocation so both scales reach the same assertion groups.
-// ignore: halstead-volume
+// with that invocation so each bound reaches the same assertion groups.
+// Splitting preparation from execution would scatter this shared test scenario.
+// ignore: halstead-volume, source-lines-of-code
 Future<void> _budgetReportWitness(_PartBudget budget) async {
   final root = await dartFixture(
     main: "library budgeted;\nimport '../core/private.dart';\npart '../core/member.dart';\n",
@@ -671,8 +672,10 @@ void _expectRetainedImportDenial(Map<String, Object?> payload) {
 
 // Named discovery exhaustion and the unrelated URI orphan have distinct reasons.
 // Keep their complete original spans, different actions and independent channels
-// in this one CLI-result oracle for candidate and actual elapsed-time bounds.
-// ignore: halstead-volume
+// in this CLI-result oracle for candidate and actual elapsed-time bounds.
+// The forward fact, unresolved reverse fact and their matched diagnostics must
+// stay adjacent to show which original directives retain or lack owner proof.
+// ignore: halstead-volume, source-lines-of-code
 void _expectPartOwnerUncertainty(
   Map<String, Object?> payload,
   _PartBudget budget,
