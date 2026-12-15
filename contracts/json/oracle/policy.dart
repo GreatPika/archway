@@ -46,7 +46,7 @@ class EntrypointRuleFailure extends FormatException {
 }
 
 // Path and ID queries share one ordered finite permission decision and its ownership prerequisites.
-// The owner-ID/file mode shares the same independent direct/layer/public order.
+// The owner-ID/file mode shares the same independent direct/public order.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 (String, String, String?) decide(
   Map<String, Object?> policy,
@@ -99,8 +99,6 @@ class EntrypointRuleFailure extends FormatException {
       '/nodes/${nodes.keys.toList().indexOf(a)}/allows',
     );
   }
-  final layer = _layerPointer(policy, a, b);
-  if (layer != null) return ('denied', 'layer_not_allowed', layer);
   if (mode != 'ids' &&
       !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
           .map(normalize)
@@ -211,9 +209,45 @@ void validatePolicy(Map<String, Object?> policy) {
       'UNKNOWN_NODE_ID: /external_dependencies/owners/${escapePointerSegment(entry.key)}',
     );
   }
+  _validateGrantTargets(nodes);
   _validateForest(policy);
   _validateLayers(policy);
+  _validateLayerGrants(policy, nodes);
   validatePublic(policy);
+}
+
+void _validateGrantTargets(List<Map<String, Object?>> nodes) {
+  final ids = nodes.map((node) => node['id']).toSet();
+  for (final (index, node) in nodes.indexed) {
+    final targets = node['allows'] as List<Object?>;
+    for (final (item, target) in targets.indexed) {
+      require(
+        ids.contains(target),
+        'UNKNOWN_NODE_ID: /nodes/$index/allows/$item',
+      );
+    }
+  }
+}
+
+void _validateLayerGrants(
+  Map<String, Object?> policy,
+  List<Map<String, Object?>> nodes,
+) {
+  final subsystems = (policy['subsystems'] as List<Object?>)
+      .cast<Map<String, Object?>>();
+  if (subsystems.every((subsystem) => subsystem['layers'] == null)) return;
+  for (final (index, node) in nodes.indexed) {
+    final source = node['id'] as String;
+    for (final (item, target)
+        in (node['allows'] as List<Object?>).cast<String>().indexed) {
+      if (source == target) continue;
+      final boundary = _layerPointer(policy, source, target);
+      require(
+        boundary == null,
+        'POLICY_ALLOW_DENIED_BY_LAYER: /nodes/$index/allows/$item ($boundary)',
+      );
+    }
+  }
 }
 
 // Target lists admit normalized equivalent files, never directory operands.

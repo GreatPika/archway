@@ -1837,7 +1837,7 @@ void _fixtureRejectionControls(
       readContractJson(directory, 'fixtures/owner-owned.json');
 
   test('a structural rejection cannot satisfy a later linked rejection', () {
-    const file = 'fixtures/invalid-linked-layer-pointer.json';
+    const file = 'fixtures/invalid-linked-allows-pointer.json';
     final rows = _requireFixtureCoverage(directory, index);
     final row = rows[file] ?? fail('stage control requires a linked fixture');
     final policy = _qualifiedPolicy(row, rows, directory, validators);

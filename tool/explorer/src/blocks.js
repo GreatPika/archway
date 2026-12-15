@@ -1,5 +1,5 @@
 import { esc, ICON, item, ownedItem, tagline, tile, typed } from '#explorer/markup.js';
-import { nBans, nLinks, nPub, ownsText } from '#explorer/words.js';
+import { nLinks, nPub, ownsText } from '#explorer/words.js';
 
 export const blockHTML = (model, node) => BLOCK[node.kind](model, node);
 
@@ -12,7 +12,6 @@ function enter(id, kind) {
   return `<button type="button" class="btn card-action relative z-10" data-variant="ghost" data-size="icon-xs" data-open="${esc(id)}" title="${action}" aria-label="${action} ${esc(id)}">${ICON.open}</button>`;
 }
 const fact = (k, icon, text, title = '') => `<span class="k-${k} flex items-center gap-1.5 text-(color:--k)"${title && ` title="${title}"`}>${icon}${text}</span>`;
-const bansHTML = n => n ? fact('bad', ICON.warn, nBans(n), 'Записано в allows, но запрещено слоями') : '';
 const SMALL = 'text-xs text-muted-foreground';
 const chip = (k, name, title = '') => `<span class="badge k-${k}"${title && ` title="${esc(title)}"`}><i></i><span class="truncate">${esc(name)}</span></span>`;
 
@@ -25,16 +24,15 @@ const card = (k, look, id, key, { resp = '', body = '', foot = '', label = '' })
 
 function subsystem(model, id) {
   const e = model.get(id), kids = e.children, show = kids.slice(0, 6);
-  const bans = model.modulesUnder(id).flatMap(m => model.uses(m)).filter(l => !l.ok).length;
-  return card('sub', 'n-sub w-68', id, id, { label: 'Подсистема', resp: e.resp, foot: bansHTML(bans),
+  return card('sub', 'n-sub w-68', id, id, { label: 'Подсистема', resp: e.resp,
     body: `<div class="flex flex-wrap items-center gap-1"><div class="w-full ${SMALL}">${kids.length ? 'Внутри' : 'Пока пусто'}</div>${show.map(c => chip(model.get(c).kind, c, c)).join('')}
       ${kids.length > show.length ? `<span class="${SMALL}">ещё ${kids.length - show.length}</span>` : ''}</div>` });
 }
 
 function module(model, id) {
-  const e = model.get(id), bans = model.uses(id).filter(l => !l.ok).length;
+  const e = model.get(id);
   return card('mod', 'w-56', id, id, { label: 'Модуль', resp: e.resp,
-    foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, ownsText(e))}${fact('pub', ICON.pub, nPub(e.public.length))}${bansHTML(bans)}` });
+    foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, ownsText(e))}${fact('pub', ICON.pub, nPub(e.public.length))}` });
 }
 
 function outside(model, { key, id }) {
@@ -65,7 +63,6 @@ function whereHTML(model, id) {
 
 export function edgeLabel(view, e) {
   if (view.mode === 'module' || e.links.length < 2) return '';
-  if (e.conflicts && e.tone !== 'warn') return `${nLinks(e.links.length)} · ${ICON.warn}${nBans(e.conflicts)}`;
   return nLinks(e.links.length);
 }
 

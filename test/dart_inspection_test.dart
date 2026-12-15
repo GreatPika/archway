@@ -804,12 +804,12 @@ void main() {
       });
       expect(
         jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
-        'LAYER_DEPENDENCY_NOT_ALLOWED',
+        'DEPENDENCY_NOT_ALLOWED',
       );
       expect(
         jsonObjects(jsonObject(report['payload'])['violations'])
             .single['rule_pointer'],
-        '/subsystems/1/layers',
+        '/nodes/0/allows',
       );
       expect(jsonObject(report['payload'])['unknowns'], isEmpty);
       expect(jsonObject(report['payload'])['tool_errors'], isEmpty);
@@ -1320,19 +1320,29 @@ void main() {
     test(
       'named parts retain physical source owners and directed public policy: $direction',
       () async {
-        var policy = layeredPolicy
+        final policy = layeredPolicy
+            .replaceFirst('public: []', 'public: [lib/app/main.dart]')
             .replaceFirst(
-              '    allows: []\n    public: []',
-              '    allows: [app]\n    public: [lib/core/private.dart]',
-            )
-            .replaceFirst('    public: []', '    public: [lib/app/main.dart]');
-        if (direction == 'part_of') {
-          policy = policy
-              .replaceFirst('first, members: [core]', 'first, members: [inner]')
-              .replaceFirst('last, members: [inner]', 'last, members: [core]');
-        }
+              'owns: [lib/core/]\n    allows: []\n    public: []',
+              'owns: [lib/core/]\n    allows: []\n    public: [lib/core/private.dart]',
+            );
+        final permitted = switch (direction) {
+          'part' => policy.replaceFirst(
+            'owns: [lib/core/]\n    allows: []',
+            'owns: [lib/core/]\n    allows: [app]',
+          ),
+          'part_of' =>
+            policy
+                .replaceFirst(
+                  'first, members: [core]',
+                  'first, members: [inner]',
+                )
+                .replaceFirst('last, members: [inner]', 'last, members: [core]')
+                .replaceFirst('allows: []', 'allows: [core]'),
+          _ => dartPolicy,
+        };
         final root = await dartFixture(
-          policy: direction == 'direct' ? dartPolicy : policy,
+          policy: permitted,
           main: "library named_app; part '../core/private.dart';\n",
         );
         await File('${root.path}/lib/core/private.dart')
@@ -1364,19 +1374,9 @@ void main() {
               .map((d) => [d['path'], d['code']]),
           [
             if (direction != 'part_of')
-              [
-                'lib/app/main.dart',
-                direction == 'direct'
-                    ? 'DEPENDENCY_NOT_ALLOWED'
-                    : 'LAYER_DEPENDENCY_NOT_ALLOWED',
-              ],
+              ['lib/app/main.dart', 'DEPENDENCY_NOT_ALLOWED'],
             if (direction != 'part')
-              [
-                'lib/core/private.dart',
-                direction == 'direct'
-                    ? 'DEPENDENCY_NOT_ALLOWED'
-                    : 'LAYER_DEPENDENCY_NOT_ALLOWED',
-              ],
+              ['lib/core/private.dart', 'DEPENDENCY_NOT_ALLOWED'],
           ],
         );
       },
@@ -1509,7 +1509,7 @@ void main() {
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(report.payload['violations']).single['code'],
-      'LAYER_DEPENDENCY_NOT_ALLOWED',
+      'DEPENDENCY_NOT_ALLOWED',
     );
     expect(
       jsonObjects(report.payload['unknowns']).where(

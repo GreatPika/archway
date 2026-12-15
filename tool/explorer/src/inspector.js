@@ -1,6 +1,6 @@
 import { ROOT } from '#explorer/model.js';
 import { esc, ICON, icon, item, layerNum, named, ownedItem, tagline, tile, typed } from '#explorer/markup.js';
-import { BANNED, baseName, nLinks } from '#explorer/words.js';
+import { baseName, nLinks } from '#explorer/words.js';
 
 export function inspectorHTML({ model, view: level, sel }, view) {
   return `<article class="card" data-size="sm">${cardFor(model, level, sel, view)}</article>`;
@@ -8,7 +8,7 @@ export function inspectorHTML({ model, view: level, sel }, view) {
 
 function cardFor(model, level, sel, view) {
   if (!model.source) return head(null, 'Нет данных', 'Здесь появится описание выбранного блока.', false);
-  const c = { model, chip: id => ichip(model, id), links: (list, end) => chips(list.map(l => ichip(model, l[end], !l.ok)).join('')) };
+  const c = { model, chip: id => ichip(model, id), links: (list, end) => chips(list.map(l => ichip(model, l[end])).join('')) };
   const about = (id, isOpen) => id === ROOT ? projectCard(c) : model.get(id).kind === 'sub' ? subsystemCard(c, model.get(id), isOpen) : moduleCard(c, model.get(id), isOpen);
   const edge = sel?.type === 'edge' && view.edges.find(e => e.key === sel.key);
   if (edge) return edgeCard(c, edge);
@@ -18,7 +18,7 @@ function cardFor(model, level, sel, view) {
   return about(level, true);
 }
 
-const ichip = (model, id, bad) => `<button type="button" class="badge h-6 k-${model.get(id).kind}${bad ? ' bad' : ''}" data-goto="${esc(id)}" title="${esc(id)}${bad ? ' — ' + BANNED : ''}"><i></i><span class="truncate min-w-0">${esc(id)}${bad ? ' — ' + BANNED : ''}</span></button>`;
+const ichip = (model, id) => `<button type="button" class="badge h-6 k-${model.get(id).kind}" data-goto="${esc(id)}" title="${esc(id)}"><i></i><span class="truncate min-w-0">${esc(id)}</span></button>`;
 const closeBtn = `<button type="button" class="btn card-action focus-only" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть карточку" data-close>
   ${icon('x', 16)}</button>`;
 const head = (k, name, desc, mono = true) => `<header${k ? ` class="k-${k}"` : ''}>
@@ -92,18 +92,9 @@ function fileCard(c, { path, mod }) {
 function edgeCard(c, e) {
   const name = (id, cls) => named(c.model.get(id).kind, esc(id), cls), arrow = '<span class="text-muted-foreground">→</span>';
   const title = `${name(e.fromId)} ${arrow} ${name(e.toId)}`;
-  const red = t => `<span class="text-destructive">${t}</span>`;
   const only = e.links.length === 1 && e.links[0].from === e.fromId && e.links[0].to === e.toId ? e.links[0] : null;
-  if (only) return only.ok ? head(null, title, 'Разрешено') : `${head(null, title)}<section><div class="alert" data-variant="destructive">${ICON.warn}<h3>Запрещено</h3><section>Нижний слой не может использовать верхний.</section></div></section>${layersOf(c, only)}`;
+  if (only) return head(null, title, 'Объявлено в allows');
   return `${head(null, title)}${block(`${nLinks(e.links.length)} между модулями`, items(e.links.map(l => item({
     attrs: `data-goto="${esc(l.from)}" title="${esc(l.from)} → ${esc(l.to)}"`, variant: 'outline',
-    title: `${name(l.from, 'truncate min-w-0')}${arrow}${name(l.to, 'truncate min-w-0')}`,
-    extra: l.ok ? '' : `<p>${red(BANNED)}</p>` }))))}`;
-}
-
-function layersOf(c, link) {
-  const { from, to } = c.model.meeting(link);
-  if (!from.layer || !to.layer) return '';
-  return `<section>${items([to, from].map(({ id, part, layer }) => item({ cls: LAYER_ROW, fig: layerNum(layer.n), title: layerTitle(layer.id),
-    extra: `<div class="flex flex-wrap items-center gap-1.5 mt-1.5">${c.chip(id)}${part === id ? '' : `<span class="text-muted-foreground">в</span>${c.chip(part)}`}</div>` })))}</section>`;
+    title: `${name(l.from, 'truncate min-w-0')}${arrow}${name(l.to, 'truncate min-w-0')}` }))))}`;
 }

@@ -59,11 +59,11 @@ void main() {
       });
       expect(
         jsonObjects(report.payload['violations']).single['code'],
-        'LAYER_DEPENDENCY_NOT_ALLOWED',
+        'DEPENDENCY_NOT_ALLOWED',
       );
       expect(
         jsonObjects(report.payload['violations']).single['rule_pointer'],
-        '/subsystems/1/layers',
+        '/nodes/0/allows',
       );
       expect(
         jsonObjects(report.payload['unknowns']).map((d) => d['code']),
@@ -131,11 +131,7 @@ void main() {
       expect(report.status, 'negative');
       expect(
         jsonObjects(report.payload['violations']).map((d) => d['code']).toSet(),
-        {
-          'SOURCE_UNOWNED',
-          'LOCAL_TARGET_EXCLUDED',
-          'LAYER_DEPENDENCY_NOT_ALLOWED',
-        },
+        {'SOURCE_UNOWNED', 'LOCAL_TARGET_EXCLUDED', 'DEPENDENCY_NOT_ALLOWED'},
       );
       expect(jsonObject(report.payload['facts'])['edges'], hasLength(2));
     },

@@ -7,11 +7,10 @@
   --c-pub:   oklch(.78 .16 155);
 }
 .k-sub { --k: var(--c-sub); } .k-layer { --k: var(--c-layer); } .k-mod { --k: var(--c-mod); }
-.k-file { --k: var(--c-file); } .k-pub { --k: var(--c-pub); } .k-bad { --k: var(--destructive); }
+.k-file { --k: var(--c-file); } .k-pub { --k: var(--c-pub); }
 
 .badge[class*=" k-"] { max-width: 100%; font-family: var(--font-mono); border-color: color-mix(in oklab, var(--k) 30%, transparent);
   background: color-mix(in oklab, var(--k) 12%, transparent); color: color-mix(in oklab, var(--k) 55%, var(--foreground)); }
 .badge i { width: 7px; height: 7px; border-radius: 2px; background: var(--k); flex-shrink: 0; }
-.badge.bad { border-color: var(--destructive); }
 button.badge { cursor: pointer; }
 button.badge:hover { border-color: var(--k); }

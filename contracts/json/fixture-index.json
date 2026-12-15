@@ -1310,24 +1310,30 @@
   {
     "file": "fixtures/policy-layers.json",
     "schema": "policy",
-    "valid": true
+    "valid": false,
+    "rejection": {
+      "stage": "own",
+      "rule": "Reject a grant to an earlier layer at the lowest common ancestor",
+      "changes": [
+        {"at": ["nodes", 0, "allows"], "before": ["pricing"], "after": []}
+      ]
+    }
   },
   {
     "file": "fixtures/allows-layer-denied.json",
     "schema": "public-result",
-    "valid": true,
-    "policy": "fixtures/policy-layers.json"
+    "valid": true
   },
   {
-    "file": "fixtures/invalid-linked-layer-pointer.json",
+    "file": "fixtures/invalid-linked-allows-pointer.json",
     "schema": "public-result",
     "valid": false,
-    "policy": "fixtures/policy-layers.json",
+    "policy": "fixtures/policy-hierarchy.json",
     "rejection": {
       "stage": "linked",
-      "rule": "Layer denial points to the controlling subsystem layer declaration",
+      "rule": "A missing grant points to the original source allows list",
       "changes": [
-        {"at": ["payload", "rule_pointer"], "before": "/subsystems/0/layers", "after": "/subsystems/1/layers"}
+        {"at": ["payload", "rule_pointer"], "before": "/nodes/0/allows", "after": "/nodes/1/allows"}
       ]
     }
   },

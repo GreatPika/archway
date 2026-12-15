@@ -102,11 +102,14 @@ check warn EMPTY_PLAN exactly when both projects and nodes are empty.
   or `paths` for two exact files (file scope). Directory intent,
   including root or final dot segments, gives usage_error/64. If either file
   lacks an owner return undetermined/ownership_unknown. Same owner always
-  passes (same_owner). Otherwise require direct grant, layer permission and,
-  for files only, exact public membership. Denials use not_allowed,
-  layer_not_allowed or target_not_public with the original source allows,
-  LCA layers or target public pointer respectively. Success (declared_allow)
+  passes (same_owner). Otherwise require a direct grant and, for files only,
+  exact public membership. Policy admission has already enforced layer order
+  for every grant. Denials use not_allowed or target_not_public with the original
+  source allows or target public pointer respectively. Success (declared_allow)
   and undetermined decisions have null pointers. Queries need no physical proof.
+  The version 2 response schema continues to accept archived layer_not_allowed
+  results and the historical LAYER_DEPENDENCY_NOT_ALLOWED diagnostic. Current
+  commands report invalid_policy for the offending declaration.
 - `check` counts each [corpus file](../assignment/design.md#corpus-and-assignment)
   once, partial and complete files as analyzed, all reported edges and every
   declared project. Complete requires full traversal, assignment, file and
@@ -235,12 +238,20 @@ POLICY_SCHEMA_INVALID at that array. Group IDs are local, not shared entity IDs.
 
 For different modules compare only the immediate branches at their lowest
 common ancestor. Implicit root and unlayered boundaries pass. Otherwise require
-source rank ≤ target rank. Layers never grant access. Check missing direct grant
-first, then LAYER_DEPENDENCY_NOT_ALLOWED at the original LCA layers pointer,
-then exact public membership. A denied grant still participates in cycle warnings.
-The normalized raw allows graph excludes self-allows and includes layer-denied
-grants. For each cyclic component Plan emits one `POLICY_CYCLE` warning, retaining
-policy validity, access decisions and the existing command warning channels and
+source rank ≤ target rank. Layers never grant access. After checking all
+allow targets, forest references, cycles in the hierarchy and layer partitions,
+admission checks the original allows entries in node and item order. The first
+nonself grant that violates layer order is invalid_policy/2 with
+`POLICY_ALLOW_DENIED_BY_LAYER`. Its rule_pointer identifies the original
+`/nodes/i/allows/j` entry. The message identifies the source, target and
+governing subsystem's original `/subsystems/k/layers` pointer. This check
+precedes ownership overlap, public membership and policy examples. To migrate an older
+version 2 policy, remove the offending grant or revise the layer order to
+permit the intended dependency.
+
+The normalized allows graph excludes self-allows. For each cyclic component
+Plan emits one `POLICY_CYCLE` warning, retaining policy validity, access decisions
+and the existing command warning channels and
 exit precedence. Its message shows one actual simple closed directed chain,
 starting with the least module ID in repository text order, then the least
 internal successor and a shortest forward return path. Equal-distance return
@@ -253,16 +264,14 @@ Policy-only commands obtain these warnings from the loader without acquiring
 source or SDK evidence; declared grants do not prove a code dependency.
 HTML renders the selected policy path, subsystem hierarchy and local layer
 order, module responsibilities, ownership, public entries and contract references.
-It includes every normalized declared module edge with the same module verdict
-as allows. The page distinguishes layer denials, supports navigation and search,
-and requires no server or network to view. Policy text is data and cannot
+It includes every normalized declared module edge and supports navigation and
+search. Viewing it requires no server or network. Policy text is data and cannot
 introduce markup or scripts. External document links require user activation.
 The embedded representation is private to the page. Export does not inspect
 source files or infer observed dependencies.
 
-Mermaid and node neighbors retain raw declarations, even edges denied by layers.
-Every Mermaid export labels declared allows before layer restrictions and renders
-flat modules and raw direct edges.
+Mermaid and node neighbors show the normalized declarations. Mermaid renders
+flat modules and direct edges.
 
 ## Public file entry points
 
@@ -273,9 +282,9 @@ Any extension or planned path is valid without a filesystem lookup.
 reference check the [direct physical target](../assignment/design.md#language-semantics).
 Excluded, outside-scope and unowned targets fail independently of SOURCE_UNOWNED.
 With two owners apply the [file permission order](#typed-command-payloads).
-Report only the principal error, DEPENDENCY_NOT_ALLOWED, LAYER_DEPENDENCY_NOT_ALLOWED
-or TARGET_NOT_PUBLIC, at the corresponding original list pointer with source,
-project and full fact span. Never infer a private target from unresolved text.
+Report only the principal error, DEPENDENCY_NOT_ALLOWED or TARGET_NOT_PUBLIC,
+at the corresponding original list pointer with source, project and full fact
+span. Never infer a private target from unresolved text.
 
 ## Policy examples
 
@@ -1172,7 +1181,7 @@ message is `Unused reachability exception for rule <JSON quoted ID>: <vertex> �
 
 ## Diagnostic baseline and validation boundary
 
-Inapplicable diagnostic context fields are null. rule_pointer is RFC6901 over the parsed policy. recovery_hints are literal display strings, never executable instructions. Typical stable codes: USAGE_ERROR, UNKNOWN_NODE_ID, POLICY_READ_FAILED, POLICY_PARSE_ERROR, POLICY_SCHEMA_INVALID, POLICY_VERSION_UNSUPPORTED, EMPTY_PLAN, CONTRACT_NOT_FOUND, POLICY_CYCLE, DEPENDENCY_NOT_ALLOWED, LAYER_DEPENDENCY_NOT_ALLOWED, TARGET_NOT_PUBLIC, PUBLIC_PATH_NOT_FILE, PUBLIC_PATH_EXCLUDED, PUBLIC_PATH_OUTSIDE_SCOPE, PUBLIC_PATH_NOT_OWNED, POLICY_PATH_INVALID, LOCAL_TARGET_EXCLUDED, LOCAL_TARGET_OUTSIDE_SCOPE, LOCAL_TARGET_UNOWNED, SOURCE_UNOWNED, UNRESOLVED_IMPORT, UNSUPPORTED_SOURCE_KIND, ANALYSIS_CONTEXT_MISSING, ANALYSIS_CONTEXT_AMBIGUOUS, UNSUPPORTED_ANALYSIS_CONFIGURATION, ANALYSIS_CONTEXT_DISCOVERY_FAILED, SOURCE_SYMLINK, INPUT_CHANGED, DART_SDK_UNAVAILABLE, INIT_TARGET_EXISTS, INIT_WRITE_FAILED, INIT_ROLLBACK_FAILED, EXPORT_TARGET_EXISTS, EXPORT_WRITE_FAILED. Later specific codes can be added without deleting these meanings.
+Inapplicable diagnostic context fields are null. rule_pointer is RFC6901 over the parsed policy. recovery_hints are literal display strings, never executable instructions. Typical stable codes: USAGE_ERROR, UNKNOWN_NODE_ID, POLICY_READ_FAILED, POLICY_PARSE_ERROR, POLICY_SCHEMA_INVALID, POLICY_VERSION_UNSUPPORTED, EMPTY_PLAN, CONTRACT_NOT_FOUND, POLICY_CYCLE, DEPENDENCY_NOT_ALLOWED, POLICY_ALLOW_DENIED_BY_LAYER, TARGET_NOT_PUBLIC, PUBLIC_PATH_NOT_FILE, PUBLIC_PATH_EXCLUDED, PUBLIC_PATH_OUTSIDE_SCOPE, PUBLIC_PATH_NOT_OWNED, POLICY_PATH_INVALID, LOCAL_TARGET_EXCLUDED, LOCAL_TARGET_OUTSIDE_SCOPE, LOCAL_TARGET_UNOWNED, SOURCE_UNOWNED, UNRESOLVED_IMPORT, UNSUPPORTED_SOURCE_KIND, ANALYSIS_CONTEXT_MISSING, ANALYSIS_CONTEXT_AMBIGUOUS, UNSUPPORTED_ANALYSIS_CONFIGURATION, ANALYSIS_CONTEXT_DISCOVERY_FAILED, SOURCE_SYMLINK, INPUT_CHANGED, DART_SDK_UNAVAILABLE, INIT_TARGET_EXISTS, INIT_WRITE_FAILED, INIT_ROLLBACK_FAILED, EXPORT_TARGET_EXISTS, EXPORT_WRITE_FAILED. Later specific codes can be added without deleting these meanings.
 
 Project diagnostics supplied after Plan admission use the same eight-field
 projection in `unknowns` and `tool_errors`, without moving rows between channels.

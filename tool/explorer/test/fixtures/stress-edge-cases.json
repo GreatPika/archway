@@ -513,173 +513,131 @@
  "links": [
   {
    "from": "App",
-   "to": "MobileShell",
-   "decision": "allowed"
+   "to": "MobileShell"
   },
   {
    "from": "App",
-   "to": "WebShell",
-   "decision": "allowed"
+   "to": "WebShell"
   },
   {
    "from": "App",
-   "to": "svc.a",
-   "decision": "allowed"
-  },
-  {
-   "from": "Db",
-   "to": "svc.a",
-   "decision": "denied"
+   "to": "svc.a"
   },
   {
    "from": "DeepestModule",
-   "to": "FeedScreen",
-   "decision": "allowed"
+   "to": "FeedScreen"
   },
   {
    "from": "DeepestModule",
-   "to": "MobileCoreServices",
-   "decision": "allowed"
+   "to": "MobileCoreServices"
   },
   {
    "from": "Feed",
-   "to": "MobileCoreServices",
-   "decision": "allowed"
+   "to": "MobileCoreServices"
   },
   {
    "from": "Feed",
-   "to": "WelcomeFlow",
-   "decision": "allowed"
+   "to": "WelcomeFlow"
   },
   {
    "from": "FeedScreen",
-   "to": "Feed",
-   "decision": "allowed"
+   "to": "Feed"
   },
   {
    "from": "MobileCoreServices",
-   "to": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
-   "decision": "allowed"
-  },
-  {
-   "from": "MobileCoreServices",
-   "to": "WelcomeFlow",
-   "decision": "denied"
+   "to": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier"
   },
   {
    "from": "MobileShell",
-   "to": "FeedScreen",
-   "decision": "allowed"
+   "to": "FeedScreen"
   },
   {
    "from": "MobileShell",
-   "to": "MobileCoreServices",
-   "decision": "allowed"
+   "to": "MobileCoreServices"
   },
   {
    "from": "MobileShell",
-   "to": "WelcomeFlow",
-   "decision": "allowed"
+   "to": "WelcomeFlow"
   },
   {
    "from": "WebShell",
-   "to": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
-   "decision": "allowed"
+   "to": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier"
   },
   {
    "from": "WelcomeFlow",
-   "to": "DeepestModule",
-   "decision": "allowed"
+   "to": "DeepestModule"
   },
   {
    "from": "WelcomeFlow",
-   "to": "MobileCoreServices",
-   "decision": "allowed"
+   "to": "MobileCoreServices"
   },
   {
    "from": "svc.a",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.a",
-   "to": "svc.b",
-   "decision": "allowed"
+   "to": "svc.b"
   },
   {
    "from": "svc.b",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.b",
-   "to": "svc.a",
-   "decision": "allowed"
+   "to": "svc.a"
   },
   {
    "from": "svc.c",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.d",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.d",
-   "to": "svc.c",
-   "decision": "allowed"
+   "to": "svc.c"
   },
   {
    "from": "svc.e",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.f",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.g",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.g",
-   "to": "svc.a",
-   "decision": "allowed"
+   "to": "svc.a"
   },
   {
    "from": "svc.h",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.i",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.j",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.k",
-   "to": "App",
-   "decision": "allowed"
+   "to": "App"
   },
   {
    "from": "svc.k",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   },
   {
    "from": "svc.l",
-   "to": "Db",
-   "decision": "allowed"
+   "to": "Db"
   }
  ]
 }

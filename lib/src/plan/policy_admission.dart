@@ -302,6 +302,12 @@ Plan _validatedPlan(
   if (forestError != null) throw PolicyAdmissionError(forestError);
   final layerError = validateLayers(nodes, subsystems);
   if (layerError != null) throw PolicyAdmissionError(layerError);
+  final grantError = validateLayerGrants(
+    nodes,
+    subsystems,
+    (node) => _declaredAllows(node, definitions),
+  );
+  if (grantError != null) throw PolicyAdmissionError(grantError);
   nodes.sort((a, b) => a.id.compareTo(b.id));
   final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
@@ -718,9 +724,7 @@ DependencyNameRules? _entryRole(
 void _validateAllows(List<PlanNode> nodes, List<Object?> definitions) {
   final ids = nodes.map((node) => node.id).toSet();
   for (final node in nodes) {
-    final declared =
-        (definitions[node.policyIndex] as Map<Object?, Object?>)['allows']
-            as List<Object?>;
+    final declared = _declaredAllows(node, definitions);
     for (var j = 0; j < declared.length; j++) {
       if (!ids.contains(declared[j])) {
         throw PolicyAdmissionError(
@@ -735,6 +739,11 @@ void _validateAllows(List<PlanNode> nodes, List<Object?> definitions) {
     }
   }
 }
+
+List<String> _declaredAllows(PlanNode node, List<Object?> definitions) =>
+    ((definitions[node.policyIndex] as Map<Object?, Object?>)['allows']
+            as List<Object?>)
+        .cast<String>();
 
 void _validateOwnership(List<PlanNode> nodes, List<Object?> definitions) {
   // Original policy indexes are in [0, nodes.length); this absence value cannot

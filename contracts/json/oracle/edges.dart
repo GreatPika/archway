@@ -40,7 +40,6 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   return (
     {
       'not_allowed': 'DEPENDENCY_NOT_ALLOWED',
-      'layer_not_allowed': 'LAYER_DEPENDENCY_NOT_ALLOWED',
       'target_not_public': 'TARGET_NOT_PUBLIC',
     }[reason],
     pointer,

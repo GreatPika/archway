@@ -241,6 +241,7 @@ void main() {
     ];
     for (final node in jsonObjects(policy['nodes'])) {
       node['parent'] = 'selected';
+      node['allows'] = <String>[];
     }
     await file.writeAsString(jsonEncode(policy));
     final value = await invoke(root, [
@@ -556,19 +557,29 @@ void main() {
       }
       await policyFile.writeAsString(jsonEncode(layered));
       for (final args in [
+        ['validate'],
+        ['owner', 'src/app/new'],
+        ['node'],
+        ['subsystem'],
         ['allows', 'app', 'core'],
         ['allows', '--paths', 'src/app/new', 'src/core/api'],
       ]) {
         final value = await invoke(root, args);
-        expect((value['status'], value['exit_code']), ('negative', 1));
+        expect((value['status'], value['exit_code']), ('invalid_policy', 2));
+        expect(value['payload'], isNull);
         expect(
-          jsonObject(value['payload']),
+          jsonObjects(value['diagnostics']).single,
           allOf(
-            containsPair('reason', 'layer_not_allowed'),
-            containsPair('rule_pointer', '/subsystems/0/layers'),
+            containsPair('code', 'POLICY_ALLOW_DENIED_BY_LAYER'),
+            containsPair('rule_pointer', '/nodes/1/allows/0'),
+            containsPair('message', contains('/subsystems/0/layers')),
           ),
         );
       }
+      jsonObjects(layered['nodes'])
+              .singleWhere((node) => node['id'] == 'app')['allows'] =
+          <String>[];
+      await policyFile.writeAsString(jsonEncode(layered));
       final unknown = await invoke(root, ['allows', 'missing', 'core']);
       expect(unknown['status'], 'error');
       expect(unknown['payload'], isNull);

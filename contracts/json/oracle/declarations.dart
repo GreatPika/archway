@@ -258,7 +258,6 @@ declarationDiagnostics(
   return (
     switch (permission.$2) {
       'target_not_public' => 'TARGET_NOT_PUBLIC',
-      'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
       _ => 'DEPENDENCY_NOT_ALLOWED',
     },
     permission.$3,

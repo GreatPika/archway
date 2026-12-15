@@ -2223,30 +2223,11 @@ void main() {
     },
   );
   test(
-    'direct grant local order and exact public compose in both modes',
+    'direct grants and exact public apply in their respective query modes',
     () async {
-      // Hand-enumerated conjunction; ID decisions do not inspect target publicity.
       for (final (grant, order, public, idReason, pathReason, pointer) in [
         (false, false, false, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
-        (false, false, true, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
-        (false, true, false, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
         (false, true, true, 'not_allowed', 'not_allowed', '/nodes/1/allows'),
-        (
-          true,
-          false,
-          false,
-          'layer_not_allowed',
-          'layer_not_allowed',
-          '/subsystems/0/layers',
-        ),
-        (
-          true,
-          false,
-          true,
-          'layer_not_allowed',
-          'layer_not_allowed',
-          '/subsystems/0/layers',
-        ),
         (
           true,
           true,
@@ -2274,10 +2255,7 @@ void main() {
         final loaded = await loadPolicy(policy, format: dartProjectFormat);
         expect(loaded.status, 'ok');
         final plan = loaded.plan ?? fail('Expected a complete partition.');
-        expect(
-          loaded.diagnostics.map((d) => d.code),
-          grant ? ['POLICY_CYCLE'] : isEmpty,
-        );
+        expect(loaded.diagnostics, isEmpty);
         final ids = plan.allows('a', 'b');
         final paths = plan.allowsPaths('src/a/future', 'src/b/api');
         expect(
@@ -2324,6 +2302,37 @@ void main() {
     },
   );
   test(
+    'layer grant errors follow hierarchy checks and original list order',
+    () async {
+      final policy = layerPolicy();
+      final nodes = policy['nodes'] as List<Map<String, Object?>>;
+      nodes[0]['allows'] = ['b', 'a', 'a'];
+      nodes[0]['public'] = ['src/a/api'];
+      nodes[2]['allows'] = ['a'];
+      nodes[3]['allows'] = ['unknown'];
+      final unknown = await loadPolicy(policy, format: dartProjectFormat);
+      expect(unknown.diagnostics.single.code, 'UNKNOWN_NODE_ID');
+      expect(unknown.diagnostics.single.rulePointer, '/nodes/3/allows/0');
+
+      nodes[3]['allows'] = [];
+      final conflicting = await loadPolicy(policy, format: dartProjectFormat);
+      expect(conflicting.status, 'invalid_policy');
+      expect(
+        conflicting.diagnostics.single.code,
+        'POLICY_ALLOW_DENIED_BY_LAYER',
+      );
+      expect(conflicting.diagnostics.single.rulePointer, '/nodes/0/allows/1');
+      expect(conflicting.diagnostics.single.message, contains('b → a'));
+
+      nodes[0]['allows'] = [];
+      nodes[2]['allows'] = [];
+      final public = await loadPolicy(policy, format: dartProjectFormat);
+      expect(public.diagnostics.single.code, 'PUBLIC_PATH_NOT_OWNED');
+      expect(public.diagnostics.single.rulePointer, '/nodes/0/public/0');
+    },
+  );
+
+  test(
     'nested layers use only the LCA including equal skipped and moved branches',
     () async {
       for (final (move, pairs) in <(String, List<(String, String, String?)>)>[
@@ -2360,27 +2369,35 @@ void main() {
           [('y', 'detail', null), ('detail', 'base', '/subsystems/1/layers')],
         ),
       ]) {
-        final policy = nestedLayerPolicy(move);
-        final loaded = await loadPolicy(policy, format: dartProjectFormat);
-        expect(loaded.status, 'ok');
-        final plan = loaded.plan ?? fail('Expected a valid moved partition.');
-        for (final (from, to, pointer) in pairs) {
-          expect(
-            reference.decide(policy, from, to, mode: 'ids'),
-            pointer == null
-                ? ('allowed', 'declared_allow', null)
-                : ('denied', 'layer_not_allowed', pointer),
-          );
+        for (final (from, to, layerPointer) in pairs) {
+          final policy = nestedLayerPolicy(move);
+          final nodes = policy['nodes'] as List<Map<String, Object?>>;
+          final index = nodes.indexWhere((node) => node['id'] == from);
+          nodes[index]['allows'] = [from, to, to];
+          final loaded = await loadPolicy(policy, format: dartProjectFormat);
+          if (layerPointer != null) {
+            expect(
+              loaded.status,
+              'invalid_policy',
+              reason: '$move: $from → $to',
+            );
+            expect(loaded.plan, isNull);
+            final error = loaded.diagnostics.single;
+            expect(error.code, 'POLICY_ALLOW_DENIED_BY_LAYER');
+            expect(error.rulePointer, '/nodes/$index/allows/1');
+            expect(error.message, contains(layerPointer));
+            continue;
+          }
+          expect(loaded.status, 'ok');
+          final plan = loaded.plan ?? fail('Expected a valid moved partition.');
           for (final decision in [
             plan.allows(from, to),
             plan.allowsPaths('src/$from/private', 'src/$to/api'),
           ]) {
             expect(
               (decision.decision, decision.reason, decision.rulePointer),
-              pointer == null
-                  ? ('allowed', 'declared_allow', null)
-                  : ('denied', 'layer_not_allowed', pointer),
-              reason: '$move: $from -> $to',
+              ('allowed', 'declared_allow', null),
+              reason: '$move: $from → $to',
             );
           }
         }
@@ -2628,7 +2645,7 @@ void main() {
       expect(plan.allows('a', 'b').decision, 'allowed');
       expect(
         (plan.allows('b', 'a').reason, plan.allows('b', 'a').rulePointer),
-        ('layer_not_allowed', '/subsystems/0/layers'),
+        ('not_allowed', '/nodes/0/allows'),
       );
       final original = jsonEncode(plan.node('a'));
       final context = plan.node('a') ?? fail('Expected module context.');
@@ -2665,9 +2682,13 @@ void main() {
       (layers[0]['members'] as List<String>)[0] = 'b';
       (layers[1]['members'] as List<String>)[0] = 'a';
       final definitions = policy['nodes'] as List<Map<String, Object?>>;
+      definitions[0]['allows'] = ['a'];
+      definitions[1]['allows'] = [];
+      definitions[2]['allows'] = [];
       definitions[1]['owns'] = ['src/moved/'];
       definitions[1]['public'] = ['src/moved/api'];
       definitions.last['parent'] = 'empty';
+      definitions.last['allows'] = [];
       await file.writeAsString(jsonEncode(policy));
       expect(jsonEncode(plan.node('a')), original);
       expect(plan.owner('src/a/future').ownerId, 'a');
@@ -2678,7 +2699,7 @@ void main() {
       expect(plan.allowsPaths('src/a/future', 'src/b/api').decision, 'allowed');
       expect(
         (plan.allows('b', 'a').reason, plan.allows('b', 'a').rulePointer),
-        ('layer_not_allowed', '/subsystems/0/layers'),
+        ('not_allowed', '/nodes/0/allows'),
       );
       final fresh = await loadPlan(
         RepositorySelection(root.path),
@@ -2693,7 +2714,7 @@ void main() {
           fresh.plan?.allows('a', 'b').reason,
           fresh.plan?.allows('a', 'b').rulePointer,
         ),
-        ('layer_not_allowed', '/subsystems/0/layers'),
+        ('not_allowed', '/nodes/1/allows'),
       );
       expect(fresh.plan?.allows('b', 'a').reason, 'declared_allow');
     },
@@ -3338,86 +3359,83 @@ examples:
       expect(requests, isEmpty, reason: 'Remote contracts remain metadata.');
     },
   );
-  test('declared cycles show actual chains and original grants while layers still deny', () async {
-    final result = await loadPolicy({
-      'version': 2,
-      'subsystems': [
-        {
-          'id': 's',
-          'responsibility': 'Layered cycle',
-          'layers': [
-            {
-              'id': 'first',
-              'members': ['a'],
-            },
-            {
-              'id': 'last',
-              'members': ['b', 'c'],
-            },
-          ],
-        },
-      ],
-      'projects': <Object?>[],
-      'scope': ['src/'],
-      'exclude': <Object?>[],
-      'nodes': [
-        for (final (id, targets) in <(String, List<String>)>[
-          ('z', ['y']),
-          ('c', ['tail', 'b']),
-          ('a', ['c']),
-          ('y', ['x']),
-          ('b', ['a']),
-          ('x', ['z']),
-          ('tail', []),
-          ('self', ['self']),
-        ])
+  test(
+    'declared cycles show actual chains and original grants in admitted layers',
+    () async {
+      final result = await loadPolicy({
+        'version': 2,
+        'subsystems': [
           {
-            'id': id,
-            'responsibility': id,
-            if (['a', 'b', 'c'].contains(id)) 'parent': 's',
-            'owns': ['src/$id/'],
-            'public': ['src/$id/api'],
-            'allows': targets,
+            'id': 's',
+            'responsibility': 'Layered cycle',
+            'layers': [
+              {
+                'id': 'first',
+                'members': ['a', 'b', 'c'],
+              },
+            ],
           },
-      ],
-    }, format: dartProjectFormat);
-    expect(result.status, 'ok');
-    expect(
-      result.diagnostics.map(
-        (d) => (d.code, d.severity, d.rulePointer, d.message),
-      ),
-      [
-        (
-          'POLICY_CYCLE',
-          'warning',
-          '/nodes/2/allows',
-          'Declared dependency cycle: a → c → b → a. Evidence: '
-              'a (/nodes/2/allows) → c; c (/nodes/1/allows) → b; '
-              'b (/nodes/4/allows) → a.',
+        ],
+        'projects': <Object?>[],
+        'scope': ['src/'],
+        'exclude': <Object?>[],
+        'nodes': [
+          for (final (id, targets) in <(String, List<String>)>[
+            ('z', ['y']),
+            ('c', ['tail', 'b']),
+            ('a', ['c']),
+            ('y', ['x']),
+            ('b', ['a']),
+            ('x', ['z']),
+            ('tail', []),
+            ('self', ['self']),
+          ])
+            {
+              'id': id,
+              'responsibility': id,
+              if (['a', 'b', 'c'].contains(id)) 'parent': 's',
+              'owns': ['src/$id/'],
+              'public': ['src/$id/api'],
+              'allows': targets,
+            },
+        ],
+      }, format: dartProjectFormat);
+      expect(result.status, 'ok');
+      expect(
+        result.diagnostics.map(
+          (d) => (d.code, d.severity, d.rulePointer, d.message),
         ),
-        (
-          'POLICY_CYCLE',
-          'warning',
-          '/nodes/5/allows',
-          'Declared dependency cycle: x → z → y → x. Evidence: '
-              'x (/nodes/5/allows) → z; z (/nodes/0/allows) → y; '
-              'y (/nodes/3/allows) → x.',
-        ),
-      ],
-    );
-    final plan = result.plan ?? fail('Expected a loaded Plan.');
-    expect(plan.allows('a', 'c').decision, 'allowed');
-    expect(plan.allows('c', 'b').decision, 'allowed');
-    expect(plan.allows('b', 'a').reason, 'layer_not_allowed');
-    expect(plan.allows('b', 'a').rulePointer, '/subsystems/0/layers');
-    expect(
-      plan.allowsPaths('src/b/file', 'src/a/api').reason,
-      'layer_not_allowed',
-    );
-    expect(plan.allows('a', 'b').reason, 'not_allowed');
-    expect(plan.node('self')?['allows'], isEmpty);
-    expect(plan.allows('self', 'self').decision, 'allowed');
-  });
+        [
+          (
+            'POLICY_CYCLE',
+            'warning',
+            '/nodes/2/allows',
+            'Declared dependency cycle: a → c → b → a. Evidence: '
+                'a (/nodes/2/allows) → c; c (/nodes/1/allows) → b; '
+                'b (/nodes/4/allows) → a.',
+          ),
+          (
+            'POLICY_CYCLE',
+            'warning',
+            '/nodes/5/allows',
+            'Declared dependency cycle: x → z → y → x. Evidence: '
+                'x (/nodes/5/allows) → z; z (/nodes/0/allows) → y; '
+                'y (/nodes/3/allows) → x.',
+          ),
+        ],
+      );
+      final plan = result.plan ?? fail('Expected a loaded Plan.');
+      expect(plan.allows('a', 'c').decision, 'allowed');
+      expect(plan.allows('c', 'b').decision, 'allowed');
+      expect(
+        plan.allowsPaths('src/b/file', 'src/a/api').reason,
+        'declared_allow',
+      );
+      expect(plan.allows('a', 'b').reason, 'not_allowed');
+      expect(plan.node('self')?['allows'], isEmpty);
+      expect(plan.allows('self', 'self').decision, 'allowed');
+    },
+  );
   test(
     'unknown mapping keys identify their RFC6901 escaped property',
     () async {
@@ -3722,7 +3740,7 @@ Map<String, Object?> layerPolicy() => {
         'responsibility': id,
         'owns': ['src/$id/'],
         'public': ['src/$id/api'],
-        'allows': ['a', 'b'],
+        'allows': id == 'b' || id == 'grandchild' ? ['b'] : ['a', 'b'],
         if (id != 'root_module') 'parent': id == 'grandchild' ? 'empty' : 'z',
       },
   ],
@@ -3759,7 +3777,7 @@ Map<String, Object?> nestedLayerPolicy(String move) => {
         'responsibility': id,
         'owns': ['src/$id/'],
         'public': ['src/$id/api'],
-        'allows': ['base', 'detail', 'peer', 'y', 'root'],
+        'allows': <String>[],
         if (id != 'root')
           'parent': id == 'y' || (id == 'detail' && move == 'across')
               ? 'Y'

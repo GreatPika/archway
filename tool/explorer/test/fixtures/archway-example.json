@@ -39,13 +39,11 @@
  "links": [
   {
    "from": "Billing",
-   "to": "Storage",
-   "decision": "allowed"
+   "to": "Storage"
   },
   {
    "from": "UI",
-   "to": "Billing",
-   "decision": "allowed"
+   "to": "Billing"
   }
  ]
 }

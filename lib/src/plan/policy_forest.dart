@@ -111,3 +111,86 @@ PolicyDiagnostic? validateLayers(
 
 PolicyDiagnostic _layerError(String code, String pointer) =>
     PolicyDiagnostic(code, 'error', 'Invalid local layer partition.', pointer);
+
+// Validate grants only after their endpoints, forest and partitions are known.
+// Original lists determine error order and the exact declaration pointer.
+PolicyDiagnostic? validateLayerGrants(
+  List<PlanNode> nodes,
+  List<PlanSubsystem> subsystems,
+  List<String> Function(PlanNode) declaredAllows,
+) {
+  final ranks = _layerRanks(subsystems);
+  if (ranks.isEmpty) return null;
+  final modules = {for (final node in nodes) node.id: node};
+  final byId = {for (final subsystem in subsystems) subsystem.id: subsystem};
+  for (final source in nodes) {
+    Map<String, String>? sourceBranches;
+    for (final (index, id) in declaredAllows(source).indexed) {
+      if (id == source.id) continue;
+      final boundary = _denyingLayer(
+        sourceBranches ??= _ancestorBranches(source, byId),
+        modules[id]!,
+        byId,
+        ranks,
+      );
+      if (boundary == null) continue;
+      return PolicyDiagnostic(
+        'POLICY_ALLOW_DENIED_BY_LAYER',
+        'error',
+        'Declared dependency ${source.id} → $id is forbidden by '
+            '/subsystems/${boundary.policyIndex}/layers.',
+        '/nodes/${source.policyIndex}/allows/$index',
+      );
+    }
+  }
+  return null;
+}
+
+Map<String, int> _layerRanks(List<PlanSubsystem> subsystems) => {
+  for (final subsystem in subsystems)
+    for (final (rank, group)
+        in (subsystem.layers ?? const <PlanLayer>[]).indexed)
+      for (final member in group.members) member: rank,
+};
+
+// Reuse each source route for its grants, without retaining it in Plan.
+Map<String, String> _ancestorBranches(
+  PlanNode source,
+  Map<String, PlanSubsystem> subsystems,
+) {
+  final branches = <String, String>{};
+  var branch = source.id;
+  for (
+    var parent = source.parentId;
+    parent != null;
+    parent = subsystems[parent]!.parentId
+  ) {
+    branches[parent] = branch;
+    branch = parent;
+  }
+  return branches;
+}
+
+PlanSubsystem? _denyingLayer(
+  Map<String, String> sourceBranches,
+  PlanNode target,
+  Map<String, PlanSubsystem> subsystems,
+  Map<String, int> ranks,
+) {
+  var branch = target.id;
+  for (
+    var parent = target.parentId;
+    parent != null;
+    parent = subsystems[parent]!.parentId
+  ) {
+    final sourceBranch = sourceBranches[parent];
+    if (sourceBranch != null) {
+      final boundary = subsystems[parent]!;
+      return boundary.layers != null && ranks[sourceBranch]! > ranks[branch]!
+          ? boundary
+          : null;
+    }
+    branch = parent;
+  }
+  return null;
+}

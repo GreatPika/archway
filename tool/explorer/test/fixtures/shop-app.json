@@ -437,158 +437,123 @@
  "links": [
   {
    "from": "CardProvider",
-   "to": "Logging",
-   "decision": "allowed"
+   "to": "Logging"
   },
   {
    "from": "CardProvider",
-   "to": "Network",
-   "decision": "allowed"
+   "to": "Network"
   },
   {
    "from": "CartScreen",
-   "to": "OrdersApi",
-   "decision": "allowed"
+   "to": "OrdersApi"
   },
   {
    "from": "CartScreen",
-   "to": "PriceList",
-   "decision": "allowed"
+   "to": "PriceList"
   },
   {
    "from": "CartScreen",
-   "to": "SessionState",
-   "decision": "allowed"
+   "to": "SessionState"
   },
   {
    "from": "CatalogScreen",
-   "to": "ProductCatalog",
-   "decision": "allowed"
+   "to": "ProductCatalog"
   },
   {
    "from": "CatalogScreen",
-   "to": "Search",
-   "decision": "allowed"
+   "to": "Search"
   },
   {
    "from": "CatalogScreen",
-   "to": "SessionState",
-   "decision": "allowed"
+   "to": "SessionState"
   },
   {
    "from": "Checkout",
-   "to": "OrderModel",
-   "decision": "allowed"
+   "to": "OrderModel"
   },
   {
    "from": "Checkout",
-   "to": "OrderRepository",
-   "decision": "allowed"
+   "to": "OrderRepository"
   },
   {
    "from": "Checkout",
-   "to": "PaymentGateway",
-   "decision": "allowed"
+   "to": "PaymentGateway"
   },
   {
    "from": "Checkout",
-   "to": "Pricing",
-   "decision": "allowed"
-  },
-  {
-   "from": "OrderModel",
-   "to": "Checkout",
-   "decision": "denied"
+   "to": "Pricing"
   },
   {
    "from": "OrderRepository",
-   "to": "OrderModel",
-   "decision": "allowed"
+   "to": "OrderModel"
   },
   {
    "from": "OrderRepository",
-   "to": "Storage",
-   "decision": "allowed"
+   "to": "Storage"
   },
   {
    "from": "OrdersApi",
-   "to": "Checkout",
-   "decision": "allowed"
+   "to": "Checkout"
   },
   {
    "from": "OrdersApi",
-   "to": "Shipping",
-   "decision": "allowed"
+   "to": "Shipping"
   },
   {
    "from": "PaymentGateway",
-   "to": "CardProvider",
-   "decision": "allowed"
+   "to": "CardProvider"
   },
   {
    "from": "PaymentGateway",
-   "to": "Logging",
-   "decision": "allowed"
+   "to": "Logging"
   },
   {
    "from": "Picking",
-   "to": "OrderModel",
-   "decision": "allowed"
+   "to": "OrderModel"
   },
   {
    "from": "PriceList",
-   "to": "Storage",
-   "decision": "allowed"
+   "to": "Storage"
   },
   {
    "from": "Pricing",
-   "to": "OrderModel",
-   "decision": "allowed"
+   "to": "OrderModel"
   },
   {
    "from": "Pricing",
-   "to": "PriceList",
-   "decision": "allowed"
+   "to": "PriceList"
   },
   {
    "from": "ProductCatalog",
-   "to": "Storage",
-   "decision": "allowed"
+   "to": "Storage"
   },
   {
    "from": "ProfileScreen",
-   "to": "OrdersApi",
-   "decision": "allowed"
+   "to": "OrdersApi"
   },
   {
    "from": "ProfileScreen",
-   "to": "SessionState",
-   "decision": "allowed"
+   "to": "SessionState"
   },
   {
    "from": "Refunds",
-   "to": "PaymentGateway",
-   "decision": "allowed"
+   "to": "PaymentGateway"
   },
   {
    "from": "Search",
-   "to": "ProductCatalog",
-   "decision": "allowed"
+   "to": "ProductCatalog"
   },
   {
    "from": "SessionState",
-   "to": "Storage",
-   "decision": "allowed"
+   "to": "Storage"
   },
   {
    "from": "Shipping",
-   "to": "Network",
-   "decision": "allowed"
+   "to": "Network"
   },
   {
    "from": "Shipping",
-   "to": "OrderRepository",
-   "decision": "allowed"
+   "to": "OrderRepository"
   }
  ]
 }
