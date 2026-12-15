@@ -54,6 +54,11 @@ class PlanLayer {
   final List<String> members;
   PlanLayer(this.id, List<String> members)
     : members = List.unmodifiable(members);
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'members': [...members]..sort(),
+  };
 }
 
 /// A normalized source declaration, preserved before ownership minimization.

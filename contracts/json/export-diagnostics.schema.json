@@ -71,6 +71,7 @@
         "format": {
           "enum": [
             "mermaid",
+            "html",
             null
           ]
         },

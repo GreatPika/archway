@@ -1,0 +1,685 @@
+{
+ "subsystems": [
+  {
+   "id": "Backend",
+   "responsibility": "Сервисы",
+   "parent_id": null,
+   "children": [
+    {
+     "id": "Db",
+     "kind": "module"
+    },
+    {
+     "id": "svc.a",
+     "kind": "module"
+    },
+    {
+     "id": "svc.b",
+     "kind": "module"
+    },
+    {
+     "id": "svc.c",
+     "kind": "module"
+    },
+    {
+     "id": "svc.d",
+     "kind": "module"
+    },
+    {
+     "id": "svc.e",
+     "kind": "module"
+    },
+    {
+     "id": "svc.f",
+     "kind": "module"
+    },
+    {
+     "id": "svc.g",
+     "kind": "module"
+    },
+    {
+     "id": "svc.h",
+     "kind": "module"
+    },
+    {
+     "id": "svc.i",
+     "kind": "module"
+    },
+    {
+     "id": "svc.j",
+     "kind": "module"
+    },
+    {
+     "id": "svc.k",
+     "kind": "module"
+    },
+    {
+     "id": "svc.l",
+     "kind": "module"
+    }
+   ],
+   "layers": [
+    {
+     "id": "services",
+     "members": [
+      "svc.a",
+      "svc.b",
+      "svc.c",
+      "svc.d",
+      "svc.e",
+      "svc.f",
+      "svc.g",
+      "svc.h",
+      "svc.i",
+      "svc.j",
+      "svc.k",
+      "svc.l"
+     ]
+    },
+    {
+     "id": "infra",
+     "members": [
+      "Db"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
+   "responsibility": "Всё, что видит клиент. Очень длинное описание, которое не должно ломать карточку и обязано аккуратно обрезаться в две строки без вылезания за край.",
+   "parent_id": null,
+   "children": [
+    {
+     "id": "DesignSystem",
+     "kind": "subsystem"
+    },
+    {
+     "id": "Mobile",
+     "kind": "subsystem"
+    },
+    {
+     "id": "Web",
+     "kind": "subsystem"
+    }
+   ],
+   "layers": [
+    {
+     "id": "presentation_layer_with_long_name",
+     "members": [
+      "Mobile",
+      "Web"
+     ]
+    },
+    {
+     "id": "shared",
+     "members": [
+      "DesignSystem"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "DesignSystem",
+   "responsibility": "Общие компоненты интерфейса",
+   "parent_id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
+   "children": [
+    {
+     "id": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
+     "kind": "module"
+    }
+   ],
+   "layers": null
+  },
+  {
+   "id": "EmptyFutureSubsystem",
+   "responsibility": "Пока пустая подсистема — так тоже можно",
+   "parent_id": null,
+   "children": [],
+   "layers": null
+  },
+  {
+   "id": "Mobile",
+   "responsibility": "Мобильный клиент",
+   "parent_id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
+   "children": [
+    {
+     "id": "Feed",
+     "kind": "module"
+    },
+    {
+     "id": "FeedScreen",
+     "kind": "module"
+    },
+    {
+     "id": "MobileCore",
+     "kind": "subsystem"
+    },
+    {
+     "id": "MobileShell",
+     "kind": "module"
+    },
+    {
+     "id": "Onboarding",
+     "kind": "subsystem"
+    }
+   ],
+   "layers": [
+    {
+     "id": "features",
+     "members": [
+      "Feed",
+      "FeedScreen",
+      "MobileShell",
+      "Onboarding"
+     ]
+    },
+    {
+     "id": "core",
+     "members": [
+      "MobileCore"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "MobileCore",
+   "responsibility": "Ядро мобильного клиента",
+   "parent_id": "Mobile",
+   "children": [
+    {
+     "id": "MobileCoreServices",
+     "kind": "module"
+    }
+   ],
+   "layers": null
+  },
+  {
+   "id": "Onboarding",
+   "responsibility": "Первый запуск",
+   "parent_id": "Mobile",
+   "children": [
+    {
+     "id": "OnboardingDeepLevel4",
+     "kind": "subsystem"
+    },
+    {
+     "id": "WelcomeFlow",
+     "kind": "module"
+    }
+   ],
+   "layers": null
+  },
+  {
+   "id": "OnboardingDeepLevel4",
+   "responsibility": "Четвёртый уровень вложенности",
+   "parent_id": "Onboarding",
+   "children": [
+    {
+     "id": "DeepestModule",
+     "kind": "module"
+    }
+   ],
+   "layers": null
+  },
+  {
+   "id": "Web",
+   "responsibility": "Веб-клиент",
+   "parent_id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
+   "children": [
+    {
+     "id": "WebShell",
+     "kind": "module"
+    }
+   ],
+   "layers": null
+  }
+ ],
+ "modules": [
+  {
+   "id": "App",
+   "responsibility": "Точка входа прямо в корне проекта",
+   "parent_id": null,
+   "owns": [
+    "lib/main.dart"
+   ],
+   "public": [
+    "lib/main.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "Db",
+   "responsibility": "Доступ к базе",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/db/"
+   ],
+   "public": [
+    "lib/db/db.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "DeepestModule",
+   "responsibility": "Модуль на пятом уровне",
+   "parent_id": "OnboardingDeepLevel4",
+   "owns": [
+    "lib/mobile/onboarding/deep/very/deep/folder/structure/"
+   ],
+   "public": [
+    "lib/mobile/onboarding/deep/very/deep/folder/structure/deepest_module_entry_point_file.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
+   "responsibility": "Компоненты и токены",
+   "parent_id": "DesignSystem",
+   "owns": [
+    "lib/design/"
+   ],
+   "public": [
+    "lib/design/design.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "Feed",
+   "responsibility": "Лента",
+   "parent_id": "Mobile",
+   "owns": [
+    "lib/mobile/feed/"
+   ],
+   "public": [
+    "lib/mobile/feed/feed.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "FeedScreen",
+   "responsibility": "Экран ленты",
+   "parent_id": "Mobile",
+   "owns": [
+    "lib/mobile/feed_screen/"
+   ],
+   "public": [
+    "lib/mobile/feed_screen/feed_screen.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "MobileCoreServices",
+   "responsibility": "Базовые сервисы мобильного клиента",
+   "parent_id": "MobileCore",
+   "owns": [
+    "lib/mobile/core/"
+   ],
+   "public": [
+    "lib/mobile/core/core.dart",
+    "lib/mobile/core/di.dart",
+    "lib/mobile/core/log.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "MobileShell",
+   "responsibility": "Каркас мобильного приложения",
+   "parent_id": "Mobile",
+   "owns": [
+    "lib/mobile/shell/"
+   ],
+   "public": [
+    "lib/mobile/shell/shell.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "Orphan",
+   "responsibility": "Модуль без папок и без входов",
+   "parent_id": null,
+   "owns": [],
+   "public": [],
+   "contracts": []
+  },
+  {
+   "id": "WebShell",
+   "responsibility": "Каркас веб-приложения",
+   "parent_id": "Web",
+   "owns": [
+    "lib/web/"
+   ],
+   "public": [
+    "lib/web/shell.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "WelcomeFlow",
+   "responsibility": "Экраны приветствия",
+   "parent_id": "Onboarding",
+   "owns": [
+    "lib/mobile/onboarding/welcome/"
+   ],
+   "public": [
+    "lib/mobile/onboarding/welcome/welcome.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.a",
+   "responsibility": "Сервис A",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/a/"
+   ],
+   "public": [
+    "lib/svc/a/a.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.b",
+   "responsibility": "Сервис B",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/b/"
+   ],
+   "public": [
+    "lib/svc/b/b.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.c",
+   "responsibility": "Сервис C",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/c/"
+   ],
+   "public": [
+    "lib/svc/c/c.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.d",
+   "responsibility": "Сервис D",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/d/"
+   ],
+   "public": [
+    "lib/svc/d/d.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.e",
+   "responsibility": "Сервис E",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/e/"
+   ],
+   "public": [
+    "lib/svc/e/e.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.f",
+   "responsibility": "Сервис F",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/f/"
+   ],
+   "public": [
+    "lib/svc/f/f.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.g",
+   "responsibility": "Сервис G",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/g/"
+   ],
+   "public": [
+    "lib/svc/g/g.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.h",
+   "responsibility": "Сервис H",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/h/"
+   ],
+   "public": [
+    "lib/svc/h/h.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.i",
+   "responsibility": "Сервис I",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/i/"
+   ],
+   "public": [
+    "lib/svc/i/i.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.j",
+   "responsibility": "Сервис J",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/j/"
+   ],
+   "public": [
+    "lib/svc/j/j.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.k",
+   "responsibility": "Сервис K",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/k/"
+   ],
+   "public": [
+    "lib/svc/k/k.dart"
+   ],
+   "contracts": []
+  },
+  {
+   "id": "svc.l",
+   "responsibility": "Сервис L",
+   "parent_id": "Backend",
+   "owns": [
+    "lib/svc/l/"
+   ],
+   "public": [
+    "lib/svc/l/l.dart"
+   ],
+   "contracts": []
+  }
+ ],
+ "links": [
+  {
+   "from": "App",
+   "to": "MobileShell",
+   "decision": "allowed"
+  },
+  {
+   "from": "App",
+   "to": "WebShell",
+   "decision": "allowed"
+  },
+  {
+   "from": "App",
+   "to": "svc.a",
+   "decision": "allowed"
+  },
+  {
+   "from": "Db",
+   "to": "svc.a",
+   "decision": "denied"
+  },
+  {
+   "from": "DeepestModule",
+   "to": "FeedScreen",
+   "decision": "allowed"
+  },
+  {
+   "from": "DeepestModule",
+   "to": "MobileCoreServices",
+   "decision": "allowed"
+  },
+  {
+   "from": "Feed",
+   "to": "MobileCoreServices",
+   "decision": "allowed"
+  },
+  {
+   "from": "Feed",
+   "to": "WelcomeFlow",
+   "decision": "allowed"
+  },
+  {
+   "from": "FeedScreen",
+   "to": "Feed",
+   "decision": "allowed"
+  },
+  {
+   "from": "MobileCoreServices",
+   "to": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
+   "decision": "allowed"
+  },
+  {
+   "from": "MobileCoreServices",
+   "to": "WelcomeFlow",
+   "decision": "denied"
+  },
+  {
+   "from": "MobileShell",
+   "to": "FeedScreen",
+   "decision": "allowed"
+  },
+  {
+   "from": "MobileShell",
+   "to": "MobileCoreServices",
+   "decision": "allowed"
+  },
+  {
+   "from": "MobileShell",
+   "to": "WelcomeFlow",
+   "decision": "allowed"
+  },
+  {
+   "from": "WebShell",
+   "to": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
+   "decision": "allowed"
+  },
+  {
+   "from": "WelcomeFlow",
+   "to": "DeepestModule",
+   "decision": "allowed"
+  },
+  {
+   "from": "WelcomeFlow",
+   "to": "MobileCoreServices",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.a",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.a",
+   "to": "svc.b",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.b",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.b",
+   "to": "svc.a",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.c",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.d",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.d",
+   "to": "svc.c",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.e",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.f",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.g",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.g",
+   "to": "svc.a",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.h",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.i",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.j",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.k",
+   "to": "App",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.k",
+   "to": "Db",
+   "decision": "allowed"
+  },
+  {
+   "from": "svc.l",
+   "to": "Db",
+   "decision": "allowed"
+  }
+ ]
+}

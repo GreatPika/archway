@@ -353,14 +353,7 @@ class Plan {
                 _subsystemsById[childId]!.responsibility,
           },
       ],
-      'layers': value.layers
-          ?.map(
-            (group) => {
-              'id': group.id,
-              'members': [...group.members]..sort(),
-            },
-          )
-          .toList(),
+      'layers': value.layers?.map((layer) => layer.toJson()).toList(),
     };
   }
 

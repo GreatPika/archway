@@ -164,7 +164,9 @@ Future<int> _runPolicy(
       result,
       CliExport(
         selection,
-        formatMermaid(plan, loaded.policyHash as String),
+        invocation.options['--format'] == 'html'
+            ? formatHtml(plan, selection.policyPath)
+            : formatMermaid(plan, loaded.policyHash as String),
         invocation.options['--out'],
         invocation.options.containsKey('--overwrite'),
       ),

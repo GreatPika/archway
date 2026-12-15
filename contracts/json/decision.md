@@ -26,7 +26,7 @@ malformed YAML. Without accepted bytes the hash is null.
 
 Explicit text mode projects the same completed status, exit, selected policy,
 counts or coverage and all applicable diagnostics with original attribution.
-Usage errors still use JSON. Help, version and Mermaid have separate transports.
+Usage errors still use JSON. Help, version and export have separate transports.
 Use the recognized command even on invalid arguments, null for unknown or missing commands.
 Help and version return plain text and exit 0 without loading policy or starting adapters.
 
@@ -45,10 +45,10 @@ allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
 check [--policy PATH] [--format text]
 init [--template dart] [--dry-run]
-export [--policy PATH] --format mermaid [--out PATH [--overwrite]]
+export [--policy PATH] --format mermaid|html [--out PATH [--overwrite]]
 ```
 
---root may appear before or after the command. All named options accept the separate value form shown; --name=value is also accepted for one-value options, but --paths requires two following operands. -- ends option parsing. No short option aliases. Each option may appear at most once; unknown/repeated flags, extra/missing operands and incompatible modes return usage_error/64 before side effects. Global --help and --version return plain text and exit 0 only when used without an operational command; COMMAND --help returns that command's help without other operational options. --policy defaults architecture.yaml for read commands only. Arguments not defined here (including --json, --human, --force and export formats other than mermaid) are usage errors. There is no automatic parent-directory lookup. Explicit --limit and --offset are accepted only by node catalogue; details have neither pagination nor truncation.
+--root may appear before or after the command. All named options accept the separate value form shown; --name=value is also accepted for one-value options, but --paths requires two following operands. -- ends option parsing. No short option aliases. Each option may appear at most once; unknown/repeated flags, extra/missing operands and incompatible modes return usage_error/64 before side effects. Global --help and --version return plain text and exit 0 only when used without an operational command; COMMAND --help returns that command's help without other operational options. --policy defaults architecture.yaml for read commands only. Arguments not defined here (including --json, --human, --force and export formats other than mermaid or html) are usage errors. There is no automatic parent-directory lookup. Explicit --limit and --offset are accepted only by node catalogue; details have neither pagination nor truncation.
 
 ## Exact status/exit mapping
 
@@ -190,9 +190,9 @@ Render all declared modules and only direct declared grants before layer
 restrictions. Label that distinction and include the policy hash. Use safe
 deterministic IDs and escape user text. Omit observed edges and nested structure.
 
-export --format mermaid [--out PATH] [--overwrite] never writes JSON to stdout. --overwrite without --out is usage_error/64. --format is required; only mermaid is supported. Successful stdout export: complete Mermaid text plus LF, exit 0. Successful file export: stdout empty, file contains that same text. No analysis runtime/adapters are needed; installation prerequisites remain as specified in compatibility/delivery.md. Existing output is rejected without explicit overwrite; failure is error/2. Before writes, reject intermediate links/non-directories and final links/nonregular files as exposed by dart:io. For an explicitly requested overwrite of an existing ordinary output, compare its filesystem identity with the selected policy after resolving the policy route through links. If they identify the same file or distinct identities cannot be established, refuse before opening the output for writing: error/2, EXPORT_WRITE_FAILED, with normalized out as its diagnostic path and the previously admitted policy identity and warnings retained. A distinct ordinary output is overwritten in place. Exclusive creation, type and identity checks, and opening are separate operations; concurrent path replacement is outside the supported working-copy model. An unreadable or nonregular policy target is a read failure with error/2 and POLICY_READ_FAILED; cancellation during loading is error/2 and POLICY_LOAD_CANCELLED without an output write; policy parsing or validation failures are invalid_policy/2. Argument failure is usage_error/64.
+export --format mermaid|html [--out PATH] [--overwrite] never writes JSON to stdout. --overwrite without --out is usage_error/64. --format is required; choose mermaid or html. Successful stdout export: complete Mermaid text or standalone HTML document plus LF, exit 0. Successful file export: stdout empty, file contains that same text. No analysis runtime/adapters are needed; installation prerequisites remain as specified in compatibility/delivery.md. Existing output is rejected without explicit overwrite; failure is error/2. Before writes, reject intermediate links/non-directories and final links/nonregular files as exposed by dart:io. For an explicitly requested overwrite of an existing ordinary output, compare its filesystem identity with the selected policy after resolving the policy route through links. If they identify the same file or distinct identities cannot be established, refuse before opening the output for writing: error/2, EXPORT_WRITE_FAILED, with normalized out as its diagnostic path and the previously admitted policy identity and warnings retained. A distinct ordinary output is overwritten in place. Exclusive creation, type and identity checks, and opening are separate operations; concurrent path replacement is outside the supported working-copy model. An unreadable or nonregular policy target is a read failure with error/2 and POLICY_READ_FAILED; cancellation during loading is error/2 and POLICY_LOAD_CANCELLED without an output write; policy parsing or validation failures are invalid_policy/2. Argument failure is usage_error/64.
 
-stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected policy and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has format mermaid (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
+stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected policy and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has the selected format mermaid or html (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
 
 ## Policy shape and parser rules
 
@@ -251,6 +251,15 @@ source module's original allows-list pointer and target ID, for example
 `Declared dependency cycle: a → c → b → a. Evidence: a (/nodes/2/allows) → c; c (/nodes/1/allows) → b; b (/nodes/4/allows) → a.`
 Policy-only commands obtain these warnings from the loader without acquiring
 source or SDK evidence; declared grants do not prove a code dependency.
+HTML renders the selected policy path, subsystem hierarchy and local layer
+order, module responsibilities, ownership, public entries and contract references.
+It includes every normalized declared module edge with the same module verdict
+as allows. The page distinguishes layer denials, supports navigation and search,
+and requires no server or network to view. Policy text is data and cannot
+introduce markup or scripts. External document links require user activation.
+The embedded representation is private to the page. Export does not inspect
+source files or infer observed dependencies.
+
 Mermaid and node neighbors retain raw declarations, even edges denied by layers.
 Every Mermaid export labels declared allows before layer restrictions and renders
 flat modules and raw direct edges.

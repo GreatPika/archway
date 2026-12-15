@@ -24,7 +24,7 @@
     }
   ],
   "payload": {
-    "format": "mermaid",
+    "format": "html",
     "out": null
   }
 }
