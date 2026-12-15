@@ -602,3 +602,15 @@ their existing behavior. ProjectEvidence borrows its read-only live values until
 all B/E handles retire, so E-stage package reads remain visible to final pure
 assessment. Report consumes the acquired evidence, and policy-only queries
 remain pure.
+
+During project extraction, Pub provenance may reuse a successful immutable YAML
+or JSON decode only after the current caller's fresh recorded read returns the
+same exact native path and complete text. The
+[architecture](../spec/architecture.md) owns the independent format limits and
+extraction lifetime. Failed decoding, overflow and uncertain reads keep ordinary
+recovery and owner-specific diagnostics. Effective override values are derived
+separately; neither existence observations nor a previous classification supply
+read bytes. The extraction-local resolver releases retained decodes when its
+future ends, including cancellation and failure, before retirement and replay.
+Preparation, declaration transactions, SDK evidence and part discovery retain
+their existing independent acquisition and parsing lifetimes.
