@@ -255,6 +255,13 @@ Declared paths, lock paths and workspace members retain their joined native
 spelling until the shared trace, including alias/parent routes whose actual and
 lexical endpoints differ. Folder proof uses the canonical path and directory kind
 already acquired by the complete resource observation and alias transaction.
+The provider's positive library existence receipt supplies that lookup's endpoint
+before containment filtering, as defined by [architecture](../spec/architecture.md).
+Every foreign library and inventory child is still validated. Existence refusals
+keep Folder.exists attribution; receipt kind/identity refusals keep canonical-folder
+attribution. Selected package roots and compiler/manifest agreements remain
+independent. Target files likewise use their own completed ordinary recording
+admission, including part, SDK and Flutter consumers and expected-target equality.
 The original route remains available for independent final replay. Package-config
 URI metadata keeps URI resolution semantics; spelling never overrides a
 compiler-target or installed-instance disagreement.

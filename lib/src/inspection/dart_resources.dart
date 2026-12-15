@@ -15,6 +15,33 @@ import 'input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
 
+/// A completed provider admission; endpoint projection performs no native work.
+class DartResourceAdmission {
+  final String _path;
+  final InputObservation _observation;
+  DartResourceAdmission._(this._path, this._observation);
+
+  String canonicalPath({required String expectedKind}) {
+    final item = _observation;
+    if (item.kind != expectedKind) {
+      throw NativeInputKindMismatch(
+        _path,
+        expectedKind,
+        observedKind: item.kind,
+      );
+    }
+    return _canonicalEndpoint(item);
+  }
+}
+
+String _canonicalEndpoint(InputObservation observation) {
+  final canonical = observation.canonical;
+  if (canonical == null) {
+    throw StateError('Completed native observation has no canonical endpoint');
+  }
+  return PhysicalPaths.fromFileUri(Uri.parse(canonical));
+}
+
 /// Only producer-authored detached details may cross the native error boundary.
 class DartDiagnosticFailure extends FormatException {
   const DartDiagnosticFailure(super.message);
@@ -261,6 +288,23 @@ class DartResources implements afs.ResourceProvider {
 
   void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
 
+  /// Preserve ordinary recording/refusal semantics and return its own receipt.
+  DartResourceAdmission recordInput(String path) =>
+      DartResourceAdmission._(path, _record(path).observation);
+
+  /// Keep Folder.exists ordering and fallback while retaining its admission.
+  DartResourceAdmission? observeFolder(
+    String path, {
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final item = _exists(
+      path,
+      () => _base.getFolder(path).exists,
+      prefixes: prefixes,
+    );
+    return item == null ? null : DartResourceAdmission._(path, item);
+  }
+
   void observeDirectoryListings(
     DartDirectoryObserver observer,
     void Function() walk,
@@ -409,24 +453,10 @@ class DartResources implements afs.ResourceProvider {
       mode: _InputMode.refusedKind,
       prefixes: prefixes,
     ).observation;
-    if (item.kind != expectedKind) {
-      throw NativeInputKindMismatch(
-        path,
-        expectedKind,
-        observedKind: item.kind,
-      );
-    }
-    return _canonicalEndpoint(item);
-  }
-
-  String _canonicalEndpoint(InputObservation observation) {
-    final canonical = observation.canonical;
-    if (canonical == null) {
-      throw StateError(
-        'Completed native observation has no canonical endpoint',
-      );
-    }
-    return PhysicalPaths.fromFileUri(Uri.parse(canonical));
+    return DartResourceAdmission._(
+      path,
+      item,
+    ).canonicalPath(expectedKind: expectedKind);
   }
 
   // Commit only complete observations, then record each independent alias while
@@ -549,14 +579,19 @@ class DartResources implements afs.ResourceProvider {
   // Analyzer workspace discovery probes deep optional markers. A native false
   // exists result can retain the actual failed prefix without acquiring or
   // inventing an absent requested leaf. Direct observations and reads stay strict.
-  bool _exists(String path, bool Function() nativeExists) {
+  InputObservation? _exists(
+    String path,
+    bool Function() nativeExists, {
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final InputObservation item;
     try {
-      record(path);
+      item = _record(path, prefixes: prefixes).observation;
     } on InvalidIntermediate catch (error) {
       if (error.targetFailure || nativeExists()) rethrow;
-      return false;
+      return null;
     }
-    return nativeExists();
+    return nativeExists() ? item : null;
   }
 
   // Acquire one complete native observation before the recording phase publishes
@@ -748,7 +783,7 @@ abstract class _DartResource implements afs.Resource {
   int get hashCode => Object.hash(path, runtimeType);
   @override
   bool get exists {
-    return provider._exists(path, () => _base.exists);
+    return provider._exists(path, () => _base.exists) != null;
   }
 
   @override

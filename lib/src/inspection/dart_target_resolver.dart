@@ -1,8 +1,6 @@
 // Direct compiler targets join physical identity, SDK/Flutter mappings and
 // prepared pub provenance through their concrete owning libraries.
-// ignore_for_file: number-of-external-imports, number-of-imports
-
-import 'dart:io';
+// ignore_for_file: number-of-imports
 
 import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
@@ -116,11 +114,11 @@ class DartTargetResolver {
     if (invalid != null) throw _TargetFailure(invalid);
     final logical = target.path;
     final String canonical;
-    var operation = 'DartResources.record';
+    const operation = 'DartResources.record';
     try {
-      _resources.record(logical);
-      operation = 'File.resolveSymbolicLinksSync';
-      canonical = File(logical).resolveSymbolicLinksSync();
+      canonical = _resources
+          .recordInput(logical)
+          .canonicalPath(expectedKind: 'file');
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
         _TargetFailure(
