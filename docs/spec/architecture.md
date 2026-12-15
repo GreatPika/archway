@@ -404,7 +404,7 @@ admission publisher supplies the actual stage and emits one compatible family
 summary when that stage has typed causes, retaining every distinct specific and
 independently delivered unclassified event. The provider catch retains one
 ordered detached listing event with actual directory identity, operation and
-safe detail. Admission and current-cell extraction consume each new event,
+safe detail. Admission and ordered cell publication consume each new event,
 without replacing observations or inventing source spans. Generic-only stages
 gain no synthetic summary. Final Report
 normalization alone deduplicates exact values within their original channel.
@@ -645,10 +645,106 @@ projects containing Dart parts remains supported.
   synchronous analyzer acquisition. Each concrete transport owns its native
   operations and progression, including both sides of the independent endpoint
   resolver bracket; there is no shared I/O driver. The existing I/O raw-route
-  trace remains independent of these Inspection decisions. Compiler aliases
+  trace remains independent of these Inspection decisions. One Pub classification
+  may explicitly supply a lexical prefix table to its provenance acquisitions:
+  at most 128 exact plain paths, each shorter than 1,024 code units and with at
+  most 32 components. Only absolute ASCII POSIX spelling with URI-unreserved
+  segment characters, no repeated separators and no dot segments qualifies.
+  The shared I/O spelling predicate also gates direct Inspection file URI
+  projection; every other spelling keeps the native URI conversion. The table
+  contains immutable segments and cumulative prefixes only, never native kinds,
+  failures or expanded alias targets. Every walk samples the root and each
+  traversed prefix afresh; after a link it continues through the original
+  recursive route logic. Absence proof and file-read leaf semantics stay with
+  that walk. Overflow bypasses retention. Explicit arguments restrict reuse to
+  the classification's own admissions; callbacks, independent alias recording
+  and replay cannot inherit it. The classification clears the table on every
+  exit, including failure, before any later classification or replay.
+  DartAdapter owns one acquisition window per original project context, with at
+  most 128 live cells including a parsed serial barrier. Analyzer parsing stays
+  synchronous in admission order in the original session. Only clean units
+  containing exclusively namespace directives (including empty lists) overlap;
+  language refusals, parse gaps, parts, context observers and I/O overrides drain
+  predecessors and use serial collection. Each namespace operand schedules its
+  existing resolver transaction independently on the same isolate. Compiler
+  import/export state is acquired synchronously in directive order after earlier
+  operands settle: analyzer's lazy list getters can themselves observe targets,
+  so later directives must remain untouched after an earlier failure or delivered
+  cancellation. Within that window the project resolver shares only queued
+  canonical-directory and missing-manifest existence operations, in distinct
+  typed namespaces, with the same exact absolute normalized plain POSIX spelling,
+  provenance owner and original context identity. The resolver
+  installs membership synchronously and seals it before cancellation checks,
+  provider work or callbacks. One complete `canonicalProvenanceFolder` operation
+  supplies its endpoint or attributed failure to every waiter. Each missing
+  manifest caller first qualifies independently with a native no-follow terminal
+  notFound and a successful literal parent-dot directory check. Qualification
+  records no inventory and does not prove absence. The sealed existence operation
+  performs the complete provider recording and native walk afresh, including
+  terminal absence, searchable parent and a complete readable no-follow inventory
+  excluding the exact basename. Only its corresponding typed terminal absence
+  permits enclosing-owner search. Prefix/alias refusal and a native false after
+  recorded presence remain attributed File.exists failures; analyzer's general
+  optional-marker availability policy is separate. No settled value
+  or failure remains discoverable: reentrant and later requests start fresh.
+  Serial, uncertain and overridden routes use immediate ordinary admission.
+  Every configured library still has its independent `observeFolder` admission;
+  manifest existence never borrows canonical or foreign-folder observations.
+  Present, uncertain, overridden and serial manifest requests retain immediate
+  full admission. Per-classification manifest scope, fresh YAML text reads and
+  effective overrides/workspace precedence stay separate. A typed provenance
+  continuation runs inline for serial results and suspends only for queued work. Iteration stays
+  iterative between actual suspensions. Cancellation before dispatch settles all
+  waiters without native work; a started operation settles normally, while the
+  next optional native operation checks delivered stop. Pure reduction and
+  publication can finish from already acquired evidence. Cell-local facts, unknowns, actual operand
+  loci/ordinals, completion and provider failures start before parsing. The
+  project resolver and Pub decode lifetime remain shared, while actual provider
+  observations enter the sole project journal immediately. Settlement catches
+  each cell's failures independently; publication retains original fact objects
+  in admission and directive order and appends listing history before later
+  serial part ownership. A failed peer cannot discard completed evidence.
+  Every optional cell admission and scheduled operand dispatch checks delivered
+  cancellation. Issued cells and an active serial part transaction settle before
+  retirement and independent replay. Draining publishes and releases each cell,
+  empties the window before context switches or exit, and yields to the event
+  loop between windows. Parts keep their original independent ownership checks.
+  During extraction, the project-local `DartTargetResolver` additionally owns
+  successful Pub document decodes passed explicitly to each `DartPackages`
+  classification. YAML and JSON retain independent tables of at most 16 exact
+  native paths each, with at most 16,384 UTF-16 code units per retained text.
+  Every lookup follows its own fresh recorded provenance read; reuse requires
+  equality of the entire text and exact path within the same format. Successful
+  replacement occurs only after decoding; overflow and failed decoding retain
+  no new entry. YAML keeps the decoder's immutable nodes, spans and aliases;
+  eligible JSON decodes freeze maps and lists recursively. Validation, raw
+  mapping, diagnostic attribution and effective overrides remain per caller,
+  with derived overrides separate from retained values. Classification-local
+  manifest and prefix state keeps its original lifetime. The resolver is local
+  to the extraction future, so completion, failure and cancellation release all
+  decode state before project retirement and independent replay. Preparation,
+  pre-SDK declarations, SDK facts and part discovery acquire no decode table;
+  another project or invocation starts empty, without prewarming.
+  Compiler aliases
   retain actual separate observation rows, not promoted outer hop metadata.
   `observations.dart` supplies the physical acquisition and per-original
   revalidation used by the invocation-wide `ObservedInputs` ledger.
+  Corpus content acquisition and independent content replay may synchronously
+  sample native kinds and resolve ordinary files only on plain alias-free routes
+  without active I/O overrides or the canonical observation callback. Their byte
+  transport samples a fresh no-follow regular kind and an independent file stat;
+  only sizes 1 through 65,536 bytes permit synchronous reads. Final no-follow and
+  route checks, canonical brackets and issuing-operation refusal guards remain
+  in place. Aliases, other sizes and overridden/observed operations use the
+  asynchronous transport. Initial policy observation, declarations, SDK
+  preparation and compiler-provider reads retain their existing settings.
+  Corpus yields to event delivery before optional file acquisition and checks
+  cancellation again before issuance. Started acquisitions settle and retain
+  their evidence. Mandatory content replay also yields before file acquisition,
+  without abandoning any original on cancellation. Directory acquisition remains
+  asynchronous, validates every listed entry in order and offers event delivery
+  at least every 32 entries. These limits describe scheduling and sampling,
+  not an atomic filesystem snapshot or permission cache.
   `observed_inputs.dart` owns that ledger, its conflict indexes, exact
   required-target proof reuse and public input identity projection. It rechecks
   every original row and its ordered hop witnesses independently, even after an
@@ -716,7 +812,16 @@ projects containing Dart parts remains supported.
   names and issues survive event-loop yields. The shared DartResources read
   returns bytes and its admitted observation/canonical endpoint. Analyzer files
   and provenance reuse this owner without a mutable last-observation cache or
-  another content acquisition. Successful whole-document decode precedes independent active
+  another content acquisition. Target admission preserves ordinary recording
+  semantics and projects a required-file endpoint from that same completed
+  observation, without a post-admission resolve. Physical package selection
+  records every library and validates every inventory child before containment
+  filtering. Its shared existence decision records before the native Folder.exists
+  predicate and retains the matching receipt only for a positive result; original
+  invalid-intermediate fallback remains. Required-directory projection performs
+  no I/O and retains canonical-folder attribution separately from existence
+  failures. Selected package roots, compiler mappings and manifests still require
+  independent agreement. Successful whole-document decode precedes independent active
   section/entry admission; faults do not discard independently completed names. Its
   cancellation closure reads the invocation runtime directly, guarding read, parse,
   admission and each next file. Optional companion absence is consumed only from
@@ -726,6 +831,27 @@ projects containing Dart parts remains supported.
   only observations actually used during preparation, captured before
   project-journal deduplication, while the full original provider list remains
   live for extraction, consolidation and independent recheck;
+  Around deferred project acquisition only, DartResources keeps derived recording equality data,
+  initially empty and released in `finally` before retirement, consolidation or
+  replay, including cancellation and failure. Each directory hash lookup follows
+  a complete fresh no-follow listing and validation of every child through
+  `ObservationInventory.add`. Reuse requires exact native directory spelling and
+  the same ordered full native child paths and types (before public kind
+  encoding); sorted hash equality alone
+  is insufficient. The FIFO store jointly retains at most 128 directories and
+  8,192 children, including replacements and empty directories. Only immutable
+  path/native-type value snapshots survive a miss; observer-visible builders and their
+  validation sets remain request-local. Misses compute
+  the unchanged digest; failed or oversized inventories add no derived entry.
+  Active directory observers still receive the freshly validated inventory.
+  A separate FIFO of at most 128 definitely retained ordinary observations can
+  avoid journal-key construction only after acquisition, comparing exact native
+  route, project, role, kind, observed and canonical identities and content hash.
+  Only plain present content observations without hops or corpus evidence qualify;
+  capture, aliases, refusals and uncertain evidence take the full recording path.
+  The original journal and `_seen` remain authoritative, including conflicts and
+  capture-before-deduplication. No scan primes either store, and no filesystem
+  result, byte read, route proof or independent replay is cached.
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete

@@ -15,6 +15,33 @@ import 'input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
 
+/// A completed provider admission; endpoint projection performs no native work.
+class DartResourceAdmission {
+  final String _path;
+  final InputObservation _observation;
+  DartResourceAdmission._(this._path, this._observation);
+
+  String canonicalPath({required String expectedKind}) {
+    final item = _observation;
+    if (item.kind != expectedKind) {
+      throw NativeInputKindMismatch(
+        _path,
+        expectedKind,
+        observedKind: item.kind,
+      );
+    }
+    return _canonicalEndpoint(item);
+  }
+}
+
+String _canonicalEndpoint(InputObservation observation) {
+  final canonical = observation.canonical;
+  if (canonical == null) {
+    throw StateError('Completed native observation has no canonical endpoint');
+  }
+  return PhysicalPaths.fromFileUri(Uri.parse(canonical));
+}
+
 /// Only producer-authored detached details may cross the native error boundary.
 class DartDiagnosticFailure extends FormatException {
   const DartDiagnosticFailure(super.message);
@@ -188,6 +215,72 @@ class _ReadAttempts {
   _ReadAttempts(this.onTextRead);
 }
 
+// No filesystem answers live here: every lookup follows ordinary acquisition.
+// FIFO bounds cover retained directories jointly with their validated children.
+class _RecordingDerivations {
+  final _inventories =
+      <
+        String,
+        ({
+          List<({String path, FileSystemEntityType type})> entries,
+          String hash,
+        })
+      >{};
+  final _retained = <String, InputObservation>{};
+  int _children = 0;
+
+  String hash(ObservationInventory inventory) {
+    final previous = _inventories[inventory.native];
+    if (previous != null && inventory.sameEntries(previous.entries)) {
+      return previous.hash;
+    }
+    final hash = inventory.completeHash();
+    if (inventory.length > 8192) return hash;
+    if (previous != null) {
+      _inventories.remove(inventory.native);
+      _children -= previous.entries.length;
+    }
+    while (_inventories.length >= 128 || _children + inventory.length > 8192) {
+      final oldest = _inventories.values.first;
+      _inventories.remove(_inventories.keys.first);
+      _children -= oldest.entries.length;
+    }
+    _inventories[inventory.native] = (entries: inventory.snapshot, hash: hash);
+    _children += inventory.length;
+    return hash;
+  }
+
+  bool _ordinary(InputObservation item) =>
+      item.runtimeType == InputObservation &&
+      item.corpusRoot == null &&
+      item.symlinkHops.isEmpty &&
+      item.canonical != null &&
+      item.hash != null &&
+      (item.kind == 'file' || item.kind == 'directory');
+
+  bool contains(InputObservation item) {
+    if (!_ordinary(item)) return false;
+    final previous = _retained[item.native];
+    return previous != null &&
+        previous.project == item.project &&
+        previous.role == item.role &&
+        previous.kind == item.kind &&
+        previous.observed == item.observed &&
+        previous.canonical == item.canonical &&
+        previous.hash == item.hash;
+  }
+
+  void retain(InputObservation item) {
+    if (!_ordinary(item)) return;
+    if (_retained.length >= 128 && !_retained.containsKey(item.native)) {
+      _retained.remove(_retained.keys.first);
+    }
+    _retained[item.native] = item;
+  }
+}
+
+enum _InputMode { regular, absent, refusedKind }
+
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
 // Analyzer interface operations and invocation-local read/identity recording share
@@ -203,8 +296,16 @@ class DartResources implements afs.ResourceProvider {
   final observations = <InputObservation>[];
   _ReadAttempts? _readAttempts;
   DartDirectoryObserver? _directoryObserver;
-  final failures = <DartListingFailure>[];
+  final projectFailures = <DartListingFailure>[];
+  bool get allowsOverlappingAcquisition => IOOverrides.current == null;
+
+  /// The adapter selects a cell-local sink during pending acquisition. Outside
+  /// that scope all existing admission and part consumers use project history.
+  List<DartListingFailure> Function()? listingFailureSink;
+  List<DartListingFailure> get failures =>
+      listingFailureSink?.call() ?? projectFailures;
   final _seen = <String>{};
+  _RecordingDerivations? _derivations;
   Map<String, InputObservation>? _inputCapture;
   bool _recordingAliases = false;
   // One observed-purpose projection retains only original references, keyed by
@@ -214,6 +315,20 @@ class DartResources implements afs.ResourceProvider {
   final _selectedMains = <String, SelectedPackageMain>{};
   Iterable<SelectedPackageMain> get selectedMains => _selectedMains.values;
   DartResources(this.project, {this.repositoryRoot});
+
+  /// Derived equality data exists only during project extraction. Admission,
+  /// retirement and independent replay use the ordinary recording path.
+  Future<void> withExtractionDerivations(
+    Future<void> Function() collect,
+  ) async {
+    if (_derivations != null) throw StateError('Extraction is already active.');
+    _derivations = _RecordingDerivations();
+    try {
+      await collect();
+    } finally {
+      _derivations = null;
+    }
+  }
 
   /// Capture phase-used facts before journal deduplication. The transient index
   /// owns no bytes and is discarded when the phase closes, including on failure.
@@ -259,6 +374,45 @@ class DartResources implements afs.ResourceProvider {
 
   void record(String path, [List<int>? bytes]) => _record(path, bytes: bytes);
 
+  /// Preserve ordinary recording/refusal semantics and return its own receipt.
+  DartResourceAdmission recordInput(String path) =>
+      DartResourceAdmission._(path, _record(path).observation);
+
+  /// Keep Folder.exists ordering and fallback while retaining its admission.
+  DartResourceAdmission? observeFolder(
+    String path, {
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final item = _exists(
+      path,
+      () => _base.getFolder(path).exists,
+      prefixes: prefixes,
+    );
+    return item == null ? null : DartResourceAdmission._(path, item);
+  }
+
+  /// Qualification is eligibility only; it neither records nor answers absence.
+  bool qualifiesMissingManifest(String path) =>
+      allowsOverlappingAcquisition &&
+      isPlainAbsolutePosixPath(path) &&
+      FileSystemEntity.typeSync(path, followLinks: false) ==
+          FileSystemEntityType.notFound &&
+      FileSystemEntity.typeSync('${p.dirname(path)}/.') ==
+          FileSystemEntityType.directory;
+
+  /// Pub may climb only after this operation records complete terminal absence.
+  /// Analyzer's optional marker probes retain their separate `_exists` policy.
+  bool manifestExists(String path, {PhysicalPathPrefixes? prefixes}) {
+    final item = _record(path, prefixes: prefixes).observation;
+    final exists = _base.getFile(path).exists;
+    if (exists && item.kind == 'file') return true;
+    if (!exists && item.kind == 'absent') return false;
+    throw _DartResourceFailure(
+      'Manifest existence disagrees with admitted regular file or terminal absence',
+      path,
+    );
+  }
+
   void observeDirectoryListings(
     DartDirectoryObserver observer,
     void Function() walk,
@@ -280,27 +434,39 @@ class DartResources implements afs.ResourceProvider {
   // this transaction so selected MAIN publication needs no second observation.
   // ignore: halstead-volume
   ({Uint8List bytes, InputObservation observation, String canonicalPath})
-  readInput(String path, {bool packageMain = false}) {
+  readInput(
+    String path, {
+    bool packageMain = false,
+    PhysicalPathPrefixes? prefixes,
+  }) {
     _readAttempts?.paths.add(path);
     final type = FileSystemEntity.typeSync(path);
+    final isAbsent = type == FileSystemEntityType.notFound;
+    final acquired = _record(
+      path,
+      mode: isAbsent ? _InputMode.absent : _InputMode.refusedKind,
+      prefixes: prefixes,
+    );
+    final observation = acquired.observation;
+    if (isAbsent) {
+      _publishMainInput(observation, packageMain);
+      throw ConfirmedAbsentInput(path);
+    }
     if (type != FileSystemEntityType.file) {
-      if (type == FileSystemEntityType.notFound) {
-        final absent = _record(path, absenceOnly: true).observation;
-        _publishMainInput(absent, packageMain);
-        throw ConfirmedAbsentInput(path);
-      }
-      final observed = _record(path, allowRefusedKind: true).observation;
-      if (observed.kind != (refusedNativeKind(type) ?? observationKind(type))) {
+      if (observation.kind !=
+          (refusedNativeKind(type) ?? observationKind(type))) {
         throw FileSystemException(
           'Native input kind changed during admission',
           path,
         );
       }
-      _publishMainInput(observed, packageMain);
-      throw NativeInputKindMismatch(path, 'file', observedKind: observed.kind);
+      _publishMainInput(observation, packageMain);
+      throw NativeInputKindMismatch(
+        path,
+        'file',
+        observedKind: observation.kind,
+      );
     }
-    final acquired = _record(path, allowRefusedKind: true);
-    final observation = acquired.observation;
     if (observation.kind != 'file') {
       throw _DartResourceFailure('Analyzer input is not a regular file', path);
     }
@@ -344,9 +510,17 @@ class DartResources implements afs.ResourceProvider {
 
   /// Text clients share UTF-8 decoding at the same native read owner.
   ({String text, InputObservation observation, String canonicalPath})
-  readTextInput(String path, {bool packageMain = false}) {
+  readTextInput(
+    String path, {
+    bool packageMain = false,
+    PhysicalPathPrefixes? prefixes,
+  }) {
     try {
-      final input = _readTextInput(path, packageMain: packageMain);
+      final input = _readTextInput(
+        path,
+        packageMain: packageMain,
+        prefixes: prefixes,
+      );
       _readAttempts?.onTextRead?.call(path, input.text, null);
       return input;
     } on Object catch (error) {
@@ -356,8 +530,12 @@ class DartResources implements afs.ResourceProvider {
   }
 
   ({String text, InputObservation observation, String canonicalPath})
-  _readTextInput(String path, {bool packageMain = false}) {
-    final input = readInput(path, packageMain: packageMain);
+  _readTextInput(
+    String path, {
+    bool packageMain = false,
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final input = readInput(path, packageMain: packageMain, prefixes: prefixes);
     try {
       return (
         text: decodeInputText(input.bytes),
@@ -373,26 +551,20 @@ class DartResources implements afs.ResourceProvider {
   }
 
   /// Acquire and record one native route before admitting the caller's kind.
-  String canonicalPath(String path, {required String expectedKind}) {
-    final item = _record(path, allowRefusedKind: true).observation;
-    if (item.kind != expectedKind) {
-      throw NativeInputKindMismatch(
-        path,
-        expectedKind,
-        observedKind: item.kind,
-      );
-    }
-    return _canonicalEndpoint(item);
-  }
-
-  String _canonicalEndpoint(InputObservation observation) {
-    final canonical = observation.canonical;
-    if (canonical == null) {
-      throw StateError(
-        'Completed native observation has no canonical endpoint',
-      );
-    }
-    return PhysicalPaths.fromFileUri(Uri.parse(canonical));
+  String canonicalPath(
+    String path, {
+    required String expectedKind,
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final item = _record(
+      path,
+      mode: _InputMode.refusedKind,
+      prefixes: prefixes,
+    ).observation;
+    return DartResourceAdmission._(
+      path,
+      item,
+    ).canonicalPath(expectedKind: expectedKind);
   }
 
   // Commit only complete observations, then record each independent alias while
@@ -400,17 +572,12 @@ class DartResources implements afs.ResourceProvider {
   _InputAcquisition _record(
     String path, {
     List<int>? bytes,
-    bool absenceOnly = false,
-    bool allowRefusedKind = false,
+    _InputMode mode = _InputMode.regular,
+    PhysicalPathPrefixes? prefixes,
   }) {
     final _InputAcquisition acquired;
     try {
-      acquired = _observe(
-        path,
-        bytes: bytes,
-        absenceOnly: absenceOnly,
-        allowRefusedKind: allowRefusedKind,
-      );
+      acquired = _observe(path, bytes: bytes, mode: mode, prefixes: prefixes);
     } on InvalidIntermediate catch (error, stack) {
       _recordInvalidRoute(path, error);
       Error.throwWithStackTrace(error, stack);
@@ -441,7 +608,7 @@ class DartResources implements afs.ResourceProvider {
       if (failed == null) {
         throw StateError('Invalid route has no failed prefix.');
       }
-      final prefix = _observe(failed, allowRefusedKind: true).observation;
+      final prefix = _observe(failed, mode: _InputMode.refusedKind).observation;
       if (prefix.kind !=
           (refusedNativeKind(error.kind) ?? observationKind(error.kind))) {
         throw FileSystemException(
@@ -512,22 +679,36 @@ class DartResources implements afs.ResourceProvider {
   }
 
   void _retain(InputObservation item) {
+    final derivations = _inputCapture == null && !_recordingAliases
+        ? _derivations
+        : null;
+    if (derivations?.contains(item) ?? false) return;
     final key = '${item.observed}|${item.identity}';
     _inputCapture?[key] = item;
-    if (_seen.add(key)) observations.add(item);
+    if (_seen.add(key)) {
+      observations.add(item);
+      // Only a definitely retained original can authorize the shortcut. A
+      // rejected key may differ in native spelling, project or role.
+      derivations?.retain(item);
+    }
   }
 
   // Analyzer workspace discovery probes deep optional markers. A native false
   // exists result can retain the actual failed prefix without acquiring or
   // inventing an absent requested leaf. Direct observations and reads stay strict.
-  bool _exists(String path, bool Function() nativeExists) {
+  InputObservation? _exists(
+    String path,
+    bool Function() nativeExists, {
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final InputObservation item;
     try {
-      record(path);
+      item = _record(path, prefixes: prefixes).observation;
     } on InvalidIntermediate catch (error) {
       if (error.targetFailure || nativeExists()) rethrow;
-      return false;
+      return null;
     }
-    return nativeExists();
+    return nativeExists() ? item : null;
   }
 
   // Acquire one complete native observation before the recording phase publishes
@@ -538,21 +719,22 @@ class DartResources implements afs.ResourceProvider {
   _InputAcquisition _observe(
     String path, {
     List<int>? bytes,
-    bool absenceOnly = false,
-    bool allowRefusedKind = false,
+    _InputMode mode = _InputMode.regular,
+    PhysicalPathPrefixes? prefixes,
   }) {
     path = absoluteObservationPath(path);
-    final terminalType = absenceOnly
+    final terminalType = mode == _InputMode.absent
         ? FileSystemEntity.typeSync(path, followLinks: false)
         : null;
-    if (absenceOnly && terminalType != FileSystemEntityType.notFound) {
+    if (mode == _InputMode.absent &&
+        terminalType != FileSystemEntityType.notFound) {
       throw FileSystemException('Cannot verify absent analyzer input', path);
     }
     final route = PhysicalPaths.trace(
       path,
       terminalNoFollowType: terminalType,
-      forFileRead: bytes == null && !absenceOnly,
-      onLink: absenceOnly
+      forFileRead: bytes == null && mode != _InputMode.absent,
+      onLink: mode == _InputMode.absent
           ? (link) {
               if (fileUri(link) == fileUri(path)) {
                 throw FileSystemException(
@@ -562,6 +744,7 @@ class DartResources implements afs.ResourceProvider {
               }
             }
           : null,
+      prefixes: prefixes,
     );
     final hops = route.hops;
     final type = terminalType ?? FileSystemEntity.typeSync(path);
@@ -571,7 +754,7 @@ class DartResources implements afs.ResourceProvider {
     ObservationInventory? directoryInventory;
     Uint8List? readBytes;
     String? readPath;
-    if (absenceOnly) {
+    if (mode == _InputMode.absent) {
       // A refused read may keep evidence, but must not reacquire the leaf
       // either directly or by replaying it as an ancestor alias.
       requireResolvableAbsence(path, type, route);
@@ -585,16 +768,16 @@ class DartResources implements afs.ResourceProvider {
       canonical = fileUri(File(path).resolveSymbolicLinksSync());
       if (needsCanonicalBracket(route.path, canonical)) {
         final beforeEndpoint = PhysicalPaths.trace(route.path);
-        final beforeOriginal = PhysicalPaths.trace(path);
+        final beforeOriginal = PhysicalPaths.trace(path, prefixes: prefixes);
         requireUnchangedRoute(path, route, beforeEndpoint, beforeOriginal);
         final endpoint = fileUri(File(route.path).resolveSymbolicLinksSync());
         requireCanonicalAgreement(path, canonical, endpoint);
         final afterEndpoint = PhysicalPaths.trace(route.path);
-        final afterOriginal = PhysicalPaths.trace(path);
+        final afterOriginal = PhysicalPaths.trace(path, prefixes: prefixes);
         requireUnchangedRoute(path, route, afterEndpoint, afterOriginal);
       }
       final refused = refusedNativeKind(type);
-      if (allowRefusedKind && refused != null) {
+      if (mode == _InputMode.refusedKind && refused != null) {
         if (route.type != type) {
           throw FileSystemException(
             'Native kind changed during admission',
@@ -649,7 +832,8 @@ class DartResources implements afs.ResourceProvider {
             FileSystemEntity.typeSync(entry.path, followLinks: false),
           );
         }
-        inventoryHash = inventory.completeHash();
+        inventoryHash =
+            _derivations?.hash(inventory) ?? inventory.completeHash();
         if (_directoryObserver != null) directoryInventory = inventory;
       }
     }
@@ -717,7 +901,7 @@ abstract class _DartResource implements afs.Resource {
   int get hashCode => Object.hash(path, runtimeType);
   @override
   bool get exists {
-    return provider._exists(path, () => _base.exists);
+    return provider._exists(path, () => _base.exists) != null;
   }
 
   @override

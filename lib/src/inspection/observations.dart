@@ -196,13 +196,13 @@ void requireCanonicalAgreement(
 // controls either transport. The hash becomes available only for a full list.
 class ObservationInventory {
   final String native;
-  final _entries = <List<String>>[];
+  final _entries = <({String path, String name, FileSystemEntityType type})>[];
   final _names = <String>{};
   ObservationInventory(this.native);
 
   Iterable<({String name, String kind})> get entries sync* {
     for (final entry in _entries) {
-      yield (name: entry[0], kind: entry[1]);
+      yield (name: entry.name, kind: inventoryEntryKind(entry.type));
     }
   }
 
@@ -216,12 +216,35 @@ class ObservationInventory {
         native,
       );
     }
-    _entries.add([name, inventoryEntryKind(type)]);
+    _entries.add((path: entry.path, name: name, type: type));
+  }
+
+  int get length => _entries.length;
+
+  /// Retain equality values only, independently of this observer-visible builder.
+  List<({String path, FileSystemEntityType type})> get snapshot =>
+      List.unmodifiable(
+        _entries.map((entry) => (path: entry.path, type: entry.type)),
+      );
+
+  /// Exact native order is stricter than the sorted public inventory digest.
+  bool sameEntries(List<({String path, FileSystemEntityType type})> other) {
+    if (length != other.length) return false;
+    for (var index = 0; index < length; index++) {
+      if (_entries[index].path != other[index].path ||
+          _entries[index].type != other[index].type) {
+        return false;
+      }
+    }
+    return true;
   }
 
   String completeHash() {
-    final ordered = _entries.toList()
-      ..sort((a, b) => comparePlanText(a[0], b[0]));
+    final ordered =
+        _entries
+            .map((entry) => [entry.name, inventoryEntryKind(entry.type)])
+            .toList()
+          ..sort((a, b) => comparePlanText(a[0], b[0]));
     return sha256.convert(utf8.encode(jsonEncode(ordered))).toString();
   }
 }
@@ -399,6 +422,7 @@ Future<ObservedInputAcquisition> observeCorpusInput(
           corpusRoot: root,
           admittedType: admittedType,
           retainEntries: true,
+          boundedNative: true,
           onRefusal: onRefusal,
         );
 }
@@ -625,6 +649,7 @@ Future<ObservedInputAcquisition> _acquireInput(
   String? corpusRoot,
   FileSystemEntityType? admittedType,
   bool retainEntries = false,
+  bool boundedNative = false,
   void Function(InputRefusal)? onRefusal,
 }) async {
   native = absoluteObservationPath(native);
@@ -690,11 +715,19 @@ Future<ObservedInputAcquisition> _acquireInput(
     onLink: admitHop,
     onRefusal: onRefusal,
   );
-  final type = await captureInputOperation(
+  final nativeOperations =
+      boundedNative &&
+      IOOverrides.current == null &&
+      Zone.current[#archwayBeforeObservationCanonical] == null &&
+      isPlainAbsolutePosixPath(native) &&
+      route.hops.isEmpty;
+  final type = await captureInputOperation<FileSystemEntityType>(
     'inspect kind',
     native,
     corpusRoot,
-    () => FileSystemEntity.type(native),
+    () => nativeOperations
+        ? FileSystemEntity.typeSync(native, followLinks: false)
+        : FileSystemEntity.type(native),
     onRefusal: onRefusal,
   );
   if (admittedType != null) {
@@ -740,7 +773,9 @@ Future<ObservedInputAcquisition> _acquireInput(
                 as void Function(String)?)
             ?.call(native);
         if (admittedType != null) requireCorpusRoute(route, admittedType);
-        return fileUri(await File(native).resolveSymbolicLinks());
+        return nativeOperations && type == FileSystemEntityType.file
+            ? fileUri(File(native).resolveSymbolicLinksSync())
+            : fileUri(await File(native).resolveSymbolicLinks());
       },
       onRefusal: onRefusal,
     );
@@ -801,11 +836,46 @@ Future<ObservedInputAcquisition> _acquireInput(
       requireCorpusRoute(route, admittedType);
     }
     if (kind == 'file') {
-      bytes = await captureInputOperation(
+      var synchronousRead = false;
+      if (nativeOperations) {
+        // Qualification finishes before the byte-only operation guard. A failed
+        // size sample selects async transport without replacing the read cause.
+        requireCorpusKind(
+          native,
+          FileSystemEntityType.file,
+          captureInputStep(
+            'inspect kind',
+            native,
+            corpusRoot,
+            () => FileSystemEntity.typeSync(native, followLinks: false),
+            onRefusal: onRefusal,
+          ),
+          root: corpusRoot,
+          onRefusal: onRefusal,
+        );
+        synchronousRead = _hasBoundedFileSize(native);
+        requireCorpusKind(
+          native,
+          FileSystemEntityType.file,
+          captureInputStep(
+            'inspect kind',
+            native,
+            corpusRoot,
+            () => FileSystemEntity.typeSync(native, followLinks: false),
+            onRefusal: onRefusal,
+          ),
+          root: corpusRoot,
+          onRefusal: onRefusal,
+        );
+        requireCorpusRoute(route, FileSystemEntityType.file);
+      }
+      bytes = await captureInputOperation<List<int>>(
         'read file',
         native,
         corpusRoot,
-        () => File(native).readAsBytes(),
+        () => synchronousRead
+            ? File(native).readAsBytesSync()
+            : File(native).readAsBytes(),
         onRefusal: onRefusal,
       );
     } else {
@@ -883,6 +953,18 @@ Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
   }
 }
 
+// A failed optimization-only stat cannot replace the read's native error.
+bool _hasBoundedFileSize(String native) {
+  try {
+    final stat = File(native).statSync();
+    return stat.type == FileSystemEntityType.file &&
+        stat.size >= 1 &&
+        stat.size <= 65536;
+  } on FileSystemException {
+    return false;
+  }
+}
+
 // Validate and hash one complete immediate listing before returning either the
 // names used for traversal or their identity. Later acquisitions list afresh.
 Future<({String hash, List<ObservedInventoryEntry> entries})>
@@ -894,6 +976,7 @@ _directoryInventory(
 }) async {
   final inventory = ObservationInventory(native);
   final entries = retainEntries ? <ObservedInventoryEntry>[] : null;
+  var entriesSinceYield = 0;
   await for (final entry in observedDirectoryEntries(native)) {
     (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
         ?.call(entry.path);
@@ -906,6 +989,10 @@ _directoryInventory(
     );
     inventory.add(entry, kind);
     entries?.add((path: entry.path, type: kind));
+    if (++entriesSinceYield == 32) {
+      await Future<void>.delayed(Duration.zero);
+      entriesSinceYield = 0;
+    }
   }
   return (
     hash: inventory.completeHash(),
@@ -939,9 +1026,17 @@ Future<bool> contentObservationUnchanged(
   InputObservation old, {
   void Function(InputRefusal)? onRefusal,
 }) async {
+  // Mandatory replay yields for delivery but never stops on cancellation.
+  if (old.kind == 'file') await Future<void>.delayed(Duration.zero);
   final root = old.corpusRoot;
   if (root == null) {
-    final fresh = await observeInput(old.native, old.role, null, onRefusal);
+    final fresh = (await _acquireInput(
+      old.native,
+      old.role,
+      null,
+      boundedNative: true,
+      onRefusal: onRefusal,
+    )).observation;
     return old is AcceptedPolicyDigest
         ? fresh.kind == old.kind && fresh.hash == old.hash
         : fresh.identity == old.identity;
@@ -964,6 +1059,7 @@ Future<bool> contentObservationUnchanged(
       old.project,
       corpusRoot: root,
       admittedType: sample.type,
+      boundedNative: true,
       onRefusal: onRefusal,
     );
     return fresh.observation.identity == old.identity;

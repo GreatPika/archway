@@ -49,8 +49,33 @@ peers for each independently delivered event, with one family summary per stage
 only when typed causes exist. This does not alter context admission, listing work or the final exact-value normalization.
 Each actual provider `getChildren` catch retains one detached listing event with
 its attempted directory display identity, operation and safe available detail.
-Admission and current-cell extraction publish each newly recorded event in
-original delta order, including failures swallowed by the native compiler.
+Admission publishes each newly recorded event in original delta order, including
+failures swallowed by the native compiler. During extraction, the adapter captures
+provider failures from first cell access in a cell-local sink and appends them to
+project listing history at ordered publication. The
+[architecture](../spec/architecture.md) owns the context window limit and lifetime.
+Clean namespace-only and empty units may overlap, with each operand scheduling its
+ordinary resolver acquisition independently; facts and diagnostics publish in
+admission and directive order after settlement. Actual input observations remain
+immediate in the project journal. Parse gaps, language refusals, parts, context
+observers and I/O overrides drain predecessors and retain serial semantics with
+original context observer arguments. Canonical directory and eligible missing-manifest requests may join
+while queued, under the exact spelling, provenance-owner and context rules owned
+by the architecture. Membership closes before provider entry, and every waiter
+receives that full operation's endpoint or attributed failure. Reentrant and later
+requests acquire independently; configured libraries still receive separate
+physical admission. Every missing-manifest caller first checks its own native
+terminal and literal parent-dot eligibility. The sealed existence operation then
+records complete fresh absence proof; qualification alone cannot promote an
+enclosing owner. Source and target provenance stay separate, and each successful
+lookup retains a fresh YAML content read within its original classification scope.
+Delivered
+cancellation closes new cell admission and optional operand dispatch, while issued
+cells and an active part transaction settle before retirement and independent
+recheck. Queued physical work cancelled before dispatch performs no native read;
+started work settles, and resumed proofs check stop before further optional native
+operations. Fully acquired outcomes may finish pure reduction and publication. Window publication releases compiler and buffered references and yields
+between windows.
 The original input ledger remains independent; a listing failure is not an
 input observation. Operational events remain project-only `DART_ANALYSIS_FAILED`
 tool errors with stage-specific recovery, without invented source coordinates.
@@ -255,6 +280,13 @@ Declared paths, lock paths and workspace members retain their joined native
 spelling until the shared trace, including alias/parent routes whose actual and
 lexical endpoints differ. Folder proof uses the canonical path and directory kind
 already acquired by the complete resource observation and alias transaction.
+The provider's positive library existence receipt supplies that lookup's endpoint
+before containment filtering, as defined by [architecture](../spec/architecture.md).
+Every foreign library and inventory child is still validated. Existence refusals
+keep Folder.exists attribution; receipt kind/identity refusals keep canonical-folder
+attribution. Selected package roots and compiler/manifest agreements remain
+independent. Target files likewise use their own completed ordinary recording
+admission, including part, SDK and Flutter consumers and expected-target equality.
 The original route remains available for independent final replay. Package-config
 URI metadata keeps URI resolution semantics; spelling never overrides a
 compiler-target or installed-instance disagreement.
@@ -595,3 +627,15 @@ their existing behavior. ProjectEvidence borrows its read-only live values until
 all B/E handles retire, so E-stage package reads remain visible to final pure
 assessment. Report consumes the acquired evidence, and policy-only queries
 remain pure.
+
+During project extraction, Pub provenance may reuse a successful immutable YAML
+or JSON decode only after the current caller's fresh recorded read returns the
+same exact native path and complete text. The
+[architecture](../spec/architecture.md) owns the independent format limits and
+extraction lifetime. Failed decoding, overflow and uncertain reads keep ordinary
+recovery and owner-specific diagnostics. Effective override values are derived
+separately; neither existence observations nor a previous classification supply
+read bytes. The extraction-local resolver releases retained decodes when its
+future ends, including cancellation and failure, before retirement and replay.
+Preparation, declaration transactions, SDK evidence and part discovery retain
+their existing independent acquisition and parsing lifetimes.

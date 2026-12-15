@@ -44,6 +44,18 @@ path remains, including failure before creation; it does not promise deletion.
 
 ## Physical observations
 
+Dart Pub owner search uses a strict manifest existence admission owned by
+`DartResources`, separate from analyzer's optional marker availability probes.
+Only the current operation's terminal absence, successful parent traversal and
+complete readable parent inventory excluding the exact basename permit searching
+an enclosing owner. Listing/search refusal, a hidden listed terminal, late
+inventory failure or a native false following recorded presence remain attributed
+`File.exists` failures. Restoring access before independent replay cannot erase
+the original refusal; a later lookup acquires fresh evidence. Compatible pending
+missing lookups may share only the complete sealed operation under the
+[architecture's scope and lifetime](../spec/architecture.md); individual native
+qualification never answers absence or records a speculative inventory.
+
 - Literal `exclude` skips subtrees before following scope prefixes. A basename
   cutoff uses the no-follow directory kind from the existing parent inventory
   when the walk reaches it. Included source links are refused and leave
@@ -108,6 +120,24 @@ path remains, including failure before creation; it does not promise deletion.
   absent and known invalid-kind/route proofs keep their original verdicts.
   A skipped cancelled probe has no refusal detail. Diagnostic capture issues no
   extra component probe, content read or retry.
+- Dart target and package-library endpoints come from their own completed
+  provider admissions, under [architecture](../spec/architecture.md). Required-kind
+  projection adds no native sample. Library existence keeps the native predicate,
+  failed-prefix fallback and existence-error boundary; all library inventories and
+  children remain checked before physical containment. Independent selected-root,
+  compiler/manifest agreement and final replay cannot borrow this receipt.
+- Corpus content reads and independent content replay select native synchronous
+  operations only within the sampling and scheduling limits owned by
+  [architecture](../spec/architecture.md). They require a plain alias-free route,
+  no active I/O override or canonical observation callback, a fresh no-follow
+  regular kind and an independently sampled eligible size. Other sizes, aliases
+  and observed operations retain asynchronous acquisition. Late kind and route
+  checks and canonical brackets still precede reads; known nonregular entries
+  are never opened. Initial policy observation keeps its existing transport.
+  Event delivery before optional corpus file acquisition is followed by a new
+  cancellation check. Started work settles. Replay yields without abandoning
+  mandatory work, and asynchronous inventories retain ordered child validation
+  with bounded event-delivery opportunities.
 - The sole observation ledger compares known route/kind facets and optional
   content proof. Hash-less kind evidence can agree with richer content; later
   contradictory content still conflicts with every supplier. Affected original
@@ -119,6 +149,15 @@ path remains, including failure before creation; it does not promise deletion.
   from an empty unknown array, and retain each request's exclusions/gaps.
 - POSIX backslashes remain literal until portability validation. NFC/case
   ambiguity cannot choose an owner. Hardlinks remain distinct paths.
+- Extraction-only recording equality follows the bounds and lifetime owned by
+  [architecture](../spec/architecture.md). A directory hit still completes the
+  current no-follow listing and every child validation; compare exact native
+  directory spelling and ordered full child path/kind pairs before reusing its
+  digest. Fresh observer evidence survives. Mismatches hash normally; failures
+  and excess bypass retention. The bounded ordinary-journal shortcut runs after
+  acquisition and never bypasses capture, aliases, refusals or conflicts. Both
+  derived stores are empty before extraction and released on every extraction
+  exit before retirement and independent replay; they supply no filesystem facts.
 - Missing or duplicate decoded inventory names fail before traversal. Exact
   distinctions between malformed raw names are outside the SDK text boundary.
 - For Inspection inputs, ordered link-hop witnesses precede canonicalization,
@@ -134,6 +173,17 @@ path remains, including failure before creation; it does not promise deletion.
   routes built from repository path components use native separators. Corpus
   route comparisons fold equivalent Windows separators while preserving case,
   Unicode spelling, dot segments and lexical aliases.
+- Plain absolute ASCII POSIX paths can reuse lexical segments and cumulative
+  prefixes within one Pub classification under the limits and ownership in
+  [architecture](../spec/architecture.md). The same conservative I/O predicate
+  permits direct file URI projection only for unreserved spelling without dot
+  segments or repeated separators. Escaped, Unicode, backslash, relative and
+  other uncertain spelling retains native URI handling. Reuse never supplies
+  a native kind or an expanded link target: the root and each prefix are sampled
+  afresh, links return to recursive native traversal, and missing-parent proof
+  and the file-read route remain unchanged. Scoped arguments prevent callbacks
+  and replay from inheriting the table; classification exit clears it on both
+  success and failure.
 - A `TerminalAbsent` trace requires a missing actual terminal and a readable
   inventory of its traced parent that does not contain the terminal name. A
   native parent-dot lookup must also confirm directory traversal: a readable
