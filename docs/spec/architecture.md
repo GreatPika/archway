@@ -670,7 +670,21 @@ projects containing Dart parts remains supported.
   import/export state is acquired synchronously in directive order after earlier
   operands settle: analyzer's lazy list getters can themselves observe targets,
   so later directives must remain untouched after an earlier failure or delivered
-  cancellation. No native result is shared between requests. Cell-local facts, unknowns, actual operand
+  cancellation. Within that window the project resolver shares only queued
+  canonical-directory operations with the same exact absolute normalized plain
+  POSIX spelling, provenance owner and original context identity. The resolver
+  installs membership synchronously and seals it before cancellation checks,
+  provider work or callbacks. One complete `canonicalProvenanceFolder` operation
+  supplies its endpoint or attributed failure to every waiter. No settled value
+  or failure remains discoverable: reentrant and later requests start fresh.
+  Serial, uncertain and overridden routes use immediate ordinary admission.
+  Every configured library still has its independent `observeFolder` admission;
+  manifest existence is unchanged. A typed provenance continuation runs inline
+  for serial results and suspends only for queued canonical work. Iteration stays
+  iterative between actual suspensions. Cancellation before dispatch settles all
+  waiters without native work; a started operation settles normally, while the
+  next optional native operation checks delivered stop. Pure reduction and
+  publication can finish from already acquired evidence. Cell-local facts, unknowns, actual operand
   loci/ordinals, completion and provider failures start before parsing. The
   project resolver and Pub decode lifetime remain shared, while actual provider
   observations enter the sole project journal immediately. Settlement catches
