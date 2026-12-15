@@ -33,7 +33,7 @@ class _TargetFailure implements Exception {
 /// Resolves direct compiler targets against one project's selected dependencies.
 /// Physical observations precede SDK, Flutter and pub provenance classification.
 // One project resolver owns the physical-to-SDK-to-Flutter-to-pub precedence and
-// final local projection. Pub decodes and queued canonical roots have separate lifetimes.
+// final local projection. Pub decodes and queued physical operations have separate lifetimes.
 // ignore: coupling-between-object-classes, weighted-methods-per-class
 class DartTargetResolver {
   final String _root;
@@ -45,11 +45,8 @@ class DartTargetResolver {
   // This resolver exists only inside DartAdapter._acquire, never on the session
   // or resource provider; completion, faults and cancellation release its state.
   final _pubDecodes = DartPubDecodes();
-  final _pendingRoots =
-      Map<
-        DriverBasedAnalysisContext,
-        Map<(String, ProvenanceOwner), Future<String>>
-      >.identity();
+  final _pendingRoots = _PendingOperations<String>();
+  final _pendingManifests = _PendingOperations<bool>();
 
   DartTargetResolver(
     this._root,
@@ -304,7 +301,9 @@ class DartTargetResolver {
   // Pub's contextual source/target join needs the preceding Flutter outcome to
   // distinguish non-applicability from unresolved provenance without rechecking it.
   // The Pub result and preceding Flutter refusal reduce together without repeating either proof.
-  // ignore: number-of-parameters, halstead-volume
+  // The two typed physical callbacks use this same selected context and stop
+  // boundary; the final Flutter/Pub reduction belongs to their original join.
+  // ignore: number-of-parameters, halstead-volume, source-lines-of-code
   DartProvenanceStep<DartProvenance> _packageOrigin(
     Uri actualUri,
     _PhysicalTarget physical,
@@ -321,6 +320,13 @@ class DartTargetResolver {
       canonicalRoot: cancelled == null
           ? null
           : (path, owner, prefixes) => _canonicalRoot(context, (
+              path: path,
+              owner: owner,
+              prefixes: prefixes,
+            ), cancelled),
+      manifestExists: cancelled == null
+          ? null
+          : (path, owner, prefixes) => _manifestExists(context, (
               path: path,
               owner: owner,
               prefixes: prefixes,
@@ -394,8 +400,7 @@ class DartTargetResolver {
     }
   }
 
-  // Pending installation, sealing, delivered stop and full native admission share one operation lifetime.
-  // ignore: halstead-volume
+  // Qualified canonical requests use the same pending lifetime as existence.
   DartProvenanceStep<String> _canonicalRoot(
     DriverBasedAnalysisContext context,
     ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
@@ -412,22 +417,60 @@ class DartTargetResolver {
         !isPlainAbsolutePosixPath(path)) {
       return DartProvenanceStep.value(acquire());
     }
-    final entries = _pendingRoots.putIfAbsent(context, () => {});
+    return _pendingRoots.acquire(
+      (context: context, path: path, owner: owner),
+      acquire,
+      cancelled,
+    );
+  }
+
+  DartProvenanceStep<bool> _manifestExists(
+    DriverBasedAnalysisContext context,
+    ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
+    request,
+    bool Function() cancelled,
+  ) {
+    if (cancelled()) throw const DartProvenanceCancelled();
+    final (:path, :owner, :prefixes) = request;
+    bool acquire() =>
+        provenanceManifestExists(path, owner, _resources, prefixes: prefixes);
+    if (!_resources.qualifiesMissingManifest(path)) {
+      return DartProvenanceStep.value(acquire());
+    }
+    return _pendingManifests.acquire(
+      (context: context, path: path, owner: owner),
+      acquire,
+      cancelled,
+    );
+  }
+}
+
+/// Each typed instance is a distinct operation namespace, never a result cache.
+class _PendingOperations<T> {
+  final _contexts =
+      Map<
+        DriverBasedAnalysisContext,
+        Map<(String, ProvenanceOwner), Future<T>>
+      >.identity();
+
+  DartProvenanceStep<T> acquire(
+    ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
+    request,
+    T Function() acquire,
+    bool Function() cancelled,
+  ) {
+    final (:context, :path, :owner) = request;
+    final entries = _contexts.putIfAbsent(context, () => {});
     final key = (path, owner);
     final existing = entries[key];
-    if (existing != null) {
-      return DartProvenanceStep.pending(existing);
-    }
-    // Scheduling must return synchronously so membership precedes suspension.
-    // The future is retained below and every caller receives its settlement.
-    final pending = Future<String>(() {
+    if (existing != null) return DartProvenanceStep.pending(existing);
+    // Membership precedes suspension and is removed before native entry/callback.
+    final pending = Future<T>(() {
       if (entries.remove(key) == null) {
-        throw StateError('Canonical request was already sealed.');
+        throw StateError('Physical request was already sealed.');
       }
-      if (entries.isEmpty) _pendingRoots.remove(context);
-      if (cancelled()) {
-        throw const DartProvenanceCancelled();
-      }
+      if (entries.isEmpty) _contexts.remove(context);
+      if (cancelled()) throw const DartProvenanceCancelled();
       return acquire();
     });
     entries[key] = pending;

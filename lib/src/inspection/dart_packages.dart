@@ -154,6 +154,12 @@ class DartPackages {
     PhysicalPathPrefixes?,
   )?
   canonicalRoot;
+  final DartProvenanceStep<bool> Function(
+    String,
+    ProvenanceOwner,
+    PhysicalPathPrefixes?,
+  )?
+  manifestExists;
   final bool Function()? cancelled;
   DartPackages(
     this._context,
@@ -161,6 +167,7 @@ class DartPackages {
     this._decodes, {
     this._entryFileKeys = const {},
     this.canonicalRoot,
+    this.manifestExists,
     this.cancelled,
   });
 
@@ -184,35 +191,25 @@ class DartPackages {
   }) => _decodes.yaml(_read(path, owner, prefixes: prefixes), path, owner);
 
   // Existence, fresh MAIN read and parser attribution form one ordered admission.
-  // ignore: halstead-volume
   Map<Object?, Object?>? _manifest(
     String root,
     _PubInputs inputs,
-    ProvenanceOwner owner,
-  ) {
+    ProvenanceOwner owner, {
+    bool? exists,
+  }) {
     if (inputs.manifests.containsKey(root)) {
       return inputs.manifests[root];
     }
     final path = p.join(root, dartProjectFormat.mainManifestBasename);
     _checkCancellation();
-    final file = _resources.getFile(path);
-    try {
-      if (!file.exists) {
-        return inputs.manifests[root] = null;
-      }
-    } on Object catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        _InputFailure(
-          ProvenanceCause(
-            owner,
-            ProvenanceFailure.readFailure,
-            path,
-            'File.exists',
-            safeDartFailure(error, 'File.exists'),
-          ),
-        ),
-        stackTrace,
-      );
+    if (!(exists ??
+        provenanceManifestExists(
+          path,
+          owner,
+          _resources,
+          prefixes: inputs.prefixes,
+        ))) {
+      return inputs.manifests[root] = null;
     }
     _checkCancellation();
     final text = readProvenanceText(
@@ -396,27 +393,51 @@ class DartPackages {
         );
   }
 
+  // Ancestor progression keeps classification memo, queued existence, fresh text
+  // and canonical-owner selection in one short-circuit proof transaction.
+  // ignore: halstead-volume
   DartProvenanceStep<({String root, Map<Object?, Object?> spec})?> _owner(
     String file,
     _PubInputs inputs,
     ProvenanceOwner owner,
   ) {
-    var folder = p.dirname(file);
-    while (true) {
-      final spec = _manifest(folder, inputs, owner);
-      if (spec != null) {
+    Iterable<String> folders() sync* {
+      var folder = p.dirname(file);
+      while (true) {
+        yield folder;
+        final parent = p.dirname(folder);
+        if (parent == folder) return;
+        folder = parent;
+      }
+    }
+
+    return DartProvenanceStep.fold<
+      String,
+      ({String root, Map<Object?, Object?> spec})?
+    >(folders(), null, (_, folder) {
+      _checkCancellation();
+      final path = p.join(folder, dartProjectFormat.mainManifestBasename);
+      final existence = inputs.manifests.containsKey(folder)
+          ? DartProvenanceStep.value(inputs.manifests[folder] != null)
+          : manifestExists?.call(path, owner, inputs.prefixes) ??
+                DartProvenanceStep.value(
+                  provenanceManifestExists(
+                    path,
+                    owner,
+                    _resources,
+                    prefixes: inputs.prefixes,
+                  ),
+                );
+      return existence.then((exists) {
+        final spec = _manifest(folder, inputs, owner, exists: exists);
+        if (spec == null) return DartProvenanceStep.value(null);
         return _canonicalRoot(
           folder,
           owner,
           prefixes: inputs.prefixes,
         ).map((root) => (root: root, spec: spec));
-      }
-      final parent = p.dirname(folder);
-      if (parent == folder) {
-        return DartProvenanceStep.value(null);
-      }
-      folder = parent;
-    }
+      });
+    }, done: (result) => result != null);
   }
 
   // Keep target selection, source/self admission and dependency-origin proof

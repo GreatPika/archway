@@ -159,6 +159,31 @@ Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
   }
 }
 
+/// Attribute strict Pub existence refusal to this requesting manifest owner.
+bool provenanceManifestExists(
+  String path,
+  ProvenanceOwner owner,
+  DartResources resources, {
+  PhysicalPathPrefixes? prefixes,
+}) {
+  try {
+    return resources.manifestExists(path, prefixes: prefixes);
+  } on Object catch (error, stackTrace) {
+    Error.throwWithStackTrace(
+      ProvenanceInputFailure(
+        ProvenanceCause(
+          owner,
+          ProvenanceFailure.readFailure,
+          path,
+          'File.exists',
+          safeDartFailure(error, 'File.exists'),
+        ),
+      ),
+      stackTrace,
+    );
+  }
+}
+
 String canonicalProvenanceFolder(
   String path,
   ProvenanceOwner owner,
@@ -212,7 +237,7 @@ String _canonicalFolder(
   }
 }
 
-/// A provenance continuation executes inline unless canonical admission is queued.
+/// A provenance continuation executes inline unless physical admission is queued.
 /// This carries no completed lookup state and never schedules serial work.
 class DartProvenanceStep<T> {
   final T? _value;
@@ -223,7 +248,7 @@ class DartProvenanceStep<T> {
       _value = null;
 
   T get immediate {
-    if (pending != null) throw StateError('Canonical admission is pending.');
+    if (pending != null) throw StateError('Physical admission is pending.');
     return _value as T;
   }
 

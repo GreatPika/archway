@@ -671,16 +671,29 @@ projects containing Dart parts remains supported.
   operands settle: analyzer's lazy list getters can themselves observe targets,
   so later directives must remain untouched after an earlier failure or delivered
   cancellation. Within that window the project resolver shares only queued
-  canonical-directory operations with the same exact absolute normalized plain
-  POSIX spelling, provenance owner and original context identity. The resolver
+  canonical-directory and missing-manifest existence operations, in distinct
+  typed namespaces, with the same exact absolute normalized plain POSIX spelling,
+  provenance owner and original context identity. The resolver
   installs membership synchronously and seals it before cancellation checks,
   provider work or callbacks. One complete `canonicalProvenanceFolder` operation
-  supplies its endpoint or attributed failure to every waiter. No settled value
+  supplies its endpoint or attributed failure to every waiter. Each missing
+  manifest caller first qualifies independently with a native no-follow terminal
+  notFound and a successful literal parent-dot directory check. Qualification
+  records no inventory and does not prove absence. The sealed existence operation
+  performs the complete provider recording and native walk afresh, including
+  terminal absence, searchable parent and a complete readable no-follow inventory
+  excluding the exact basename. Only its corresponding typed terminal absence
+  permits enclosing-owner search. Prefix/alias refusal and a native false after
+  recorded presence remain attributed File.exists failures; analyzer's general
+  optional-marker availability policy is separate. No settled value
   or failure remains discoverable: reentrant and later requests start fresh.
   Serial, uncertain and overridden routes use immediate ordinary admission.
   Every configured library still has its independent `observeFolder` admission;
-  manifest existence is unchanged. A typed provenance continuation runs inline
-  for serial results and suspends only for queued canonical work. Iteration stays
+  manifest existence never borrows canonical or foreign-folder observations.
+  Present, uncertain, overridden and serial manifest requests retain immediate
+  full admission. Per-classification manifest scope, fresh YAML text reads and
+  effective overrides/workspace precedence stay separate. A typed provenance
+  continuation runs inline for serial results and suspends only for queued work. Iteration stays
   iterative between actual suspensions. Cancellation before dispatch settles all
   waiters without native work; a started operation settles normally, while the
   next optional native operation checks delivered stop. Pure reduction and

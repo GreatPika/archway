@@ -391,6 +391,28 @@ class DartResources implements afs.ResourceProvider {
     return item == null ? null : DartResourceAdmission._(path, item);
   }
 
+  /// Qualification is eligibility only; it neither records nor answers absence.
+  bool qualifiesMissingManifest(String path) =>
+      allowsOverlappingAcquisition &&
+      isPlainAbsolutePosixPath(path) &&
+      FileSystemEntity.typeSync(path, followLinks: false) ==
+          FileSystemEntityType.notFound &&
+      FileSystemEntity.typeSync('${p.dirname(path)}/.') ==
+          FileSystemEntityType.directory;
+
+  /// Pub may climb only after this operation records complete terminal absence.
+  /// Analyzer's optional marker probes retain their separate `_exists` policy.
+  bool manifestExists(String path, {PhysicalPathPrefixes? prefixes}) {
+    final item = _record(path, prefixes: prefixes).observation;
+    final exists = _base.getFile(path).exists;
+    if (exists && item.kind == 'file') return true;
+    if (!exists && item.kind == 'absent') return false;
+    throw _DartResourceFailure(
+      'Manifest existence disagrees with admitted regular file or terminal absence',
+      path,
+    );
+  }
+
   void observeDirectoryListings(
     DartDirectoryObserver observer,
     void Function() walk,
