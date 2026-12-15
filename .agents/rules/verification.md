@@ -11,14 +11,14 @@ checks against the final files and refresh evidence affected by later edits.
 | --- | --- |
 | Dart code, dependencies, or analyzer/DCM configuration | Dart analyzer, DCM rules, repository-wide metrics, focused owning tests, full source suite, aggregate contracts |
 | Public fields, precedence, schemas, or contract fixtures | Aggregate contracts and relevant runtime/CLI tests selected through [contracts](../../contracts/README.md) |
-| Compiler inputs, filesystem identity, cancellation, or process behavior | Tests and process checks from the owning [Dart](../../docs/implementation/dart-check.md), [filesystem](../../docs/implementation/filesystem-io.md), or [runtime](../../docs/implementation/runtime-failures.md) guide |
+| Compiler inputs, filesystem identity, cancellation, or process behavior | [Inspection checks](#inspection-checks) and applicable [process probes](../../tool/ci/README.md#process-and-installation-evidence) |
 | Package layout, installation/update/removal, or release workflow | Applicable installed-command and lifecycle checks from the [CI guide](../../tool/ci/README.md) and [delivery contract](../../contracts/compatibility/delivery.md) |
 | Documentation, policy, or navigation | Compare prose with owning sources, check changed links, and run domain checks affected by policy changes |
 | Planning routes or active artifact placement/lifecycle | `python3 .agents/scripts/verify_artifacts.py --root .`; apply [planning lifecycle](../../docs/planning/README.md) and the applicable design/contract skill's lint and review gates |
 | Skill or repository tool | Validate owned paths, metadata, documented invocations, focused behavioral evidence, and checks required by its language and procedure |
 
 Always review the final diff against a fixed base, repository standards, and
-[acceptance criteria](../../docs/spec/acceptance.md); run `git diff --check`
+the task acceptance criteria and [observable behavior](../../contracts/README.md); run `git diff --check`
 and apply finding disposition below.
 
 ## Preparation and Dart checks
@@ -44,6 +44,23 @@ dart --suppress-analytics run contracts/run_tests.dart
 
 Also run focused tests for each changed Dart owner. The metrics runner's suite
 is `dart --suppress-analytics test test/tool/dcm_metrics/check_metrics_test.dart`.
+
+## Inspection checks
+
+Choose independent expected inputs and outcomes before inspecting results.
+Replay detects changes to recorded inputs but cannot expose omitted inputs.
+
+| Change | Evidence |
+| --- | --- |
+| Policy, structure or graph rules | Compare [Plan](../../test/plan/) and [Inspection](../../test/inspection/) against independently enumerated files, edges, witnesses and gaps. Check exact attribution and keep known violations alongside incomplete evidence through a real command. |
+| Dart resolution | Run `dart test test/dart*_test.dart` on prepared projects. Verify context membership, conditional branches, parts, origins, reads, negative probes and inventories. Stop dependent work if compiler inputs cannot be traced. |
+| Physical identity or replay | Run `dart test test/physical_paths_test.dart test/observations_test.dart test/input_mutations_test.dart`. Use resolved temporary roots for fault injection. Check alias changes, absence, conflicting suppliers, replay failures and retained facts. |
+| Cancellation or runtime | Run `dart test test/runtime_failure_test.dart test/policy_loading_cancellation_test.dart`. Check before and after policy admission, during acquisition and cleanup. Verify failures with real child processes. |
+| Writes and transport | Run `dart test test/bootstrap_test.dart test/catalogue_export_test.dart test/cli_test.dart`. Check actual paths, residuals, streams, exit status and installed commands. |
+
+Use the [package workflow](../../.github/workflows/dart-package.yml) for platform
+claims. A source test, substituted provider or finite fixture establishes only
+the route exercised. Record optional Flutter, Git, socket and trace skips.
 
 ## DCM rules and metrics
 

@@ -1,29 +1,67 @@
 # Working on Archway
 
-Repository specifications and contracts are authoritative. Keep product decisions,
-contracts and acceptance criteria consistent; a conflict blocks dependent work.
-Keep preparation separate from inspection, and distinguish implemented behavior
-from measured platform/route acceptance.
+## Repository purpose
 
-## Read by task
+Archway is a CLI for checking Dart dependencies against a declared architecture.
+Policy queries work for planned files. Inspection checks prepared projects
+without installing dependencies, running generators or executing project code.
 
-- Product behavior or scope: [requirements](docs/spec/requirements.md).
-- Module boundaries or test interfaces: [architecture](docs/spec/architecture.md).
-- Implementation or release evidence: [acceptance](docs/spec/acceptance.md).
-- Exact fields, precedence, schemas or fixtures: [contracts](contracts/README.md).
-- Package layout or installation acceptance: [package delivery](contracts/compatibility/delivery.md).
-- Dart analyzer/pub/workspace/Flutter evidence: [Dart guide](docs/implementation/dart-check.md).
-- Filesystem identity, aliases or output writes: [filesystem guide](docs/implementation/filesystem-io.md).
-- Runtime budgets, cancellation or process failures: [runtime guide](docs/implementation/runtime-failures.md).
-- Dart package installation: [installation guide](docs/implementation/installation-layout.md).
-- Process fixtures and what CI results establish: [CI guide](tool/ci/README.md).
+## Global invariants
 
-## Contributing
+- Keep each rule in one authoritative source. Extend that source and link to
+  it wherever readers need it. Keep project status and detailed procedures
+  out of this file.
+- When an authority or required workflow changes, update its links in the same
+  change. Before adding a new authoritative document, define its scope, where
+  readers find it, who uses it, when it changes and how it is verified.
+- If contracts, architecture, code, tests or an active plan conflict, identify
+  the exact conflict and resolve it before continuing dependent work.
+- Breaking changes to CLI behavior, policy or output formats require an
+  explicit compatibility and migration decision.
+- Only accepted ADRs guide current work. Use history and superseded or retired
+  decisions solely to understand past choices.
 
-Use test-driven development for behavior changes. Review changes against a fixed
-base, checking repository standards and acceptance criteria separately. Fixture
-validation alone does not establish compiler, platform, process, CLI or
-installation acceptance; report what was actually verified.
+## Reading tool output
 
-Specs and tickets live in [GitHub Issues](https://github.com/GreatPika/archway/issues).
-Close work only after its acceptance criteria pass and the changes are integrated.
+Read large files in focused ranges. If a tool truncates output, recover the
+missing relevant ranges before drawing conclusions or editing.
+
+## Sources
+
+- [README](README.md) covers installation and first use.
+- [Contracts](contracts/README.md) define observable behavior. Schemas own
+  shape. The corresponding text owns precedence, ordering and uncertainty.
+- [Architecture](docs/spec/architecture.md) describes internal boundaries.
+  [Module tests](test/module_structure_test.dart) enforce dependency rules.
+  Consult the applicable [ADRs](docs/adr/README.md) before changing a boundary.
+  Follow the catalog lifecycle and verification instructions when changing
+  a decision or moving its owners.
+- [Planning](docs/planning/README.md) tracks active designs, plans and deferred
+  work. Resolve older source references at the recorded revision. Apply changes
+  to the current owners above.
+- [CI guide](tool/ci/README.md) covers fixture preparation and installed checks.
+
+## Workflows by task
+
+- Follow [repository inspection](.agents/rules/repository-inspection.md) for
+  code navigation and [naming](.agents/rules/naming.md) when writing or reviewing code.
+- Apply [README rules](.agents/rules/readme.md) to README changes and reviews.
+  Use [documentation review](.agents/skills/documentation-review/SKILL.md)
+  for documentation reviews and audits.
+- Use test-driven development for behavior changes. Apply [testing rules](.agents/rules/testing.md)
+  when changing or reviewing tests and support. Use [test review](.agents/skills/test-review/SKILL.md)
+  for test reviews and audits.
+- Follow [static analysis rules](.agents/rules/static-analysis.md) when resolving
+  diagnostics or changing suppressions.
+- Use [architecture design](.agents/skills/architecture-design/SKILL.md) to
+  create or edit a formal design, or for an explicitly requested review of
+  a named design.
+- Use [Change Contract](.agents/skills/change-contract/SKILL.md) when asked to
+  create, edit or review a formal Change Contract, or when a repository rule
+  requires one. Use [unit-by-unit execution](.agents/skills/lead-unit-by-unit/SKILL.md)
+  when asked to implement an accepted Change Contract. Ordinary plans do not
+  trigger either workflow.
+- Before declaring work complete, apply [change verification](.agents/skills/change-verification/SKILL.md)
+  and the [verification rules](.agents/rules/verification.md). Review against
+  a fixed base and report only measured results. Close work after acceptance
+  and integration.

@@ -91,6 +91,21 @@ in place and the driver uses only external hosted dependencies. The live
 maintainer checkout is not moved. Ordinary process suites keep their source
 available and do not claim hidden-source evidence.
 
+For development probes use the installed executable and matching external
+Dart SDK. The second command requires the prepared Flutter fixture. On Linux
+`ARCHWAY_SYSCALL_TRACE=1` requests syscall checks. Only a completed trace counts.
+
+```sh
+dart run test/dart_check_process_smoke.dart "$EXE" "$DART_SDK"
+dart run test/dart_flutter_process_smoke.dart "$EXE" "$FLUTTER_SDK" "$ARCHWAY_FLUTTER_FIXTURE"
+```
+
+To identify a Git installation, locate the active launcher with `command -v
+archway` or `Get-Command archway`. Follow it to the installed bundle. Check
+the root `archway` entry in that installation's `pubspec.lock` for the Git
+URL, requested ref and full resolved-ref. Version output alone cannot
+distinguish revisions.
+
 ### Preparing package release identity
 
 Edit only the top-level `version` string in `pubspec.yaml` for a package version
