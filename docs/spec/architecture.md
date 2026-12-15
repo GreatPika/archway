@@ -664,6 +664,22 @@ projects containing Dart parts remains supported.
   retain actual separate observation rows, not promoted outer hop metadata.
   `observations.dart` supplies the physical acquisition and per-original
   revalidation used by the invocation-wide `ObservedInputs` ledger.
+  Corpus content acquisition and independent content replay may synchronously
+  sample native kinds and resolve ordinary files only on plain alias-free routes
+  without active I/O overrides or the canonical observation callback. Their byte
+  transport samples a fresh no-follow regular kind and an independent file stat;
+  only sizes 1 through 65,536 bytes permit synchronous reads. Final no-follow and
+  route checks, canonical brackets and issuing-operation refusal guards remain
+  in place. Aliases, other sizes and overridden/observed operations use the
+  asynchronous transport. Initial policy observation, declarations, SDK
+  preparation and compiler-provider reads retain their existing settings.
+  Corpus yields to event delivery before optional file acquisition and checks
+  cancellation again before issuance. Started acquisitions settle and retain
+  their evidence. Mandatory content replay also yields before file acquisition,
+  without abandoning any original on cancellation. Directory acquisition remains
+  asynchronous, validates every listed entry in order and offers event delivery
+  at least every 32 entries. These limits describe scheduling and sampling,
+  not an atomic filesystem snapshot or permission cache.
   `observed_inputs.dart` owns that ledger, its conflict indexes, exact
   required-target proof reuse and public input identity projection. It rechecks
   every original row and its ordered hop witnesses independently, even after an

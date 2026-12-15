@@ -108,6 +108,18 @@ path remains, including failure before creation; it does not promise deletion.
   absent and known invalid-kind/route proofs keep their original verdicts.
   A skipped cancelled probe has no refusal detail. Diagnostic capture issues no
   extra component probe, content read or retry.
+- Corpus content reads and independent content replay select native synchronous
+  operations only within the sampling and scheduling limits owned by
+  [architecture](../spec/architecture.md). They require a plain alias-free route,
+  no active I/O override or canonical observation callback, a fresh no-follow
+  regular kind and an independently sampled eligible size. Other sizes, aliases
+  and observed operations retain asynchronous acquisition. Late kind and route
+  checks and canonical brackets still precede reads; known nonregular entries
+  are never opened. Initial policy observation keeps its existing transport.
+  Event delivery before optional corpus file acquisition is followed by a new
+  cancellation check. Started work settles. Replay yields without abandoning
+  mandatory work, and asynchronous inventories retain ordered child validation
+  with bounded event-delivery opportunities.
 - The sole observation ledger compares known route/kind facets and optional
   content proof. Hash-less kind evidence can agree with richer content; later
   contradictory content still conflicts with every supplier. Affected original
