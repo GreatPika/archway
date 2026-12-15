@@ -26,6 +26,7 @@ import 'dart_parts.dart';
 import 'dart_target_resolver.dart';
 import 'dart_flutter.dart';
 import 'dart_provenance.dart';
+import 'dart_provenance_inputs.dart';
 import 'physical_paths.dart';
 import 'diagnostic_uri.dart';
 
@@ -45,7 +46,7 @@ typedef DartContextUseObserver = void Function(
 typedef DartDirectiveAcquisition = ({
   DartContextUseObserver? observe,
   bool Function() cancelled,
-  Future<bool> Function(void Function())? scheduleNamespace,
+  Future<bool> Function(Future<bool> Function())? scheduleNamespace,
 });
 
 typedef _NamespaceOperand = ({
@@ -77,7 +78,8 @@ bool dartNamespaceUnitCanOverlap(ParsedUnitResult parsed) => parsed
 // The separate membership-proof phase still uses that same index and publisher.
 // Native directive/part resolution deliberately publishes each retained factual cause
 // at this single immediate-publication boundary, including its display projection.
-// ignore: coupling-between-object-classes, weighted-methods-per-class, number-of-methods
+// Staged completion adds a transport consumer while parts retain their inline proof.
+// ignore: coupling-between-object-classes, weighted-methods-per-class, number-of-methods, response-for-class
 class DartDirectives {
   final ProjectRequest _request;
   final DartResources _resources;
@@ -253,8 +255,16 @@ class DartDirectives {
           }
           final schedule = control.scheduleNamespace;
           if (schedule == null) {
-            _collectNamespace(operand, site);
-          } else if (!await schedule(() => _collectNamespace(operand, site))) {
+            _collectNamespace(operand, site).immediate;
+          } else if (!await schedule(
+            () => _settleNamespace(
+              () => _collectNamespace(
+                operand,
+                site,
+                cancelled: control.cancelled,
+              ),
+            ),
+          )) {
             _complete = false;
             return;
           }
@@ -274,14 +284,16 @@ class DartDirectives {
     if (part is state.PartIncludeWithFile && part.includedPart != null) {
       final target = part.includedFile;
       final branch = part.uris.primary;
-      targetResolution = _targets.resolve(
-        target,
-        branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
-        branch.source?.uri,
-        context: context,
-        sourcePath: absolute,
-        libraryTarget: false,
-      );
+      targetResolution = _targets
+          .resolve(
+            target,
+            branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
+            branch.source?.uri,
+            context: context,
+            sourcePath: absolute,
+            libraryTarget: false,
+          )
+          .immediate;
       final proof = _proveIncludedPart(part, absolute);
       membershipProven = proof.membershipProven;
       ownership = proof.ownership;
@@ -370,14 +382,16 @@ class DartDirectives {
     } else {
       actualUri = ownerState.source.uri;
     }
-    return _targets.resolve(
-      ownerState,
-      actualUri,
-      ownerState.source.uri,
-      context: context,
-      sourcePath: absolute,
-      expectedCanonical: owner,
-    );
+    return _targets
+        .resolve(
+          ownerState,
+          actualUri,
+          ownerState.source.uri,
+          context: context,
+          sourcePath: absolute,
+          expectedCanonical: owner,
+        )
+        .immediate;
   }
 
   // Publish the independently acquired relation against the existing cell that
@@ -432,33 +446,40 @@ class DartDirectives {
     cell.recordOperand(fact, directive.offset, 0);
   }
 
-  void _collectNamespace(_NamespaceOperand operand, _DirectiveSite site) {
+  DartProvenanceStep<void> _collectNamespace(
+    _NamespaceOperand operand,
+    _DirectiveSite site, {
+    bool Function()? cancelled,
+  }) {
     final result = _targets.resolve(
       operand.target,
       operand.actualUri,
       operand.sourceUri,
       context: site.context,
       sourcePath: site.absolute,
+      cancelled: cancelled,
     );
-    final fact = DirectDependencyFact(
-      contextId: site.cell.contextId,
-      source: site.cell.file,
-      span: operand.span,
-      kind: operand.kind,
-      specifier: operand.specifier ?? '',
-      typeOnly: false,
-      target: _directTarget(result),
-    );
-    if (result is DartUnresolvedTarget) {
-      _provenanceIssue(
-        result,
-        fact,
-        operand.ordinal,
-        uriProven: operand.specifier != null,
+    return result.map((result) {
+      final fact = DirectDependencyFact(
+        contextId: site.cell.contextId,
+        source: site.cell.file,
+        span: operand.span,
+        kind: operand.kind,
+        specifier: operand.specifier ?? '',
+        typeOnly: false,
+        target: _directTarget(result),
       );
-    }
-    _facts.add(fact);
-    site.cell.recordOperand(fact, operand.locus, operand.ordinal);
+      if (result is DartUnresolvedTarget) {
+        _provenanceIssue(
+          result,
+          fact,
+          operand.ordinal,
+          uriProven: operand.specifier != null,
+        );
+      }
+      _facts.add(fact);
+      site.cell.recordOperand(fact, operand.locus, operand.ordinal);
+    });
   }
 }
 
@@ -672,4 +693,18 @@ String? _safeInputPath(String root, String? native) {
     // Recovery presentation cannot change the factual outcome.
   }
   return null;
+}
+
+// The staged operand settles control-flow cancellation without changing native
+// failure reduction or the adapter's admission and publication responsibilities.
+Future<bool> _settleNamespace(
+  DartProvenanceStep<void> Function() acquire,
+) async {
+  try {
+    final pending = acquire().pending;
+    if (pending != null) await pending;
+    return true;
+  } on DartProvenanceCancelled {
+    return false;
+  }
 }

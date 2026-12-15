@@ -351,10 +351,9 @@ class _DartAcquisition {
     }
   }
 
-  Future<bool> _acquireNamespace(void Function() acquire) => Future(() {
+  Future<bool> _acquireNamespace(Future<bool> Function() acquire) => Future(() {
     if (_runtime.cancelled) return false;
-    acquire();
-    return true;
+    return acquire();
   });
 
   Future<void> _settleCell(

@@ -59,10 +59,17 @@ ordinary resolver acquisition independently; facts and diagnostics publish in
 admission and directive order after settlement. Actual input observations remain
 immediate in the project journal. Parse gaps, language refusals, parts, context
 observers and I/O overrides drain predecessors and retain serial semantics with
-original context observer arguments. No provider result is shared here. Delivered
+original context observer arguments. Canonical directory requests alone may join
+while queued, under the exact spelling, provenance-owner and context rules owned
+by the architecture. Membership closes before provider entry, and every waiter
+receives that full operation's endpoint or attributed failure. Reentrant and later
+requests acquire independently; configured libraries still receive separate
+physical admission and manifest existence keeps its original semantics. Delivered
 cancellation closes new cell admission and optional operand dispatch, while issued
 cells and an active part transaction settle before retirement and independent
-recheck. Window publication releases compiler and buffered references and yields
+recheck. Queued canonical work cancelled before dispatch performs no native read;
+started work settles, and resumed proofs check stop before further optional native
+operations. Fully acquired outcomes may finish pure reduction and publication. Window publication releases compiler and buffered references and yields
 between windows.
 The original input ledger remains independent; a listing failure is not an
 input observation. Operational events remain project-only `DART_ANALYSIS_FAILED`
