@@ -196,13 +196,13 @@ void requireCanonicalAgreement(
 // controls either transport. The hash becomes available only for a full list.
 class ObservationInventory {
   final String native;
-  final _entries = <List<String>>[];
+  final _entries = <({String path, String name, FileSystemEntityType type})>[];
   final _names = <String>{};
   ObservationInventory(this.native);
 
   Iterable<({String name, String kind})> get entries sync* {
     for (final entry in _entries) {
-      yield (name: entry[0], kind: entry[1]);
+      yield (name: entry.name, kind: inventoryEntryKind(entry.type));
     }
   }
 
@@ -216,12 +216,35 @@ class ObservationInventory {
         native,
       );
     }
-    _entries.add([name, inventoryEntryKind(type)]);
+    _entries.add((path: entry.path, name: name, type: type));
+  }
+
+  int get length => _entries.length;
+
+  /// Retain equality values only, independently of this observer-visible builder.
+  List<({String path, FileSystemEntityType type})> get snapshot =>
+      List.unmodifiable(
+        _entries.map((entry) => (path: entry.path, type: entry.type)),
+      );
+
+  /// Exact native order is stricter than the sorted public inventory digest.
+  bool sameEntries(List<({String path, FileSystemEntityType type})> other) {
+    if (length != other.length) return false;
+    for (var index = 0; index < length; index++) {
+      if (_entries[index].path != other[index].path ||
+          _entries[index].type != other[index].type) {
+        return false;
+      }
+    }
+    return true;
   }
 
   String completeHash() {
-    final ordered = _entries.toList()
-      ..sort((a, b) => comparePlanText(a[0], b[0]));
+    final ordered =
+        _entries
+            .map((entry) => [entry.name, inventoryEntryKind(entry.type)])
+            .toList()
+          ..sort((a, b) => comparePlanText(a[0], b[0]));
     return sha256.convert(utf8.encode(jsonEncode(ordered))).toString();
   }
 }

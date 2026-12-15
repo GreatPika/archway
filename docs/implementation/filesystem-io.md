@@ -137,6 +137,15 @@ path remains, including failure before creation; it does not promise deletion.
   from an empty unknown array, and retain each request's exclusions/gaps.
 - POSIX backslashes remain literal until portability validation. NFC/case
   ambiguity cannot choose an owner. Hardlinks remain distinct paths.
+- Extraction-only recording equality follows the bounds and lifetime owned by
+  [architecture](../spec/architecture.md). A directory hit still completes the
+  current no-follow listing and every child validation; compare exact native
+  directory spelling and ordered full child path/kind pairs before reusing its
+  digest. Fresh observer evidence survives. Mismatches hash normally; failures
+  and excess bypass retention. The bounded ordinary-journal shortcut runs after
+  acquisition and never bypasses capture, aliases, refusals or conflicts. Both
+  derived stores are empty before extraction and released on every extraction
+  exit before retirement and independent replay; they supply no filesystem facts.
 - Missing or duplicate decoded inventory names fail before traversal. Exact
   distinctions between malformed raw names are outside the SDK text boundary.
 - For Inspection inputs, ordered link-hop witnesses precede canonicalization,

@@ -766,6 +766,27 @@ projects containing Dart parts remains supported.
   only observations actually used during preparation, captured before
   project-journal deduplication, while the full original provider list remains
   live for extraction, consolidation and independent recheck;
+  Around deferred project acquisition only, DartResources keeps derived recording equality data,
+  initially empty and released in `finally` before retirement, consolidation or
+  replay, including cancellation and failure. Each directory hash lookup follows
+  a complete fresh no-follow listing and validation of every child through
+  `ObservationInventory.add`. Reuse requires exact native directory spelling and
+  the same ordered full native child paths and types (before public kind
+  encoding); sorted hash equality alone
+  is insufficient. The FIFO store jointly retains at most 128 directories and
+  8,192 children, including replacements and empty directories. Only immutable
+  path/native-type value snapshots survive a miss; observer-visible builders and their
+  validation sets remain request-local. Misses compute
+  the unchanged digest; failed or oversized inventories add no derived entry.
+  Active directory observers still receive the freshly validated inventory.
+  A separate FIFO of at most 128 definitely retained ordinary observations can
+  avoid journal-key construction only after acquisition, comparing exact native
+  route, project, role, kind, observed and canonical identities and content hash.
+  Only plain present content observations without hops or corpus evidence qualify;
+  capture, aliases, refusals and uncertain evidence take the full recording path.
+  The original journal and `_seen` remain authoritative, including conflicts and
+  capture-before-deduplication. No scan primes either store, and no filesystem
+  result, byte read, route proof or independent replay is cached.
   `dart_context.dart` validates stable context descriptors;
   `dart_directives.dart` extracts direct dependency facts. Resources, part-owner
   discovery, package provenance and prepared Flutter recognition have concrete

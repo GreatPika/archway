@@ -215,6 +215,70 @@ class _ReadAttempts {
   _ReadAttempts(this.onTextRead);
 }
 
+// No filesystem answers live here: every lookup follows ordinary acquisition.
+// FIFO bounds cover retained directories jointly with their validated children.
+class _RecordingDerivations {
+  final _inventories =
+      <
+        String,
+        ({
+          List<({String path, FileSystemEntityType type})> entries,
+          String hash,
+        })
+      >{};
+  final _retained = <String, InputObservation>{};
+  int _children = 0;
+
+  String hash(ObservationInventory inventory) {
+    final previous = _inventories[inventory.native];
+    if (previous != null && inventory.sameEntries(previous.entries)) {
+      return previous.hash;
+    }
+    final hash = inventory.completeHash();
+    if (inventory.length > 8192) return hash;
+    if (previous != null) {
+      _inventories.remove(inventory.native);
+      _children -= previous.entries.length;
+    }
+    while (_inventories.length >= 128 || _children + inventory.length > 8192) {
+      final oldest = _inventories.values.first;
+      _inventories.remove(_inventories.keys.first);
+      _children -= oldest.entries.length;
+    }
+    _inventories[inventory.native] = (entries: inventory.snapshot, hash: hash);
+    _children += inventory.length;
+    return hash;
+  }
+
+  bool _ordinary(InputObservation item) =>
+      item.runtimeType == InputObservation &&
+      item.corpusRoot == null &&
+      item.symlinkHops.isEmpty &&
+      item.canonical != null &&
+      item.hash != null &&
+      (item.kind == 'file' || item.kind == 'directory');
+
+  bool contains(InputObservation item) {
+    if (!_ordinary(item)) return false;
+    final previous = _retained[item.native];
+    return previous != null &&
+        previous.project == item.project &&
+        previous.role == item.role &&
+        previous.kind == item.kind &&
+        previous.observed == item.observed &&
+        previous.canonical == item.canonical &&
+        previous.hash == item.hash;
+  }
+
+  void retain(InputObservation item) {
+    if (!_ordinary(item)) return;
+    if (_retained.length >= 128 && !_retained.containsKey(item.native)) {
+      _retained.remove(_retained.keys.first);
+    }
+    _retained[item.native] = item;
+  }
+}
+
 enum _InputMode { regular, absent, refusedKind }
 
 /// All analyzer filesystem reads use this provider. Unknown operations fail
@@ -234,6 +298,7 @@ class DartResources implements afs.ResourceProvider {
   DartDirectoryObserver? _directoryObserver;
   final failures = <DartListingFailure>[];
   final _seen = <String>{};
+  _RecordingDerivations? _derivations;
   Map<String, InputObservation>? _inputCapture;
   bool _recordingAliases = false;
   // One observed-purpose projection retains only original references, keyed by
@@ -243,6 +308,20 @@ class DartResources implements afs.ResourceProvider {
   final _selectedMains = <String, SelectedPackageMain>{};
   Iterable<SelectedPackageMain> get selectedMains => _selectedMains.values;
   DartResources(this.project, {this.repositoryRoot});
+
+  /// Derived equality data exists only during project extraction. Admission,
+  /// retirement and independent replay use the ordinary recording path.
+  Future<void> withExtractionDerivations(
+    Future<void> Function() collect,
+  ) async {
+    if (_derivations != null) throw StateError('Extraction is already active.');
+    _derivations = _RecordingDerivations();
+    try {
+      await collect();
+    } finally {
+      _derivations = null;
+    }
+  }
 
   /// Capture phase-used facts before journal deduplication. The transient index
   /// owns no bytes and is discarded when the phase closes, including on failure.
@@ -571,9 +650,18 @@ class DartResources implements afs.ResourceProvider {
   }
 
   void _retain(InputObservation item) {
+    final derivations = _inputCapture == null && !_recordingAliases
+        ? _derivations
+        : null;
+    if (derivations?.contains(item) ?? false) return;
     final key = '${item.observed}|${item.identity}';
     _inputCapture?[key] = item;
-    if (_seen.add(key)) observations.add(item);
+    if (_seen.add(key)) {
+      observations.add(item);
+      // Only a definitely retained original can authorize the shortcut. A
+      // rejected key may differ in native spelling, project or role.
+      derivations?.retain(item);
+    }
   }
 
   // Analyzer workspace discovery probes deep optional markers. A native false
@@ -715,7 +803,8 @@ class DartResources implements afs.ResourceProvider {
             FileSystemEntity.typeSync(entry.path, followLinks: false),
           );
         }
-        inventoryHash = inventory.completeHash();
+        inventoryHash =
+            _derivations?.hash(inventory) ?? inventory.completeHash();
         if (_directoryObserver != null) directoryInventory = inventory;
       }
     }
