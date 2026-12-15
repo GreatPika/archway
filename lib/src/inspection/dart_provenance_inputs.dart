@@ -1,5 +1,7 @@
 import 'package:yaml/yaml.dart' as yaml;
 
+import '../io/physical_paths.dart';
+
 import 'dart_provenance.dart';
 import 'dart_resources.dart';
 import 'diagnostic_yaml.dart';
@@ -44,11 +46,14 @@ Map<String, Object?>? provenanceYamlValueRange(
   };
 }
 
+// MAIN publication and lexical scratch remain independent of read attribution.
+// ignore: number-of-parameters
 String readProvenanceText(
   String path,
   ProvenanceOwner owner,
   DartResources resources, {
   bool packageMain = false,
+  PhysicalPathPrefixes? prefixes,
 }) =>
     _readProvenanceText(
       path,
@@ -56,6 +61,7 @@ String readProvenanceText(
       resources,
       optional: false,
       packageMain: packageMain,
+      prefixes: prefixes,
     ) ??
     (throw StateError('A required provenance read cannot return absence.'));
 
@@ -75,9 +81,12 @@ String? _readProvenanceText(
   DartResources resources, {
   required bool optional,
   bool packageMain = false,
+  PhysicalPathPrefixes? prefixes,
 }) {
   try {
-    return resources.readTextInput(path, packageMain: packageMain).text;
+    return resources
+        .readTextInput(path, packageMain: packageMain, prefixes: prefixes)
+        .text;
   } on Object catch (error, stackTrace) {
     if (optional && error is ConfirmedAbsentInput) return null;
     Error.throwWithStackTrace(
@@ -153,10 +162,15 @@ Object? parseProvenanceYaml(String text, String path, ProvenanceOwner owner) {
 String canonicalProvenanceFolder(
   String path,
   ProvenanceOwner owner,
-  DartResources resources,
-) {
+  DartResources resources, {
+  PhysicalPathPrefixes? prefixes,
+}) {
   try {
-    return resources.canonicalPath(path, expectedKind: 'directory');
+    return resources.canonicalPath(
+      path,
+      expectedKind: 'directory',
+      prefixes: prefixes,
+    );
   } on Object catch (error, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceInputFailure(

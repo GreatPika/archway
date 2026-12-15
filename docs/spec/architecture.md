@@ -645,7 +645,22 @@ projects containing Dart parts remains supported.
   synchronous analyzer acquisition. Each concrete transport owns its native
   operations and progression, including both sides of the independent endpoint
   resolver bracket; there is no shared I/O driver. The existing I/O raw-route
-  trace remains independent of these Inspection decisions. Compiler aliases
+  trace remains independent of these Inspection decisions. One Pub classification
+  may explicitly supply a lexical prefix table to its provenance acquisitions:
+  at most 128 exact plain paths, each shorter than 1,024 code units and with at
+  most 32 components. Only absolute ASCII POSIX spelling with URI-unreserved
+  segment characters, no repeated separators and no dot segments qualifies.
+  The shared I/O spelling predicate also gates direct Inspection file URI
+  projection; every other spelling keeps the native URI conversion. The table
+  contains immutable segments and cumulative prefixes only, never native kinds,
+  failures or expanded alias targets. Every walk samples the root and each
+  traversed prefix afresh; after a link it continues through the original
+  recursive route logic. Absence proof and file-read leaf semantics stay with
+  that walk. Overflow bypasses retention. Explicit arguments restrict reuse to
+  the classification's own admissions; callbacks, independent alias recording
+  and replay cannot inherit it. The classification clears the table on every
+  exit, including failure, before any later classification or replay.
+  Compiler aliases
   retain actual separate observation rows, not promoted outer hop metadata.
   `observations.dart` supplies the physical acquisition and per-original
   revalidation used by the invocation-wide `ObservedInputs` ledger.

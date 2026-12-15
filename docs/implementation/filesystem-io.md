@@ -134,6 +134,17 @@ path remains, including failure before creation; it does not promise deletion.
   routes built from repository path components use native separators. Corpus
   route comparisons fold equivalent Windows separators while preserving case,
   Unicode spelling, dot segments and lexical aliases.
+- Plain absolute ASCII POSIX paths can reuse lexical segments and cumulative
+  prefixes within one Pub classification under the limits and ownership in
+  [architecture](../spec/architecture.md). The same conservative I/O predicate
+  permits direct file URI projection only for unreserved spelling without dot
+  segments or repeated separators. Escaped, Unicode, backslash, relative and
+  other uncertain spelling retains native URI handling. Reuse never supplies
+  a native kind or an expanded link target: the root and each prefix are sampled
+  afresh, links return to recursive native traversal, and missing-parent proof
+  and the file-read route remain unchanged. Scoped arguments prevent callbacks
+  and replay from inheriting the table; classification exit clears it on both
+  success and failure.
 - A `TerminalAbsent` trace requires a missing actual terminal and a readable
   inventory of its traced parent that does not contain the terminal name. A
   native parent-dot lookup must also confirm directory traversal: a readable
