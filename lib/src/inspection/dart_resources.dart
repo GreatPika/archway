@@ -296,7 +296,14 @@ class DartResources implements afs.ResourceProvider {
   final observations = <InputObservation>[];
   _ReadAttempts? _readAttempts;
   DartDirectoryObserver? _directoryObserver;
-  final failures = <DartListingFailure>[];
+  final projectFailures = <DartListingFailure>[];
+  bool get allowsOverlappingAcquisition => IOOverrides.current == null;
+
+  /// The adapter selects a cell-local sink during pending acquisition. Outside
+  /// that scope all existing admission and part consumers use project history.
+  List<DartListingFailure> Function()? listingFailureSink;
+  List<DartListingFailure> get failures =>
+      listingFailureSink?.call() ?? projectFailures;
   final _seen = <String>{};
   _RecordingDerivations? _derivations;
   Map<String, InputObservation>? _inputCapture;

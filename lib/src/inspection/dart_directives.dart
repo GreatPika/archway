@@ -42,6 +42,34 @@ typedef DartContextUseObserver = void Function(
   Object parsedContext,
 );
 
+typedef DartDirectiveAcquisition = ({
+  DartContextUseObserver? observe,
+  bool Function() cancelled,
+  Future<bool> Function(void Function())? scheduleNamespace,
+});
+
+typedef _NamespaceOperand = ({
+  state.FileState? target,
+  Uri? actualUri,
+  Uri? sourceUri,
+  String? specifier,
+  int ordinal,
+  int locus,
+  DirectSpan span,
+  DirectDirectiveKind kind,
+});
+
+typedef _DirectiveSite = ({
+  DriverBasedAnalysisContext context,
+  SourceCell cell,
+  String absolute,
+});
+
+bool dartNamespaceUnitCanOverlap(ParsedUnitResult parsed) => parsed
+    .unit
+    .directives
+    .every((directive) => directive is ast.NamespaceDirective);
+
 /// Per-project directive acquisition. Evidence is appended immediately so that
 /// a later failed directive does not discard earlier factual observations.
 // Compiler branch acquisition and independent part ownership share immediate
@@ -82,6 +110,14 @@ class DartDirectives {
          flutterSdk,
          entryFileKeys: _request.entryFileKeys,
        );
+
+  DartDirectives.stage(DartDirectives project, this._facts, this._unknowns)
+    : _request = project._request,
+      _resources = project._resources,
+      _targets = project._targets,
+      _collection = project._collection,
+      _partCandidateLimitOverride = project._partCandidateLimitOverride,
+      projectAdmissionComplete = project.projectAdmissionComplete;
 
   DartParts get _namedPartIndex => _partIndex ??= DartParts(
     _collection,
@@ -140,26 +176,35 @@ class DartDirectives {
   // Keep source-order counters, synchronous URI-part work and the sole named-owner
   // await together, so a later failure cannot defer earlier evidence publication.
   // The remaining branches select compiler directive kinds in source order.
-  // Trace the parsed result and the context where collection consumes them.
-  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
+  // URI and incomplete part ownership must publish synchronously; only the
+  // original named-owner operation suspends on the serial path. Staged namespace
+  // operands snapshot compiler getters before their independent dispatch. Later
+  // directive state stays lazy until preceding operands settle, since analyzer's
+  // import/export list getters can themselves acquire native target evidence.
+  // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
-    SourceCell cell, {
-    DartContextUseObserver? observe,
-  }) async {
+    SourceCell cell,
+    DartDirectiveAcquisition control,
+  ) async {
     final file = cell.file;
     final absolute = p.joinAll([_request.selection.root, ...file.split('/')]);
     _complete = true;
     final sourceState = context.driver.fsState.getFileForPath(absolute);
-    observe?.call(
+    control.observe?.call(
       _request.project.id,
       file,
       context,
       parsed.session.analysisContext,
     );
+    final site = (context: context, cell: cell, absolute: absolute);
     var importIndex = 0, exportIndex = 0, partIndexInFile = 0;
     for (final directive in parsed.unit.directives) {
+      if (control.cancelled()) {
+        _complete = false;
+        return;
+      }
       if (directive is ast.PartDirective) {
         final part = sourceState.kind.partIncludes[partIndexInFile++];
         final relation = _includedPart(part, context, absolute);
@@ -201,7 +246,19 @@ class DartDirectives {
         final uris = directive is ast.ImportDirective
             ? sourceState.kind.libraryImports[importIndex++].uris
             : sourceState.kind.libraryExports[exportIndex++].uris;
-        _collectNamespace(directive, uris, parsed, context, cell, absolute);
+        for (final operand in _namespaceOperands(directive, uris, parsed)) {
+          if (control.cancelled()) {
+            _complete = false;
+            return;
+          }
+          final schedule = control.scheduleNamespace;
+          if (schedule == null) {
+            _collectNamespace(operand, site);
+          } else if (!await schedule(() => _collectNamespace(operand, site))) {
+            _complete = false;
+            return;
+          }
+        }
       }
     }
   }
@@ -375,59 +432,73 @@ class DartDirectives {
     cell.recordOperand(fact, directive.offset, 0);
   }
 
-  // Align compiler branches with lexical specifiers and publish each branch
-  // immediately using the existing cell identity, without buffering results.
-  // The AST, compiler URI branches/session and absolute resolution path are
-  // independent inputs beyond the cell, rather than a second mutable source model.
-  // ignore: halstead-volume, number-of-parameters
-  void _collectNamespace(
-    ast.NamespaceDirective directive,
-    state.DirectiveUris uris,
-    ParsedUnitResult parsed,
-    DriverBasedAnalysisContext context,
-    SourceCell cell,
-    String absolute,
-  ) {
-    final file = cell.file;
-    final kind = directive is ast.ImportDirective
-        ? DirectDirectiveKind.importDirective
-        : DirectDirectiveKind.exportDirective;
-    final branches = [uris.primary, ...uris.configurations];
-    final specifiers = [
-      directive.uri.stringValue,
-      ...directive.configurations.map((c) => c.uri.stringValue),
-    ];
-    if (branches.length != specifiers.length) {
-      throw const FormatException(
-        'Compiler conditional URI evidence is inconsistent.',
+  void _collectNamespace(_NamespaceOperand operand, _DirectiveSite site) {
+    final result = _targets.resolve(
+      operand.target,
+      operand.actualUri,
+      operand.sourceUri,
+      context: site.context,
+      sourcePath: site.absolute,
+    );
+    final fact = DirectDependencyFact(
+      contextId: site.cell.contextId,
+      source: site.cell.file,
+      span: operand.span,
+      kind: operand.kind,
+      specifier: operand.specifier ?? '',
+      typeOnly: false,
+      target: _directTarget(result),
+    );
+    if (result is DartUnresolvedTarget) {
+      _provenanceIssue(
+        result,
+        fact,
+        operand.ordinal,
+        uriProven: operand.specifier != null,
       );
     }
-    final span = _dartSpan(parsed, directive);
-    for (var i = 0; i < branches.length; i++) {
-      final branch = branches[i];
-      final result = _targets.resolve(
-        branch is state.DirectiveUriWithFile ? branch.file : null,
-        branch is state.DirectiveUriWithUri ? branch.relativeUri : null,
-        branch.source?.uri,
-        context: context,
-        sourcePath: absolute,
-      );
-      final fact = DirectDependencyFact(
-        contextId: cell.contextId,
-        source: file,
+    _facts.add(fact);
+    site.cell.recordOperand(fact, operand.locus, operand.ordinal);
+  }
+}
+
+/// Snapshot compiler getters and lexical branch identity before suspension.
+List<_NamespaceOperand> _namespaceOperands(
+  ast.NamespaceDirective directive,
+  state.DirectiveUris uris,
+  ParsedUnitResult parsed,
+) {
+  final branches = [uris.primary, ...uris.configurations];
+  final specifiers = [
+    directive.uri.stringValue,
+    ...directive.configurations.map((c) => c.uri.stringValue),
+  ];
+  if (branches.length != specifiers.length) {
+    throw const FormatException(
+      'Compiler conditional URI evidence is inconsistent.',
+    );
+  }
+  final span = _dartSpan(parsed, directive);
+  final kind = directive is ast.ImportDirective
+      ? DirectDirectiveKind.importDirective
+      : DirectDirectiveKind.exportDirective;
+  return [
+    for (var i = 0; i < branches.length; i++)
+      (
+        target: branches[i] is state.DirectiveUriWithFile
+            ? (branches[i] as state.DirectiveUriWithFile).file
+            : null,
+        actualUri: branches[i] is state.DirectiveUriWithUri
+            ? (branches[i] as state.DirectiveUriWithUri).relativeUri
+            : null,
+        sourceUri: branches[i].source?.uri,
+        specifier: specifiers[i],
+        ordinal: i,
+        locus: directive.offset,
         span: span,
         kind: kind,
-        specifier: specifiers[i] ?? '',
-        typeOnly: false,
-        target: _directTarget(result),
-      );
-      if (result is DartUnresolvedTarget) {
-        _provenanceIssue(result, fact, i, uriProven: specifiers[i] != null);
-      }
-      _facts.add(fact);
-      cell.recordOperand(fact, directive.offset, i);
-    }
-  }
+      ),
+  ];
 }
 
 DartTargetResolution _partOwnerFailure(
