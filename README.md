@@ -7,6 +7,8 @@ projects; export the declared graph as Mermaid or interactive HTML.
 
 ## Install
 
+See [GitHub Releases](https://github.com/GreatPika/archway/releases) for published versions and migration notes.
+
 Use Git and a stable Dart SDK satisfying the [package constraint](pubspec.yaml).
 
 ```sh

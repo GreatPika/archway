@@ -122,7 +122,7 @@ manifest string's Pub-admitted spelling, does not refresh schemas or receipts,
 and exits before any lifecycle checkout, sandbox or capture. The check refuses
 missing or stale compiled output without writing. Normal compilation consumes
 only the checked-in scalar; Archway never reads the manifest to discover its
-version. Keep changelog history and the package workflow checks above intact.
+version.
 The private lifecycle predecessor edits only a directly owned version literal
 and regenerates that same scalar before staging those exact two files; aliases
 or merged values are not editable predecessor sources. Source-unavailable
@@ -136,6 +136,9 @@ resolved SHA plus package/CLI versions. Hosted dependency bytes may be copied
 from the driver cache; Git source caches are never seeded. Local proof is not
 fresh remote acquisition. No fixture commits are published, and these checks do
 not authorize publication.
+
+Follow the [release notes rules](../../.agents/rules/releases.md) when drafting
+the GitHub release for the verified tag.
 
 ## Selected local release evidence
 
