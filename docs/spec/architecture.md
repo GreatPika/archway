@@ -660,6 +660,22 @@ projects containing Dart parts remains supported.
   the classification's own admissions; callbacks, independent alias recording
   and replay cannot inherit it. The classification clears the table on every
   exit, including failure, before any later classification or replay.
+  During extraction, the project-local `DartTargetResolver` additionally owns
+  successful Pub document decodes passed explicitly to each `DartPackages`
+  classification. YAML and JSON retain independent tables of at most 16 exact
+  native paths each, with at most 16,384 UTF-16 code units per retained text.
+  Every lookup follows its own fresh recorded provenance read; reuse requires
+  equality of the entire text and exact path within the same format. Successful
+  replacement occurs only after decoding; overflow and failed decoding retain
+  no new entry. YAML keeps the decoder's immutable nodes, spans and aliases;
+  eligible JSON decodes freeze maps and lists recursively. Validation, raw
+  mapping, diagnostic attribution and effective overrides remain per caller,
+  with derived overrides separate from retained values. Classification-local
+  manifest and prefix state keeps its original lifetime. The resolver is local
+  to the extraction future, so completion, failure and cancellation release all
+  decode state before project retirement and independent replay. Preparation,
+  pre-SDK declarations, SDK facts and part discovery acquire no decode table;
+  another project or invocation starts empty, without prewarming.
   Compiler aliases
   retain actual separate observation rows, not promoted outer hop metadata.
   `observations.dart` supplies the physical acquisition and per-original

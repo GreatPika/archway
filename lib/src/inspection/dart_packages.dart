@@ -22,6 +22,48 @@ import 'dart_provenance_inputs.dart';
 
 typedef _InputFailure = ProvenanceInputFailure;
 
+/// Successful immutable Pub decodes for one project's extraction only.
+/// Callers must acquire and record fresh text before consulting this state.
+class DartPubDecodes {
+  final _yaml = <String, ({String text, Object? value})>{};
+  final _json = <String, ({String text, Object? value})>{};
+
+  Object? yaml(String text, String path, ProvenanceOwner owner) =>
+      _decode(_yaml, text, path, (_) => parseProvenanceYaml(text, path, owner));
+
+  Object? json(String text, String path) => _decode(
+    _json,
+    text,
+    path,
+    (retain) =>
+        retain ? jsonDecode(text, reviver: _freezeJson) : jsonDecode(text),
+  );
+
+  Object? _decode(
+    Map<String, ({String text, Object? value})> entries,
+    String text,
+    String path,
+    Object? Function(bool retain) parse,
+  ) {
+    final previous = entries[path];
+    if (previous != null && previous.text == text) return previous.value;
+    final retain =
+        text.length <= 16384 && (previous != null || entries.length < 16);
+    final value = parse(retain);
+    if (retain) {
+      entries[path] = (text: text, value: value);
+    }
+    return value;
+  }
+
+  // The JSON reviver visits children before containers, freezing every level.
+  static Object? _freezeJson(Object? key, Object? value) => switch (value) {
+    Map<String, Object?>() => Map<String, Object?>.unmodifiable(value),
+    List<Object?>() => List<Object?>.unmodifiable(value),
+    _ => value,
+  };
+}
+
 /// Only one classification owns these manifest results and lexical scratch.
 class _PubInputs {
   final manifests = <String, Map<Object?, Object?>?>{};
@@ -103,9 +145,11 @@ class DartPackages {
   final DriverBasedAnalysisContext _context;
   final DartResources _resources;
   final Set<String> _entryFileKeys;
+  final DartPubDecodes _decodes;
   DartPackages(
     this._context,
-    this._resources, {
+    this._resources,
+    this._decodes, {
     this._entryFileKeys = const {},
   });
 
@@ -119,8 +163,7 @@ class DartPackages {
     String path,
     ProvenanceOwner owner, {
     PhysicalPathPrefixes? prefixes,
-  }) =>
-      parseProvenanceYaml(_read(path, owner, prefixes: prefixes), path, owner);
+  }) => _decodes.yaml(_read(path, owner, prefixes: prefixes), path, owner);
 
   Map<Object?, Object?>? _manifest(
     String root,
@@ -153,7 +196,7 @@ class DartPackages {
       packageMain: true,
       prefixes: inputs.prefixes,
     );
-    final value = parseProvenanceYaml(text, path, owner);
+    final value = _decodes.yaml(text, path, owner);
     if (value is! Map<Object?, Object?>) {
       throw _InputFailure(
         ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
@@ -530,7 +573,7 @@ class DartPackages {
     );
     final Object? config;
     try {
-      config = jsonDecode(configText);
+      config = _decodes.json(configText, configPath);
     } on Object catch (error) {
       return _Decision(
         DartProvenance.unresolved([

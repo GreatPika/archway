@@ -31,7 +31,7 @@ class _TargetFailure implements Exception {
 /// Resolves direct compiler targets against one project's selected dependencies.
 /// Physical observations precede SDK, Flutter and pub provenance classification.
 // One project resolver owns the physical-to-SDK-to-Flutter-to-pub precedence and
-// final local projection; these branches share existing dependencies, not caches.
+// final local projection; only Pub decoding retains extraction-local derived state.
 // ignore: coupling-between-object-classes, weighted-methods-per-class
 class DartTargetResolver {
   final String _root;
@@ -40,6 +40,9 @@ class DartTargetResolver {
   final FolderBasedDartSdk _verifiedSdk;
   final FlutterSdk? _flutterSdk;
   final Set<String> _entryFileKeys;
+  // This resolver exists only inside DartAdapter._acquire, never on the session
+  // or resource provider; completion, faults and cancellation release its state.
+  final _pubDecodes = DartPubDecodes();
 
   DartTargetResolver(
     this._root,
@@ -282,6 +285,7 @@ class DartTargetResolver {
     final pub = DartPackages(
       context,
       _resources,
+      _pubDecodes,
       entryFileKeys: _entryFileKeys,
     ).classify(actualUri, physical.canonical, sourcePath);
     if (pub.origin == DartOrigin.external) return pub;
