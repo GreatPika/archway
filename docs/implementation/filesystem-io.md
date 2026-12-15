@@ -44,6 +44,18 @@ path remains, including failure before creation; it does not promise deletion.
 
 ## Physical observations
 
+Dart Pub owner search uses a strict manifest existence admission owned by
+`DartResources`, separate from analyzer's optional marker availability probes.
+Only the current operation's terminal absence, successful parent traversal and
+complete readable parent inventory excluding the exact basename permit searching
+an enclosing owner. Listing/search refusal, a hidden listed terminal, late
+inventory failure or a native false following recorded presence remain attributed
+`File.exists` failures. Restoring access before independent replay cannot erase
+the original refusal; a later lookup acquires fresh evidence. Compatible pending
+missing lookups may share only the complete sealed operation under the
+[architecture's scope and lifetime](../spec/architecture.md); individual native
+qualification never answers absence or records a speculative inventory.
+
 - Literal `exclude` skips subtrees before following scope prefixes. A basename
   cutoff uses the no-follow directory kind from the existing parent inventory
   when the walk reaches it. Included source links are refused and leave

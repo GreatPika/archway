@@ -59,15 +59,20 @@ ordinary resolver acquisition independently; facts and diagnostics publish in
 admission and directive order after settlement. Actual input observations remain
 immediate in the project journal. Parse gaps, language refusals, parts, context
 observers and I/O overrides drain predecessors and retain serial semantics with
-original context observer arguments. Canonical directory requests alone may join
+original context observer arguments. Canonical directory and eligible missing-manifest requests may join
 while queued, under the exact spelling, provenance-owner and context rules owned
 by the architecture. Membership closes before provider entry, and every waiter
 receives that full operation's endpoint or attributed failure. Reentrant and later
 requests acquire independently; configured libraries still receive separate
-physical admission and manifest existence keeps its original semantics. Delivered
+physical admission. Every missing-manifest caller first checks its own native
+terminal and literal parent-dot eligibility. The sealed existence operation then
+records complete fresh absence proof; qualification alone cannot promote an
+enclosing owner. Source and target provenance stay separate, and each successful
+lookup retains a fresh YAML content read within its original classification scope.
+Delivered
 cancellation closes new cell admission and optional operand dispatch, while issued
 cells and an active part transaction settle before retirement and independent
-recheck. Queued canonical work cancelled before dispatch performs no native read;
+recheck. Queued physical work cancelled before dispatch performs no native read;
 started work settles, and resumed proofs check stop before further optional native
 operations. Fully acquired outcomes may finish pure reduction and publication. Window publication releases compiler and buffered references and yields
 between windows.
