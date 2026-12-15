@@ -33,7 +33,9 @@ String? inputPhysicalPath(String? relative) {
   return relative;
 }
 
-String fileUri(String native) => File(native).uri.toString();
+String fileUri(String native) => isPlainAbsolutePosixPath(native)
+    ? 'file://$native'
+    : File(native).uri.toString();
 
 String absoluteObservationPath(String native) => p.isAbsolute(native)
     ? native

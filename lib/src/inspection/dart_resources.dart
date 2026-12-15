@@ -188,6 +188,8 @@ class _ReadAttempts {
   _ReadAttempts(this.onTextRead);
 }
 
+enum _InputMode { regular, absent, refusedKind }
+
 /// All analyzer filesystem reads use this provider. Unknown operations fail
 /// closed; no persistent byte store or plugin state directory is supplied.
 // Analyzer interface operations and invocation-local read/identity recording share
@@ -280,27 +282,39 @@ class DartResources implements afs.ResourceProvider {
   // this transaction so selected MAIN publication needs no second observation.
   // ignore: halstead-volume
   ({Uint8List bytes, InputObservation observation, String canonicalPath})
-  readInput(String path, {bool packageMain = false}) {
+  readInput(
+    String path, {
+    bool packageMain = false,
+    PhysicalPathPrefixes? prefixes,
+  }) {
     _readAttempts?.paths.add(path);
     final type = FileSystemEntity.typeSync(path);
+    final isAbsent = type == FileSystemEntityType.notFound;
+    final acquired = _record(
+      path,
+      mode: isAbsent ? _InputMode.absent : _InputMode.refusedKind,
+      prefixes: prefixes,
+    );
+    final observation = acquired.observation;
+    if (isAbsent) {
+      _publishMainInput(observation, packageMain);
+      throw ConfirmedAbsentInput(path);
+    }
     if (type != FileSystemEntityType.file) {
-      if (type == FileSystemEntityType.notFound) {
-        final absent = _record(path, absenceOnly: true).observation;
-        _publishMainInput(absent, packageMain);
-        throw ConfirmedAbsentInput(path);
-      }
-      final observed = _record(path, allowRefusedKind: true).observation;
-      if (observed.kind != (refusedNativeKind(type) ?? observationKind(type))) {
+      if (observation.kind !=
+          (refusedNativeKind(type) ?? observationKind(type))) {
         throw FileSystemException(
           'Native input kind changed during admission',
           path,
         );
       }
-      _publishMainInput(observed, packageMain);
-      throw NativeInputKindMismatch(path, 'file', observedKind: observed.kind);
+      _publishMainInput(observation, packageMain);
+      throw NativeInputKindMismatch(
+        path,
+        'file',
+        observedKind: observation.kind,
+      );
     }
-    final acquired = _record(path, allowRefusedKind: true);
-    final observation = acquired.observation;
     if (observation.kind != 'file') {
       throw _DartResourceFailure('Analyzer input is not a regular file', path);
     }
@@ -344,9 +358,17 @@ class DartResources implements afs.ResourceProvider {
 
   /// Text clients share UTF-8 decoding at the same native read owner.
   ({String text, InputObservation observation, String canonicalPath})
-  readTextInput(String path, {bool packageMain = false}) {
+  readTextInput(
+    String path, {
+    bool packageMain = false,
+    PhysicalPathPrefixes? prefixes,
+  }) {
     try {
-      final input = _readTextInput(path, packageMain: packageMain);
+      final input = _readTextInput(
+        path,
+        packageMain: packageMain,
+        prefixes: prefixes,
+      );
       _readAttempts?.onTextRead?.call(path, input.text, null);
       return input;
     } on Object catch (error) {
@@ -356,8 +378,12 @@ class DartResources implements afs.ResourceProvider {
   }
 
   ({String text, InputObservation observation, String canonicalPath})
-  _readTextInput(String path, {bool packageMain = false}) {
-    final input = readInput(path, packageMain: packageMain);
+  _readTextInput(
+    String path, {
+    bool packageMain = false,
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final input = readInput(path, packageMain: packageMain, prefixes: prefixes);
     try {
       return (
         text: decodeInputText(input.bytes),
@@ -373,8 +399,16 @@ class DartResources implements afs.ResourceProvider {
   }
 
   /// Acquire and record one native route before admitting the caller's kind.
-  String canonicalPath(String path, {required String expectedKind}) {
-    final item = _record(path, allowRefusedKind: true).observation;
+  String canonicalPath(
+    String path, {
+    required String expectedKind,
+    PhysicalPathPrefixes? prefixes,
+  }) {
+    final item = _record(
+      path,
+      mode: _InputMode.refusedKind,
+      prefixes: prefixes,
+    ).observation;
     if (item.kind != expectedKind) {
       throw NativeInputKindMismatch(
         path,
@@ -400,17 +434,12 @@ class DartResources implements afs.ResourceProvider {
   _InputAcquisition _record(
     String path, {
     List<int>? bytes,
-    bool absenceOnly = false,
-    bool allowRefusedKind = false,
+    _InputMode mode = _InputMode.regular,
+    PhysicalPathPrefixes? prefixes,
   }) {
     final _InputAcquisition acquired;
     try {
-      acquired = _observe(
-        path,
-        bytes: bytes,
-        absenceOnly: absenceOnly,
-        allowRefusedKind: allowRefusedKind,
-      );
+      acquired = _observe(path, bytes: bytes, mode: mode, prefixes: prefixes);
     } on InvalidIntermediate catch (error, stack) {
       _recordInvalidRoute(path, error);
       Error.throwWithStackTrace(error, stack);
@@ -441,7 +470,7 @@ class DartResources implements afs.ResourceProvider {
       if (failed == null) {
         throw StateError('Invalid route has no failed prefix.');
       }
-      final prefix = _observe(failed, allowRefusedKind: true).observation;
+      final prefix = _observe(failed, mode: _InputMode.refusedKind).observation;
       if (prefix.kind !=
           (refusedNativeKind(error.kind) ?? observationKind(error.kind))) {
         throw FileSystemException(
@@ -538,21 +567,22 @@ class DartResources implements afs.ResourceProvider {
   _InputAcquisition _observe(
     String path, {
     List<int>? bytes,
-    bool absenceOnly = false,
-    bool allowRefusedKind = false,
+    _InputMode mode = _InputMode.regular,
+    PhysicalPathPrefixes? prefixes,
   }) {
     path = absoluteObservationPath(path);
-    final terminalType = absenceOnly
+    final terminalType = mode == _InputMode.absent
         ? FileSystemEntity.typeSync(path, followLinks: false)
         : null;
-    if (absenceOnly && terminalType != FileSystemEntityType.notFound) {
+    if (mode == _InputMode.absent &&
+        terminalType != FileSystemEntityType.notFound) {
       throw FileSystemException('Cannot verify absent analyzer input', path);
     }
     final route = PhysicalPaths.trace(
       path,
       terminalNoFollowType: terminalType,
-      forFileRead: bytes == null && !absenceOnly,
-      onLink: absenceOnly
+      forFileRead: bytes == null && mode != _InputMode.absent,
+      onLink: mode == _InputMode.absent
           ? (link) {
               if (fileUri(link) == fileUri(path)) {
                 throw FileSystemException(
@@ -562,6 +592,7 @@ class DartResources implements afs.ResourceProvider {
               }
             }
           : null,
+      prefixes: prefixes,
     );
     final hops = route.hops;
     final type = terminalType ?? FileSystemEntity.typeSync(path);
@@ -571,7 +602,7 @@ class DartResources implements afs.ResourceProvider {
     ObservationInventory? directoryInventory;
     Uint8List? readBytes;
     String? readPath;
-    if (absenceOnly) {
+    if (mode == _InputMode.absent) {
       // A refused read may keep evidence, but must not reacquire the leaf
       // either directly or by replaying it as an ancestor alias.
       requireResolvableAbsence(path, type, route);
@@ -585,16 +616,16 @@ class DartResources implements afs.ResourceProvider {
       canonical = fileUri(File(path).resolveSymbolicLinksSync());
       if (needsCanonicalBracket(route.path, canonical)) {
         final beforeEndpoint = PhysicalPaths.trace(route.path);
-        final beforeOriginal = PhysicalPaths.trace(path);
+        final beforeOriginal = PhysicalPaths.trace(path, prefixes: prefixes);
         requireUnchangedRoute(path, route, beforeEndpoint, beforeOriginal);
         final endpoint = fileUri(File(route.path).resolveSymbolicLinksSync());
         requireCanonicalAgreement(path, canonical, endpoint);
         final afterEndpoint = PhysicalPaths.trace(route.path);
-        final afterOriginal = PhysicalPaths.trace(path);
+        final afterOriginal = PhysicalPaths.trace(path, prefixes: prefixes);
         requireUnchangedRoute(path, route, afterEndpoint, afterOriginal);
       }
       final refused = refusedNativeKind(type);
-      if (allowRefusedKind && refused != null) {
+      if (mode == _InputMode.refusedKind && refused != null) {
         if (route.type != type) {
           throw FileSystemException(
             'Native kind changed during admission',

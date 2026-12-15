@@ -4,6 +4,48 @@ import 'package:path/path.dart' as p;
 
 const _aliasHopLimit = 40;
 
+final _nonPlainPosixCharacter = RegExp(r'[^A-Za-z0-9._~/-]');
+final _dotComponent = RegExp(r'(^|/)\.{1,2}(/|$)');
+
+/// Exact spelling for which native joins and file URI projection are lexical.
+bool isPlainAbsolutePosixPath(String path) =>
+    !Platform.isWindows &&
+    (path == '/' ||
+        (path.startsWith('/') &&
+            !_nonPlainPosixCharacter.hasMatch(path) &&
+            !path.endsWith('/') &&
+            !path.contains('//') &&
+            !_dotComponent.hasMatch(path)));
+
+/// Classification-local lexical data only; native observations never enter it.
+class PhysicalPathPrefixes {
+  final _paths = <String, ({List<String> segments, List<String> prefixes})>{};
+
+  ({List<String> segments, List<String> prefixes})? forPath(String path) {
+    if (path.length >= 1024 || !isPlainAbsolutePosixPath(path)) return null;
+    final retained = _paths[path];
+    if (retained != null) return retained;
+    final segments = path == '/'
+        ? <String>[]
+        : path.split('/').skip(1).toList();
+    if (segments.length > 32 || _paths.length >= 128) return null;
+    var current = '';
+    final prefixes = <String>[];
+    for (final segment in segments) {
+      current = '$current/$segment';
+      prefixes.add(current);
+    }
+    final result = (
+      segments: List<String>.unmodifiable(segments),
+      prefixes: List<String>.unmodifiable(prefixes),
+    );
+    _paths[path] = result;
+    return result;
+  }
+
+  void clear() => _paths.clear();
+}
+
 /// Private filesystem reader shared by root selection and input observation.
 /// Link witnesses use the text exposed by dart:io, not raw OS bytes.
 // One private namespace owns lossless URI decoding and link-witness acquisition.
@@ -53,7 +95,8 @@ class PhysicalPaths {
   // for the selected physical route. Dot segments, cycle refusal, hop witnesses
   // and admission before target lookup follow that same filesystem order.
   // Keep this route transaction together with its shared cycle/hop state.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  // Lexical scratch cannot replace the callback, refused terminal sample or read purpose.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, number-of-parameters
   static PhysicalPathTrace trace(
     String native, {
     void Function(String)? onLink,
@@ -61,6 +104,7 @@ class PhysicalPaths {
     // acquired sample; it is never applied to a recursive expansion.
     FileSystemEntityType? terminalNoFollowType,
     bool forFileRead = false,
+    PhysicalPathPrefixes? prefixes,
   }) {
     final aliases = <Map<String, String>>[];
     final active = <String>{};
@@ -83,7 +127,8 @@ class PhysicalPaths {
       var current = p.rootPrefix(path);
       var type = FileSystemEntity.typeSync(current, followLinks: false);
       PhysicalParentInventory? parent;
-      final segments = p.split(path).skip(1).toList();
+      var lexical = original ? prefixes?.forPath(path) : null;
+      final segments = lexical?.segments ?? p.split(path).skip(1).toList();
       for (var index = 0; index < segments.length; index++) {
         final segment = segments[index];
         if (type != FileSystemEntityType.directory) {
@@ -100,7 +145,7 @@ class PhysicalPaths {
           current = p.dirname(current);
           continue;
         }
-        current = p.join(current, segment);
+        current = lexical?.prefixes[index] ?? p.join(current, segment);
         // Capture the expanded parent plus original leaf before expanding a
         // terminal alias. Only synchronous content acquisition requests this.
         if (original && forFileRead && index == segments.length - 1) {
@@ -122,6 +167,7 @@ class PhysicalPaths {
         }
         if (!active.add(current)) throw CyclicAliasChain(current);
         final link = current;
+        lexical = null;
         // Admit the original link before acquiring any target information.
         onLink?.call(link);
         final target = readLinkTarget(link);
