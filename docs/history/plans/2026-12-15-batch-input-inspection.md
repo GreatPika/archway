@@ -133,7 +133,7 @@ Work Budget And Cost Displacement: Construction/import/reset starts with empty p
 
 ## Execution Units
 
-### [ ] Unit 1: Preserve native identity while reusing lexical work
+### [x] Unit 1: Preserve native identity while reusing lexical work
 
 Owner: PhysicalPaths and the inspection URI boundary
 Boundary: I-004 path walking and spelling with the classification-local lifetime in D-004, plus I-001 and I-006.
@@ -151,7 +151,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Bound synchronous physical acquisition and preserve sequential replay
+### [x] Unit 2: Bound synchronous physical acquisition and preserve sequential replay
 
 Owner: Corpus traversal and the shared observation transport
 Boundary: I-004 ordinary file and directory operations across corpus and revalidation, with I-001 and I-006.
@@ -169,7 +169,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 3: Bind target and library endpoints to their own observations
+### [x] Unit 3: Bind target and library endpoints to their own observations
 
 Owner: DartResources canonical admission
 Boundary: I-003 provider result and its I-002 target resolver and physical package consumers, with I-001, I-005 and I-006.
@@ -186,7 +186,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 4: Eliminate repeated provider computations after fresh validation
+### [x] Unit 4: Eliminate repeated provider computations after fresh validation
 
 Owner: DartResources recording and capture
 Boundary: I-003 inventory hashing and journal deduplication for extraction, with I-001 and I-006.
@@ -203,7 +203,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 5: Reuse successful Pub decodes on identical fresh text
+### [x] Unit 5: Reuse successful Pub decodes on identical fresh text
 
 Owner: Dart package provenance in the project resolver
 Boundary: I-002 configuration and manifest interpretation during extraction, with I-001 and I-005.
@@ -221,7 +221,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 6: Publish overlapping namespace cells in admission order
+### [x] Unit 6: Publish overlapping namespace cells in admission order
 
 Owner: DartAdapter project acquisition
 Boundary: I-002 adapter, directives and resolver handoff plus I-003 cell failure attribution, I-001 and I-005.
@@ -238,7 +238,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 7: Share pending canonical directory operations
+### [x] Unit 7: Share pending canonical directory operations
 
 Owner: Project resolver canonical root acquisition
 Boundary: I-002 mapping and ownership consumers of I-003 provider operations within the adapter window, with I-001 and I-005.
@@ -259,7 +259,7 @@ Depends On:
 - Unit 3 — produces: admitted library endpoints and independent physical candidate filtering; consumed as: eligibility and physical comparison for canonical root requests
 - Unit 6 — produces: issued overlapping namespace cells and ordered settlement; consumed as: concurrent root request and waiter lifetime
 
-### [ ] Unit 8: Share complete manifest checks and qualify the integrated inspection
+### [x] Unit 8: Share complete manifest checks and qualify the integrated inspection
 
 Owner: Dart package owner search in the project resolver
 Boundary: I-002 and I-003 live existence operations at the physical boundary, I-001, I-005 and I-006, with D-006 qualification of the combined path.
