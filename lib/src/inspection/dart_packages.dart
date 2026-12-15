@@ -597,10 +597,9 @@ class DartPackages {
       }
       if (libUri.scheme != 'file') continue;
       final libPath = p.normalize(libUri.toFilePath());
-      final folder = _resources.getFolder(libPath);
-      bool exists;
+      final DartResourceAdmission? admission;
       try {
-        exists = folder.exists;
+        admission = _resources.observeFolder(libPath, prefixes: prefixes);
       } on Object catch (error) {
         return _Decision(
           DartProvenance.unresolved([
@@ -614,11 +613,11 @@ class DartPackages {
           ]),
         );
       }
-      if (!exists) continue;
-      final lib = _canonicalRoot(
+      if (admission == null) continue;
+      final lib = admittedProvenanceFolder(
         libPath,
         ProvenanceOwner.packageConfig,
-        prefixes: prefixes,
+        admission,
       );
       if (!p.isWithin(lib, target)) continue;
       final root = _canonicalRoot(

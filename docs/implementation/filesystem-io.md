@@ -108,6 +108,12 @@ path remains, including failure before creation; it does not promise deletion.
   absent and known invalid-kind/route proofs keep their original verdicts.
   A skipped cancelled probe has no refusal detail. Diagnostic capture issues no
   extra component probe, content read or retry.
+- Dart target and package-library endpoints come from their own completed
+  provider admissions, under [architecture](../spec/architecture.md). Required-kind
+  projection adds no native sample. Library existence keeps the native predicate,
+  failed-prefix fallback and existence-error boundary; all library inventories and
+  children remain checked before physical containment. Independent selected-root,
+  compiler/manifest agreement and final replay cannot borrow this receipt.
 - Corpus content reads and independent content replay select native synchronous
   operations only within the sampling and scheduling limits owned by
   [architecture](../spec/architecture.md). They require a plain alias-free route,

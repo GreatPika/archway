@@ -165,12 +165,35 @@ String canonicalProvenanceFolder(
   DartResources resources, {
   PhysicalPathPrefixes? prefixes,
 }) {
-  try {
-    return resources.canonicalPath(
+  return _canonicalFolder(
+    path,
+    owner,
+    () => resources.canonicalPath(
       path,
       expectedKind: 'directory',
       prefixes: prefixes,
-    );
+    ),
+  );
+}
+
+/// Project a matching positive existence admission with canonical attribution.
+String admittedProvenanceFolder(
+  String path,
+  ProvenanceOwner owner,
+  DartResourceAdmission admission,
+) => _canonicalFolder(
+  path,
+  owner,
+  () => admission.canonicalPath(expectedKind: 'directory'),
+);
+
+String _canonicalFolder(
+  String path,
+  ProvenanceOwner owner,
+  String Function() acquire,
+) {
+  try {
+    return acquire();
   } on Object catch (error, stackTrace) {
     Error.throwWithStackTrace(
       ProvenanceInputFailure(

@@ -747,7 +747,16 @@ projects containing Dart parts remains supported.
   names and issues survive event-loop yields. The shared DartResources read
   returns bytes and its admitted observation/canonical endpoint. Analyzer files
   and provenance reuse this owner without a mutable last-observation cache or
-  another content acquisition. Successful whole-document decode precedes independent active
+  another content acquisition. Target admission preserves ordinary recording
+  semantics and projects a required-file endpoint from that same completed
+  observation, without a post-admission resolve. Physical package selection
+  records every library and validates every inventory child before containment
+  filtering. Its shared existence decision records before the native Folder.exists
+  predicate and retains the matching receipt only for a positive result; original
+  invalid-intermediate fallback remains. Required-directory projection performs
+  no I/O and retains canonical-folder attribution separately from existence
+  failures. Selected package roots, compiler mappings and manifests still require
+  independent agreement. Successful whole-document decode precedes independent active
   section/entry admission; faults do not discard independently completed names. Its
   cancellation closure reads the invocation runtime directly, guarding read, parse,
   admission and each next file. Optional companion absence is consumed only from
