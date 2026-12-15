@@ -3,7 +3,7 @@
 Archway checks **Dart** dependencies against an explicit architecture policy.
 Declare module ownership, responsibilities, public files and direct allowed
 permissions. Ask about a planned change before writing code; check prepared Dart
-projects; export the declared graph as Mermaid.
+projects; export the declared graph as Mermaid or interactive HTML.
 
 ## Install
 
@@ -55,7 +55,7 @@ explicit, direct and nontransitive. Same-owner references are allowed.
 
 Before `check`, prepare the project's dependencies with its normal workflow
 (such as `dart pub get` for a Dart package). Archway does not prepare your project.
-Use a new output path for the Mermaid file.
+Use new output paths for the exports.
 
 ```sh
 archway validate
@@ -63,13 +63,20 @@ archway owner lib/app/future.dart
 archway node core
 archway allows --paths lib/app/main.dart lib/core/api.dart
 archway check
+archway export --format html --out architecture.html
 archway export --format mermaid --out architecture.mmd
 ```
 
 Use `--root /path/to/project` from another directory. There is no upward policy
 search. Exit codes are 0 for success, 1 for a negative result, 2 for
-invalid/incomplete/error and 64 for usage. Mermaid export writes the
-graph as text and sends JSON diagnostics to stderr.
+invalid/incomplete/error and 64 for usage. Both exports send JSON diagnostics
+to stderr. Omit `--out` for stdout or add `--overwrite` to replace a report.
+
+Open `architecture.html` directly in a modern browser with JavaScript enabled.
+Search modules, expand subsystems and select arrows to see which declared
+dependencies the layers forbid. The page works offline and contains policy
+details, including paths and contract references. Regenerate it after policy
+changes. Use `archway check` to inspect actual imports.
 
 Use `archway validate --format text` or `archway check --format text` for
 human-readable results.

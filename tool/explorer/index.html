@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archway · Обозреватель архитектуры</title>
+<link rel="stylesheet" href="node_modules/basecoat-css/dist/basecoat.cdn.min.css">
+<link rel="stylesheet" href="styles/types.css">
+<link rel="stylesheet" href="styles/diagram.css">
+<link rel="stylesheet" href="styles/page.css">
+<style type="text/tailwindcss">
+@import "tailwindcss/theme" layer(theme) theme(reference);
+@import "tailwindcss/utilities" layer(utilities);
+@theme reference {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+}
+@layer base { *, ::before, ::after { border-color: var(--border); } }
+</style>
+<script type="importmap">{ "imports": { "#explorer/": "./src/" } }</script>
+</head>
+<body class="overflow-hidden">
+<!-- Lucide 1.92.0, https://lucide.dev, ISC, © Lucide Icons and Contributors (lucide.LICENSE). -->
+<svg hidden aria-hidden="true">
+  <symbol id="i-layout-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-log-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></symbol>
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-arrow-left-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-maximize-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+  <symbol id="i-minimize-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></symbol>
+  <symbol id="i-circle-question-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
+</svg>
+
+<aside id="sidebar" class="sidebar" data-side="left" aria-hidden="false">
+  <nav aria-label="Архитектура">
+    <header class="gap-3 p-3 pb-2">
+      <div id="brand" class="flex items-center gap-2 p-1.5">
+          <span class="size-7 rounded-md bg-primary text-primary-foreground grid place-items-center shrink-0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V10a8 8 0 0 1 16 0v11"/><path d="M9 21v-8a3 3 0 0 1 6 0v8"/></svg>
+          </span>
+          <span class="leading-tight text-left min-w-0 flex-1">
+            <span class="block text-sm font-semibold">Archway</span>
+            <span class="block text-xs text-muted-foreground font-mono truncate min-w-0" id="src-name">данные не загружены</span>
+          </span>
+      </div>
+      <div class="input-group">
+        <input id="search" type="search" placeholder="Поиск" aria-label="Поиск по архитектуре" autocomplete="off">
+        <span data-align="start"><svg width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg></span>
+        <span data-align="end"><kbd class="kbd">/</kbd></span>
+      </div>
+    </header>
+    <section class="scrollbar scrollbar-thin">
+      <div role="group" aria-labelledby="grp-arch">
+        <h3 id="grp-arch">Проект</h3>
+        <ul id="tree"></ul>
+      </div>
+    </section>
+  </nav>
+</aside>
+
+<main class="h-dvh flex flex-col min-w-0">
+  <header class="h-12 shrink-0 flex items-center gap-2 px-3 border-b">
+    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Скрыть или показать дерево" data-tooltip="Дерево" data-side="bottom"
+      onclick="document.getElementById('sidebar').toggle()">
+      <svg width="16" height="16" aria-hidden="true"><use href="#i-panel-left"/></svg>
+    </button>
+    <div class="flex items-center">
+      <button type="button" id="btn-back" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Назад" data-tooltip="Назад" data-side="bottom">
+        <svg width="16" height="16" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+      <button type="button" id="btn-fwd" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Вперёд" data-tooltip="Вперёд" data-side="bottom">
+        <svg width="16" height="16" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+    </div>
+    <hr role="separator" aria-orientation="vertical" class="h-5 mx-1 self-center!">
+    <nav aria-label="Путь" id="crumbs" class="breadcrumb min-w-0"></nav>
+  </header>
+
+  <div id="content" class="flex-1 flex min-h-0">
+    <section id="stage" class="relative flex-1 min-w-0 overflow-hidden cursor-grab" aria-label="Схема">
+      <div id="world"><div id="bands"></div><div id="board"></div><svg id="edges" aria-hidden="true"></svg><div id="labels"></div></div>
+      <div id="empty" class="absolute inset-0 flex pointer-events-none" hidden></div>
+
+      <div class="floating absolute z-5 left-5 top-4 pointer-events-none max-w-[calc(100%-40px)]">
+        <div class="pointer-events-auto">
+          <nav aria-label="Путь" class="breadcrumb focus-only mb-2" id="crumbs-focus"></nav>
+          <div id="view-tag"></div>
+          <h1 id="view-title" class="text-xl font-semibold tracking-tight mt-1.5 truncate min-w-0"></h1>
+          <p id="view-sub" class="text-xs text-muted-foreground mt-0.5"></p>
+        </div>
+      </div>
+
+      <div class="floating absolute z-5 bottom-4 left-1/2 -translate-x-1/2">
+        <div class="button-group" role="toolbar" aria-label="Управление схемой">
+          <div class="button-group rounded-md bg-card" role="group" aria-label="Масштаб">
+          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="z-out" aria-label="Уменьшить" data-tooltip="Уменьшить">
+            <svg width="16" height="16" aria-hidden="true"><use href="#i-minus"/></svg></button>
+          <button type="button" class="btn min-w-14 tabular-nums font-mono" data-variant="outline" data-size="sm" id="z-fit" data-tooltip="Вписать в окно · 0">100%</button>
+          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="z-in" aria-label="Увеличить" data-tooltip="Увеличить">
+            <svg width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          </div>
+          <div class="button-group rounded-md bg-card" role="group" aria-label="Связи">
+          <div id="dir-menu" class="dropdown-menu">
+            <button type="button" id="dir-trigger" aria-haspopup="menu" aria-controls="dir-popover" aria-expanded="false" class="btn" data-variant="outline" data-size="sm">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-arrow-left-right"/></svg>
+              <span id="dir-label">Все связи</span>
+            </button>
+            <div id="dir-popover" data-popover aria-hidden="true" data-side="top">
+              <div role="menu" id="dir-items" aria-labelledby="dir-trigger">
+                <div role="group" aria-labelledby="dir-glabel">
+                  <div data-group-label aria-hidden="true" id="dir-glabel">Что подсвечивать у выбранного</div>
+                  <div role="menuitemradio" class="pr-8" aria-checked="true" data-dir="both">Все связи<span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+                  <div role="menuitemradio" class="pr-8" aria-checked="false" data-dir="out">Исходящие связи<span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+                  <div role="menuitemradio" class="pr-8" aria-checked="false" data-dir="in">Входящие связи<span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          </div>
+          <div class="button-group rounded-md bg-card" role="group" aria-label="Окно">
+          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="btn-focus" aria-label="Развернуть схему на всё окно" data-tooltip="На всё окно · F">
+            <svg id="ic-expand" width="16" height="16" aria-hidden="true"><use href="#i-maximize-2"/></svg>
+            <svg id="ic-collapse" hidden width="16" height="16" aria-hidden="true"><use href="#i-minimize-2"/></svg>
+          </button>
+          </div>
+          <div class="button-group rounded-md bg-card" role="group" aria-label="Справка">
+          <div id="help" class="popover">
+            <button type="button" id="help-trigger" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Как читать схему" aria-expanded="false" aria-controls="help-popover">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button>
+            <div id="help-popover" data-popover aria-hidden="true" data-side="top" data-align="end" class="w-84 grid gap-4 overflow-y-auto">
+              <header><h2>Как читать схему</h2></header>
+              <div class="grid gap-2.5" id="help-types"></div>
+              <div class="grid gap-1.5 py-3 border-y text-xs text-muted-foreground">
+                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: color-mix(in oklab, var(--foreground) 50%, transparent)"></i>A → B: в allows модуля A указан B</span>
+                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: color-mix(in oklab, var(--foreground) 50%, transparent); border-top-style: dotted"></i>пунктир: снаружи того, что открыто</span>
+                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: var(--destructive)"></i>запрещено слоями</span>
+              </div>
+              <div class="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap"><kbd class="kbd">клик</kbd> описание <span class="mx-1 opacity-40">·</span> <kbd class="kbd">двойной клик</kbd> войти внутрь</div>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="inspector" class="shrink-0 p-3 overflow-x-hidden overflow-y-auto" aria-label="Выбранный объект"></aside>
+  </div>
+</main>
+
+<script src="node_modules/basecoat-css/dist/js/basecoat.min.js"></script>
+<script src="node_modules/basecoat-css/dist/js/sidebar.min.js"></script>
+<script src="node_modules/basecoat-css/dist/js/dropdown-menu.min.js"></script>
+<script src="node_modules/basecoat-css/dist/js/popover.min.js"></script>
+<script src="node_modules/elkjs/lib/elk.bundled.js"></script>
+<script type="application/json" id="archway-data"></script>
+<script type="module">import '#explorer/main.js';</script>
+</body>
+</html>

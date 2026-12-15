@@ -114,6 +114,89 @@ void main() {
     },
   );
   test(
+    'HTML carries the complete declared graph and inert policy text',
+    () async {
+      final root = await graphRoot();
+      const description = '</script><script>alert(1)</script> Пример';
+      final policy = jsonObject(jsonDecode(jsonEncode(_graphPolicy)));
+      final modules = jsonObjects(policy['nodes']);
+      for (final module in modules.where((m) => m['id'] != 'leaf')) {
+        module['parent'] = 'group';
+      }
+      modules.last['responsibility'] = description;
+      modules.last['public'] = ['src/app/main.dart'];
+      modules.last['contracts'] = ['docs/app.md'];
+      policy['subsystems'] = [
+        {
+          'id': 'group',
+          'responsibility': 'Group',
+          'layers': [
+            {
+              'id': 'first',
+              'members': ['core'],
+            },
+            {
+              'id': 'last',
+              'members': ['app'],
+            },
+          ],
+        },
+      ];
+      await File('${root.path}/custom.yaml').writeAsString(jsonEncode(policy));
+      const args = ['export', '--format=html', '--policy', 'custom.yaml'];
+      final (exit, page, errors) = await run(root, args);
+      expect(exit, 0, reason: errors);
+      final warning = jsonObject(jsonDecode(errors));
+      expect(
+        jsonObjects(warning['diagnostics']).single['code'],
+        'CONTRACT_NOT_FOUND',
+      );
+      expect(warning['payload'], {'format': 'html', 'out': null});
+      expect(page, startsWith('<!doctype html>'));
+      expect(page, isNot(contains(description)));
+      final data = jsonObject(
+        jsonDecode(
+          page.split('id="archway-data">').last.split('</script>').first,
+        ),
+      );
+      expect(jsonObject(data['source'])['policy_path'], 'custom.yaml');
+      final group = jsonObjects(data['subsystems']).single;
+      expect(
+        group['layers'],
+        jsonObjects(policy['subsystems']).single['layers'],
+      );
+      expect(group['children'], [
+        {'id': 'app'},
+        {'id': 'core'},
+      ]);
+      // Repeating every ancestor chain would make a deep export quadratic.
+      expect(group, isNot(contains('ancestor_ids')));
+      final nodes = jsonObjects(data['modules']);
+      expect(nodes.map((n) => n['id']), ['app', 'core', 'leaf']);
+      expect(nodes.first, {
+        'id': 'app',
+        'parent_id': 'group',
+        'responsibility': description,
+        'public': ['src/app/main.dart'],
+        'contracts': ['docs/app.md'],
+        'owns': ['src/app/'],
+      });
+      expect(data['links'], [
+        {'from': 'app', 'to': 'core', 'decision': 'denied'},
+        {'from': 'core', 'to': 'leaf', 'decision': 'allowed'},
+      ]);
+      final written = await run(root, [...args, '--out', 'map.html']);
+      expect(written.$1, 0);
+      expect(written.$2, isEmpty);
+      expect(jsonObject(jsonDecode(written.$3))['payload'], {
+        'format': 'html',
+        'out': 'map.html',
+      });
+      expect(await File('${root.path}/map.html').readAsString(), page);
+    },
+  );
+
+  test(
     'export is deterministic pure declared Mermaid with no runtime',
     () async {
       final root = await graphRoot();
@@ -685,9 +768,9 @@ void main() {
       expect(export.$1, 0);
       expect(
         export.$2,
-        'archway [--root ROOT] export [--policy PATH] --format mermaid '
+        'archway [--root ROOT] export [--policy PATH] --format mermaid|html '
         '[--out PATH [--overwrite]]\n'
-        'Exports the complete declared graph. Mermaid goes to stdout or the file; '
+        'Exports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; '
         'JSON diagnostics go to stderr.\n',
       );
       expect(exportErr.toString(), '');

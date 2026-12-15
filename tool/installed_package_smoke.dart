@@ -1222,6 +1222,7 @@ Future<void> _verifyInstalledExport(
   required bool layered,
 }) async {
   final policy = File(p.join(project.path, 'architecture.yaml'));
+  if (layered) await _verifyInstalledHtml(project, invoke);
   final output = layered ? 'graph-layered.mmd' : 'graph.mmd';
   final expected = utf8.encode(
     '%% Declared allows before layer restrictions\n'
@@ -1249,6 +1250,29 @@ Future<void> _verifyInstalledExport(
         (file && export.stdout.isNotEmpty)) {
       throw StateError('Installed declared Mermaid export failed: $export');
     }
+  }
+}
+
+Future<void> _verifyInstalledHtml(
+  Directory project,
+  Future<CapturedProcess> Function(List<String>) invoke,
+) async {
+  const output = 'architecture.html';
+  final result = await invoke(['export', '--format=html', '--out', output]);
+  if (result.exitCode != 0 ||
+      result.stderr.isNotEmpty ||
+      result.stdout.isNotEmpty) {
+    throw StateError('Installed HTML export failed: $result');
+  }
+  final page = await File(p.join(project.path, output)).readAsString();
+  final data = jsonDecode(
+    page.split('id="archway-data">').last.split('</script>').first,
+  );
+  if (data is! Map ||
+      !sameJson(data['links'], [
+        {'from': 'app', 'to': 'core', 'decision': 'denied'},
+      ])) {
+    throw StateError('Installed HTML lost the layered edge');
   }
 }
 

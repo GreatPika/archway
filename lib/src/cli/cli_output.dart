@@ -2,12 +2,62 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../inspection/report.dart';
+import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
+import 'explorer_template.g.dart';
 import 'export_file.dart';
 import 'package_version.g.dart';
 
 const archwayVersion = packageVersion;
+
+String formatHtml(Plan plan, String policyPath) {
+  final data = {
+    'source': {'policy_path': policyPath},
+    'subsystems': [
+      for (final group in plan.subsystems) _explorerSubsystem(plan, group),
+    ],
+    'modules': [
+      for (final node in plan.nodes)
+        {
+          'id': node.id,
+          'parent_id': node.parentId,
+          'responsibility': node.responsibility,
+          'owns': node.owns,
+          'public': node.public,
+          'contracts': node.contracts,
+        },
+    ],
+    'links': [
+      for (final node in plan.nodes)
+        for (final target in node.allows)
+          {
+            'from': node.id,
+            'to': target,
+            'decision': plan.allows(node.id, target).decision,
+          },
+    ],
+  };
+  // Script elements use raw text even for application/json. Escape every
+  // opening delimiter, including closing tags and HTML comment openers.
+  final json = jsonEncode(data).replaceAll('<', r'\u003c');
+  final page = utf8.decode(zlib.decode(base64Decode(explorerTemplate)));
+  const slot = '<script type="application/json" id="archway-data">';
+  return page.replaceFirst(slot, '$slot$json');
+}
+
+// Keep only direct children. Exporting the full query for each subsystem
+// would repeat every ancestor chain in deeply nested policies.
+Map<String, Object?> _explorerSubsystem(Plan plan, PlanSubsystem group) => {
+  'id': group.id,
+  'parent_id': group.parentId,
+  'responsibility': group.responsibility,
+  'children': [
+    for (final id in plan.childrenByParent[group.id] ?? const <String>[])
+      {'id': id},
+  ],
+  'layers': group.layers?.map((layer) => layer.toJson()).toList(),
+};
 
 class CliStreams {
   final StringSink stdout;
@@ -187,7 +237,7 @@ class CliRenderer {
         ? result
         : await _writeExport(result, content);
     if (completed.exitCode == 0 && content.out == null) {
-      streams.stdout.write(content.mermaid);
+      streams.stdout.write(content.document);
     }
     return write(completed);
   }
@@ -199,7 +249,7 @@ class CliRenderer {
       await writeExport(
         content.selection,
         out,
-        content.mermaid,
+        content.document,
         content.overwrite,
       );
       return result;
@@ -233,10 +283,10 @@ CliOutcome _exportFailure(
 /// A rendered diagram with its admitted policy selection and selected transport.
 class CliExport {
   final RepositorySelection selection;
-  final String mermaid;
+  final String document;
   final String? out;
   final bool overwrite;
-  const CliExport(this.selection, this.mermaid, this.out, this.overwrite);
+  const CliExport(this.selection, this.document, this.out, this.overwrite);
 }
 
 /// Formats explicit operational text from completed outcomes, without transport.
