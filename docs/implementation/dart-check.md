@@ -49,8 +49,21 @@ peers for each independently delivered event, with one family summary per stage
 only when typed causes exist. This does not alter context admission, listing work or the final exact-value normalization.
 Each actual provider `getChildren` catch retains one detached listing event with
 its attempted directory display identity, operation and safe available detail.
-Admission and current-cell extraction publish each newly recorded event in
-original delta order, including failures swallowed by the native compiler.
+Admission publishes each newly recorded event in original delta order, including
+failures swallowed by the native compiler. During extraction, the adapter captures
+provider failures from first cell access in a cell-local sink and appends them to
+project listing history at ordered publication. The
+[architecture](../spec/architecture.md) owns the context window limit and lifetime.
+Clean namespace-only and empty units may overlap, with each operand scheduling its
+ordinary resolver acquisition independently; facts and diagnostics publish in
+admission and directive order after settlement. Actual input observations remain
+immediate in the project journal. Parse gaps, language refusals, parts, context
+observers and I/O overrides drain predecessors and retain serial semantics with
+original context observer arguments. No provider result is shared here. Delivered
+cancellation closes new cell admission and optional operand dispatch, while issued
+cells and an active part transaction settle before retirement and independent
+recheck. Window publication releases compiler and buffered references and yields
+between windows.
 The original input ledger remains independent; a listing failure is not an
 input observation. Operational events remain project-only `DART_ANALYSIS_FAILED`
 tool errors with stage-specific recovery, without invented source coordinates.

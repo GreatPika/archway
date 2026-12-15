@@ -399,6 +399,17 @@ class SourceCell {
     return result;
   }
 
+  /// A pending acquisition records operands only when its admitted cell does.
+  SourceCell stage() =>
+      SourceCell(file, contextId)
+        .._operands = _operands == null ? null : <DirectiveOperand>[];
+
+  /// Publish the original fact references and compiler loci exactly once.
+  void publishFrom(SourceCell staged) {
+    coverage = staged.coverage;
+    _operands?.addAll(staged.takeOperands());
+  }
+
   SourceCell(this.file, this.contextId);
 }
 

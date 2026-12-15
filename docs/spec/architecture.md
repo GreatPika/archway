@@ -404,7 +404,7 @@ admission publisher supplies the actual stage and emits one compatible family
 summary when that stage has typed causes, retaining every distinct specific and
 independently delivered unclassified event. The provider catch retains one
 ordered detached listing event with actual directory identity, operation and
-safe detail. Admission and current-cell extraction consume each new event,
+safe detail. Admission and ordered cell publication consume each new event,
 without replacing observations or inventing source spans. Generic-only stages
 gain no synthetic summary. Final Report
 normalization alone deduplicates exact values within their original channel.
@@ -660,6 +660,28 @@ projects containing Dart parts remains supported.
   the classification's own admissions; callbacks, independent alias recording
   and replay cannot inherit it. The classification clears the table on every
   exit, including failure, before any later classification or replay.
+  DartAdapter owns one acquisition window per original project context, with at
+  most 128 live cells including a parsed serial barrier. Analyzer parsing stays
+  synchronous in admission order in the original session. Only clean units
+  containing exclusively namespace directives (including empty lists) overlap;
+  language refusals, parse gaps, parts, context observers and I/O overrides drain
+  predecessors and use serial collection. Each namespace operand schedules its
+  existing resolver transaction independently on the same isolate. Compiler
+  import/export state is acquired synchronously in directive order after earlier
+  operands settle: analyzer's lazy list getters can themselves observe targets,
+  so later directives must remain untouched after an earlier failure or delivered
+  cancellation. No native result is shared between requests. Cell-local facts, unknowns, actual operand
+  loci/ordinals, completion and provider failures start before parsing. The
+  project resolver and Pub decode lifetime remain shared, while actual provider
+  observations enter the sole project journal immediately. Settlement catches
+  each cell's failures independently; publication retains original fact objects
+  in admission and directive order and appends listing history before later
+  serial part ownership. A failed peer cannot discard completed evidence.
+  Every optional cell admission and scheduled operand dispatch checks delivered
+  cancellation. Issued cells and an active serial part transaction settle before
+  retirement and independent replay. Draining publishes and releases each cell,
+  empties the window before context switches or exit, and yields to the event
+  loop between windows. Parts keep their original independent ownership checks.
   During extraction, the project-local `DartTargetResolver` additionally owns
   successful Pub document decodes passed explicitly to each `DartPackages`
   classification. YAML and JSON retain independent tables of at most 16 exact
