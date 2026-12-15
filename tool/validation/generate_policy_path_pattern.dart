@@ -4,14 +4,20 @@ import 'dart:io';
 const policySchemaSource = 'contracts/json/policy.schema.json';
 const policyPatternDerivative = 'lib/src/plan/policy_path_pattern.g.dart';
 
-/// Renders the policy patterns shared by the parsed schema and Plan validation.
+/// Renders the bounded policy vocabulary shared by schema and Plan validation.
 List<int> renderPolicyPatterns(String schemaSource) {
   final schema = jsonDecode(schemaSource);
+  final properties = _rootProperties(schema);
+  _validateSelectorShape(schema);
   if (schema
       case {
         r'$defs': {
           'path': {'pattern': final String pathPattern},
           'namedExceptionUri': {'allOf': final List<Object?> uriRules},
+          'useSelector': {
+            'type': 'string',
+            'pattern': final String selectorPattern,
+          },
         },
       }
       when uriRules.isNotEmpty) {
@@ -25,6 +31,10 @@ List<int> renderPolicyPatterns(String schemaSource) {
     );
     return utf8.encode(
       '// Generated from $policySchemaSource. Do not edit.\n'
+      'const policyRootProperties = {\n'
+      '${properties.map((name) => '  ${_dartLiteral(name)},\n').join()}'
+      '};\n\n'
+      'const policyUseSelectorPattern =\n    ${_patternLiteral(selectorPattern)};\n\n'
       'const policyPathPattern =\n    ${_patternLiteral(pathPattern)};\n\n'
       'const namedExceptionUriPatterns = [\n'
       '${uriPatterns.map((pattern) => '  $pattern,\n').join()}'
@@ -36,11 +46,52 @@ List<int> renderPolicyPatterns(String schemaSource) {
   );
 }
 
+List<String> _rootProperties(Object? schema) {
+  if (schema
+      case {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties': final Map<String, Object?> properties,
+      }
+      when schema.keys.every(
+        const {
+          r'$schema',
+          r'$id',
+          r'$defs',
+          r'$comment',
+          'title',
+          'description',
+          'type',
+          'properties',
+          'required',
+          'additionalProperties',
+        }.contains,
+      )) {
+    return properties.keys.toList()..sort();
+  }
+  throw const FormatException('Expected closed policy root properties.');
+}
+
+void _validateSelectorShape(Object? schema) {
+  if (schema
+      case {r'$defs': {'useSelector': final Map<String, Object?> selector}}
+      when selector.keys.every(
+        const {'type', 'pattern', r'$comment', 'title', 'description'}.contains,
+      )) {
+    return;
+  }
+  throw const FormatException('Unsupported public use selector shape.');
+}
+
 String _patternLiteral(String pattern) {
   // Match the pinned JSON Schema validator's ECMAScript Unicode mode.
   RegExp(pattern, unicode: true);
+  return _dartLiteral(pattern);
+}
+
+String _dartLiteral(String value) {
   // A JSON double-quoted literal needs Dart interpolation escaping too.
-  return jsonEncode(pattern)
+  return jsonEncode(value)
       .replaceAll(r'$', r'\$')
       .replaceAll('\u2028', r'\u2028')
       .replaceAll('\u2029', r'\u2029');

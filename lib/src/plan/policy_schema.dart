@@ -22,16 +22,7 @@ PolicyDiagnostic? validatePolicySchema(
     );
   }
   for (final key in policy.keys) {
-    if (![
-      ...required,
-      'intra_module_file_cycles',
-      'forbidden_reachability',
-      'subsystems',
-      'exclude_directory_basenames',
-      'external_dependencies',
-      'structure',
-      'examples',
-    ].contains(key)) {
+    if (!policyRootProperties.contains(key)) {
       return PolicyDiagnostic(
         'POLICY_SCHEMA_INVALID',
         'error',

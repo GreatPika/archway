@@ -1,4 +1,22 @@
 // Generated from contracts/json/policy.schema.json. Do not edit.
+const policyRootProperties = {
+  "examples",
+  "exclude",
+  "exclude_directory_basenames",
+  "external_dependencies",
+  "forbidden_reachability",
+  "intra_module_file_cycles",
+  "nodes",
+  "projects",
+  "scope",
+  "structure",
+  "subsystems",
+  "version",
+};
+
+const policyUseSelectorPattern =
+    "^(package|dart):[A-Za-z_][A-Za-z0-9_]*\$";
+
 const policyPathPattern =
     "^(?!/|[A-Za-z]:)[^\\x00-\\x1f*?\\[\\]{}]+(?![\\s\\S])";
 
