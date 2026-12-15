@@ -30,11 +30,17 @@ The standalone export versions test in
 [public_contract_test.dart](../test/contracts/public_contract_test.dart)
 compares both bindings and complete definitions.
 
-After changing `$defs.path.pattern` or `$defs.namedExceptionUri.allOf` in the
-policy schema, regenerate Plan's checked-in Dart patterns from the repository root with
+After changing root `properties`, `$defs.useSelector.pattern`,
+`$defs.path.pattern` or `$defs.namedExceptionUri.allOf` in the policy schema,
+regenerate Plan's checked-in bounded vocabulary from the repository root with
 `dart run tool/validation/generate_policy_path_pattern.dart`. The existing
-JSON schema conformance suite checks the expressions and the exact derivative
-bytes without writing. A valid bundle receipt alone does not prove freshness.
+JSON schema conformance suite checks synthetic root and selector changes and
+the exact derivative bytes without writing. Generation rejects unsupported root
+or selector shapes rather than ignoring additional constraints. Root membership
+and the shipped Dart policy use-selector grammar come from this derivative;
+YAML typing, diagnostic order, native proof names, package-only keys and
+alternate format vocabularies retain their existing owners. A valid bundle
+receipt alone does not prove freshness.
 
 ## Verification limits
 

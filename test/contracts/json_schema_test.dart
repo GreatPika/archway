@@ -24,6 +24,64 @@ void main() {
     );
   });
 
+  test('policy projection follows added and removed root properties', () {
+    final schema = jsonObject(
+      jsonDecode(File(policySchemaSource).readAsStringSync()),
+    );
+    final properties = jsonObject(schema['properties']);
+    properties.remove('examples');
+    properties['future_property'] = {'type': 'boolean'};
+    schema['properties'] = properties;
+    final source = jsonEncode(schema);
+    final rendered = renderPolicyPatterns(source);
+    expect(renderPolicyPatterns(source), orderedEquals(rendered));
+    final text = utf8.decode(rendered);
+    expect(text, contains('"future_property"'));
+    expect(text, isNot(contains('"examples"')));
+  });
+
+  test('policy projection follows the public use selector pattern', () {
+    final schema = jsonObject(
+      jsonDecode(File(policySchemaSource).readAsStringSync()),
+    );
+    final definitions = jsonObject(schema[r'$defs']);
+    definitions['useSelector'] = {
+      'type': 'string',
+      'pattern': '^future:only\u0024',
+    };
+    schema[r'$defs'] = definitions;
+    final source = jsonEncode(schema);
+    final rendered = renderPolicyPatterns(source);
+    expect(renderPolicyPatterns(source), orderedEquals(rendered));
+    expect(utf8.decode(rendered), contains(r'"^future:only\$"'));
+  });
+
+  test('policy projection rejects unsupported root and selector shapes', () {
+    for (final change in <void Function(Map<String, Object?>)>[
+      (schema) => schema['patternProperties'] = <String, Object?>{},
+      (schema) => schema['additionalProperties'] = true,
+      (schema) => schema['allOf'] = [true],
+      (schema) {
+        final definitions = jsonObject(schema[r'$defs']);
+        definitions['useSelector'] = {
+          'type': 'string',
+          'pattern': '^future:',
+          'maxLength': 20,
+        };
+        schema[r'$defs'] = definitions;
+      },
+    ]) {
+      final schema = jsonObject(
+        jsonDecode(File(policySchemaSource).readAsStringSync()),
+      );
+      change(schema);
+      expect(
+        () => renderPolicyPatterns(jsonEncode(schema)),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('fails closed on empty enums at root and nested schema positions', () {
     for (final schema in [
       {'enum': <Object?>[]},

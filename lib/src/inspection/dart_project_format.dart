@@ -1,4 +1,5 @@
 import '../plan/project_format.dart';
+import '../plan/policy_path_pattern.g.dart';
 
 const dartDependencySection = 'dependencies';
 const dartDevelopmentSection = 'dev_dependencies';
@@ -24,6 +25,7 @@ final dartProjectFormat = ProjectFormat(
   ),
   packageNamespace: 'package',
   additionalUseNamespaces: {'dart'},
+  policyUseSelectorPattern: policyUseSelectorPattern,
 );
 
 /// Native inventory and read roles use suffixes, including a bare extension.
