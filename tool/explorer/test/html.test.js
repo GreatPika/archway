@@ -22,11 +22,12 @@ test('разметка есть для всего, что можно откры�
   }
 });
 
-test('карточка модуля объясняет запрет без цветовой подсказки', () => {
+test('карточка связи указывает, что она объявлена в allows', () => {
   const model = example('shop-app');
-  const view = buildView(model, 'OrderModel');
-  const card = inspectorHTML({ model, view: 'OrderModel', sel: null }, view);
-  assert.match(card, /Checkout — запрещено слоями/);
+  const id = 'Orders';
+  const view = buildView(model, id);
+  const card = inspectorHTML({ model, view: id, sel: { type: 'edge', key: 'Checkout>OrderModel' } }, view);
+  assert.match(card, /Объявлено в allows/);
 });
 
 test('выбор и открытие блока доступны отдельными кнопками', () => {

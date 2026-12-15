@@ -17,7 +17,7 @@ export function createDiagram(world) {
     board.innerHTML = view.nodes.map(n => blockHTML(model, n)).join('');
     bands.innerHTML = ''; edges.innerHTML = '';
     labels.innerHTML = view.edges.map(e => { const text = edgeLabel(view, e);
-      return text && `<button type="button" class="badge elabel${e.conflicts ? ' warn' : ''}" data-variant="outline" data-key="${esc(e.key)}">${text}</button>`; }).join('');
+      return text && `<button type="button" class="badge elabel" data-variant="outline" data-key="${esc(e.key)}">${text}</button>`; }).join('');
     const dom = { nodes: collect(board, 'el'), labels: collect(labels, 'key'), edges: new Map(), layers: [] };
     elements = dom;
     fitPlaces(board);
@@ -66,9 +66,9 @@ export function createDiagram(world) {
       const hot = !!light?.edges.has(e.key), line = elements.edges.get(e.key), text = elements.labels.get(e.key);
       if (line) {
         line.classList.toggle('hot', hot); fade(line, hot);
-        line.firstElementChild.setAttribute('marker-end', `url(#ar-${hot && e.tone !== 'warn' ? 'hot' : e.tone})`);
+        line.firstElementChild.setAttribute('marker-end', `url(#ar-${hot ? 'hot' : 'norm'})`);
       }
-      if (text) { text.classList.toggle('hot', hot && !e.conflicts); fade(text, hot); }
+      if (text) { text.classList.toggle('hot', hot); fade(text, hot); }
     }
   }
 
@@ -109,15 +109,15 @@ function captionHTML(view, { side, ...box }, name) {
 }
 
 const MARKERS = { norm: 'color-mix(in oklab, var(--foreground) 50%, transparent)',
-  warn: 'var(--destructive)', hot: 'var(--foreground)' };
+  hot: 'var(--foreground)' };
 
 function arrowsHTML(view, scene) {
   const about = new Map(view.edges.map(e => [e.key, e]));
   const markers = Object.entries(MARKERS).map(([id, color]) =>
     `<marker id="ar-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="${color}"/></marker>`);
   return `<defs>${markers.join('')}</defs>` + scene.edges.filter(e => e.points.length).map(e => {
-    const d = roundedPath(e.points), { tone: t, outside } = about.get(e.key);
-    return `<g class="edge ${t}${outside ? ' out' : ''}" data-key="${esc(e.key)}"><path class="line" d="${d}" fill="none" marker-end="url(#ar-${t})"/>
+    const d = roundedPath(e.points), { outside } = about.get(e.key);
+    return `<g class="edge${outside ? ' out' : ''}" data-key="${esc(e.key)}"><path class="line" d="${d}" fill="none" marker-end="url(#ar-norm)"/>
       <path class="hit" d="${d}" fill="none" stroke="transparent" stroke-width="14"/></g>`;
   }).join('');
 }

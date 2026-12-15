@@ -7,8 +7,6 @@ export const plural = (n, one, few, many) => { const a = n % 10, b = n % 100;
   return `${n} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`; };
 export const nPub = n => plural(n, 'вход', 'входа', 'входов'), nLinks = n => plural(n, 'связь', 'связи', 'связей');
 export const nMods = n => plural(n, 'модуль', 'модуля', 'модулей'), nSubs = n => plural(n, 'подсистема', 'подсистемы', 'подсистем');
-export const nBans = n => plural(n, 'запрет', 'запрета', 'запретов');
-export const BANNED = 'запрещено слоями';
 export function ownsText(e) {
   const d = e.owns.filter(o => o.endsWith('/')).length, f = e.owns.length - d;
   const parts = [d && plural(d, 'папка', 'папки', 'папок'), f && plural(f, 'файл', 'файла', 'файлов')].filter(Boolean);

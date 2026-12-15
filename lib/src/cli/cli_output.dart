@@ -30,12 +30,7 @@ String formatHtml(Plan plan, String policyPath) {
     ],
     'links': [
       for (final node in plan.nodes)
-        for (final target in node.allows)
-          {
-            'from': node.id,
-            'to': target,
-            'decision': plan.allows(node.id, target).decision,
-          },
+        for (final target in node.allows) {'from': node.id, 'to': target},
     ],
   };
   // Script elements use raw text even for application/json. Escape every

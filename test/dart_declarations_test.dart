@@ -1056,7 +1056,7 @@ structure:
       }
     }
   });
-  test('declaration owner access shares local scope graph layer and public precedence', () async {
+  test('declaration access follows local file permission order', () async {
     final root = await _prepared(sources: false);
     await _manifest(
       root,
@@ -1070,7 +1070,6 @@ structure:
     for (final (state, code, pointer) in <(String, String?, String?)>[
       ('direct', 'DEPENDENCY_NOT_ALLOWED', '/nodes/0/allows'),
       ('public', 'TARGET_NOT_PUBLIC', '/nodes/1/public'),
-      ('layer', 'LAYER_DEPENDENCY_NOT_ALLOWED', '/subsystems/0/layers'),
       ('outside', 'LOCAL_TARGET_OUTSIDE_SCOPE', null),
       ('excluded', 'LOCAL_TARGET_EXCLUDED', null),
       ('unowned', 'LOCAL_TARGET_UNOWNED', null),
@@ -1101,7 +1100,6 @@ structure:
               'owns': ['lib/app/', if (state == 'role') 'target/lib/'],
               'allows': [if (state != 'direct') 'core'],
               'public': <String>[],
-              if (state == 'layer') 'parent': 'system',
             },
             {
               'id': 'core',
@@ -1119,26 +1117,9 @@ structure:
                     state != 'role')
                   'target/lib/core.api',
               ],
-              if (state == 'layer') 'parent': 'system',
             },
           ],
-          'subsystems': [
-            if (state == 'layer')
-              {
-                'id': 'system',
-                'responsibility': 'System',
-                'layers': [
-                  {
-                    'id': 'lower',
-                    'members': ['core'],
-                  },
-                  {
-                    'id': 'higher',
-                    'members': ['app'],
-                  },
-                ],
-              },
-          ],
+          'subsystems': <Object?>[],
           'external_dependencies': {
             'packages': [
               {

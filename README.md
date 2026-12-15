@@ -75,10 +75,13 @@ invalid/incomplete/error and 64 for usage. Both exports send JSON diagnostics
 to stderr. Omit `--out` for stdout or add `--overwrite` to replace a report.
 
 Open `architecture.html` directly in a modern browser with JavaScript enabled.
-Search modules, expand subsystems and select arrows to see which declared
-dependencies the layers forbid. The page works offline and contains policy
+Search modules, expand subsystems and select arrows to inspect declared
+dependencies. The page works offline and contains policy
 details, including paths and contract references. Regenerate it after policy
 changes. Use `archway check` to inspect actual imports.
+
+If validation reports `POLICY_ALLOW_DENIED_BY_LAYER`, remove the reported
+`allows` entry or change the layer order to permit the intended dependency.
 
 Use `archway validate --format text` or `archway check --format text` for
 human-readable results.

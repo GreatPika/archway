@@ -9,7 +9,7 @@ export function project({ subs = [], mods = [], links = [] }) {
   return createModel({
     subsystems: subs.map(s => ({ id: s.id, responsibility: '', parent_id: s.in ?? null, children: children(s.id), layers: s.layers ?? null })),
     modules: mods.map(m => ({ id: m.id, responsibility: '', parent_id: m.in ?? null, owns: [`lib/${m.id}/`], public: m.public ?? [`lib/${m.id}.dart`], contracts: [] })),
-    links: links.map(l => { const [from, to] = l.replace('!', '').split('>');
-      return { from, to, decision: l.endsWith('!') ? 'denied' : 'allowed', rule_pointer: l.endsWith('!') ? '/subsystems/0/layers' : null }; }),
+    links: links.map(l => { const [from, to] = l.split('>');
+      return { from, to }; }),
   }, 'test');
 }

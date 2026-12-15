@@ -991,7 +991,7 @@ Future<void> _verifyInstalledExternalEntrypoints(
       }) ||
       packageViolations.length != 2 ||
       packageViolations
-              .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
+              .where((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED')
               .length !=
           1 ||
       (packagePayload['unknowns'] as List<Object?>).isNotEmpty ||
@@ -1042,7 +1042,7 @@ Future<void> _verifyInstalledExternalEntrypoints(
       }) ||
       sdkViolations.length != 2 ||
       sdkViolations
-              .where((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED')
+              .where((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED')
               .length !=
           1 ||
       (sdkPayload['unknowns'] as List<Object?>).isNotEmpty ||
@@ -1090,12 +1090,12 @@ Future<void> _verifyInstalledPolicies(
         'owns': ['lib/app/'],
         'public': <String>[],
         'contracts': <Object?>[],
-        'allows': layered
+        'allows': <Object?>[],
+        'allowed_dependents': layered
             ? [
                 {'id': 'core', 'responsibility': 'Core'},
               ]
             : <Object?>[],
-        'allowed_dependents': <Object?>[],
       },
     });
     _verifyPayload(await run(['subsystem'], 0), {
@@ -1163,7 +1163,7 @@ Future<void> _verifyInstalledPolicies(
         },
       });
     }
-    final pointer = layered ? '/subsystems/0/layers' : '/nodes/0/allows';
+    const pointer = '/nodes/0/allows';
     for (final paths in [false, true]) {
       _verifyPayload(
         await run([
@@ -1197,7 +1197,7 @@ Future<void> _verifyInstalledPolicies(
             'to_id': 'core',
           },
           'policy_decision': 'denied',
-          'reason': layered ? 'layer_not_allowed' : 'not_allowed',
+          'reason': 'not_allowed',
           'rule_pointer': pointer,
         },
       );
@@ -1205,7 +1205,7 @@ Future<void> _verifyInstalledPolicies(
     final check = await run(['check'], 1);
     _verifyLinkedDartEvidence(
       check,
-      code: layered ? 'LAYER_DEPENDENCY_NOT_ALLOWED' : 'DEPENDENCY_NOT_ALLOWED',
+      code: 'DEPENDENCY_NOT_ALLOWED',
       pointer: pointer,
       project: project,
     );
@@ -1225,12 +1225,12 @@ Future<void> _verifyInstalledExport(
   if (layered) await _verifyInstalledHtml(project, invoke);
   final output = layered ? 'graph-layered.mmd' : 'graph.mmd';
   final expected = utf8.encode(
-    '%% Declared allows before layer restrictions\n'
+    '%% Declared module dependencies\n'
     '%% Policy hash: sha256:${sha256.convert(policy.readAsBytesSync())}\n'
     'flowchart LR\n'
     '  n0["app: Application"]\n'
     '  n1["core: Core"]\n'
-    '${layered ? '  n0 --> n1\n' : ''}',
+    '${layered ? '  n1 --> n0\n' : ''}',
   );
   for (final file in [false, true]) {
     final export = await invoke([
@@ -1270,7 +1270,7 @@ Future<void> _verifyInstalledHtml(
   );
   if (data is! Map ||
       !sameJson(data['links'], [
-        {'from': 'app', 'to': 'core', 'decision': 'denied'},
+        {'from': 'core', 'to': 'app'},
       ])) {
     throw StateError('Installed HTML lost the layered edge');
   }
@@ -1442,7 +1442,7 @@ void _verifyPayload(
 }
 
 // Manually migrated fixture: the first-declared subsystem sorts last. A direct
-// grant and exact public target leave the upward LCA layer as the sole denial.
+// grant follows the order, while the observed reverse import has no grant.
 const _layeredPolicy = '''
 version: 2
 projects:
@@ -1458,6 +1458,6 @@ subsystems:
   - {id: appArea, responsibility: Application area, parent: system}
   - {id: coreArea, responsibility: Core area, parent: system}
 nodes:
-  - {id: app, responsibility: Application, parent: appArea, owns: [lib/app/], allows: [core], public: []}
-  - {id: core, responsibility: Core, parent: coreArea, owns: [lib/core/], allows: [], public: [lib/core/private.dart]}
+  - {id: app, responsibility: Application, parent: appArea, owns: [lib/app/], allows: [], public: []}
+  - {id: core, responsibility: Core, parent: coreArea, owns: [lib/core/], allows: [app], public: [lib/core/private.dart]}
 ''';

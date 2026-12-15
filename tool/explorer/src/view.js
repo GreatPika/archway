@@ -4,11 +4,6 @@ export function buildView(model, id) {
   return id !== ROOT && model.get(id).kind === 'mod' ? buildModule(model, id) : buildLevel(model, id);
 }
 
-const arrow = e => {
-  const conflicts = e.links.filter(l => !l.ok).length;
-  return { ...e, conflicts, tone: conflicts && conflicts === e.links.length ? 'warn' : 'norm' };
-};
-
 function buildLevel(model, id) {
   const children = model.childrenOf(id);
   const path = x => [ROOT, ...model.ancestors(x), x];
@@ -39,7 +34,7 @@ function buildLevel(model, id) {
   return { mode: 'level', id, inside: id === ROOT ? null : children,
     layers: (layers ?? []).map((l, i) => ({ id: l.id, n: i + 1, keys: l.members })),
     neighbours: { in: above.map(n => n.key), out: below.map(n => n.key) },
-    edges: [...edges.values()].map(arrow),
+    edges: [...edges.values()],
     nodes: [...children.map(x => ({ key: x, kind: 'block', id: x })), ...above, ...below] };
 }
 
@@ -50,7 +45,7 @@ function buildModule(model, id) {
     ...users.flatMap(l => entries.map(file => ({ key: `in:${l.from}>${file ?? id}`, a: `in:${l.from}`, b: file ? `file:${file}` : id,
       port: { side: 'in', name: file }, fromId: l.from, toId: id, file, outside: true, links: [l] }))),
     ...used.map(l => ({ key: `out:${l.to}`, a: id, b: `out:${l.to}`, port: { side: 'out', name: l.to }, fromId: id, toId: l.to, outside: true, links: [l] })),
-  ].map(arrow);
+  ];
   const neighbour = side => l => {
     const other = side === 'in' ? l.from : l.to;
     return { key: `${side}:${other}`, kind: 'outside', id: other };

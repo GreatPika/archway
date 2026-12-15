@@ -12,10 +12,10 @@
     "mode": "ids",
     "policy_only": true,
     "decision_scope": "module",
-    "reason": "layer_not_allowed",
-    "from_id": "app",
-    "to_id": "pricing",
+    "reason": "not_allowed",
+    "from_id": "pricing",
+    "to_id": "app",
     "policy_decision": "denied",
-    "rule_pointer": "/subsystems/0/layers"
+    "rule_pointer": "/nodes/0/allows"
   }
 }

@@ -76,9 +76,8 @@ final hierarchyPolicy = dartPolicy
       'nodes:\n  - id: app\n    parent: inner',
     );
 
-// Direct grants exist; the outer local order takes precedence over publicity.
+// A nested policy with a layered outer boundary and no direct grants.
 final layeredPolicy = hierarchyPolicy
-    .replaceFirst('allows: []', 'allows: [core]')
     .replaceFirst(
       '    responsibility: Core',
       '    parent: outer\n    responsibility: Core',

@@ -4,7 +4,7 @@ String formatMermaid(Plan plan, String hash) {
   final nodes = plan.declaredProjection();
   final ids = {for (var i = 0; i < nodes.length; i++) nodes[i].id: 'n$i'};
   final text = StringBuffer(
-    '%% Declared allows before layer restrictions\n'
+    '%% Declared module dependencies\n'
     '%% Policy hash: $hash\nflowchart LR\n',
   );
   for (final node in nodes) {

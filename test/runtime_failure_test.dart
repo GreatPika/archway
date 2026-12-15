@@ -639,6 +639,37 @@ forbidden_reachability:
     },
   );
 
+  test('a forbidden layer grant prevents inspection runtime startup', () async {
+    final root = await dartFixture(
+      policy: layeredPolicy.replaceFirst('allows: []', 'allows: [core]'),
+    );
+    final report = await Inspection(
+      adapter: dartAdapterBinding,
+      startProcess: (
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) async => fail('Invalid policy started a runtime process.'),
+    ).check(RepositorySelection(root.path));
+    expect(report.status, 'invalid_policy');
+    expect(report.adapterVersion, isNull);
+    expect(report.payload['policy_valid'], false);
+    expect(report.payload['analysis_complete'], false);
+    expect(report.payload['observed'], {
+      'files': 0,
+      'analyzed_files': 0,
+      'edges': 0,
+    });
+    expect(
+      report.diagnostics.single,
+      allOf(
+        containsPair('code', 'POLICY_ALLOW_DENIED_BY_LAYER'),
+        containsPair('rule_pointer', '/nodes/0/allows/0'),
+      ),
+    );
+  });
+
   test('post-Plan cancellation retains independently acquired facts and violations', () async {
     final root = await dartFixture(policy: layeredPolicy);
     await File('${root.path}/lib/core/private.dart')
@@ -670,13 +701,15 @@ forbidden_reachability:
     );
     expect(
       jsonObjects(report.payload['violations']).map((e) => e['code']),
-      contains('LAYER_DEPENDENCY_NOT_ALLOWED'),
+      contains('DEPENDENCY_NOT_ALLOWED'),
     );
     expect(
       jsonObjects(report.payload['violations']).singleWhere(
-        (row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED',
+        (row) =>
+            row['code'] == 'DEPENDENCY_NOT_ALLOWED' &&
+            row['path'] == 'lib/app/main.dart',
       )['rule_pointer'],
-      '/subsystems/1/layers',
+      '/nodes/0/allows',
     );
     expect(
       jsonObjects(report.payload['tool_errors']).map((e) => e['code']),

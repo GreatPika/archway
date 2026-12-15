@@ -6,15 +6,14 @@ import { project } from './helpers.js';
 const model = project({
   subs: [{ id: 'Shop' }, { id: 'Orders', in: 'Shop', layers: [{ id: 'api', members: ['Api'] }, { id: 'domain', members: ['Core'] }] }],
   mods: [{ id: 'Api', in: 'Orders' }, { id: 'Core', in: 'Orders' }, { id: 'Log' }],
-  links: ['Api>Core', 'Core>Api!', 'Api>Log'],
+  links: ['Api>Core', 'Api>Log'],
 });
 
-test('иерархия: корни, дети, предки, модули внутри', () => {
+test('иерархия: корни, дети, предки', () => {
   assert.deepEqual(model.roots, ['Shop', 'Log']);
   assert.deepEqual(model.childrenOf(ROOT), ['Shop', 'Log']);
   assert.deepEqual(model.childrenOf('Orders'), ['Api', 'Core']);
   assert.deepEqual(model.ancestors('Core'), ['Shop', 'Orders']);
-  assert.deepEqual(model.modulesUnder('Shop'), ['Api', 'Core']);
 });
 
 test('слой берётся у непосредственного родителя', () => {
@@ -23,16 +22,9 @@ test('слой берётся у непосредственного родите
   assert.equal(model.layerOf('Log'), null);
 });
 
-test('у связи видно, в каких слоях лежат её концы, даже если модули глубже', () => {
-  const deep = project({ subs: [{ id: 'S', layers: [{ id: 'up', members: ['A'] }, { id: 'low', members: ['b'] }] }, { id: 'A', in: 'S' }],
-    mods: [{ id: 'a', in: 'A' }, { id: 'b', in: 'S' }, { id: 'x' }], links: ['b>a!', 'x>b'] });
-  assert.deepEqual(deep.meeting(deep.links[0]), { sub: 'S', from: { id: 'b', part: 'b', layer: { sub: 'S', id: 'low', n: 2 } }, to: { id: 'a', part: 'A', layer: { sub: 'S', id: 'up', n: 1 } } });
-  assert.deepEqual(deep.meeting(deep.links[1]), { sub: null, from: { id: 'x', part: 'x', layer: null }, to: { id: 'b', part: 'S', layer: null } });
-});
-
-test('решение по связи — то, что прислал Archway', () => {
-  assert.deepEqual(model.uses('Core'), [{ from: 'Core', to: 'Api', ok: false }]);
-  assert.equal(model.usedBy('Core')[0].ok, true);
+test('связь индексируется по обоим концам', () => {
+  assert.deepEqual(model.uses('Api'), [{ from: 'Api', to: 'Core' }, { from: 'Api', to: 'Log' }]);
+  assert.deepEqual(model.usedBy('Core'), [{ from: 'Api', to: 'Core' }]);
 });
 
 test('имя вроде constructor — обычный модуль, а не свойство объекта', () => {

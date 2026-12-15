@@ -1973,7 +1973,6 @@ Map<String, Object?>? _boundary(
   return (
     code: switch (decision.reason) {
       'target_not_public' => 'TARGET_NOT_PUBLIC',
-      'layer_not_allowed' => 'LAYER_DEPENDENCY_NOT_ALLOWED',
       _ => 'DEPENDENCY_NOT_ALLOWED',
     },
     pointer: decision.rulePointer,

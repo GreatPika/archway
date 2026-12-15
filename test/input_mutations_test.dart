@@ -385,7 +385,7 @@ forbidden_reachability:
           );
           expect(
             jsonObjects(report.payload['violations']).single['code'],
-            'LAYER_DEPENDENCY_NOT_ALLOWED',
+            'DEPENDENCY_NOT_ALLOWED',
           );
         }
       }
@@ -1925,9 +1925,9 @@ Map<String, Object?> _expectChangedInputReport(
     'edges': expectedEdges,
   });
   final source = jsonObjects(payload['violations'])
-      .singleWhere((row) => row['code'] == 'LAYER_DEPENDENCY_NOT_ALLOWED');
-  expect(source['code'], 'LAYER_DEPENDENCY_NOT_ALLOWED');
-  expect(source['rule_pointer'], '/subsystems/1/layers');
+      .singleWhere((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED');
+  expect(source['code'], 'DEPENDENCY_NOT_ALLOWED');
+  expect(source['rule_pointer'], '/nodes/0/allows');
   if (initiallyAbsent) {
     expect(
       jsonObject(payload['input_identity'])['inputs'],

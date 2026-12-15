@@ -133,11 +133,11 @@ void main() {
           'layers': [
             {
               'id': 'first',
-              'members': ['core'],
+              'members': ['app'],
             },
             {
               'id': 'last',
-              'members': ['app'],
+              'members': ['core'],
             },
           ],
         },
@@ -182,8 +182,8 @@ void main() {
         'owns': ['src/app/'],
       });
       expect(data['links'], [
-        {'from': 'app', 'to': 'core', 'decision': 'denied'},
-        {'from': 'core', 'to': 'leaf', 'decision': 'allowed'},
+        {'from': 'app', 'to': 'core'},
+        {'from': 'core', 'to': 'leaf'},
       ]);
       final written = await run(root, [...args, '--out', 'map.html']);
       expect(written.$1, 0);
@@ -209,7 +209,7 @@ void main() {
       expect(result.$3, '');
       expect(
         result.$2,
-        '%% Declared allows before layer restrictions\n'
+        '%% Declared module dependencies\n'
         '%% Policy hash: $hash\n'
         'flowchart LR\n'
         '  n0["app: App"]\n'
@@ -267,16 +267,30 @@ void main() {
         },
       ];
       await file.writeAsString(jsonEncode(policy));
-      final layered = await loadPlan(
-        RepositorySelection(root.path),
-        format: dartProjectFormat,
-      );
-      expect(layered.plan?.allows('app', 'core').reason, 'layer_not_allowed');
-      expect(await run(root, ['export', '--format=mermaid']), (
-        0,
-        result.$2.replaceFirst('$hash', '${layered.policyHash}'),
-        '',
-      ));
+      final existing = File('${root.path}/existing.html');
+      await existing.writeAsString('previous output');
+      for (final (format, path, overwrite) in [
+        ('mermaid', 'conflict.mmd', false),
+        ('html', 'existing.html', true),
+      ]) {
+        final (exit, output, stderr) = await run(root, [
+          'export',
+          '--format=$format',
+          '--out',
+          path,
+          if (overwrite) '--overwrite',
+        ]);
+        expect(exit, 2);
+        expect(output, isEmpty);
+        final error = jsonObject(jsonDecode(stderr));
+        expect(error['status'], 'invalid_policy');
+        expect(
+          jsonObjects(error['diagnostics']).single['code'],
+          'POLICY_ALLOW_DENIED_BY_LAYER',
+        );
+      }
+      expect(await File('${root.path}/conflict.mmd').exists(), false);
+      expect(await existing.readAsString(), 'previous output');
       policy['subsystems'] = [
         {'id': 'group', 'responsibility': 'Group', 'parent': 'group'},
       ];

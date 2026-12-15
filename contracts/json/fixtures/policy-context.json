@@ -12,9 +12,7 @@
       "owns": [
         "src/app/"
       ],
-      "allows": [
-        "pricing"
-      ],
+      "allows": [],
       "public": [
         "src/app/main.ts"
       ],

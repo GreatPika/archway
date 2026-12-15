@@ -746,18 +746,10 @@ examples:
           );
       final layerFailure = await load(layered);
       expect(layerFailure.status, 'invalid_policy');
-      expect(layerFailure.diagnostics.map((d) => d.rulePointer), [
-        '/examples/0',
-        '/examples/1',
-      ]);
-      expect(
-        layerFailure.diagnostics.first.message,
-        contains('actual denied/layer_not_allowed'),
-      );
-      expect(
-        layerFailure.diagnostics.first.message,
-        contains('/subsystems/0/layers'),
-      );
+      final error = layerFailure.diagnostics.single;
+      expect(error.code, 'POLICY_ALLOW_DENIED_BY_LAYER');
+      expect(error.rulePointer, '/nodes/0/allows/0');
+      expect(error.message, contains('/subsystems/0/layers'));
       expect((await load(_base)).status, 'ok');
     },
   );

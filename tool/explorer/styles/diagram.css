@@ -20,11 +20,9 @@
 .edge .line { stroke: color-mix(in oklab, var(--foreground) 34%, transparent); stroke-width: 1.5; stroke-linejoin: round; }
 .edge.out .line { stroke-dasharray: 2 4; stroke-linecap: round; }
 .edge.hot .line { stroke: var(--foreground); stroke-width: 2; }
-.edge.warn .line { stroke: var(--destructive); }
 .edge:hover .line { stroke-width: 2.6; }
 .elabel { background: var(--background); color: var(--muted-foreground); }
 .elabel:hover, .elabel.hot { color: var(--foreground); border-color: var(--foreground); }
-.elabel.warn { color: var(--destructive); border-color: var(--destructive); }
 
 .sel-ring.sel-ring { box-shadow: 0 0 0 2px var(--foreground); }
 .dim { opacity: .25; }
