@@ -462,6 +462,7 @@ class _CorpusTraversal {
           }
         }
       } else if (type == FileSystemEntityType.file) {
+        await Future<void>.delayed(Duration.zero);
         if (isCancelled()) return;
         final recognized =
             source.isNotEmpty && plan.format.isSourcePath(relative);
