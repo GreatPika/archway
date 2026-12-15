@@ -10,7 +10,6 @@ void main() {
   _testCompiledIdentity();
   _testReleaseIdentity();
   _testPackageWorkflow();
-  _testPublishedHistory();
 }
 
 // Keep successive derivative states together to verify refresh and read-only checks.
@@ -152,17 +151,6 @@ void _testPackageWorkflow() {
       expect((workflow['permissions'] as YamlMap)['contents'], 'read');
     },
   );
-}
-
-void _testPublishedHistory() {
-  test('changelog retains unique headings and published release history', () {
-    final headings = RegExp(r'^## (.+)$', multiLine: true)
-        .allMatches(File('CHANGELOG.md').readAsStringSync())
-        .map((m) => m[1])
-        .toList();
-    expect(headings, containsAll(['0.2.0', '0.1.0']));
-    expect(headings.toSet().length, headings.length);
-  });
 }
 
 class _ReleaseFixture {

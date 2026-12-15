@@ -43,6 +43,7 @@ missing relevant ranges before drawing conclusions or editing.
 
 ## Workflows by task
 
+- Follow [release notes](.agents/rules/releases.md) when drafting or reviewing a GitHub release.
 - Follow [repository inspection](.agents/rules/repository-inspection.md) for
   code navigation and [naming](.agents/rules/naming.md) when writing or reviewing code.
 - Apply [README rules](.agents/rules/readme.md) to README changes and reviews.
