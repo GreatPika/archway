@@ -171,7 +171,13 @@ class DartAdapter {
     );
     return ProjectSession(
       session.evidence,
-      acquire: () => _acquire(session),
+      acquire: () async {
+        final collection = session._collection;
+        if (collection == null || _runtime.cancelled) return;
+        await resources.withExtractionDerivations(
+          () => _acquire(session, collection),
+        );
+      },
       retire: session.retire,
     );
   }
@@ -220,13 +226,14 @@ class DartAdapter {
   // loop: cancellation is checked before each cell, while both fact and provider
   // ledgers are finalized even when parsing returns no physical unit. Remaining
   // branches are the ordered cancellation, eligibility and recovery dispositions.
-  // ignore: halstead-volume, cyclomatic-complexity
-  Future<void> _acquire(_DartProjectSession session) async {
+  // ignore: halstead-volume
+  Future<void> _acquire(
+    _DartProjectSession session,
+    AnalysisContextCollection collection,
+  ) async {
     final observe =
         Zone.current[#archwayDartContextUse] as DartContextUseObserver?;
     final result = session.evidence;
-    final collection = session._collection;
-    if (collection == null || _runtime.cancelled) return;
     final directives = _directivesFor(session, collection);
     for (var index = 0; index < result.admission.length; index++) {
       if (!result.isEligible(result.admission[index])) continue;
