@@ -179,6 +179,7 @@ const _externalGrants = <String, Set<String>>{
   },
   'dart:convert': {
     'cli/cli_output.dart',
+    'cli/explorer_dictionary.dart',
     'plan/policy_admission.dart',
     'io/file_output.dart',
     'inspection/dart_adapter.dart',
@@ -204,6 +205,7 @@ const _externalGrants = <String, Set<String>>{
     'cli/cli.dart',
     'cli/cli_output.dart',
     'cli/export_file.dart',
+    'cli/explorer_dictionary.dart',
     'bootstrap/bootstrap.dart',
     'plan/policy_loader.dart',
     'io/file_output.dart',

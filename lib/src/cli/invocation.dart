@@ -22,6 +22,7 @@ const _optionGrammar = {
   '--limit': (value: true, commands: {'node'}),
   '--offset': (value: true, commands: {'node'}),
   '--format': (value: true, commands: {'validate', 'check', 'export'}),
+  '--explorer-dictionary': (value: true, commands: {'export'}),
   '--out': (value: true, commands: {'export'}),
   '--overwrite': (value: false, commands: {'export'}),
 };
@@ -187,6 +188,18 @@ class Invocation {
       if (!_exportFormats.contains(format)) {
         throw const FormatException('export requires --format mermaid|html.');
       }
+      final dictionaryPath = options['--explorer-dictionary'];
+      if (dictionaryPath != null) {
+        if (format != 'html') {
+          throw const FormatException(
+            '--explorer-dictionary requires --format html.',
+          );
+        }
+        options['--explorer-dictionary'] = normalizeRepositoryPath(
+          dictionaryPath,
+          file: true,
+        );
+      }
     } else if (format != null && format != 'text') {
       throw FormatException('$command supports only --format text.');
     }
@@ -247,7 +260,7 @@ String invocationHelp(String? command) => switch (command) {
   'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
   'check' => 'archway [--root ROOT] check [--policy PATH] [--format text]\nChecks the independently enumerated source corpus against declared boundaries.',
   'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nQueries direct module permission or exact-file public access without resolving or inspecting files.',
-  'export' => 'archway [--root ROOT] export [--policy PATH] --format mermaid|html [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr.',
+  'export' => 'archway [--root ROOT] export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   null => 'archway [--root ROOT] COMMAND [OPTIONS]\nImplemented: init, validate, owner, node, subsystem, allows, check, export.\nUse COMMAND --help or --version. Operational results default to JSON; validate and check accept --format text. Mermaid or HTML export with separate JSON diagnostics.',
   _ =>
     'archway $command\nThis v1 command is not implemented in this development build.',

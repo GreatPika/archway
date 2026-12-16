@@ -11,6 +11,7 @@ import '../plan/plan.dart';
 import '../plan/policy_definition.dart';
 import '../plan/policy_loader.dart';
 import 'cli_output.dart';
+import 'explorer_dictionary.dart';
 import 'invocation.dart';
 import 'mermaid.dart';
 
@@ -131,48 +132,55 @@ Future<int> _runPolicy(
     selection.policyPath,
     loaded.policyHash,
   );
-  final diagnostics = loaded.diagnostics
-      .map(
-        (d) => cliDiagnostic(
-          d.code,
-          d.severity,
-          d.message,
-          pointer: d.rulePointer,
-          path: d.path,
-        ),
-      )
-      .toList();
+  final diagnostics = loaded.diagnostics.map(cliPolicyDiagnostic).toList();
   final plan = loaded.plan;
-  if (plan == null) {
-    return renderer.write(
-      CliOutcome(
-        identity,
-        CliStatus.parse(loaded.status),
-        invocation.command == 'export' ? invocation.exportPayload : null,
-        diagnostics,
-      ),
-    );
+  final exporting = invocation.command == 'export';
+  if (plan != null && !exporting) {
+    return renderer.write(_query(invocation, plan, identity, diagnostics));
   }
-  if (invocation.command == 'export') {
-    final result = CliOutcome(
-      identity,
-      CliStatus.ok,
-      invocation.exportPayload,
-      diagnostics,
-    );
-    return renderer.export(
-      result,
-      CliExport(
-        selection,
-        invocation.options['--format'] == 'html'
-            ? formatHtml(plan, selection.policyPath)
-            : formatMermaid(plan, loaded.policyHash as String),
-        invocation.options['--out'],
-        invocation.options.containsKey('--overwrite'),
-      ),
-    );
+  final result = CliOutcome(
+    identity,
+    plan == null ? CliStatus.parse(loaded.status) : CliStatus.ok,
+    exporting ? invocation.exportPayload : null,
+    diagnostics,
+  );
+  if (plan == null) return renderer.write(result);
+  final dictionaryPath = invocation.options['--explorer-dictionary'];
+  Map<String, Object?>? dictionary;
+  if (dictionaryPath != null) {
+    try {
+      dictionary = readExplorerDictionary(selection.root, dictionaryPath);
+    } on FileSystemException catch (error) {
+      return renderer.write(
+        result.withExportError(
+          'EXPORT_DICTIONARY_READ_FAILED',
+          error.toString(),
+          dictionaryPath,
+        ),
+      );
+    } on FormatException catch (error) {
+      return renderer.write(
+        result.withExportError(
+          'EXPORT_DICTIONARY_INVALID',
+          error.message,
+          dictionaryPath,
+        ),
+      );
+    }
   }
-  return renderer.write(_query(invocation, plan, identity, diagnostics));
+  final document = invocation.options['--format'] == 'html'
+      ? formatExplorerHtml(plan, selection.policyPath, dictionary: dictionary)
+      : formatMermaid(plan, identity.policyHash as String);
+  return renderer.export(
+    result,
+    RenderedExport(
+      selection,
+      document,
+      invocation.options['--out'],
+      invocation.options.containsKey('--overwrite'),
+      dictionaryPath: dictionaryPath,
+    ),
+  );
 }
 
 CliOutcome _query(

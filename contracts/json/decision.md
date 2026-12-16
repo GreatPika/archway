@@ -45,7 +45,7 @@ allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
 check [--policy PATH] [--format text]
 init [--template dart] [--dry-run]
-export [--policy PATH] --format mermaid|html [--out PATH [--overwrite]]
+export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 ```
 
 --root may appear before or after the command. All named options accept the separate value form shown; --name=value is also accepted for one-value options, but --paths requires two following operands. -- ends option parsing. No short option aliases. Each option may appear at most once; unknown/repeated flags, extra/missing operands and incompatible modes return usage_error/64 before side effects. Global --help and --version return plain text and exit 0 only when used without an operational command; COMMAND --help returns that command's help without other operational options. --policy defaults architecture.yaml for read commands only. Arguments not defined here (including --json, --human, --force and export formats other than mermaid or html) are usage errors. There is no automatic parent-directory lookup. Explicit --limit and --offset are accepted only by node catalogue; details have neither pagination nor truncation.
@@ -196,7 +196,29 @@ deterministic IDs and escape user text. Omit observed edges and nested structure
 
 export --format mermaid|html [--out PATH] [--overwrite] never writes JSON to stdout. --overwrite without --out is usage_error/64. --format is required; choose mermaid or html. Successful stdout export: complete Mermaid text or standalone HTML document plus LF, exit 0. Successful file export: stdout empty, file contains that same text. No analysis runtime/adapters are needed; installation prerequisites remain as specified in compatibility/delivery.md. Existing output is rejected without explicit overwrite; failure is error/2. Before writes, reject intermediate links/non-directories and final links/nonregular files as exposed by dart:io. For an explicitly requested overwrite of an existing ordinary output, compare its filesystem identity with the selected policy after resolving the policy route through links. If they identify the same file or distinct identities cannot be established, refuse before opening the output for writing: error/2, EXPORT_WRITE_FAILED, with normalized out as its diagnostic path and the previously admitted policy identity and warnings retained. A distinct ordinary output is overwritten in place. Exclusive creation, type and identity checks, and opening are separate operations; concurrent path replacement is outside the supported working-copy model. An unreadable or nonregular policy target is a read failure with error/2 and POLICY_READ_FAILED; cancellation during loading is error/2 and POLICY_LOAD_CANCELLED without an output write; policy parsing or validation failures are invalid_policy/2. Argument failure is usage_error/64.
 
-stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected policy and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has the selected format mermaid or html (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
+stderr is empty when export has no diagnostics. Otherwise it contains exactly one export-diagnostics schema JSON object plus LF, with no interleaved human logs. This applies to success warnings and errors. On any reported error stdout is empty; render and validate in memory before writing stdout. Identity refusals preserve the selected inputs and existing output bytes under the ordinary-working-copy model. A write failure after admission does not guarantee preservation of the old output. payload has the selected format mermaid or html (null if format not recognized) and out normalized root-relative (null for stdout or unavailable parsing). command is export, warnings status ok/0. Consumers must not expect an ordinary public-result on this channel. These guarantees cannot prevent partial bytes if the OS terminates the process or the output stream itself fails mid-write.
+
+### Explorer interface dictionaries
+
+`--explorer-dictionary PATH` requires HTML and the same lexical root-relative file syntax
+as `--policy`. After policy admission, read the UTF-8 regular file through links.
+Read failures use `EXPORT_DICTIONARY_READ_FAILED`. Invalid UTF-8, JSON or dictionary
+data use `EXPORT_DICTIONARY_INVALID`. Both return error/2 with the dictionary path,
+keeping policy identity and warnings. The output identity guard also protects
+the selected dictionary.
+
+The JSON object requires exactly `version` (integer 1), `locale` (two or three
+letters, optional four-letter script and two-letter or three-digit region,
+joined with hyphens) and an `entries` object keyed by the [English dictionary keys](../../tool/explorer/src/english_dictionary.js).
+Duplicate JSON properties use the last value. Values are nonblank strings or
+plural objects using `zero`, `one`, `two`, `few`, `many`, `other`, with `other`
+required. Preserve the English entry kind and exact argument set in each
+template. Braces delimit arguments such as `{count}`. Names start with an ASCII
+letter and use only ASCII letters and digits. Entries render as text.
+
+HTML embeds the dictionary. Translated plurals use its locale or their `other`
+form if the locale or category is unavailable. Missing keys use English with
+English plural rules. Keys, entry kinds and argument sets are stable within v1.
 
 ## Policy shape and parser rules
 

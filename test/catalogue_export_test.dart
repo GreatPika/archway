@@ -9,7 +9,7 @@ import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/cli/cli_output.dart'
-    show CliExport, CliIdentity, CliOutcome, CliRenderer, CliStatus;
+    show RenderedExport, CliIdentity, CliOutcome, CliRenderer, CliStatus;
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:path/path.dart' as p;
@@ -21,6 +21,116 @@ import 'support/json_values.dart';
 // assertions together in each CLI scenario; their nesting is fixture control.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  test('HTML carries a partial Explorer dictionary as inert data', () async {
+    final root = await graphRoot();
+    const placeholder = 'Поиск </script> & "';
+    final dictionary = {
+      'version': 1,
+      'locale': 'ru',
+      'entries': {
+        'search.placeholder': placeholder,
+        'links.count': {'one': '{count} связь', 'other': '{count} связей'},
+      },
+    };
+    await File('${root.path}/ru.json').writeAsString(jsonEncode(dictionary));
+
+    final (exitCode, html, stderr) = await run(root, [
+      'export',
+      '--format',
+      'html',
+      '--explorer-dictionary',
+      'ru.json',
+    ]);
+
+    expect(exitCode, 0, reason: stderr);
+    expect(stderr, isEmpty);
+    expect(html, isNot(contains(placeholder)));
+    final dictionaryJson = html
+        .split('id="archway-explorer-dictionary">')
+        .last
+        .split('</script>')
+        .first;
+    expect(jsonDecode(dictionaryJson), dictionary);
+  });
+
+  test(
+    'invalid Explorer dictionaries preserve policy identity and output',
+    () async {
+      final root = await graphRoot();
+      final input = File('${root.path}/ru.json');
+      final output = await File('${root.path}/report.html')
+          .writeAsString('old');
+      final invalidEntries = <Object?>[
+        {'search.placehoder': 'Поиск'},
+        {'module.openAriaLabel': 'Открыть'},
+        {'module.openAriaLabel': 'Открыть {{id}}'},
+        {
+          'links.count': {'few': '{count} связи'},
+        },
+      ];
+      for (final entries in invalidEntries) {
+        await input.writeAsString(
+          jsonEncode({'version': 1, 'locale': 'ru', 'entries': entries}),
+        );
+        final (status, stdout, stderr) = await run(root, [
+          'export',
+          '--format=html',
+          '--explorer-dictionary=./ru.json',
+          '--out=report.html',
+          '--overwrite',
+        ]);
+        expect(status, 2, reason: stderr);
+        expect(stdout, isEmpty);
+        final result = jsonObject(jsonDecode(stderr));
+        expect(result['policy_hash'], matches(r'^sha256:[0-9a-f]{64}$'));
+        final diagnostic = jsonObjects(result['diagnostics']).single;
+        expect(diagnostic['code'], 'EXPORT_DICTIONARY_INVALID');
+        expect(diagnostic['path'], 'ru.json');
+        expect(await output.readAsString(), 'old');
+      }
+    },
+  );
+
+  test(
+    'HTML export refuses to overwrite the selected Explorer dictionary',
+    () async {
+      final root = await graphRoot();
+      const contents = '{"version":1,"locale":"ru","entries":{}}';
+      final input = await File('${root.path}/ru.json').writeAsString(contents);
+      final (status, stdout, stderr) = await run(root, [
+        'export',
+        '--format=html',
+        '--explorer-dictionary=ru.json',
+        '--out=ru.json',
+        '--overwrite',
+      ]);
+      expect(status, 2, reason: stderr);
+      expect(stdout, isEmpty);
+      final result = jsonObject(jsonDecode(stderr));
+      expect(
+        jsonObjects(result['diagnostics']).single['code'],
+        'EXPORT_WRITE_FAILED',
+      );
+      expect(await input.readAsString(), contents);
+    },
+  );
+
+  test('only HTML accepts an Explorer dictionary path', () async {
+    final root = await graphRoot();
+    final (status, stdout, stderr) = await run(root, [
+      'export',
+      '--format=mermaid',
+      '--explorer-dictionary=ru.json',
+    ]);
+    expect(status, 64);
+    expect(stdout, isEmpty);
+    final result = jsonObject(jsonDecode(stderr));
+    expect(
+      jsonObjects(result['diagnostics']).single['message'],
+      '--explorer-dictionary requires --format html.',
+    );
+  });
+
   test(
     'CLI maximum pagination retains exact metadata and JSON transport',
     () async {
@@ -588,7 +698,7 @@ void main() {
           const {'format': 'mermaid', 'out': out},
           const [],
         ),
-        CliExport(selection, diagram.$2, out, true),
+        RenderedExport(selection, diagram.$2, out, true),
       );
       _expectWriteFailure(
         (exit, stdout.toString(), stderr.toString()),
@@ -783,9 +893,9 @@ void main() {
       expect(
         export.$2,
         'archway [--root ROOT] export [--policy PATH] --format mermaid|html '
-        '[--out PATH [--overwrite]]\n'
+        '[--explorer-dictionary PATH] [--out PATH [--overwrite]]\n'
         'Exports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; '
-        'JSON diagnostics go to stderr.\n',
+        'JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.\n',
       );
       expect(exportErr.toString(), '');
       final out = StringBuffer();

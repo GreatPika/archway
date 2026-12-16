@@ -1,11 +1,12 @@
 import { ROOT } from '#explorer/model.js';
-import { esc, layerNum, named, pathTile, tile, typed } from '#explorer/markup.js';
-import { baseName } from '#explorer/words.js';
+import { esc, layerNum, translatedHTML, named, pathTile, tile, typed } from '#explorer/markup.js';
+import { englishTranslator } from '#explorer/translator.js';
+import { baseName } from '#explorer/view_text.js';
 
-export function treeHTML(state, query) {
+export function treeHTML(state, query, translator = englishTranslator) {
   const { model } = state;
-  const html = branches({ ...state, find: finder(query) }, model.roots);
-  return html || `<li class="px-2 py-1 text-sm text-muted-foreground">${!model.source ? 'No file open' : query ? 'No results' : 'Empty'}</li>`;
+  const html = branches({ ...state, find: finder(query), translator }, model.roots);
+  return html || `<li class="px-2 py-1 text-sm text-muted-foreground">${translatedHTML(translator, !model.source ? 'tree.noFile' : query ? 'search.noResults' : 'state.empty')}</li>`;
 }
 
 function finder(query) {
@@ -17,34 +18,34 @@ function finder(query) {
   } };
 }
 
-const branches = (c, ids) => ids.map(id => c.model.get(id).kind === 'mod' ? moduleBranch(c, id) : subsystemBranch(c, id)).join('');
+const branches = (context, ids) => ids.map(id => context.model.get(id).kind === 'mod' ? moduleBranch(context, id) : subsystemBranch(context, id)).join('');
 
-const branch = (c, id, open, hit, inner) => {
-  const current = c.sel ? c.sel.type === 'node' && c.sel.id === id : c.view === id;
-  const attrs = `data-tree="${esc(id)}" title="${esc(id)}"${hit && c.find.active ? ' data-hit' : ''}${current ? ' aria-current="page"' : ''}`;
-  const k = c.model.get(id).kind, name = `${tile(k, true)}${named(k, c.find.mark(id), 'truncate min-w-0')}`;
+const branch = (context, id, open, hit, inner) => {
+  const current = context.sel ? context.sel.type === 'node' && context.sel.id === id : context.view === id;
+  const attrs = `data-tree="${esc(id)}" title="${esc(id)}"${hit && context.find.active ? ' data-hit' : ''}${current ? ' aria-current="page"' : ''}`;
+  const k = context.model.get(id).kind, name = `${tile(k, true)}${named(k, context.find.mark(id), 'truncate min-w-0')}`;
   return inner ? `<li><details ${open ? 'open' : ''}><summary ${attrs}>${name}</summary><ul>${inner}</ul></details></li>`
     : `<li><a href="#" ${attrs}>${name}</a></li>`;
 };
 
-const layerGroups = (c, sub, layers) => layers.map((layer, i) => {
-  const self = c.find.hit(layer.id), inner = branches(c, layer.members);
+const layerGroups = (context, sub, layers) => layers.map((layer, i) => {
+  const self = context.find.hit(layer.id), inner = branches(context, layer.members);
   if (!inner && !self) return '';
-  const current = c.sel?.type === 'layer' && c.sel.sub === sub && c.sel.id === layer.id;
-  return `<li class="tree-layer"><a href="#" class="text-xs gap-1.5! text-muted-foreground" data-layer-goto="${esc(layer.id)}" data-sub="${esc(sub)}" title="Layer ${esc(layer.id)}"${self && c.find.active ? ' data-hit' : ''}${current ? ' aria-current="page"' : ''}>
-    ${layerNum(i + 1)}<span class="shrink-0">${typed('layer', 'layer')}</span>${named('layer', c.find.mark(layer.id), 'truncate min-w-0')}</a>${inner ? `<ul>${inner}</ul>` : ''}</li>`;
+  const current = context.sel?.type === 'layer' && context.sel.sub === sub && context.sel.id === layer.id;
+  return `<li class="tree-layer"><a href="#" class="text-xs gap-1.5! text-muted-foreground" data-layer-goto="${esc(layer.id)}" data-sub="${esc(sub)}" title="${translatedHTML(context.translator, 'tree.layerTooltip', { id: layer.id })}"${self && context.find.active ? ' data-hit' : ''}${current ? ' aria-current="page"' : ''}>
+    ${layerNum(i + 1)}<span class="shrink-0">${typed('layer', translatedHTML(context.translator, 'location.layer'))}</span>${named('layer', context.find.mark(layer.id), 'truncate min-w-0')}</a>${inner ? `<ul>${inner}</ul>` : ''}</li>`;
 }).join('');
 
-function subsystemBranch(c, id) {
-  const { model, view, sel, find } = c, e = model.get(id);
-  const self = find.hit(id) || find.hit(e.resp), inner = e.layers ? layerGroups(c, id, e.layers) : branches(c, e.children);
+function subsystemBranch(context, id) {
+  const { model, view, sel, find } = context, e = model.get(id);
+  const self = find.hit(id) || find.hit(e.resp), inner = e.layers ? layerGroups(context, id, e.layers) : branches(context, e.children);
   if (!inner && !self) return '';
   const onPath = view === id || (view !== ROOT && model.ancestors(view).includes(id)) || (sel?.type === 'node' && model.ancestors(sel.id).includes(id));
-  return branch(c, id, find.active || onPath, self, inner);
+  return branch(context, id, find.active || onPath, self, inner);
 }
 
-function moduleBranch(c, id) {
-  const { model, view, sel, find } = c, e = model.get(id);
+function moduleBranch(context, id) {
+  const { model, view, sel, find } = context, e = model.get(id);
   const self = find.hit(id) || find.hit(e.resp), shown = p => self || find.hit(p);
   const folders = e.owns.filter(o => o.endsWith('/')).sort((a, b) => b.length - a.length);
   const home = p => folders.find(f => p.startsWith(f)) ?? null;
@@ -60,5 +61,5 @@ function moduleBranch(c, id) {
   const inner = owned + entries(null);
   if (!self && !inner) return '';
   const chosen = sel?.type === 'node' && sel.id === id;
-  return branch(c, id, !self || view === id || chosen || fileSelected(), self, inner);
+  return branch(context, id, !self || view === id || chosen || fileSelected(), self, inner);
 }
