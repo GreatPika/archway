@@ -89,6 +89,10 @@ class EntrypointRuleFailure extends FormatException {
       return ('undetermined', 'ownership_unknown', null);
     }
   }
+  if (mode == 'paths') {
+    final matches = directLocalPointers(policy, source, target);
+    if (matches.isNotEmpty) return ('denied', 'not_allowed', matches.first);
+  }
   if (a == b) return ('allowed', 'same_owner', null);
   if (!((nodes[a] as Map<String, Object?>)['allows'] as List<Object?>).contains(
     b,
@@ -572,4 +576,102 @@ String _normalizePublicFile(Object? raw, String pointer) {
     'PUBLIC_PATH_NOT_FILE: $pointer',
   );
   return path;
+}
+
+/// Finite specification scans original rules, independently of runtime indexes.
+List<String> directLocalPointers(
+  Map<String, Object?> policy,
+  String source,
+  String target,
+) {
+  final rules =
+      policy['forbidden_dependencies'] as Map<String, Object?>? ?? const {};
+  final result = <String>[];
+  for (final rule in rules.entries) {
+    final row = rule.value as Map<String, Object?>;
+    if (!_directApplies(policy, row, source)) continue;
+    if ((row['to'] as List<Object?>).cast<Map<String, Object?>>().any(
+      (selector) => selector.containsKey('path')
+          ? matches(normalize(selector['path']), normalize(target))
+          : selector.containsKey('module') &&
+                selector['module'] == ownership(policy, target).$1,
+    )) {
+      result.add('/forbidden_dependencies/${escapePointerSegment(rule.key)}');
+    }
+  }
+  return result;
+}
+
+bool _directSource(
+  Map<String, Object?> policy,
+  Map<String, Object?> selector,
+  String source,
+) {
+  if (selector.containsKey('path')) {
+    return matches(normalize(selector['path']), normalize(source));
+  }
+  final owner = ownership(policy, source).$1;
+  if (owner == null) return false;
+  if (selector.containsKey('module')) return selector['module'] == owner;
+  final entities = [
+    ...policy['nodes'] as List<Object?>,
+    ...policy['subsystems'] as List<Object?>,
+  ].cast<Map<String, Object?>>();
+  var current = entities.singleWhere((row) => row['id'] == owner)['parent'];
+  while (current != null) {
+    if (current == selector['subsystem']) return true;
+    current = entities.singleWhere((row) => row['id'] == current)['parent'];
+  }
+  return false;
+}
+
+// Each original rule settles its own whole-key alternative and file uncertainty together.
+// Keep this finite unindexed specification independent of the runtime target indexes.
+// ignore: halstead-volume, cyclomatic-complexity
+({List<String> pointers, bool unknown}) directNamedPointers(
+  Map<String, Object?> policy,
+  String source,
+  String key,
+  String? file,
+) {
+  final rules =
+      policy['forbidden_dependencies'] as Map<String, Object?>? ?? const {};
+  final pointers = <String>[];
+  var unknown = false;
+  for (final rule in rules.entries) {
+    final row = rule.value as Map<String, Object?>;
+    if (!_directApplies(policy, row, source)) continue;
+    var matched = false;
+    var pending = false;
+    for (final selector
+        in (row['to'] as List<Object?>).cast<Map<String, Object?>>()) {
+      if (selector['dependency'] != key) continue;
+      if (!selector.containsKey('target_file')) {
+        matched = true;
+      } else if (file == null) {
+        pending = true;
+      } else if (normalize(selector['target_file']) == file) {
+        matched = true;
+      }
+    }
+    if (matched) {
+      pointers.add('/forbidden_dependencies/${escapePointerSegment(rule.key)}');
+    }
+    unknown |= pending && !matched;
+  }
+  return (pointers: pointers, unknown: unknown);
+}
+
+bool _directApplies(
+  Map<String, Object?> policy,
+  Map<String, Object?> row,
+  String source,
+) {
+  final except = row['except_from'] as List<Object?>? ?? const [];
+  return !except.cast<Map<String, Object?>>().any(
+        (item) => normalize(item['path']) == normalize(source),
+      ) &&
+      (row['from'] as List<Object?>).cast<Map<String, Object?>>().any(
+        (selector) => _directSource(policy, selector, source),
+      );
 }

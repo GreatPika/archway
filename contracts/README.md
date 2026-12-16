@@ -30,11 +30,13 @@ The standalone export versions test in
 [public_contract_test.dart](../test/contracts/public_contract_test.dart)
 compares both bindings and complete definitions.
 
-After changing `$defs.path.pattern` or `$defs.namedExceptionUri.allOf` in the
-policy schema, regenerate Plan's checked-in Dart patterns from the repository root with
-`dart run tool/validation/generate_policy_path_pattern.dart`. The existing
-JSON schema conformance suite checks the expressions and the exact derivative
-bytes without writing. A valid bundle receipt alone does not prove freshness.
+Regenerate Plan's Dart projection from the repository root with
+`dart run tool/validation/generate_policy_path_pattern.dart` after changing
+root `properties`, the `forbidden_dependencies` shape or its referenced
+definitions, `$defs.useSelector.pattern`, `$defs.path.pattern` or
+`$defs.namedExceptionUri.allOf`. The
+[schema tests](../test/contracts/json_schema_test.dart) verify the exact bytes.
+Runtime admission owns YAML typing, lexical path checks and bound native vocabularies.
 
 ## Verification limits
 

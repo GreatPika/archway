@@ -52,8 +52,8 @@ nodes:
     public: [lib/core/api.dart]
 ```
 
-`app` may import `lib/core/api.dart`, not core's private files. Permissions are
-explicit, direct and nontransitive. Same-owner references are allowed.
+`app` may import `lib/core/api.dart`, not core's private files. Grants are
+explicit, direct and nontransitive. This policy allows same-owner references.
 
 Before `check`, prepare the project's dependencies with its normal workflow
 (such as `dart pub get` for a Dart package). Archway does not prepare your project.
@@ -95,6 +95,9 @@ human-readable results.
   inside modules with `intra_module_file_cycles: true`.
 - [Reachability rules](contracts/json/decision.md#named-local-reachability)
   forbid direct or indirect paths to selected targets.
+- [Named direct bans](contracts/json/decision.md#named-direct-dependency-bans)
+  cover local files, packages, package entries and SDK libraries.
+  Use a build that includes `a502a1c`.
 - [Subsystems and layers](contracts/json/decision.md#policy-shape-and-parser-rules)
   group modules and restrict direct grants. Run `archway subsystem` to list
   groups or `archway subsystem ID` to inspect one.

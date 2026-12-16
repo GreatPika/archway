@@ -23,7 +23,6 @@ typedef _ExampleVerdict = ({
 
 // One row's local or named decision carries only the ownership and priority
 // evidence needed by the common comparator; splitting it would fragment admission.
-// ignore: halstead-volume
 _ExampleVerdict _exampleVerdict(Plan plan, Map<Object?, Object?> row) {
   final target = row['to'] as Map<Object?, Object?>;
   if (target.containsKey('path')) {
@@ -42,6 +41,14 @@ _ExampleVerdict _exampleVerdict(Plan plan, Map<Object?, Object?> row) {
       priorityUnknown: false,
     );
   }
+  return _namedExampleVerdict(plan, row);
+}
+
+// Direct precedence, ordinary denial and unavailable entry proof form one hypothetical verdict.
+// Keep this arbitration together so pinned and unpinned examples share the same evidence.
+// ignore: source-lines-of-code, halstead-volume
+_ExampleVerdict _namedExampleVerdict(Plan plan, Map<Object?, Object?> row) {
+  final target = row['to'] as Map<Object?, Object?>;
   final source = plan.owner(row['from'] as String);
   final module = source.ownerId;
   if (module == null) {
@@ -52,6 +59,23 @@ _ExampleVerdict _exampleVerdict(Plan plan, Map<Object?, Object?> row) {
     );
   }
   final file = target['target_file'] as String?;
+  final direct = plan.directNamedMatches(
+    source.path,
+    target['dependency'] as String,
+    file == null ? null : normalizeRepositoryPath(file, file: true),
+    sourceOwnership: source,
+  );
+  if (direct.rules.isNotEmpty) {
+    return (
+      decision: PolicyDecision(
+        'denied',
+        'not_allowed',
+        direct.rules.first.pointer,
+      ),
+      unknownOwnership: const [],
+      priorityUnknown: false,
+    );
+  }
   final verdict = plan.nonlocalUseVerdicts(
     module,
     target['dependency'] as String,
@@ -60,10 +84,13 @@ _ExampleVerdict _exampleVerdict(Plan plan, Map<Object?, Object?> row) {
     targetFile: file == null ? null : normalizeRepositoryPath(file, file: true),
   );
   return (
-    decision: verdict.decision,
+    decision: direct.needsEntry && verdict.decision.decision != 'denied'
+        ? const PolicyDecision('undetermined', 'external_target_unknown')
+        : verdict.decision,
     unknownOwnership: const [],
     priorityUnknown:
-        verdict.fileUnknown && verdict.decision.decision == 'denied',
+        (direct.needsEntry || verdict.fileUnknown) &&
+        verdict.decision.decision == 'denied',
   );
 }
 

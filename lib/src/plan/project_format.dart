@@ -66,6 +66,7 @@ final class ProjectFormat {
   final NativeNameAlphabet nativeNames;
   final String packageNamespace;
   final Set<String> useNamespaces;
+  final RegExp? _policyUseSelector;
 
   // Capture and validate the bounded vocabulary atomically; partially admitted configuration must never escape.
   // ignore: cyclomatic-complexity
@@ -78,8 +79,12 @@ final class ProjectFormat {
     required this.nativeNames,
     required this.packageNamespace,
     required Iterable<String> additionalUseNamespaces,
+    String? policyUseSelectorPattern,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
+       _policyUseSelector = policyUseSelectorPattern == null
+           ? null
+           : RegExp(policyUseSelectorPattern, unicode: true),
        useNamespaces = Set.unmodifiable([
          packageNamespace,
          ...additionalUseNamespaces,
@@ -116,16 +121,26 @@ final class ProjectFormat {
 
   bool admitsUseSelector(Object? value) {
     if (value is! String) return false;
+    final pattern = _policyUseSelector;
+    if (pattern != null) return pattern.hasMatch(value);
     final parts = value.split(':');
     return parts.length == 2 &&
         useNamespaces.contains(parts.first) &&
         nativeNames.admits(parts.last);
   }
 
-  bool admitsPackageSelector(Object? value) =>
-      value is String &&
-      value.startsWith('$packageNamespace:') &&
-      admitsUseSelector(value);
+  /// An explicit policy dialect binding selects its projected entry grammar.
+  /// Without that binding, alternate formats retain their native vocabulary.
+  bool admitsPackageSelector(Object? value, {String? policyPattern}) {
+    if (value is! String) return false;
+    if (_policyUseSelector != null && policyPattern != null) {
+      return RegExp(policyPattern, unicode: true).hasMatch(value);
+    }
+    final parts = value.split(':');
+    return parts.length == 2 &&
+        parts.first == packageNamespace &&
+        nativeNames.admits(parts.last);
+  }
 
   bool isSourcePath(String path) =>
       sourceExtensions.contains(p.extension(path));

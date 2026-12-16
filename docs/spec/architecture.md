@@ -115,6 +115,10 @@ cancellation and preserves completed evidence.
    cancellation or earlier failure. Finalize completeness and unused-exception
    warnings only after replay. A late change never triggers reassignment.
 
+[Plan's direct dependency index](../../lib/src/plan/direct_dependency_rules.dart)
+supplies the first proved ban to file queries and examples. Assessment reports
+every match during its qualified fact visit.
+
 ### Structural checks
 
 Use one immutable package membership relation over acquired sources, all
@@ -187,12 +191,16 @@ and cached results on every exit. Only detached diagnostics survive.
   all-pairs or ancestor tables. Sort copies for queries.
 - Use one pure iterative cycle solver for declared grants and acquired graphs.
   Borrow outgoing edges and use vertex-linear scratch.
-- Build rule indexes once in O(R) for R entries. Use constant-time exact
-  membership checks. Build selector identity indexes only for requested kinds.
-  Share one immutable view of keys demanded by nonempty target allow or deny
-  rules. Retain short file facets from existing proofs without new I/O. Exact
-  matching costs O(E + D + Q) for edges, declarations and queries. Static placement costs
-  O(rows + exceptions + coordinate width). Drop temporary join indexes after use.
+- Build ordinary rule indexes once in O(R) for R entries. Their exact
+  membership checks cost O(E + D + Q) across edges, declarations and queries.
+  Static placement costs O(rows + exceptions + coordinate width). Drop temporary
+  join indexes after use.
+- Build direct-ban indexes once in time linear in selector and exception input.
+  Visit matching target buckets and directory prefixes. With a missing entry,
+  visit entry buckets for the proved key. Sort K distinct candidates in
+  O(K log K) plus source-selector work. Share one immutable capture view of
+  ordinary target allow/deny keys and exact direct entry keys. Retain file facets
+  from existing proofs without new I/O.
 - Compile globs once. Match pattern length P against path length L in O(P × L)
   without regex backtracking. Reachability for R rules costs O(R(V + E)) plus
   selector work with O(V) scratch per rule. Share forward pairs across consumers.

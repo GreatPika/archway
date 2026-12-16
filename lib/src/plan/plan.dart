@@ -1,4 +1,5 @@
 import 'policy_definition.dart';
+import 'direct_dependency_rules.dart';
 import 'reachability_rules.dart';
 import 'project_format.dart';
 import 'repository_path.dart';
@@ -26,6 +27,7 @@ class Plan {
   final ProjectFormat format;
   final bool intraModuleFileCycles;
   final List<ReachabilityRule> forbiddenReachability;
+  final DirectDependencyRules forbiddenDependencies;
 
   /// Selected owner IDs with their original first occupancy selection pointer.
   Map<String, String> get occupiedNodes => structure.occupiedNodes;
@@ -56,6 +58,7 @@ class Plan {
     required this.format,
     this.intraModuleFileCycles = false,
     Iterable<ReachabilityRule> forbiddenReachability = const [],
+    DirectDependencyRules? forbiddenDependencies,
     Iterable<String> excludeDirectoryBasenames = const [],
     Map<String, String> occupiedNodes = const {},
     StructuralConfiguration? structure,
@@ -66,6 +69,8 @@ class Plan {
     Map<String, DependencyOwner> externalOwners = const {},
     Map<String, DependencyPlacementRule> declarationPlacements = const {},
   }) : forbiddenReachability = List.unmodifiable(forbiddenReachability),
+       forbiddenDependencies =
+           forbiddenDependencies ?? DirectDependencyRules(const []),
        structure =
            structure ?? StructuralConfiguration(occupiedNodes: occupiedNodes),
        projects = List.unmodifiable(projects),
@@ -86,6 +91,7 @@ class Plan {
            if (entry.value.isActive) entry.key: entry.value,
        }),
        entryFileKeys = Set.unmodifiable({
+         ...?forbiddenDependencies?.entryFileKeys,
          for (final rules in externalRules.values)
            for (final entry in rules.entrypoints.entries)
              if (entry.value.targets case final targets?)
@@ -411,14 +417,17 @@ class Plan {
     return (
       from: source,
       to: target,
-      decision: _filePermission(source.ownerId, target),
+      decision: source.ownerId != null && target.ownerId != null
+          ? _directLocalDecision(source, target) ??
+                _filePermission(source.ownerId, target)
+          : _filePermission(source.ownerId, target),
     );
   }
 
   /// Evidence can name non-file paths. Skip the source for an unowned target,
   /// and admit the original file spellings only after finding both owners.
   ({Ownership? source, Ownership target, PolicyDecision? decision})
-  localPathPermission(String from, String to) {
+  localPathPermission(String from, String to, {bool includeDirect = true}) {
     final target = owner(to);
     if (target.ownerId == null) {
       return (source: null, target: target, decision: null);
@@ -432,8 +441,50 @@ class Plan {
     return (
       source: source,
       target: target,
-      decision: _filePermission(source.ownerId, target),
+      decision:
+          (includeDirect ? _directLocalDecision(source, target) : null) ??
+          _filePermission(source.ownerId, target),
     );
+  }
+
+  DirectMatches directLocalMatches(
+    String source,
+    String target, {
+    Ownership? sourceOwnership,
+    Ownership? targetOwnership,
+  }) => forbiddenDependencies.local(
+    source,
+    target,
+    (path) =>
+        (path == source
+                ? sourceOwnership ?? owner(path)
+                : targetOwnership ?? owner(path))
+            .ownerId,
+    moduleInSubsystem,
+  );
+
+  DirectMatches directNamedMatches(
+    String source,
+    String key,
+    String? entry, {
+    Ownership? sourceOwnership,
+  }) => forbiddenDependencies.named(
+    source,
+    (key: key, entry: entry),
+    (path) => (sourceOwnership ?? owner(path)).ownerId,
+    moduleInSubsystem,
+  );
+
+  PolicyDecision? _directLocalDecision(Ownership source, Ownership target) {
+    final matches = directLocalMatches(
+      source.path,
+      target.path,
+      sourceOwnership: source,
+      targetOwnership: target,
+    ).rules;
+    return matches.isEmpty
+        ? null
+        : PolicyDecision('denied', 'not_allowed', matches.first.pointer);
   }
 
   /// A resolved manifest role is an owner ID, never fabricated file ownership.
