@@ -78,7 +78,7 @@ Work Budget And Cost Displacement: Generation runs at build/update time, and use
 
 ## Execution Units
 
-### [ ] Unit 1: Derive the affected runtime policy vocabulary from its schema
+### [x] Unit 1: Derive the affected runtime policy vocabulary from its schema
 
 Owner: Plan policy admission and the existing policy schema derivative.
 Boundary: Closed root vocabulary and shipped Dart policy selector syntax. Native proof vocabulary and semantic checks stay with their existing owners.
@@ -93,7 +93,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Enforce named direct dependency bans across the existing commands
+### [x] Unit 2: Enforce named direct dependency bans across the existing commands
 
 Owner: Plan matcher and common Inspection Assessment, with existing CLI and contract consumers.
 Boundary: Admit an optional map keyed by the current policy identifier grammar. Nonempty `from` and `to` lists are unions. `from` accepts `module`, `subsystem` and `path`. `to` accepts `module`, `path`, whole `dependency` keys and the closed pair `{dependency: package:name, target_file: file.dart}`. `except_from` accepts optional exact `{path: ...}` rows.
