@@ -8,7 +8,7 @@ const BLOCK = {
   outside, opened,
 };
 function enter(id, kind) {
-  const action = kind === 'sub' ? 'Открыть подсистему' : 'Открыть модуль';
+  const action = kind === 'sub' ? 'Open subsystem' : 'Open module';
   return `<button type="button" class="btn card-action relative z-10" data-variant="ghost" data-size="icon-xs" data-open="${esc(id)}" title="${action}" aria-label="${action} ${esc(id)}">${ICON.open}</button>`;
 }
 const fact = (k, icon, text, title = '') => `<span class="k-${k} flex items-center gap-1.5 text-(color:--k)"${title && ` title="${title}"`}>${icon}${text}</span>`;
@@ -24,14 +24,14 @@ const card = (k, look, id, key, { resp = '', body = '', foot = '', label = '' })
 
 function subsystem(model, id) {
   const e = model.get(id), kids = e.children, show = kids.slice(0, 6);
-  return card('sub', 'n-sub w-68', id, id, { label: 'Подсистема', resp: e.resp,
-    body: `<div class="flex flex-wrap items-center gap-1"><div class="w-full ${SMALL}">${kids.length ? 'Внутри' : 'Пока пусто'}</div>${show.map(c => chip(model.get(c).kind, c, c)).join('')}
-      ${kids.length > show.length ? `<span class="${SMALL}">ещё ${kids.length - show.length}</span>` : ''}</div>` });
+  return card('sub', 'n-sub w-68', id, id, { label: 'Subsystem', resp: e.resp,
+    body: `<div class="flex flex-wrap items-center gap-1"><div class="w-full ${SMALL}">${kids.length ? 'Contains' : 'Empty'}</div>${show.map(c => chip(model.get(c).kind, c, c)).join('')}
+      ${kids.length > show.length ? `<span class="${SMALL}">${kids.length - show.length} more</span>` : ''}</div>` });
 }
 
 function module(model, id) {
   const e = model.get(id);
-  return card('mod', 'w-56', id, id, { label: 'Модуль', resp: e.resp,
+  return card('mod', 'w-56', id, id, { label: 'Module', resp: e.resp,
     foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, ownsText(e))}${fact('pub', ICON.pub, nPub(e.public.length))}` });
 }
 
@@ -49,16 +49,16 @@ function opened(model, { id }) {
   return `<div class="n n-big k-mod el card w-110" data-el="${esc(id)}" data-id="${esc(id)}">
     <header>${tagline('mod')}<h3 class="font-mono truncate text-(color:--k)" title="${esc(id)}">${esc(id)}</h3><p class="line-clamp-2 wrap-anywhere" title="${esc(e.resp)}">${esc(e.resp)}</p></header>
     ${model.ancestors(id).length ? `<section>${whereHTML(model, id)}</section>` : ''}
-    ${list('pub', ICON.pub, 'Входы — их могут использовать другие модули', e.public.map(entry), 'нет: другие модули не могут его использовать')}
-    ${list('file', ICON.folder, 'Папки и файлы модуля', e.owns.map(ownedItem), 'ничего', 'какие файлы лежат в папках, Archway пока не показывает')}</div>`;
+    ${list('pub', ICON.pub, 'Public files', e.public.map(entry), 'No public files')}
+    ${list('file', ICON.folder, 'Owned files and directories', e.owns.map(ownedItem), 'No owned paths', 'Only paths declared by the policy are listed.')}</div>`;
 }
 
 function whereHTML(model, id) {
   const chain = model.ancestors(id), layer = model.layerOf(id);
   if (!chain.length) return '';
   const place = 'v flex items-center gap-1 min-w-0 overflow-hidden whitespace-nowrap';
-  return `<div class="where grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 ${SMALL}">${typed('sub', 'подсистема')}<span class="${place}" title="${esc(chain.join(' / '))}">${chain.map(a => chip('sub', a)).join('<span>/</span>')}</span>
-    ${layer ? `${typed('layer', 'слой')}<span class="${place}" title="${esc(layer.id)}">${chip('layer', layer.id)}</span>` : ''}</div>`;
+  return `<div class="where grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 ${SMALL}">${typed('sub', 'subsystem')}<span class="${place}" title="${esc(chain.join(' / '))}">${chain.map(a => chip('sub', a)).join('<span>/</span>')}</span>
+    ${layer ? `${typed('layer', 'layer')}<span class="${place}" title="${esc(layer.id)}">${chip('layer', layer.id)}</span>` : ''}</div>`;
 }
 
 export function edgeLabel(view, e) {
@@ -68,8 +68,8 @@ export function edgeLabel(view, e) {
 
 export function emptyHTML(model) {
   const box = (icon, title, text) => `<div class="empty"><header><figure>${icon}</figure><h3>${title}</h3>${text ? `<p>${text}</p>` : ''}</header></div>`;
-  if (model.error) return box(ICON.warn, 'Данные не загрузились', esc(model.error));
-  if (!model.source) return box(ICON.file, 'Загрузка…');
-  if (!model.roots.length) return box(ICON.sub, 'В политике нет ни модулей, ни подсистем');
-  return box(ICON.sub, 'Подсистема пока пустая', 'В ней нет ни модулей, ни вложенных подсистем.');
+  if (model.error) return box(ICON.warn, 'Could not load data', esc(model.error));
+  if (!model.source) return box(ICON.file, 'Loading…');
+  if (!model.roots.length) return box(ICON.sub, 'The policy is empty');
+  return box(ICON.sub, 'This subsystem is empty', 'Add modules or nested subsystems to populate this view.');
 }

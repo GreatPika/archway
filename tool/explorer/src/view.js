@@ -39,11 +39,10 @@ function buildLevel(model, id) {
 }
 
 function buildModule(model, id) {
-  const entries = model.get(id).public.length ? model.get(id).public : [null];
   const users = model.usedBy(id), used = model.uses(id);
   const edges = [
-    ...users.flatMap(l => entries.map(file => ({ key: `in:${l.from}>${file ?? id}`, a: `in:${l.from}`, b: file ? `file:${file}` : id,
-      port: { side: 'in', name: file }, fromId: l.from, toId: id, file, outside: true, links: [l] }))),
+    ...users.map(l => ({ key: `in:${l.from}>${id}`, a: `in:${l.from}`, b: id,
+      port: { side: 'in', name: null }, fromId: l.from, toId: id, outside: true, links: [l] })),
     ...used.map(l => ({ key: `out:${l.to}`, a: id, b: `out:${l.to}`, port: { side: 'out', name: l.to }, fromId: id, toId: l.to, outside: true, links: [l] })),
   ];
   const neighbour = side => l => {
@@ -53,7 +52,7 @@ function buildModule(model, id) {
   const left = users.map(neighbour('in')), right = used.map(neighbour('out'));
   return { mode: 'module', id, inside: null, layers: [], edges,
     neighbours: { in: left.map(n => n.key), out: right.map(n => n.key) },
-    nodes: [...left, { key: id, kind: 'opened', id, ports: { in: entries, out: used.map(l => l.to) } }, ...right] };
+    nodes: [...left, { key: id, kind: 'opened', id, ports: { in: [null], out: used.map(l => l.to) } }, ...right] };
 }
 
 export function highlight(view, model, sel, dir) {

@@ -95,12 +95,12 @@ const frameHTML = (frame, name) => `<div class="frame k-sub rounded-2xl border b
 function layerHTML({ layer, ...box }, prev) {
   const id = esc(layer.id);
   return `<div class="band k-layer flex rounded-xl border border-(--k)/25 bg-(--k)/4" data-layer="${id}" style="${boxStyle(box)}">
-      <button type="button" class="band-tab flex items-center gap-2.5 w-38 p-3 text-left cursor-pointer rounded-l-xl border-r border-(--k)/25 bg-(--k)/6 hover:bg-(--k)/12" data-layer-tab="${id}" aria-label="Слой ${layer.n}: ${id}" title="${id}">
-        ${layerNum(layer.n)}<span class="min-w-0"><span class="block text-xs">${typed('layer', 'Слой')}</span>${named('layer', id, 'line-clamp-3 wrap-anywhere text-sm font-medium')}</span></button></div>
+      <button type="button" class="band-tab flex items-center gap-2.5 w-38 p-3 text-left cursor-pointer rounded-l-xl border-r border-(--k)/25 bg-(--k)/6 hover:bg-(--k)/12" data-layer-tab="${id}" aria-label="Layer ${layer.n}: ${id}" title="${id}">
+        ${layerNum(layer.n)}<span class="min-w-0"><span class="block text-xs">${typed('layer', 'Layer')}</span>${named('layer', id, 'line-clamp-3 wrap-anywhere text-sm font-medium')}</span></button></div>
     ${prev ? `<div class="text-muted-foreground" style="left:${box.x + 21}px;top:${(prev.y + prev.height + box.y) / 2 - 8}px">${ICON.down}</div>` : ''}`;
 }
 
-const NEIGHBOURS = { in: 'Входящие связи', out: 'Исходящие связи' };
+const NEIGHBOURS = { in: 'Incoming links', out: 'Outgoing links' };
 function captionHTML(view, { side, ...box }, name) {
   const text = NEIGHBOURS[side], whom = named(view.mode === 'module' ? 'mod' : 'sub', name, 'font-medium');
   return view.mode === 'module'
