@@ -30,20 +30,13 @@ The standalone export versions test in
 [public_contract_test.dart](../test/contracts/public_contract_test.dart)
 compares both bindings and complete definitions.
 
-After changing root `properties`, the `forbidden_dependencies` shape, `$defs.useSelector.pattern`,
-`$defs.path.pattern` or `$defs.namedExceptionUri.allOf` in the policy schema,
-regenerate Plan's checked-in bounded vocabulary from the repository root with
-`dart run tool/validation/generate_policy_path_pattern.dart`. The existing
-JSON schema conformance suite checks synthetic root and selector changes and
-the exact derivative bytes without writing. Generation rejects unsupported root
-or selector shapes rather than ignoring additional constraints. Root membership
-and the shipped Dart policy use-selector grammar come from this derivative;
-YAML typing, diagnostic order, native proof names, package-only keys and
-alternate format vocabularies retain their existing owners. A valid bundle
-receipt alone does not prove freshness.
-The derivative also projects closed direct-rule descriptors and their rule-ID
-pattern. Runtime shape checking retains original pointers; path descriptors
-delegate lexical and exact-file checks to policy path normalization.
+Regenerate Plan's Dart projection from the repository root with
+`dart run tool/validation/generate_policy_path_pattern.dart` after changing
+root `properties`, the `forbidden_dependencies` shape or its referenced
+definitions, `$defs.useSelector.pattern`, `$defs.path.pattern` or
+`$defs.namedExceptionUri.allOf`. The
+[schema tests](../test/contracts/json_schema_test.dart) verify the exact bytes.
+Runtime admission owns YAML typing, lexical path checks and bound native vocabularies.
 
 ## Verification limits
 
