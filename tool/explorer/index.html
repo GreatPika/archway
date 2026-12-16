@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Archway · Architecture Explorer</title>
+<title></title>
 <link rel="stylesheet" href="node_modules/basecoat-css/dist/basecoat.cdn.min.css">
 <link rel="stylesheet" href="styles/types.css">
 <link rel="stylesheet" href="styles/diagram.css">
@@ -54,7 +54,7 @@
 </svg>
 
 <aside id="sidebar" class="sidebar" data-side="left" aria-hidden="false">
-  <nav aria-label="Architecture">
+  <nav data-translate-label="navigation.architectureLabel">
     <header class="gap-3 p-3 pb-2">
       <div id="brand" class="flex items-center gap-2 p-1.5">
           <span class="size-7 rounded-md bg-primary text-primary-foreground grid place-items-center shrink-0">
@@ -62,18 +62,18 @@
           </span>
           <span class="leading-tight text-left min-w-0 flex-1">
             <span class="block text-sm font-semibold">Archway</span>
-            <span class="block text-xs text-muted-foreground font-mono truncate min-w-0" id="src-name">No data loaded</span>
+            <span class="block text-xs text-muted-foreground font-mono truncate min-w-0" id="src-name" data-translate="source.missing"></span>
           </span>
       </div>
       <div class="input-group">
-        <input id="search" type="search" placeholder="Search" aria-label="Search the architecture" autocomplete="off">
+        <input id="search" type="search" data-translate-placeholder="search.placeholder" data-translate-label="search.label" autocomplete="off">
         <span data-align="start"><svg width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg></span>
         <span data-align="end"><kbd class="kbd">/</kbd></span>
       </div>
     </header>
     <section class="scrollbar scrollbar-thin">
       <div role="group" aria-labelledby="grp-arch">
-        <h3 id="grp-arch">Project</h3>
+        <h3 id="grp-arch" data-translate="tree.project"></h3>
         <ul id="tree"></ul>
       </div>
     </section>
@@ -82,28 +82,28 @@
 
 <main class="h-dvh flex flex-col min-w-0">
   <header class="h-12 shrink-0 flex items-center gap-2 px-3 border-b">
-    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Toggle architecture tree" data-tooltip="Architecture tree" data-side="bottom"
+    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-translate-label="navigation.toggleTreeLabel" data-translate-tooltip="navigation.treeTooltip" data-side="bottom"
       onclick="document.getElementById('sidebar').toggle()">
       <svg width="16" height="16" aria-hidden="true"><use href="#i-panel-left"/></svg>
     </button>
     <div class="flex items-center">
-      <button type="button" id="btn-back" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Back" data-tooltip="Back" data-side="bottom">
+      <button type="button" id="btn-back" class="btn" data-variant="ghost" data-size="icon-sm" data-translate-label="navigation.back" data-translate-tooltip="navigation.back" data-side="bottom">
         <svg width="16" height="16" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
-      <button type="button" id="btn-fwd" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Forward" data-tooltip="Forward" data-side="bottom">
+      <button type="button" id="btn-fwd" class="btn" data-variant="ghost" data-size="icon-sm" data-translate-label="navigation.forward" data-translate-tooltip="navigation.forward" data-side="bottom">
         <svg width="16" height="16" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
     </div>
     <hr role="separator" aria-orientation="vertical" class="h-5 mx-1 self-center!">
-    <nav aria-label="Breadcrumb" id="crumbs" class="breadcrumb min-w-0"></nav>
+    <nav data-translate-label="navigation.breadcrumb" id="crumbs" class="breadcrumb min-w-0"></nav>
   </header>
 
   <div id="content" class="flex-1 flex min-h-0">
-    <section id="stage" class="relative flex-1 min-w-0 overflow-hidden cursor-grab" aria-label="Diagram">
+    <section id="stage" class="relative flex-1 min-w-0 overflow-hidden cursor-grab" data-translate-label="diagram.label">
       <div id="world"><div id="bands"></div><div id="board"></div><svg id="edges" aria-hidden="true"></svg><div id="labels"></div></div>
       <div id="empty" class="absolute inset-0 flex pointer-events-none" hidden></div>
 
       <div class="floating absolute z-5 left-5 top-4 pointer-events-none max-w-[calc(100%-40px)]">
         <div class="pointer-events-auto">
-          <nav aria-label="Breadcrumb" class="breadcrumb focus-only mb-2" id="crumbs-focus"></nav>
+          <nav data-translate-label="navigation.breadcrumb" class="breadcrumb focus-only mb-2" id="crumbs-focus"></nav>
           <div id="view-tag"></div>
           <h1 id="view-title" class="text-xl font-semibold tracking-tight mt-1.5 truncate min-w-0"></h1>
           <p id="view-sub" class="text-xs text-muted-foreground mt-0.5"></p>
@@ -111,50 +111,50 @@
       </div>
 
       <div class="floating absolute z-5 bottom-4 left-1/2 -translate-x-1/2">
-        <div class="button-group" role="toolbar" aria-label="Diagram controls">
-          <div class="button-group rounded-md bg-card" role="group" aria-label="Zoom">
-          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="z-out" aria-label="Zoom out" data-tooltip="Zoom out">
+        <div class="button-group" role="toolbar" data-translate-label="diagram.controlsLabel">
+          <div class="button-group rounded-md bg-card" role="group" data-translate-label="zoom.groupLabel">
+          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="z-out" data-translate-label="zoom.out" data-translate-tooltip="zoom.out">
             <svg width="16" height="16" aria-hidden="true"><use href="#i-minus"/></svg></button>
-          <button type="button" class="btn min-w-14 tabular-nums font-mono" data-variant="outline" data-size="sm" id="z-fit" data-tooltip="Fit to window · 0">100%</button>
-          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="z-in" aria-label="Zoom in" data-tooltip="Zoom in">
+          <button type="button" class="btn min-w-14 tabular-nums font-mono" data-variant="outline" data-size="sm" id="z-fit"></button>
+          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="z-in" data-translate-label="zoom.in" data-translate-tooltip="zoom.in">
             <svg width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg></button>
           </div>
-          <div class="button-group rounded-md bg-card" role="group" aria-label="Links">
+          <div class="button-group rounded-md bg-card" role="group" data-translate-label="links.groupLabel">
           <div id="dir-menu" class="dropdown-menu">
             <button type="button" id="dir-trigger" aria-haspopup="menu" aria-controls="dir-popover" aria-expanded="false" class="btn" data-variant="outline" data-size="sm">
               <svg width="16" height="16" aria-hidden="true"><use href="#i-arrow-left-right"/></svg>
-              <span id="dir-label">All links</span>
+              <span id="dir-label" data-translate="links.all"></span>
             </button>
             <div id="dir-popover" data-popover aria-hidden="true" data-side="top">
               <div role="menu" id="dir-items" aria-labelledby="dir-trigger">
                 <div role="group" aria-labelledby="dir-glabel">
-                  <div data-group-label aria-hidden="true" id="dir-glabel">Highlight links for the selection</div>
-                  <div role="menuitemradio" class="pr-8" aria-checked="true" data-dir="both">All links<span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
-                  <div role="menuitemradio" class="pr-8" aria-checked="false" data-dir="out">Outgoing links<span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
-                  <div role="menuitemradio" class="pr-8" aria-checked="false" data-dir="in">Incoming links<span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+                  <div data-group-label aria-hidden="true" id="dir-glabel" data-translate="links.highlightSelection"></div>
+                  <div role="menuitemradio" class="pr-8" aria-checked="true" data-dir="both"><span data-translate="links.all"></span><span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+                  <div role="menuitemradio" class="pr-8" aria-checked="false" data-dir="out"><span data-translate="links.outgoing"></span><span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+                  <div role="menuitemradio" class="pr-8" aria-checked="false" data-dir="in"><span data-translate="links.incoming"></span><span data-indicator><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span></div>
                 </div>
               </div>
             </div>
           </div>
           </div>
-          <div class="button-group rounded-md bg-card" role="group" aria-label="Window">
-          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="btn-focus" aria-label="Enter full-screen diagram view" data-tooltip="Full-screen view · F">
+          <div class="button-group rounded-md bg-card" role="group" data-translate-label="fullscreen.groupLabel">
+          <button type="button" class="btn" data-variant="outline" data-size="icon-sm" id="btn-focus">
             <svg id="ic-expand" width="16" height="16" aria-hidden="true"><use href="#i-maximize-2"/></svg>
             <svg id="ic-collapse" hidden width="16" height="16" aria-hidden="true"><use href="#i-minimize-2"/></svg>
           </button>
           </div>
-          <div class="button-group rounded-md bg-card" role="group" aria-label="Help">
+          <div class="button-group rounded-md bg-card" role="group" data-translate-label="help.groupLabel">
           <div id="help" class="popover">
-            <button type="button" id="help-trigger" class="btn" data-variant="outline" data-size="icon-sm" aria-label="How to read the diagram" aria-expanded="false" aria-controls="help-popover">
+            <button type="button" id="help-trigger" class="btn" data-variant="outline" data-size="icon-sm" data-translate-label="help.title" aria-expanded="false" aria-controls="help-popover">
               <svg width="16" height="16" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button>
             <div id="help-popover" data-popover aria-hidden="true" data-side="top" data-align="end" class="w-84 grid gap-4 overflow-y-auto">
-              <header><h2>How to read the diagram</h2></header>
+              <header><h2 data-translate="help.title"></h2></header>
               <div class="grid gap-2.5" id="help-types"></div>
               <div class="grid gap-1.5 py-3 border-y text-xs text-muted-foreground">
-                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: color-mix(in oklab, var(--foreground) 50%, transparent)"></i>A → B: module A declares a dependency on B in allows</span>
-                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: color-mix(in oklab, var(--foreground) 50%, transparent); border-top-style: dotted"></i>dotted lines connect to items outside the current view</span>
+                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: color-mix(in oklab, var(--foreground) 50%, transparent)"></i><span id="help-declared-link"></span></span>
+                <span><i class="inline-block w-5 mr-2 align-middle border-t-2 border-current" style="color: color-mix(in oklab, var(--foreground) 50%, transparent); border-top-style: dotted"></i><span data-translate="help.dottedLink"></span></span>
               </div>
-              <div class="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap"><kbd class="kbd">Click</kbd> inspect an item <span class="mx-1 opacity-40">·</span> <kbd class="kbd">Double-click</kbd> open an item</div>
+              <div class="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap" id="help-pointer-actions"></div>
             </div>
           </div>
           </div>
@@ -162,7 +162,7 @@
       </div>
     </section>
 
-    <aside id="inspector" class="shrink-0 p-3 overflow-x-hidden overflow-y-auto" aria-label="Selected item"></aside>
+    <aside id="inspector" class="shrink-0 p-3 overflow-x-hidden overflow-y-auto" data-translate-label="details.landmarkLabel"></aside>
   </div>
 </main>
 
@@ -172,6 +172,7 @@
 <script src="node_modules/basecoat-css/dist/js/popover.min.js"></script>
 <script src="node_modules/elkjs/lib/elk.bundled.js"></script>
 <script type="application/json" id="archway-data"></script>
+<script type="application/json" id="archway-explorer-dictionary"></script>
 <script type="module">import '#explorer/main.js';</script>
 </body>
 </html>

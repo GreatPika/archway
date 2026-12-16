@@ -1,9 +1,9 @@
 import { blockHTML, edgeLabel, emptyHTML } from '#explorer/blocks.js';
 import { layoutView } from '#explorer/layout.js';
-import { esc, ICON, layerNum, named, tile, typed } from '#explorer/markup.js';
-import { title } from '#explorer/words.js';
+import { esc, ICON, layerNum, translatedHTML, named, tile, typed } from '#explorer/markup.js';
+import { viewTitle } from '#explorer/view_text.js';
 
-export function createDiagram(world) {
+export function createDiagram(world, translator) {
   const part = name => world.querySelector('#' + name);
   const board = part('board'), bands = part('bands'), edges = part('edges'), labels = part('labels');
   const empty = document.getElementById('empty');
@@ -14,15 +14,15 @@ export function createDiagram(world) {
   async function draw(model, view) {
     const turn = ++latest;
     world.classList.add('measuring');
-    board.innerHTML = view.nodes.map(n => blockHTML(model, n)).join('');
+    board.innerHTML = view.nodes.map(n => blockHTML(model, n, translator)).join('');
     bands.innerHTML = ''; edges.innerHTML = '';
-    labels.innerHTML = view.edges.map(e => { const text = edgeLabel(view, e);
-      return text && `<button type="button" class="badge elabel" data-variant="outline" data-key="${esc(e.key)}">${text}</button>`; }).join('');
+    labels.innerHTML = view.edges.map(edge => { const label = edgeLabel(view, edge, translator);
+      return label && `<button type="button" class="badge elabel" data-variant="outline" data-key="${esc(edge.key)}">${esc(label)}</button>`; }).join('');
     const dom = { nodes: collect(board, 'el'), labels: collect(labels, 'key'), edges: new Map(), layers: [] };
     elements = dom;
     fitPlaces(board);
     empty.hidden = view.nodes.length > 0;
-    if (!view.nodes.length) { empty.innerHTML = emptyHTML(model); return { scene: null, stale: false }; }
+    if (!view.nodes.length) { empty.innerHTML = emptyHTML(model, translator); return { scene: null, stale: false }; }
 
     const scene = await layoutView(view, measure(view, dom));
     if (turn !== latest) return { scene: null, stale: true };
@@ -44,9 +44,9 @@ export function createDiagram(world) {
     const move = (el, p) => { el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; };
     for (const [key, box] of scene.nodes) move(dom.nodes.get(key), box);
     for (const e of scene.edges) if (e.label) move(dom.labels.get(e.key), e.label);
-    const name = esc(title(view.id));
-    bands.innerHTML = [scene.frame && frameHTML(scene.frame, name), ...scene.bands.map((b, i) => layerHTML(b, scene.bands[i - 1])),
-      ...scene.captions.map(c => captionHTML(view, c, name))].filter(Boolean).join('');
+    const title = viewTitle(view.id, translator);
+    bands.innerHTML = [scene.frame && frameHTML(scene.frame, esc(title)), ...scene.bands.map((b, i) => layerHTML(b, scene.bands[i - 1], translator)),
+      ...scene.captions.map(c => captionHTML(view, c, title, translator))].filter(Boolean).join('');
     edges.innerHTML = arrowsHTML(view, scene);
     dom.edges = collect(edges, 'key');
     dom.layers = bands.querySelectorAll('.band[data-layer]');
@@ -92,20 +92,25 @@ const boxStyle = ({ x, y, width, height }) => `left:${x}px;top:${y}px${width ? `
 
 const frameHTML = (frame, name) => `<div class="frame k-sub rounded-2xl border border-(--k)/45 bg-(--k)/4" style="${boxStyle(frame)}"><div class="flex items-center gap-1.5 w-38 h-8 mt-1.5 ml-3 text-sm font-medium" title="${name}">${tile('sub', true)}${named('sub', name, 'truncate')}</div></div>`;
 
-function layerHTML({ layer, ...box }, prev) {
+function layerHTML({ layer, ...box }, prev, translator) {
   const id = esc(layer.id);
+  const label = translatedHTML(translator, 'diagram.layerLabel', { number: layer.n, id: layer.id });
   return `<div class="band k-layer flex rounded-xl border border-(--k)/25 bg-(--k)/4" data-layer="${id}" style="${boxStyle(box)}">
-      <button type="button" class="band-tab flex items-center gap-2.5 w-38 p-3 text-left cursor-pointer rounded-l-xl border-r border-(--k)/25 bg-(--k)/6 hover:bg-(--k)/12" data-layer-tab="${id}" aria-label="Layer ${layer.n}: ${id}" title="${id}">
-        ${layerNum(layer.n)}<span class="min-w-0"><span class="block text-xs">${typed('layer', 'Layer')}</span>${named('layer', id, 'line-clamp-3 wrap-anywhere text-sm font-medium')}</span></button></div>
+      <button type="button" class="band-tab flex items-center gap-2.5 w-38 p-3 text-left cursor-pointer rounded-l-xl border-r border-(--k)/25 bg-(--k)/6 hover:bg-(--k)/12" data-layer-tab="${id}" aria-label="${label}" title="${id}">
+        ${layerNum(layer.n)}<span class="min-w-0"><span class="block text-xs">${typed('layer', translatedHTML(translator, 'type.layer'))}</span>${named('layer', id, 'line-clamp-3 wrap-anywhere text-sm font-medium')}</span></button></div>
     ${prev ? `<div class="text-muted-foreground" style="left:${box.x + 21}px;top:${(prev.y + prev.height + box.y) / 2 - 8}px">${ICON.down}</div>` : ''}`;
 }
 
-const NEIGHBOURS = { in: 'Incoming links', out: 'Outgoing links' };
-function captionHTML(view, { side, ...box }, name) {
-  const text = NEIGHBOURS[side], whom = named(view.mode === 'module' ? 'mod' : 'sub', name, 'font-medium');
-  return view.mode === 'module'
-    ? `<div class="max-w-75 truncate text-sm text-muted-foreground" style="${boxStyle(box)}" title="${text} ${name}">${text} ${whom}</div>`
-    : `<div class="flex items-center w-35 text-sm text-muted-foreground" style="${boxStyle(box)}" title="${text} ${name}"><span class="line-clamp-4 wrap-anywhere">${text}<br>${whom}</span></div>`;
+function captionHTML(view, { side, ...box }, viewName, translator) {
+  const key = side === 'in' ? 'links.incomingCaption' : 'links.outgoingCaption';
+  const isModuleView = view.mode === 'module';
+  const styledViewName = named(isModuleView ? 'mod' : 'sub', esc(viewName), isModuleView ? 'font-medium' : 'block font-medium');
+  const values = { viewName };
+  const tooltip = translatedHTML(translator, key, values);
+  const caption = translatedHTML(translator, key, values, { viewName: styledViewName });
+  return isModuleView
+    ? `<div class="max-w-75 truncate text-sm text-muted-foreground" style="${boxStyle(box)}" title="${tooltip}">${caption}</div>`
+    : `<div class="flex items-center w-35 text-sm text-muted-foreground" style="${boxStyle(box)}" title="${tooltip}"><span class="line-clamp-4 wrap-anywhere">${caption}</span></div>`;
 }
 
 const MARKERS = { norm: 'color-mix(in oklab, var(--foreground) 50%, transparent)',

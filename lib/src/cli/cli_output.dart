@@ -9,10 +9,16 @@ import 'explorer_template.g.dart';
 import 'export_file.dart';
 import 'package_version.g.dart';
 
+export 'export_file.dart' show RenderedExport;
+
 const archwayVersion = packageVersion;
 
-String formatHtml(Plan plan, String policyPath) {
-  final data = {
+String formatExplorerHtml(
+  Plan plan,
+  String policyPath, {
+  Map<String, Object?>? dictionary,
+}) {
+  final graph = {
     'source': {'policy_path': policyPath},
     'subsystems': [
       for (final group in plan.subsystems) _explorerSubsystem(plan, group),
@@ -33,11 +39,22 @@ String formatHtml(Plan plan, String policyPath) {
         for (final target in node.allows) {'from': node.id, 'to': target},
     ],
   };
+  final page = utf8.decode(zlib.decode(base64Decode(explorerTemplate)));
+  final pageWithDictionary = dictionary == null
+      ? page
+      : _embedExplorerJson(page, 'archway-explorer-dictionary', dictionary);
+  return _embedExplorerJson(pageWithDictionary, 'archway-data', graph);
+}
+
+String _embedExplorerJson(
+  String page,
+  String slotId,
+  Map<String, Object?> payload,
+) {
   // Script elements use raw text even for application/json. Escape every
   // opening delimiter, including closing tags and HTML comment openers.
-  final json = jsonEncode(data).replaceAll('<', r'\u003c');
-  final page = utf8.decode(zlib.decode(base64Decode(explorerTemplate)));
-  const slot = '<script type="application/json" id="archway-data">';
+  final json = jsonEncode(payload).replaceAll('<', r'\u003c');
+  final slot = '<script type="application/json" id="$slotId">';
   return page.replaceFirst(slot, '$slot$json');
 }
 
@@ -80,6 +97,15 @@ Map<String, Object?> cliDiagnostic(
   'path': path,
   'recovery_hints': hints,
 };
+
+Map<String, Object?> cliPolicyDiagnostic(PolicyDiagnostic diagnostic) =>
+    cliDiagnostic(
+      diagnostic.code,
+      diagnostic.severity,
+      diagnostic.message,
+      pointer: diagnostic.rulePointer,
+      path: diagnostic.path,
+    );
 
 int cliUsage(
   CliStreams streams,
@@ -176,6 +202,12 @@ class CliOutcome {
 
   int get exitCode => status.exitCode;
 
+  CliOutcome withExportError(String code, String message, String path) =>
+      CliOutcome(identity, CliStatus.error, payload, [
+        ...diagnostics,
+        cliDiagnostic(code, 'error', message, path: path),
+      ]);
+
   Map<String, Object?> toJson() => {
     'command': identity.command,
     'schema_version': 2,
@@ -227,61 +259,43 @@ class CliRenderer {
     return result.exitCode;
   }
 
-  Future<int> export(CliOutcome result, CliExport content) async {
-    final completed = content.out == null
+  Future<int> export(CliOutcome result, RenderedExport renderedExport) async {
+    final completed = renderedExport.outputPath == null
         ? result
-        : await _writeExport(result, content);
-    if (completed.exitCode == 0 && content.out == null) {
-      streams.stdout.write(content.document);
+        : await _writeExport(result, renderedExport);
+    if (completed.exitCode == 0 && renderedExport.outputPath == null) {
+      streams.stdout.write(renderedExport.document);
     }
     return write(completed);
   }
 
-  Future<CliOutcome> _writeExport(CliOutcome result, CliExport content) async {
-    final out = content.out;
+  Future<CliOutcome> _writeExport(
+    CliOutcome result,
+    RenderedExport renderedExport,
+  ) async {
+    final out = renderedExport.outputPath;
     if (out == null) return result;
     try {
-      await writeExport(
-        content.selection,
-        out,
-        content.document,
-        content.overwrite,
-      );
+      await writeExportFile(renderedExport);
       return result;
     } on FileSystemException catch (error) {
-      return _exportFailure(
-        result,
-        out,
-        error,
+      return result.withExportError(
         error is ExportTargetExists || error is PathExistsException
             ? 'EXPORT_TARGET_EXISTS'
             : 'EXPORT_WRITE_FAILED',
+        error.toString(),
+        out,
       );
       // Unsupported filesystem operations must remain CLI failure envelopes.
       // ignore: avoid_catching_errors
     } on UnsupportedError catch (error) {
-      return _exportFailure(result, out, error, 'EXPORT_WRITE_FAILED');
+      return result.withExportError(
+        'EXPORT_WRITE_FAILED',
+        error.toString(),
+        out,
+      );
     }
   }
-}
-
-CliOutcome _exportFailure(
-  CliOutcome result,
-  String out,
-  Object error,
-  String code,
-) => CliOutcome(result.identity, CliStatus.error, result.payload, [
-  ...result.diagnostics,
-  cliDiagnostic(code, 'error', error.toString(), path: out),
-]);
-
-/// A rendered diagram with its admitted policy selection and selected transport.
-class CliExport {
-  final RepositorySelection selection;
-  final String document;
-  final String? out;
-  final bool overwrite;
-  const CliExport(this.selection, this.document, this.out, this.overwrite);
 }
 
 /// Formats explicit operational text from completed outcomes, without transport.

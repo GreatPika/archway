@@ -1,24 +1,30 @@
 import { bindActions } from '#explorer/actions.js';
 import { createDiagram } from '#explorer/diagram.js';
-import { levelSummary, pathHTML } from '#explorer/header.js';
+import { breadcrumbHTML, levelSummary } from '#explorer/header.js';
 import { inspectorHTML } from '#explorer/inspector.js';
-import { tile } from '#explorer/markup.js';
+import { translatedHTML, tile } from '#explorer/markup.js';
 import { ROOT } from '#explorer/model.js';
 import { createStore } from '#explorer/store.js';
 import { treeHTML } from '#explorer/tree.js';
 import { buildView, highlight } from '#explorer/view.js';
 import { createViewport } from '#explorer/viewport.js';
-import { HINT, NAME } from '#explorer/words.js';
+import { dictionaryTypeByKind } from '#explorer/view_text.js';
 
 const $ = selector => document.querySelector(selector);
 const cardBelow = matchMedia('(max-width: 900px)');
 const CARD_WIDTH = 380;
+const FIT_TO_WINDOW_KEY = '0';
+const FULLSCREEN_KEY = 'F';
 
-export function createApp() {
+export function createApp(translator) {
   const store = createStore();
-  const diagram = createDiagram($('#world'));
+  const diagram = createDiagram($('#world'), translator);
+  const fitButton = $('#z-fit');
+  const updateZoomLabel = scale => { fitButton.textContent = translator.text('zoom.percent', { percent: Math.round(scale * 100) }); };
+  updateZoomLabel(1);
+  fitButton.dataset.tooltip = translator.text('zoom.fitTooltip', { shortcut: FIT_TO_WINDOW_KEY });
   const viewport = createViewport($('#stage'), $('#world'), {
-    onMove: k => { $('#z-fit').textContent = Math.round(k * 100) + '%'; },
+    onMove: updateZoomLabel,
     onBackgroundClick: ev => { if (!ev.target.closest('#world button, #edges .hit, .n-big')) store.select(null); },
   });
   let view = buildView(store.state.model, ROOT), scene = null;
@@ -53,19 +59,19 @@ export function createApp() {
     fit(false);
   }
   function renderHeader() {
-    const { model, view: id } = store.state, level = levelSummary(model, id), path = pathHTML(model, id);
-    $('#view-tag').innerHTML = level.tag;
-    $('#view-title').innerHTML = level.title; $('#view-title').title = level.name;
-    $('#view-sub').innerHTML = level.text;
-    $('#crumbs').innerHTML = path;
-    $('#crumbs-focus').innerHTML = id === ROOT ? '' : path;
+    const { model, view: id } = store.state, level = levelSummary(model, id, translator), breadcrumb = breadcrumbHTML(model, id, translator);
+    $('#view-tag').innerHTML = level.tagHTML;
+    $('#view-title').innerHTML = level.titleHTML; $('#view-title').title = level.title;
+    $('#view-sub').innerHTML = level.summaryHTML;
+    $('#crumbs').innerHTML = breadcrumb;
+    $('#crumbs-focus').innerHTML = id === ROOT ? '' : breadcrumb;
     $('#btn-back').disabled = !store.canGoBack; $('#btn-fwd').disabled = !store.canGoForward;
   }
   function renderInspector() {
     $('#inspector').classList.toggle('is-empty', !store.state.sel);
-    $('#inspector').innerHTML = inspectorHTML(store.state, view);
+    $('#inspector').innerHTML = inspectorHTML(store.state, view, translator);
   }
-  function renderTree() { $('#tree').innerHTML = treeHTML(store.state, $('#search').value.trim()); }
+  function renderTree() { $('#tree').innerHTML = treeHTML(store.state, $('#search').value.trim(), translator); }
   function renderSelection() {
     const { model, sel, dir } = store.state;
     if (scene) diagram.paint(view, highlight(view, model, sel, dir));
@@ -78,7 +84,7 @@ export function createApp() {
   store.subscribe(what => {
     if (what === 'model') {
       $('#search').value = '';
-      $('#src-name').textContent = $('#src-name').title = store.state.model.source || 'No data loaded';
+      $('#src-name').textContent = $('#src-name').title = store.state.model.source || translator.text('source.missing');
     }
     if (what === 'model' || what === 'view') { void renderDiagram(); renderHeader(); renderInspector(); renderTree(); }
     if (what === 'selection') { renderSelection(); renderInspector(); renderTree(); uncover(); }
@@ -87,11 +93,16 @@ export function createApp() {
 
   bindActions({ store, isOnDiagram: diagram.shows });
 
-  function setFullscreen(on) {
-    document.body.classList.toggle('focus', on);
-    $('#ic-expand').toggleAttribute('hidden', on); $('#ic-collapse').toggleAttribute('hidden', !on);
-    $('#btn-focus').dataset.tooltip = on ? 'Exit full-screen view · Esc' : 'Full-screen view · F';
-    $('#btn-focus').setAttribute('aria-label', on ? 'Exit full-screen diagram view' : 'Enter full-screen diagram view');
+  function updateFullscreenLabels(active) {
+    const button = $('#btn-focus');
+    button.dataset.tooltip = translator.text(active ? 'fullscreen.exitTooltip' : 'fullscreen.enterTooltip', { shortcut: active ? 'Esc' : FULLSCREEN_KEY });
+    button.setAttribute('aria-label', translator.text(active ? 'fullscreen.exitLabel' : 'fullscreen.enterLabel'));
+  }
+  updateFullscreenLabels(false);
+  function setFullscreen(active) {
+    document.body.classList.toggle('focus', active);
+    $('#ic-expand').toggleAttribute('hidden', active); $('#ic-collapse').toggleAttribute('hidden', !active);
+    updateFullscreenLabels(active);
     requestAnimationFrame(() => fit(true));
   }
   function openSearch() {
@@ -117,16 +128,16 @@ export function createApp() {
     if (menuOpen && ev.key === 'Escape') return;
     if (ev.target.matches('input, textarea')) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    if (['f', 'F'].includes(ev.key) || ev.code === 'KeyF') setFullscreen(!isFullscreen());
+    if ([FULLSCREEN_KEY.toLowerCase(), FULLSCREEN_KEY].includes(ev.key) || ev.code === 'KeyF') setFullscreen(!isFullscreen());
     else if (ev.key === 'Escape') { if (store.state.sel) store.select(null); else if (isFullscreen()) setFullscreen(false); }
     else if (ev.key === '/' || ev.code === 'Slash') { ev.preventDefault(); openSearch(); }
-    else if (ev.key === '0') fit(true);
+    else if (ev.key === FIT_TO_WINDOW_KEY) fit(true);
   });
   let resizing;
   new ResizeObserver(() => { clearTimeout(resizing); resizing = setTimeout(() => fit(true), 120); }).observe($('#stage'));
 
-  $('#help-types').innerHTML = ['sub', 'layer', 'mod', 'file', 'pub'].map(k =>
-    `<div class="flex gap-2.5 items-start">${tile(k)}<div class="min-w-0"><div class="k-${k} text-sm font-medium leading-snug text-(color:--k)">${NAME[k]}</div><div class="text-xs text-muted-foreground">${HINT[k]}</div></div></div>`).join('');
+  $('#help-types').innerHTML = Object.entries(dictionaryTypeByKind).map(([kind, type]) =>
+    `<div class="flex gap-2.5 items-start">${tile(kind)}<div class="min-w-0"><div class="k-${kind} text-sm font-medium leading-snug text-(color:--k)">${translatedHTML(translator, `type.${type}`)}</div><div class="text-xs text-muted-foreground">${translatedHTML(translator, `help.${type}`)}</div></div></div>`).join('');
 
   return store;
 }
