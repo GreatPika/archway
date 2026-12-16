@@ -1,6 +1,7 @@
 // The finalized Report-to-CLI rendering seam needs direct outcome/report imports
 // beside existing command, schema and prepared-fixture seams; no barrel hides them.
-// ignore_for_file: number-of-imports
+// Linked CLI evidence additionally parses YAML for the independent finite oracle.
+// ignore_for_file: number-of-imports, number-of-external-imports
 
 import 'dart:async';
 import 'dart:convert';
@@ -14,6 +15,10 @@ import 'package:test/test.dart';
 import 'package:crypto/crypto.dart';
 
 import '../tool/validation/json_schema.dart';
+import '../contracts/json/entrypoint_oracle.dart' show verifyLinked;
+
+import 'package:yaml/yaml.dart';
+
 import 'support/json_values.dart';
 import 'support/dart_fixture.dart';
 import 'support/dart_package_fixtures.dart'
@@ -25,6 +30,45 @@ import 'support/dart_package_fixtures.dart'
 // diagnostic-channel loops remain within their disposable CLI fixture.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  test('invalid direct exact-file rule gates real check before acquisition', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-direct-invalid-check-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    await File('${root.path}/architecture.yaml').writeAsString(
+      '$dartPolicy\nforbidden_dependencies:\n  boundary:\n    from: [{module: app}]\n    to: [{dependency: dart:io}]\n    except_from: [{path: lib/app/}]\n',
+    );
+    for (final command in ['validate', 'check']) {
+      final out = StringBuffer(), err = StringBuffer();
+      expect(
+        await CLI().run(['--root', root.path, command], CliStreams(out, err)),
+        2,
+      );
+      final result = jsonObject(jsonDecode(out.toString()));
+      expect(result['status'], 'invalid_policy');
+      expect(
+        jsonObjects(result['diagnostics'])
+            .map((row) => [row['code'], row['rule_pointer']]),
+        [
+          [
+            'POLICY_PATH_INVALID',
+            '/forbidden_dependencies/boundary/except_from/0/path',
+          ],
+        ],
+      );
+      if (command == 'check') {
+        final payload = jsonObject(result['payload']);
+        expect(payload['policy_valid'], false);
+        expect(payload['analysis_complete'], false);
+        expect(payload['observed'], {
+          'files': 0,
+          'analyzed_files': 0,
+          'edges': 0,
+        });
+        expect(payload['tool_errors'], isEmpty);
+      }
+    }
+  });
   late final schema = ContractSchema(
     jsonObject(
       jsonDecode(
@@ -32,6 +76,215 @@ void main() {
       ),
     ),
   );
+  test(
+    'empty direct rules preserve real query and check fields in JSON2',
+    () async {
+      final root = await dartFixture();
+      final policy = File('${root.path}/architecture.yaml');
+      final original = await policy.readAsString();
+      final observed = <List<Object?>>[];
+      for (final suffix in ['', '\nforbidden_dependencies: {}\n']) {
+        await policy.writeAsString('$original$suffix');
+        final fields = <Object?>[];
+        for (final operands in [
+          ['allows', '--paths', 'lib/app/future.dart', 'lib/core/private.dart'],
+          ['allows', 'app', 'core'],
+          ['check'],
+        ]) {
+          final out = StringBuffer(), err = StringBuffer();
+          final exit = await CLI().run([
+            '--root',
+            root.path,
+            ...operands,
+          ], CliStreams(out, err));
+          final result = jsonObject(jsonDecode(out.toString()));
+          expect(schema.errors(result), isEmpty);
+          expect(result['status'], 'negative');
+          final payload = jsonObject(result['payload']);
+          fields.add([
+            exit,
+            result['status'],
+            for (final key
+                in operands.first == 'check'
+                    ? [
+                        'policy_valid',
+                        'analysis_complete',
+                        'facts',
+                        'coverage',
+                        'violations',
+                        'unknowns',
+                        'warnings',
+                        'tool_errors',
+                      ]
+                    : [
+                        'mode',
+                        'from',
+                        'to',
+                        'policy_decision',
+                        'reason',
+                        'rule_pointer',
+                      ])
+              payload[key],
+          ]);
+        }
+        observed.add(fields);
+      }
+      expect(observed[1], observed[0]);
+    },
+  );
+  test('direct path query agrees with independent linked contract', () async {
+    final base = dartPolicy
+        .replaceFirst('    allows: []', '    allows: [core]')
+        .replaceFirst(
+          '    owns: [lib/core/]\n    allows: []\n    public: []',
+          '    owns: [lib/core/]\n    allows: []\n    public: [lib/core/future.dart]',
+        );
+    final policy =
+        '$base\nforbidden_dependencies:\n  boundary:\n    from: [{path: lib/app/}]\n    to: [{path: lib/core/}]\n  sdk:\n    from: [{module: app}]\n    to: [{dependency: dart:io}]\nexamples:\n  - {from: lib/app/future.dart, to: {path: lib/core/future.dart}, expect: denied, reason: not_allowed}\n  - {from: lib/app/future.dart, to: {dependency: dart:io}, expect: denied, reason: not_allowed}\n';
+    final root = await dartFixture(
+      policy: base,
+      main: "import '../core/private.dart';\nimport 'dart:io';\n",
+    );
+    expect(await File('${root.path}/lib/app/future.dart').exists(), false);
+    expect(await File('${root.path}/lib/core/future.dart').exists(), false);
+    final baseline = StringBuffer(), baselineErr = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'allows',
+        '--paths',
+        'lib/app/future.dart',
+        'lib/core/future.dart',
+      ], CliStreams(baseline, baselineErr)),
+      0,
+    );
+    final before = jsonObject(jsonDecode(baseline.toString()));
+    expect(schema.errors(before), isEmpty);
+    expect(
+      [
+        jsonObject(before['payload'])['policy_decision'],
+        jsonObject(before['payload'])['reason'],
+        jsonObject(before['payload'])['rule_pointer'],
+      ],
+      ['allowed', 'declared_allow', null],
+    );
+    verifyLinked(before, jsonObject(jsonDecode(jsonEncode(loadYaml(base)))));
+    await File('${root.path}/architecture.yaml').writeAsString(policy);
+    final out = StringBuffer(), err = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'allows',
+        '--paths',
+        'lib/app/future.dart',
+        'lib/core/future.dart',
+      ], CliStreams(out, err)),
+      1,
+    );
+    final result = jsonObject(jsonDecode(out.toString()));
+    final decoded = jsonObject(jsonDecode(jsonEncode(loadYaml(policy))));
+    verifyLinked(result, decoded);
+    expect(schema.errors(result), isEmpty);
+    expect(
+      [
+        jsonObject(result['payload'])['policy_decision'],
+        jsonObject(result['payload'])['reason'],
+        jsonObject(result['payload'])['rule_pointer'],
+      ],
+      ['denied', 'not_allowed', '/forbidden_dependencies/boundary'],
+    );
+    final idsOut = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'allows',
+        'app',
+        'core',
+      ], CliStreams(idsOut, err)),
+      0,
+    );
+    final ids = jsonObject(jsonDecode(idsOut.toString()));
+    expect(schema.errors(ids), isEmpty);
+    expect(
+      [
+        jsonObject(ids['payload'])['mode'],
+        jsonObject(ids['payload'])['policy_decision'],
+        jsonObject(ids['payload'])['reason'],
+      ],
+      ['ids', 'allowed', 'declared_allow'],
+    );
+    verifyLinked(ids, decoded);
+    final validate = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'validate',
+      ], CliStreams(validate, err)),
+      0,
+    );
+    expect(jsonObject(jsonDecode(validate.toString()))['status'], 'ok');
+    await File('${root.path}/lib/app/future.dart')
+        .writeAsString("import '../core/future.dart';\n");
+    await File('${root.path}/lib/core/future.dart')
+        .writeAsString('class FutureValue {}\n');
+    final checkOut = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'check',
+      ], CliStreams(checkOut, err)),
+      1,
+    );
+    verifyLinked(
+      jsonObject(jsonDecode(checkOut.toString())),
+      decoded,
+      namedKeys: {'dart:io': 'dart:io'},
+    );
+    expect(schema.errors(jsonDecode(checkOut.toString())), isEmpty);
+    final direct = jsonObjects(
+      jsonObject(
+        jsonObject(jsonDecode(checkOut.toString()))['payload'],
+      )['violations'],
+    ).where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN');
+    expect(
+      direct.map(
+        (row) => [row['path'], row['rule_pointer'], row['source_range']],
+      ),
+      unorderedEquals([
+        for (final (path, rule, line, end) in [
+          ('lib/app/future.dart', 'boundary', 1, 30),
+          ('lib/app/main.dart', 'boundary', 1, 31),
+          ('lib/app/main.dart', 'sdk', 2, 18),
+        ])
+          [
+            path,
+            '/forbidden_dependencies/$rule',
+            {
+              'path': path,
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+          ],
+      ]),
+    );
+    final text = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'check',
+        '--format=text',
+      ], CliStreams(text, err)),
+      1,
+    );
+    expect(text.toString(), contains('lib/app/future.dart'));
+    expect(text.toString(), contains('/forbidden_dependencies/boundary'));
+  });
   test('grouped check text expands to every finalized JSON diagnostic', () {
     final paths = [
       for (var index = 0; index < 200; index++)

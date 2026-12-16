@@ -100,13 +100,14 @@ check warn EMPTY_PLAN exactly when both projects and nodes are empty.
   UNKNOWN_SUBSYSTEM_ID, error/2, null payload and loaded identity.
 - `allows` is policy-only. Use `ids` for two existing modules (module scope)
   or `paths` for two exact files (file scope). Directory intent,
-  including root or final dot segments, gives usage_error/64. If either file
-  lacks an owner return undetermined/ownership_unknown. Same owner always
-  passes (same_owner). Otherwise require a direct grant and, for files only,
-  exact public membership. Policy admission has already enforced layer order
-  for every grant. Denials use not_allowed or target_not_public with the original
-  source allows or target public pointer respectively. Success (declared_allow)
-  and undetermined decisions have null pointers. Queries need no physical proof.
+  including root or final dot segments, gives usage_error/64. File queries
+  resolve ownership, then apply [direct bans](#named-direct-dependency-bans).
+  Ordinary permissions pass for the same owner (same_owner). Cross-owner
+  access needs a direct grant and, for files, exact public membership. Policy
+  admission enforces layer order for every grant. Ordinary denials use
+  not_allowed or target_not_public with the source allows or target public
+  pointer respectively. Grants (declared_allow) and undetermined decisions
+  have null pointers. Queries need no physical proof.
   The version 2 response schema continues to accept archived layer_not_allowed
   results and the historical LAYER_DEPENDENCY_NOT_ALLOWED diagnostic. Current
   commands report invalid_policy for the offending declaration.
@@ -204,9 +205,9 @@ as `2.0` satisfy the schema's integer constraint, but YAML version must parse
 as an integer. YAML `2.0` fails at `/version` with POLICY_SCHEMA_INVALID before
 semantic validation. Omitted node contracts default to an empty list. A module
 can own no paths. IDs are case-sensitive and unique within their namespace.
-Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because intra-module access is always allowed; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
+Unknown allows IDs, overlap between different owners and roots escaping the repository fail semantic validation. Self allows is redundant and normalizes away because ordinary intra-module access is inherent; named direct bans remain independent; duplicate allows/contracts/owns/public normalize without double count. public: [] explicitly closes the module to incoming cross-owner file dependencies; it does not restrict same-owner edges.
 
-Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, every explicit tag (including nonspecific `!`, core, custom and verbatim tags), every `%TAG` directive, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments and `%YAML 1.2` directives are allowed. Tag-looking text in ordinary quoted or block strings remains literal. Arrays remain arrays. Explicit tags and `%TAG` directives produce POLICY_PARSE_ERROR / invalid_policy / 2 before shape validation. The policy schema's `$defs.path.pattern` is the authority for coarse path string admission. Later lexical normalization applies the separate repository-path rules: raw relative . and .. are normalized according to the matrix, rejecting escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
+Read one UTF-8 YAML 1.2 document only. Reject duplicate mapping keys at every level, non-string keys, every explicit tag (including nonspecific `!`, core, custom and verbatim tags), every `%TAG` directive, aliases/anchors/merge keys, extra documents and non-finite numeric scalars before JSON-shape validation; never coerce a scalar type. Comments and `%YAML 1.2` directives are allowed. Tag-looking text in ordinary quoted or block strings remains literal. Arrays remain arrays. Explicit tags and `%TAG` directives produce POLICY_PARSE_ERROR / invalid_policy / 2 before shape validation. The policy schema's `$defs.path.pattern` governs coarse schema admission. The CLI validates [direct-rule path strings](#named-direct-dependency-bans) during lexical normalization after shape admission. Lexical normalization applies the separate repository-path rules: raw relative . and .. are normalized according to the matrix, rejecting escape above root. package_roots directory paths normalize with trailing /. scope/exclude/owns preserve exact-file vs trailing-slash-directory meaning. public accepts only exact files and follows the normalized path semantics below. Contracts are nonempty local relative paths or absolute http/https URLs; local references stay under root and missing local references warn, never cause network access. All format/schema failures get POLICY_SCHEMA_INVALID, malformed YAML POLICY_PARSE_ERROR, unsupported version POLICY_VERSION_UNSUPPORTED; semantic policy errors retain precise diagnostic codes and pointers.
 
 Subsystems may be empty. Parent is a non-null subsystem ID; omission means the implicit root,
 which has no query ID and does not reserve the string root. Subsystem IDs share
@@ -282,9 +283,45 @@ Any extension or planned path is valid without a filesystem lookup.
 reference check the [direct physical target](../assignment/design.md#language-semantics).
 Excluded, outside-scope and unowned targets fail independently of SOURCE_UNOWNED.
 With two owners apply the [file permission order](#typed-command-payloads).
-Report only the principal error, DEPENDENCY_NOT_ALLOWED or TARGET_NOT_PUBLIC,
+For ordinary permissions report the principal error, DEPENDENCY_NOT_ALLOWED or TARGET_NOT_PUBLIC,
 at the corresponding original list pointer with source, project and full fact
 span. Never infer a private target from unresolved text.
+
+## Named direct dependency bans
+
+Optional `forbidden_dependencies` is a map of rule IDs using the policy identifier
+grammar. Omitted and empty maps preserve existing behavior. Each closed rule has
+nonempty `from` and `to` unions and optional `except_from` exact path rows.
+Sources select `{module: ID}`, `{subsystem: ID}` (including descendant modules),
+or `{path: PATH}`. Targets select `{module: ID}`, `{path: PATH}`, a whole
+`{dependency: KEY}`, or `{dependency: package:NAME, target_file: FILE}`.
+Paths are literal: a trailing slash selects a directory, otherwise an exact file.
+Exact package entries are relative to the proved package library namespace.
+Each `{path: FILE}` exception skips its rule for that normalized source. Other
+rules still apply. Malformed shapes and unknown or wrong-kind IDs use
+`POLICY_SCHEMA_INVALID`. The CLI reports lexical path failures, including
+directory intent in exact files, as `POLICY_PATH_INVALID`. Both point to the
+original offending field. Invalid admission starts no adapter.
+
+For two owned file operands, a matching direct rule precedes ordinary same-owner,
+grant and public checks. The first proved rule in policy order gives
+`denied/not_allowed` at `/forbidden_dependencies/ID`. If either endpoint is
+unowned, excluded or outside scope, file queries return
+`undetermined/ownership_unknown` with a null pointer. Two owned endpoints with
+no matching direct rule continue through ordinary permissions, which also
+govern ID queries and declaration entry permissions.
+
+Inspection evaluates each surviving confirmed direct import, export, conditional
+operand, part and part_of occurrence after evidence reconciliation. Each match
+adds `DEPENDENCY_FORBIDDEN` to `violations` with the original `rule_pointer`,
+source, project and full directive range. The message uses a safe target identity.
+Local path selectors work for unowned endpoints. Named selectors match proved
+keys and exact entries use the reconciled canonical package file.
+An applicable entry selector with unavailable evidence gives one
+`EXTERNAL_DEPENDENCY_ANALYSIS_FAILED` per occurrence and partial coverage.
+A whole-key match or exception settles its rule. Independent direct and
+ordinary violations survive uncertainty. Reachability uses its own witnesses.
+See [policy examples](#policy-examples) for hypothetical decisions.
 
 ## Policy examples
 
@@ -297,17 +334,18 @@ resolves a URI or creates analysis facts.
 
 - Local paths use `allows --paths`. An excluded, outside-scope or unowned
   endpoint is undetermined/ownership_unknown even for expected denial.
-- Named targets require an owned source and use [external rules](#external-dependency-use-rules).
-  Compare decoded specifiers literally. Normalize hypothetical target files
-  inside the [applicable namespace](../compatibility/package-provenance.md#dependency-identity).
-  Never derive either facet from the other. Stop on a decisive earlier denial.
-  Missing required file evidence gives external_target_unknown. In examples
-  only, an omitted required specifier after a passing target gives
-  external_specifier_unknown.
-- Match the verdict and any requested principal denial reason exactly. A known
-  literal denial with unknown file priority passes bare denied and contradicts
-  allowed. A pinned reason is unevaluable even if it matches that denial.
-  Report the known denial, reason and pointer and explain the unknown priority.
+- Named targets require an owned source. Compare decoded specifiers literally
+  and normalize hypothetical files in the [applicable namespace](../compatibility/package-provenance.md#dependency-identity).
+  Evaluate the facets independently. The first proved
+  [direct ban](#named-direct-dependency-bans) gives `denied/not_allowed` with
+  its rule pointer, even if an earlier rule lacks entry evidence. Otherwise use
+  [ordinary external rules](#external-dependency-use-rules).
+- Without a known denial, missing required file evidence gives
+  `external_target_unknown`. An omitted required specifier after a passing
+  target gives `external_specifier_unknown`. A known ordinary denial with
+  unknown file priority satisfies bare `denied` and contradicts `allowed`.
+  An asserted reason is unevaluable in that case. Report the denial, reason
+  and pointer and explain the unknown priority.
 
 Collect one `POLICY_EXAMPLE_MISMATCH` per known disagreement and one
 `POLICY_EXAMPLE_UNEVALUABLE` per row with an undetermined decision or unavailable
@@ -889,9 +927,10 @@ independent literal denial. A known file denial ends evaluation. Empty
 target allow always denies, using an agreed exact deny if available and the
 allow pointer otherwise. Do not manufacture uncertainty for unused evidence.
 
-Only the source module's active rules determine file demand. A pure query
-returns undetermined on missing required evidence unless a denial is known.
-Use rules neither scan declarations nor prepare dependencies.
+Ordinary file requirements depend on the source module's active rules.
+Inspection also requests files for keys with exact [direct entry bans](#named-direct-dependency-bans).
+An occurrence needs the file only when an applicable rule still depends on it.
+Inspection evaluates use rules on acquired evidence.
 
 ### Selected package declaration rules
 
@@ -1328,9 +1367,9 @@ for parts). Equal spelling or serialized output cannot identify a slot.
 At an exact original occurrence/ordinal, incompatible positive lexical shapes (source, full public range, directive kind, specifier and type_only) withhold the entire slot, including contextual unresolved positives. With compatible shape, competing proved semantic endpoints likewise withhold the entire slot, never falling back to unresolved. Local endpoints compare canonical_file_uri and accepted nullable path, not via_path; external/builtin endpoints compare exact kind, public identity and their proof-bound internal dependency key. Keep every genuine wire alias variant of one compatible proved endpoint. A matching unresolved occurrence is positive shape evidence, not endpoint dissent: compatible proof supersedes its unresolved fact but not its genuine diagnostic; with no proved endpoint, retain one exact compatible unresolved wire fact. Absence never vetoes independent evidence. Other original occurrences and ordinals remain independent, even with identical spelling or wire output.
 
 Before deduplication, require agreement of all compatible proved suppliers
-on any requested file. Missing or different file evidence affects only
-[file-dependent judgments](#external-dependency-use-rules). Preserve base
-facts and independent denials. Unresolved or absent peers do not dissent.
+on any requested file. Missing or different file evidence affects file-dependent
+[ordinary use](#external-dependency-use-rules) and [direct bans](#named-direct-dependency-bans).
+Preserve base facts and independent denials. Unresolved or absent peers do not dissent.
 
 Complete requires all originals complete with equal sets of attributed slots
 and wire facts, including aliases. Equal empty sets qualify. Skipped-only

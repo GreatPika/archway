@@ -1,3 +1,7 @@
+// Reconciled direct policy evidence also needs the real loader and disposable files.
+// These direct owner seams keep the repeated-supplier fixture independent.
+// ignore_for_file: number-of-imports
+
 import 'package:archway/src/plan/project_format.dart';
 import 'package:archway/src/inspection/dart_project_format.dart';
 import 'package:archway/src/inspection/assessment.dart';
@@ -8,12 +12,146 @@ import 'package:archway/src/plan/reachability_rules.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
+import 'dart:io';
+
+import 'package:archway/src/plan/policy_loader.dart';
+
 import '../support/json_values.dart';
 
 // Keep the repeated-evidence permutations beside their literal expected facts
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  test(
+    'direct entry uncertainty retains reconciled independent findings',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-direct-repeat-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      for (final (source, targets, except, pending, matched) in [
+        (
+          'module: app',
+          '{dependency: package:river, target_file: private.dart}',
+          '',
+          true,
+          false,
+        ),
+        (
+          'path: lib/other/',
+          '{dependency: package:river, target_file: private.dart}',
+          '',
+          false,
+          false,
+        ),
+        (
+          'module: app',
+          '{dependency: package:other, target_file: private.dart}',
+          '',
+          false,
+          false,
+        ),
+        (
+          'module: app',
+          '{dependency: package:river, target_file: private.dart}, {dependency: package:river}',
+          '',
+          false,
+          true,
+        ),
+        (
+          'module: app',
+          '{dependency: package:river, target_file: private.dart}',
+          '    except_from: [{path: lib/app/./main.dart}]',
+          false,
+          false,
+        ),
+        (
+          'module: app',
+          '{dependency: package:river, target_file: private.dart}',
+          '    except_from: [{path: lib/app/sibling.dart}]',
+          true,
+          false,
+        ),
+      ]) {
+        await File('${root.path}/architecture.yaml').writeAsString('''
+version: 2
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: [lib/]
+exclude: []
+subsystems: []
+nodes: [{id: app, responsibility: App, owns: [lib/app/], public: [], allows: []}]
+forbidden_dependencies:
+  entry:
+    from: [{$source}]
+    to: [$targets]
+$except
+  known:
+    from: [{module: app}]
+    to: [{dependency: package:river}]
+external_dependencies:
+  modules:
+    app: {deny: [package:river]}
+''');
+        final loaded = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
+        expect(loaded.status, 'ok');
+        final plan = loaded.plan;
+        if (plan == null) return;
+        final (_, evidence, cells) = _repeatFixture(format: dartProjectFormat);
+        for (final (index, entry) in ['private.dart', 'other.dart'].indexed) {
+          _append(evidence, cells[index], (
+            fact: _fact(
+              DirectNamedTarget(
+                DirectNamedTargetKind.external,
+                'package:river/public.dart',
+                'package:river',
+                entryFile: entry,
+              ),
+            ),
+            locus: 0,
+            ordinal: 0,
+          ));
+        }
+        final result = assignEvidence(
+          plan,
+          ['lib/app/main.dart'],
+          {'app': evidence},
+        );
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(
+          result.violations.map((row) => [row['code'], row['rule_pointer']]),
+          unorderedEquals([
+            ['DEPENDENCY_FORBIDDEN', '/forbidden_dependencies/known'],
+            if (matched)
+              ['DEPENDENCY_FORBIDDEN', '/forbidden_dependencies/entry'],
+            [
+              'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+              '/external_dependencies/modules/app/deny/0',
+            ],
+          ]),
+        );
+        expect(result.unknowns.map((row) => row['code']), [
+          if (pending) 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+        ]);
+        if (pending) {
+          expect(
+            result.unknowns.single['source_range'],
+            _literalEdge({})['source_range'],
+          );
+        }
+        expect(
+          result.files.single['analysis'],
+          pending ? 'partial' : 'complete',
+        );
+        expect(
+          result.projects.single['status'],
+          pending ? 'partial' : 'complete',
+        );
+      }
+    },
+  );
   test('repeated evidence retains distinct context rows and compatible facts', () {
     final project = PlanProject('app', 'dart', ['./'], 0);
     final plan = Plan.validated([project], ['lib/'], [], [

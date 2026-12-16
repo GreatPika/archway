@@ -28,6 +28,95 @@ import 'support/json_values.dart';
 // override metadata. Each callback owns its full physical origin/control setup.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity
 void main() {
+  test('direct package rules use physical aliases and canonical entries', () async {
+    final root = await hostedFixture();
+    final configFile = File('${root.path}/.dart_tool/package_config.json');
+    final package = jsonObjects(
+      jsonObject(jsonDecode(await configFile.readAsString()))['packages'],
+    ).singleWhere((row) => row['name'] == 'collection');
+    final physical = Directory.fromUri(
+      configFile.uri.resolve(package['rootUri'] as String),
+    ).uri.resolve('lib/collection.dart').toString();
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import '$physical';\nimport 'package:collection/collection.dart';\nimport 'package:collection/src/priority_queue.dart';\nimport 'package:fixture/core/private.dart';\n",
+    );
+    final policy = File('${root.path}/architecture.yaml');
+    await policy.writeAsString('''${await policy.readAsString()}
+forbidden_dependencies:
+  whole:
+    from: [{module: app}]
+    to: [{dependency: package:collection}]
+  entry:
+    from: [{module: app}]
+    to: [{dependency: package:collection, target_file: collection.dart}]
+  local_is_not_named:
+    from: [{module: app}]
+    to: [{dependency: package:fixture}]
+''');
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(report.payload['unknowns'], isEmpty);
+    final direct = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN');
+    expect(
+      direct.map((row) => [row['rule_pointer'], row['source_range']]),
+      unorderedEquals([
+        for (final (rule, line, end) in [
+          ('whole', 1, physical.length + 11),
+          ('entry', 1, physical.length + 11),
+          ('whole', 2, 45),
+          ('entry', 2, 45),
+          ('whole', 3, 53),
+        ])
+          [
+            '/forbidden_dependencies/$rule',
+            {
+              'path': 'lib/app/main.dart',
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+          ],
+      ]),
+    );
+    expect(
+      direct.every(
+        (row) => (row['message'] as String).contains('package:collection'),
+      ),
+      isTrue,
+    );
+    final local = Directory('${root.path}/vendor/collection/lib');
+    await local.create(recursive: true);
+    await File('${local.parent.path}/pubspec.yaml').writeAsString(
+      'name: collection\nversion: $fixtureCollectionVersion\nenvironment:\n  sdk: ^3.13.0\n',
+    );
+    await File('${local.path}/collection.dart')
+        .writeAsString('class LocalCollection {}\n');
+    final manifest = File('${root.path}/pubspec.yaml');
+    await manifest.writeAsString(
+      '${await manifest.readAsString()}dependency_overrides:\n  collection:\n    path: vendor/collection\n',
+    );
+    await File('${root.path}/lib/app/main.dart')
+        .writeAsString("import 'package:collection/collection.dart';\n");
+    await prepare(root);
+    final overridden = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(
+      jsonObject(
+        jsonObjects(jsonObject(overridden.payload['facts'])['edges'])
+            .single['resolution'],
+      )['kind'],
+      'local',
+    );
+    expect(
+      jsonObjects(overridden.payload['violations'])
+          .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN'),
+      isEmpty,
+    );
+    expect(
+      jsonObjects(overridden.payload['violations']).map((row) => row['code']),
+      ['LOCAL_TARGET_OUTSIDE_SCOPE'],
+    );
+  });
   test('hosted reachability preserves physical alias proof and local controls', () async {
     final root = await hostedFixture();
     final configFile = File('${root.path}/.dart_tool/package_config.json');

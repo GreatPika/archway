@@ -35,6 +35,63 @@ import 'support/yaml_scalar.dart' show replaceYamlScalar;
 // reference-local recovery, while valid aliases and remotes retain proved origins.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test(
+    'direct entry proof loss keeps real command partial and known denial',
+    () async {
+      final (root, dependency) = await isolatedHosted();
+      final entry = File('${dependency.path}/lib/e\u0301.dart');
+      await entry.writeAsString('class Entry {}\n');
+      await File('${root.path}/lib/app/main.dart')
+          .writeAsString("import '${entry.uri}';\n");
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString('''${await policy.readAsString()}
+forbidden_dependencies:
+  exact:
+    from: [{module: app}]
+    to: [{dependency: package:collection, target_file: é.dart}]
+  known:
+    from: [{module: app}]
+    to: [{dependency: package:collection}]
+''');
+      final out = StringBuffer(), err = StringBuffer();
+      expect(
+        await CLI().run(['--root', root.path, 'check'], CliStreams(out, err)),
+        2,
+      );
+      final result = jsonObject(jsonDecode(out.toString()));
+      expect(result['status'], 'incomplete');
+      final payload = jsonObject(result['payload']);
+      expect(jsonObjects(payload['unknowns']).map((row) => row['code']), [
+        'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+      ]);
+      expect(
+        jsonObjects(payload['violations'])
+            .map((row) => [row['code'], row['rule_pointer']]),
+        [
+          ['DEPENDENCY_FORBIDDEN', '/forbidden_dependencies/known'],
+        ],
+      );
+      expect(
+        jsonObjects(
+          jsonObject(payload['coverage'])['files'],
+        ).firstWhere((row) => row['path'] == 'lib/app/main.dart')['analysis'],
+        'partial',
+      );
+      final text = StringBuffer();
+      expect(
+        await CLI().run([
+          '--root',
+          root.path,
+          'check',
+          '--format=text',
+        ], CliStreams(text, err)),
+        2,
+      );
+      expect(text.toString(), contains('DEPENDENCY_FORBIDDEN'));
+      expect(text.toString(), contains('EXTERNAL_DEPENDENCY_ANALYSIS_FAILED'));
+      expect(text.toString(), contains('/forbidden_dependencies/known'));
+    },
+  );
   test('package targets use the selected custom namespace and canonical file without new inputs', () async {
     for (final origin in [
       'hosted',

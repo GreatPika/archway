@@ -1,5 +1,6 @@
 import '../../compatibility/lexical_reference.dart' show normalize;
-import 'policy.dart' show decide, ownership;
+import 'policy.dart'
+    show decide, ownership, directLocalPointers, directNamedPointers;
 import 'validation.dart' show escapePointerSegment, require;
 
 String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
@@ -36,7 +37,12 @@ String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
   if (ownership(policy, edge['source'] as String).$1 == null) {
     return (null, null, false);
   }
-  final (_, reason, pointer) = decide(policy, edge['source'] as String, target);
+  final (_, reason, pointer) = decide(
+    policy,
+    edge['source'] as String,
+    target,
+    mode: 'local-edge',
+  );
   return (
     {
       'not_allowed': 'DEPENDENCY_NOT_ALLOWED',
@@ -205,6 +211,10 @@ expectedEdgeDiagnostics(
   final violations = <List<Object?>>[];
   final unknowns = <List<Object?>>[];
   for (final edge in edges) {
+    final direct = _directEdgeMatches(policy, edge, named);
+    for (final pointer in direct.pointers) {
+      violations.add(_edgeDiagnostic('DEPENDENCY_FORBIDDEN', pointer, edge));
+    }
     final (code, pointer, fileUnknown) = _edgeDecision(
       policy,
       edge,
@@ -212,23 +222,64 @@ expectedEdgeDiagnostics(
       named.files,
     );
     if (code != null) {
-      violations.add([
-        code,
-        pointer,
-        edge['source'],
-        edge['source_range'],
-        edge['project_id'],
-      ]);
+      violations.add(_edgeDiagnostic(code, pointer, edge));
     }
-    if (fileUnknown) {
-      unknowns.add([
-        'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
-        null,
-        edge['source'],
-        edge['source_range'],
-        edge['project_id'],
-      ]);
+    if (fileUnknown || direct.unknown) {
+      unknowns.add(
+        _edgeDiagnostic('EXTERNAL_DEPENDENCY_ANALYSIS_FAILED', null, edge),
+      );
     }
   }
   return (violations: violations, unknowns: unknowns);
+}
+
+List<Object?> _edgeDiagnostic(
+  String code,
+  String? pointer,
+  Map<String, Object?> edge,
+) => [code, pointer, edge['source'], edge['source_range'], edge['project_id']];
+
+// Finite local eligibility and independently supplied named proof inputs share one result boundary.
+// Splitting this dispatch would duplicate its unknown/key admission rules.
+// ignore: halstead-volume
+({List<String> pointers, bool unknown}) _directEdgeMatches(
+  Map<String, Object?> policy,
+  Map<String, Object?> edge,
+  ({Map<String, String> keys, Map<Object, String?> files}) named,
+) {
+  final resolution = edge['resolution'] as Map<String, Object?>;
+  if (resolution['kind'] == 'local' && resolution['path'] is String) {
+    return (
+      pointers: directLocalPointers(
+        policy,
+        edge['source'] as String,
+        resolution['path'] as String,
+      ),
+      unknown: false,
+    );
+  }
+  final rules =
+      policy['forbidden_dependencies'] as Map<String, Object?>? ?? const {};
+  final hasNamed = rules.values.cast<Map<String, Object?>>().any(
+    (rule) => (rule['to'] as List<Object?>).cast<Map<String, Object?>>().any(
+      (selector) => selector.containsKey('dependency'),
+    ),
+  );
+  if (!hasNamed || !['external', 'builtin'].contains(resolution['kind'])) {
+    return (pointers: const [], unknown: false);
+  }
+  final key = named.keys[resolution['identity']];
+  require(key != null, 'direct named facts require independent proved keys');
+  final selector = _namedFileSelector(edge);
+  final verdict = directNamedPointers(
+    policy,
+    edge['source'] as String,
+    key as String,
+    named.files[selector],
+  );
+  require(
+    !verdict.unknown || named.files.containsKey(selector),
+    'finite direct target edge requires an explicit occurrence file fact',
+  );
+  return verdict;
 }

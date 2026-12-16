@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/plan/plan.dart';
+import 'package:archway/src/plan/project_format.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
@@ -16,6 +17,450 @@ import '../tool/validation/json_schema.dart';
 // competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'direct closed shapes distinguish exact-file semantics from schema shape',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-direct-shape-matrix-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final source = [
+        {'path': 'src/'},
+      ];
+      final targets = [
+        {'dependency': 'package:river', 'target_file': 'entry.dart'},
+      ];
+      final valid = <String, Object?>{'from': source, 'to': targets};
+      for (final (rule, eligible, code, suffix)
+          in <(Map<String, Object?>, bool, String?, String?)>[
+            (valid, true, null, null),
+            (
+              {...valid, 'from': <Object?>[]},
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/from',
+            ),
+            (
+              {...valid, 'extra': true},
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/extra',
+            ),
+            (
+              {
+                ...valid,
+                'from': [
+                  {'subsystem': 'app'},
+                ],
+              },
+              true,
+              'POLICY_SCHEMA_INVALID',
+              '/from/0/subsystem',
+            ),
+            (
+              {
+                ...valid,
+                'to': [
+                  {'path': 'src/', 'extra': true},
+                ],
+              },
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/to/0/extra',
+            ),
+            (
+              {
+                ...valid,
+                'to': [
+                  {'path': 'src/', 'a/b~c': true, 'later': true},
+                ],
+              },
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/to/0/a~1b~0c',
+            ),
+            (
+              {
+                ...valid,
+                'to': [42],
+              },
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/to/0',
+            ),
+            (
+              {
+                ...valid,
+                'to': [
+                  {'path': 'src/', 'module': 'app'},
+                ],
+              },
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/to/0',
+            ),
+            (
+              {
+                ...valid,
+                'to': [
+                  {'subsystem': 'app'},
+                ],
+              },
+              false,
+              'POLICY_SCHEMA_INVALID',
+              '/to/0/subsystem',
+            ),
+            (
+              {
+                ...valid,
+                'except_from': [
+                  {'path': 'src/bridge/'},
+                ],
+              },
+              true,
+              'POLICY_PATH_INVALID',
+              '/except_from/0/path',
+            ),
+            (
+              {
+                ...valid,
+                'to': [
+                  {'dependency': 'package:river', 'target_file': 'entry/..'},
+                ],
+              },
+              true,
+              'POLICY_PATH_INVALID',
+              '/to/0/target_file',
+            ),
+          ]) {
+        final policy = {
+          ..._pathPolicy('owns', 'src/'),
+          'forbidden_dependencies': {'boundary': rule},
+        };
+        expect(_policyContract().errors(policy).isEmpty, eligible);
+        await File('${root.path}/architecture.yaml')
+            .writeAsString(_asPolicyYaml(policy));
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: dartProjectFormat,
+        );
+        expect(result.status, code == null ? 'ok' : 'invalid_policy');
+        if (code != null) {
+          expect(result.diagnostics.single.code, code);
+          expect(
+            result.diagnostics.single.rulePointer,
+            '/forbidden_dependencies/boundary$suffix',
+          );
+        }
+      }
+    },
+  );
+  test('direct named admission retains a bound alternate vocabulary', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-direct-format-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    for (final namespace in ['lib', 'package']) {
+      final format = ProjectFormat(
+        adapterId: 'neutral',
+        adapterLabel: 'Neutral',
+        sourceExtensions: ['.src'],
+        mainManifestBasename: 'manifest.yaml',
+        declarationSections: {'dependencies': true},
+        nativeNames: NativeNameAlphabet(
+          starters: ['a', 'A'],
+          continuations: ['a', 'A', '0'],
+        ),
+        packageNamespace: namespace,
+        additionalUseNamespaces: ['sys'],
+      );
+      for (final (name, exact, accepted) in [
+        ('a', false, true),
+        ('b', false, false),
+        ('a', true, true),
+        ('b', true, false),
+      ]) {
+        await File('${root.path}/architecture.yaml').writeAsString(
+          _asPolicyYaml({
+            ..._pathPolicy('scope', './'),
+            'forbidden_dependencies': {
+              'bound': {
+                'from': [
+                  {'path': 'src/'},
+                ],
+                'to': [
+                  {
+                    'dependency': '$namespace:$name',
+                    if (exact) 'target_file': 'entry.src',
+                  },
+                ],
+              },
+            },
+          }),
+        );
+        final result = await loadPlan(
+          RepositorySelection(root.path),
+          format: format,
+        );
+        expect(
+          result.status,
+          accepted ? 'ok' : 'invalid_policy',
+          reason: '$namespace:$name exact=$exact',
+        );
+        if (!accepted) {
+          expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
+          expect(
+            result.diagnostics.single.rulePointer,
+            '/forbidden_dependencies/bound/to/0/dependency',
+          );
+        }
+      }
+    }
+  });
+  test('direct selectors use effective ownership ancestry and rule-local exceptions', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-direct-selectors-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final policy = <String, Object?>{
+      'version': 2,
+      'projects': <Object?>[],
+      'scope': ['lib/', 'lib2/'],
+      'exclude': ['lib/app/excluded/'],
+      'subsystems': [
+        {'id': 'outer', 'responsibility': 'Outer'},
+        {'id': 'inner', 'parent': 'outer', 'responsibility': 'Inner'},
+      ],
+      'nodes': [
+        {
+          'id': 'app',
+          'parent': 'inner',
+          'responsibility': 'App',
+          'owns': ['lib/app/'],
+          'allows': ['core'],
+          'public': <Object?>[],
+        },
+        {
+          'id': 'core',
+          'responsibility': 'Core',
+          'owns': ['lib/core/'],
+          'allows': <Object?>[],
+          'public': ['lib/core/api.dart'],
+        },
+        {
+          'id': 'outside',
+          'responsibility': 'Outside',
+          'owns': ['lib2/'],
+          'allows': ['core'],
+          'public': <Object?>[],
+        },
+      ],
+      'forbidden_dependencies': {
+        'first': {
+          'from': [
+            {'subsystem': 'outer'},
+          ],
+          'to': [
+            {'module': 'core'},
+          ],
+          'except_from': [
+            {'path': 'lib/app/./bridge.dart'},
+          ],
+        },
+        'second': {
+          'from': [
+            {'path': 'lib/'},
+          ],
+          'to': [
+            {'path': 'lib/core/api.dart'},
+          ],
+        },
+      },
+    };
+    final file = File('${root.path}/architecture.yaml');
+    await file.writeAsString(_asPolicyYaml(policy));
+    final result = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(result.status, 'ok');
+    final plan = result.plan;
+    expect(plan, isNotNull);
+    if (plan == null) return;
+    for (final (source, decision, pointer) in <(String, String, String?)>[
+      ('lib/app/client.dart', 'denied', '/forbidden_dependencies/first'),
+      ('lib/app/bridge.dart', 'denied', '/forbidden_dependencies/second'),
+      ('lib/app/bridge2.dart', 'denied', '/forbidden_dependencies/first'),
+      ('lib2/client.dart', 'allowed', null),
+      ('lib/app/excluded/client.dart', 'undetermined', null),
+    ]) {
+      final verdict = plan.pathPermission(source, 'lib/core/api.dart').decision;
+      expect(
+        [verdict.decision, verdict.rulePointer],
+        [decision, pointer],
+        reason: source,
+      );
+    }
+    (policy['forbidden_dependencies'] as Map<String, Object?>).remove('second');
+    await file.writeAsString(_asPolicyYaml(policy));
+    final fallback = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(
+      fallback.plan
+          ?.pathPermission('lib/app/bridge.dart', 'lib/core/api.dart')
+          .decision
+          .reason,
+      'declared_allow',
+    );
+    ((policy['nodes'] as List<Map<String, Object?>>).first)['allows'] =
+        <Object?>[];
+    await file.writeAsString(_asPolicyYaml(policy));
+    final legacy = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(
+      legacy.plan
+          ?.pathPermission('lib/app/bridge.dart', 'lib/core/api.dart')
+          .decision
+          .rulePointer,
+      '/nodes/0/allows',
+    );
+  });
+  test('direct rules retain semantic and malformed field pointers', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-direct-errors-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/architecture.yaml');
+    for (final (selector, code, suffix) in <(Object?, String, String)>[
+      ({'path': 'src/*'}, 'POLICY_PATH_INVALID', '/from/0/path'),
+      ({'module': 'missing'}, 'POLICY_SCHEMA_INVALID', '/from/0/module'),
+      ({'path': 42}, 'POLICY_SCHEMA_INVALID', '/from/0/path'),
+    ]) {
+      await file.writeAsString(
+        _asPolicyYaml({
+          ..._pathPolicy('scope', './'),
+          'forbidden_dependencies': {
+            'boundary': {
+              'from': [selector],
+              'to': [
+                {'dependency': 'dart:io'},
+              ],
+            },
+          },
+        }),
+      );
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(result.status, 'invalid_policy');
+      expect(result.diagnostics.single.code, code);
+      expect(
+        result.diagnostics.single.rulePointer,
+        '/forbidden_dependencies/boundary$suffix',
+      );
+    }
+  });
+  test(
+    'direct local ban precedes same-owner permission for planned files',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-direct-local-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final policy = {
+        ..._pathPolicy('owns', 'src/'),
+        'forbidden_dependencies': {
+          'boundary': {
+            'from': [
+              {'path': 'src/'},
+            ],
+            'to': [
+              {'path': 'src/private/'},
+            ],
+            'except_from': [
+              {'path': 'src/bridge.dart'},
+            ],
+          },
+        },
+      };
+      await File('${root.path}/architecture.yaml')
+          .writeAsString(_asPolicyYaml(policy));
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+      );
+      expect(result.status, 'ok');
+      final plan = result.plan;
+      expect(plan, isNotNull);
+      if (plan == null) return;
+      final denied = plan.pathPermission(
+        'src/client.dart',
+        'src/private/value.dart',
+      );
+      expect(
+        (
+          denied.decision.decision,
+          denied.decision.reason,
+          denied.decision.rulePointer,
+        ),
+        ('denied', 'not_allowed', '/forbidden_dependencies/boundary'),
+      );
+      expect(
+        plan
+            .pathPermission('src/bridge.dart', 'src/private/value.dart')
+            .decision
+            .decision,
+        'allowed',
+      );
+      expect(
+        plan
+            .pathPermission('src/client.dart', 'src/private2/value.dart')
+            .decision
+            .decision,
+        'allowed',
+      );
+      final unknown = plan
+          .pathPermission('outside.dart', 'src/private/value.dart')
+          .decision;
+      expect(
+        (unknown.decision, unknown.reason, unknown.rulePointer),
+        ('undetermined', 'ownership_unknown', null),
+      );
+    },
+  );
+  test('direct dependency rule admits its closed selector shapes', () async {
+    final root = await Directory.systemTemp.createTemp('archway-direct-shape-');
+    addTearDown(() => root.delete(recursive: true));
+    final policy = {
+      ..._pathPolicy('scope', './'),
+      'forbidden_dependencies': {
+        'no_io': {
+          'from': [
+            {'path': 'src/'},
+          ],
+          'to': [
+            {'dependency': 'dart:io'},
+          ],
+          'except_from': [
+            {'path': 'src/bridge.dart'},
+          ],
+        },
+      },
+    };
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(_asPolicyYaml(policy));
+    final result = await loadPlan(
+      RepositorySelection(root.path),
+      format: dartProjectFormat,
+    );
+    expect(result.status, 'ok');
+    expect(_policyContract().errors(policy), isEmpty);
+  });
   // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
   // ignore: missing-test-assertion
   test(
