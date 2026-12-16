@@ -95,6 +95,9 @@ human-readable results.
   inside modules with `intra_module_file_cycles: true`.
 - [Reachability rules](contracts/json/decision.md#named-local-reachability)
   forbid direct or indirect paths to selected targets.
+- [Named direct bans](contracts/json/decision.md#named-direct-dependency-bans)
+  forbid confirmed direct dependencies by source module, subsystem or literal
+  path and local, package-entry or SDK target, with exact source exceptions.
 - [Subsystems and layers](contracts/json/decision.md#policy-shape-and-parser-rules)
   group modules and restrict direct grants. Run `archway subsystem` to list
   groups or `archway subsystem ID` to inspect one.

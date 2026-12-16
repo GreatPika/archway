@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+import 'direct_dependency_rules.dart';
+
 import 'plan.dart';
 import 'reachability_rules.dart';
 import 'dependency_rule_admission.dart';
@@ -331,6 +333,7 @@ Plan _validatedPlan(
     nodes,
     format: format,
     intraModuleFileCycles: policy['intra_module_file_cycles'] as bool? ?? false,
+    forbiddenDependencies: _directDependencyRules(policy, nodes, subsystems),
     forbiddenReachability: _reachabilityRules(policy, nodes, subsystems),
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
@@ -2441,4 +2444,83 @@ ReachabilitySelector _reachabilitySelector(
     );
   }
   return ReachabilitySelector(kind, value);
+}
+
+DirectDependencyRules _directDependencyRules(
+  Map<Object?, Object?> policy,
+  List<PlanNode> nodes,
+  List<PlanSubsystem> subsystems,
+) {
+  final definitions =
+      policy['forbidden_dependencies'] as Map<Object?, Object?>? ?? const {};
+  if (definitions.isEmpty) return DirectDependencyRules(const []);
+  final declared = (
+    modules: {for (final node in nodes) node.id},
+    groups: {for (final subsystem in subsystems) subsystem.id},
+  );
+  return DirectDependencyRules([
+    for (final entry in definitions.entries)
+      _directRule(
+        entry.key as String,
+        entry.value as Map<Object?, Object?>,
+        declared,
+      ),
+  ]);
+}
+
+DirectDependencyRule _directRule(
+  String id,
+  Map<Object?, Object?> row,
+  ({Set<String> modules, Set<String> groups}) declared,
+) {
+  final pointer = '/forbidden_dependencies/$id';
+  List<DirectSelector> selectors(String role) => [
+    for (final (index, value) in (row[role] as List<Object?>).indexed)
+      _directSelector(
+        value as Map<Object?, Object?>,
+        '$pointer/$role/$index',
+        declared,
+      ),
+  ];
+  return DirectDependencyRule(id, pointer, selectors('from'), selectors('to'), [
+    for (final (index, value)
+        in (row['except_from'] as List<Object?>? ?? const []).indexed)
+      _policyPath(
+        (value as Map<Object?, Object?>)['path'] as String,
+        '$pointer/except_from/$index/path',
+        file: true,
+      ),
+  ]);
+}
+
+DirectSelector _directSelector(
+  Map<Object?, Object?> row,
+  String pointer,
+  ({Set<String> modules, Set<String> groups}) declared,
+) {
+  final kind = row.keys.firstWhere((key) => key != 'target_file') as String;
+  final raw = row[kind] as String;
+  final value = kind == 'path' ? _policyPath(raw, '$pointer/path') : raw;
+  if ((kind == 'module' && !declared.modules.contains(value)) ||
+      (kind == 'subsystem' && !declared.groups.contains(value))) {
+    throw PolicyAdmissionError(
+      PolicyDiagnostic(
+        'POLICY_SCHEMA_INVALID',
+        'error',
+        'Unknown $kind selector.',
+        '$pointer/$kind',
+      ),
+    );
+  }
+  return (
+    kind: kind,
+    value: value,
+    entry: row['target_file'] == null
+        ? null
+        : _policyPath(
+            row['target_file'] as String,
+            '$pointer/target_file',
+            file: true,
+          ),
+  );
 }

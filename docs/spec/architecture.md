@@ -115,6 +115,14 @@ cancellation and preserves completed evidence.
    cancellation or earlier failure. Finalize completeness and unused-exception
    warnings only after replay. A late change never triggers reassignment.
 
+Plan owns an immutable target index for direct dependency bans in
+[direct_dependency_rules.dart](../../lib/src/plan/direct_dependency_rules.dart). File queries and examples choose its first proved
+rule; Assessment consumes every matching rule during its existing qualified fact
+visit, independently of ordinary permissions and graph collection. Exact-entry
+keys join the existing immutable acquisition demand view. Matching visits only
+applicable exact, module, directory-prefix and named-key buckets; exceptions use
+exact normalized source membership. No pair cache or replay evaluation is added.
+
 ### Structural checks
 
 Use one immutable package membership relation over acquired sources, all
