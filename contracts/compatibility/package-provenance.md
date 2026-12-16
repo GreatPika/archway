@@ -28,8 +28,9 @@ A verified compiler SDK library target is builtin. Pub source:sdk names an SDK; 
 
 Keep public URI identity separate from the exact decoded specifier and proved
 dependency key. Never normalize or decode again. Local and unresolved targets
-have no key. For [use rules](../json/decision.md#external-dependency-use-rules)
-derive requested files from the same proof.
+have no key. [Ordinary use rules](../json/decision.md#external-dependency-use-rules)
+and [direct bans](../json/decision.md#named-direct-dependency-bans) use
+requested files derived from the same proof.
 
 | Origin | Key | File relative to |
 | --- | --- | --- |
