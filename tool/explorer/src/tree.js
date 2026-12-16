@@ -5,7 +5,7 @@ import { baseName } from '#explorer/words.js';
 export function treeHTML(state, query) {
   const { model } = state;
   const html = branches({ ...state, find: finder(query) }, model.roots);
-  return html || `<li class="px-2 py-1 text-sm text-muted-foreground">${!model.source ? 'Файл не открыт' : query ? 'Ничего не найдено' : 'Пусто'}</li>`;
+  return html || `<li class="px-2 py-1 text-sm text-muted-foreground">${!model.source ? 'No file open' : query ? 'No results' : 'Empty'}</li>`;
 }
 
 function finder(query) {
@@ -31,8 +31,8 @@ const layerGroups = (c, sub, layers) => layers.map((layer, i) => {
   const self = c.find.hit(layer.id), inner = branches(c, layer.members);
   if (!inner && !self) return '';
   const current = c.sel?.type === 'layer' && c.sel.sub === sub && c.sel.id === layer.id;
-  return `<li class="tree-layer"><a href="#" class="text-xs gap-1.5! text-muted-foreground" data-layer-goto="${esc(layer.id)}" data-sub="${esc(sub)}" title="Слой ${esc(layer.id)}"${self && c.find.active ? ' data-hit' : ''}${current ? ' aria-current="page"' : ''}>
-    ${layerNum(i + 1)}<span class="shrink-0">${typed('layer', 'слой')}</span>${named('layer', c.find.mark(layer.id), 'truncate min-w-0')}</a>${inner ? `<ul>${inner}</ul>` : ''}</li>`;
+  return `<li class="tree-layer"><a href="#" class="text-xs gap-1.5! text-muted-foreground" data-layer-goto="${esc(layer.id)}" data-sub="${esc(sub)}" title="Layer ${esc(layer.id)}"${self && c.find.active ? ' data-hit' : ''}${current ? ' aria-current="page"' : ''}>
+    ${layerNum(i + 1)}<span class="shrink-0">${typed('layer', 'layer')}</span>${named('layer', c.find.mark(layer.id), 'truncate min-w-0')}</a>${inner ? `<ul>${inner}</ul>` : ''}</li>`;
 }).join('');
 
 function subsystemBranch(c, id) {

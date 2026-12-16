@@ -78,7 +78,7 @@ export function createApp() {
   store.subscribe(what => {
     if (what === 'model') {
       $('#search').value = '';
-      $('#src-name').textContent = $('#src-name').title = store.state.model.source || 'данные не загружены';
+      $('#src-name').textContent = $('#src-name').title = store.state.model.source || 'No data loaded';
     }
     if (what === 'model' || what === 'view') { void renderDiagram(); renderHeader(); renderInspector(); renderTree(); }
     if (what === 'selection') { renderSelection(); renderInspector(); renderTree(); uncover(); }
@@ -90,8 +90,8 @@ export function createApp() {
   function setFullscreen(on) {
     document.body.classList.toggle('focus', on);
     $('#ic-expand').toggleAttribute('hidden', on); $('#ic-collapse').toggleAttribute('hidden', !on);
-    $('#btn-focus').dataset.tooltip = on ? 'Свернуть · Esc' : 'На всё окно · F';
-    $('#btn-focus').setAttribute('aria-label', on ? 'Свернуть схему' : 'Развернуть схему на всё окно');
+    $('#btn-focus').dataset.tooltip = on ? 'Exit full-screen view · Esc' : 'Full-screen view · F';
+    $('#btn-focus').setAttribute('aria-label', on ? 'Exit full-screen diagram view' : 'Enter full-screen diagram view');
     requestAnimationFrame(() => fit(true));
   }
   function openSearch() {
@@ -117,7 +117,7 @@ export function createApp() {
     if (menuOpen && ev.key === 'Escape') return;
     if (ev.target.matches('input, textarea')) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    if (['f', 'F', 'а', 'А'].includes(ev.key)) setFullscreen(!isFullscreen());
+    if (['f', 'F'].includes(ev.key) || ev.code === 'KeyF') setFullscreen(!isFullscreen());
     else if (ev.key === 'Escape') { if (store.state.sel) store.select(null); else if (isFullscreen()) setFullscreen(false); }
     else if (ev.key === '/' || ev.code === 'Slash') { ev.preventDefault(); openSearch(); }
     else if (ev.key === '0') fit(true);

@@ -2,7 +2,7 @@
  "subsystems": [
   {
    "id": "Backend",
-   "responsibility": "Сервисы",
+   "responsibility": "Services",
    "parent_id": null,
    "children": [
     {
@@ -86,7 +86,7 @@
   },
   {
    "id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
-   "responsibility": "Всё, что видит клиент. Очень длинное описание, которое не должно ломать карточку и обязано аккуратно обрезаться в две строки без вылезания за край.",
+   "responsibility": "Everything the customer sees. This deliberately long description should fit within the card and be truncated cleanly to two lines without overflowing its boundaries.",
    "parent_id": null,
    "children": [
     {
@@ -120,7 +120,7 @@
   },
   {
    "id": "DesignSystem",
-   "responsibility": "Общие компоненты интерфейса",
+   "responsibility": "Shared UI components",
    "parent_id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
    "children": [
     {
@@ -132,14 +132,14 @@
   },
   {
    "id": "EmptyFutureSubsystem",
-   "responsibility": "Пока пустая подсистема — так тоже можно",
+   "responsibility": "An empty subsystem",
    "parent_id": null,
    "children": [],
    "layers": null
   },
   {
    "id": "Mobile",
-   "responsibility": "Мобильный клиент",
+   "responsibility": "Mobile client",
    "parent_id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
    "children": [
     {
@@ -183,7 +183,7 @@
   },
   {
    "id": "MobileCore",
-   "responsibility": "Ядро мобильного клиента",
+   "responsibility": "Mobile client core",
    "parent_id": "Mobile",
    "children": [
     {
@@ -195,7 +195,7 @@
   },
   {
    "id": "Onboarding",
-   "responsibility": "Первый запуск",
+   "responsibility": "First launch",
    "parent_id": "Mobile",
    "children": [
     {
@@ -211,7 +211,7 @@
   },
   {
    "id": "OnboardingDeepLevel4",
-   "responsibility": "Четвёртый уровень вложенности",
+   "responsibility": "Fourth nesting level",
    "parent_id": "Onboarding",
    "children": [
     {
@@ -223,7 +223,7 @@
   },
   {
    "id": "Web",
-   "responsibility": "Веб-клиент",
+   "responsibility": "Web client",
    "parent_id": "CustomerExperiencePlatformWithAnExtremelyLongDescriptiveName",
    "children": [
     {
@@ -237,7 +237,7 @@
  "modules": [
   {
    "id": "App",
-   "responsibility": "Точка входа прямо в корне проекта",
+   "responsibility": "Entry point at the project root",
    "parent_id": null,
    "owns": [
     "lib/main.dart"
@@ -249,7 +249,7 @@
   },
   {
    "id": "Db",
-   "responsibility": "Доступ к базе",
+   "responsibility": "Database access",
    "parent_id": "Backend",
    "owns": [
     "lib/db/"
@@ -261,7 +261,7 @@
   },
   {
    "id": "DeepestModule",
-   "responsibility": "Модуль на пятом уровне",
+   "responsibility": "Module at the fifth nesting level",
    "parent_id": "OnboardingDeepLevel4",
    "owns": [
     "lib/mobile/onboarding/deep/very/deep/folder/structure/"
@@ -273,7 +273,7 @@
   },
   {
    "id": "DesignSystemComponentsAndTokensWithAVeryLongModuleIdentifier",
-   "responsibility": "Компоненты и токены",
+   "responsibility": "Components and tokens",
    "parent_id": "DesignSystem",
    "owns": [
     "lib/design/"
@@ -285,7 +285,7 @@
   },
   {
    "id": "Feed",
-   "responsibility": "Лента",
+   "responsibility": "Feed",
    "parent_id": "Mobile",
    "owns": [
     "lib/mobile/feed/"
@@ -297,7 +297,7 @@
   },
   {
    "id": "FeedScreen",
-   "responsibility": "Экран ленты",
+   "responsibility": "Feed screen",
    "parent_id": "Mobile",
    "owns": [
     "lib/mobile/feed_screen/"
@@ -309,7 +309,7 @@
   },
   {
    "id": "MobileCoreServices",
-   "responsibility": "Базовые сервисы мобильного клиента",
+   "responsibility": "Core mobile client services",
    "parent_id": "MobileCore",
    "owns": [
     "lib/mobile/core/"
@@ -323,7 +323,7 @@
   },
   {
    "id": "MobileShell",
-   "responsibility": "Каркас мобильного приложения",
+   "responsibility": "Mobile application shell",
    "parent_id": "Mobile",
    "owns": [
     "lib/mobile/shell/"
@@ -335,7 +335,7 @@
   },
   {
    "id": "Orphan",
-   "responsibility": "Модуль без папок и без входов",
+   "responsibility": "Module without directories or public files",
    "parent_id": null,
    "owns": [],
    "public": [],
@@ -343,7 +343,7 @@
   },
   {
    "id": "WebShell",
-   "responsibility": "Каркас веб-приложения",
+   "responsibility": "Web application shell",
    "parent_id": "Web",
    "owns": [
     "lib/web/"
@@ -355,7 +355,7 @@
   },
   {
    "id": "WelcomeFlow",
-   "responsibility": "Экраны приветствия",
+   "responsibility": "Welcome screens",
    "parent_id": "Onboarding",
    "owns": [
     "lib/mobile/onboarding/welcome/"
@@ -367,7 +367,7 @@
   },
   {
    "id": "svc.a",
-   "responsibility": "Сервис A",
+   "responsibility": "Service A",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/a/"
@@ -379,7 +379,7 @@
   },
   {
    "id": "svc.b",
-   "responsibility": "Сервис B",
+   "responsibility": "Service B",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/b/"
@@ -391,7 +391,7 @@
   },
   {
    "id": "svc.c",
-   "responsibility": "Сервис C",
+   "responsibility": "Service C",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/c/"
@@ -403,7 +403,7 @@
   },
   {
    "id": "svc.d",
-   "responsibility": "Сервис D",
+   "responsibility": "Service D",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/d/"
@@ -415,7 +415,7 @@
   },
   {
    "id": "svc.e",
-   "responsibility": "Сервис E",
+   "responsibility": "Service E",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/e/"
@@ -427,7 +427,7 @@
   },
   {
    "id": "svc.f",
-   "responsibility": "Сервис F",
+   "responsibility": "Service F",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/f/"
@@ -439,7 +439,7 @@
   },
   {
    "id": "svc.g",
-   "responsibility": "Сервис G",
+   "responsibility": "Service G",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/g/"
@@ -451,7 +451,7 @@
   },
   {
    "id": "svc.h",
-   "responsibility": "Сервис H",
+   "responsibility": "Service H",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/h/"
@@ -463,7 +463,7 @@
   },
   {
    "id": "svc.i",
-   "responsibility": "Сервис I",
+   "responsibility": "Service I",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/i/"
@@ -475,7 +475,7 @@
   },
   {
    "id": "svc.j",
-   "responsibility": "Сервис J",
+   "responsibility": "Service J",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/j/"
@@ -487,7 +487,7 @@
   },
   {
    "id": "svc.k",
-   "responsibility": "Сервис K",
+   "responsibility": "Service K",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/k/"
@@ -499,7 +499,7 @@
   },
   {
    "id": "svc.l",
-   "responsibility": "Сервис L",
+   "responsibility": "Service L",
    "parent_id": "Backend",
    "owns": [
     "lib/svc/l/"

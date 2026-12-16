@@ -11,7 +11,7 @@ function loaded() {
   return { store, log };
 }
 
-test('назад и вперёд возвращают и уровень, и выбор', () => {
+test('back and forward restore the view and selection', () => {
   const { store } = loaded();
   store.select({ type: 'node', id: 'A' });
   store.open('A');
@@ -21,7 +21,7 @@ test('назад и вперёд возвращают и уровень, и вы
   assert.deepEqual([store.state.view, store.state.sel], ['A', null]);
 });
 
-test('новый переход стирает «вперёд», новые данные — всю историю', () => {
+test('navigation clears forward history and loading data resets all history', () => {
   const { store } = loaded();
   store.open('A'); store.back(); store.open('m');
   assert.equal(store.canGoForward, false);
@@ -29,7 +29,7 @@ test('новый переход стирает «вперёд», новые да
   assert.equal(store.canGoBack, false);
 });
 
-test('выбор на том же уровне — не шаг истории: «назад» всегда меняет уровень', () => {
+test('selecting an item in the same view leaves navigation history intact', () => {
   const { store, log } = loaded();
   store.open('A');
   store.open('A', { type: 'node', id: 'm' });
@@ -41,13 +41,13 @@ test('выбор на том же уровне — не шаг истории: �
   assert.deepEqual([store.canGoBack, store.canGoForward], [false, true]);
 });
 
-test('незнакомый уровень открывает весь проект', () => {
+test('an unknown view opens the project overview', () => {
   const { store } = loaded();
-  store.open('нет такого');
+  store.open('missing view');
   assert.equal(store.state.view, ROOT);
 });
 
-test('reveal открывает родителя и выбирает объект', () => {
+test('reveal opens the parent and selects the item', () => {
   const { store } = loaded();
   store.reveal('m');
   assert.deepEqual([store.state.view, store.state.sel.id], ['A', 'm']);
@@ -55,7 +55,7 @@ test('reveal открывает родителя и выбирает объек�
   assert.equal(store.state.view, ROOT);
 });
 
-test('подписчик знает, что именно изменилось', () => {
+test('subscribers receive the type of each state change', () => {
   const { store, log } = loaded();
   store.select({ type: 'node', id: 'A' });
   store.setDirection('in');
@@ -64,7 +64,7 @@ test('подписчик знает, что именно изменилось', 
   assert.deepEqual(log, ['selection', 'filter', 'selection', 'view']);
 });
 
-test('уровень просмотра нельзя присвоить напрямую через store.state', () => {
+test('store state prevents assigning the view directly', () => {
   const { store } = loaded();
   assert.throws(() => { store.state.view = 'A'; }, TypeError);
 });

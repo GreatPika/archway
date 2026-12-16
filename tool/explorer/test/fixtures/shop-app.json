@@ -2,7 +2,7 @@
  "subsystems": [
   {
    "id": "Catalog",
-   "responsibility": "Товары, цены и поиск по ассортименту",
+   "responsibility": "Products, pricing, and catalog search",
    "parent_id": null,
    "children": [
     {
@@ -22,7 +22,7 @@
   },
   {
    "id": "Fulfillment",
-   "responsibility": "Сборка и доставка оплаченных заказов",
+   "responsibility": "Picking and shipping paid orders",
    "parent_id": "Orders",
    "children": [
     {
@@ -38,7 +38,7 @@
   },
   {
    "id": "Orders",
-   "responsibility": "Оформление, расчёт и выполнение заказов",
+   "responsibility": "Checkout, order totals, and fulfillment",
    "parent_id": null,
    "children": [
     {
@@ -97,7 +97,7 @@
   },
   {
    "id": "Payments",
-   "responsibility": "Приём платежей и возвраты",
+   "responsibility": "Payment processing and refunds",
    "parent_id": null,
    "children": [
     {
@@ -131,7 +131,7 @@
   },
   {
    "id": "Platform",
-   "responsibility": "Общая инфраструктура — хранение, сеть, журналы",
+   "responsibility": "Shared storage, networking, and logging infrastructure",
    "parent_id": null,
    "children": [
     {
@@ -151,7 +151,7 @@
   },
   {
    "id": "Storefront",
-   "responsibility": "Экраны покупателя — каталог, корзина, профиль",
+   "responsibility": "Storefront screens for the catalog, cart, and customer profile",
    "parent_id": null,
    "children": [
     {
@@ -192,7 +192,7 @@
  "modules": [
   {
    "id": "CardProvider",
-   "responsibility": "Адаптер банковского эквайринга",
+   "responsibility": "Card acquiring adapter",
    "parent_id": "Payments",
    "owns": [
     "lib/payments/card/"
@@ -204,7 +204,7 @@
   },
   {
    "id": "CartScreen",
-   "responsibility": "Корзина и переход к оформлению",
+   "responsibility": "Shopping cart and checkout entry",
    "parent_id": "Storefront",
    "owns": [
     "lib/storefront/cart_screen/"
@@ -216,7 +216,7 @@
   },
   {
    "id": "CatalogScreen",
-   "responsibility": "Экран каталога и карточки товара",
+   "responsibility": "Catalog screen and product cards",
    "parent_id": "Storefront",
    "owns": [
     "lib/storefront/catalog_screen/"
@@ -228,7 +228,7 @@
   },
   {
    "id": "Checkout",
-   "responsibility": "Оформление заказа — корзина, черновик, оплата",
+   "responsibility": "Checkout with the cart, order draft, and payment",
    "parent_id": "Orders",
    "owns": [
     "lib/orders/checkout/",
@@ -245,7 +245,7 @@
   },
   {
    "id": "Logging",
-   "responsibility": "Структурные журналы и метрики",
+   "responsibility": "Structured logging and metrics",
    "parent_id": "Platform",
    "owns": [
     "lib/platform/logging/"
@@ -257,7 +257,7 @@
   },
   {
    "id": "Network",
-   "responsibility": "HTTP-клиент, повторы, таймауты",
+   "responsibility": "HTTP client, retries, and timeouts",
    "parent_id": "Platform",
    "owns": [
     "lib/platform/network/"
@@ -269,7 +269,7 @@
   },
   {
    "id": "OrderModel",
-   "responsibility": "Сущности и инварианты заказа",
+   "responsibility": "Order entities and invariants",
    "parent_id": "Orders",
    "owns": [
     "lib/orders/model/"
@@ -281,7 +281,7 @@
   },
   {
    "id": "OrderRepository",
-   "responsibility": "Сохранение и загрузка заказов",
+   "responsibility": "Order persistence and retrieval",
    "parent_id": "Orders",
    "owns": [
     "lib/orders/repository/"
@@ -293,7 +293,7 @@
   },
   {
    "id": "OrdersApi",
-   "responsibility": "Публичный фасад подсистемы заказов",
+   "responsibility": "Public facade of the orders subsystem",
    "parent_id": "Orders",
    "owns": [
     "lib/orders/api/"
@@ -305,7 +305,7 @@
   },
   {
    "id": "PaymentGateway",
-   "responsibility": "Единая точка приёма платежа",
+   "responsibility": "Single entry point for receiving payments",
    "parent_id": "Payments",
    "owns": [
     "lib/payments/gateway/"
@@ -317,7 +317,7 @@
   },
   {
    "id": "Picking",
-   "responsibility": "Сборка заказа на складе",
+   "responsibility": "Order picking and packing in the warehouse",
    "parent_id": "Fulfillment",
    "owns": [
     "lib/orders/fulfillment/picking/"
@@ -329,7 +329,7 @@
   },
   {
    "id": "PriceList",
-   "responsibility": "Актуальные цены и акции",
+   "responsibility": "Current prices and promotions",
    "parent_id": "Catalog",
    "owns": [
     "lib/catalog/prices/"
@@ -341,7 +341,7 @@
   },
   {
    "id": "Pricing",
-   "responsibility": "Расчёт итоговой суммы, скидок и налогов",
+   "responsibility": "Order totals, discounts, and taxes",
    "parent_id": "Orders",
    "owns": [
     "lib/orders/pricing/"
@@ -353,7 +353,7 @@
   },
   {
    "id": "ProductCatalog",
-   "responsibility": "Товары и их характеристики",
+   "responsibility": "Products and their attributes",
    "parent_id": "Catalog",
    "owns": [
     "lib/catalog/products/"
@@ -365,7 +365,7 @@
   },
   {
    "id": "ProfileScreen",
-   "responsibility": "Профиль и история заказов",
+   "responsibility": "Customer profile and order history",
    "parent_id": "Storefront",
    "owns": [
     "lib/storefront/profile_screen/"
@@ -377,7 +377,7 @@
   },
   {
    "id": "Refunds",
-   "responsibility": "Возвраты и частичные возвраты",
+   "responsibility": "Full and partial refunds",
    "parent_id": "Payments",
    "owns": [
     "lib/payments/refunds/"
@@ -387,7 +387,7 @@
   },
   {
    "id": "Search",
-   "responsibility": "Полнотекстовый поиск по товарам",
+   "responsibility": "Full-text product search",
    "parent_id": "Catalog",
    "owns": [
     "lib/catalog/search/"
@@ -399,7 +399,7 @@
   },
   {
    "id": "SessionState",
-   "responsibility": "Состояние сессии покупателя",
+   "responsibility": "Customer session state",
    "parent_id": "Storefront",
    "owns": [
     "lib/storefront/session_state/"
@@ -411,7 +411,7 @@
   },
   {
    "id": "Shipping",
-   "responsibility": "Передача в доставку и трекинг",
+   "responsibility": "Shipping handoff and tracking",
    "parent_id": "Fulfillment",
    "owns": [
     "lib/orders/fulfillment/shipping/"
@@ -423,7 +423,7 @@
   },
   {
    "id": "Storage",
-   "responsibility": "Локальное и облачное хранилище",
+   "responsibility": "Local and cloud storage",
    "parent_id": "Platform",
    "owns": [
     "lib/platform/storage/"

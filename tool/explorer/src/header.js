@@ -7,7 +7,7 @@ export function levelSummary(model, id) {
   if (e?.kind === 'mod') return { tag: tagline('mod'), name: id, title: named('mod', esc(id)), text: `${ownsText(e)} · ${nPub(e.public.length)}` };
   const parts = model.childrenOf(id), subs = parts.filter(x => model.get(x).kind === 'sub').length, mods = parts.length - subs;
   return { tag: e ? tagline('sub') : '', name: title(id), title: e ? named('sub', esc(id)) : title(id),
-    text: [e?.layers && typed('layer', plural(e.layers.length, 'слой', 'слоя', 'слоёв')), subs && typed('sub', nSubs(subs)), mods && typed('mod', nMods(mods))].filter(Boolean).join(' · ') || 'пока пусто' };
+    text: [e?.layers && typed('layer', plural(e.layers.length, 'layer')), subs && typed('sub', nSubs(subs)), mods && typed('mod', nMods(mods))].filter(Boolean).join(' · ') || 'Empty' };
 }
 
 const SEPARATOR = `<li aria-hidden="true">${icon('chevron-right')}</li>`;

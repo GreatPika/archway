@@ -12,28 +12,28 @@ const model = project({
 });
 const edge = (view, key) => view.edges.find(e => e.key === key);
 
-test('связи модулей сворачиваются в одну стрелку между подсистемами', () => {
+test('module links are grouped into one arrow between subsystems', () => {
   const view = buildView(model, ROOT);
   assert.deepEqual(view.edges.map(e => e.key).sort(), ['Orders>Pay', 'UI>Orders']);
   assert.equal(edge(view, 'Orders>Pay').links.length, 2);
   assert.equal(view.inside, null);
 });
 
-test('связь внутри одного блока стрелкой не становится', () => {
+test('links within a single block do not produce arrows', () => {
   assert.equal(edge(buildView(model, ROOT), 'Orders>Orders'), undefined);
 });
 
-test('подсистема: внутри её слои, снаружи соседи — сверху кто может использовать, снизу кого', () => {
+test('subsystem layers stay inside, with consumers above and dependencies below', () => {
   const view = buildView(model, 'Orders');
   assert.deepEqual(view.inside, ['Api', 'Core']);
   assert.deepEqual(view.layers.map(l => [l.n, l.id, l.keys]), [[1, 'api', ['Api']], [2, 'domain', ['Core']]]);
   assert.deepEqual(view.neighbours, { in: ['in:UI'], out: ['out:Pay'] });
-  assert.deepEqual(buildView(model, 'Pay').layers, [], 'без слоёв в YAML полос слоёв нет');
+  assert.deepEqual(buildView(model, 'Pay').layers, [], 'layer bands require layers in the policy');
   assert.deepEqual(view.nodes.map(n => n.key), ['Api', 'Core', 'in:UI', 'out:Pay']);
   assert.deepEqual([edge(view, 'Api>Pay').outside, edge(view, 'Api>Core').outside], [true, false]);
 });
 
-test('сосед, с разрешением в обе стороны стоит с обеих сторон — и у подсистемы, и у модуля', () => {
+test('bidirectional neighbors appear on both sides of modules and subsystems', () => {
   const both = project({ subs: [{ id: 'S' }], mods: [{ id: 'a', in: 'S' }, { id: 'X' }], links: ['X>a', 'a>X'] });
   for (const id of ['S', 'a']) {
     const view = buildView(both, id);
@@ -42,14 +42,25 @@ test('сосед, с разрешением в обе стороны стоит 
   }
 });
 
-test('открытый модуль: на каждый вход своя стрелка, без входов — в сам модуль', () => {
-  const two = project({ mods: [{ id: 'A' }, { id: 'B', public: ['x.dart', 'y.dart'] }], links: ['A>B'] });
-  assert.deepEqual(buildView(two, 'B').edges.map(e => e.b), ['file:x.dart', 'file:y.dart']);
-  const none = project({ mods: [{ id: 'A' }, { id: 'B', public: [] }], links: ['A>B'] });
-  assert.deepEqual(buildView(none, 'B').edges.map(e => e.b), ['B']);
+test('each incoming allowance ends at the open module', () => {
+  for (const publicFiles of [['x.dart', 'y.dart'], []]) {
+    const m = project({ mods: [{ id: 'A' }, { id: 'B', public: publicFiles }, { id: 'C' }], links: ['A>B', 'C>B', 'B>A'] });
+    const view = buildView(m, 'B');
+    assert.deepEqual(view.edges.map(e => [e.a, e.b]), [['in:A', 'B'], ['in:C', 'B'], ['B', 'out:A']]);
+    assert.deepEqual(view.edges.flatMap(e => e.links), m.links);
+    const incoming = view.edges[0];
+    const selected = highlight(view, m, { type: 'edge', key: incoming.key }, 'both');
+    assert.deepEqual([...selected.edges], [incoming.key]);
+    assert.deepEqual([...selected.lit].sort(), ['B', 'in:A']);
+    for (const path of publicFiles) {
+      const file = highlight(view, m, { type: 'file', mod: 'B', path }, 'both');
+      assert.deepEqual([...file.selected], ['file:' + path]);
+      assert.deepEqual([...file.edges], [], 'a module allowance does not establish file access');
+    }
+  }
 });
 
-test('подсветка учитывает выбранное направление', () => {
+test('highlighting respects the selected direction', () => {
   const view = buildView(model, 'Orders'), sel = { type: 'node', id: 'Api' };
   assert.equal(highlight(view, model, null, 'both'), null);
   assert.equal(highlight(view, model, sel, 'both').edges.size, 3);
@@ -57,19 +68,19 @@ test('подсветка учитывает выбранное направле�
   assert.deepEqual([...highlight(view, model, sel, 'out').lit].sort(), ['Api', 'Core', 'out:Pay']);
 });
 
-test('выбор слоя подсвечивает его участников и их связи', () => {
+test('selecting a layer highlights its members and their links', () => {
   const h = highlight(buildView(model, 'Orders'), model, { type: 'layer', sub: 'Orders', id: 'domain' }, 'both');
   assert.deepEqual([...h.selected], ['Core']);
   assert.deepEqual([...h.edges].sort(), ['Api>Core']);
 });
 
-test('направление действует и на выбранный слой', () => {
+test('the direction filter also applies to a selected layer', () => {
   const edges = dir => [...highlight(buildView(model, 'Orders'), model, { type: 'layer', sub: 'Orders', id: 'domain' }, dir).edges];
   assert.deepEqual(edges('out'), []);
   assert.deepEqual(edges('in'), ['Api>Core']);
 });
 
-for (const name of EXAMPLES) test(`${name}: на каждом экране стрелки ведут в существующие блоки, ключи не повторяются`, () => {
+for (const name of EXAMPLES) test(`${name}: all views have unique arrows with existing endpoints`, () => {
   const m = example(name);
   for (const id of [ROOT, ...m.ids()]) {
     const view = buildView(m, id);
