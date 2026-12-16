@@ -129,8 +129,13 @@ final class ProjectFormat {
         nativeNames.admits(parts.last);
   }
 
-  bool admitsPackageSelector(Object? value) {
+  /// An explicit policy dialect binding selects its projected entry grammar.
+  /// Without that binding, alternate formats retain their native vocabulary.
+  bool admitsPackageSelector(Object? value, {String? policyPattern}) {
     if (value is! String) return false;
+    if (_policyUseSelector != null && policyPattern != null) {
+      return RegExp(policyPattern, unicode: true).hasMatch(value);
+    }
     final parts = value.split(':');
     return parts.length == 2 &&
         parts.first == packageNamespace &&

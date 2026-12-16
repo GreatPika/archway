@@ -128,7 +128,136 @@ String? _validateShape(
       _validateExternal(policy, format) ??
       _validateStructure(policy, format, admitsTemplate) ??
       _validateReachability(policy, format) ??
+      (policy.containsKey('forbidden_dependencies')
+          ? _directShapeError(
+              policy['forbidden_dependencies'],
+              _directShape,
+              '/forbidden_dependencies',
+              format,
+            )
+          : null) ??
       _validateExamples(policy, format);
+}
+
+const _directShape = policyDirectShape;
+
+String? _directShapeError(
+  Object? value,
+  Map<String, Object?> shape,
+  String pointer,
+  ProjectFormat format,
+) {
+  if (shape['oneOf'] case final List<Object?> alternatives) {
+    return _directAlternativeError(value, alternatives, pointer, format);
+  }
+  return switch (shape['type']) {
+    'string' => _directString(value, shape, format) ? null : pointer,
+    'array' => _directArrayError(value, shape, pointer, format),
+    'object' => _directObjectError(value, shape, pointer, format),
+    _ => throw StateError('Unsupported generated direct shape.'),
+  };
+}
+
+String? _directAlternativeError(
+  Object? value,
+  List<Object?> alternatives,
+  String pointer,
+  ProjectFormat format,
+) {
+  String? selectedError;
+  final knownFields = <String>{};
+  for (final alternative in alternatives) {
+    final option = alternative as Map<String, Object?>;
+    final fields = (option['properties'] as Map<String, Object?>).keys;
+    knownFields.addAll(fields);
+    final error = _directShapeError(value, option, pointer, format);
+    if (error == null) return null;
+    if (value is Map<Object?, Object?> &&
+        fields.toSet().containsAll(value.keys)) {
+      selectedError = error;
+    }
+  }
+  if (value is Map<Object?, Object?>) {
+    for (final field in value.keys) {
+      if (!knownFields.contains(field)) {
+        return '$pointer/${_pointerKey(field as String)}';
+      }
+    }
+  }
+  return selectedError ?? pointer;
+}
+
+String? _directArrayError(
+  Object? value,
+  Map<String, Object?> shape,
+  String pointer,
+  ProjectFormat format,
+) {
+  if (value is! List<Object?> ||
+      value.length < (shape['minItems'] as int? ?? 0)) {
+    return pointer;
+  }
+  for (final (index, item) in value.indexed) {
+    final error = _directShapeError(
+      item,
+      shape['items'] as Map<String, Object?>,
+      '$pointer/$index',
+      format,
+    );
+    if (error != null) return error;
+  }
+  return null;
+}
+
+// One ordered closed-object transaction preserves original unknown, type and missing-field pointers.
+// Splitting property iteration from required-field admission would obscure first-error precedence.
+// ignore: halstead-volume, cyclomatic-complexity
+String? _directObjectError(
+  Object? value,
+  Map<String, Object?> shape,
+  String pointer,
+  ProjectFormat format,
+) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  final properties = shape['properties'] as Map<String, Object?>? ?? const {};
+  for (final entry in value.entries) {
+    final location = '$pointer/${_pointerKey(entry.key as String)}';
+    if (shape['propertyNames'] case final Map<String, Object?> names) {
+      if (_directShapeError(entry.key, names, location, format) != null) {
+        return location;
+      }
+    }
+    final field = properties[entry.key] ?? shape['additionalProperties'];
+    if (field == false) return location;
+    final error = _directShapeError(
+      entry.value,
+      field as Map<String, Object?>,
+      location,
+      format,
+    );
+    if (error != null) return error;
+  }
+  for (final key in shape['required'] as List<Object?>? ?? const []) {
+    if (!value.containsKey(key)) return '$pointer/$key';
+  }
+  return null;
+}
+
+bool _directString(
+  Object? value,
+  Map<String, Object?> shape,
+  ProjectFormat format,
+) {
+  if (value is! String) return false;
+  if (shape['selectorKind'] == 'use') return format.admitsUseSelector(value);
+  if (shape['selectorKind'] == 'package') {
+    return format.admitsPackageSelector(
+      value,
+      policyPattern: shape['pattern'] as String,
+    );
+  }
+  final pattern = shape['pattern'];
+  return pattern is! String || RegExp(pattern, unicode: true).hasMatch(value);
 }
 
 String? _validateDirectoryBasenames(

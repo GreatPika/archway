@@ -174,6 +174,86 @@ void main() {
     final unavailable = [
       {'edge': occurrence, 'file': null},
     ];
+    for (final (settled, excepted) in [
+      (false, false),
+      (true, false),
+      (false, true),
+    ]) {
+      final directPolicy = {
+        ...policy,
+        'external_dependencies': <String, Object?>{},
+        'forbidden_dependencies': {
+          'entry': {
+            'from': [
+              {'module': 'app'},
+            ],
+            'to': [
+              {'dependency': 'package:river', 'target_file': 'private.dart'},
+              if (settled) {'dependency': 'package:river'},
+            ],
+            if (excepted)
+              'except_from': [
+                {'path': 'lib/app/main.dart'},
+              ],
+          },
+        },
+      };
+      final pending = !settled && !excepted;
+      final directResult = jsonObject(jsonDecode(jsonEncode(correct)));
+      final directPayload = jsonObject(directResult['payload']);
+      final issue = jsonObjects(directPayload['violations']).single;
+      directResult['status'] = pending
+          ? 'incomplete'
+          : settled
+          ? 'negative'
+          : 'ok';
+      directResult['exit_code'] = pending
+          ? 2
+          : settled
+          ? 1
+          : 0;
+      directPayload['analysis_complete'] = !pending;
+      jsonObjects(jsonObject(directPayload['coverage'])['projects'])
+          .single['status'] = pending
+          ? 'partial'
+          : 'complete';
+      jsonObjects(jsonObject(directPayload['coverage'])['files'])
+          .single['analysis'] = pending
+          ? 'partial'
+          : 'complete';
+      directPayload['violations'] = [
+        if (settled)
+          {
+            ...issue,
+            'code': 'DEPENDENCY_FORBIDDEN',
+            'rule_pointer': '/forbidden_dependencies/entry',
+          },
+      ];
+      directPayload['unknowns'] = [
+        if (pending)
+          {
+            ...issue,
+            'code': 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+            'rule_pointer': null,
+          },
+      ];
+      expect(policySchema.errors(directPolicy), isEmpty);
+      expect(resultSchema.errors(directResult), isEmpty);
+      expect(() => invariants(directResult), returnsNormally);
+      expect(
+        () => verifyLinked(
+          directResult,
+          directPolicy,
+          namedKeys: keys,
+          namedFiles: unavailable,
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => verifyLinked(directResult, directPolicy, namedKeys: keys),
+        pending ? throwsFormatException : returnsNormally,
+      );
+    }
     const prefix =
         '/external_dependencies/modules/app/entrypoints/package:river';
     expect(policySchema.errors(policy), isEmpty);

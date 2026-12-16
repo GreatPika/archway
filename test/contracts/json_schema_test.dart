@@ -11,6 +11,95 @@ import '../../tool/validation/json_schema.dart';
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test('direct rule projection refuses unsupported forms', () {
+    final accepted = <String>[];
+    final mutations = <String, void Function(Map<String, Object?>)>{
+      'non-map rules': (root) => root['type'] = 'number',
+      'open rules': (root) => root['additionalProperties'] = true,
+      'missing items': (root) =>
+          ((root['additionalProperties'] as Map<String, Object?>)['properties']
+              as Map<String, Object?>)['from'] = {
+            'type': 'array',
+            'minItems': 1,
+          },
+      'non-string pattern': (root) =>
+          (root['propertyNames'] as Map<String, Object?>)['pattern'] = 7,
+      'wrong rule role': (root) =>
+          root['additionalProperties'] = {'type': 'string', 'pattern': '^x'},
+      'non-object alternative': (root) =>
+          ((((root['additionalProperties']
+                          as Map<String, Object?>)['properties']
+                      as Map<String, Object?>)['from']
+                  as Map<String, Object?>)['items']
+              as Map<String, Object?>)['oneOf'] = [
+            {'type': 'string'},
+          ],
+      'duplicate alternatives': (root) {
+        final choice =
+            (((root['additionalProperties']
+                            as Map<String, Object?>)['properties']
+                        as Map<String, Object?>)['from']
+                    as Map<String, Object?>)['items']
+                as Map<String, Object?>;
+        final rows = choice['oneOf'] as List<Object?>;
+        choice['oneOf'] = [rows.first, rows.first];
+      },
+      'overlapping alternatives': (root) {
+        final choice =
+            (((root['additionalProperties']
+                            as Map<String, Object?>)['properties']
+                        as Map<String, Object?>)['to']
+                    as Map<String, Object?>)['items']
+                as Map<String, Object?>;
+        final rows = choice['oneOf'] as List<Object?>;
+        (rows.last as Map<String, Object?>)['required'] = ['dependency'];
+      },
+    };
+    for (final mutation in mutations.entries) {
+      final schema = jsonObject(
+        jsonDecode(File(policySchemaSource).readAsStringSync()),
+      );
+      final root =
+          (schema['properties']
+                  as Map<String, Object?>)['forbidden_dependencies']
+              as Map<String, Object?>;
+      mutation.value(root);
+      try {
+        renderPolicyPatterns(jsonEncode(schema));
+        accepted.add(mutation.key);
+      } on FormatException {
+        /* Expected fail-closed generation. */
+      }
+    }
+    for (final (name, definition) in <(String, Map<String, Object?>)>[
+      ('directPackageSelector', {'type': 'string'}),
+      ('useSelector', {'type': 'string'}),
+      (
+        'directPackageSelector',
+        {
+          'type': 'array',
+          'items': {'type': 'string'},
+        },
+      ),
+      ('directPackageSelector', {'type': 'string', 'pattern': '['}),
+    ]) {
+      final schema = jsonObject(
+        jsonDecode(File(policySchemaSource).readAsStringSync()),
+      );
+      (schema[r'$defs'] as Map<String, Object?>)[name] = definition;
+      try {
+        renderPolicyPatterns(jsonEncode(schema));
+        accepted.add('$name: $definition');
+      } on FormatException {
+        /* Expected rejection at the resolved selector role. */
+      }
+    }
+    expect(
+      accepted,
+      isEmpty,
+      reason: 'Every unsupported form must fail at generation.',
+    );
+  });
   test('committed policy patterns match their schema source', () {
     final expected = renderPolicyPatterns(
       File(policySchemaSource).readAsStringSync(),

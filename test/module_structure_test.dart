@@ -410,7 +410,7 @@ _Reach? _targetFamily(String target) {
   if (target.startsWith('package:yaml/')) return _Reach.yaml;
   return switch (_role(target)) {
     'plan/policy_loader.dart' || 'plan/policy_admission.dart' => _Reach.loader,
-    'plan/plan.dart' => _Reach.query,
+    'plan/plan.dart' || 'plan/direct_dependency_rules.dart' => _Reach.query,
     'inspection/assessment.dart' => _Reach.assessment,
     'inspection/code_dependency_cycles.dart' => _Reach.assessment,
     'inspection/code_file_dependencies.dart' => _Reach.assessment,
@@ -1762,6 +1762,7 @@ void _reachabilityTests() {
   for (final target in [
     'lib/src/plan/policy_loader.dart',
     'lib/src/plan/plan.dart',
+    'lib/src/plan/direct_dependency_rules.dart',
     'lib/src/inspection/assessment.dart',
     'lib/src/inspection/code_dependency_cycles.dart',
     'lib/src/inspection/code_file_dependencies.dart',

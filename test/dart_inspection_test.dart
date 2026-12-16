@@ -26,6 +26,197 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('path-only direct ban survives confirmed unowned target', () async {
+    final root = await dartFixture(
+      main: "import '../orphan.dart';\n",
+      policy:
+          '$dartPolicy\nforbidden_dependencies:\n  orphan:\n    from: [{path: lib/app/}]\n    to: [{path: lib/orphan.dart}]\n',
+    );
+    final out = StringBuffer(), err = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'allows',
+        '--paths',
+        'lib/app/main.dart',
+        'lib/orphan.dart',
+      ], CliStreams(out, err)),
+      1,
+    );
+    final payload = jsonObject(
+      jsonObject(jsonDecode(out.toString()))['payload'],
+    );
+    expect(
+      [payload['policy_decision'], payload['reason'], payload['rule_pointer']],
+      ['undetermined', 'ownership_unknown', null],
+    );
+    await File('${root.path}/lib/orphan.dart')
+        .writeAsString('class Orphan {}\n');
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(
+      jsonObjects(report.payload['violations'])
+          .map((row) => [row['code'], row['rule_pointer']]),
+      unorderedEquals([
+        ['DEPENDENCY_FORBIDDEN', '/forbidden_dependencies/orphan'],
+        ['LOCAL_TARGET_UNOWNED', null],
+        ['SOURCE_UNOWNED', null],
+      ]),
+    );
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN')
+          .single['source_range'],
+      {
+        'path': 'lib/app/main.dart',
+        'start': {'line': 1, 'column': 1},
+        'end': {'line': 1, 'column': 25},
+      },
+    );
+  });
+  test('direct rules attribute conditional arms and both part directions', () async {
+    final root = await dartFixture(
+      main:
+          "import '../core/private.dart' if (dart.library.io) '../core/other.dart';\n"
+          "import 'missing.dart';\nexport '../core/private.dart';\npart 'piece.dart';\n",
+      policy:
+          '$dartPolicy\nforbidden_dependencies:\n  all_local:\n    from: [{path: lib/}]\n    to: [{path: lib/}]\n  indirect:\n    from: [{path: lib/app/a.dart}]\n    to: [{path: lib/app/c.dart}]\nforbidden_reachability:\n  indirect:\n    from: [{path: lib/app/a.dart}]\n    to: [{path: lib/app/c.dart}]\n',
+    );
+    await File('${root.path}/lib/core/other.dart')
+        .writeAsString('class Other {}\n');
+    await File('${root.path}/lib/app/piece.dart')
+        .writeAsString("part of 'main.dart';\n");
+    await File('${root.path}/lib/app/a.dart')
+        .writeAsString("import 'b.dart';\n");
+    await File('${root.path}/lib/app/b.dart')
+        .writeAsString("import 'c.dart';\n");
+    await File('${root.path}/lib/app/c.dart').writeAsString('class C {}\n');
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    expect(report.status, 'incomplete');
+    final direct = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN');
+    expect(
+      direct.map(
+        (row) => [row['path'], row['rule_pointer'], row['source_range']],
+      ),
+      [
+        for (final (source, line, end) in [
+          ('lib/app/a.dart', 1, 17),
+          ('lib/app/b.dart', 1, 17),
+          ('lib/app/main.dart', 1, 73),
+          ('lib/app/main.dart', 1, 73),
+          ('lib/app/main.dart', 3, 31),
+          ('lib/app/main.dart', 4, 19),
+          ('lib/app/piece.dart', 1, 21),
+        ])
+          [
+            source,
+            '/forbidden_dependencies/all_local',
+            {
+              'path': source,
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+          ],
+      ],
+    );
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN'),
+      [
+        {
+          'code': 'REACHABILITY_FORBIDDEN',
+          'severity': 'error',
+          'message':
+              'Forbidden reachability rule "indirect": "lib/app/a.dart" → "lib/app/b.dart" → "lib/app/c.dart". Edges: "lib/app/a.dart":1:1-1:17 (project "app", context "$context"); "lib/app/b.dart":1:1-1:17 (project "app", context "$context").',
+          'rule_pointer': '/forbidden_reachability/indirect',
+          'path': 'lib/app/a.dart',
+          'project_id': 'app',
+          'source_range': {
+            'path': 'lib/app/a.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 17},
+          },
+          'recovery_hints': <String>[],
+        },
+      ],
+    );
+    expect(
+      direct.map((row) => row['message']),
+      containsAll([
+        contains('lib/core/private.dart'),
+        contains('lib/core/other.dart'),
+        contains('lib/app/piece.dart'),
+        contains('lib/app/main.dart'),
+      ]),
+    );
+  });
+  test('direct SDK ban follows the proved named target', () async {
+    final root = await dartFixture(
+      main: "import 'dart:io';\n",
+      policy:
+          '$dartPolicy\nforbidden_dependencies:\n  platform:\n    from: [{module: app}]\n    to: [{dependency: dart:io}]\n',
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final direct = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN')
+        .toList();
+    expect(direct, hasLength(1));
+    expect(direct.single['rule_pointer'], '/forbidden_dependencies/platform');
+    expect(direct.single['message'], contains('dart:io'));
+    expect(direct.single['source_range'], {
+      'path': 'lib/app/main.dart',
+      'start': {'line': 1, 'column': 1},
+      'end': {'line': 1, 'column': 18},
+    });
+  });
+  test('direct bans retain both directive occurrences and legacy denial', () async {
+    final root = await dartFixture(
+      main: "import '../core/private.dart';\nexport '../core/private.dart';\n",
+      policy:
+          '$dartPolicy\nforbidden_dependencies:\n  boundary:\n    from: [{path: lib/app/}]\n    to: [{path: lib/core/}]\n',
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final direct = jsonObjects(report.payload['violations'])
+        .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN')
+        .toList();
+    expect(
+      direct.map(
+        (row) => [row['path'], row['rule_pointer'], row['source_range']],
+      ),
+      [
+        for (final (line, end) in [(1, 31), (2, 31)])
+          [
+            'lib/app/main.dart',
+            '/forbidden_dependencies/boundary',
+            {
+              'path': 'lib/app/main.dart',
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+          ],
+      ],
+    );
+    expect(
+      jsonObjects(report.payload['violations'])
+          .where((row) => row['code'] == 'DEPENDENCY_NOT_ALLOWED'),
+      hasLength(2),
+    );
+  });
   test(
     'extraction failure retains earlier edges and visits later cells',
     () async {

@@ -29,6 +29,124 @@ nodes:
 // verdicts and repaired shape controls; splitting callbacks would hide each setup.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test('direct example uncertainty and pinned legacy precedence stay distinct', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-direct-priority-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    const rules = '''
+forbidden_dependencies:
+  entry:
+    from: [{module: UI}]
+    to: [{dependency: package:river, target_file: hidden.dart}]
+''';
+    for (final (legacy, assertion, code, actual)
+        in <(String, String, String?, String?)>[
+          (
+            '',
+            'expect: allowed',
+            'POLICY_EXAMPLE_UNEVALUABLE',
+            'undetermined/external_target_unknown',
+          ),
+          (
+            'external_dependencies: {modules: {UI: {deny: [package:river]}}}',
+            'expect: denied',
+            null,
+            null,
+          ),
+          (
+            'external_dependencies: {modules: {UI: {deny: [package:river]}}}',
+            'expect: denied, reason: external_denied',
+            'POLICY_EXAMPLE_UNEVALUABLE',
+            'denied/external_denied',
+          ),
+          (
+            '',
+            'target_file: hidden.dart, expect: denied, reason: not_allowed',
+            null,
+            null,
+          ),
+          ('', 'target_file: public.dart, expect: allowed', null, null),
+        ]) {
+      final extra = assertion.startsWith('target_file:')
+          ? assertion.split(', ').first
+          : '';
+      final expected = extra.isEmpty
+          ? assertion
+          : assertion.split(', ').skip(1).join(', ');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        '$_base$rules\n$legacy\nexamples:\n  - {from: ui/a.dart, to: {dependency: package:river${extra.isEmpty ? '' : ', $extra'}}, $expected}\n',
+      );
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+        evaluateExamples: true,
+      );
+      expect(result.status, code == null ? 'ok' : 'invalid_policy');
+      if (code != null) {
+        expect(result.diagnostics.single.code, code);
+        expect(result.diagnostics.single.rulePointer, '/examples/0');
+        expect(result.diagnostics.single.message, contains(actual));
+      }
+    }
+  });
+  test(
+    'entry selectors preserve meaning when target_file appears first',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-entry-order-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/architecture.yaml').writeAsString('''$_base
+forbidden_dependencies:
+  entry:
+    from: [{module: UI}]
+    to: [{target_file: hidden.dart, dependency: package:river}]
+examples:
+  - {from: ui/a.dart, to: {dependency: package:river, target_file: hidden.dart}, expect: denied, reason: not_allowed}
+''');
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+        evaluateExamples: true,
+      );
+      expect(
+        result.status,
+        'ok',
+        reason: result.diagnostics.map((row) => row.message).join(),
+      );
+    },
+  );
+  test(
+    'named examples prefer a proved direct rule after an unknown rule',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-direct-examples-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/architecture.yaml').writeAsString('''$_base
+forbidden_dependencies:
+  entry:
+    from: [{module: UI}]
+    to: [{dependency: package:river, target_file: hidden.dart}]
+  whole:
+    from: [{module: UI}]
+    to: [{dependency: package:river}]
+examples:
+  - {from: ui/a.dart, to: {dependency: package:river}, expect: denied, reason: not_allowed}
+''');
+      final result = await loadPlan(
+        RepositorySelection(root.path),
+        format: dartProjectFormat,
+        evaluateExamples: true,
+      );
+      expect(
+        result.status,
+        'ok',
+        reason: result.diagnostics.map((row) => row.message).join(),
+      );
+    },
+  );
   test('runtime examples admit local shape and retain original invalid fields', () async {
     final root = await Directory.systemTemp.createTemp('archway-examples-');
     addTearDown(() => root.delete(recursive: true));
