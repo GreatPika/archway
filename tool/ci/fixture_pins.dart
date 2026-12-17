@@ -1,8 +1,8 @@
 import 'dart:ffi';
 
-// Reviewed official fixture releases, retrieved 2026-10-12.
-const fixtureDartVersion = '3.13.3';
-const fixtureFlutterVersion = '3.47.4';
+// Official stable Flutter archives and their bundled Dart SDK.
+const fixtureDartVersion = '3.14.3';
+const fixtureFlutterVersion = '3.50.3';
 const fixtureGitPackageName = 'path';
 const fixtureGitUrl = 'https://github.com/dart-lang/core.git';
 const fixtureGitPackageSubpath = 'pkgs/path';
@@ -11,17 +11,18 @@ const fixtureCollectionVersion = '1.19.1';
 const fixtureFlutterPins = <String, ({Abi abi, String archive, String sha256})>{
   'linux-x64': (
     abi: Abi.linuxX64,
-    archive: 'stable/linux/flutter_linux_3.47.4-stable.tar.xz',
-    sha256: '5b45f0ceda99b9bebdc873e7e69f6450aeb4c30f454b505e2e62fc9255a907d3',
+    archive: 'stable/linux/flutter_linux_$fixtureFlutterVersion-stable.tar.xz',
+    sha256: '2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce',
   ),
   'macos-arm64': (
     abi: Abi.macosArm64,
-    archive: 'stable/macos/flutter_macos_arm64_3.47.4-stable.zip',
-    sha256: 'c6af6fa1d64946167b8637ba4c5a7bb3b8574729a1ebe931decd4924dbab7061',
+    archive:
+        'stable/macos/flutter_macos_arm64_$fixtureFlutterVersion-stable.zip',
+    sha256: '2a6c9fef5472d4edf8ca56ac32ba9b09220146c10e07ca219cd4b7d65cb981ae',
   ),
   'windows-x64': (
     abi: Abi.windowsX64,
-    archive: 'stable/windows/flutter_windows_3.47.4-stable.zip',
-    sha256: '31173300481bd06e377fd55ee84214689648b1817563efd7b450b7b78bdf351a',
+    archive: 'stable/windows/flutter_windows_$fixtureFlutterVersion-stable.zip',
+    sha256: '83e0f5179acbef95a2f01db609753820296834fb7b4e15907a425726fb9963b3',
   ),
 };
