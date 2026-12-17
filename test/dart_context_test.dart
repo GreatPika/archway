@@ -715,7 +715,7 @@ void main() {
       _expectPackageMapFailure(
         report,
         'DART_PACKAGE_CONFIG_INVALID',
-        'Prepared package config version 2 is required.',
+        'Invalid prepared package configuration: configVersion must be 2.',
       );
       expect(
         jsonObjects(report.payload['tool_errors']).last['source_range'],
@@ -728,7 +728,7 @@ void main() {
     (
       'configVersion range',
       '{"configVersion":3,"packages":[]}',
-      'configVersion is outside the parser range 1 to 2. Version 2 is required',
+      'configVersion must be 2',
     ),
     (
       'invalid package name',

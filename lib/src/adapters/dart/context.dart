@@ -1050,8 +1050,6 @@ const _packageConfigReasons = {
   'packageUri is not a JSON string': 'packageUri is not a JSON string',
   'languageVersion is not a JSON string':
       'languageVersion is not a JSON string',
-  'Must be in the range 1 to 2':
-      'configVersion is outside the parser range 1 to 2. Version 2 is required',
   'Not a valid package name': 'invalid package name',
   'Must not be a package URI': 'rootUri must not use the package scheme',
   'The package URI root is not below the package root':
@@ -1075,8 +1073,15 @@ _PreparedPackages _preparedPackages(
   String repositoryRoot,
 ) {
   final contents = resources.getFile(configPath).readAsStringSync();
+  const versionFailure =
+      'Invalid prepared package configuration: configVersion must be 2.';
   try {
     package_config.PackageConfig.parseString(contents, File(configPath).uri);
+  } on package_config.PackageConfigVersionException catch (_, stack) {
+    Error.throwWithStackTrace(
+      _packageConfigFailure(repositoryRoot, configPath, versionFailure),
+      stack,
+    );
   } on FormatException catch (error, stack) {
     final offset = error.source == contents ? error.offset : null;
     Error.throwWithStackTrace(
@@ -1094,11 +1099,7 @@ _PreparedPackages _preparedPackages(
   }
   final config = version2PackageConfigMap(jsonDecode(contents));
   if (config == null) {
-    throw _packageConfigFailure(
-      repositoryRoot,
-      configPath,
-      'Prepared package config version 2 is required.',
-    );
+    throw _packageConfigFailure(repositoryRoot, configPath, versionFailure);
   }
   final entries = packageConfigEntries(config);
   if (entries == null) {
