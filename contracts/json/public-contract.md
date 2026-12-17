@@ -61,31 +61,31 @@ Allow `--version` and `--help` alone or `COMMAND --help` without operational opt
 
 ## Exact status/exit mapping
 
-| Status | Exit | Condition |
-| --- | --- | --- |
-| `ok` | 0 | Successful operation, including dry-run |
-| `negative` | 1 | Unmatched owner or node path, denied or undetermined permission, complete check with violations |
-| `incomplete` | 2 | Valid policy with incomplete analysis, including runtime failure or changed inputs. Retain known violations. |
-| `invalid_policy` | 2 | Parsing, version, schema or semantic failure. Both `policy_valid` and `analysis_complete` are false. Other query payloads are null. |
-| `error` | 2 | I/O, unknown ID, init conflict or unrecoverable failure. Keep available check report or [init outcome](#safe-init-including-partial-outcomes). |
-| `usage_error` | 64 | Grammar violation, invalid CLI path or pagination, missing or non-directory root. Null payload, no side effects. |
+```text
+Policy version: 3
+JSON schema version: 3
 
-Reject usage first (`USAGE_ERROR`). Access failures give `error`.
-Follow policy links to a regular file. Failed type checks or reads give
-`POLICY_READ_FAILED` without a hash. Invalid policy stops inspection.
-Continue independent projects after failures. Incomplete outranks violations and success.
-Warnings never change exit status.
+ok: 0
+negative: 1
+invalid_policy: 2
+incomplete: 2
+error: 2
+usage_error: 64
+```
 
-Before policy publication, cancellation (including reference probes) gives
-`POLICY_LOAD_CANCELLED`, `error/2`. Retain only a fully accepted hash.
-Return null query payloads or an invalid, incomplete check. Start no queries,
-adapters or writes. After publication report `INSPECTION_CANCELLED`,
-`incomplete/2` with findings. Issued SDK requests may finish.
+Policy and response versions evolve independently. Require exact integers and version incompatible changes.
+Return one UTF-8 JSON object plus LF on stdout by default. Keep nulls and empty arrays.
+Only export sends JSON diagnostics to stderr, with the document on stdout or in `--out`.
 
-Successful policy commands require root, policy path and hash. Errors require
-diagnostics. Use the envelope for queries, init and global check failures.
-Keep check findings and policy warnings in their payload channels without
-duplication. Validate and check warn `EMPTY_PLAN` exactly when projects and modules are both empty.
+Reject usage errors before side effects. Access failures, unknown IDs and init conflicts give `error`.
+Follow policy links to a regular file. Type or read failures give `POLICY_READ_FAILED` without a hash.
+Invalid policy stops inspection. Before publication, `POLICY_LOAD_CANCELLED` gives `error`.
+Keep only a fully acquired hash and start no queries, adapters or writes. During inspection,
+`INSPECTION_CANCELLED` gives `incomplete`. Settle issued work and retain proved findings.
+Incompleteness outranks violations. Keep check findings and policy warnings out of duplicate envelope diagnostics.
+Validate and check warn `EMPTY_PLAN` exactly when both projects and nodes are empty.
+Unmatched paths, denied or undetermined permissions and complete checks with violations give `negative`.
+Warnings never change status. See [query cases](../../test/query_cli_test.dart) and [cancellation](../../test/policy_loading_cancellation_test.dart).
 
 ## Typed command payloads
 

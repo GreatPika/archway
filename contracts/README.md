@@ -19,14 +19,11 @@ dart run tool/validation/generate_contracts.dart
 dart run contracts/run_tests.dart
 ```
 
-Edit [CLI help](../lib/src/cli/invocation.dart) for command syntax, the policy
-schema for Plan patterns and the result schema for shared export versions.
-The [generator](../tool/validation/generate_contracts.dart) refreshes these
-outputs and the [manifest](manifest.json). Review file additions and removals.
-Set `design_revision` separately for design changes.
-
-For read-only checks, pass `--check` to the generator or `--manifest-only`
-to the test runner for inventory and hashes alone.
+The [generator](../tool/validation/generate_contracts.dart) owns the CLI reference,
+[result](json/public-result.schema.json) command and status fields, exit codes,
+top-level `oneOf`, the full [export schema](json/export-diagnostics.schema.json)
+and [manifest](manifest.json) hashes. Use `--check` for read-only verification.
+Review inventory changes and set `design_revision` for design changes.
 
 In the [fixture index](json/fixture-index.json), `base` names a passing fixture.
 Tests reverse `rejection.changes` to build the failing input in memory.

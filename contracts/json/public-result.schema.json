@@ -5,13 +5,13 @@
   "properties": {
     "command": {
       "enum": [
+        "init",
         "validate",
         "owner",
         "node",
         "subsystem",
         "allows",
         "check",
-        "init",
         null
       ]
     },
@@ -56,8 +56,8 @@
       "enum": [
         "ok",
         "negative",
-        "incomplete",
         "invalid_policy",
+        "incomplete",
         "error",
         "usage_error"
       ]
@@ -273,7 +273,9 @@
         },
         "public": {
           "oneOf": [
-            { "const": "all" },
+            {
+              "const": "all"
+            },
             {
               "type": "array",
               "items": {
@@ -1756,47 +1758,113 @@
     "subsystem_id": {
       "type": "object",
       "properties": {
-        "mode": {"const": "id"},
+        "mode": {
+          "const": "id"
+        },
         "subsystem": {
           "type": "object",
           "properties": {
-            "id": {"type": "string", "minLength": 1},
-            "responsibility": {"type": "string", "minLength": 1},
-            "parent_id": {"type": ["string", "null"], "minLength": 1},
-            "ancestor_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "responsibility": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parent_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "ancestor_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
             "children": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {"type": "string", "minLength": 1},
-                  "kind": {"enum": ["module", "subsystem"]},
-                  "responsibility": {"type": "string", "minLength": 1}
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "module",
+                      "subsystem"
+                    ]
+                  },
+                  "responsibility": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 },
-                "required": ["id", "kind", "responsibility"],
+                "required": [
+                  "id",
+                  "kind",
+                  "responsibility"
+                ],
                 "additionalProperties": false
               }
             },
             "layers": {
               "anyOf": [
-                {"type": "null"},
-                {"type": "array", "minItems": 1, "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {"type": "string", "minLength": 1},
-                    "members": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
-                  },
-                  "required": ["id", "members"],
-                  "additionalProperties": false
-                }}
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "members": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "members"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
               ]
             }
           },
-          "required": ["id", "responsibility", "parent_id", "ancestor_ids", "children", "layers"],
+          "required": [
+            "id",
+            "responsibility",
+            "parent_id",
+            "ancestor_ids",
+            "children",
+            "layers"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["mode", "subsystem"],
+      "required": [
+        "mode",
+        "subsystem"
+      ],
       "additionalProperties": false
     },
     "subsystem_catalogue": {
@@ -1855,6 +1923,22 @@
     {
       "properties": {
         "command": {
+          "const": "init"
+        },
+        "status": {
+          "const": "ok"
+        },
+        "exit_code": {
+          "const": 0
+        },
+        "payload": {
+          "$ref": "#/$defs/init"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
           "const": "validate"
         },
         "status": {
@@ -1871,54 +1955,6 @@
     {
       "properties": {
         "command": {
-          "const": "validate"
-        },
-        "status": {
-          "const": "invalid_policy"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "validate"
-        },
-        "status": {
-          "const": "error"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "validate"
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
           "const": "owner"
         },
         "status": {
@@ -1929,70 +1965,6 @@
         },
         "payload": {
           "$ref": "#/$defs/owner"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "owner"
-        },
-        "status": {
-          "const": "negative"
-        },
-        "exit_code": {
-          "const": 1
-        },
-        "payload": {
-          "$ref": "#/$defs/owner"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "owner"
-        },
-        "status": {
-          "const": "invalid_policy"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "owner"
-        },
-        "status": {
-          "const": "error"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "owner"
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
         }
       }
     },
@@ -2025,74 +1997,23 @@
     {
       "properties": {
         "command": {
-          "const": "node"
+          "const": "subsystem"
         },
         "status": {
-          "const": "negative"
+          "const": "ok"
         },
         "exit_code": {
-          "const": 1
+          "const": 0
         },
         "payload": {
           "oneOf": [
             {
-              "$ref": "#/$defs/catalogue"
+              "$ref": "#/$defs/subsystem_catalogue"
             },
             {
-              "$ref": "#/$defs/node_id"
-            },
-            {
-              "$ref": "#/$defs/node_path"
+              "$ref": "#/$defs/subsystem_id"
             }
           ]
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "node"
-        },
-        "status": {
-          "const": "invalid_policy"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "node"
-        },
-        "status": {
-          "const": "error"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "node"
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
         }
       }
     },
@@ -2116,77 +2037,6 @@
               "$ref": "#/$defs/allows_paths"
             }
           ]
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "allows"
-        },
-        "status": {
-          "const": "negative"
-        },
-        "exit_code": {
-          "const": 1
-        },
-        "payload": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/allows_ids"
-            },
-            {
-              "$ref": "#/$defs/allows_paths"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "allows"
-        },
-        "status": {
-          "const": "invalid_policy"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "allows"
-        },
-        "status": {
-          "const": "error"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "allows"
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
         }
       }
     },
@@ -2209,6 +2059,71 @@
     {
       "properties": {
         "command": {
+          "const": "owner"
+        },
+        "status": {
+          "const": "negative"
+        },
+        "exit_code": {
+          "const": 1
+        },
+        "payload": {
+          "$ref": "#/$defs/owner"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "node"
+        },
+        "status": {
+          "const": "negative"
+        },
+        "exit_code": {
+          "const": 1
+        },
+        "payload": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/catalogue"
+            },
+            {
+              "$ref": "#/$defs/node_id"
+            },
+            {
+              "$ref": "#/$defs/node_path"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "allows"
+        },
+        "status": {
+          "const": "negative"
+        },
+        "exit_code": {
+          "const": 1
+        },
+        "payload": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/allows_ids"
+            },
+            {
+              "$ref": "#/$defs/allows_paths"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
           "const": "check"
         },
         "status": {
@@ -2216,6 +2131,82 @@
         },
         "exit_code": {
           "const": 1
+        },
+        "payload": {
+          "$ref": "#/$defs/check"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "enum": [
+            "validate",
+            "owner",
+            "node",
+            "subsystem",
+            "allows"
+          ]
+        },
+        "status": {
+          "const": "invalid_policy"
+        },
+        "exit_code": {
+          "const": 2
+        },
+        "payload": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "check"
+        },
+        "status": {
+          "const": "invalid_policy"
+        },
+        "exit_code": {
+          "const": 2
+        },
+        "payload": {
+          "$ref": "#/$defs/check"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "enum": [
+            "validate",
+            "owner",
+            "node",
+            "subsystem",
+            "allows"
+          ]
+        },
+        "status": {
+          "const": "error"
+        },
+        "exit_code": {
+          "const": 2
+        },
+        "payload": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "check"
+        },
+        "status": {
+          "const": "error"
+        },
+        "exit_code": {
+          "const": 2
         },
         "payload": {
           "$ref": "#/$defs/check"
@@ -2235,70 +2226,6 @@
         },
         "payload": {
           "$ref": "#/$defs/check"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "check"
-        },
-        "status": {
-          "const": "invalid_policy"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "$ref": "#/$defs/check"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "check"
-        },
-        "status": {
-          "const": "error"
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "$ref": "#/$defs/check"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "check"
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "init"
-        },
-        "status": {
-          "const": "ok"
-        },
-        "exit_code": {
-          "const": 0
-        },
-        "payload": {
-          "$ref": "#/$defs/init"
         }
       }
     },
@@ -2327,76 +2254,6 @@
     },
     {
       "properties": {
-        "command": {
-          "const": "init"
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": null
-        },
-        "status": {
-          "const": "usage_error"
-        },
-        "exit_code": {
-          "const": 64
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "subsystem"
-        },
-        "status": {
-          "const": "ok"
-        },
-        "exit_code": {
-          "const": 0
-        },
-        "payload": {
-          "oneOf": [{"$ref": "#/$defs/subsystem_catalogue"}, {"$ref": "#/$defs/subsystem_id"}]
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "subsystem"
-        },
-        "status": {
-          "enum": [
-            "error",
-            "invalid_policy"
-          ]
-        },
-        "exit_code": {
-          "const": 2
-        },
-        "payload": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "command": {
-          "const": "subsystem"
-        },
         "status": {
           "const": "usage_error"
         },
