@@ -5,6 +5,9 @@ Declare module ownership, responsibilities, public files and direct allowed
 permissions. Ask about a planned change before writing code; check prepared Dart
 projects; export the declared graph as Mermaid or interactive HTML.
 
+[Explore Archway’s own architecture](https://greatpika.github.io/archway/)
+to see the modules, allowed dependencies and linked contracts.
+
 ## Install
 
 See [GitHub Releases](https://github.com/GreatPika/archway/releases) for published versions and migration notes.

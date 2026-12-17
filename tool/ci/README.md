@@ -26,6 +26,15 @@ tags run the matrix. Actual candidate results establish the executed platform
 and installed-route evidence; workflow configuration alone does not establish
 acceptance. No separate manual matrix of OS versions or filesystems is required.
 
+## Architecture Pages
+
+The [Pages workflow](../../.github/workflows/architecture.yml) checks the root
+policy and exports a fresh graph on pushes to `main`. It publishes the graph
+and referenced local Markdown and JSON contracts together. Compare the
+[published revision](https://greatpika.github.io/archway/revision.txt) with
+`main` to check freshness. A scheduled run retries missed updates every six
+hours. Run the workflow manually on `main` to rebuild immediately.
+
 ## Optional genuine Dart and Flutter fixtures
 
 Preparation is separate from inspection. `prepare_fixtures.dart` prepares genuine
