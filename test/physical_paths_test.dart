@@ -34,6 +34,27 @@ nodes: []
 // and inventory controls retain genuine platform access checks and skips.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test('lexical prefixes fall back beyond classification limits', () {
+    final prefixes = PhysicalPathPrefixes();
+    expect(prefixes.forPath('/a/../b'), isNull);
+    expect(prefixes.forPath('/a//b'), isNull);
+    if (Platform.isWindows) {
+      expect(prefixes.forPath('/a'), isNull);
+      return;
+    }
+    expect(prefixes.forPath('/'.padRight(1024, 'a')), isNull);
+    expect(prefixes.forPath('/a' * 33), isNull);
+    expect(prefixes.forPath('/'.padRight(1023, 'a')), isNotNull);
+    expect(prefixes.forPath('/a' * 32), isNotNull);
+    for (var i = 2; i < 128; i++) {
+      expect(prefixes.forPath('/p$i'), isNotNull);
+    }
+    expect(prefixes.forPath('/extra'), isNull);
+    expect(prefixes.forPath('/p2'), isNotNull);
+    prefixes.clear();
+    expect(prefixes.forPath('/extra'), isNotNull);
+  });
+
   test('native trace follows platform dot ordering and rejects surviving invalid prefixes', () async {
     final root = await physicalFixture('[]', '[]');
     await File('${root.path}/ordinary').writeAsString('file');

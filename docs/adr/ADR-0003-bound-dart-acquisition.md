@@ -32,5 +32,6 @@ preserve evidence and ordering under cancellation.
 
 ## Current owners and enforcement
 
-The Dart adapter drains pending work at [serial boundaries](../spec/architecture.md#acquisition). Directive extraction controls
-when lazy compiler state is accessed.
+The [Dart adapter](../../lib/src/inspection/dart_adapter.dart) drains pending
+work at serial boundaries. [Directive extraction](../../lib/src/inspection/dart_directives.dart)
+controls when lazy compiler state is accessed.

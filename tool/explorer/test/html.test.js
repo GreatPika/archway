@@ -5,7 +5,7 @@ import { breadcrumbHTML } from '#explorer/header.js';
 import { inspectorHTML } from '#explorer/inspector.js';
 import { treeHTML } from '#explorer/tree.js';
 import { createTranslator } from '#explorer/translator.js';
-import { ROOT } from '#explorer/model.js';
+import { ROOT, createModel } from '#explorer/model.js';
 import { buildView } from '#explorer/view.js';
 import { EXAMPLES, example, project } from './helpers.js';
 
@@ -146,5 +146,19 @@ test('all owned files are public without a fabricated count or list', () => {
   ]) {
     assert.match(html, /All owned files are public/);
     assert.doesNotMatch(html, /3 public files|No public files/);
+  }
+});
+
+test('contract links resolve from the export and keep local filenames literal', () => {
+  const contracts = ['docs/a #?%&.md', 'https://example.org/a?x=1&y=2', 'javascript:alert(1)'];
+  for (const project_root of ['./', '../../']) {
+    const model = createModel({ source: { project_root }, subsystems: [], links: [],
+      modules: [{ id: 'Plan', responsibility: '', owns: [], public: [], contracts }] }, 'architecture.yaml');
+    const html = inspectorHTML({ model, view: 'Plan', sel: null }, buildView(model, 'Plan'));
+    const links = [...html.matchAll(/<a [^>]*href="([^"]+)" target="_blank" rel="noopener">/g)];
+    assert.deepEqual(links.map(match => match[1]), [
+      project_root + 'docs/a%20%23%3F%25%26.md', 'https://example.org/a?x=1&amp;y=2', project_root + 'javascript%3Aalert(1)',
+    ]);
+    assert.ok(html.includes('docs/a #?%&amp;.md</a>'));
   }
 });

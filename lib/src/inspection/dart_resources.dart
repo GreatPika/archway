@@ -216,7 +216,9 @@ class _ReadAttempts {
 }
 
 // No filesystem answers live here: every lookup follows ordinary acquisition.
-// FIFO bounds cover retained directories jointly with their validated children.
+// Bound directories and children separately so both empty and wide listings
+// count. A matching observation can skip key construction only. The project
+// journal still owns conflict detection and independent replay.
 class _RecordingDerivations {
   final _inventories =
       <

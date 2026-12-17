@@ -169,7 +169,12 @@ Future<int> _runPolicy(
     }
   }
   final document = invocation.options['--format'] == 'html'
-      ? formatExplorerHtml(plan, selection.policyPath, dictionary: dictionary)
+      ? formatExplorerHtml(
+          plan,
+          selection.policyPath,
+          outputPath: invocation.options['--out'],
+          dictionary: dictionary,
+        )
       : formatMermaid(plan, identity.policyHash as String);
   return renderer.export(
     result,

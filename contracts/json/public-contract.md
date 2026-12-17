@@ -233,7 +233,9 @@ or analysis runtime is needed. Apply [installation prerequisites](../compatibili
   public entries and contract references. Omit the policy path from the header.
   Navigation works offline. The embedded format is private. Escape user text
   in both formats. Policy data cannot inject markup or scripts. External links
-  require user activation.
+  require user activation. Local contract links open in a new tab relative to
+  the HTML output directory. Save stdout at the project root for these links
+  to resolve. Moving the HTML alone can break local links.
 
 Render and validate before writing. On success write the complete document
 plus LF to stdout or exclusively to `--out`, exit 0. Errors leave stdout empty.

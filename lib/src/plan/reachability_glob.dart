@@ -1,4 +1,5 @@
-/// Compiled component tokens; comparisons use bounded dynamic programming.
+/// Compile once per selector. Rolling rows bound matching to O(pattern length
+/// × path length) without backtracking across recursive components.
 class ReachabilityGlob {
   final List<List<int>> _components;
 

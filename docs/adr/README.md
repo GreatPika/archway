@@ -3,7 +3,8 @@
 Read the applicable **accepted** decision before changing a boundary. Add an
 ADR when a choice constrains future work and its reason would be hard to
 recover from code. Keep exact behavior in [contracts](../../contracts/README.md)
-and internal limits in [architecture](../spec/architecture.md).
+and internal limits with their implementations and tests. The
+[root policy](../../architecture.yaml) maps modules to source paths and contracts.
 
 ## Format
 

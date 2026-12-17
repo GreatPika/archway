@@ -108,8 +108,11 @@ function subsystemCard(context, e, isOpen) {
 }
 function moduleCard(context, e, isOpen, requestedSection) {
   const { translateHTML } = context;
-  const contractReferenceHTML = reference => /^https?:\/\//.test(reference) ? `<a class="underline underline-offset-4 break-all block" href="${esc(reference)}" target="_blank" rel="noopener">${esc(reference)}</a>`
-    : `<div class="font-mono break-all">${esc(reference)}</div>`;
+  const contractReferenceHTML = reference => {
+    const href = /^https?:\/\//i.test(reference) ? reference
+      : context.model.projectRoot + reference.split('/').map(encodeURIComponent).join('/');
+    return `<a class="underline underline-offset-4 break-all block" href="${esc(href)}" target="_blank" rel="noopener">${esc(reference)}</a>`;
+  };
   const sectionHTML = (key, label, values, bodyHTML, { field, open = values.length <= MAX_OPEN_ROWS } = {}) => accordionRowHTML({
     attrs: `data-section="${key}"`, open: open || key === requestedSection, look: 'sticky top-0 z-10 bg-card py-3',
     tooltip: field && translateHTML('details.policyField', { field }), titleHTML: `<h3 class="flex-1">${translateHTML(label)}</h3>`,

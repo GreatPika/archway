@@ -21,6 +21,28 @@ import 'support/json_values.dart';
 // assertions together in each CLI scenario; their nesting is fixture control.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  test(
+    'HTML resolves contracts from the normalized output directory',
+    () async {
+      final root = await graphRoot();
+      await Directory('${root.path}/build/maps').create(recursive: true);
+      final result = await run(root, [
+        'export',
+        '--format=html',
+        '--out=build/./maps/graph.html',
+      ]);
+      expect(result.$1, 0, reason: result.$3);
+      final html = await File('${root.path}/build/maps/graph.html')
+          .readAsString();
+      final data = jsonObject(
+        jsonDecode(
+          html.split('id="archway-data">').last.split('</script>').first,
+        ),
+      );
+      expect(jsonObject(data['source'])['project_root'], '../../');
+    },
+  );
+
   test('HTML carries a partial Explorer dictionary as inert data', () async {
     final root = await graphRoot();
     const placeholder = 'Поиск </script> & "';

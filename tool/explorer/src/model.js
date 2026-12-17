@@ -34,7 +34,7 @@ export function createModel(data, source) {
   const owns = (id, path) => get(id).owns.some(owned => owned.endsWith('/') ? `${path}/`.startsWith(owned) : path === owned);
 
   return Object.freeze({
-    source, error: '', roots, links,
+    source, projectRoot: data.source?.project_root ?? './', error: '', roots, links,
     get, ancestors, layerOf, owns,
     has: id => entries.has(id),
     ids: () => [...entries.keys()],
