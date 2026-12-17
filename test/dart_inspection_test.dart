@@ -183,7 +183,7 @@ void main() {
       'end': {'line': 1, 'column': 18},
     });
   });
-  test('direct bans retain both directive occurrences and legacy denial', () async {
+  test('direct bans and module denials both apply to import and export', () async {
     final root = await dartFixture(
       main: "import '../core/private.dart';\nexport '../core/private.dart';\n",
       policy:

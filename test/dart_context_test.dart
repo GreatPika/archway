@@ -702,7 +702,7 @@ void main() {
   );
 
   test(
-    'selected workspace package map rejects legacy document version',
+    'selected workspace package map rejects unsupported configVersion',
     () async {
       final root = await _packageMapFixture();
       await File('${root.path}/.dart_tool/package_config.json').writeAsString(

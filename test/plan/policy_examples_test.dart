@@ -29,7 +29,7 @@ nodes:
 // verdicts and repaired shape controls; splitting callbacks would hide each setup.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
-  test('direct example uncertainty and pinned legacy precedence stay distinct', () async {
+  test('direct example uncertainty preserves independent external denials', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-direct-priority-',
     );
@@ -40,7 +40,7 @@ forbidden_dependencies:
     from: [{module: UI}]
     to: [{dependency: package:river, target_file: hidden.dart}]
 ''';
-    for (final (legacy, assertion, code, actual)
+    for (final (externalRules, assertion, code, actual)
         in <(String, String, String?, String?)>[
           (
             '',
@@ -75,7 +75,7 @@ forbidden_dependencies:
           ? assertion
           : assertion.split(', ').skip(1).join(', ');
       await File('${root.path}/architecture.yaml').writeAsString(
-        '$_base$rules\n$legacy\nexamples:\n  - {from: ui/a.dart, to: {dependency: package:river${extra.isEmpty ? '' : ', $extra'}}, $expected}\n',
+        '$_base$rules\n$externalRules\nexamples:\n  - {from: ui/a.dart, to: {dependency: package:river${extra.isEmpty ? '' : ', $extra'}}, $expected}\n',
       );
       final result = await loadPlan(
         RepositorySelection(root.path),

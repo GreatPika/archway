@@ -2457,7 +2457,7 @@ structure:
       }
     }
   });
-  test('unavailable physical manifest identity never renames or escapes into a role and preserves legacy rules', () async {
+  test('unproved physical identity blocks role assignment but preserves dependency bans', () async {
     final root = await _prepared(sources: false);
     final outside = await Directory.systemTemp.createTemp(
       'archway-role-outside-',

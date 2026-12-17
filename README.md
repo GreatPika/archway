@@ -10,11 +10,10 @@ to see the modules, allowed dependencies and linked contracts.
 
 ## Install
 
-See [GitHub Releases](https://github.com/GreatPika/archway/releases) for published versions and migration notes.
+See [GitHub Releases](https://github.com/GreatPika/archway/releases) for published versions.
 
 Use Git and a stable Dart SDK satisfying the [package constraint](pubspec.yaml).
-Replace `REVISION` with a Git commit or tag supporting policy v3. For an
-unreleased checkout, use the [source command](#contributing).
+Replace `REVISION` with a Git commit or tag.
 
 ```sh
 dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: REVISION}}'
@@ -31,10 +30,7 @@ Run `archway init` in your Dart project. It creates an empty policy and
 `ARCHITECTURE.md` without overwriting files. Replace `architecture.yaml` with
 this example for an app under `lib/app/` and a core API at `lib/core/api.dart`.
 
-<a id="policy-and-json-response-versions"></a>
-
 Archway requires policy version 3 and emits [JSON schema 3](contracts/json/public-contract.md#transport-and-versioning).
-For a v2 project, update `version` to 3 and update JSON consumers before running checks.
 
 ```yaml
 version: 3
@@ -105,7 +101,6 @@ human-readable results.
   exclude starting files while keeping paths through them visible.
 - [Named direct bans](contracts/json/public-contract.md#named-direct-dependency-bans)
   cover local files, packages, package entries and SDK libraries.
-  Use a build that includes `a502a1c`.
 - [Subsystems and layers](contracts/json/public-contract.md#policy-shape-and-parser-rules)
   group modules and restrict direct grants. Run `archway subsystem` to list
   groups or `archway subsystem ID` to inspect one.

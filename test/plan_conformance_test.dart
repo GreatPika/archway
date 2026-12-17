@@ -317,12 +317,12 @@ void main() {
     ((policy['nodes'] as List<Map<String, Object?>>).first)['allows'] =
         <Object?>[];
     await file.writeAsString(_asPolicyYaml(policy));
-    final legacy = await loadPlan(
+    final withoutGrant = await loadPlan(
       RepositorySelection(root.path),
       format: dartProjectFormat,
     );
     expect(
-      legacy.plan
+      withoutGrant.plan
           ?.pathPermission('lib/app/bridge.dart', 'lib/core/api.dart')
           .decision
           .rulePointer,

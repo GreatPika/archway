@@ -12,11 +12,9 @@ are both version 3 and evolve independently of each other and the package.
 
 ## Transport and versioning
 
-Only policy version 3 is accepted. To migrate a v2 policy, change the root
-`version` to 3. Existing exact public lists retain their meaning. Update JSON
-consumers to require `schema_version: 3` for every command, including usage
-errors, policy failures and export diagnostics. Node detail consumers must
-accept either a file array or the string `all` for `public`.
+Archway accepts policy version 3. All JSON responses use `schema_version: 3`,
+including usage errors, policy failures and export diagnostics. Node details
+report `public` as a file array or the string `all`.
 
 Default to one complete UTF-8 JSON object plus LF on stdout, including failures.
 No BOM, truncation, streaming, logs, timestamps or measured durations. Diagnostics
@@ -152,7 +150,7 @@ Sort `aliases` by `observed_file_uri`. Include each differing observed and
 canonical URI pair, including safely expanded absence. Preserve native dot
 segments. Never reconstruct replay routes from URIs.
 
-For `changed_inputs` and `INPUT_CHANGED` retain normalized legacy aliases at their
+For `changed_inputs` and `INPUT_CHANGED` retain normalized aliases at their
 observed location, even for external URIs differing from realpaths. With meaningful
 dot segments use the original baseline even after retargeting or appearance.
 External baselines use absolute `canonical_file_uri` with null repository path. Unrepresentable sources or locations
@@ -277,7 +275,7 @@ HTML embeds the dictionary. Translated plurals use its locale or their `other`
 form if the locale or category is unavailable. Missing keys use English with
 English plural rules. Version 1 identifies the dictionary format. Keys, entry
 kinds and arguments may change between releases. Match the English dictionary
-shipped with the exporting CLI and remove obsolete keys such as `source.missing`.
+shipped with the exporting CLI.
 
 ## Policy shape and parser rules
 
