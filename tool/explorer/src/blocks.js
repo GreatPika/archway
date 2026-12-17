@@ -1,4 +1,4 @@
-import { esc, ICON, item, translatedHTML, ownedItem, tagline, tile, typed } from '#explorer/markup.js';
+import { esc, ICON, translatedHTML, tagline, typed } from '#explorer/markup.js';
 import { englishTranslator } from '#explorer/translator.js';
 import { ownedPathsSummary, dictionaryTypeByKind } from '#explorer/view_text.js';
 
@@ -25,11 +25,17 @@ const card = (k, look, id, key, translator, { resp = '', body = '', foot = '', s
       ${openButtonHTML(id, k, translator)}${resp && `<p class="col-span-full line-clamp-2 wrap-anywhere">${esc(resp)}</p>`}</header>
     ${body && `<section>${body}</section>`}${foot && `<footer class="flex-wrap gap-x-3 gap-y-1 text-xs">${foot}</footer>`}</div>`;
 
+const MAX_MEMBER_CHIPS = 6;
+function membersHTML(model, ids, headingHTML, translator) {
+  const hidden = ids.length - MAX_MEMBER_CHIPS;
+  return `<div class="flex flex-wrap items-center gap-1"><div class="w-full ${SMALL}">${headingHTML}</div>${ids.slice(0, MAX_MEMBER_CHIPS).map(id => chip(model.get(id).kind, id, id)).join('')}
+      ${hidden > 0 ? `<span class="${SMALL}">${translatedHTML(translator, 'subsystem.moreChildren', { count: hidden })}</span>` : ''}</div>`;
+}
+
 function subsystem(model, id, translator) {
-  const e = model.get(id), kids = e.children, show = kids.slice(0, 6);
+  const e = model.get(id);
   return card('sub', 'n-sub w-68', id, id, translator, { selectionAriaLabel: translatedHTML(translator, 'subsystem.selectAriaLabel', { id }), resp: e.resp,
-    body: `<div class="flex flex-wrap items-center gap-1"><div class="w-full ${SMALL}">${translatedHTML(translator, kids.length ? 'subsystem.contains' : 'state.empty')}</div>${show.map(c => chip(model.get(c).kind, c, c)).join('')}
-      ${kids.length > show.length ? `<span class="${SMALL}">${translatedHTML(translator, 'subsystem.moreChildren', { count: kids.length - show.length })}</span>` : ''}</div>` });
+    body: membersHTML(model, e.children, translatedHTML(translator, e.children.length ? 'subsystem.contains' : 'state.empty'), translator) });
 }
 
 function module(model, id, translator) {
@@ -38,23 +44,21 @@ function module(model, id, translator) {
     foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, esc(ownedPathsSummary(e, translator)))}${fact('pub', ICON.pub, translatedHTML(translator, 'publicFiles.count', { count: e.public.length }))}` });
 }
 
-function outside(model, { key, id }, translator) {
-  const k = model.get(id).kind;
-  return card(k, 'n-out w-68', id, key, translator, { body: locationHTML(model, id, translator) });
+function outside(model, { key, id, members }, translator) {
+  const body = members ? membersHTML(model, members, typed('mod', translatedHTML(translator, 'module.count', { count: members.length })), translator)
+    : locationHTML(model, id, translator);
+  return card(model.get(id).kind, 'n-out w-68', id, key, translator, { body });
 }
 
 function opened(model, { id }, translator) {
   const e = model.get(id);
-  const translateHTML = key => translatedHTML(translator, key);
-  const entry = p => item({ tag: 'button', cls: 'file el text-left cursor-pointer', variant: 'outline', fig: tile('pub', true), title: `<span class="truncate min-w-0">${esc(p)}</span>`,
-    attrs: `data-el="file:${esc(p)}" data-file="${esc(p)}" data-mod="${esc(id)}" title="${esc(p)}"` });
-  const list = (k, icon, label, rows, none, note = '') => `<section><div class="text-xs">${fact(k, icon, label)}</div>
-      <div class="grid grid-cols-1 gap-1.5 mt-2 ml-2 pl-3.5 border-l">${rows.join('') || `<div class="${SMALL}">${none}</div>`}${note && `<div class="${SMALL}">${note}</div>`}</div></section>`;
-  return `<div class="n n-big k-mod el card w-110" data-el="${esc(id)}" data-id="${esc(id)}">
-    <header>${tagline('mod', translator)}<h3 class="font-mono truncate text-(color:--k)" title="${esc(id)}">${esc(id)}</h3><p class="line-clamp-2 wrap-anywhere" title="${esc(e.resp)}">${esc(e.resp)}</p></header>
+  const counter = (section, k, icon, text) => `<button type="button" class="btn justify-start relative z-10" data-variant="outline" data-size="sm" data-show-section="${section}">${fact(k, icon, text)}</button>`;
+  return `<div class="n n-big k-mod el card w-80" data-el="${esc(id)}" data-id="${esc(id)}">
+    <header>${tagline('mod', translator)}<h3 class="font-mono truncate text-(color:--k)" title="${esc(id)}"><button type="button" class="select-node">${esc(id)}</button></h3><p class="line-clamp-3 wrap-anywhere" title="${esc(e.resp)}">${esc(e.resp)}</p></header>
     ${model.ancestors(id).length ? `<section>${locationHTML(model, id, translator)}</section>` : ''}
-    ${list('pub', ICON.pub, translateHTML('publicFiles.heading'), e.public.map(entry), translateHTML('publicFiles.empty'))}
-    ${list('file', ICON.folder, translateHTML('ownership.heading'), e.owns.map(ownedItem), translateHTML('ownership.empty'), translateHTML('ownership.explanation'))}</div>`;
+    <section class="grid gap-1.5">
+      ${counter('public', 'pub', ICON.pub, translatedHTML(translator, 'publicFiles.count', { count: e.public.length }))}
+      ${counter('owned', 'file', ICON.folder, esc(ownedPathsSummary(e, translator)))}</section></div>`;
 }
 
 function locationHTML(model, id, translator) {
@@ -65,8 +69,8 @@ function locationHTML(model, id, translator) {
     ${layer ? `${typed('layer', translatedHTML(translator, 'location.layer'))}<span class="${place}" title="${esc(layer.id)}">${chip('layer', layer.id)}</span>` : ''}</div>`;
 }
 
-export function edgeLabel(view, edge, translator = englishTranslator) {
-  if (view.mode === 'module' || edge.links.length < 2) return '';
+export function edgeLabel(edge, translator = englishTranslator) {
+  if (edge.links.length < 2) return '';
   return translator.text('links.count', { count: edge.links.length });
 }
 

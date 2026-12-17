@@ -1,6 +1,6 @@
 import { bindActions } from '#explorer/actions.js';
 import { createDiagram } from '#explorer/diagram.js';
-import { breadcrumbHTML, levelSummary } from '#explorer/header.js';
+import { breadcrumbHTML } from '#explorer/header.js';
 import { inspectorHTML } from '#explorer/inspector.js';
 import { translatedHTML, tile } from '#explorer/markup.js';
 import { ROOT } from '#explorer/model.js';
@@ -25,7 +25,7 @@ export function createApp(translator) {
   fitButton.dataset.tooltip = translator.text('zoom.fitTooltip', { shortcut: FIT_TO_WINDOW_KEY });
   const viewport = createViewport($('#stage'), $('#world'), {
     onMove: updateZoomLabel,
-    onBackgroundClick: ev => { if (!ev.target.closest('#world button, #edges .hit, .n-big')) store.select(null); },
+    onBackgroundClick: ev => { if (!ev.target.closest('#world button, #edges .hit')) store.select(null); },
   });
   let view = buildView(store.state.model, ROOT), scene = null;
 
@@ -59,17 +59,13 @@ export function createApp(translator) {
     fit(false);
   }
   function renderHeader() {
-    const { model, view: id } = store.state, level = levelSummary(model, id, translator), breadcrumb = breadcrumbHTML(model, id, translator);
-    $('#view-tag').innerHTML = level.tagHTML;
-    $('#view-title').innerHTML = level.titleHTML; $('#view-title').title = level.title;
-    $('#view-sub').innerHTML = level.summaryHTML;
-    $('#crumbs').innerHTML = breadcrumb;
-    $('#crumbs-focus').innerHTML = id === ROOT ? '' : breadcrumb;
+    $('#crumbs').innerHTML = $('#crumbs-focus').innerHTML = breadcrumbHTML(store.state.model, store.state.view, translator);
     $('#btn-back').disabled = !store.canGoBack; $('#btn-fwd').disabled = !store.canGoForward;
   }
   function renderInspector() {
     $('#inspector').classList.toggle('is-empty', !store.state.sel);
     $('#inspector').innerHTML = inspectorHTML(store.state, view, translator);
+    if (store.state.sel?.type === 'section') $(`#inspector [data-section="${store.state.sel.key}"]`)?.scrollIntoView();
   }
   function renderTree() { $('#tree').innerHTML = treeHTML(store.state, $('#search').value.trim(), translator); }
   function renderSelection() {
@@ -82,10 +78,7 @@ export function createApp(translator) {
   }
 
   store.subscribe(what => {
-    if (what === 'model') {
-      $('#search').value = '';
-      $('#src-name').textContent = $('#src-name').title = store.state.model.source || translator.text('source.missing');
-    }
+    if (what === 'model') $('#search').value = '';
     if (what === 'model' || what === 'view') { void renderDiagram(); renderHeader(); renderInspector(); renderTree(); }
     if (what === 'selection') { renderSelection(); renderInspector(); renderTree(); uncover(); }
     if (what === 'filter') renderSelection();

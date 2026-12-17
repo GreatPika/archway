@@ -5,10 +5,11 @@ import { treeHTML } from '#explorer/tree.js';
 import { EXAMPLES, example, project } from './helpers.js';
 
 const model = project({ subs: [{ id: 'Orders' }], mods: [{ id: 'Pay', in: 'Orders' }] });
-const hits = query => [...treeHTML({ model, view: ROOT, sel: null }, query).matchAll(/data-(tree|tree-file|tree-open)="([^"]*)"[^>]* data-hit/g)].map(m => m[2]);
+const hitsIn = (model, query) => [...treeHTML({ model, view: ROOT, sel: null }, query).matchAll(/data-tree="([^"]*)"[^>]* data-hit/g)].map(m => m[1]);
+const hits = query => hitsIn(model, query);
 
 test('search marks the matching module or subsystem itself', () => {
-  assert.deepEqual(hits('pay'), ['Pay', 'Pay', 'lib/Pay.dart']);
+  assert.deepEqual(hits('pay'), ['Pay']);
   assert.deepEqual(hits('order'), ['Orders']);
 });
 
@@ -26,22 +27,44 @@ test('the tree shows layers in order with their contents and supports searching 
   assert.match(tree('', { type: 'layer', sub: 'Orders', id: 'api' }), /data-layer-goto="api"[^>]* aria-current="page"/);
 });
 
-test('a selected module expands when it has contents', () => {
-  const model = project({ subs: [{ id: 'Orders' }, { id: 'Empty' }], mods: [{ id: 'Pay', in: 'Orders' }, { id: 'Ship', in: 'Orders' }] });
-  const html = treeHTML({ model, view: 'Orders', sel: { type: 'node', id: 'Pay' } }, '');
-  const opened = id => html.match(new RegExp(`<details (open)?><summary data-tree="${id}"`))?.[1] === 'open';
-  assert.deepEqual(['Orders', 'Pay', 'Ship'].map(opened), [true, true, false]);
-  assert.match(html, /<a href="#" data-tree="Empty"/);
+test('only the way to the current place is expanded', () => {
+  const layers = [{ id: 'api', members: ['Web'] }, { id: 'domain', members: ['Core'] }];
+  const model = project({ subs: [{ id: 'Orders', layers }, { id: 'Other' }, { id: 'Empty' }], mods: [{ id: 'Web', in: 'Orders' }, { id: 'Core', in: 'Orders' }, { id: 'Ship', in: 'Other' }] });
+  const opened = (view, sel = null) => [...treeHTML({ model, view, sel }, '').matchAll(/<details open><summary data-(?:tree|layer-goto)="([^"]*)"/g)].map(m => m[1]);
+  assert.deepEqual(opened(ROOT), []);
+  assert.deepEqual(opened('Orders'), ['Orders']);
+  assert.deepEqual(opened('Orders', { type: 'node', id: 'Core' }), ['Orders', 'domain']);
+  assert.deepEqual(opened('Core'), ['Orders', 'domain']);
+  assert.deepEqual(opened('Orders', { type: 'layer', sub: 'Orders', id: 'api' }), ['Orders', 'api']);
+  assert.match(treeHTML({ model, view: ROOT, sel: null }, ''), /<a href="#" data-tree="Empty"/);
 });
 
-test('each public file appears once under its directory or directly in the module', () => {
-  const model = project({ mods: [{ id: 'Pay', public: ['lib/Pay/api/pay.dart', 'lib/pay_routes.dart'] }] });
-  const html = treeHTML({ model, view: 'Pay', sel: null }, '');
-  assert.match(html, /Pay\/<\/span><\/a><ul><li><a href="#" data-tree-file="lib\/Pay\/api\/pay.dart"[^]*?>api\/pay.dart<\/span><\/a><\/li><\/ul>/);
-  assert.match(html, /<\/ul><\/li><li><a href="#" data-tree-file="lib\/pay_routes.dart"/);
-  for (const name of EXAMPLES) { const m = example(name);
-    for (const id of m.ids()) if (m.get(id).kind === 'mod') {
-      const files = [...treeHTML({ model: m, view: id, sel: null }, '').matchAll(/data-tree-file="([^"]*)" data-mod="([^"]*)"/g)].filter(x => x[2] === id).map(x => x[1]);
-      assert.deepEqual(files.sort(), [...m.get(id).public].sort(), id);
-    } }
+test('subsystems, layers and modules share the same row: an icon and a name', () => {
+  const model = project({ subs: [{ id: 'Orders', layers: [{ id: 'api', members: ['Web'] }] }], mods: [{ id: 'Web', in: 'Orders' }] });
+  const shape = html => html.replace(/k-\w+/g, 'k').replace(/#i-[\w-]+/g, '#i').replace(/Orders|api|Web/g, 'name');
+  const bodies = [...treeHTML({ model, view: ROOT, sel: null }, '').matchAll(/<(?:summary|a) [^>]*>(.*?)<\/(?:summary|a)>/gs)].map(m => m[1]);
+  assert.equal(bodies.length, 3);
+  assert.equal(new Set(bodies.map(shape)).size, 1);
+});
+
+test('the tree lists every subsystem and module once and never lists paths', () => {
+  for (const name of EXAMPLES) {
+    const model = example(name), modules = model.ids().filter(id => model.get(id).kind === 'mod');
+    for (const view of modules) {
+      const html = treeHTML({ model, view, sel: null }, '');
+      assert.deepEqual([...html.matchAll(/data-tree="([^"]*)"/g)].map(m => m[1]).sort(), model.ids().sort());
+      assert.doesNotMatch(html, /#i-(file|folder|log-in)"/);
+    }
+  }
+});
+
+test('searching for a path or any part of it finds the module that owns it', () => {
+  const model = project({ mods: [{ id: 'Pay', public: ['lib/Pay/api/card.dart'] }, { id: 'Ship' }] });
+  for (const query of ['lib/Pay/internal/unlisted.dart', 'lib/Pay/api/card.dart', 'Pay/api', 'card.dart', 'CARD']) assert.deepEqual(hitsIn(model, query), ['Pay'], query);
+  assert.deepEqual(hitsIn(model, 'lib/Unknown/card.dart'), []);
+});
+
+test('a selected file keeps its module current in the tree', () => {
+  const html = treeHTML({ model, view: 'Pay', sel: { type: 'file', path: 'lib/Pay.dart', mod: 'Pay' } }, '');
+  assert.deepEqual([...html.matchAll(/data-tree="([^"]*)"[^>]*aria-current="page"/g)].map(m => m[1]), ['Pay']);
 });

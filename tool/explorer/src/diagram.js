@@ -1,6 +1,6 @@
 import { blockHTML, edgeLabel, emptyHTML } from '#explorer/blocks.js';
 import { layoutView } from '#explorer/layout.js';
-import { esc, ICON, layerNum, translatedHTML, named, tile, typed } from '#explorer/markup.js';
+import { esc, ICON, translatedHTML, named, tagline, tile } from '#explorer/markup.js';
 import { viewTitle } from '#explorer/view_text.js';
 
 export function createDiagram(world, translator) {
@@ -16,7 +16,7 @@ export function createDiagram(world, translator) {
     world.classList.add('measuring');
     board.innerHTML = view.nodes.map(n => blockHTML(model, n, translator)).join('');
     bands.innerHTML = ''; edges.innerHTML = '';
-    labels.innerHTML = view.edges.map(edge => { const label = edgeLabel(view, edge, translator);
+    labels.innerHTML = view.edges.map(edge => { const label = edgeLabel(edge, translator);
       return label && `<button type="button" class="badge elabel" data-variant="outline" data-key="${esc(edge.key)}">${esc(label)}</button>`; }).join('');
     const dom = { nodes: collect(board, 'el'), labels: collect(labels, 'key'), edges: new Map(), layers: [] };
     elements = dom;
@@ -33,9 +33,8 @@ export function createDiagram(world, translator) {
 
   function measure(view, dom) {
     const size = el => ({ width: el.offsetWidth, height: el.offsetHeight });
-    const entries = el => new Map([...el.querySelectorAll('[data-file]')].map(f => [f.dataset.file, { x: f.offsetLeft, y: f.offsetTop + f.offsetHeight / 2 }]));
     return {
-      nodes: new Map(view.nodes.map(n => { const el = dom.nodes.get(n.key); return [n.key, { ...size(el), ...(n.kind === 'opened' ? { entries: entries(el) } : {}) }]; })),
+      nodes: new Map(view.nodes.map(n => [n.key, size(dom.nodes.get(n.key))])),
       labels: new Map([...dom.labels].map(([key, el]) => [key, size(el)])),
     };
   }
@@ -72,7 +71,7 @@ export function createDiagram(world, translator) {
     }
   }
 
-  return { draw, paint, shows: id => !!board.querySelector(`[data-id="${CSS.escape(id)}"]:not(.n-big)`) };
+  return { draw, paint, shows: id => !!board.querySelector(`[data-id="${CSS.escape(id)}"]`) };
 }
 
 function fitPlaces(board) {
@@ -96,9 +95,14 @@ function layerHTML({ layer, ...box }, prev, translator) {
   const id = esc(layer.id);
   const label = translatedHTML(translator, 'diagram.layerLabel', { number: layer.n, id: layer.id });
   return `<div class="band k-layer flex rounded-xl border border-(--k)/25 bg-(--k)/4" data-layer="${id}" style="${boxStyle(box)}">
-      <button type="button" class="band-tab flex items-center gap-2.5 w-38 p-3 text-left cursor-pointer rounded-l-xl border-r border-(--k)/25 bg-(--k)/6 hover:bg-(--k)/12" data-layer-tab="${id}" aria-label="${label}" title="${id}">
-        ${layerNum(layer.n)}<span class="min-w-0"><span class="block text-xs">${typed('layer', translatedHTML(translator, 'type.layer'))}</span>${named('layer', id, 'line-clamp-3 wrap-anywhere text-sm font-medium')}</span></button></div>
-    ${prev ? `<div class="text-muted-foreground" style="left:${box.x + 21}px;top:${(prev.y + prev.height + box.y) / 2 - 8}px">${ICON.down}</div>` : ''}`;
+      <button type="button" class="band-tab flex flex-col justify-center gap-1.5 w-38 p-3 text-left cursor-pointer rounded-l-xl border-r border-(--k)/25 bg-(--k)/6 hover:bg-(--k)/12" data-layer-tab="${id}" aria-label="${label}" title="${id}">
+        ${tagline('layer', translator)}${named('layer', id, 'line-clamp-3 wrap-anywhere text-sm font-medium')}</button></div>
+    ${prev ? arrowBetween(prev, box) : ''}`;
+}
+
+function arrowBetween(upper, lower) {
+  const y = upper.y + upper.height;
+  return `<div class="flex items-center px-3 border-l border-transparent text-muted-foreground" style="${boxStyle({ x: lower.x, y, height: lower.y - y })}"><span class="size-6 grid place-items-center">${ICON.down}</span></div>`;
 }
 
 function captionHTML(view, { side, ...box }, viewName, translator) {
