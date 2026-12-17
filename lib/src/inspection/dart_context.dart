@@ -645,7 +645,7 @@ DartOperationalFailure? _cycleFailure(
   );
 }
 
-// Analyzer 14.7.0 retains only "{reason} in {file}({start}..{end})".
+// The analyzer retains only "{reason} in {file}({start}..{end})".
 // Match its terminal framing and exact captured sources, never split a path on
 // a guessed delimiter or rerun native validation to recover the discarded cause.
 // Keep captured-source identity, bounded UTF-16 span and uniqueness proof

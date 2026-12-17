@@ -4,9 +4,9 @@ version: 0.2.0
 repository: https://github.com/GreatPika/archway
 publish_to: none
 environment:
-  sdk: '>=3.13.3 <4.0.0'
+  sdk: '^3.14.0'
 dependencies:
-  analyzer: 14.7.0
+  analyzer: 14.8.0
   package_config: 2.2.0
   pub_semver: 2.2.1
   crypto: 3.0.7

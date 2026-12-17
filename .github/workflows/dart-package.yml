@@ -43,7 +43,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ['3.13.3', 'stable']
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -57,10 +56,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Prepare official Dart ${{ matrix.sdk }}
+      - name: Prepare stable Dart
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: ${{ matrix.sdk }}
+          sdk: stable
       - name: Use a physically canonical owned temporary root
         run: |
           # Host defaults can be aliases (Windows RUNNER~1, macOS /var).
