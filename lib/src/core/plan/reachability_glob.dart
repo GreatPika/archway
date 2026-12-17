@@ -1,44 +1,77 @@
-/// Compile once per selector. Rolling rows bound matching to O(pattern length
-/// × path length) without backtracking across recursive components.
+/// Compile once per selector. In-place rows bound matching to O(pattern
+/// length × path length) without backtracking across recursive components.
 class ReachabilityGlob {
-  final List<List<int>> _components;
+  final String _literalPrefix;
+  final List<({String text, List<int>? wildcard})> _components;
 
   ReachabilityGlob(String normalized)
-    : _components = [
-        for (final part in normalized.split('/')) part.runes.toList(),
+    : _literalPrefix = _prefix(normalized),
+      _components = [
+        for (final part in normalized.split('/'))
+          (
+            text: part,
+            wildcard: part.contains('*') && part != '**'
+                ? part.runes.toList()
+                : null,
+          ),
       ];
 
+  static String _prefix(String pattern) {
+    if (!pattern.contains('*')) return '';
+    final parts = pattern.split('/').takeWhile((part) => !part.contains('*'));
+    return parts.isEmpty ? '' : '${parts.join('/')}/';
+  }
+
+  // A trailing recursive component can also match zero segments.
+  bool _matchesPrefix(String path) =>
+      path.startsWith(_literalPrefix) ||
+      (path.length + 1 == _literalPrefix.length &&
+          _literalPrefix.startsWith(path));
+
   bool matches(String path) {
-    final segments = [for (final part in path.split('/')) part.runes.toList()];
-    var previous = List<bool>.filled(segments.length + 1, false)..[0] = true;
+    if (!_matchesPrefix(path)) return false;
+    final segments = path.split('/');
+    final row = List<bool>.filled(segments.length + 1, false)..[0] = true;
     for (final component in _components) {
-      final next = List<bool>.filled(segments.length + 1, false);
-      final recursive =
-          component.length == 2 && component[0] == 42 && component[1] == 42;
-      if (recursive) next[0] = previous[0];
-      for (var index = 1; index <= segments.length; index++) {
-        next[index] = recursive
-            ? previous[index] || next[index - 1]
-            : previous[index - 1] &&
-                  _matchesComponent(component, segments[index - 1]);
+      if (component.text == '**') {
+        // Zero segments uses the old cell; one or more uses the new left cell.
+        _matchStar(row);
+        continue;
       }
-      previous = next;
+      final wildcard = component.wildcard;
+      // Right-to-left preserves the previous row's predecessor.
+      for (var index = segments.length; index > 0; index--) {
+        row[index] =
+            row[index - 1] &&
+            (wildcard == null
+                ? component.text == segments[index - 1]
+                : _matchesComponent(wildcard, segments[index - 1]));
+      }
+      row[0] = false;
     }
-    return previous.last;
+    return row.last;
   }
 }
 
-bool _matchesComponent(List<int> pattern, List<int> text) {
-  var previous = List<bool>.filled(text.length + 1, false)..[0] = true;
+bool _matchesComponent(List<int> pattern, String segment) {
+  final text = segment.runes.toList();
+  final row = List<bool>.filled(text.length + 1, false)..[0] = true;
   for (final token in pattern) {
-    final next = List<bool>.filled(text.length + 1, false);
-    if (token == 42) next[0] = previous[0];
-    for (var index = 1; index <= text.length; index++) {
-      next[index] = token == 42
-          ? previous[index] || next[index - 1]
-          : previous[index - 1] && token == text[index - 1];
+    if (token == 42) {
+      _matchStar(row);
+    } else {
+      for (var index = text.length; index > 0; index--) {
+        row[index] = row[index - 1] && token == text[index - 1];
+      }
+      row[0] = false;
     }
-    previous = next;
   }
-  return previous.last;
+  return row.last;
+}
+
+// Both '*' within a segment and '**' across segments accept any suffix.
+void _matchStar(List<bool> row) {
+  for (var index = 1; index < row.length; index++) {
+    row[index] = row[index] || row[index - 1];
+  }
 }
