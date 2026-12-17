@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../plan/repository_path.dart';
+import 'project_evidence.dart';
 
 /// Inspection-owned result; CLI supplies the versioned transport envelope.
 class Report {
@@ -204,6 +205,20 @@ int compareInspectionDiagnostics(
   return 0;
 }
 
+int _compareFactRanges(Map<String, Object?> a, Map<String, Object?> b) {
+  if (a is! InspectionFactRow || b is! InspectionFactRow) {
+    return _compareRanges(a['source_range'], b['source_range']);
+  }
+  final left = a.fact.span;
+  final right = b.fact.span;
+  final startLine = left.startLine.compareTo(right.startLine);
+  if (startLine != 0) return startLine;
+  final startColumn = left.startColumn.compareTo(right.startColumn);
+  if (startColumn != 0) return startColumn;
+  final endLine = left.endLine.compareTo(right.endLine);
+  return endLine != 0 ? endLine : left.endColumn.compareTo(right.endColumn);
+}
+
 int compareInspectionFacts(Map<String, Object?> a, Map<String, Object?> b) {
   for (final key in [
     'source',
@@ -215,7 +230,7 @@ int compareInspectionFacts(Map<String, Object?> a, Map<String, Object?> b) {
     'context_id',
   ]) {
     final c = key == 'source_range'
-        ? _compareRanges(a[key], b[key])
+        ? _compareFactRanges(a, b)
         : _nullableCompare(a[key], b[key]);
     if (c != 0) return c;
   }
@@ -247,7 +262,7 @@ bool _strictlyIncreasingPositions(List<Map<String, Object?>> rows) {
     final left = rows[i - 1], right = rows[i];
     final a = left['source'] as String, b = right['source'] as String;
     final order = a == b
-        ? _compareRanges(left['source_range'], right['source_range'])
+        ? _compareFactRanges(left, right)
         : comparePlanText(a, b);
     if (order >= 0) return false;
   }
@@ -260,8 +275,7 @@ void _appendOrderedRanges(
 ) {
   // Sort indices, not rows: equal ranges must retain admission order until
   // whole-value deduplication chooses the first spelling of nested maps.
-  int compare(int a, int b) =>
-      _compareRanges(rows[a]['source_range'], rows[b]['source_range']);
+  int compare(int a, int b) => _compareFactRanges(rows[a], rows[b]);
   final order = List.generate(rows.length, (i) => i)
     ..sort((a, b) {
       final range = compare(a, b);
