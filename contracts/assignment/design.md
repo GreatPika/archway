@@ -127,35 +127,31 @@ unproven, sorted without duplicates. Assigned files identify the sole confirmed
 pair. Otherwise both selection fields are null. Keep the project and context
 on each edge to distinguish partial facts. Assignment cannot change ownership.
 
-Dart context_id = "dart:" + project_id + ":" + hex(SHA-256(descriptor)). Descriptor is a JSON object with keys root, included_paths, excluded_paths, package_config_path (string|null), options_paths, sdk_version (exact version string); paths follow the same path contract, the repository root is replaced by repository-relative identity, and external inputs use absolute canonical file:/// URIs. Use "./" for the repository root itself; other repo-relative paths have no ./ prefix or trailing / and use / separators. included_paths/excluded_paths/options_paths are arrays of unique strings sorted by Unicode scalar values. options_paths contains actually applicable option sources/mappings, not only the nearest file. Sort JSON keys lexicographically; use compact UTF-8 JSON, no ASCII-escaping of Unicode, no whitespace/BOM, standard JSON escapes, and no trailing LF. SHA-256 is lowercase hex, all 64 characters. No object address, process id, or collection index. Full descriptors are in coverage.projects[].contexts, input-content hashes in input_identity; the ID does not replace freshness checks. Changing options mappings may change Dart context_id.
-
-Emit one contexts table per project. Inherit project and adapter from the
-project row and exclude both from the hashed descriptor. Include the selected
-SDK version in the hash. Every candidate and edge must reference an admitted
-context. Keep detailed runtime provenance in the shared identity.
+Use the [canonical descriptor and ID](context-id-fixture.json) verified by
+[assignment tests](../../test/contracts/assignment_test.dart). Hash only the
+descriptor as compact UTF-8 JSON with sorted keys, standard escapes, literal
+Unicode and no BOM or final LF. Use the full lowercase SHA-256 digest.
+Inherit project and adapter from the project row. Include all applicable option
+mappings. Sort unique path arrays by Unicode scalar value. Use `./` for root,
+repository-relative paths without leading `./` or trailing slash elsewhere
+and canonical file URIs for external inputs. Recheck contents independently.
 
 ## Language semantics
 
-A confirmed relation belongs to the physical source file and the directly specified module/library target after standard compiler file/reference redirect. The final declaration file of an imported symbol is a different entity: following symbol aliases does not replace the direct target. A public barrel exporting a private file of the same owner remains a valid entrypoint. Check each of its imports/re-exports separately; a foreign-private re-export violates the rule on its own relation. A chain A → B/public → C/public creates no synthetic A → C relation and requires no transitive allows. The contract does not restrict the origin of symbols, types, and values behind an allowed API.
+Check direct compiler targets after redirects. Each barrel import or export
+has its own owner and visibility check. Grants never propagate through symbols
+or re-exports. Check every conditional branch, selected or not. Prefixes,
+combinators and deferred loading leave the file target unchanged. An unresolved
+branch leaves analysis incomplete without hiding proved violations.
 
-Dart preserves the physical source and its owner for part/part_of rather than substituting the containing library. Confirmed local part/part_of relations use the same directed allows + exact public target rule; there is no new single-owner requirement for the whole library. Resolve named part of only through a proven unique containing library, not as a path. Public remains a lexical file list: a part file may be listed without AST checks in plan/query, but this does not make an invalid standalone import valid Dart; unreliable interpretation yields incomplete while preserving independently proven facts. Symbol privacy inside an allowed cross-owner library is not an Archway guarantee.
-
-For Dart import/export, check every default/conditional URI branch conservatively, including branches not selected by the current platform. Do not substitute selected importedLibrary for each branch's target. An unresolved branch yields incomplete without erasing a violation in another proven branch; show/hide/as/deferred do not change the file-level target.
+Use physical sources for both part directions. Apply ordinary directed grants
+and public visibility across owners. Named part-of requires a unique proved
+library. Listing a part as public requires no AST check and cannot establish a
+valid standalone import or guarantee symbol privacy.
 
 These guarantees cover explicit file relations only. They exclude runtime
 loader tracing, transitive symbol provenance and isolation from global symbol
 coupling. [Language cases](../entrypoints/language-acceptance.json) specify
 expected behavior. Release acceptance requires real projects on the pinned
 analyzer, packages and operating systems. The [assignment reference](assignment_reference.dart)
-checks cardinality, discovery and descriptor encoding only.
-
-## Primary sources
-
-- AnalysisContextCollection: https://pub.dev/documentation/analyzer/latest/dart_analysis_analysis_context_collection/AnalysisContextCollection-class.html — a collection contains multiple contexts; contextFor may throw StateError when none exists.
-- ContextRoot: https://pub.dev/documentation/analyzer/latest/dart_analysis_context_root/ContextRoot-class.html — isAnalyzed accounts for included/excluded; the context carries packages/options.
-- Analyzer source: https://raw.githubusercontent.com/dart-lang/sdk/main/pkg/analyzer/lib/src/dart/analysis/context_locator.dart — the locator partitions package/workspace contexts and supports local options mappings; this explains behavior rather than replacing pinned-version tests. Moving main and latest docs do not prove compatibility of a particular release archive.
-- [Dart package organization, exports, parts, and conditional imports/exports](https://dart.dev/tools/pub/create-packages)
-- [Dart import_of_non_library diagnostic](https://dart.dev/tools/diagnostics/import_of_non_library)
-- [Dart part_of_different_library diagnostic](https://dart.dev/tools/diagnostics/part_of_different_library)
-- [Analyzer LibraryImport API](https://pub.dev/documentation/analyzer/latest/dart_element_element/LibraryImport-class.html): distinguishes imported library/URI from contributed namespace.
-- [Analyzer Configuration API](https://pub.dev/documentation/analyzer/latest/dart_ast_ast/Configuration-class.html): exposes each conditional URI and its nullable resolved URI.
+checks support, discovery and candidate counts.
