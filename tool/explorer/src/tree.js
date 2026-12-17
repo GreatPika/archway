@@ -6,7 +6,9 @@ export function treeHTML(state, query, translator = englishTranslator) {
   const { model, view, sel } = state, selected = sel?.type === 'node' ? sel.id : null;
   const way = new Set([view, ...model.ancestors(view), ...model.ancestors(selected)]);
   const html = branches({ ...state, find: finder(model, query), translator, selected, way }, model.roots);
-  return html || `<li class="px-2 py-1 text-sm text-muted-foreground">${translatedHTML(translator, !model.source ? 'tree.noFile' : query ? 'search.noResults' : 'state.empty')}</li>`;
+  if (html) return html;
+  const message = model.error ? 'tree.noFile' : !model.source ? 'diagram.loading' : query ? 'search.noResults' : 'state.empty';
+  return `<li class="px-2 py-1 text-sm text-muted-foreground">${translatedHTML(translator, message)}</li>`;
 }
 
 function finder(model, query) {

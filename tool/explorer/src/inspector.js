@@ -10,7 +10,8 @@ export function inspectorHTML({ model, view: level, sel }, view, translator = en
 function cardFor(model, level, sel, view, translator) {
   const translateHTML = (key, values, trustedSlots) => translatedHTML(translator, key, values, trustedSlots);
   const headerHTML = (kind, name, description, monospace) => cardHeaderHTML(translator, kind, name, description, monospace);
-  if (!model.source) return headerHTML(null, translateHTML('details.noData'), translateHTML('details.noDataHint'), false);
+  if (model.error) return headerHTML(null, translateHTML('details.noData'), translateHTML('details.noDataHint'), false);
+  if (!model.source) return headerHTML(null, translateHTML('diagram.loading'), '', false);
   const context = { model, translateHTML, headerHTML, chip: id => ichip(model, id) };
   const about = (id, isOpen) => id === ROOT ? projectCard(context) : model.get(id).kind === 'sub' ? subsystemCard(context, model.get(id), isOpen) : moduleCard(context, model.get(id), isOpen, sel?.type === 'section' ? sel.key : null);
   const edge = sel?.type === 'edge' && view.edges.find(e => e.key === sel.key);
