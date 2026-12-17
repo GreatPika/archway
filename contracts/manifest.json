@@ -2,7 +2,7 @@
   "policy_version": 2,
   "public_schema_version": 2,
   "design_revision": 80,
-  "artifact_revision": 144,
+  "artifact_revision": 145,
   "files": {
     "README.md": "5f4db3065d420d919a5473ae8cf3a2f78b71f1065ebc881b37d32c210c9350f2",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -192,7 +192,7 @@
     "json/oracle/dependency_cycles.dart": "c804f3c8cdbf2ce5bccbf98fb257feec5a2081c820cfdcab58d0667689e121bc",
     "json/oracle/edges.dart": "3648fc213f183315776fce80d5b803537fcb7b1690c1776c71102391c521ec2a",
     "json/oracle/linked.dart": "a8e4650dc946eb8c47224f04af0a2b9007057f1292dfd1788ef85f4f468653ff",
-    "json/oracle/policy.dart": "49fdff15647d129b4d4431f81173c4896b4bfa7bab20d7474cfb762ad3097299",
+    "json/oracle/policy.dart": "d6a7b2eec237b22c7a692afbb0b24203745e1cedcb656d972e4dceaadabe33ff",
     "json/oracle/reachability.dart": "905b8772813531c30d1f2b41df2145952d86a9c045fa9a0c420989202a108858",
     "json/oracle/validation.dart": "5d263908c4521f290df3bfc0686c813f995a66f19235ae8e802d4fef20df721e",
     "json/policy.schema.json": "f819d1f89be903d45ab176e244997ce6a876a580c9dafc3ce9c9f79427b3861c",
