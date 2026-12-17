@@ -30,7 +30,6 @@ to the test runner for inventory and hashes alone.
 
 ## Verification limits
 
-Schemas define shape. Text defines semantics. The runner checks scenario file
-hashes without executing every scenario. Neutral fixtures with non-Dart names
-exercise portable rules only. Report actual analyzer, Flutter, filesystem,
+Schemas define shape. Text defines semantics. The manifest verifies bytes only.
+Neutral fixtures with non-Dart names exercise portable rules only. Report actual analyzer, Flutter, filesystem,
 CLI and installed-platform coverage under [verification](../.agents/rules/verification.md#inspection-checks).
