@@ -2,10 +2,13 @@ import { ROOT } from '#explorer/model.js';
 import { esc, translatedHTML, named, tile } from '#explorer/markup.js';
 import { englishTranslator } from '#explorer/translator.js';
 
-export function treeHTML(state, query, translator = englishTranslator) {
+const branchKey = ({ tree, sub, layerGoto }) => JSON.stringify([tree, sub, layerGoto]);
+
+export function treeHTML(state, query, translator = englishTranslator, openRows = []) {
   const { model, view, sel } = state, selected = sel?.type === 'node' ? sel.id : null;
+  const expanded = new Set(openRows.map(branchKey));
   const way = new Set([view, ...model.ancestors(view), ...model.ancestors(selected)]);
-  const html = contents({ ...state, find: finder(model, query), translator, selected, way }, ROOT);
+  const html = contents({ ...state, find: finder(model, query), translator, selected, way, expanded }, ROOT);
   if (html) return html;
   const message = model.error ? 'tree.noFile' : !model.source ? 'diagram.loading' : query ? 'search.noResults' : 'state.empty';
   return `<li class="px-2 py-1 text-sm text-muted-foreground">${translatedHTML(translator, message)}</li>`;
@@ -33,14 +36,15 @@ function entryRow(context, kind, id, hit, inner = '') {
   if (!hit && !inner) return '';
   const { view, sel, selected, way } = context, isCardOfView = !sel || ['section', 'file'].includes(sel.type);
   return rowHTML(context, { kind, id, hit, inner, attrs: `data-tree="${esc(id)}" title="${esc(id)}"`,
-    current: id === (isCardOfView ? view : selected), open: way.has(id) });
+    current: id === (isCardOfView ? view : selected), open: way.has(id) || context.expanded.has(branchKey({ tree: id })) });
 }
 
 function layerRow(context, sub, { id, members }) {
   const { sel, selected, way, find, translator } = context, hit = find.hit(id), inner = branches(context, members);
   if (!hit && !inner) return '';
   const current = sel?.type === 'layer' && sel.sub === sub && sel.id === id;
-  return rowHTML(context, { kind: 'layer', id, hit, inner, current, open: current || members.some(member => member === selected || way.has(member)),
+  const open = current || context.expanded.has(branchKey({ sub, layerGoto: id })) || members.some(member => member === selected || way.has(member));
+  return rowHTML(context, { kind: 'layer', id, hit, inner, current, open,
     attrs: `data-layer-goto="${esc(id)}" data-sub="${esc(sub)}" title="${translatedHTML(translator, 'tree.layerTooltip', { id })}"` });
 }
 

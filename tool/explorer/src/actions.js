@@ -31,6 +31,8 @@ export function bindActions({ store, isOnDiagram }) {
   const strayClick = ev => ev.detail > 1 && store.state.view !== pressedOn;
 
   document.addEventListener('click', ev => {
+    // The chevron is summary::after. Leave its native disclosure independent of navigation.
+    if (ev.detail && ev.target.matches('#tree summary')) return;
     if (ev.target.closest('a[href="#"]')) ev.preventDefault();
     if (strayClick(ev)) return;
     pressedOn = store.state.view;

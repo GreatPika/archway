@@ -71,7 +71,16 @@ export function createApp(translator) {
     $('#inspector').innerHTML = inspectorHTML(store.state, view, translator);
     if (store.state.sel?.type === 'section') $(`#inspector [data-section="${store.state.sel.key}"]`)?.scrollIntoView();
   }
-  function renderTree() { $('#tree').innerHTML = treeHTML(store.state, $('#search').value.trim(), translator); }
+  let treeModel, filtering = false, openRows = [];
+  function renderTree() {
+    const tree = $('#tree'), query = $('#search').value.trim();
+    // Search temporarily opens every match. Keep the unfiltered tree's branches.
+    if (treeModel !== store.state.model) openRows = [];
+    else if (!filtering) openRows = [...tree.querySelectorAll('details[open] > summary')].map(row => ({ ...row.dataset }));
+    treeModel = store.state.model;
+    filtering = !!query;
+    tree.innerHTML = treeHTML(store.state, query, translator, openRows);
+  }
   function renderSelection() {
     const { model, sel, dir } = store.state;
     if (scene) diagram.paint(view, highlight(view, model, sel, dir));

@@ -68,3 +68,14 @@ test('a selected file keeps its module current in the tree', () => {
   const html = treeHTML({ model, view: 'Pay', sel: { type: 'file', path: 'lib/Pay.dart', mod: 'Pay' } }, '');
   assert.deepEqual([...html.matchAll(/data-tree="([^"]*)"[^>]*aria-current="page"/g)].map(m => m[1]), ['Pay']);
 });
+
+test('opened branches survive navigation and layer names stay local to their parent', () => {
+  const model = project({
+    subs: ['Orders', 'Other'].map(id => ({ id, layers: [{ id: 'api', members: [id + 'Web'] }] })),
+    mods: ['Orders', 'Other'].map(id => ({ id: id + 'Web', in: id })),
+  });
+  const expanded = [{ tree: 'Orders' }, { sub: 'Orders', layerGoto: 'api' }];
+  const html = treeHTML({ model, view: 'Other', sel: null }, '', undefined, expanded);
+  assert.deepEqual([...html.matchAll(/<details open><summary data-(?:tree|layer-goto)="([^"]*)"/g)].map(m => m[1]),
+    ['Orders', 'api', 'Other']);
+});
