@@ -22,6 +22,47 @@ import '../support/json_values.dart';
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  test('local admission preserves exact file intent for assigned paths', () {
+    for (final (path, valid) in [
+      ('lib/core/private.dart', true),
+      (r'lib\core\private.dart', true),
+      ('lib/core/private.dart/.', false),
+      ('lib/core/private.dart/child/..', false),
+      ('lib/core/private.dart/', false),
+    ]) {
+      final (plan, evidence, cells) = _repeatFixture(format: dartProjectFormat);
+      for (final cell in cells) {
+        _append(evidence, cell, (
+          fact: _fact(
+            DirectLocalTarget(
+              path: path,
+              viaPath: null,
+              canonicalFileUri: 'file:///fixed/lib/core/private.dart',
+            ),
+          ),
+          locus: 0,
+          ordinal: 0,
+        ));
+      }
+      final result = assignEvidence(
+        plan,
+        ['lib/app/main.dart', path],
+        {'app': evidence},
+      );
+      void assess() => result.projectEvidence(plan, {'app': evidence}, {});
+      if (!valid) {
+        expect(assess, throwsFormatException, reason: path);
+        continue;
+      }
+      assess();
+      expect(
+        result.violations.map((row) => (row['code'], row['rule_pointer'])),
+        [('DEPENDENCY_NOT_ALLOWED', '/nodes/0/allows')],
+        reason: path,
+      );
+    }
+  });
+
   test(
     'direct entry uncertainty retains reconciled independent findings',
     () async {
@@ -1281,6 +1322,75 @@ external_dependencies:
     expect(result.unknowns, isEmpty);
   });
 
+  test('fact order keeps the first full duplicate and distinct imports', () {
+    final first = _literalEdge(_literalLocalTarget());
+    final alias = _literalEdge(_literalLocalTarget('lib/alias/a.dart'));
+    final typeOnly = {...first, 'type_only': true};
+    final parallel = _literalEdge(_literalLocalTarget(), line: 2);
+    final context = {...first, 'context_id': 'dart:other'};
+    final reversed = _literalLocalTarget().entries.toList().reversed;
+    final reordered = Map.fromEntries(
+      {
+        ...first,
+        'resolution': Map.fromEntries(reversed),
+      }.entries.toList().reversed,
+    );
+    final facts = [
+      parallel,
+      context,
+      typeOnly,
+      first,
+      alias,
+      reordered,
+      parallel,
+    ];
+    finalizeInspectionFacts(facts);
+    expect(facts, [
+      same(alias),
+      same(first),
+      same(typeOnly),
+      same(context),
+      same(parallel),
+    ]);
+  });
+
+  test('compact rows preserve wire order and the first tied duplicate', () {
+    final first = InspectionFactRow('app', _fact(_localTarget()));
+    final duplicate = _literalEdge(_literalLocalTarget());
+    final later = InspectionFactRow(
+      'app',
+      _fact(
+        _localTarget(),
+        span: (startLine: 2, startColumn: 1, endLine: 2, endColumn: 18),
+      ),
+    );
+    expect(first.keys, orderedEquals(duplicate.keys));
+    expect(first, duplicate);
+    final compactFirst = <Map<String, Object?>>[later, first, duplicate];
+    finalizeInspectionFacts(compactFirst);
+    expect(compactFirst, [same(first), same(later)]);
+
+    final eagerFirst = <Map<String, Object?>>[later, duplicate, first];
+    finalizeInspectionFacts(eagerFirst);
+    expect(eagerFirst, [same(duplicate), same(later)]);
+  });
+
+  test('fact order groups interleaved sources by Unicode scalar order', () {
+    Map<String, Object?> edge(String source, int line) {
+      final fact = _literalEdge({'kind': 'unresolved'}, line: line);
+      fact['source'] = source;
+      jsonObject(fact['source_range'])['path'] = source;
+      return fact;
+    }
+
+    final first = edge('lib/\uE000.dart', 1);
+    final second = edge('lib/\uE000.dart', 2);
+    final last = edge('lib/\u{10000}.dart', 1);
+    final facts = [last, first, last, second];
+    finalizeInspectionFacts(facts);
+    expect(facts, [same(first), same(second), same(last)]);
+  });
+
   test('complete repeated inventories compare attributed sets without vetoing real positives', () {
     const builtin = DirectNamedTarget(
       DirectNamedTargetKind.builtin,
@@ -1361,7 +1471,7 @@ external_dependencies:
             : 1,
         reason: variant,
       );
-      finalizeInspectionValues(result.facts, compareInspectionFacts);
+      finalizeInspectionFacts(result.facts);
       expect(
         result.facts,
         variant == 'empty'

@@ -1791,34 +1791,31 @@ class InspectionAssessment {
   ) {
     final unknownFiles = <(String, String)>{};
     for (final fact in surviving) {
-      final range = directRangeWire(fact.source, fact.span);
-      facts.add(_directFactWire(projectId, fact, range));
+      facts.add(InspectionFactRow(projectId, fact));
       if (fact.target is DirectNamedTarget) {
         files?.addNamed(fact, projectId);
         if (_admitNamedBoundary(
           plan,
           projectId,
           fact,
-          range,
           disputedFileFacets.contains(fact),
         )) {
           unknownFiles.add((fact.source, fact.contextId));
         }
       } else {
-        _admitLocalBoundary(plan, projectId, fact, range, cycles, files);
+        _admitLocalBoundary(plan, projectId, fact, cycles, files);
       }
     }
     return unknownFiles;
   }
 
   // Local policy and graph projection borrow their independent visit inputs.
-  // A carrier would obscure the actual fact, range and graph responsibilities.
+  // A carrier would obscure the fact and graph responsibilities.
   // ignore: number-of-parameters
   void _admitLocalBoundary(
     Plan plan,
     String projectId,
     DirectDependencyFact fact,
-    Map<String, Object?> range,
     CodeDependencyCycles cycles,
     CodeFileDependencies? files,
   ) {
@@ -1827,10 +1824,15 @@ class InspectionAssessment {
         fact.source,
         path,
         includeDirect: false,
+        assigned: (
+          source: _files[fact.source]?.ownership,
+          target: _files[path]?.ownership,
+        ),
       ),
       _ => null,
     };
-    if (fact.target case DirectLocalTarget(path: final path?)) {
+    if (fact.target case DirectLocalTarget(path: final path?)
+        when !plan.forbiddenDependencies.isEmpty) {
       _recordDirectViolations(
         plan
             .directLocalMatches(
@@ -1843,29 +1845,19 @@ class InspectionAssessment {
             .rules,
         projectId,
         fact,
-        range,
       );
     }
-    final violation = _boundary(
-      projectId,
-      fact,
-      range,
-      cycles,
-      files,
-      localPair,
-    );
+    final violation = _boundary(projectId, fact, cycles, files, localPair);
     if (violation != null) violations.add(violation);
   }
 
   // One Plan result supplies independent uncertainty and its principal diagnostic.
-  // Caller-computed range, project, fact and aggregate dispute retain their owners.
   // Direct and ordinary uncertainty meet here so one occurrence emits one unknown.
   // ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity
   bool _admitNamedBoundary(
     Plan plan,
     String projectId,
     DirectDependencyFact fact,
-    Map<String, Object?> range,
     bool disputedFile,
   ) {
     if (!plan.hasNonlocalConstraints && plan.forbiddenDependencies.isEmpty) {
@@ -1879,7 +1871,7 @@ class InspectionAssessment {
       disputedFile ? null : target.entryFile,
       sourceOwnership: ownership,
     );
-    _recordDirectViolations(direct.rules, projectId, fact, range);
+    _recordDirectViolations(direct.rules, projectId, fact);
     final verdict = _ordinaryNamedVerdict(
       plan,
       fact,
@@ -1899,14 +1891,14 @@ class InspectionAssessment {
           detail.message,
           path: fact.source,
           project: projectId,
-          range: range,
+          range: directRangeWire(fact.source, fact.span),
           recoveryHints: detail.hints,
         ),
       );
     }
     if (verdict?.decision case final decision?
         when decision.decision == 'denied') {
-      _recordNamedViolation(decision, projectId, fact, range);
+      _recordNamedViolation(decision, projectId, fact);
     }
     return fileUnknown;
   }
@@ -1915,7 +1907,6 @@ class InspectionAssessment {
     Iterable<DirectDependencyRule> rules,
     String project,
     DirectDependencyFact fact,
-    Map<String, Object?> range,
   ) {
     final target = switch (fact.target) {
       DirectLocalTarget(path: final path) => path,
@@ -1923,6 +1914,7 @@ class InspectionAssessment {
         '$key ($identity)',
       _ => null,
     };
+    Map<String, Object?>? range;
     for (final rule in rules) {
       violations.add(
         inspectionDiagnostic(
@@ -1930,7 +1922,7 @@ class InspectionAssessment {
           'Direct dependency from ${fact.source} to $target is forbidden by ${rule.id}.',
           path: fact.source,
           project: project,
-          range: range,
+          range: range ??= directRangeWire(fact.source, fact.span),
           pointer: rule.pointer,
         ),
       );
@@ -1941,7 +1933,6 @@ class InspectionAssessment {
     PolicyDecision decision,
     String projectId,
     DirectDependencyFact fact,
-    Map<String, Object?> range,
   ) {
     final target = fact.target as DirectNamedTarget;
     final foreignOwner = decision.reason == 'external_owned_by_other';
@@ -1955,7 +1946,7 @@ class InspectionAssessment {
             : 'External dependency ${target.dependencyKey} is not allowed by ${decision.rulePointer}.',
         path: fact.source,
         project: projectId,
-        range: range,
+        range: directRangeWire(fact.source, fact.span),
         pointer: decision.rulePointer,
       ),
     );
@@ -2008,31 +1999,15 @@ InspectionAssessment assignEvidence(
   );
 }
 
-Map<String, Object?> _directFactWire(
-  String project,
-  DirectDependencyFact fact,
-  Map<String, Object?> range,
-) => {
-  'project_id': project,
-  'context_id': fact.contextId,
-  'source': fact.source,
-  'source_range': range,
-  'kind': fact.kind.wireName,
-  'specifier': fact.specifier,
-  'type_only': fact.typeOnly,
-  'resolution': _targetWire(fact.target),
-};
-
 // Local-target precedence selects one diagnostic; Plan owns denial provenance.
 // Keeping these branches together preserves the ordered local-target, graph
 // and public-file precedence while dispatching named facts to their own branch.
-// Reuse the existing range and ownership classification while feeding the local
-// terminal collector. A second projection would repeat this boundary work.
+// Reuse the ownership classification while feeding the local terminal
+// collector. A second projection would repeat this boundary work.
 // ignore: cyclomatic-complexity, number-of-parameters
 Map<String, Object?>? _boundary(
   String projectId,
   DirectDependencyFact fact,
-  Map<String, Object?> range,
   CodeDependencyCycles cycles,
   CodeFileDependencies? files,
   ({Ownership? source, Ownership target, PolicyDecision? decision})? pair,
@@ -2055,7 +2030,7 @@ Map<String, Object?>? _boundary(
           'Local dependency violates the declared boundary.',
           path: source,
           project: projectId,
-          range: range,
+          range: directRangeWire(source, fact.span),
           pointer: pointer,
         );
 }
@@ -2361,20 +2336,6 @@ Object _wire(DirectDependencyFact fact) => (
     DirectUnresolvedTarget() => 'unresolved',
   },
 );
-
-Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
-  DirectLocalTarget() => {
-    'kind': 'local',
-    'path': target.path,
-    'canonical_file_uri': target.canonicalFileUri,
-    'via_path': target.viaPath,
-  },
-  DirectNamedTarget() => {
-    'kind': target.kind.name,
-    'identity': target.identity,
-  },
-  DirectUnresolvedTarget() => {'kind': 'unresolved'},
-};
 
 // Already assigned owners select this temporary path trie. Duplicate paths share
 // witnesses and coverage, while each declaration retains its diagnostic pointer.

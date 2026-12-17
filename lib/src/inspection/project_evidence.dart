@@ -332,6 +332,54 @@ Map<String, Object?> directRangeWire(String source, DirectSpan span) => {
   'end': {'line': span.endLine, 'column': span.endColumn},
 };
 
+/// Report view over admitted evidence. Construct nested wire values only when
+/// read; sorting and retaining the report do not duplicate the source graph.
+final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
+  InspectionFactRow(this.projectId, this.fact);
+
+  final String projectId;
+  final DirectDependencyFact fact;
+
+  @override
+  Iterable<String> get keys => const [
+    'project_id',
+    'context_id',
+    'source',
+    'source_range',
+    'kind',
+    'specifier',
+    'type_only',
+    'resolution',
+  ];
+
+  @override
+  Object? operator [](Object? key) => switch (key) {
+    'project_id' => projectId,
+    'context_id' => fact.contextId,
+    'source' => fact.source,
+    'source_range' => directRangeWire(fact.source, fact.span),
+    'kind' => fact.kind.wireName,
+    'specifier' => fact.specifier,
+    'type_only' => fact.typeOnly,
+    'resolution' => _targetWire(fact.target),
+    _ => null,
+  };
+}
+
+Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
+  DirectLocalTarget() => {
+    'kind': 'local',
+    'path': target.path,
+    'canonical_file_uri': target.canonicalFileUri,
+    'via_path': target.viaPath,
+  },
+  DirectNamedTarget() => {
+    'kind': target.kind.name,
+    'identity': target.identity,
+  },
+  DirectUnresolvedTarget() => {'kind': 'unresolved'},
+};
+
 sealed class DirectTarget {
   const DirectTarget();
 }

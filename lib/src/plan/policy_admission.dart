@@ -381,6 +381,7 @@ void _resolveBindingRoles(
   ProjectFormat format,
 ) {
   final ids = {for (final node in nodes) node.id};
+  late final paths = PlanPathIndex(scope, exclude, nodes);
   for (final bindings in projects.values) {
     for (final entry in bindings.entries) {
       final binding = entry.value;
@@ -397,12 +398,9 @@ void _resolveBindingRoles(
         );
       }
       final prefix = binding.root == './' ? '' : binding.root;
-      final lexical = classifyPlanPath(
-        '$prefix${format.mainManifestBasename}',
-        scope,
-        exclude,
-        nodes,
-      ).ownerId;
+      final lexical = paths
+          .classify('$prefix${format.mainManifestBasename}')
+          .ownerId;
       final role = _bindingRole(binding, ids, lexical);
       bindings[entry.key] = binding.withOwner(
         role,
