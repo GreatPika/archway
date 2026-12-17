@@ -20,7 +20,11 @@ export function createApp(translator) {
   const store = createStore();
   const diagram = createDiagram($('#world'), translator);
   const fitButton = $('#z-fit');
-  const updateZoomLabel = scale => { fitButton.textContent = translator.text('zoom.percent', { percent: Math.round(scale * 100) }); };
+  const updateZoomLabel = scale => {
+    const zoom = translator.text('zoom.percent', { percent: Math.round(scale * 100) });
+    fitButton.textContent = zoom;
+    fitButton.setAttribute('aria-label', translator.text('zoom.fitLabel', { zoom }));
+  };
   updateZoomLabel(1);
   fitButton.dataset.tooltip = translator.text('zoom.fitTooltip', { shortcut: FIT_TO_WINDOW_KEY });
   const viewport = createViewport($('#stage'), $('#world'), {
@@ -88,7 +92,7 @@ export function createApp(translator) {
 
   function updateFullscreenLabels(active) {
     const button = $('#btn-focus');
-    button.dataset.tooltip = translator.text(active ? 'fullscreen.exitTooltip' : 'fullscreen.enterTooltip', { shortcut: active ? 'Esc' : FULLSCREEN_KEY });
+    button.dataset.tooltip = translator.text(active ? 'fullscreen.exitTooltip' : 'fullscreen.enterTooltip', { shortcut: FULLSCREEN_KEY });
     button.setAttribute('aria-label', translator.text(active ? 'fullscreen.exitLabel' : 'fullscreen.enterLabel'));
   }
   updateFullscreenLabels(false);

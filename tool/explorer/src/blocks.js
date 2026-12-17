@@ -76,7 +76,7 @@ export function edgeLabel(edge, translator = englishTranslator) {
 
 export function emptyHTML(model, translator = englishTranslator) {
   const box = (icon, title, text) => `<div class="empty"><header><figure>${icon}</figure><h3>${title}</h3>${text ? `<p>${text}</p>` : ''}</header></div>`;
-  if (model.error) return box(ICON.warn, translatedHTML(translator, 'diagram.loadError'), esc(model.error));
+  if (model.error) return box(ICON.warn, translatedHTML(translator, 'diagram.loadError'), translatedHTML(translator, 'diagram.loadErrorHint'));
   if (!model.source) return box(ICON.file, translatedHTML(translator, 'diagram.loading'));
   if (!model.roots.length) return box(ICON.sub, translatedHTML(translator, 'diagram.emptyPolicy'));
   return box(ICON.sub, translatedHTML(translator, 'diagram.emptySubsystem'), translatedHTML(translator, 'diagram.emptySubsystemHint'));

@@ -218,7 +218,9 @@ letter and use only ASCII letters and digits. Entries render as text.
 
 HTML embeds the dictionary. Translated plurals use its locale or their `other`
 form if the locale or category is unavailable. Missing keys use English with
-English plural rules. Keys, entry kinds and argument sets are stable within v1.
+English plural rules. Version 1 identifies the dictionary format. Keys, entry
+kinds and arguments may change between releases. Match the English dictionary
+shipped with the exporting CLI and remove obsolete keys such as `source.missing`.
 
 ## Policy shape and parser rules
 

@@ -11,5 +11,6 @@ try {
   const data = JSON.parse(document.getElementById('archway-data').textContent);
   store.load(createModel(data, data.source.policy_path));
 } catch (error) {
+  console.error(error);
   store.load(failedModel(error.message));
 }
