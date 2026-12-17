@@ -1,14 +1,7 @@
 # Dart package checks
 
-The [package workflow](../../.github/workflows/dart-package.yml) defines the
-SDK and OS matrix, checks and installation commands. Report actual runs and
-skips per host. See [verification](../../.agents/rules/verification.md) for local checks.
-
-## Architecture Pages
-
-Compare the [published revision](https://greatpika.github.io/archway/revision.txt)
-with `main`. To rebuild immediately, run [Architecture Pages](../../.github/workflows/architecture.yml)
-on `main`.
+If the [published revision](https://greatpika.github.io/archway/revision.txt) trails `main`,
+run [Architecture Pages](../../.github/workflows/architecture.yml) on `main`.
 
 ## Optional genuine Dart and Flutter fixtures
 
@@ -34,12 +27,11 @@ dart run tool/ci/prepare_package_process_pub.dart --git BASE DART
 
 ## Process and installation evidence
 
-Use the [package workflow](../../.github/workflows/dart-package.yml) commands
-for [installed checks](../installed_package_smoke.dart) and the
-[SDK lifecycle](../installation_lifecycle.dart). Only a published tag can
-establish the [remote release identity](../../contracts/compatibility/delivery.md#required-evidence).
-For an existing installation, follow the active launcher to the bundle and
-check its root Git entry in `pubspec.lock`. Version output alone cannot identify a commit.
+Keep installation Dart-only, without Node, Flutter, a C compiler, custom wrappers,
+updaters, archive caches, build hooks, native assets, FFI or asset overrides.
+Use the [CI matrix](../../.github/workflows/dart-package.yml) for [Git identity and installed checks](../installed_package_smoke.dart)
+and [SDK lifecycle](../installation_lifecycle.dart). Report runs and skips [per host](../../.agents/rules/verification.md).
+Only tag runs verify remote release identity. Inspect the active bundle’s `pubspec.lock`.
 
 Run individual probes with the installed executable and matching SDKs.
 On Linux set `ARCHWAY_SYSCALL_TRACE=1` to request tracing. Count only completed traces.

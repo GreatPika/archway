@@ -34,16 +34,11 @@ archway export --format html --out architecture.html
 ```
 
 Open the HTML locally in a browser with JavaScript enabled. It shows declared
-permissions offline. Run `check` to inspect actual dependencies.
+permissions offline. Policy queries work even for planned files.
+Run `check` to inspect actual dependencies and detect inputs that changed during analysis.
 
 Use `--root PATH` from another directory. See the [command reference](contracts/json/public-contract.md#cli-grammar),
 [exit codes](contracts/json/public-contract.md#exact-statusexit-mapping),
-[policy rules](contracts/json/public-contract.md#policy-shape-and-parser-rules)
-and [Dart and Flutter requirements](contracts/compatibility/decisions.md#execution-and-analysis-compatibility).
+and [policy schema](contracts/json/policy.schema.json).
 
-## Contributing
-
-To run from a checkout, run `dart pub get --enforce-lockfile` in the repository
-root, then `dart run bin/archway.dart --root /path/to/project init`.
-
-See [AGENTS.md](AGENTS.md) for architecture, contracts and verification.
+[Contributing to Archway](AGENTS.md)

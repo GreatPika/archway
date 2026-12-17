@@ -12,7 +12,7 @@ nodes:
   - id: executable
     responsibility: Start Archway through CLI composition
     contracts:
-      - contracts/compatibility/delivery.md
+      - contracts/json/public-contract.md
     owns: [bin/archway.dart]
     allows: [cli]
     public: []
@@ -29,17 +29,13 @@ nodes:
     responsibility: Load and validate policy and decide permissions
     contracts:
       - contracts/json/policy.schema.json
-      - contracts/json/public-contract.md
     owns: [lib/src/plan/]
     allows: []
     public: all
   - id: inspection
     responsibility: Collect evidence, assess dependencies and report findings
     contracts:
-      - contracts/assignment/design.md
-      - contracts/compatibility/package-provenance.md
-      - contracts/compatibility/decisions.md
-      - contracts/json/public-contract.md
+      - contracts/json/public-result.schema.json
     owns: [lib/src/inspection/]
     allows: [plan, io]
     public: all
@@ -53,7 +49,7 @@ nodes:
   - id: io
     responsibility: Trace filesystem paths and write regular files
     contracts:
-      - contracts/compatibility/decisions.md
+      - contracts/json/public-contract.md
     owns: [lib/src/io/]
     allows: []
     public: all
