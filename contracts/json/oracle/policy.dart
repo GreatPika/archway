@@ -552,29 +552,27 @@ void validatePublic(Map<String, Object?> policy) {
 }
 
 String _normalizePublicFile(Object? raw, String pointer) {
+  final directoryIntent =
+      raw is String &&
+      raw.isNotEmpty &&
+      const {'', '.', '..'}.contains(raw.replaceAll(r'\', '/').split('/').last);
+  final notFile = 'PUBLIC_PATH_NOT_FILE: $pointer';
+  // Normalize even directory entries to distinguish the publicRoot witness.
   late String path;
   try {
     path = normalize(raw);
   } on FormatException catch (_, stackTrace) {
     Error.throwWithStackTrace(
-      FormatException('POLICY_PATH_INVALID: $pointer'),
+      FormatException(
+        directoryIntent ? notFile : 'POLICY_PATH_INVALID: $pointer',
+      ),
       stackTrace,
     );
   }
   if (path == './') {
-    throw EntrypointRuleFailure(
-      EntrypointRule.publicRoot,
-      'PUBLIC_PATH_NOT_FILE: $pointer',
-    );
+    throw EntrypointRuleFailure(EntrypointRule.publicRoot, notFile);
   }
-  require(
-    !path.endsWith('/') &&
-        ![
-          '.',
-          '..',
-        ].contains((raw as String).replaceAll(r'\', '/').split('/').last),
-    'PUBLIC_PATH_NOT_FILE: $pointer',
-  );
+  require(!directoryIntent, notFile);
   return path;
 }
 

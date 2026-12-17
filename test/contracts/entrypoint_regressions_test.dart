@@ -130,6 +130,24 @@ void main() {
   ]) {
     publicCase('public-invalid-$raw', [raw], false);
   }
+  test('public directory intent takes precedence over root escape', () {
+    final policy = _copy(seed);
+    jsonObjects(policy['nodes'])[1]['public'] = [
+      'src/pricing/a.ts',
+      '../file/',
+    ];
+    expect(policySchema.errors(policy), isEmpty);
+    expect(
+      () => oracle.validatePublic(policy),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'diagnostic',
+          'PUBLIC_PATH_NOT_FILE: /nodes/1/public/1',
+        ),
+      ),
+    );
+  });
   for (final raw in [
     'src/pricing/future.ts',
     'src/pricing/extensionless',
