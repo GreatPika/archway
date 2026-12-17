@@ -19,10 +19,10 @@ archive cache, updater, build hook, native assets, FFI bridge or asset override.
 ## Installed execution
 
 The SDK-managed application must work in place without its source checkout.
-Apply the same [command contract](../json/decision.md) and
+Apply the same [command contract](../json/public-contract.md) and
 [ordinary working-copy limits](decisions.md#physical-paths-and-identity)
-as source execution. Preserve [exclusive initialization and residual paths](../json/decision.md#safe-init-including-partial-outcomes)
-and [export overwrite checks](../json/decision.md#export-has-a-separate-transport)
+as source execution. Preserve [exclusive initialization and residual paths](../json/public-contract.md#safe-init-including-partial-outcomes)
+and [export overwrite checks](../json/public-contract.md#export-has-a-separate-transport)
 in the installed executable. Captured streams alone cannot qualify this route.
 
 ## Required evidence

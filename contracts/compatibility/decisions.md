@@ -46,7 +46,7 @@ These are Archway semantics, not a claim that every host filesystem is case-sens
   Keep the specifier, logical path, hops and canonical target. Apply
   [provenance](package-provenance.md#supported-joins) before location checks.
   Owner or status disagreement leaves coverage incomplete. Preserve known violations.
-- Each input retains its original native absolute acquisition route and admitted canonical endpoint, or safely expanded terminal-absence endpoint. Final replay checks every original route and old hop independently; observed URIs are lossless output/conflict keys. Meaningful raw-dot changes use baseline locations, while normalized legacy changed aliases retain their observed-location convention under the [input identity contract](../json/decision.md#input-identity-and-determinism).
+- Each input retains its original native absolute acquisition route and admitted canonical endpoint, or safely expanded terminal-absence endpoint. Final replay checks every original route and old hop independently; observed URIs are lossless output/conflict keys. Meaningful raw-dot changes use baseline locations, while normalized legacy changed aliases retain their observed-location convention under the [input identity contract](../json/public-contract.md#input-identity-and-determinism).
 - Cycles, unreadable links, escapes during traversal, changing inputs and
   unconfirmed identities leave inspection incomplete. Revalidation assumes
   an ordinary working copy (`atomic_snapshot: false`). Use SDK-decoded names
@@ -73,7 +73,7 @@ CLI uses direct spawn with argv, without a shell. Look up an external runtime th
 
 Within five seconds require zero exit, closed stdin and EOF on both output
 streams. Allow up to 65,536 bytes per stream and combined, inclusive.
-Apply [failure precedence](../json/decision.md#diagnostic-baseline-and-validation-boundary).
+Apply [failure precedence](../json/public-contract.md#diagnostic-baseline-and-validation-boundary).
 Require readable SDK version metadata and libraries. Use the embedded analyzer.
 Missing or incompatible runtimes leave affected analysis incomplete. Preserve
 independent evidence. Never fall back, download or install. Allow two seconds

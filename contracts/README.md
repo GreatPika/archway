@@ -4,7 +4,7 @@
 
 | Concern | Normative source | Verification |
 | --- | --- | --- |
-| CLI, policy and results | [Semantics](json/decision.md), [policy](json/policy.schema.json), [results](json/public-result.schema.json), [export](json/export-diagnostics.schema.json) | [Validator](json/validate_contract.dart) and [conformance tests](../test/contracts) |
+| CLI, policy and results | [Semantics](json/public-contract.md), [policy](json/policy.schema.json), [results](json/public-result.schema.json), [export](json/export-diagnostics.schema.json) | [Validator](json/validate_contract.dart) and [conformance tests](../test/contracts) |
 | Corpus, contexts, re-exports, conditional URIs and parts | [Assignment](assignment/design.md) | [Reference](assignment/assignment_reference.dart), assignment tests and prepared Dart projects |
 | Runtime, platforms and paths | [Compatibility](compatibility/decisions.md) | [Lexical reference](compatibility/lexical_reference.dart) and host filesystem tests |
 | Installation | [Delivery](compatibility/delivery.md) | Git install, update, reinstall, uninstall and installed commands |
