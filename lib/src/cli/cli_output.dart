@@ -16,10 +16,11 @@ const archwayVersion = packageVersion;
 String formatExplorerHtml(
   Plan plan,
   String policyPath, {
+  required String? outputPath,
   Map<String, Object?>? dictionary,
 }) {
   final graph = {
-    'source': {'policy_path': policyPath},
+    'source': _explorerSource(policyPath, outputPath),
     'subsystems': [
       for (final group in plan.subsystems) _explorerSubsystem(plan, group),
     ],
@@ -44,6 +45,15 @@ String formatExplorerHtml(
       ? page
       : _embedExplorerJson(page, 'archway-explorer-dictionary', dictionary);
   return _embedExplorerJson(pageWithDictionary, 'archway-data', graph);
+}
+
+Map<String, String> _explorerSource(String policyPath, String? outputPath) {
+  // --out is normalized relative to the project. Stdout assumes a root file.
+  final depth = '/'.allMatches(outputPath ?? '').length;
+  return {
+    'policy_path': policyPath,
+    'project_root': depth == 0 ? './' : '../' * depth,
+  };
 }
 
 String _embedExplorerJson(

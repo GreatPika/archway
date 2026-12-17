@@ -41,6 +41,11 @@ void main() {
   test('Archway checks its own production sources', () async {
     final report = await _check();
     expect(jsonObjects(report['violations']), isEmpty);
+    expect(
+      jsonObjects(report['warnings'])
+          .where((warning) => warning['code'] == 'CONTRACT_NOT_FOUND'),
+      isEmpty,
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
   test(
     'external privileges apply to exact sources and conditional arms',

@@ -4,6 +4,9 @@ import 'project_evidence.dart';
 typedef CodeDependencyEvidence = ({DirectDependencyFact fact, String project});
 
 /// Qualified ordered file pairs with one ranked original witness per pair.
+/// Cycles and reachability share forward edges built during fact admission.
+/// Borrow them without sorting or copying adjacency per rule. Only findings
+/// and unmatched exceptions may outlive assessment and enter input replay.
 class CodeFileDependencies {
   final sameOwner = <String, Map<String, CodeDependencyEvidence>>{};
   final Map<String, Map<Object, CodeDependencyEvidence>>? _remaining;

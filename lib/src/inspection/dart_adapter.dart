@@ -327,6 +327,8 @@ class _DartAcquisition {
         () => _settleCell(pending, child, context, parsed),
       );
       window.add(pending);
+      // Drain before parsing another cell. Even a serial barrier holds its
+      // parsed unit while waiting for predecessors and must fit the same bound.
       if (window.length == 128) await _drainCells();
     } else {
       await _drainCells();

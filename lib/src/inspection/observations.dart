@@ -953,6 +953,8 @@ Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
   }
 }
 
+// Bound synchronous work for corpus reads and replay. Keep the independent
+// no-follow and route checks even when the size qualifies for a fast read.
 // A failed optimization-only stat cannot replace the read's native error.
 bool _hasBoundedFileSize(String native) {
   try {

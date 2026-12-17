@@ -31,8 +31,13 @@ missing relevant ranges before drawing conclusions or editing.
 - [README](README.md) covers installation and first use.
 - [Contracts](contracts/README.md) define observable behavior. Schemas own
   shape. The corresponding text owns precedence, ordering and uncertainty.
-- [Architecture](docs/spec/architecture.md) describes internal boundaries.
-  The [root policy](architecture.yaml) enforces them through the [self-check workflow](docs/spec/architecture.md#checking-archway).
+- [Root policy](architecture.yaml) defines module boundaries and links each
+  module to its contracts. Run `dart run bin/archway.dart check --format text`
+  and the [self-check](test/self_check_test.dart) with `dart test test/self_check_test.dart`.
+  View declared permissions with
+  `dart run bin/archway.dart export --format html --out .dart_tool/architecture.html --overwrite`.
+  Keep types with their owner. Require a second implementation before adding
+  an adapter registry, cross-language base class, generic service or embedding API.
   Consult the applicable [ADRs](docs/adr/README.md) before changing a boundary.
   Follow the catalog lifecycle and verification instructions when changing
   a decision or moving its owners.
@@ -43,6 +48,8 @@ missing relevant ranges before drawing conclusions or editing.
 
 ## Workflows by task
 
+- After [Explorer](tool/explorer/) changes, run `npm ci --ignore-scripts`,
+  `npm run build` and `npm test` there to refresh and verify the embedded UI.
 - Follow [release notes](.agents/rules/releases.md) when drafting or reviewing a GitHub release.
 - Follow [repository inspection](.agents/rules/repository-inspection.md) for
   code navigation and [naming](.agents/rules/naming.md) when writing or reviewing code.

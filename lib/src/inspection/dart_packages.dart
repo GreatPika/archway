@@ -24,6 +24,8 @@ typedef _InputFailure = ProvenanceInputFailure;
 
 /// Successful immutable Pub decodes for one project's extraction only.
 /// Callers must acquire and record fresh text before consulting this state.
+/// Keep caller-specific validation and overrides outside the shared decode.
+/// Preparation, declarations, SDK discovery and part lookup bypass it.
 class DartPubDecodes {
   final _yaml = <String, ({String text, Object? value})>{};
   final _json = <String, ({String text, Object? value})>{};
