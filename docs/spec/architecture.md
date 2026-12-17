@@ -86,7 +86,7 @@ serialization. The check text view belongs to Report and exists only while
 rendering. A lazy failed-coverage index and one ordered unknown pass group
 assignment consequences without altering rows, inferring causes from prose or
 recomputing completeness. Neither the default JSON route nor policy failures
-build that view. See [command semantics](../../contracts/json/decision.md).
+build that view. See [command semantics](../../contracts/json/public-contract.md).
 
 ### Inspection
 
@@ -138,7 +138,7 @@ before checking forbidden paths against sources, main manifests and coverage.
 A known match survives an unrelated gap. Placement and path-only rules add
 no traversal or repeated ownership queries. Keep owner-independent checks
 available even when SDK preparation fails. Exact decisions belong to the
-[structural contract](../../contracts/json/decision.md#optional-current-node-occupancy).
+[structural contract](../../contracts/json/public-contract.md#optional-current-node-occupancy).
 
 ## Evidence boundary
 

@@ -1,7 +1,7 @@
 # Source and context assignment
 
 The [policy schema](../json/policy.schema.json) defines the input. The
-[command contract](../json/decision.md) defines result semantics.
+[command contract](../json/public-contract.md) defines result semantics.
 
 ## Corpus and assignment
 
@@ -91,7 +91,7 @@ file. Earlier search gaps remain relevant to the proof they affected.
 Both URI and named part membership require complete own-project admission.
 Keep independently proved forward targets even when membership is uncertain.
 
-F. **Assessment.** After all close attempts, apply [conflict rules](../json/decision.md#cross-project-observation-conflicts)
+F. **Assessment.** After all close attempts, apply [conflict rules](../json/public-contract.md#cross-project-observation-conflicts)
 before evaluating repeated evidence. Only downgrade assignments. Report every
 path in C once, with analyzed count bounded by corpus size.
 
@@ -116,7 +116,7 @@ Structural selectors require scope-aware ownership and declared ancestry.
 
 For each directed pair use the least original source path, numeric start
 and end coordinates, project ID and context ID, in that order. Equal ranks
-are interchangeable. See [cycle and reachability findings](../json/decision.md#cycles-and-reachability).
+are interchangeable. See [cycle and reachability findings](../json/public-contract.md#cycles-and-reachability).
 
 ## Context identity
 

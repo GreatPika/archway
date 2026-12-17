@@ -28,8 +28,8 @@ A verified compiler SDK library target is builtin. Pub source:sdk names an SDK; 
 
 Keep public URI identity separate from the exact decoded specifier and proved
 dependency key. Never normalize or decode again. Local and unresolved targets
-have no key. [Ordinary use rules](../json/decision.md#external-dependency-use-rules)
-and [direct bans](../json/decision.md#named-direct-dependency-bans) use
+have no key. [Ordinary use rules](../json/public-contract.md#external-dependency-use-rules)
+and [direct bans](../json/public-contract.md#named-direct-dependency-bans) use
 requested files derived from the same proof.
 
 | Origin | Key | File relative to |
@@ -61,7 +61,7 @@ unknown. Package configuration URIs retain URI resolution semantics.
 
 ## Declaration evidence
 
-[Declaration rules](../json/decision.md#selected-package-declaration-rules)
+[Declaration rules](../json/public-contract.md#selected-package-declaration-rules)
 use raw names independently of import origin. Preserve the declaring main or
 companion directory when resolving relative paths. Only confirmed terminal
 absence makes the optional companion empty. Retain canonical main identity

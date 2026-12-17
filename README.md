@@ -28,7 +28,7 @@ this example for an app under `lib/app/` and a core API at `lib/core/api.dart`.
 
 <a id="policy-and-json-response-versions"></a>
 
-Archway accepts policy version 2 and emits [JSON schema 2](contracts/json/decision.md#transport-and-versioning).
+Archway accepts policy version 2 and emits [JSON schema 2](contracts/json/public-contract.md#transport-and-versioning).
 
 ```yaml
 version: 2
@@ -88,17 +88,17 @@ human-readable results.
 
 ## Optional checks
 
-- [Policy examples](contracts/json/decision.md#policy-examples) test permissions before files exist.
-- [Module cycles](contracts/json/decision.md#confirmed-module-dependency-cycles)
+- [Policy examples](contracts/json/public-contract.md#policy-examples) test permissions before files exist.
+- [Module cycles](contracts/json/public-contract.md#confirmed-module-dependency-cycles)
   fail `check` even when each access is allowed. Enable
-  [file cycles](contracts/json/decision.md#intra-module-file-dependency-cycles)
+  [file cycles](contracts/json/public-contract.md#intra-module-file-dependency-cycles)
   inside modules with `intra_module_file_cycles: true`.
-- [Reachability rules](contracts/json/decision.md#named-local-reachability)
+- [Reachability rules](contracts/json/public-contract.md#named-local-reachability)
   forbid direct or indirect paths to selected targets.
-- [Named direct bans](contracts/json/decision.md#named-direct-dependency-bans)
+- [Named direct bans](contracts/json/public-contract.md#named-direct-dependency-bans)
   cover local files, packages, package entries and SDK libraries.
   Use a build that includes `a502a1c`.
-- [Subsystems and layers](contracts/json/decision.md#policy-shape-and-parser-rules)
+- [Subsystems and layers](contracts/json/public-contract.md#policy-shape-and-parser-rules)
   group modules and restrict direct grants. Run `archway subsystem` to list
   groups or `archway subsystem ID` to inspect one.
 
