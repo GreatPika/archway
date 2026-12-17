@@ -22,6 +22,47 @@ import '../support/json_values.dart';
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  test('local admission preserves exact file intent for assigned paths', () {
+    for (final (path, valid) in [
+      ('lib/core/private.dart', true),
+      (r'lib\core\private.dart', true),
+      ('lib/core/private.dart/.', false),
+      ('lib/core/private.dart/child/..', false),
+      ('lib/core/private.dart/', false),
+    ]) {
+      final (plan, evidence, cells) = _repeatFixture(format: dartProjectFormat);
+      for (final cell in cells) {
+        _append(evidence, cell, (
+          fact: _fact(
+            DirectLocalTarget(
+              path: path,
+              viaPath: null,
+              canonicalFileUri: 'file:///fixed/lib/core/private.dart',
+            ),
+          ),
+          locus: 0,
+          ordinal: 0,
+        ));
+      }
+      final result = assignEvidence(
+        plan,
+        ['lib/app/main.dart', path],
+        {'app': evidence},
+      );
+      void assess() => result.projectEvidence(plan, {'app': evidence}, {});
+      if (!valid) {
+        expect(assess, throwsFormatException, reason: path);
+        continue;
+      }
+      assess();
+      expect(
+        result.violations.map((row) => (row['code'], row['rule_pointer'])),
+        [('DEPENDENCY_NOT_ALLOWED', '/nodes/0/allows')],
+        reason: path,
+      );
+    }
+  });
+
   test(
     'direct entry uncertainty retains reconciled independent findings',
     () async {

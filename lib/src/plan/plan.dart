@@ -428,17 +428,24 @@ class Plan {
   /// Evidence can name non-file paths. Skip the source for an unowned target,
   /// and admit the original file spellings only after finding both owners.
   ({Ownership? source, Ownership target, PolicyDecision? decision})
-  localPathPermission(String from, String to, {bool includeDirect = true}) {
-    final target = owner(to);
+  localPathPermission(
+    String from,
+    String to, {
+    bool includeDirect = true,
+    ({Ownership? source, Ownership? target})? assigned,
+  }) {
+    final assignedTarget = _paths._assignedFile(to, assigned?.target);
+    final target = assignedTarget ?? owner(to);
     if (target.ownerId == null) {
       return (source: null, target: target, decision: null);
     }
-    final source = owner(from);
+    final assignedSource = _paths._assignedFile(from, assigned?.source);
+    final source = assignedSource ?? owner(from);
     if (source.ownerId == null) {
       return (source: source, target: target, decision: null);
     }
-    normalizeRepositoryPath(from, file: true);
-    normalizeRepositoryPath(to, file: true);
+    if (assignedSource == null) normalizeRepositoryPath(from, file: true);
+    if (assignedTarget == null) normalizeRepositoryPath(to, file: true);
     return (
       source: source,
       target: target,
@@ -591,6 +598,18 @@ Map<String, List<RequiredDependencySelection>> _requiredSelections(
 /// queries it before overlap validation, so the first node must still win.
 final class PlanPathIndex {
   final _PathBranch _root = _PathBranch();
+  final Object _generation = Object();
+
+  // Normalization has already admitted this exact spelling. A canonical
+  // non-directory cannot end in a raw dot segment or represent the root.
+  // Keep aliases, missing rows and other generations on the ordinary path.
+  Ownership? _assignedFile(String raw, Ownership? row) =>
+      row is _IndexedOwnership &&
+          identical(row.generation, _generation) &&
+          row.path == raw &&
+          repositoryPathKind(raw) == RepositoryPathKind.exact
+      ? row
+      : null;
 
   PlanPathIndex(
     List<String> scope,
@@ -618,13 +637,13 @@ final class PlanPathIndex {
     var branch = _root;
     for (var i = 0; i < parts.length - 1; i++) {
       final child = branch.directories[parts[i]];
-      if (child == null) return match.result(path);
+      if (child == null) return match.result(path, _generation);
       match.include(child.selection);
       branch = child;
     }
     final file = branch.files[parts.last];
     if (file != null) match.include(file);
-    return match.result(path);
+    return match.result(path, _generation);
   }
 }
 
@@ -664,12 +683,30 @@ class _PathSelection {
     }
   }
 
-  Ownership result(String path) {
-    if (excluded) return Ownership(path, 'excluded', null);
-    if (!inScope) return Ownership(path, 'outside_scope', null);
+  Ownership result(String path, Object generation) {
+    if (excluded) return _IndexedOwnership(generation, path, 'excluded', null);
+    if (!inScope) {
+      return _IndexedOwnership(generation, path, 'outside_scope', null);
+    }
     final id = owner?.id;
-    return Ownership(path, id == null ? 'unowned' : 'owned', id);
+    return _IndexedOwnership(
+      generation,
+      path,
+      id == null ? 'unowned' : 'owned',
+      id,
+    );
   }
+}
+
+// A detached row proves the issuing generation without retaining the index.
+final class _IndexedOwnership extends Ownership {
+  final Object generation;
+  _IndexedOwnership(
+    this.generation,
+    super.path,
+    super.ownership,
+    super.ownerId,
+  );
 }
 
 /// Admission uses the same Plan-owned name permission as declaration queries.
