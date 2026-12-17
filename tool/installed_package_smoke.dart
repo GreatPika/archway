@@ -1100,6 +1100,7 @@ Future<void> _verifyInstalledPolicies(
     });
     _verifyPayload(await run(['subsystem'], 0), {
       'mode': 'catalogue',
+      'root_layers': null,
       'subsystems': layered
           ? [
               {
