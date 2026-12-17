@@ -1354,6 +1354,27 @@ external_dependencies:
     ]);
   });
 
+  test('compact rows preserve wire order and the first tied duplicate', () {
+    final first = InspectionFactRow('app', _fact(_localTarget()));
+    final duplicate = _literalEdge(_literalLocalTarget());
+    final later = InspectionFactRow(
+      'app',
+      _fact(
+        _localTarget(),
+        span: (startLine: 2, startColumn: 1, endLine: 2, endColumn: 18),
+      ),
+    );
+    expect(first.keys, orderedEquals(duplicate.keys));
+    expect(first, duplicate);
+    final compactFirst = <Map<String, Object?>>[later, first, duplicate];
+    finalizeInspectionFacts(compactFirst);
+    expect(compactFirst, [same(first), same(later)]);
+
+    final eagerFirst = <Map<String, Object?>>[later, duplicate, first];
+    finalizeInspectionFacts(eagerFirst);
+    expect(eagerFirst, [same(duplicate), same(later)]);
+  });
+
   test('fact order groups interleaved sources by Unicode scalar order', () {
     Map<String, Object?> edge(String source, int line) {
       final fact = _literalEdge({'kind': 'unresolved'}, line: line);
