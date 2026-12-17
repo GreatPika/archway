@@ -1,6 +1,6 @@
 {
   "command": "init",
-  "schema_version": 2,
+  "schema_version": 3,
   "tool_versions": {
     "archway": "1.0.0-design",
     "dart_adapter": null,
@@ -23,7 +23,7 @@
     "planned_files": [
       {
         "path": "architecture.yaml",
-        "content": "version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"
+        "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"
       },
       {
         "path": "ARCHITECTURE.md",

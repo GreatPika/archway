@@ -344,7 +344,7 @@ void main() {
       ];
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': ['P/', 'foreign/'],
@@ -1818,7 +1818,7 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 2,
+        'version': 3,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -2892,7 +2892,7 @@ Future<Directory> _retiredPathFixture() async {
 
 const _boundedPathPolicy = '''
 {
-  "version": 2,
+  "version": 3,
   "subsystems": [],
   "projects": [],
   "scope": ["bad/", "src/"],
@@ -2929,7 +2929,7 @@ const _boundedPathPolicy = '''
 ''';
 
 const _retiredPathPolicy = {
-  'version': 2,
+  'version': 3,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -3087,7 +3087,7 @@ Future<void> _writePrunedPathPackage(String path) async {
 }
 
 const _prunedPathPolicy = '''
-version: 2
+version: 3
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [./]

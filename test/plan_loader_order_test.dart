@@ -21,7 +21,7 @@ void main() {
       await expectInvalid(
         {
           ...policy(),
-          'version': 3,
+          'version': 4,
           'scope': [false],
           'unknown/key': true,
         },
@@ -32,12 +32,12 @@ void main() {
       await expectInvalid(
         {
           ...policy(),
-          'version': 3,
+          'version': 4,
           'scope': [false],
         },
         'POLICY_VERSION_UNSUPPORTED',
         '/version',
-        'Only policy version 2 is supported.',
+        'Only policy version 3 is supported.',
       );
       await expectInvalid(
         policy()..remove('subsystems'),
@@ -55,7 +55,7 @@ void main() {
         },
         'POLICY_VERSION_UNSUPPORTED',
         '/version',
-        'Only policy version 2 is supported.',
+        'Only policy version 3 is supported.',
       );
     },
   );
@@ -152,7 +152,7 @@ void main() {
 }
 
 Map<String, Object?> policy() => {
-  'version': 2,
+  'version': 3,
   'subsystems': <Object?>[],
   'projects': <Object?>[],
   'scope': ['./'],

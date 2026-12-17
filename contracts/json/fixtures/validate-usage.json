@@ -1,6 +1,6 @@
 {
   "command": "validate",
-  "schema_version": 2,
+  "schema_version": 3,
   "tool_versions": {
     "archway": "1.0.0-design",
     "dart_adapter": null,

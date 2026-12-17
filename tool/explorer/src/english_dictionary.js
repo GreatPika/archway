@@ -104,6 +104,7 @@ export const englishEntries = {
     "one": "{count} module",
     "other": "{count} modules"
   },
+  "publicFiles.all": "All owned files are public",
   "publicFiles.heading": "Public files",
   "publicFiles.empty": "No public files",
   "publicFiles.count": {

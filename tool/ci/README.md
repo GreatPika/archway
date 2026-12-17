@@ -467,10 +467,10 @@ Future<void> main(List<String> args) async {
     await install.prepare(repo.path, candidate);
     require(!Directory(p.join(install.cache.path, 'git')).existsSync(),
         'Git cache was seeded before public acquisition');
-    final sample = RegExp(r'^\x60{3}yaml\r?\n(version: 2\r?\n[\s\S]*?)^\x60{3}\r?$',
+    final sample = RegExp(r'^\x60{3}yaml\r?\n(version: 3\r?\n[\s\S]*?)^\x60{3}\r?$',
       multiLine: true).allMatches(File(p.join(repo.path, 'README.md'))
           .readAsStringSync()).single.group(1)!;
-    final previewPolicy = sample.replaceFirst('version: 2', 'version: 1')
+    final previewPolicy = sample.replaceFirst('version: 3', 'version: 1')
         .replaceFirst(RegExp(r'^subsystems: \[\]\r?\n', multiLine: true), '');
     final project = Directory(p.join(install.base.path, 'policy'))..createSync();
     final foreign = Directory(p.join(install.base.path, 'foreign'))..createSync();
@@ -548,7 +548,7 @@ Future<void> main(List<String> args) async {
     await checkTag('before preview install');
     final previous = await observe(preview, previewCommit, preview.substring(1), 1, previewPolicy);
     await checkTag('after preview acquisition');
-    final exe = await observe(candidate, candidate, version, 2, sample);
+    final exe = await observe(candidate, candidate, version, 3, sample);
     require(!p.equals(previous, exe), 'The preview bundle was not replaced');
     final output = p.join(install.base.path, 'provenance-output');
     require(!Directory(output).existsSync(), 'Provenance output is not fresh');

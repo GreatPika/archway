@@ -33,7 +33,7 @@ void main() {
     final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/original.yaml').writeAsString(
-      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
     final selected = p.join(root.path, 'architecture.yaml');
     await Link(selected).create('original.yaml');
@@ -104,7 +104,7 @@ void main() {
       await File(target).writeAsString('class Old {}');
       await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
       );
       final outside = Zone.current;
       var changes = 0;
@@ -165,7 +165,7 @@ void main() {
       await File(target).writeAsString('class Old {}');
       await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
       );
       var changes = 0;
       final report = await runZoned(
@@ -219,7 +219,7 @@ void main() {
     final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
     const policy =
-        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
     await File('${root.path}/original.yaml').writeAsString(policy);
     final selected = p.join(root.path, 'architecture.yaml');
     await Link(selected).create('original.yaml');
@@ -243,7 +243,7 @@ void main() {
     );
     expect(
       report.policyHash,
-      'sha256:8a738f877e788a12f07ad4e158de80b5e1cf96a97715498a2181e20cca30f7d6',
+      'sha256:21e0a5ee1e79edc5ae368e09cc34d1cdef1ec01d028f80e56ef2de913901a37b',
     );
     final identity = jsonObject(report.payload['input_identity']);
     expect(identity['changed_inputs'], isEmpty);
@@ -284,7 +284,7 @@ void main() {
     await child.writeAsString('class Child {}');
     await File('${root.path}/peer/ok.dart').writeAsString('class Ok {}');
     await File('${root.path}/architecture.yaml').writeAsString(
-      'version: 2\nsubsystems: []\nprojects: []\nscope: [broken/, peer/]\nexclude: []\nnodes: []\n',
+      'version: 3\nsubsystems: []\nprojects: []\nscope: [broken/, peer/]\nexclude: []\nnodes: []\n',
     );
     final outside = Zone.current;
     final attempts = <String>[];
@@ -359,7 +359,7 @@ void main() {
       }
       await Directory('${root.path}/peer').create();
       await File('${root.path}/peer/ok.dart').writeAsString('class Peer {}');
-      await File('${root.path}/architecture.yaml').writeAsString('''version: 2
+      await File('${root.path}/architecture.yaml').writeAsString('''version: 3
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [pkg/]}]
 scope: [peer/]
@@ -496,7 +496,7 @@ structure:
           );
     }
     await File('${root.path}/architecture.yaml').writeAsString('''
-version: 2
+version: 3
 subsystems: []
 projects:
   - id: app
@@ -628,7 +628,7 @@ structure:
           .writeAsString('name: other');
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -778,7 +778,7 @@ structure:
       await refused.writeAsString('class Refused {}');
       await File('${root.path}/lib/peer.dart').writeAsString('class Peer {}');
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
       );
       expect((await Process.run('chmod', ['000', refused.path])).exitCode, 0);
       addTearDown(() => Process.run('chmod', ['600', refused.path]));
@@ -837,7 +837,7 @@ structure:
       final source = File('${root.path}/$name');
       await source.writeAsString('class Refused {}');
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: [./]\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: [./]\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(adapter: dartAdapterBinding)
           .check(RepositorySelection(root.path));
@@ -906,7 +906,7 @@ structure:
       await File('${root.path}/healthy/pubspec.yaml')
           .writeAsString('name: healthy');
       await File('${root.path}/architecture.yaml').writeAsString('''
-version: 2
+version: 3
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -981,7 +981,7 @@ structure:
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': ['./'],
@@ -1064,7 +1064,7 @@ structure:
     ]) {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': scope,
@@ -1121,7 +1121,7 @@ structure:
     test('corpus agrees with lexical selection for scope $scope exclude $exclude', () async {
       final root = await dartFixture(
         policy:
-            'version: 2\nsubsystems: []\nprojects: []\nscope: [$scope]\nexclude: [$exclude]\nnodes: []\n',
+            'version: 3\nsubsystems: []\nprojects: []\nscope: [$scope]\nexclude: [$exclude]\nnodes: []\n',
       );
       await Directory('${root.path}/lib').delete(recursive: true);
       await Directory('${root.path}/lib').create();
@@ -1193,7 +1193,7 @@ structure:
     'an exact-file scope operand does not become a directory prefix',
     () async {
       final root = await dartFixture(
-        policy: 'version: 2\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [lib]\nexclude: []\nnodes: []\n',
+        policy: 'version: 3\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [lib]\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(adapter: dartAdapterBinding)
           .check(RepositorySelection(root.path));
@@ -1223,7 +1223,7 @@ structure:
 
   test('empty projects and nodes cannot hide existing scoped code', () async {
     final root = await dartFixture(
-      policy: 'version: 2\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
+      policy: 'version: 3\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
     );
     final report = await Inspection(adapter: dartAdapterBinding)
         .check(RepositorySelection(root.path));
@@ -1330,7 +1330,7 @@ void _expectSourceBasenameCoverage(Map<String, Object?> payload) {
 }
 
 const _sourceBasenamePolicy = '''
-version: 2
+version: 3
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [tree/, tree/a/skip.dart/exact.dart]

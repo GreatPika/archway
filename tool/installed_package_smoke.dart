@@ -679,7 +679,7 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         throw StateError('Incorrect installed version metadata: $command');
       }
       if (resultJson['exit_code'] != expected ||
-          resultJson['schema_version'] != 2 ||
+          resultJson['schema_version'] != 3 ||
           (expectedVersion != null &&
               (resultJson['tool_versions']
                       as Map<String, Object?>)['archway'] !=
@@ -706,10 +706,10 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     final policy = File(p.join(project.path, 'architecture.yaml'));
     final starter = loadYaml(policy.readAsStringSync()) as Map;
     final subsystems = starter['subsystems'];
-    if (starter['version'] != 2 ||
+    if (starter['version'] != 3 ||
         subsystems is! List ||
         subsystems.isNotEmpty) {
-      throw StateError('Installed init must create an empty policy version 2.');
+      throw StateError('Installed init must create an empty policy version 3.');
     }
     final actualPolicy = await policy.rename(
       p.join(project.path, 'policy.actual.yaml'),
@@ -1282,7 +1282,7 @@ Future<void> _verifyInstalledHtml(
 Future<void> _prepareLinkedDartCorpus(Directory project) async {
   File file(String relative) => File(p.join(project.path, relative));
   file('architecture.yaml').writeAsStringSync('''
-version: 2
+version: 3
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -1444,7 +1444,7 @@ void _verifyPayload(
 // Manually migrated fixture: the first-declared subsystem sorts last. A direct
 // grant follows the order, while the observed reverse import has no grant.
 const _layeredPolicy = '''
-version: 2
+version: 3
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]

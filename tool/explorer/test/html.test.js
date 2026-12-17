@@ -135,3 +135,16 @@ test('large subsystem arrows keep the shared module reachable in both directions
     assert.deepEqual(chips(html).sort(), ['Core', ...features], key);
   }
 });
+
+test('all owned files are public without a fabricated count or list', () => {
+  const model = project({ mods: [{ id: 'Core', public: 'all' }] });
+  const view = buildView(model, 'Core');
+  for (const html of [
+    blockHTML(model, { kind: 'block', id: 'Core' }),
+    blockHTML(model, { kind: 'opened', id: 'Core' }),
+    inspectorHTML({ model, view: 'Core', sel: null }, view),
+  ]) {
+    assert.match(html, /All owned files are public/);
+    assert.doesNotMatch(html, /3 public files|No public files/);
+  }
+});

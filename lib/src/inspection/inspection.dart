@@ -189,6 +189,7 @@ class Inspection {
                 mainPresenceRoots:
                     mainPresenceRoots.remove(project.id) ?? const {},
                 mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
+                strictLibraries: plan.structure.strictLibraries,
                 entryFileKeys: plan.entryFileKeys,
                 adapterLabel: adapter.format.adapterLabel,
                 repeatedEvidenceCode: adapter.repeatedEvidenceCode,
@@ -408,6 +409,7 @@ class Inspection {
           ) &&
           projects.every((p) => p['status'] == 'complete');
       if (complete) {
+        violations.addAll(assessment.missingDependencies);
         warnings.addAll(
           assessment.unmatchedReachability.map((entry) => entry.toDiagnostic()),
         );

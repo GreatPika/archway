@@ -2,7 +2,7 @@
 
 The [policy](policy.schema.json), [result](public-result.schema.json) and
 [export](export-diagnostics.schema.json) schemas define shape. Policy and JSON
-are both version 2 and evolve independently of each other and the package.
+are both version 3 and evolve independently of each other and the package.
 
 [Commands](#cli-grammar) · [Inputs](#input-identity-and-determinism) ·
 [Policy](#policy-shape-and-parser-rules) · [Structure](#structural-rules) ·
@@ -11,6 +11,12 @@ are both version 2 and evolve independently of each other and the package.
 [Coverage](#incomplete-and-conflicting-evidence)
 
 ## Transport and versioning
+
+Only policy version 3 is accepted. To migrate a v2 policy, change the root
+`version` to 3. Existing exact public lists retain their meaning. Update JSON
+consumers to require `schema_version: 3` for every command, including usage
+errors, policy failures and export diagnostics. Node detail consumers must
+accept either a file array or the string `all` for `public`.
 
 Default to one complete UTF-8 JSON object plus LF on stdout, including failures.
 No BOM, truncation, streaming, logs, timestamps or measured durations. Diagnostics
@@ -90,7 +96,7 @@ duplication. Validate and check warn `EMPTY_PLAN` exactly when projects and modu
 - `node` defaults to offset 0 and unlimited results. Require integer offset ≥ 0
   and explicit limit ≥ 1. Omitted equals total minus returned, including both
   sides of the window. Return an empty list beyond the end. Details include
-  normalized owns, unique public files and direct declared neighbors in both
+  normalized owns, public visibility (unique files or `all`) and direct declared neighbors in both
   directions without reading sources. An unmatched path returns ownership
   and null node. Unknown ID gives `UNKNOWN_NODE_ID`.
 - `subsystem` lists all declarations, including empty ones, without the implicit
@@ -119,8 +125,7 @@ Unknown node or subsystem IDs give `error/2` with loaded identity and null paylo
 | File outside target public list | `target_not_public` | Target public list |
 | Otherwise | `declared_allow` | null |
 
-JSON 2 still accepts archived `layer_not_allowed` and `LAYER_DEPENDENCY_NOT_ALLOWED`.
-Current [layer checks](#policy-shape-and-parser-rules) reject the declaration.
+[Layer checks](#policy-shape-and-parser-rules) reject conflicting grants before queries.
 
 **Check evidence.** Identify failed projects. For [missing candidates](../assignment/design.md#corpus-and-assignment) explain
 actual discovery and recovery without guessing exclusion. For ambiguity list every pair,
@@ -192,7 +197,7 @@ Complete reports have no unresolved facts.
 ## Safe init, including partial outcomes
 
 Plan `architecture.yaml` then `ARCHITECTURE.md`. Dart is the default template.
-Template selection affects comments only. Start with a flat version 2 policy
+Template selection affects comments only. Start with a flat version 3 policy
 and empty subsystems. The guide covers recovery, permission queries before
 coding, check and application tests, and separate approval of policy edits.
 Leave agent, CI and editor settings untouched. Dry-run returns both planned contents in order.
@@ -279,7 +284,7 @@ shipped with the exporting CLI and remove obsolete keys such as `source.missing`
    Reject duplicate or nonstring keys at any depth, explicit tags including `!`,
    `%TAG`, aliases, anchors, merges and nonfinite numbers. Never coerce types.
 2. Enforce the [schema](policy.schema.json) and format (`POLICY_SCHEMA_INVALID`).
-   YAML `2.0` fails at `/version` even though JSON Schema considers it integral.
+   YAML `3.0` fails at `/version` even though JSON Schema considers it integral.
    Unsupported versions give `POLICY_VERSION_UNSUPPORTED`.
 3. After coarse `$defs.path.pattern` checks apply [lexical rules](../compatibility/decisions.md#lexical-paths),
    including direct bans. Normalize `package_roots` as directories, preserve
@@ -320,7 +325,7 @@ in original node/item order. Compare immediate branches at the lowest common
 ancestor. Implicit root and unlayered boundaries pass. Otherwise require source
 rank ≤ target rank. Layers grant nothing. The first violation gives
 `POLICY_ALLOW_DENIED_BY_LAYER` at `/nodes/i/allows/j` with source, target and
-`/subsystems/k/layers` in the message. Migrate older v2 policies by removing
+`/subsystems/k/layers` in the message. Resolve conflicts by removing
 the grant or revising layer order.
 
 **Declared cycles.** Warn `POLICY_CYCLE` once per cyclic component of normalized
@@ -335,7 +340,12 @@ list pointer and target in order.
 
 ## Public file entry points
 
-Accept planned files of any extension without lookup. Never infer visibility.
+Each node requires `public`. The literal string `all` exposes every file owned
+by that module, including future files, without enumerating the filesystem.
+Scope, exclusions, direct grants and explicit bans still apply. Queries and
+HTML export preserve this mode without expanding it into a list or a count.
+
+An array exposes only the listed files. Accept planned files of any extension without lookup. Never infer visibility.
 After schema validation report the first applicable failure at `/nodes/i/public/j`.
 
 1. Root, trailing separator or final raw `.` or `..` before normalization gives
@@ -410,9 +420,40 @@ They leave policy queries and the [source corpus](../assignment/design.md#corpus
 A witness survives unrelated gaps. Absence requires complete relevant coverage.
 Unfinished traversal, read or identity failures, exclusions hiding required evidence
 and conflicting observations yield `STRUCTURE_UNAVAILABLE` for dependent claims.
-Keep independent findings through cancellation and SDK failure. Structural findings
-have null source ranges. Package findings retain the profile project and logical
+Keep independent findings through cancellation and SDK failure. Structural findings have null source ranges except for the directive findings below. Package findings retain the profile project and logical
 file or root unless specified otherwise.
+
+### Dependency structure
+
+These optional `structure` fields affect inspection only. File values are exact
+repository paths normalized as files. A malformed shape or dependency key gives
+`POLICY_SCHEMA_INVALID` and a lexical path error gives `POLICY_PATH_INVALID`.
+
+- `forbid_self_dependencies: true` reports `SELF_DEPENDENCY` for each proved
+  local directive targeting its own source, including single-file loops.
+- `strict_libraries: true` reports `LIBRARY_PART_FORBIDDEN` for each Dart
+  part or part-of directive. Each import or export operand, including every
+  conditional arm, must be a single literal with the decoded value spelled
+  verbatim. Reject empty strings, backslashes, percent signs, query or fragment
+  delimiters, whitespace, empty components and colons inside path components.
+  Dart SDK names and package names match `[a-z_][a-z0-9_]*`. Package paths must
+  have a file component and no dot segments. Relative paths may use dot
+  segments except at the end. Report `NONCANONICAL_DEPENDENCY_URI` per failure.
+
+Both flags default to false. Directive findings retain the flag pointer, project,
+source and directive range on reconciled facts even during incomplete analysis.
+
+The following requirements use the same qualified local graph as forbidden
+reachability, without any rule-specific exceptions. Publish missing witnesses
+only after complete analysis and successful input replay. These findings have
+null range and project.
+
+- Each `required_dependencies` row requires a direct edge from `from` to `to`.
+  Report `REQUIRED_DEPENDENCY_MISSING` at the row pointer and source path.
+- `dependency_roots` maps each external dependency key to a source file.
+  Every direct user of that key must be that file or reachable from it.
+  Report `DEPENDENCY_USER_UNREACHABLE` once per unreachable source and key,
+  at the key pointer and user path. An unused key requires no root witness.
 
 ### Optional current node occupancy
 
@@ -648,7 +689,7 @@ parent listing to prove impossible continuation.
 | Nonregular terminal | `STRUCTURE_REQUIRED_KIND` |
 
 For regular files only, check the selected module (`STRUCTURE_REQUIRED_OWNER`).
-`public: true` requires an explicit owner and exact public membership
+`public: true` requires an explicit owner and visibility under that owner’s list or `all`
 (`STRUCTURE_REQUIRED_PUBLIC`). Independently, `in_corpus: true` requires source
 coverage even without other checks. A proved non-source in a complete domain
 gives `STRUCTURE_REQUIRED_CORPUS`. Hidden or incompletely read domains remain
@@ -890,6 +931,11 @@ Only `intra_module_file_cycles: true` enables `INTRA_MODULE_FILE_CYCLE` at
 Each `forbidden_reachability` endpoint list is a union. Only targets select dependencies. Match modules by ownership, subsystems by descendant membership
 and canonical repository paths independently of ownership. Reject malformed
 or wrong-kind selectors and references at their original fields before acquisition.
+
+Optional `except_from` is a nonempty list with the same selectors as `from`.
+Subtract its union from the starting vertices of this rule only. An excluded
+start may still be an intermediate vertex or a target. Exclusions do not mask
+edges or produce unused-edge warnings.
 
 Paths without `*` use literal file/prefix rules. For globs normalize separators
 and NFC at admission, preserving case. Require nonempty portable components

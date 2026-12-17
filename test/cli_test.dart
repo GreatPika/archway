@@ -77,7 +77,7 @@ void main() {
     ),
   );
   test(
-    'empty direct rules preserve real query and check fields in JSON2',
+    'empty direct rules preserve real query and check fields in JSON3',
     () async {
       final root = await dartFixture();
       final policy = File('${root.path}/architecture.yaml');
@@ -511,7 +511,7 @@ void main() {
     const name = 'chosen.yaml';
     final policy = File('${root.path}/$name');
     const base = """
-version: 2
+version: 3
 projects: []
 scope: [ui/, billing/]
 exclude: []
@@ -667,7 +667,7 @@ examples:
     const policyName = 'architecture.yaml';
     final policy = File('${root.path}/$policyName');
     await policy.writeAsString(
-      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
     var typeRequests = 0, fileRequests = 0;
     final outerZone = Zone.current;
@@ -1038,7 +1038,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 2);
+      expect(value['schema_version'], 3);
       expect(value['exit_code'], expectedExit);
       expect(
         value['status'],
@@ -1094,7 +1094,7 @@ forbidden_reachability:
       );
     }
   });
-  test('CLI selected declarations retain JSON2 attribution with incomplete precedence', () async {
+  test('CLI selected declarations retain JSON3 attribution with incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1232,7 +1232,7 @@ forbidden_reachability:
       });
     }
   });
-  test('CLI package deny preserves exact JSON2 attribution and incomplete precedence', () async {
+  test('CLI package deny preserves exact JSON3 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1286,7 +1286,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 2);
+      expect(value['schema_version'], 3);
       expect(value['status'], incomplete ? 'incomplete' : 'negative');
       final payload = jsonObject(value['payload']);
       expect(payload['observed'], {
@@ -1335,7 +1335,7 @@ forbidden_reachability:
       final root = await Directory.systemTemp.createTemp('archway-check-cli-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final stdout = StringBuffer(), stderr = StringBuffer();
       final exit = await CLI().run([
@@ -1379,7 +1379,7 @@ forbidden_reachability:
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
       expect(value['command'], 'init');
-      expect(value['schema_version'], 2);
+      expect(value['schema_version'], 3);
       expect(value['resolved_root'], await root.resolveSymbolicLinks());
       expect(value['policy_path'], isNull);
       expect(value['policy_hash'], isNull);
@@ -1429,7 +1429,7 @@ forbidden_reachability:
     expect(value['policy_path'], 'architecture.yaml');
     expect(
       value['policy_hash'],
-      'sha256:9276833e7270ff280dba01b5c99e40bea98617da9757974ce15e017ececbe83d',
+      'sha256:2fa64aa88a8096e052a7ffd352ae4c62a259ca408be28af134d97d755ccb14b9',
     );
     expect(value['payload'], {'policy_valid': true, 'projects': 0, 'nodes': 0});
     expect(value['diagnostics'], [
@@ -1544,7 +1544,7 @@ forbidden_reachability:
       addTearDown(() => temp.delete(recursive: true));
       final selected = await Directory('${temp.path}/selected').create();
       await File('${selected.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       await File('${temp.path}/file').create();
       for (final (name, target) in [
@@ -1711,7 +1711,7 @@ forbidden_reachability:
       addTearDown(() => parent.delete(recursive: true));
       final root = await Directory('${parent.path}/child').create();
       await File('${parent.path}/architecture.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final missingOut = StringBuffer();
       expect(
@@ -1729,7 +1729,7 @@ forbidden_reachability:
         'POLICY_READ_FAILED',
       );
       await File('${root.path}/chosen.yaml').writeAsString(
-        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
       );
       final out = StringBuffer();
       final exit = await CLI().run([
@@ -1829,7 +1829,7 @@ forbidden_reachability:
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/café').create();
     await File('${root.path}/café/Policy.yaml').writeAsString(
-      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
     final out = StringBuffer();
     final exit = await CLI().run([

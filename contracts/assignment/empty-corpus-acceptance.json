@@ -5,7 +5,7 @@
       "id": "EC01",
       "scenario": "Bootstrap ignores repository source because scope is empty",
       "policy": {
-        "version": 2,
+        "version": 3,
         "subsystems": [],
         "projects": [],
         "scope": [],
@@ -33,7 +33,7 @@
       "id": "EC02",
       "scenario": "Empty projects and nodes do not erase a scoped Dart source",
       "policy": {
-        "version": 2,
+        "version": 3,
         "subsystems": [],
         "projects": [],
         "scope": [
@@ -76,7 +76,7 @@
       "id": "EC03",
       "scenario": "Directory scope ignores incidental JavaScript tooling",
       "policy": {
-        "version": 2,
+        "version": 3,
         "subsystems": [],
         "projects": [],
         "scope": [
@@ -106,7 +106,7 @@
       "id": "EC04",
       "scenario": "Enumeration gap with zero known files cannot be clean",
       "policy": {
-        "version": 2,
+        "version": 3,
         "subsystems": [],
         "projects": [],
         "scope": [
@@ -135,7 +135,7 @@
       "id": "EC05",
       "scenario": "Nonempty scope with genuinely absent source can be empty after complete enumeration and identity recheck",
       "policy": {
-        "version": 2,
+        "version": 3,
         "subsystems": [],
         "projects": [],
         "scope": [
@@ -163,7 +163,7 @@
       "id": "EC06",
       "scenario": "Explicit non-Dart scope file is reported as unsupported warning",
       "policy": {
-        "version": 2,
+        "version": 3,
         "subsystems": [],
         "projects": [],
         "scope": [

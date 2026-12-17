@@ -1083,7 +1083,7 @@ structure:
     ]) {
       await File(p.join(root.path, 'architecture.yaml')).writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'projects': [
             {
               'id': 'app',
@@ -2052,7 +2052,7 @@ structure:
         ];
         await File(p.join(root.path, 'architecture.yaml')).writeAsString(
           jsonEncode({
-            'version': 2,
+            'version': 3,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -3154,7 +3154,7 @@ ${sources ? '' : '    - {project: overlapping, root: nested/, $section: {allow: 
     }
     await File(p.join(root.path, 'architecture.yaml')).writeAsString(
       jsonEncode({
-        'version': 2,
+        'version': 3,
         'subsystems': <Object?>[],
         'projects': [
           for (final id in ['a', 'b', 'c'])
@@ -4206,7 +4206,7 @@ Future<Directory> _terminalFixture() async {
   }
   await File(p.join(root.path, 'architecture.yaml')).writeAsString(
     jsonEncode({
-      'version': 2,
+      'version': 3,
       'subsystems': <Object?>[],
       'projects': [
         for (final id in ['a', 'b', 'c'])

@@ -73,7 +73,19 @@ class PlanNode {
   final String responsibility;
   final String? parentId;
   final List<String> owns;
-  final List<String> public;
+  // Null denotes all owned files. An empty list exposes no files.
+  final List<String>? _publicFiles;
+  Object get public => _publicFiles ?? 'all';
+
+  bool exposesOwnedFile(String path) {
+    final files = _publicFiles;
+    if (files == null) return true;
+    for (final file in files) {
+      if (file == path) return true;
+    }
+    return false;
+  }
+
   final List<String> allows;
   final List<String> contracts;
   final int policyIndex;
@@ -83,7 +95,7 @@ class PlanNode {
     this.id,
     this.responsibility,
     List<String> owns,
-    List<String> public,
+    List<String>? public,
     List<String> allows,
     List<String> contracts,
     this.policyIndex, [
@@ -93,7 +105,7 @@ class PlanNode {
   ]) : routes = List.unmodifiable(routes),
        originalOwns = List.unmodifiable(originalOwns),
        owns = List.unmodifiable(owns),
-       public = List.unmodifiable(public),
+       _publicFiles = public == null ? null : List.unmodifiable(public),
        allows = List.unmodifiable(allows),
        contracts = List.unmodifiable(contracts);
 }
@@ -242,7 +254,16 @@ class PackageDependencyBinding {
 }
 
 /// Opt-in structural policy; references the same admitted binding objects.
+typedef RequiredEdge = ({String from, String to});
+
 class StructuralConfiguration {
+  final bool strictLibraries;
+  final bool forbidSelfDependencies;
+  final List<RequiredEdge> requiredDependencies;
+  final Map<String, String> dependencyRoots;
+  bool get needsDependencyGraph =>
+      requiredDependencies.isNotEmpty || dependencyRoots.isNotEmpty;
+
   final Map<String, String> occupiedNodes;
   final Set<String> occupiedOwns;
   final Map<String, PackageDiscoveryProfile> discovery;
@@ -263,13 +284,19 @@ class StructuralConfiguration {
       );
 
   StructuralConfiguration({
+    this.strictLibraries = false,
+    this.forbidSelfDependencies = false,
+    List<RequiredEdge> requiredDependencies = const [],
+    Map<String, String> dependencyRoots = const {},
     Map<String, String> occupiedNodes = const {},
     Iterable<String> occupiedOwns = const [],
     Map<String, PackageDiscoveryProfile> discovery = const {},
     Map<String, StructuralRoute> routes = const {},
     List<RequiredFileObligation> requiredFiles = const [],
     List<ForbiddenPathRule> forbiddenPaths = const [],
-  }) : forbiddenPaths = List.unmodifiable(forbiddenPaths),
+  }) : requiredDependencies = List.unmodifiable(requiredDependencies),
+       dependencyRoots = Map.unmodifiable(dependencyRoots),
+       forbiddenPaths = List.unmodifiable(forbiddenPaths),
        requiredFiles = List.unmodifiable(requiredFiles),
        occupiedNodes = Map.unmodifiable(occupiedNodes),
        occupiedOwns = Set.unmodifiable(occupiedOwns),

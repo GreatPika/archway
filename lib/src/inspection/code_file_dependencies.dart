@@ -68,6 +68,18 @@ class CodeFileDependencies {
       (sameOwner[source]?.containsKey(target) ?? false) ||
       (_remaining?[source]?.containsKey(target) ?? false);
 
+  Set<String> reachableFrom(String root) {
+    final seen = {root};
+    final pending = [root];
+    while (pending.isNotEmpty) {
+      for (final edge in outgoing(pending.removeLast())) {
+        final target = edge.key;
+        if (target is String && seen.add(target)) pending.add(target);
+      }
+    }
+    return seen;
+  }
+
   Iterable<String> get vertices sync* {
     yield* sameOwner.keys;
     for (final path in (_remaining?.keys ?? const <String>[])) {

@@ -245,10 +245,10 @@
     "valid": false,
     "rejection": {
       "stage": "schema",
-      "rule": "Public result uses JSON schema version 2",
+      "rule": "Public result uses JSON schema version 3",
       "schema_paths": ["/schema_version", "/properties/schema_version"],
       "changes": [
-        {"at": ["schema_version"], "before": 3, "after": 2}
+        {"at": ["schema_version"], "before": 2, "after": 3}
       ]
     }
   },
@@ -466,7 +466,7 @@
       "stage": "schema",
       "rule": "Dry-run includes content for both fixed template files",
       "changes": [
-        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}, {"path": "ARCHITECTURE.md", "content": "Read the architecture plan before changing code.\n"}]}
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}, {"path": "ARCHITECTURE.md", "content": "Read the architecture plan before changing code.\n"}]}
       ]
     }
   },
@@ -638,10 +638,10 @@
     "valid": false,
     "rejection": {
       "stage": "schema",
-      "rule": "Only policy version 2 is accepted",
+      "rule": "Only policy version 3 is accepted",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": 1, "after": 2}
+        {"at": ["version"], "before": 1, "after": 3}
       ]
     }
   },
@@ -756,7 +756,7 @@
       "rule": "Policy version is an integer, not a string",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": "2", "after": 2}
+        {"at": ["version"], "before": "3", "after": 3}
       ]
     }
   },
@@ -883,7 +883,7 @@
     "rejection": {
       "stage": "schema",
       "rule": "Public entry cannot contain glob metacharacters",
-      "schema_paths": ["/nodes/1/public/0", "/$defs/path"],
+      "schema_paths": ["/nodes/1/public", "/properties/nodes/items/properties/public/oneOf"],
       "changes": [
         {"at": ["nodes", 1, "public", 0], "before": "src/pricing/*.ts"}
       ]
@@ -895,7 +895,7 @@
     "valid": false,
     "rejection": {
       "stage": "schema",
-      "rule": "Module public array is required",
+      "rule": "Module public declaration is required",
       "schema_paths": ["/nodes/1/public", "/properties/nodes/items/required"],
       "changes": [
         {"at": ["nodes", 1, "public"], "after": []}
@@ -908,8 +908,8 @@
     "valid": false,
     "rejection": {
       "stage": "schema",
-      "rule": "Module public must be an array",
-      "schema_paths": ["/nodes/1/public", "/properties/nodes/items/properties/public"],
+      "rule": "Module public must be an array or all",
+      "schema_paths": ["/nodes/1/public", "/properties/nodes/items/properties/public/oneOf"],
       "changes": [
         {"at": ["nodes", 1, "public"], "before": "src/pricing/index.ts", "after": []}
       ]
@@ -1322,7 +1322,16 @@
   {
     "file": "fixtures/allows-layer-denied.json",
     "schema": "public-result",
-    "valid": true
+    "valid": false,
+    "rejection": {
+      "stage": "schema",
+      "rule": "Layer conflicts invalidate the policy before queries",
+      "schema_paths": ["", "/oneOf"],
+      "changes": [
+        {"at": ["payload", "reason"], "before": "layer_not_allowed", "after": "not_allowed"},
+        {"at": ["payload", "rule_pointer"], "before": "/subsystems/1/layers", "after": "/nodes/0/allows"}
+      ]
+    }
   },
   {
     "file": "fixtures/invalid-linked-allows-pointer.json",

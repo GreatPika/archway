@@ -226,6 +226,7 @@ List<PlanProject> _policyProjects(List<Object?> definitions) {
 }
 
 void _validatePublicFileIntent(Map<Object?, Object?> definition, int index) {
+  if (definition['public'] == 'all') return;
   final publicEntries = definition['public'] as List<Object?>;
   for (var j = 0; j < publicEntries.length; j++) {
     final raw = (publicEntries[j] as String).replaceAll('\\', '/');
@@ -263,11 +264,13 @@ PlanNode _policyNode(
   definition['id'] as String,
   definition['responsibility'] as String,
   owns.minimal,
-  _policyPaths(
-    definition['public'] as List<Object?>,
-    '/nodes/$index/public',
-    file: true,
-  ),
+  definition['public'] == 'all'
+      ? null
+      : _policyPaths(
+          definition['public'] as List<Object?>,
+          '/nodes/$index/public',
+          file: true,
+        ),
   _strings(
     (definition['allows'] as List<Object?>)
         .where((allowed) => allowed != definition['id'])
@@ -279,6 +282,23 @@ PlanNode _policyNode(
   _nodeRoutes(definition, index, routes),
   owns.original,
 );
+
+void _validateHierarchy(
+  List<PlanNode> nodes,
+  List<PlanSubsystem> subsystems,
+  List<Object?> definitions,
+) {
+  final forestError = validateForest(nodes, subsystems);
+  if (forestError != null) throw PolicyAdmissionError(forestError);
+  final layerError = validateLayers(nodes, subsystems);
+  if (layerError != null) throw PolicyAdmissionError(layerError);
+  final grantError = validateLayerGrants(
+    nodes,
+    subsystems,
+    (node) => _declaredAllows(node, definitions),
+  );
+  if (grantError != null) throw PolicyAdmissionError(grantError);
+}
 
 // Construct the private ownership view only after reference validation, then
 // expose it to the loader only after overlap and public ownership validation.
@@ -300,16 +320,7 @@ Plan _validatedPlan(
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
   final subsystems = _policySubsystems(policy);
-  final forestError = validateForest(nodes, subsystems);
-  if (forestError != null) throw PolicyAdmissionError(forestError);
-  final layerError = validateLayers(nodes, subsystems);
-  if (layerError != null) throw PolicyAdmissionError(layerError);
-  final grantError = validateLayerGrants(
-    nodes,
-    subsystems,
-    (node) => _declaredAllows(node, definitions),
-  );
-  if (grantError != null) throw PolicyAdmissionError(grantError);
+  _validateHierarchy(nodes, subsystems, definitions);
   nodes.sort((a, b) => a.id.compareTo(b.id));
   final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
@@ -326,6 +337,7 @@ Plan _validatedPlan(
   );
   final selectedBindings =
       <PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>{};
+  final structure = policy['structure'] as Map<Object?, Object?>?;
   final plan = Plan.validated(
     projects.values.toList(),
     scope,
@@ -337,6 +349,10 @@ Plan _validatedPlan(
     forbiddenReachability: _reachabilityRules(policy, nodes, subsystems),
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
+      strictLibraries: structure?['strict_libraries'] == true,
+      forbidSelfDependencies: structure?['forbid_self_dependencies'] == true,
+      requiredDependencies: _requiredEdges(structure),
+      dependencyRoots: _dependencyRoots(structure),
       occupiedNodes: occupiedNodes,
       occupiedOwns: _occupiedNodes(policy, 'owns').keys,
       routes: routes,
@@ -923,8 +939,42 @@ class _OwnershipClaims {
 
 int _earlier(int left, int right) => left < right ? left : right;
 
+Map<String, String> _dependencyRoots(Map<Object?, Object?>? structure) {
+  final roots =
+      structure?['dependency_roots'] as Map<Object?, Object?>? ?? const {};
+  return {
+    for (final entry in roots.entries)
+      entry.key as String: _policyPath(
+        entry.value as String,
+        '/structure/dependency_roots/${entry.key}',
+        file: true,
+      ),
+  };
+}
+
+List<RequiredEdge> _requiredEdges(Map<Object?, Object?>? structure) {
+  final rows =
+      structure?['required_dependencies'] as List<Object?>? ?? const [];
+  return [
+    for (final (i, row) in rows.cast<Map<Object?, Object?>>().indexed)
+      (
+        from: _policyPath(
+          row['from'] as String,
+          '/structure/required_dependencies/$i/from',
+          file: true,
+        ),
+        to: _policyPath(
+          row['to'] as String,
+          '/structure/required_dependencies/$i/to',
+          file: true,
+        ),
+      ),
+  ];
+}
+
 void _validatePublic(Plan plan, List<Object?> definitions) {
   for (final node in plan.nodes) {
+    if (node.public == 'all') continue;
     final entries =
         (definitions[node.policyIndex] as Map<Object?, Object?>)['public']
             as List<Object?>;
@@ -2402,6 +2452,7 @@ Iterable<ReachabilityRule> _reachabilityRules(
       selectors('to'),
       ignoredEdges,
       ignoredNamedEdges,
+      rule.containsKey('except_from') ? selectors('except_from') : const [],
     );
   }
 }

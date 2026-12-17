@@ -104,6 +104,7 @@ class EntrypointRuleFailure extends FormatException {
     );
   }
   if (mode != 'ids' &&
+      (nodes[b] as Map<String, Object?>)['public'] != 'all' &&
       !((nodes[b] as Map<String, Object?>)['public'] as List<Object?>)
           .map(normalize)
           .contains(target)) {
@@ -529,6 +530,7 @@ void validatePublic(Map<String, Object?> policy) {
       node.containsKey('public'),
       'POLICY_SCHEMA_INVALID: /nodes/$i/public',
     );
+    if (node['public'] == 'all') continue;
     final public = node['public'] as List<Object?>;
     for (var j = 0; j < public.length; j++) {
       final pointer = '/nodes/$i/public/$j';

@@ -91,7 +91,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             if (scenario == 'conflict')
@@ -298,7 +298,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -455,7 +455,7 @@ void main() {
             : ['./'];
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 2,
+            'version': 3,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -616,7 +616,7 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 2,
+            'version': 3,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -869,7 +869,7 @@ void main() {
       final bindings = ['good/', 'missing/', if (expectedWest) 'west/'];
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             {

@@ -349,7 +349,7 @@ void main() {
           expected,
           '',
         ));
-        final output = 'v2-${subsystems.length}.mmd';
+        final output = 'v3-${subsystems.length}.mmd';
         expect(
           await run(root, ['export', '--format=mermaid', '--out', output]),
           (0, '', ''),
@@ -907,7 +907,7 @@ void main() {
 }
 
 const _graphPolicy = {
-  'version': 2,
+  'version': 3,
   'subsystems': <Object?>[],
   'projects': <Object?>[],
   'scope': ['src/'],
@@ -986,7 +986,7 @@ void _expectWriteFailure(
   final frame = jsonObject(jsonDecode(result.$3));
   expect(frame, {
     'command': 'export',
-    'schema_version': 2,
+    'schema_version': 3,
     'tool_versions': {
       'archway': archwayVersion,
       'dart_adapter': null,

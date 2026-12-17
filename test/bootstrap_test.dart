@@ -193,7 +193,7 @@ void main() {
       );
       expect(
         await File('${root.path}/architecture.yaml').readAsString(),
-        contains('version: 2'),
+        contains('version: 3'),
       );
       expect(await File('${root.path}/ARCHITECTURE.md').length(), 0);
     },
@@ -312,12 +312,12 @@ void main() {
         expect(
           policy,
           contains(
-            'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+            'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
           ),
         );
         expect(
           policy.split('\n').where((line) => !line.startsWith('#')).join('\n'),
-          'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+          'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
         );
         policies.add(policy);
         final guide = result.plannedFiles.last.content;

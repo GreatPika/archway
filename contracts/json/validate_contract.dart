@@ -58,11 +58,9 @@ void _subsystemInvariants(Map<String, Object?> p) {
 }
 
 void _nodeInvariants(Map<String, Object?> p) {
-  if (p['mode'] != 'catalogue' && p['node'] != null) {
-    _sortedUnique(
-      (p['node'] as Map<String, Object?>)['public'] as List<Object?>,
-      'unique sorted normalized public',
-    );
+  final public = (p['node'] as Map<String, Object?>?)?['public'];
+  if (public is List<Object?>) {
+    _sortedUnique(public, 'unique sorted normalized public');
   }
   if (p['mode'] == 'catalogue') {
     _require(

@@ -136,7 +136,7 @@ List<InitDiagnostic> _writeDiagnostics(
 const _startupFiles = [
   PlannedFile(
     'architecture.yaml',
-    '# Archway: dart template\nversion: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+    '# Archway: dart template\nversion: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
   ),
   PlannedFile('ARCHITECTURE.md', _guide),
 ];

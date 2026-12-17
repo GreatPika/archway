@@ -530,7 +530,7 @@ class Plan {
     final module = allows(sourceId, targetId);
     if (module.reason != 'declared_allow') return module;
     final targetNode = _nodesById[targetId]!;
-    return targetNode.public.contains(target.path)
+    return targetNode.exposesOwnedFile(target.path)
         ? module
         : PolicyDecision(
             'denied',

@@ -263,11 +263,21 @@ void main() {
         {'subsystem': 'outer'},
         {'path': 'a/'},
       ];
+      rule['except_from'] = [
+        {'module': 'b'},
+        {'subsystem': 'inner'},
+        {'path': 'a/**/dart_*'},
+      ];
       rule['to'] = [
         {'subsystem': 'inner'},
         {'module': 'b'},
       ];
       expect(validators['policy']!.errors(policy), isEmpty);
+      rule['except_from'] = [
+        {'dependency': 'dart:io'},
+      ];
+      expect(validators['policy']!.errors(policy), isNotEmpty);
+      rule.remove('except_from');
       for (final pattern in [
         r'café\**\*.unit',
         '**/a.unit',
@@ -414,7 +424,7 @@ void main() {
       jsonObject(schemas['public-result']![r'$defs'])['versions'],
     );
   });
-  test('JSON2 requires exact query and export shapes and rejects JSON1', () {
+  test('JSON3 requires exact query and export shapes and rejects JSON1', () {
     for (final (name, schema) in [
       ('node-id', 'public-result'),
       ('node-path', 'public-result'),
@@ -462,7 +472,7 @@ void main() {
       value['schema_version'] = 1;
       expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
       target.addAll(metadata);
-      for (final version in <Object>[3, '2', 2.5]) {
+      for (final version in <Object>[2, '3', 3.5]) {
         value['schema_version'] = version;
         expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
       }
@@ -951,7 +961,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON2 integer-valued decimals retain the same independently authored
+      // JSON3 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1057,7 +1067,7 @@ void main() {
       }
       jsonObject(payload['observed'])['edges'] = reported.length;
       // A duplicate fact has its own uniqueness gate; every other corruption
-      // remains a valid standalone JSON2 report and reaches linked comparison.
+      // remains a valid standalone JSON3 report and reaches linked comparison.
       expect(validators['public-result']!.errors(value), isEmpty);
       if (change != 'duplicate') {
         expect(() => invariants(value), returnsNormally);
@@ -1080,7 +1090,7 @@ void main() {
       returnsNormally,
     );
   });
-  test('JSON2 linked allows provenance follows original policy order', () {
+  test('JSON3 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1106,11 +1116,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 2;
+      value['schema_version'] = 3;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 2.0;
+      value['schema_version'] = 3.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -1809,7 +1819,7 @@ void _backingPolicyControls(Map<String, ContractSchema> validators) {
 Map<String, Object?> _backingPolicy({
   List<String> public = const ['src/a.dart'],
 }) => {
-  'version': 2,
+  'version': 3,
   'subsystems': <Object?>[],
   'projects': <Object?>[],
   'scope': ['src/'],
@@ -1895,7 +1905,7 @@ const _absolutePathCase = {
 };
 
 Map<String, Object?> _cyclePolicy() => {
-  'version': 2,
+  'version': 3,
   'subsystems': <Object?>[],
   'projects': <Object?>[],
   'scope': ['lib/'],
@@ -1962,7 +1972,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON2 frame.
+// Keep the literal expected messages beside the complete authored JSON3 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(

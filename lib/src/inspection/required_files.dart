@@ -184,11 +184,14 @@ final class RequiredFileAssessment {
       final ownership =
           _currentOwnership(path) ??
           owners.putIfAbsent(path, () => plan.owner(path));
-      if (ownership.ownership != 'owned' ||
-          ownership.ownerId != selectedOwner.id) {
+      final owned =
+          ownership.ownership == 'owned' &&
+          ownership.ownerId == selectedOwner.id;
+      if (!owned) {
         _requiredFinding(fact, 'STRUCTURE_REQUIRED_OWNER', path);
       }
-      if (fact.rule.public && !selectedOwner.public.contains(path)) {
+      if (fact.rule.public &&
+          !(owned && selectedOwner.exposesOwnedFile(path))) {
         _requiredFinding(fact, 'STRUCTURE_REQUIRED_PUBLIC', path);
       }
     }

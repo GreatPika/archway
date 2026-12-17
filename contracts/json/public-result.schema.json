@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:public-result:2",
+  "$id": "urn:archway:public-result:3",
   "type": "object",
   "properties": {
     "command": {
@@ -16,7 +16,7 @@
       ]
     },
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -272,10 +272,15 @@
           }
         },
         "public": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/file_path"
-          }
+          "oneOf": [
+            { "const": "all" },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/file_path"
+              }
+            }
+          ]
         },
         "parent_id": {
           "type": [
@@ -515,8 +520,7 @@
           "enum": [
             "same_owner",
             "declared_allow",
-            "not_allowed",
-            "layer_not_allowed"
+            "not_allowed"
           ]
         },
         "rule_pointer": {
@@ -560,7 +564,6 @@
               "reason": {
                 "enum": [
                   "not_allowed",
-                  "layer_not_allowed",
                   "target_not_public"
                 ]
               }
@@ -667,7 +670,6 @@
             "same_owner",
             "declared_allow",
             "not_allowed",
-            "layer_not_allowed",
             "target_not_public",
             "ownership_unknown"
           ]
@@ -750,7 +752,6 @@
               "reason": {
                 "enum": [
                   "not_allowed",
-                  "layer_not_allowed",
                   "target_not_public"
                 ]
               }

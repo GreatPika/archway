@@ -53,6 +53,7 @@ typedef _NamespaceOperand = ({
   state.FileState? target,
   Uri? actualUri,
   Uri? sourceUri,
+  bool canonical,
   String? specifier,
   int ordinal,
   int locus,
@@ -248,7 +249,12 @@ class DartDirectives {
         final uris = directive is ast.ImportDirective
             ? sourceState.kind.libraryImports[importIndex++].uris
             : sourceState.kind.libraryExports[exportIndex++].uris;
-        for (final operand in _namespaceOperands(directive, uris, parsed)) {
+        for (final operand in _namespaceOperands(
+          directive,
+          uris,
+          parsed,
+          _request.strictLibraries,
+        )) {
           if (control.cancelled()) {
             _complete = false;
             return;
@@ -465,6 +471,7 @@ class DartDirectives {
         source: site.cell.file,
         span: operand.span,
         kind: operand.kind,
+        canonicalSpecifier: operand.canonical,
         specifier: operand.specifier ?? '',
         typeOnly: false,
         target: _directTarget(result),
@@ -488,38 +495,45 @@ List<_NamespaceOperand> _namespaceOperands(
   ast.NamespaceDirective directive,
   state.DirectiveUris uris,
   ParsedUnitResult parsed,
+  bool strict,
 ) {
-  final branches = [uris.primary, ...uris.configurations];
-  final specifiers = [
-    directive.uri.stringValue,
-    ...directive.configurations.map((c) => c.uri.stringValue),
-  ];
-  if (branches.length != specifiers.length) {
-    throw const FormatException(
-      'Compiler conditional URI evidence is inconsistent.',
-    );
-  }
+  final count = _namespaceOperandCount(directive, uris);
   final span = _dartSpan(parsed, directive);
   final kind = directive is ast.ImportDirective
       ? DirectDirectiveKind.importDirective
       : DirectDirectiveKind.exportDirective;
-  return [
-    for (var i = 0; i < branches.length; i++)
-      (
-        target: branches[i] is state.DirectiveUriWithFile
-            ? (branches[i] as state.DirectiveUriWithFile).file
-            : null,
-        actualUri: branches[i] is state.DirectiveUriWithUri
-            ? (branches[i] as state.DirectiveUriWithUri).relativeUri
-            : null,
-        sourceUri: branches[i].source?.uri,
-        specifier: specifiers[i],
-        ordinal: i,
-        locus: directive.offset,
-        span: span,
-        kind: kind,
-      ),
-  ];
+  return List.generate(count, (i) {
+    final branch = i == 0 ? uris.primary : uris.configurations[i - 1];
+    final literal = i == 0
+        ? directive.uri
+        : directive.configurations[i - 1].uri;
+    final value = literal.stringValue;
+    return (
+      target: branch is state.DirectiveUriWithFile ? branch.file : null,
+      actualUri: branch is state.DirectiveUriWithUri
+          ? branch.relativeUri
+          : null,
+      sourceUri: branch.source?.uri,
+      canonical: !strict || _canonicalUri(literal, value, parsed.content),
+      specifier: value,
+      ordinal: i,
+      locus: directive.offset,
+      span: span,
+      kind: kind,
+    );
+  }, growable: false);
+}
+
+int _namespaceOperandCount(
+  ast.NamespaceDirective directive,
+  state.DirectiveUris uris,
+) {
+  if (uris.configurations.length != directive.configurations.length) {
+    throw const FormatException(
+      'Compiler conditional URI evidence is inconsistent.',
+    );
+  }
+  return uris.configurations.length + 1;
 }
 
 DartTargetResolution _partOwnerFailure(
@@ -707,4 +721,32 @@ Future<bool> _settleNamespace(
   } on DartProvenanceCancelled {
     return false;
   }
+}
+
+final _invalidUriText = RegExp(r'[\\%?#\s]');
+final _sdkUri = RegExp(r'^dart:[a-z_][a-z0-9_]*$');
+final _packageName = RegExp(r'^[a-z_][a-z0-9_]*$');
+
+bool _canonicalUri(ast.StringLiteral literal, String? value, String content) {
+  if (literal is! ast.SimpleStringLiteral || literal.isSynthetic) return false;
+  if (value == null || value.isEmpty || _invalidUriText.hasMatch(value)) {
+    return false;
+  }
+  if (literal.contentsEnd - literal.contentsOffset != value.length ||
+      !content.startsWith(value, literal.contentsOffset)) {
+    return false;
+  }
+  return _canonicalPath(value);
+}
+
+bool _canonicalPath(String value) {
+  if (value.startsWith('dart:')) return _sdkUri.hasMatch(value);
+  final package = value.startsWith('package:');
+  final path = package ? value.replaceFirst('package:', '') : value;
+  final segments = path.split('/');
+  if (segments.any((part) => part.isEmpty || part.contains(':'))) return false;
+  if (!package) return segments.last != '.' && segments.last != '..';
+  return segments.length > 1 &&
+      _packageName.hasMatch(segments.first) &&
+      !segments.any((part) => part == '.' || part == '..');
 }

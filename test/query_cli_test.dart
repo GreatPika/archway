@@ -149,7 +149,7 @@ void main() {
           'subsystem',
           '--policy=architecture.yaml',
         ]);
-        expect(value['schema_version'], 2);
+        expect(value['schema_version'], 3);
         expect(value['command'], 'subsystem');
         expect(value['status'], 'ok');
         expect(value['exit_code'], 0);
@@ -251,7 +251,7 @@ void main() {
     ]);
     expect(value['status'], 'ok');
     expect(value['command'], 'subsystem');
-    expect(value['schema_version'], 2);
+    expect(value['schema_version'], 3);
     expect(value['exit_code'], 0);
     expect(value['resolved_root'], await root.resolveSymbolicLinks());
     expect(value['policy_path'], 'architecture.yaml');
@@ -534,7 +534,7 @@ void main() {
       final policyFile = File('${root.path}/architecture.yaml');
       final layered = jsonObject(jsonDecode(await policyFile.readAsString()));
       layered.addAll({
-        'version': 2,
+        'version': 3,
         'subsystems': [
           {
             'id': 'scope',
@@ -649,7 +649,7 @@ Future<Directory> queryRoot() async {
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 2,
+      'version': 3,
       'subsystems': <Object?>[],
       'projects': <Object?>[],
       'scope': ['src/'],

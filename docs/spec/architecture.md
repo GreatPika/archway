@@ -44,13 +44,31 @@ demonstrates a concrete need.
   depend only on Dart and own physical tracing and regular-file output. CLI
   owns export policy. Bootstrap owns initialization and manual recovery outcomes.
 
-For a boundary change, inspect the affected imports and consumers, verify the
-role in the [module structure test](../../test/module_structure_test.dart)
+## Checking Archway
+
+The [root policy](../../architecture.yaml) owns production paths, cross-module
+entry points, grants, required files, callbacks, cycles and named reachability
+rules. The executable and shared I/O have separate nodes alongside the four
+modules. Public files here are internal entry points for other modules.
+
+After `dart pub get --enforce-lockfile`, run these from the repository root:
+
+```sh
+dart run bin/archway.dart check --format text
+dart test test/self_check_test.dart
+dart run bin/archway.dart export --format html --out .dart_tool/architecture.html --overwrite
+```
+
+The optional HTML export shows declared permissions. The [self-check](../../test/self_check_test.dart)
+runs the checkout's CLI against the root policy. Inspection checks independent
+libraries, canonical namespace URIs and self-dependencies during ordinary fact
+collection. The policy restricts external imports by module, entry point and
+exact source. It requires a direct CLI dependency on the Dart adapter and
+requires every analyzer user to be reachable from that adapter. The
+`common-direction` rule isolates common code from Dart internals.
+
+For a boundary change, inspect the affected consumers, update the owning rule
 and exercise the affected [test interface](#existing-test-interfaces).
-The verifier owns the exact privileges. It checks every production source
-in `lib` and `bin`, including disconnected files and conditional arms.
-Unassigned sources and ungranted external imports have no privileges.
-Graph checks cover cycles and reachability in aggregate linear work per scan.
 
 ## Execution flows
 

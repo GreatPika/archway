@@ -10,9 +10,11 @@ projects; export the declared graph as Mermaid or interactive HTML.
 See [GitHub Releases](https://github.com/GreatPika/archway/releases) for published versions and migration notes.
 
 Use Git and a stable Dart SDK satisfying the [package constraint](pubspec.yaml).
+Replace `REVISION` with a Git commit or tag supporting policy v3. For an
+unreleased checkout, use the [source command](#contributing).
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: 49c45a3dbc36e981bcc0006b63b7d6faebcd52f7}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: REVISION}}'
 archway --help
 ```
 
@@ -28,10 +30,11 @@ this example for an app under `lib/app/` and a core API at `lib/core/api.dart`.
 
 <a id="policy-and-json-response-versions"></a>
 
-Archway accepts policy version 2 and emits [JSON schema 2](contracts/json/public-contract.md#transport-and-versioning).
+Archway requires policy version 3 and emits [JSON schema 3](contracts/json/public-contract.md#transport-and-versioning).
+For a v2 project, update `version` to 3 and update JSON consumers before running checks.
 
 ```yaml
-version: 2
+version: 3
 subsystems: []
 projects:
   - id: app
@@ -54,6 +57,7 @@ nodes:
 
 `app` may import `lib/core/api.dart`, not core's private files. Grants are
 explicit, direct and nontransitive. This policy allows same-owner references.
+Use `public: all` to expose every owned file to modules with a direct grant.
 
 Before `check`, prepare the project's dependencies with its normal workflow
 (such as `dart pub get` for a Dart package). Archway does not prepare your project.
@@ -94,7 +98,8 @@ human-readable results.
   [file cycles](contracts/json/public-contract.md#intra-module-file-dependency-cycles)
   inside modules with `intra_module_file_cycles: true`.
 - [Reachability rules](contracts/json/public-contract.md#named-local-reachability)
-  forbid direct or indirect paths to selected targets.
+  forbid direct or indirect paths to selected targets. Use `except_from` to
+  exclude starting files while keeping paths through them visible.
 - [Named direct bans](contracts/json/public-contract.md#named-direct-dependency-bans)
   cover local files, packages, package entries and SDK libraries.
   Use a build that includes `a502a1c`.

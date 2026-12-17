@@ -223,7 +223,7 @@ void main() {
     );
     addTearDown(() => root.delete(recursive: true));
     final policy = <String, Object?>{
-      'version': 2,
+      'version': 3,
       'projects': <Object?>[],
       'scope': ['lib/', 'lib2/'],
       'exclude': ['lib/app/excluded/'],
@@ -1171,7 +1171,7 @@ void main() {
           ),
       ]) {
         final policy = {
-          'version': 2,
+          'version': 3,
           'projects': <Object?>[],
           'scope': <Object?>[],
           'exclude': <Object?>[],
@@ -1207,19 +1207,19 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-yaml-');
     addTearDown(() => root.delete(recursive: true));
     const empty =
-        'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
     for (final source in [
       '$empty---\n$empty',
-      '${empty}version: 2\n',
-      'version: 2\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
+      '${empty}version: 3\n',
+      'version: 3\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
       '${empty}1: ignored\n',
       '${empty}extra: {false: ignored}\n',
-      'version: 2\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
+      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
       '${empty}extra: {<<: ignored}\n',
       '${empty}extra: .nan\n',
       '${empty}extra: .inf\n',
       '${empty}extra: -.Inf\n',
-      'version: 2\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
+      'version: 3\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
       '${empty}extra: &value plain\n',
       '${empty}extra: &value []\n',
       '${empty}extra: &value {}\n',
@@ -1257,7 +1257,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final cases = <(Map<String, Object?>, String)>[
       ({'version': '2'}, '/version'),
-      ({'version': 2.0, 'subsystems': <Object?>[]}, '/version'),
+      ({'version': 3.0, 'subsystems': <Object?>[]}, '/version'),
       ({'scope': 'src/'}, '/scope'),
       (
         {
@@ -1377,7 +1377,7 @@ void main() {
     for (final (changes, pointer) in cases) {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': <Object?>[],
           'scope': <Object?>[],
@@ -1403,7 +1403,7 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/architecture.yaml');
       final policy = <String, Object?>{
-        'version': 2,
+        'version': 3,
         'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': ['./'],
@@ -1486,7 +1486,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-yaml-valid-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        '%YAML 1.2\n---\nversion: 2 # comment\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n'
+        '%YAML 1.2\n---\nversion: 3 # comment\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n'
         '  - id: yes\n    responsibility: |\n      Keep exact text.\n    owns: ["src/"]\n    public: [\'src/future\']\n    allows: []\n',
       );
       final result = await loadPlan(
@@ -1512,7 +1512,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
     final empty =
-        'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\n'
+        'version: 3\nprojects: []\nscope: []\nexclude: []\nnodes: []\n'
         'subsystems: []\n';
     for (final source in [
       '!!map\n$empty',
@@ -1530,9 +1530,9 @@ void main() {
         '!<tag:yaml.org,2002:int>',
         '!<tag:example.test,2026:value>',
       ])
-        empty.replaceFirst('version: 2', 'version: $tag 2'),
+        empty.replaceFirst('version: 3', 'version: $tag 2'),
       for (final value in ['2', '"2"', "'2'", '|-\n  2', '>-\n  2'])
-        empty.replaceFirst('version: 2', 'version: ! $value'),
+        empty.replaceFirst('version: 3', 'version: ! $value'),
       for (final value in [
         '1',
         '0',
@@ -1548,7 +1548,7 @@ void main() {
         '""',
         '.nan',
       ])
-        empty.replaceFirst('version: 2', 'version: !!float $value'),
+        empty.replaceFirst('version: 3', 'version: !!float $value'),
       for (final directive in [
         '%TAG !! tag:yaml.org,2002:',
         '%TAG !core! tag:yaml.org,2002:',
@@ -1558,7 +1558,7 @@ void main() {
       ])
         '$directive\n---\n$empty',
       '%TAG !core! tag:yaml.org,2002:\n---\n'
-          '${empty.replaceFirst('version: 2', 'version: !core!int 2')}',
+          '${empty.replaceFirst('version: 3', 'version: !core!int 2')}',
     ]) {
       await file.writeAsString(source);
       final result = await loadPlan(
@@ -1595,7 +1595,7 @@ void main() {
     ]) {
       final source =
           '# !<tag:yaml.org,2002:int> malformed comment text\n'
-          '%YAML 1.2\n---\nversion: 2\nprojects: []\nscope: []\nexclude: []\nnodes:\n'
+          '%YAML 1.2\n---\nversion: 3\nprojects: []\nscope: []\nexclude: []\nnodes:\n'
           '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
           'subsystems: []\n';
       await File('${root.path}/architecture.yaml').writeAsString(source);
@@ -1715,7 +1715,7 @@ Future<void> _expectExternalDependencyShapes(
 
 Map<String, Object?> _externalDependencyPolicy({required bool hierarchical}) =>
     {
-      'version': 2,
+      'version': 3,
       'projects': [
         {
           'id': 'fixture',
@@ -1859,7 +1859,7 @@ String _asPolicyYaml(Map<String, Object?> policy) =>
         .replaceAll('\u2029', r'\u2029');
 
 Map<String, Object?> _pathPolicy(String field, Object? value) => {
-  'version': 2,
+  'version': 3,
   'scope': field == 'scope' ? [value] : ['./'],
   'exclude': field == 'exclude' ? [value] : <Object?>[],
   'projects': [
@@ -1947,7 +1947,7 @@ void _pathBoundaryConformance() {
     final baseline = _pathPolicy('scope', './');
     for (final (policy, code, pointer) in [
       (baseline, null, null),
-      ({...baseline, 'version': 2.0}, 'POLICY_SCHEMA_INVALID', '/version'),
+      ({...baseline, 'version': 3.0}, 'POLICY_SCHEMA_INVALID', '/version'),
       (_pathPolicy('public', 'src/api.dart'), null, null),
       (
         _pathPolicy('public', 'src/a/..'),
