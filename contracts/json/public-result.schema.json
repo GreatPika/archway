@@ -1803,38 +1803,7 @@
               }
             },
             "layers": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "members": {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "uniqueItems": true
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "members"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              ]
+              "$ref": "#/$defs/layers"
             }
           },
           "required": [
@@ -1896,14 +1865,52 @@
         "total": {
           "type": "integer",
           "minimum": 0
+        },
+        "root_layers": {
+          "$ref": "#/$defs/layers"
         }
       },
       "required": [
         "mode",
         "subsystems",
-        "total"
+        "total",
+        "root_layers"
       ],
       "additionalProperties": false
+    },
+    "layers": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "members": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "id",
+              "members"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
     }
   },
   "oneOf": [

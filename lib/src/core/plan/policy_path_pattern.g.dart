@@ -7,6 +7,7 @@ const policyRootProperties = {
   "forbidden_dependencies",
   "forbidden_reachability",
   "intra_module_file_cycles",
+  "layers",
   "nodes",
   "projects",
   "scope",

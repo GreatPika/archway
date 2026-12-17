@@ -12,10 +12,10 @@ import '../io/physical_paths.dart';
 import '../core/plan/policy_definition.dart';
 import '../core/plan/project_format.dart';
 import '../core/plan/repository_path.dart';
-import 'observations.dart';
-import 'observed_inputs.dart';
+import '../observations/observations.dart';
+import '../observations/observed_inputs.dart';
 import '../core/assessment/input_observation.dart';
-import 'physical_paths.dart';
+import '../observations/physical_paths.dart';
 import '../core/assessment/project_evidence.dart';
 import '../core/assessment/report.dart';
 

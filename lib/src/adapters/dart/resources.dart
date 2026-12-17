@@ -12,8 +12,8 @@ import 'package:analyzer/file_system/physical_file_system.dart';
 import '../../io/physical_paths.dart';
 import 'project_format.dart';
 import '../../core/assessment/input_observation.dart';
-import '../../inspection/observations.dart';
-import '../../inspection/physical_paths.dart';
+import '../../observations/observations.dart';
+import '../../observations/physical_paths.dart';
 
 /// A completed provider admission; endpoint projection performs no native work.
 class DartResourceAdmission {

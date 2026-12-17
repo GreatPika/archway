@@ -88,7 +88,9 @@
           },
           "public": {
             "oneOf": [
-              { "const": "all" },
+              {
+                "const": "all"
+              },
               {
                 "type": "array",
                 "items": {
@@ -137,30 +139,7 @@
             "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
           },
           "layers": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
-                },
-                "members": {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
-                  }
-                }
-              },
-              "required": [
-                "id",
-                "members"
-              ],
-              "additionalProperties": false
-            }
+            "$ref": "#/$defs/layers"
           }
         },
         "required": [
@@ -1471,6 +1450,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "layers": {
+      "$ref": "#/$defs/layers"
     }
   },
   "required": [
@@ -1749,7 +1731,7 @@
         },
         {
           "type": "string",
-          "pattern": "^(?![\\\\/]|[A-Za-z]:)(?=[\\s\\S]*\\*)(?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9\u00b9\u00b2\u00b3])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]|\\*(?!\\*))+)(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9\u00b9\u00b2\u00b3])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]|\\*(?!\\*))+))*(?![\\s\\S])"
+          "pattern": "^(?![\\\\/]|[A-Za-z]:)(?=[\\s\\S]*\\*)(?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]|\\*(?!\\*))+)(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]|\\*(?!\\*))+))*(?![\\s\\S])"
         }
       ]
     },
@@ -1760,6 +1742,32 @@
     "directPackageSelector": {
       "type": "string",
       "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "members": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "members"
+        ],
+        "additionalProperties": false
+      }
     }
   }
 }

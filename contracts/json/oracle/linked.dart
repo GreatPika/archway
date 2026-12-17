@@ -198,6 +198,10 @@ void _verifySubsystemCatalogue(
         in (policy['subsystems'] as List<Object?>).cast<Map<String, Object?>>())
       s['id']: s,
   };
+  require(
+    sameJson(payload['root_layers'], _subsystemLayers(policy)),
+    'ordered root layers',
+  );
   final rows = (payload['subsystems'] as List<Object?>)
       .cast<Map<String, Object?>>();
   require(

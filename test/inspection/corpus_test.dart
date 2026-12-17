@@ -10,7 +10,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/corpus.dart';
-import 'package:archway/src/inspection/observed_inputs.dart';
+import 'package:archway/src/observations/observed_inputs.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:path/path.dart' as p;

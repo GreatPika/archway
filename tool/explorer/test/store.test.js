@@ -11,6 +11,25 @@ function loaded() {
   return { store, log };
 }
 
+test('loading a single populated root subsystem starts inside it without a history entry', () => {
+  const store = createStore();
+  store.load(project({ subs: [{ id: 'System' }], mods: [{ id: 'Api', in: 'System' }] }));
+  assert.deepEqual([store.state.view, store.canGoBack], ['System', false]);
+  store.open(ROOT);
+  assert.equal(store.state.view, ROOT);
+  store.back();
+  assert.equal(store.state.view, 'System');
+});
+
+test('loading a leaf, empty graph or multiple roots keeps the overview', () => {
+  const store = createStore();
+  for (const data of [{}, { mods: [{ id: 'Api' }] }, { subs: [{ id: 'Empty' }] },
+    { subs: [{ id: 'A' }, { id: 'B' }], mods: [{ id: 'm', in: 'A' }] }]) {
+    store.load(project(data));
+    assert.equal(store.state.view, ROOT);
+  }
+});
+
 test('back and forward restore the view and selection', () => {
   const { store } = loaded();
   store.select({ type: 'node', id: 'A' });

@@ -255,6 +255,16 @@ void main() {
       for (final module in modules.where((m) => m['id'] != 'leaf')) {
         module['parent'] = 'group';
       }
+      policy['layers'] = [
+        {
+          'id': 'first',
+          'members': ['group'],
+        },
+        {
+          'id': 'last',
+          'members': ['leaf'],
+        },
+      ];
       modules.last['responsibility'] = description;
       modules.last['public'] = ['src/app/main.dart'];
       modules.last['contracts'] = ['docs/app.md'];
@@ -292,6 +302,7 @@ void main() {
         ),
       );
       expect(jsonObject(data['source'])['policy_path'], 'custom.yaml');
+      expect(data['root_layers'], policy['layers']);
       final group = jsonObjects(data['subsystems']).single;
       expect(
         group['layers'],

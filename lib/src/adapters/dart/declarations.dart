@@ -9,7 +9,7 @@ import 'provenance.dart';
 import 'provenance_inputs.dart';
 import 'resources.dart';
 import '../../core/assessment/project_evidence.dart';
-import '../../inspection/physical_paths.dart';
+import '../../observations/physical_paths.dart';
 
 /// Each bounded synchronous transaction releases text and YAML before yielding.
 /// Only eager compact facts and attributed issues cross the SDK await boundary.

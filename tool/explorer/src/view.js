@@ -26,7 +26,7 @@ function buildLevel(model, id) {
     edges.get(key).links.push(link);
   }
 
-  const layers = id === ROOT ? null : model.get(id).layers;
+  const layers = model.layersOf(id);
   const top = [...usersOutside], bottom = [...usedOutside];
   const outside = side => x => ({ key: `${side}:${x}`, kind: 'outside', id: x });
   const above = top.map(outside('in')), below = bottom.map(outside('out'));
@@ -62,7 +62,7 @@ function buildModule(model, id) {
 export function highlight(view, model, sel, dir) {
   const isOnlyOnCard = sel?.type === 'file' || sel?.type === 'section';
   if (!sel || isOnlyOnCard) return null;
-  const members = sel.type === 'layer' ? model.get(sel.sub)?.layers?.find(l => l.id === sel.id)?.members ?? [] : [];
+  const members = sel.type === 'layer' ? model.layersOf(sel.sub)?.find(l => l.id === sel.id)?.members ?? [] : [];
   const related = {
     edge: e => e.key === sel.key,
     layer: e => (dir !== 'in' && members.includes(e.fromId)) || (dir !== 'out' && members.includes(e.toId)),

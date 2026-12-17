@@ -1213,12 +1213,7 @@ void main() {
       // ignore: missing-test-assertion
       test(row['file'] as String, () {
         final policy = _qualifiedPolicy(row, rows, directory, validators);
-        _expectFixture(
-          row,
-          readFixture(directory, row),
-          validators,
-          policy,
-        );
+        _expectFixture(row, readFixture(directory, row), validators, policy);
       });
     }
   });
@@ -1239,6 +1234,7 @@ void main() {
       );
       final rejected = <String>[];
       for (final mutation in [
+        'root layers',
         'total',
         'order',
         'duplicate',
@@ -1250,6 +1246,8 @@ void main() {
         final payload = jsonObject(value['payload']);
         final rows = jsonObjects(payload['subsystems']);
         switch (mutation) {
+          case 'root layers':
+            payload['root_layers'] = null;
           case 'total':
             payload['total'] = 3;
           case 'order':
@@ -1273,6 +1271,7 @@ void main() {
         }
       }
       expect(rejected, [
+        'root layers',
         'total',
         'order',
         'duplicate',

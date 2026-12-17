@@ -69,6 +69,7 @@ int? _firstCyclicIndex(
 PolicyDiagnostic? validateLayers(
   List<PlanNode> nodes,
   List<PlanSubsystem> subsystems,
+  List<PlanLayer>? rootLayers,
 ) {
   final parents = {
     for (final n in nodes) n.id: n.parentId,
@@ -78,10 +79,12 @@ PolicyDiagnostic? validateLayers(
   for (final parent in parents.values) {
     counts[parent] = (counts[parent] ?? 0) + 1;
   }
-  for (final subsystem in subsystems) {
-    final groups = subsystem.layers;
+  for (final (parent, pointer, groups) in [
+    for (final s in subsystems)
+      (s.id, '/subsystems/${s.policyIndex}/layers', s.layers),
+    (null, '/layers', rootLayers),
+  ]) {
     if (groups == null) continue;
-    final pointer = '/subsystems/${subsystem.policyIndex}/layers';
     final ids = <String>{}, seen = <String>{};
     for (var i = 0; i < groups.length; i++) {
       final group = groups[i];
@@ -94,7 +97,7 @@ PolicyDiagnostic? validateLayers(
         if (!parents.containsKey(member)) {
           return _layerError('UNKNOWN_ARCHITECTURE_ID', location);
         }
-        if (parents[member] != subsystem.id) {
+        if (parents[member] != parent) {
           return _layerError('LAYER_MEMBER_NOT_CHILD', location);
         }
         if (!seen.add(member)) {
@@ -102,7 +105,7 @@ PolicyDiagnostic? validateLayers(
         }
       }
     }
-    if (seen.length != (counts[subsystem.id] ?? 0)) {
+    if (seen.length != (counts[parent] ?? 0)) {
       return _layerError('LAYER_MEMBERSHIP_INCOMPLETE', pointer);
     }
   }
@@ -117,14 +120,15 @@ PolicyDiagnostic _layerError(String code, String pointer) =>
 PolicyDiagnostic? validateLayerGrants(
   List<PlanNode> nodes,
   List<PlanSubsystem> subsystems,
+  List<PlanLayer>? rootLayers,
   List<String> Function(PlanNode) declaredAllows,
 ) {
-  final ranks = _layerRanks(subsystems);
+  final ranks = _layerRanks(subsystems, rootLayers);
   if (ranks.isEmpty) return null;
   final modules = {for (final node in nodes) node.id: node};
   final byId = {for (final subsystem in subsystems) subsystem.id: subsystem};
   for (final source in nodes) {
-    Map<String, String>? sourceBranches;
+    Map<String?, String>? sourceBranches;
     for (final (index, id) in declaredAllows(source).indexed) {
       if (id == source.id) continue;
       final boundary = _denyingLayer(
@@ -138,7 +142,7 @@ PolicyDiagnostic? validateLayerGrants(
         'POLICY_ALLOW_DENIED_BY_LAYER',
         'error',
         'Declared dependency ${source.id} → $id is forbidden by '
-            '/subsystems/${boundary.policyIndex}/layers.',
+            '$boundary.',
         '/nodes/${source.policyIndex}/allows/$index',
       );
     }
@@ -146,51 +150,54 @@ PolicyDiagnostic? validateLayerGrants(
   return null;
 }
 
-Map<String, int> _layerRanks(List<PlanSubsystem> subsystems) => {
-  for (final subsystem in subsystems)
-    for (final (rank, group)
-        in (subsystem.layers ?? const <PlanLayer>[]).indexed)
-      for (final member in group.members) member: rank,
+Map<String, int> _layerRanks(
+  List<PlanSubsystem> subsystems,
+  List<PlanLayer>? rootLayers,
+) => {
+  for (final layers in [rootLayers, for (final s in subsystems) s.layers])
+    if (layers != null)
+      for (final (rank, group) in layers.indexed)
+        for (final member in group.members) member: rank,
 };
 
-// Reuse each source route for its grants, without retaining it in Plan.
-Map<String, String> _ancestorBranches(
-  PlanNode source,
+// A null parent identifies the policy root without inventing a subsystem ID.
+Iterable<(String?, String)> _branches(
+  PlanNode node,
   Map<String, PlanSubsystem> subsystems,
-) {
-  final branches = <String, String>{};
-  var branch = source.id;
+) sync* {
+  var branch = node.id;
   for (
-    var parent = source.parentId;
+    var parent = node.parentId;
     parent != null;
     parent = subsystems[parent]!.parentId
   ) {
-    branches[parent] = branch;
+    yield (parent, branch);
     branch = parent;
   }
-  return branches;
+  yield (null, branch);
 }
 
-PlanSubsystem? _denyingLayer(
-  Map<String, String> sourceBranches,
+Map<String?, String> _ancestorBranches(
+  PlanNode source,
+  Map<String, PlanSubsystem> subsystems,
+) => {
+  for (final (parent, branch) in _branches(source, subsystems)) parent: branch,
+};
+
+String? _denyingLayer(
+  Map<String?, String> sourceBranches,
   PlanNode target,
   Map<String, PlanSubsystem> subsystems,
   Map<String, int> ranks,
 ) {
-  var branch = target.id;
-  for (
-    var parent = target.parentId;
-    parent != null;
-    parent = subsystems[parent]!.parentId
-  ) {
+  for (final (parent, branch) in _branches(target, subsystems)) {
     final sourceBranch = sourceBranches[parent];
-    if (sourceBranch != null) {
-      final boundary = subsystems[parent]!;
-      return boundary.layers != null && ranks[sourceBranch]! > ranks[branch]!
-          ? boundary
-          : null;
-    }
-    branch = parent;
+    if (sourceBranch == null) continue;
+    final rank = ranks[sourceBranch];
+    if (rank == null || rank <= ranks[branch]!) return null;
+    return parent == null
+        ? '/layers'
+        : '/subsystems/${subsystems[parent]!.policyIndex}/layers';
   }
   return null;
 }

@@ -2016,6 +2016,65 @@ void main() {
     }
   });
   test(
+    'root layers compare branches while nested grants keep their local order',
+    () async {
+      final upper = {
+        'id': 'upper',
+        'members': ['root_module'],
+      };
+      final lower = {
+        'id': 'lower',
+        'members': ['z'],
+      };
+      final policy = layerPolicy()..['layers'] = [upper, lower];
+      expect(
+        (await loadPolicy(policy, format: dartProjectFormat)).status,
+        'ok',
+      );
+      reference.validatePolicy(policy);
+      for (final (groups, code, pointer) in [
+        ([lower, upper], 'POLICY_ALLOW_DENIED_BY_LAYER', '/nodes/3/allows/0'),
+        ([upper], 'LAYER_MEMBERSHIP_INCOMPLETE', '/layers'),
+        (
+          [
+            {
+              'id': 'only',
+              'members': ['b'],
+            },
+          ],
+          'LAYER_MEMBER_NOT_CHILD',
+          '/layers/0/members/0',
+        ),
+        (
+          [
+            upper,
+            {
+              'id': 'other',
+              'members': ['root_module'],
+            },
+          ],
+          'DUPLICATE_LAYER_MEMBER',
+          '/layers/1/members/0',
+        ),
+      ]) {
+        policy['layers'] = groups;
+        final result = await loadPolicy(policy, format: dartProjectFormat);
+        expect(result.diagnostics.single.code, code);
+        expect(result.diagnostics.single.rulePointer, pointer);
+        expect(
+          () => reference.validatePolicy(policy),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'reason',
+              startsWith('$code: $pointer'),
+            ),
+          ),
+        );
+      }
+    },
+  );
+  test(
     'local layers partition immediate children before Plan publication',
     () async {
       final policy = layerPolicy();

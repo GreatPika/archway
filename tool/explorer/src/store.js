@@ -19,7 +19,12 @@ export function createStore() {
     get canGoForward() { return forward.length > 0; },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 
-    load(model) { back = []; forward = []; change('model', { model, ...START, dir: state.dir }); },
+    load(model) {
+      const root = model.roots.length === 1 ? model.get(model.roots[0]) : null;
+      const view = root?.kind === 'sub' && root.children.length && !model.layersOf(ROOT) ? root.id : ROOT;
+      back = []; forward = [];
+      change('model', { model, view, sel: null });
+    },
     open(id, sel = null) {
       const view = state.model.has(id) ? id : ROOT;
       if (view === state.view) return store.select(sel);

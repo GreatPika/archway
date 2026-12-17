@@ -286,15 +286,17 @@ PlanNode _policyNode(
 void _validateHierarchy(
   List<PlanNode> nodes,
   List<PlanSubsystem> subsystems,
+  List<PlanLayer>? rootLayers,
   List<Object?> definitions,
 ) {
   final forestError = validateForest(nodes, subsystems);
   if (forestError != null) throw PolicyAdmissionError(forestError);
-  final layerError = validateLayers(nodes, subsystems);
+  final layerError = validateLayers(nodes, subsystems, rootLayers);
   if (layerError != null) throw PolicyAdmissionError(layerError);
   final grantError = validateLayerGrants(
     nodes,
     subsystems,
+    rootLayers,
     (node) => _declaredAllows(node, definitions),
   );
   if (grantError != null) throw PolicyAdmissionError(grantError);
@@ -320,7 +322,8 @@ Plan _validatedPlan(
   final definitions = policy['nodes'] as List<Object?>;
   _validateAllows(nodes, definitions);
   final subsystems = _policySubsystems(policy);
-  _validateHierarchy(nodes, subsystems, definitions);
+  final rootLayers = _policyLayers(policy);
+  _validateHierarchy(nodes, subsystems, rootLayers, definitions);
   nodes.sort((a, b) => a.id.compareTo(b.id));
   final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
@@ -378,6 +381,7 @@ Plan _validatedPlan(
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
     declarationPlacements: placements,
+    rootLayers: rootLayers,
     subsystems: subsystems..sort((a, b) => a.id.compareTo(b.id)),
   );
   _validateOwnership(nodes, definitions);
@@ -1078,17 +1082,18 @@ List<PlanSubsystem> _policySubsystems(Map<Object?, Object?> policy) => [
       value['responsibility'] as String,
       value['parent'] as String?,
       i,
-      value['layers'] == null
-          ? null
-          : [
-              for (final group in value['layers'] as List<Object?>)
-                PlanLayer(
-                  (group as Map<Object?, Object?>)['id'] as String,
-                  (group['members'] as List<Object?>).cast<String>(),
-                ),
-            ],
+      _policyLayers(value),
     ),
 ];
+
+List<PlanLayer>? _policyLayers(Map<Object?, Object?> container) =>
+    (container['layers'] as List<Object?>?)?.map((raw) {
+      final group = raw as Map<Object?, Object?>;
+      return PlanLayer(
+        group['id'] as String,
+        (group['members'] as List<Object?>).cast<String>(),
+      );
+    }).toList();
 
 List<Object?> _occupancySelection(Map<Object?, Object?> policy, String field) {
   final structure = policy['structure'] as Map<Object?, Object?>?;

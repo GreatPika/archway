@@ -1,6 +1,6 @@
 import '../core/plan/project_format.dart';
 import '../core/assessment/project_evidence.dart';
-import 'runtime_process.dart';
+import '../runtime/runtime_process.dart';
 
 /// Private composition: configuration, presentation, and one inert invocation.
 final class InspectionAdapterBinding {

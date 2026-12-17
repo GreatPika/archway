@@ -124,7 +124,8 @@ String? _validateShape(
     final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
     if (error != null) return error;
   }
-  return _validateDirectoryBasenames(policy, '') ??
+  return _validateLayers(policy, '') ??
+      _validateDirectoryBasenames(policy, '') ??
       _validateExternal(policy, format) ??
       _validateStructure(policy, format, admitsTemplate) ??
       _validateReachability(policy, format) ??
@@ -492,8 +493,12 @@ String? _validateSubsystem(Object? value, String pointer) {
   final subsystem = value as Map<Object?, Object?>;
   final entityError = _validateEntity(subsystem, pointer);
   if (entityError != null) return entityError;
-  if (!subsystem.containsKey('layers')) return null;
-  final layers = subsystem['layers'];
+  return _validateLayers(subsystem, pointer);
+}
+
+String? _validateLayers(Map<Object?, Object?> container, String pointer) {
+  if (!container.containsKey('layers')) return null;
+  final layers = container['layers'];
   if (layers is! List<Object?> || layers.isEmpty) return '$pointer/layers';
   for (var i = 0; i < layers.length; i++) {
     final location = '$pointer/layers/$i';

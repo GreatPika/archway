@@ -27,7 +27,7 @@ import 'target_resolver.dart';
 import 'flutter.dart';
 import 'provenance.dart';
 import 'provenance_inputs.dart';
-import '../../inspection/physical_paths.dart';
+import '../../observations/physical_paths.dart';
 import 'diagnostic_uri.dart';
 
 typedef _PartRelation = ({

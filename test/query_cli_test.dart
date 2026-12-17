@@ -12,6 +12,38 @@ import 'support/json_values.dart';
 // grammar and diagnostic expectations for that command boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('root layers order modules without introducing a subsystem', () async {
+    final root = await queryRoot();
+    final file = File('${root.path}/architecture.yaml');
+    final policy = jsonObject(jsonDecode(await file.readAsString()));
+    final layers = [
+      {
+        'id': 'upper',
+        'members': ['app'],
+      },
+      {
+        'id': 'lower',
+        'members': ['core'],
+      },
+    ];
+    policy['layers'] = layers;
+    await file.writeAsString(jsonEncode(policy));
+    final result = await invoke(root, ['subsystem']);
+    expect(result['payload'], {
+      'mode': 'catalogue',
+      'total': 0,
+      'subsystems': <Object?>[],
+      'root_layers': layers,
+    });
+    policy['layers'] = layers.reversed.toList();
+    await file.writeAsString(jsonEncode(policy));
+    final invalid = await invoke(root, ['validate']);
+    final error = jsonObjects(invalid['diagnostics']).single;
+    expect(error['code'], 'POLICY_ALLOW_DENIED_BY_LAYER');
+    expect(error['rule_pointer'], '/nodes/0/allows/0');
+    expect(error['message'], contains('/layers.'));
+  });
+
   test(
     'owner emits full normalized ownership and negative unmatched transport',
     () async {
@@ -161,6 +193,7 @@ void main() {
         );
         expect(value['payload'], {
           'mode': 'catalogue',
+          'root_layers': null,
           'subsystems': !hierarchical
               ? <Object?>[]
               : [

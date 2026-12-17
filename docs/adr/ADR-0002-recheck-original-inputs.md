@@ -4,8 +4,8 @@
 - Date: 2026-12-14
 - Implementation state: implemented
 - Current owners:
-  - lib/src/inspection/observed_inputs.dart
-  - lib/src/inspection/observations.dart
+  - lib/src/observations/observed_inputs.dart
+  - lib/src/observations/observations.dart
   - lib/src/inspection/inspection.dart
 - Supersedes: none
 - Superseded by: none

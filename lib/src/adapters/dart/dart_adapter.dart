@@ -25,7 +25,7 @@ import 'runtime.dart';
 import 'context.dart';
 import 'compatibility.dart';
 import 'directives.dart';
-import '../../inspection/runtime_process.dart';
+import '../../runtime/runtime_process.dart';
 
 final dartAdapterBinding = InspectionAdapterBinding(
   format: dartProjectFormat,

@@ -143,11 +143,13 @@ String? _layerPointer(Map<String, Object?> policy, String a, String b) {
       source[common] == target[common]) {
     common++;
   }
-  if (common == 0) return null;
   final subsystems = (policy['subsystems'] as List<Object?>)
       .cast<Map<String, Object?>>();
-  final index = subsystems.indexWhere((s) => s['id'] == source[common - 1]);
-  final layers = subsystems[index]['layers'] as List<Object?>?;
+  final index = common == 0
+      ? null
+      : subsystems.indexWhere((s) => s['id'] == source[common - 1]);
+  final container = index == null ? policy : subsystems[index];
+  final layers = container['layers'] as List<Object?>?;
   if (layers == null) return null;
   int rank(Object? child) => layers.indexWhere(
     (g) => ((g as Map<String, Object?>)['members'] as List<Object?>).contains(
@@ -155,7 +157,7 @@ String? _layerPointer(Map<String, Object?> policy, String a, String b) {
     ),
   );
   return rank(source[common]) > rank(target[common])
-      ? '/subsystems/$index/layers'
+      ? (index == null ? '/layers' : '/subsystems/$index/layers')
       : null;
 }
 
@@ -240,7 +242,10 @@ void _validateLayerGrants(
 ) {
   final subsystems = (policy['subsystems'] as List<Object?>)
       .cast<Map<String, Object?>>();
-  if (subsystems.every((subsystem) => subsystem['layers'] == null)) return;
+  if (policy['layers'] == null &&
+      subsystems.every((subsystem) => subsystem['layers'] == null)) {
+    return;
+  }
   for (final (index, node) in nodes.indexed) {
     final source = node['id'] as String;
     for (final (item, target)
@@ -485,10 +490,10 @@ void _validateLayers(Map<String, Object?> policy) {
   ];
   final subsystems = (policy['subsystems'] as List<Object?>)
       .cast<Map<String, Object?>>();
-  for (final (i, subsystem) in subsystems.indexed) {
+  for (final (i, subsystem) in [...subsystems, policy].indexed) {
     final groups = subsystem['layers'] as List<Object?>?;
     if (groups == null) continue;
-    final prefix = '/subsystems/$i/layers';
+    final prefix = i == subsystems.length ? '/layers' : '/subsystems/$i/layers';
     final layerIds = <Object?>[], members = <Object?>[];
     for (final (j, value) in groups.indexed) {
       final group = value as Map<String, Object?>;

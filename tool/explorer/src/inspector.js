@@ -67,11 +67,11 @@ const publicRow = id => (path, name) => `<a href="#" class="${PATH_ROW} hover:bg
 const items = list => `<div class="item-group gap-1!">${list.join('')}</div>`;
 
 function placeBlock(context, e) {
-  if (!e.parent) return `<section>${muted(context.translateHTML('project.rootLocation'))}</section>`;
+  if (!e.parent && !context.model.layersOf(ROOT)) return `<section>${muted(context.translateHTML('project.rootLocation'))}</section>`;
   const layer = context.model.layerOf(e.id);
   const row = (k, label, body) => `<span class="leading-6">${typed(k, label)}</span>${chips(body)}`;
   return `<section><div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-    ${row('sub', context.translateHTML('type.subsystem'), context.model.ancestors(e.id).map(context.chip).join('<span class="text-muted-foreground self-center">/</span>'))}
+    ${e.parent ? row('sub', context.translateHTML('type.subsystem'), context.model.ancestors(e.id).map(context.chip).join('<span class="text-muted-foreground self-center">/</span>')) : ''}
     ${layer ? row('layer', context.translateHTML('type.layer'), `<button type="button" class="badge h-6 k-layer" data-layer-goto="${esc(layer.id)}" data-sub="${esc(layer.sub)}" title="${esc(layer.id)}"><i></i><span class="truncate min-w-0">${esc(layer.id)}</span></button>`) : ''}</div></section>`;
 }
 
@@ -87,22 +87,25 @@ function containsBlock({ model, translateHTML }, children, layers) {
 
 function projectCard(context) {
   const { model, chip, headerHTML, translateHTML } = context;
+  const layers = model.layersOf(ROOT);
   return `${headerHTML(null, translateHTML('project.title'), '', false)}
-    ${containsBlock(context, model.roots)}
-    ${model.roots.length ? block(translateHTML('project.topLevel'), chips(model.roots.map(chip).join(''))) : ''}
+    ${containsBlock(context, model.roots, layers)}
+    ${layers ? layerList(context, layers) : model.roots.length ? block(translateHTML('project.topLevel'), chips(model.roots.map(chip).join(''))) : ''}
     ${foot(translateHTML('project.diagramExplanation'))}`;
 }
 
 const LAYER_ROW = 'items-start! px-0! py-1.5!';
 const layerTitle = id => `<span class="k-layer text-(color:--k) truncate min-w-0" title="${esc(id)}">${esc(id)}</span>`;
+function layerList(context, layers) {
+  return block(context.translateHTML('layer.order'), items(layers.map(l => item({ cls: LAYER_ROW, fig: tile('layer', true), title: layerTitle(l.id),
+    extra: `<div class="flex flex-wrap gap-1.5 mt-1.5">${l.members.map(context.chip).join('')}</div>` }))));
+}
 function subsystemCard(context, e, isOpen) {
-  const lay = e.layers
-    ? block(context.translateHTML('layer.order'), items(e.layers.map(l => item({ cls: LAYER_ROW, fig: tile('layer', true), title: layerTitle(l.id),
-        extra: `<div class="flex flex-wrap gap-1.5 mt-1.5">${l.members.map(context.chip).join('')}</div>` }))))
+  const lay = e.layers ? layerList(context, e.layers)
     : block(context.translateHTML('subsystem.contents'), e.children.length ? chips(e.children.map(context.chip).join('')) : muted(context.translateHTML('subsystem.empty')));
   return `${context.headerHTML('sub', esc(e.id), esc(e.resp))}
     ${containsBlock(context, e.children, e.layers)}
-    ${e.parent ? placeBlock(context, e) : ''}
+    ${e.parent || context.model.layerOf(e.id) ? placeBlock(context, e) : ''}
     ${isOpen ? '' : openBtn(e.id, context.translateHTML('subsystem.open'))}
     ${lay}`;
 }
@@ -134,11 +137,13 @@ function moduleCard(context, e, isOpen, requestedSection) {
     ])}</section>`;
 }
 function layerCard(context, { sub, id }) {
-  const s = context.model.get(sub), i = s.layers.findIndex(l => l.id === id), l = s.layers[i];
-  const positionHTML = context.translateHTML('layer.position', { position: i + 1, total: s.layers.length }, { subsystem: named('sub', esc(sub)) });
+  const layers = context.model.layersOf(sub), i = layers.findIndex(l => l.id === id), l = layers[i];
+  const position = { position: i + 1, total: layers.length };
+  const positionHTML = sub === ROOT ? context.translateHTML('layer.rootPosition', position)
+    : context.translateHTML('layer.position', position, { subsystem: named('sub', esc(sub)) });
   return `${context.headerHTML('layer', esc(id), positionHTML)}
     ${block(context.translateHTML('layer.contents'), chips(l.members.map(context.chip).join('')))}
-    ${block(context.translateHTML('layer.allLayersHeading'), items(s.layers.map((x, j) => item({ fig: tile('layer', true), title: layerTitle(x.id), variant: j === i ? 'muted' : 'default',
+    ${block(context.translateHTML('layer.allLayersHeading'), items(layers.map((x, j) => item({ fig: tile('layer', true), title: layerTitle(x.id), variant: j === i ? 'muted' : 'default',
       attrs: j === i ? '' : `data-layer-goto="${esc(x.id)}" data-sub="${esc(sub)}"` }))))}`;
 }
 function fileCard(context, { path, mod }) {

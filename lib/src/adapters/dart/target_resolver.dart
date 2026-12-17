@@ -21,7 +21,7 @@ import 'provenance_inputs.dart';
 import '../../io/physical_paths.dart';
 import 'provenance.dart';
 import 'resources.dart';
-import '../../inspection/physical_paths.dart';
+import '../../observations/physical_paths.dart';
 
 typedef _PhysicalTarget = ({String logical, String canonical});
 

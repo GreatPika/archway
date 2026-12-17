@@ -5,8 +5,8 @@ import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/adapters/dart/provenance_inputs.dart';
 import 'package:archway/src/adapters/dart/resources.dart';
 import 'package:archway/src/adapters/dart/runtime.dart';
-import 'package:archway/src/inspection/runtime_process.dart';
-import 'package:archway/src/inspection/observed_inputs.dart';
+import 'package:archway/src/runtime/runtime_process.dart';
+import 'package:archway/src/observations/observed_inputs.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

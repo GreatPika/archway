@@ -5,7 +5,7 @@ import { englishTranslator } from '#explorer/translator.js';
 export function treeHTML(state, query, translator = englishTranslator) {
   const { model, view, sel } = state, selected = sel?.type === 'node' ? sel.id : null;
   const way = new Set([view, ...model.ancestors(view), ...model.ancestors(selected)]);
-  const html = branches({ ...state, find: finder(model, query), translator, selected, way }, model.roots);
+  const html = contents({ ...state, find: finder(model, query), translator, selected, way }, ROOT);
   if (html) return html;
   const message = model.error ? 'tree.noFile' : !model.source ? 'diagram.loading' : query ? 'search.noResults' : 'state.empty';
   return `<li class="px-2 py-1 text-sm text-muted-foreground">${translatedHTML(translator, message)}</li>`;
@@ -44,10 +44,15 @@ function layerRow(context, sub, { id, members }) {
     attrs: `data-layer-goto="${esc(id)}" data-sub="${esc(sub)}" title="${translatedHTML(translator, 'tree.layerTooltip', { id })}"` });
 }
 
+function contents(context, id) {
+  const layers = context.model.layersOf(id);
+  return layers ? layers.map(layer => layerRow(context, id, layer)).join('') : branches(context, context.model.childrenOf(id));
+}
+
 function subsystemBranch(context, id) {
   const { model, find } = context, e = model.get(id);
   return entryRow(context, 'sub', id, find.hit(id) || find.hit(e.resp),
-    e.layers ? e.layers.map(layer => layerRow(context, id, layer)).join('') : branches(context, e.children));
+    contents(context, id));
 }
 
 function moduleBranch(context, id) {

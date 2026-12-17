@@ -27,15 +27,17 @@ export function createModel(data, source) {
     return chain;
   };
 
+  const layersOf = id => id === ROOT ? data.root_layers ?? null : get(id)?.layers;
   const layerOf = id => {
-    const sub = get(id)?.parent, n = sub && get(sub).layers ? get(sub).layers.findIndex(l => l.members.includes(id)) : -1;
-    return n < 0 ? null : { sub, id: get(sub).layers[n].id, n: n + 1 };
+    const sub = get(id)?.parent ?? ROOT, layers = layersOf(sub);
+    const n = layers?.findIndex(l => l.members.includes(id)) ?? -1;
+    return n < 0 ? null : { sub, id: layers[n].id, n: n + 1 };
   };
   const owns = (id, path) => get(id).owns.some(owned => owned.endsWith('/') ? `${path}/`.startsWith(owned) : path === owned);
 
   return Object.freeze({
     source, projectRoot: data.source?.project_root ?? './', error: '', roots, links,
-    get, ancestors, layerOf, owns,
+    get, ancestors, layerOf, layersOf, owns,
     has: id => entries.has(id),
     ids: () => [...entries.keys()],
     childrenOf: id => id === ROOT ? roots : get(id).children,

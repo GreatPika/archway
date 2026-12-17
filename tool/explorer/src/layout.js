@@ -63,12 +63,13 @@ function toGraph(view, sizes) {
   const side = (name, n) => view.neighbours[name].length ? [at(group('side|' + name, blocks(view.neighbours[name]), caption), n)] : [];
   const layers = () => view.layers.map(l => at(group('layer|' + l.id, blocks(l.keys), padding(PAD, PAD, PAD, PAD)), l.n));
   const frame = () => view.layers.length
-    ? group('frame', layers(), ORDERED, padding(FRAME_TITLE + EDGE, EDGE, EDGE, EDGE + TITLE_COLUMN))
+    ? group('frame', layers(), ORDERED, padding((view.inside ? FRAME_TITLE : 0) + EDGE, EDGE, EDGE, EDGE + TITLE_COLUMN))
     : group('frame', blocks(view.inside), padding(FRAME_TITLE + PAD, PAD, PAD, EDGE + TITLE_COLUMN));
 
   const outside = new Set([...view.neighbours.in, ...view.neighbours.out]);
-  const middle = view.inside ? [frame()] : blocks(view.nodes.map(n => n.key).filter(k => !outside.has(k)));
-  const grouped = view.inside || outside.size, upward = isUpward(view);
+  const framed = view.inside || view.layers.length;
+  const middle = framed ? [frame()] : blocks(view.nodes.map(n => n.key).filter(k => !outside.has(k)));
+  const grouped = framed || outside.size, upward = isUpward(view);
   return {
     ...group('root', grouped ? [...side('in', 0), ...middle.map(n => at(n, 1)), ...side('out', 2)] : middle,
       { 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', 'elk.json.shapeCoords': 'ROOT', 'elk.json.edgeCoords': 'ROOT' },
@@ -106,5 +107,5 @@ function toScene(view, res) {
     return { key: e.key, points, label: label ? { x: label.x, y: label.y } : null };
   });
 
-  return { width: res.width, height: res.height, nodes, edges, frame, bands, captions };
+  return { width: res.width, height: res.height, nodes, edges, frame: view.inside ? frame : null, bands, captions };
 }

@@ -46,6 +46,16 @@ versions evolve independently.
 - [Check](../../test/cli_test.dart) retains violations when analysis is incomplete. A complete check with violations returns `negative`. Warnings do not change status.
 - [Policy loading](../../lib/src/policy_loading/policy_loader.dart) stops before inspection on invalid policy or read failure. [Cancellation](../../test/policy_loading_cancellation_test.dart) gives `error` before publication and [`incomplete` during inspection](../../test/runtime_failure_test.dart).
 
+## Layers
+
+Optional policy `layers` partition all top-level modules and subsystems exactly once.
+Each subsystem can independently partition its immediate children. Only the nearest
+common container governs a grant. Earlier layers may depend on later layers.
+Layers never grant access. A reverse grant invalidates the policy at its `allows` entry.
+
+The `subsystem` catalogue returns `root_layers` in declaration order with sorted
+members, or `null` when omitted.
+
 ## Writes
 
 - [Init](../../test/bootstrap_test.dart) creates files exclusively. Use `--dry-run` to preview conflicts. Inspect `partial` results before retrying.

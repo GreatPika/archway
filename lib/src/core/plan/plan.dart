@@ -33,6 +33,9 @@ class Plan {
   Map<String, String> get occupiedNodes => structure.occupiedNodes;
   final StructuralConfiguration structure;
   final List<PlanSubsystem> subsystems;
+  final List<PlanLayer>? rootLayers;
+  List<Map<String, Object?>>? get rootLayersJson =>
+      rootLayers?.map((layer) => layer.toJson()).toList();
   final PlanPathIndex _paths;
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
@@ -64,6 +67,7 @@ class Plan {
     Map<String, String> occupiedNodes = const {},
     StructuralConfiguration? structure,
     List<PlanSubsystem> subsystems = const [],
+    List<PlanLayer>? rootLayers,
     Map<String, Map<String, PackageDependencyBinding>> packageBindings =
         const {},
     Map<String, DependencyUseRules> externalRules = const {},
@@ -80,6 +84,7 @@ class Plan {
        excludeDirectoryBasenames = Set.unmodifiable(excludeDirectoryBasenames),
        nodes = List.unmodifiable(nodes),
        subsystems = List.unmodifiable(subsystems),
+       rootLayers = rootLayers == null ? null : List.unmodifiable(rootLayers),
        _packageBindings = Map.unmodifiable({
          for (final entry in packageBindings.entries)
            entry.key: Map<String, PackageDependencyBinding>.unmodifiable(
@@ -333,7 +338,12 @@ class Plan {
           },
         )
         .toList();
-    return {'mode': 'catalogue', 'subsystems': rows, 'total': rows.length};
+    return {
+      'mode': 'catalogue',
+      'subsystems': rows,
+      'total': rows.length,
+      'root_layers': rootLayersJson,
+    };
   }
 
   Map<String, Object?>? subsystem(String id) {

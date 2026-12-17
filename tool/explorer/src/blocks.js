@@ -68,9 +68,9 @@ function opened(model, { id }, translator) {
 
 function locationHTML(model, id, translator) {
   const chain = model.ancestors(id), layer = model.layerOf(id);
-  if (!chain.length) return '';
+  if (!chain.length && !layer) return '';
   const place = 'v flex items-center gap-1 min-w-0 overflow-hidden whitespace-nowrap';
-  return `<div class="where grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 ${SMALL}">${typed('sub', translatedHTML(translator, 'location.subsystem'))}<span class="${place}" title="${esc(chain.join(' / '))}">${chain.map(a => chip('sub', a)).join('<span>/</span>')}</span>
+  return `<div class="where grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 ${SMALL}">${chain.length ? `${typed('sub', translatedHTML(translator, 'location.subsystem'))}<span class="${place}" title="${esc(chain.join(' / '))}">${chain.map(a => chip('sub', a)).join('<span>/</span>')}</span>` : ''}
     ${layer ? `${typed('layer', translatedHTML(translator, 'location.layer'))}<span class="${place}" title="${esc(layer.id)}">${chip('layer', layer.id)}</span>` : ''}</div>`;
 }
 

@@ -21,6 +21,7 @@ String formatExplorerHtml(
 }) {
   final graph = {
     'source': _explorerSource(policyPath, outputPath),
+    'root_layers': plan.rootLayersJson,
     'subsystems': [
       for (final group in plan.subsystems) _explorerSubsystem(plan, group),
     ],

@@ -7,7 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/inspection/runtime_process.dart';
+import 'package:archway/src/runtime/runtime_process.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 

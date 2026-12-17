@@ -6,7 +6,8 @@ import { inspectorHTML } from '#explorer/inspector.js';
 import { treeHTML } from '#explorer/tree.js';
 import { createTranslator } from '#explorer/translator.js';
 import { ROOT, createModel } from '#explorer/model.js';
-import { buildView } from '#explorer/view.js';
+import { createStore } from '#explorer/store.js';
+import { buildView, highlight } from '#explorer/view.js';
 import { archway, graphs, layered, project } from './helpers.js';
 
 test('every item that can be opened or selected has visible markup', () => {
@@ -35,11 +36,33 @@ test('the card counts what the project or a subsystem directly contains', () => 
   assert.doesNotMatch(inspectorHTML({ model: empty, view: 'Empty', sel: null }, buildView(empty, 'Empty')), /Contains/);
 });
 
-test('the link inspector identifies allows as the source', () => {
-  const model = archway;
-  const id = ROOT;
-  const view = buildView(model, id);
-  const card = inspectorHTML({ model, view: id, sel: { type: 'edge', key: view.edges[0].key } }, view);
+test('root layers are visible, selectable and independent of subsystem layers', () => {
+  const model = project({
+    layers: [{ id: 'outer', members: ['Service'] }],
+    subs: [{ id: 'Service', layers: [{ id: 'inner', members: ['Api'] }] }],
+    mods: [{ id: 'Api', in: 'Service' }],
+  });
+  const store = createStore();
+  store.load(model);
+  assert.equal(store.state.view, ROOT);
+  const view = buildView(model, ROOT);
+  assert.deepEqual(view.layers.map(l => l.keys), [['Service']]);
+  assert.deepEqual(model.layerOf('Service'), { sub: ROOT, id: 'outer', n: 1 });
+  assert.equal(model.layerOf('Api').id, 'inner');
+  store.select({ type: 'layer', sub: ROOT, id: 'outer' });
+  assert.deepEqual([...highlight(view, model, store.state.sel, 'both').selected], ['Service']);
+  assert.match(treeHTML(store.state, ''), /data-layer-goto="outer"/);
+  assert.match(inspectorHTML(store.state, view), /Layer 1 of 1/);
+  assert.doesNotMatch(inspectorHTML(store.state, view), /__root__|undefined/);
+});
+
+test('the initial Archway diagram shows links and identifies allows as their source', () => {
+  const store = createStore();
+  store.load(archway);
+  const view = buildView(archway, store.state.view);
+  assert.ok(view.edges.length > 0);
+  store.select({ type: 'edge', key: view.edges[0].key });
+  const card = inspectorHTML(store.state, view);
   assert.match(card, /Declared in allows/);
 });
 

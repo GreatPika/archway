@@ -38,6 +38,7 @@ void _subsystemInvariants(Map<String, Object?> p) {
     _sortedUnique([
       for (final row in rows) row['id'],
     ], 'unique sorted subsystems');
+    _layerInvariants(p['root_layers']);
   }
   if (p['mode'] == 'id') {
     final detail = p['subsystem'] as Map<String, Object?>;
@@ -46,14 +47,18 @@ void _subsystemInvariants(Map<String, Object?> p) {
           in (detail['children'] as List<Object?>).cast<Map<String, Object?>>())
         child['id'],
     ], 'unique sorted immediate children');
-    for (final group
-        in (detail['layers'] as List<Object?>? ?? <Object?>[])
-            .cast<Map<String, Object?>>()) {
-      _sortedUnique(
-        group['members'] as List<Object?>,
-        'unique sorted layer members',
-      );
-    }
+    _layerInvariants(detail['layers']);
+  }
+}
+
+void _layerInvariants(Object? layers) {
+  for (final group
+      in (layers as List<Object?>? ?? <Object?>[])
+          .cast<Map<String, Object?>>()) {
+    _sortedUnique(
+      group['members'] as List<Object?>,
+      'unique sorted layer members',
+    );
   }
 }
 

@@ -15,8 +15,8 @@ import 'support/json_values.dart';
 
 import 'package:archway/src/adapters/dart/resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
-import 'package:archway/src/inspection/observations.dart';
-import 'package:archway/src/inspection/observed_inputs.dart';
+import 'package:archway/src/observations/observations.dart';
+import 'package:archway/src/observations/observed_inputs.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

@@ -15,13 +15,13 @@ import '../core/assessment/assessment.dart';
 import 'corpus.dart';
 import 'inspection_adapter_binding.dart';
 import '../core/assessment/input_observation.dart';
-import 'observations.dart';
-import 'observed_inputs.dart';
-import 'physical_paths.dart';
+import '../observations/observations.dart';
+import '../observations/observed_inputs.dart';
+import '../observations/physical_paths.dart';
 import '../core/assessment/project_evidence.dart';
 import '../core/assessment/report.dart';
 import '../core/assessment/required_files.dart';
-import 'runtime_process.dart';
+import '../runtime/runtime_process.dart';
 
 export '../core/assessment/report.dart' show Report;
 

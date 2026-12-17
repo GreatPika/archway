@@ -1,5 +1,5 @@
 import '../../core/plan/repository_path.dart';
-import '../../inspection/physical_paths.dart';
+import '../../observations/physical_paths.dart';
 import '../../core/assessment/project_evidence.dart';
 
 /// A single reference's factual origin result. Producers do not assemble
