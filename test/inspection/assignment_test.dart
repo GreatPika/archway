@@ -1329,11 +1329,21 @@ external_dependencies:
     final parallel = _literalEdge(_literalLocalTarget(), line: 2);
     final context = {...first, 'context_id': 'dart:other'};
     final reversed = _literalLocalTarget().entries.toList().reversed;
-    final reordered = Map.fromEntries({
-      ...first,
-      'resolution': Map.fromEntries(reversed),
-    }.entries.toList().reversed);
-    final facts = [parallel, context, typeOnly, first, alias, reordered, parallel];
+    final reordered = Map.fromEntries(
+      {
+        ...first,
+        'resolution': Map.fromEntries(reversed),
+      }.entries.toList().reversed,
+    );
+    final facts = [
+      parallel,
+      context,
+      typeOnly,
+      first,
+      alias,
+      reordered,
+      parallel,
+    ];
     finalizeInspectionFacts(facts);
     expect(facts, [
       same(alias),
