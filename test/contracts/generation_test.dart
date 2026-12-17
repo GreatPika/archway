@@ -18,7 +18,7 @@ Directory _fixture() {
   addTearDown(() => root.deleteSync(recursive: true));
   Directory('${root.path}/contracts/json').createSync(recursive: true);
   Directory('${root.path}/lib/src/plan').createSync(recursive: true);
-  for (final name in ['policy', 'public-result', 'export-diagnostics']) {
+  for (final name in ['policy', 'public-result']) {
     final path = 'contracts/json/$name.schema.json';
     File(path).copySync('${root.path}/$path');
   }
@@ -34,28 +34,30 @@ void _setVersion(Directory root, String name, String field, int value) {
   final file = File('${root.path}/contracts/json/$name.schema.json');
   final schema = jsonObject(jsonDecode(file.readAsStringSync()));
   jsonObject(schema['properties'])[field] = {'const': value};
+  if (name == 'public-result') {
+    schema.remove('oneOf');
+    jsonObject(schema['properties']).remove('command');
+  }
   file.writeAsStringSync(jsonEncode(schema));
 }
 
 void main() {
-  test(
-    'generation repairs stale outputs once and preserves authored text',
-    () async {
-      final root = _fixture();
-      final docs = File('${root.path}/contracts/json/public-contract.md');
-      const stale = '## CLI grammar\n\n```text\nold\n```\n\nKeep this rule.\n';
-      docs.writeAsStringSync(stale);
-      final export = File(
-        '${root.path}/contracts/json/export-diagnostics.schema.json',
-      );
-      _breakVersions(export);
-      await _verifyStaleOutputs(root, docs, stale, export);
-      final result = await _run(root);
-      expect(result.exitCode, 0, reason: result.stderr.toString());
-      _verifyProjections(root, docs, export);
-      await _verifyReceipt(root);
-    },
-  );
+  test('generation repairs stale outputs once and preserves authored text', () async {
+    final root = _fixture();
+    final docs = File('${root.path}/contracts/json/public-contract.md');
+    const stale =
+        '## CLI grammar\n\n```text\nold\n```\n\n'
+        '## Exact status/exit mapping\n\n```text\nstale\n```\n\nKeep this rule.\n';
+    docs.writeAsStringSync(stale);
+    final export = File(
+      '${root.path}/contracts/json/export-diagnostics.schema.json',
+    );
+    await _verifyStaleOutputs(root, docs, stale, export);
+    final result = await _run(root);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    _verifyProjections(root, docs, export);
+    await _verifyReceipt(root);
+  });
 
   test('checked-in contract outputs are current', () async {
     final result = await _run(Directory.current, check: true);
@@ -69,10 +71,19 @@ void _invalidInputTests() {
   test('invalid grammar boundaries leave every output untouched', () async {
     final root = _fixture();
     final docs = File('${root.path}/contracts/json/public-contract.md');
-    docs.writeAsStringSync('## CLI grammar\n\n```text\nmissing end');
+    const missing = '## CLI grammar\n\n```text\nmissing end';
+    docs.writeAsStringSync(missing);
     final result = await _run(root);
     expect(result.exitCode, 1, reason: result.stderr.toString());
     expect(result.stderr, contains('CLI grammar'));
+    const truncated =
+        '## CLI grammar\n\n```text\nold\n```\n\n'
+        '## Exact status/exit mapping\n\n```text\nold\n## Keep this\n```\n';
+    docs.writeAsStringSync(truncated);
+    final rejected = await _run(root);
+    expect(rejected.exitCode, 1);
+    expect(rejected.stderr, contains('Exact status/exit mapping'));
+    expect(docs.readAsStringSync(), truncated);
     expect(
       File('${root.path}/lib/src/plan/policy_path_pattern.g.dart').existsSync(),
       isFalse,
@@ -94,17 +105,6 @@ Future<void> _verifyReceipt(Directory root) async {
   expect(receipt.readAsStringSync(), bytes);
 }
 
-Object? _versions(File file) {
-  final schema = jsonObject(jsonDecode(file.readAsStringSync()));
-  return jsonObject(schema[r'$defs'])['versions'];
-}
-
-void _breakVersions(File export) {
-  final schema = jsonObject(jsonDecode(export.readAsStringSync()));
-  jsonObject(schema[r'$defs'])['versions'] = {'type': 'null'};
-  export.writeAsStringSync(jsonEncode(schema));
-}
-
 Future<void> _verifyStaleOutputs(
   Directory root,
   File docs,
@@ -114,25 +114,58 @@ Future<void> _verifyStaleOutputs(
   final check = await _run(root, check: true);
   expect(check.exitCode, 1, reason: check.stderr.toString());
   expect(check.stderr, contains('public-contract.md'));
+  expect(check.stderr, contains('public-result.schema.json'));
   expect(check.stderr, contains('export-diagnostics.schema.json'));
   expect(check.stderr, contains('policy_path_pattern.g.dart'));
   expect(check.stderr, contains('manifest.json'));
   expect(docs.readAsStringSync(), stale);
-  expect(_versions(export), {'type': 'null'});
+  expect(export.existsSync(), isFalse);
 }
 
 void _verifyProjections(Directory root, File docs, File export) {
-  expect(
-    docs.readAsStringSync(),
-    contains('check [--policy PATH] [--format text]'),
-  );
-  expect(docs.readAsStringSync(), endsWith('Keep this rule.\n'));
+  final text = docs.readAsStringSync();
+  expect(text, contains('check [--policy PATH] [--format text]'));
+  expect(text, contains('Policy version: 9'));
+  expect(text, contains('JSON schema version: 15'));
+  expect(text, contains('usage_error: 64'));
+  expect(text, isNot(contains('stale')));
+  expect(text, endsWith('Keep this rule.\n'));
   expect(
     File('${root.path}/lib/src/plan/policy_path_pattern.g.dart').existsSync(),
     isTrue,
   );
-  final generated = jsonObject(jsonDecode(export.readAsStringSync()));
-  expect(jsonObject(generated['properties'])['schema_version'], {'const': 15});
-  final source = File('contracts/json/public-result.schema.json');
-  expect(_versions(export), _versions(source));
+  _verifyResult(root);
+  _verifyExport(export);
+}
+
+void _verifyExport(File export) {
+  final original = File('contracts/json/export-diagnostics.schema.json');
+  final expected = jsonObject(jsonDecode(original.readAsStringSync()));
+  expected[r'$id'] = 'urn:archway:export-diagnostics:15';
+  jsonObject(expected['properties'])['schema_version'] = {'const': 15};
+  expect(jsonDecode(export.readAsStringSync()), expected);
+}
+
+void _verifyResult(Directory root) {
+  final file = File('${root.path}/contracts/json/public-result.schema.json');
+  final schema = jsonObject(jsonDecode(file.readAsStringSync()));
+  expect(schema[r'$id'], 'urn:archway:public-result:15');
+  final fields = jsonObject(schema['properties']);
+  final commands = jsonObject(fields['command'])['enum'] as List<Object?>;
+  expect(commands, containsAll(['check', 'init', null]));
+  expect(commands, isNot(contains('export')));
+  final rows = jsonObjects(schema['oneOf']);
+  expect(
+    rows,
+    contains(
+      equals({
+        'properties': {
+          'command': {'const': 'check'},
+          'status': {'const': 'incomplete'},
+          'exit_code': {'const': 2},
+          'payload': {r'$ref': r'#/$defs/check'},
+        },
+      }),
+    ),
+  );
 }

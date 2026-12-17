@@ -57,8 +57,6 @@ List<_Argument> _scan(List<String> args) {
   return result;
 }
 
-const _exportFormats = {'mermaid', 'html'};
-
 // One mutable invocation owns the ordered admission stages: later normalization
 // deliberately cannot replace the earlier grammar error or partial metadata.
 // Splitting that state across stage owners would duplicate the invocation.
@@ -67,6 +65,7 @@ class Invocation {
   String? command;
   final options = <String, String>{};
   final operands = <String>[];
+  static const exportFormats = {'mermaid', 'html'};
   static const commands = {'init', ..._readCommands};
 
   Map<String, Object?> get exportPayload {
@@ -79,7 +78,7 @@ class Invocation {
     }
     final format = options['--format'];
     return {
-      'format': _exportFormats.contains(format) ? format : null,
+      'format': exportFormats.contains(format) ? format : null,
       'out': out,
     };
   }
@@ -185,8 +184,10 @@ class Invocation {
     }
     final format = options['--format'];
     if (command == 'export') {
-      if (!_exportFormats.contains(format)) {
-        throw const FormatException('export requires --format mermaid|html.');
+      if (!exportFormats.contains(format)) {
+        throw FormatException(
+          'export requires --format ${Invocation.exportFormats.join('|')}.',
+        );
       }
       final dictionaryPath = options['--explorer-dictionary'];
       if (dictionaryPath != null) {
@@ -260,7 +261,8 @@ String invocationHelp(String? command) => switch (command) {
   'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
   'check' => 'archway [--root ROOT] check [--policy PATH] [--format text]\nChecks the independently enumerated source corpus against declared boundaries.',
   'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nQueries direct module permission or exact-file public access without resolving or inspecting files.',
-  'export' => 'archway [--root ROOT] export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
+  'export' =>
+    'archway [--root ROOT] export [--policy PATH] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   null =>
     'archway [--root ROOT] COMMAND [OPTIONS]\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results default to JSON; validate and check accept --format text. Mermaid or HTML export with separate JSON diagnostics.',
   _ => throw ArgumentError.value(command, 'command'),
