@@ -7,7 +7,7 @@ export const englishEntries = {
   "navigation.back": "Back",
   "navigation.forward": "Forward",
   "navigation.breadcrumb": "Breadcrumb",
-  "search.placeholder": "Search",
+  "search.placeholder": "Search or paste a path",
   "search.label": "Search the architecture",
   "search.noResults": "No results",
   "tree.project": "Project",
@@ -70,6 +70,10 @@ export const englishEntries = {
   "links.groupedHeading": {
     "one": "{count} link between modules",
     "other": "{count} links between modules"
+  },
+  "links.fromModules": {
+    "one": "from {count} module",
+    "other": "from {count} modules"
   },
   "links.declaredIn": "Declared in {field}",
   "links.incomingModuleHeading": "Incoming module links",

@@ -12,7 +12,7 @@ export function createViewport(stage, world, { onMove, onBackgroundClick }) {
     if (!size) return;
     const box = stage.getBoundingClientRect();
     const edge = (selector, side) => [...stage.querySelectorAll(selector)].map(el => el.getBoundingClientRect()[side]);
-    const top = Math.max(...edge(':scope > .floating.top-4', 'bottom')) - box.top + 20;
+    const top = Math.max(box.top, ...edge(':scope > .floating.top-4', 'bottom')) - box.top + 20;
     const bottom = Math.max(reserveBottom, box.bottom - Math.min(...edge(':scope > .floating.bottom-4', 'top')) + 16);
     const fitted = Math.min(1.1, (box.width - 96 - reserve) / size.width, (box.height - top - bottom) / size.height);
     k = fitted > 0 ? fitted : .1;

@@ -9,10 +9,9 @@ import { EXAMPLES, example } from './helpers.js';
 const ELK = createRequire(import.meta.url)('elkjs/lib/elk.bundled.js');
 const elk = new ELK();
 
-const SIZE = { block: [216, 150], outside: [272, 110], opened: [440, 420] };
-function fakeSizes(model, view) {
-  const nodes = new Map(view.nodes.map(n => [n.key, { width: SIZE[n.kind][0], height: SIZE[n.kind][1],
-    entries: n.kind === 'opened' ? new Map(model.get(n.id).public.map((f, i) => [f, { x: 40, y: 150 + i * 40 }])) : undefined }]));
+const SIZE = { block: [216, 150], outside: [272, 110], opened: [320, 260] };
+function fakeSizes(view) {
+  const nodes = new Map(view.nodes.map(n => [n.key, { width: SIZE[n.kind][0], height: SIZE[n.kind][1] }]));
   return { nodes, labels: new Map(view.edges.filter(e => e.links.length > 1).map(e => [e.key, { width: 70, height: 20 }])) };
 }
 const overlap = (a, b) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
@@ -22,7 +21,7 @@ for (const name of EXAMPLES) test(`${name}: blocks stay separate, arrows avoid u
   for (const id of [ROOT, ...model.ids()]) {
     const view = buildView(model, id);
     if (!view.nodes.length) continue;
-    const scene = await layoutView(view, fakeSizes(model, view), elk);
+    const scene = await layoutView(view, fakeSizes(view), elk);
     assert.deepEqual(scene.edges.map(e => e.key).sort(), view.edges.map(e => e.key).sort(), `${id}: layout changed the set of arrows`);
     const boxes = [...scene.nodes];
     boxes.forEach(([a, x], i) => boxes.slice(i + 1).forEach(([b, y]) => assert.ok(!overlap(x, y), `${id}: ${a} overlaps ${b}`)));
@@ -46,8 +45,7 @@ for (const name of EXAMPLES) test(`${name}: blocks stay separate, arrows avoid u
     const touches = (box, p) => p.x >= box.x - 1 && p.x <= box.x + box.width + 1 && p.y >= box.y - 1 && p.y <= box.y + box.height + 1;
     for (const e of scene.edges) { const ve = view.edges.find(v => v.key === e.key);
       assert.ok(touches(scene.nodes.get(ve.a), e.points[0]), `${id}: ${e.key} does not start at ${ve.a}`);
-      assert.ok(touches(scene.nodes.get(ve.file ? ve.toId : ve.b), e.points.at(-1)), `${id}: ${e.key} does not end at ${ve.b}`);
-      if (ve.file) assert.equal(Math.round(e.points.at(-1).x - scene.nodes.get(ve.toId).x), 40, `${id}: ${e.key} does not reach the file`);
+      assert.ok(touches(scene.nodes.get(ve.b), e.points.at(-1)), `${id}: ${e.key} does not end at ${ve.b}`);
     }
     if (view.inside) {
       const f = scene.frame, within = b => b.y >= f.y && b.y + b.height <= f.y + f.height;

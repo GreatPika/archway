@@ -20,9 +20,9 @@ function expectInside(world, size, area) {
   return camera;
 }
 
-function viewport() {
+function viewport({ topPanelHidden = false } = {}) {
   const document = new EventTarget();
-  const area = { left: 0, top: 40, right: 1000, bottom: 760 };
+  const area = { left: 0, top: topPanelHidden ? 0 : 40, right: 1000, bottom: 760 }, stageTop = topPanelHidden ? 48 : 0;
   const classes = () => {
     const values = new Set();
     return { add: value => values.add(value), remove: value => values.delete(value),
@@ -31,8 +31,8 @@ function viewport() {
   const stage = Object.assign(new EventTarget(), {
     ownerDocument: document, clientWidth: 1000, clientHeight: 800,
     classList: classes(), closest: () => null,
-    getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 800, width: 1000, height: 800 }),
-    querySelectorAll: selector => [{ getBoundingClientRect: () => selector.includes('top-4') ? { bottom: area.top } : { top: area.bottom } }],
+    getBoundingClientRect: () => ({ left: 0, top: stageTop, bottom: stageTop + 800, width: 1000, height: 800 }),
+    querySelectorAll: selector => [{ getBoundingClientRect: () => selector.includes('top-4') ? { bottom: topPanelHidden ? 0 : area.top } : { top: stageTop + area.bottom } }],
     contains: target => target === stage || target === world,
     setPointerCapture() {},
   });
@@ -120,4 +120,12 @@ test('zoom remains usable when overlays leave no room to fit', () => {
   const fitted = transform(world);
   camera.zoom(2);
   assert.ok(transform(world).scale > fitted.scale);
+});
+
+test('a hidden top panel leaves the diagram inside the stage', () => {
+  const { camera, world, area } = viewport({ topPanelHidden: true });
+  const size = { width: 400, height: 4000 };
+  camera.setSize(size);
+  camera.fit();
+  expectInside(world, size, area);
 });

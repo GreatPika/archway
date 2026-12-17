@@ -1,19 +1,7 @@
 import { ROOT } from '#explorer/model.js';
-import { esc, icon, translatedHTML, named, tagline, tile, typed } from '#explorer/markup.js';
+import { esc, icon, named, tile } from '#explorer/markup.js';
 import { englishTranslator } from '#explorer/translator.js';
-import { ownedPathsSummary, viewTitle } from '#explorer/view_text.js';
-
-export function levelSummary(model, id, translator = englishTranslator) {
-  const e = id === ROOT ? null : model.get(id);
-  const countLabel = (key, count) => translatedHTML(translator, key, { count });
-  if (e?.kind === 'mod') return { tagHTML: tagline('mod', translator), title: id, titleHTML: named('mod', esc(id)),
-    summaryHTML: `${esc(ownedPathsSummary(e, translator))} · ${countLabel('publicFiles.count', e.public.length)}` };
-  const parts = model.childrenOf(id), subs = parts.filter(x => model.get(x).kind === 'sub').length, mods = parts.length - subs;
-  const title = viewTitle(id, translator);
-  return { tagHTML: e ? tagline('sub', translator) : '', title, titleHTML: e ? named('sub', esc(id)) : esc(title),
-    summaryHTML: [e?.layers && typed('layer', countLabel('layer.count', e.layers.length)), subs && typed('sub', countLabel('subsystem.count', subs)),
-      mods && typed('mod', countLabel('module.count', mods))].filter(Boolean).join(' · ') || translatedHTML(translator, 'state.empty') };
-}
+import { viewTitle } from '#explorer/view_text.js';
 
 const SEPARATOR = `<li aria-hidden="true">${icon('chevron-right')}</li>`;
 

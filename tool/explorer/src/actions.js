@@ -2,22 +2,22 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function bindActions({ store, isOnDiagram }) {
   const toggle = sel => store.select(same(store.state.sel, sel) ? null : sel);
-  const show = id => store.state.view === id ? store.select(null)
-    : isOnDiagram(id) ? store.select({ type: 'node', id }) : store.reveal(id);
-  const showFile = (path, mod) => store.open(mod, { type: 'file', path, mod });
+  const show = id => isOnDiagram(id) ? store.select({ type: 'node', id })
+    : store.state.view === id ? store.select(null) : store.reveal(id);
 
   const CLICKS = [
     ['[data-open]', d => store.open(d.open)],
-    ['#board .file', d => toggle({ type: 'file', path: d.file, mod: d.mod })],
-    ['#board .el[data-id]:not(.n-big)', d => toggle({ type: 'node', id: d.id })],
+    ['[data-show-section]', d => toggle({ type: 'section', key: d.showSection })],
+    ['#board .el[data-id]', d => toggle({ type: 'node', id: d.id })],
     ['[data-layer-tab]', d => toggle({ type: 'layer', sub: store.state.view, id: d.layerTab })],
     ['.elabel, #edges .edge', d => toggle({ type: 'edge', key: d.key })],
     ['[data-goto]', d => show(d.goto)],
-    ['[data-layer-goto]', d => store.open(d.sub, { type: 'layer', sub: d.sub, id: d.layerGoto })],
+    ['[data-layer-goto]', d => {
+      const sel = { type: 'layer', sub: d.sub, id: d.layerGoto };
+      if (!same(store.state.sel, sel)) store.open(d.sub, sel);
+    }],
     ['[data-file-goto]', d => store.open(d.mod, { type: 'file', path: d.fileGoto, mod: d.mod })],
     ['[data-crumb]', d => store.open(d.crumb)],
-    ['[data-tree-open]', d => store.open(d.treeOpen)],
-    ['[data-tree-file]', d => showFile(d.treeFile, d.mod)],
     ['[data-tree]', d => {
       const id = d.tree, { model, view, sel } = store.state;
       if (sel ? sel.type === 'node' && sel.id === id : view === id) return;

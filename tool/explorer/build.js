@@ -41,6 +41,7 @@ export async function buildPage() {
   const licenses = ['lucide.LICENSE', 'node_modules/basecoat-css/LICENSE.md',
     'node_modules/tailwindcss/LICENSE', 'node_modules/elkjs/LICENSE.md'].map(read).join('\n');
   return html
+    .replace('src="archway.svg"', () => `src="data:image/svg+xml;base64,${Buffer.from(read('archway.svg')).toString('base64')}"`)
     .replace(sheet, () => `<style>${styles}</style>`)
     .replace(/<script type="importmap">.*<\/script>/, () =>
       `<script type="importmap">${JSON.stringify({ imports })}</script>`)

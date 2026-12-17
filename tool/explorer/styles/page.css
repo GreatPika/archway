@@ -6,8 +6,6 @@ body.focus #inspector { position: fixed; z-index: 61; top: 16px; right: 16px; ma
 body.focus #inspector.is-empty, body:not(.focus) .focus-only { display: none; }
 
 .sidebar > nav #tree ul { width: auto; translate: none; padding-inline: 6px 0; margin-inline: 7px 0; }
-.sidebar > nav #tree details details details details ul { padding-inline-start: 8px; margin-inline-start: 0; border: 0; }
-.sidebar > nav #tree .tree-layer > ul { padding-inline-start: 0; margin-inline-start: 0; border: 0; }
 .sidebar > nav #tree details::details-content { padding-inline: 0; }
 
 @media (max-width: 1200px) { body:not(.focus) #inspector { width: 300px; } }

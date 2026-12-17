@@ -36,10 +36,10 @@ export async function layoutView(view, sizes, elk = defaultEngine()) {
 const portId = p => `${p.side}:${p.name ?? ''}`;
 
 function portsOf(node, size) {
-  const port = (id, x, y, side, inward = 0) => ({ id, x, y, width: 0, height: 0, layoutOptions: { 'elk.port.side': side, 'elk.port.borderOffset': String(-inward) } });
-  const out = node.ports.out, file = name => size.entries?.get(name) ?? { x: 0, y: size.height / 2 };
+  const port = (id, x, y, side) => ({ id, x, y, width: 0, height: 0, layoutOptions: { 'elk.port.side': side } });
+  const out = node.ports.out;
   return [
-    ...node.ports.in.map(name => port(portId({ side: 'in', name }), file(name).x, file(name).y, 'WEST', file(name).x)),
+    ...node.ports.in.map(name => port(portId({ side: 'in', name }), 0, size.height / 2, 'WEST')),
     ...out.map((name, i) => port(portId({ side: 'out', name }), size.width, 60 + (size.height - 80) * (i + 1) / (out.length + 1), 'EAST')),
   ];
 }

@@ -1,4 +1,4 @@
-import { ROOT } from '#explorer/model.js';
+import { groupBy, ROOT } from '#explorer/model.js';
 
 export function buildView(model, id) {
   return id !== ROOT && model.get(id).kind === 'mod' ? buildModule(model, id) : buildLevel(model, id);
@@ -38,29 +38,33 @@ function buildLevel(model, id) {
     nodes: [...children.map(x => ({ key: x, kind: 'block', id: x })), ...above, ...below] };
 }
 
+const MAX_SEPARATE_NEIGHBOURS = 4;
+
+// A module can have dozens of neighbors. One block per subsystem keeps the diagram readable.
+function moduleNeighbours(model, side, links) {
+  const neighbour = link => side === 'in' ? link.from : link.to;
+  return groupBy(links, link => model.get(neighbour(link)).parent ?? neighbour(link)).flatMap(([id, links]) => links.length > MAX_SEPARATE_NEIGHBOURS
+    ? [{ key: `${side}:group:${id}`, kind: 'outside', id, members: links.map(neighbour), links }]
+    : links.map(link => ({ key: `${side}:${neighbour(link)}`, kind: 'outside', id: neighbour(link), links: [link] })));
+}
+
 function buildModule(model, id) {
-  const users = model.usedBy(id), used = model.uses(id);
+  const left = moduleNeighbours(model, 'in', model.usedBy(id)), right = moduleNeighbours(model, 'out', model.uses(id));
   const edges = [
-    ...users.map(l => ({ key: `in:${l.from}>${id}`, a: `in:${l.from}`, b: id,
-      port: { side: 'in', name: null }, fromId: l.from, toId: id, outside: true, links: [l] })),
-    ...used.map(l => ({ key: `out:${l.to}`, a: id, b: `out:${l.to}`, port: { side: 'out', name: l.to }, fromId: id, toId: l.to, outside: true, links: [l] })),
+    ...left.map(n => ({ key: `${n.key}>${id}`, a: n.key, b: id, port: { side: 'in', name: null }, fromId: n.id, toId: id, outside: true, links: n.links })),
+    ...right.map(n => ({ key: n.key, a: id, b: n.key, port: { side: 'out', name: n.key }, fromId: id, toId: n.id, outside: true, links: n.links })),
   ];
-  const neighbour = side => l => {
-    const other = side === 'in' ? l.from : l.to;
-    return { key: `${side}:${other}`, kind: 'outside', id: other };
-  };
-  const left = users.map(neighbour('in')), right = used.map(neighbour('out'));
   return { mode: 'module', id, inside: null, layers: [], edges,
     neighbours: { in: left.map(n => n.key), out: right.map(n => n.key) },
-    nodes: [...left, { key: id, kind: 'opened', id, ports: { in: [null], out: used.map(l => l.to) } }, ...right] };
+    nodes: [...left, { key: id, kind: 'opened', id, ports: { in: [null], out: right.map(n => n.key) } }, ...right] };
 }
 
 export function highlight(view, model, sel, dir) {
-  if (!sel) return null;
+  const isOnlyOnCard = sel?.type === 'file' || sel?.type === 'section';
+  if (!sel || isOnlyOnCard) return null;
   const members = sel.type === 'layer' ? model.get(sel.sub)?.layers?.find(l => l.id === sel.id)?.members ?? [] : [];
   const related = {
     edge: e => e.key === sel.key,
-    file: e => e.file === sel.path,
     layer: e => (dir !== 'in' && members.includes(e.fromId)) || (dir !== 'out' && members.includes(e.toId)),
     node: e => (dir !== 'in' && e.fromId === sel.id) || (dir !== 'out' && e.toId === sel.id),
   }[sel.type];
@@ -68,9 +72,8 @@ export function highlight(view, model, sel, dir) {
   for (const e of view.edges) if (related(e)) { edges.add(e.key); lit.add(e.a); lit.add(e.b); }
   for (const n of view.nodes) {
     if (n.kind === 'opened') lit.add(n.key);
-    else if ((sel.type === 'node' && n.id === sel.id) || members.includes(n.id)) selected.add(n.key);
+    if ((sel.type === 'node' && n.id === sel.id) || members.includes(n.id)) selected.add(n.key);
   }
-  if (sel.type === 'file') selected.add('file:' + sel.path);
   for (const key of selected) lit.add(key);
   return { edges, selected, lit, layer: sel.type === 'layer' ? sel.id : null };
 }

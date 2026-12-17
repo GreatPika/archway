@@ -53,11 +53,36 @@ test('each incoming allowance ends at the open module', () => {
     assert.deepEqual([...selected.edges], [incoming.key]);
     assert.deepEqual([...selected.lit].sort(), ['B', 'in:A']);
     for (const path of publicFiles) {
-      const file = highlight(view, m, { type: 'file', mod: 'B', path }, 'both');
-      assert.deepEqual([...file.selected], ['file:' + path]);
-      assert.deepEqual([...file.edges], [], 'a module allowance does not establish file access');
+      assert.equal(highlight(view, m, { type: 'file', mod: 'B', path }, 'both'), null, 'a public file is not on the diagram');
+      assert.equal(highlight(view, m, { type: 'section', key: 'public' }, 'both'), null, 'a card section is not on the diagram');
     }
   }
+});
+
+test('an open module groups neighbors from one subsystem when there are more than four', () => {
+  const ids = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
+  const many = ids('Many', 5), few = ids('Few', 4), free = ids('Free', 5);
+  const m = project({
+    subs: [{ id: 'Big' }, { id: 'Small' }],
+    mods: [{ id: 'Core' }, ...many.map(id => ({ id, in: 'Big' })), ...few.map(id => ({ id, in: 'Small' })), ...free.map(id => ({ id }))],
+    links: [...[...many, ...few, ...free].map(id => `${id}>Core`), ...many.map(id => `Core>${id}`)],
+  });
+  const view = buildView(m, 'Core');
+  assert.deepEqual(view.neighbours, { in: ['in:group:Big', ...[...few, ...free].map(id => `in:${id}`)], out: ['out:group:Big'] });
+  const group = view.nodes.find(n => n.key === 'in:group:Big');
+  assert.deepEqual([group.id, group.members], ['Big', many]);
+  assert.equal(edge(view, 'in:group:Big>Core').links.length, 5);
+  assert.equal(view.edges.flatMap(e => e.links).length, m.links.length, 'grouping loses no link');
+  assert.deepEqual([...highlight(view, m, { type: 'node', id: 'Big' }, 'in').edges], ['out:group:Big']);
+});
+
+test('the open module can be selected and follows the direction filter', () => {
+  const m = project({ mods: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], links: ['A>B', 'B>C'] });
+  const view = buildView(m, 'B'), select = dir => highlight(view, m, { type: 'node', id: 'B' }, dir);
+  assert.deepEqual([...select('both').selected], ['B']);
+  assert.deepEqual([...select('both').lit].sort(), ['B', 'in:A', 'out:C']);
+  assert.deepEqual([...select('in').edges], ['in:A>B']);
+  assert.deepEqual([...select('out').edges], ['out:C']);
 });
 
 test('highlighting respects the selected direction', () => {
@@ -85,7 +110,6 @@ for (const name of EXAMPLES) test(`${name}: all views have unique arrows with ex
   for (const id of [ROOT, ...m.ids()]) {
     const view = buildView(m, id);
     const keys = view.nodes.map(n => n.key), ends = new Set(keys);
-    for (const n of view.nodes) if (n.kind === 'opened') for (const f of m.get(n.id).public) ends.add('file:' + f);
     assert.equal(new Set(keys).size, keys.length, id);
     assert.equal(new Set(view.edges.map(e => e.key)).size, view.edges.length, id);
     for (const e of view.edges) assert.ok(ends.has(e.a) && ends.has(e.b), `${id}: ${e.key}`);

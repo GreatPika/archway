@@ -285,8 +285,9 @@ source module's original allows-list pointer and target ID, for example
 `Declared dependency cycle: a → c → b → a. Evidence: a (/nodes/2/allows) → c; c (/nodes/1/allows) → b; b (/nodes/4/allows) → a.`
 Policy-only commands obtain these warnings from the loader without acquiring
 source or SDK evidence; declared grants do not prove a code dependency.
-HTML renders the selected policy path, subsystem hierarchy and local layer
-order, module responsibilities, ownership, public entries and contract references.
+HTML renders the subsystem hierarchy and local layer order, module responsibilities,
+ownership, public entries and contract references. The Explorer header omits the
+selected policy path.
 It includes every normalized declared module edge and supports navigation and
 search. Viewing it requires no server or network. Policy text is data and cannot
 introduce markup or scripts. External document links require user activation.

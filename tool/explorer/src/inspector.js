@@ -1,21 +1,21 @@
-import { ROOT } from '#explorer/model.js';
-import { esc, ICON, icon, item, layerNum, translatedHTML, named, ownedItem, tagline, tile, typed } from '#explorer/markup.js';
+import { groupBy, ROOT } from '#explorer/model.js';
+import { esc, ICON, icon, item, translatedHTML, named, pathTile, tagline, tile, typed } from '#explorer/markup.js';
 import { englishTranslator } from '#explorer/translator.js';
 import { baseName } from '#explorer/view_text.js';
 
 export function inspectorHTML({ model, view: level, sel }, view, translator = englishTranslator) {
-  return `<article class="card" data-size="sm">${cardFor(model, level, sel, view, translator)}</article>`;
+  return `<article class="card m-3 in-[.focus]:m-0" data-size="sm">${cardFor(model, level, sel, view, translator)}</article>`;
 }
 
 function cardFor(model, level, sel, view, translator) {
   const translateHTML = (key, values, trustedSlots) => translatedHTML(translator, key, values, trustedSlots);
   const headerHTML = (kind, name, description, monospace) => cardHeaderHTML(translator, kind, name, description, monospace);
   if (!model.source) return headerHTML(null, translateHTML('details.noData'), translateHTML('details.noDataHint'), false);
-  const context = { model, translateHTML, headerHTML, chip: id => ichip(model, id), links: (list, end) => chips(list.map(l => ichip(model, l[end])).join('')) };
-  const about = (id, isOpen) => id === ROOT ? projectCard(context) : model.get(id).kind === 'sub' ? subsystemCard(context, model.get(id), isOpen) : moduleCard(context, model.get(id), isOpen);
+  const context = { model, translateHTML, headerHTML, chip: id => ichip(model, id) };
+  const about = (id, isOpen) => id === ROOT ? projectCard(context) : model.get(id).kind === 'sub' ? subsystemCard(context, model.get(id), isOpen) : moduleCard(context, model.get(id), isOpen, sel?.type === 'section' ? sel.key : null);
   const edge = sel?.type === 'edge' && view.edges.find(e => e.key === sel.key);
   if (edge) return edgeCard(context, edge);
-  if (sel?.type === 'node') return about(sel.id, false);
+  if (sel?.type === 'node') return about(sel.id, sel.id === level);
   if (sel?.type === 'layer') return layerCard(context, sel);
   if (sel?.type === 'file') return fileCard(context, sel);
   return about(level, true);
@@ -34,6 +34,35 @@ const foot = t => `<footer><p class="text-sm text-muted-foreground">${t}</p></fo
 const chips = ids => `<div class="flex flex-wrap gap-1.5">${ids}</div>`;
 const muted = t => `<span class="text-muted-foreground">${t}</span>`;
 const openBtn = (id, t) => `<section><button type="button" class="btn w-full" data-variant="outline" data-open="${esc(id)}">${t} ${ICON.open}</button></section>`;
+
+const MAX_OPEN_ROWS = 8;
+const accordionHTML = rows => `<div class="accordion">${rows.join('')}</div>`;
+const accordionRowHTML = ({ attrs, open = false, look, tooltip, titleHTML, countHTML, body }) => `<details ${attrs}${open ? ' open' : ''}>
+    <summary class="items-center! gap-2 ${look}"${tooltip ? ` title="${tooltip}"` : ''}>${titleHTML}${countHTML}${icon('chevron-down')}</summary><section>${body}</section></details>`;
+const groupHTML = (kind, id, count, body) => accordionRowHTML({ attrs: `data-group="${esc(id)}"`, look: 'py-2', tooltip: esc(id), body,
+  titleHTML: `${tile(kind, true)}${named(kind, esc(id), 'flex-1 truncate min-w-0')}`, countHTML: `<span class="shrink-0 text-muted-foreground tabular-nums">${count}</span>` });
+const byGroupSize = ([, a], [, b]) => b.length - a.length;
+
+function linkedModulesHTML(context, ids) {
+  const chipsHTML = ids => chips(ids.map(context.chip).join(''));
+  if (ids.length <= MAX_OPEN_ROWS) return chipsHTML(ids);
+  return accordionHTML(groupBy(ids, id => context.model.get(id).parent).sort(byGroupSize).map(([parent, members]) =>
+    parent ? groupHTML('sub', parent, members.length, chipsHTML(members)) : `<div class="py-2">${chipsHTML(members)}</div>`));
+}
+
+// Rows share one directory heading, so a narrow card keeps the file names visible.
+function pathsHTML(paths, rowHTML) {
+  const directories = paths.map(path => path.replace(/\/$/, '').split('/').slice(0, -1));
+  const [first] = directories;
+  let depth = 0;
+  while (depth < first.length && directories.every(parts => parts[depth] === first[depth])) depth++;
+  const shared = first.slice(0, depth).map(part => part + '/').join('');
+  return `${shared && `<div class="mb-1 font-mono text-xs text-muted-foreground break-all">${esc(shared)}</div>`}${paths.map(path => rowHTML(path, path.slice(shared.length))).join('')}`;
+}
+const PATH_ROW = 'flex items-center gap-2 rounded-md py-1';
+const pathName = name => `<span class="font-mono text-sm truncate min-w-0">${esc(name)}</span>`;
+const ownedRow = (path, name) => `<div class="${PATH_ROW}" title="${esc(path)}">${pathTile(path)}${pathName(name)}</div>`;
+const publicRow = id => (path, name) => `<a href="#" class="${PATH_ROW} hover:bg-muted/50" data-file-goto="${esc(path)}" data-mod="${esc(id)}" title="${esc(path)}">${tile('pub', true)}${pathName(name)}</a>`;
 const items = list => `<div class="item-group gap-1!">${list.join('')}</div>`;
 
 function placeBlock(context, e) {
@@ -45,8 +74,20 @@ function placeBlock(context, e) {
     ${layer ? row('layer', context.translateHTML('type.layer'), `<button type="button" class="badge h-6 k-layer" data-layer-goto="${esc(layer.id)}" data-sub="${esc(layer.sub)}" title="${esc(layer.id)}"><i></i><span class="truncate min-w-0">${esc(layer.id)}</span></button>`) : ''}</div></section>`;
 }
 
-function projectCard({ model, chip, headerHTML, translateHTML }) {
+function containsBlock({ model, translateHTML }, children, layers) {
+  const subsystems = children.filter(id => model.get(id).kind === 'sub').length, modules = children.length - subsystems;
+  const counts = [
+    layers && typed('layer', translateHTML('layer.count', { count: layers.length })),
+    subsystems && typed('sub', translateHTML('subsystem.count', { count: subsystems })),
+    modules && typed('mod', translateHTML('module.count', { count: modules })),
+  ].filter(Boolean);
+  return counts.length ? `<section class="text-sm">${translateHTML('subsystem.contains')}: ${counts.join(' · ')}</section>` : '';
+}
+
+function projectCard(context) {
+  const { model, chip, headerHTML, translateHTML } = context;
   return `${headerHTML(null, translateHTML('project.title'), '', false)}
+    ${containsBlock(context, model.roots)}
     ${model.roots.length ? block(translateHTML('project.topLevel'), chips(model.roots.map(chip).join(''))) : ''}
     ${foot(translateHTML('project.diagramExplanation'))}`;
 }
@@ -55,51 +96,74 @@ const LAYER_ROW = 'items-start! px-0! py-1.5!';
 const layerTitle = id => `<span class="k-layer text-(color:--k) truncate min-w-0" title="${esc(id)}">${esc(id)}</span>`;
 function subsystemCard(context, e, isOpen) {
   const lay = e.layers
-    ? block(context.translateHTML('layer.order'), items(e.layers.map((l, i) => item({ cls: LAYER_ROW, fig: layerNum(i + 1), title: layerTitle(l.id),
+    ? block(context.translateHTML('layer.order'), items(e.layers.map(l => item({ cls: LAYER_ROW, fig: tile('layer', true), title: layerTitle(l.id),
         extra: `<div class="flex flex-wrap gap-1.5 mt-1.5">${l.members.map(context.chip).join('')}</div>` }))))
     : block(context.translateHTML('subsystem.contents'), e.children.length ? chips(e.children.map(context.chip).join('')) : muted(context.translateHTML('subsystem.empty')));
   return `${context.headerHTML('sub', esc(e.id), esc(e.resp))}
+    ${containsBlock(context, e.children, e.layers)}
     ${e.parent ? placeBlock(context, e) : ''}
     ${isOpen ? '' : openBtn(e.id, context.translateHTML('subsystem.open'))}
     ${lay}`;
 }
-function moduleCard(context, e, isOpen) {
-  const out = context.model.uses(e.id), inc = context.model.usedBy(e.id);
-  const policyFieldTooltip = field => context.translateHTML('details.policyField', { field });
+function moduleCard(context, e, isOpen, requestedSection) {
+  const { translateHTML } = context;
   const contractReferenceHTML = reference => /^https?:\/\//.test(reference) ? `<a class="underline underline-offset-4 break-all block" href="${esc(reference)}" target="_blank" rel="noopener">${esc(reference)}</a>`
     : `<div class="font-mono break-all">${esc(reference)}</div>`;
+  const sectionHTML = (key, label, values, bodyHTML, { field, open = values.length <= MAX_OPEN_ROWS } = {}) => accordionRowHTML({
+    attrs: `data-section="${key}"`, open: open || key === requestedSection, look: 'sticky top-0 z-10 bg-card py-3',
+    tooltip: field && translateHTML('details.policyField', { field }), titleHTML: `<h3 class="flex-1">${translateHTML(label)}</h3>`,
+    countHTML: `<span class="badge tabular-nums" data-variant="secondary">${values.length}</span>`, body: bodyHTML(values) });
+  const emptyHTML = textHTML => `<p class="not-last:border-b py-3 text-sm text-muted-foreground">${textHTML}</p>`;
+  const linksHTML = (key, label, ids, field) => ids.length ? sectionHTML(key, label, ids, ids => linkedModulesHTML(context, ids), { field, open: true })
+    : emptyHTML(`${translateHTML(label)}: ${translateHTML('state.none')}`);
+  const ownedHTML = paths => `${pathsHTML(paths, ownedRow)}<p class="mt-2 text-xs text-muted-foreground">${translateHTML('ownership.explanation')}</p>`;
   return `${context.headerHTML('mod', esc(e.id), esc(e.resp))}
     ${placeBlock(context, e)}
-    ${isOpen ? '' : openBtn(e.id, context.translateHTML('module.open'))}
-    ${block(context.translateHTML('publicFiles.heading'), `${e.public.length
-        ? items(e.public.map(p => item({ fig: tile('pub', true), title: `<span class="truncate min-w-0">${esc(p)}</span>`, variant: 'outline',
-            attrs: `data-file-goto="${esc(p)}" data-mod="${esc(e.id)}" title="${esc(p)}"` })))
-        : muted(context.translateHTML('publicFiles.empty'))}`, { count: e.public.length, tooltip: policyFieldTooltip('public') })}
-    ${block(context.translateHTML('links.incoming'), inc.length ? context.links(inc, 'from') : muted(context.translateHTML('state.none')), { count: inc.length })}
-    ${block(context.translateHTML('links.outgoing'), out.length ? context.links(out, 'to') : muted(context.translateHTML('state.none')), { count: out.length, tooltip: policyFieldTooltip('allows') })}
-    ${block(context.translateHTML('ownership.heading'), e.owns.length ? items(e.owns.map(ownedItem)) : muted(context.translateHTML('ownership.empty')), { tooltip: policyFieldTooltip('owns') })}
-    ${e.contracts.length ? block(context.translateHTML('details.contracts'), e.contracts.map(contractReferenceHTML).join(''), { tooltip: policyFieldTooltip('contracts') }) : ''}`;
+    ${isOpen ? '' : openBtn(e.id, translateHTML('module.open'))}
+    <section class="border-t">${accordionHTML([
+      linksHTML('outgoing', 'links.outgoing', context.model.uses(e.id).map(l => l.to), 'allows'),
+      linksHTML('incoming', 'links.incoming', context.model.usedBy(e.id).map(l => l.from)),
+      e.public.length ? sectionHTML('public', 'publicFiles.heading', e.public, paths => pathsHTML(paths, publicRow(e.id)), { field: 'public' }) : emptyHTML(translateHTML('publicFiles.empty')),
+      e.owns.length ? sectionHTML('owned', 'ownership.heading', e.owns, ownedHTML, { field: 'owns' }) : emptyHTML(translateHTML('ownership.empty')),
+      e.contracts.length ? sectionHTML('contracts', 'details.contracts', e.contracts, references => references.map(contractReferenceHTML).join(''), { field: 'contracts' }) : '',
+    ])}</section>`;
 }
 function layerCard(context, { sub, id }) {
   const s = context.model.get(sub), i = s.layers.findIndex(l => l.id === id), l = s.layers[i];
   const positionHTML = context.translateHTML('layer.position', { position: i + 1, total: s.layers.length }, { subsystem: named('sub', esc(sub)) });
   return `${context.headerHTML('layer', esc(id), positionHTML)}
     ${block(context.translateHTML('layer.contents'), chips(l.members.map(context.chip).join('')))}
-    ${block(context.translateHTML('layer.allLayersHeading'), items(s.layers.map((x, j) => item({ fig: layerNum(j + 1), title: layerTitle(x.id), variant: j === i ? 'muted' : 'default',
+    ${block(context.translateHTML('layer.allLayersHeading'), items(s.layers.map((x, j) => item({ fig: tile('layer', true), title: layerTitle(x.id), variant: j === i ? 'muted' : 'default',
       attrs: j === i ? '' : `data-layer-goto="${esc(x.id)}" data-sub="${esc(sub)}"` }))))}`;
 }
 function fileCard(context, { path, mod }) {
   const users = context.model.usedBy(mod);
   return `${context.headerHTML('pub', esc(baseName(path)), `<span class="font-mono">${esc(path)}</span>`)}
     ${block(context.translateHTML('type.module'), chips(context.chip(mod)))}
-    ${block(context.translateHTML('links.incomingModuleHeading'), users.length ? context.links(users, 'from') : muted(context.translateHTML('state.none')), { count: users.length })}`;
+    ${block(context.translateHTML('links.incomingModuleHeading'), users.length ? linkedModulesHTML(context, users.map(l => l.from)) : muted(context.translateHTML('state.none')), { count: users.length })}`;
 }
 function edgeCard(context, e) {
   const name = (id, cls) => named(context.model.get(id).kind, esc(id), cls), arrow = '<span class="text-muted-foreground">→</span>';
   const title = `${name(e.fromId)} ${arrow} ${name(e.toId)}`;
   const only = e.links.length === 1 && e.links[0].from === e.fromId && e.links[0].to === e.toId ? e.links[0] : null;
   if (only) return context.headerHTML(null, title, context.translateHTML('links.declaredIn', { field: 'allows' }));
-  return `${context.headerHTML(null, title)}${block(context.translateHTML('links.groupedHeading', { count: e.links.length }), items(e.links.map(l => item({
+  return `${context.headerHTML(null, title)}${block(context.translateHTML('links.groupedHeading', { count: e.links.length }), groupedLinksHTML(context, e, name, arrow))}`;
+}
+
+function groupedLinksHTML(context, { links, fromId, toId }, name, arrow) {
+  if (links.length <= MAX_OPEN_ROWS) return items(links.map(l => item({
     attrs: `data-goto="${esc(l.from)}" title="${esc(l.from)} → ${esc(l.to)}"`, variant: 'outline',
-    title: `${name(l.from, 'truncate min-w-0')}${arrow}${name(l.to, 'truncate min-w-0')}` }))))}`;
+    title: `${name(l.from, 'truncate min-w-0')}${arrow}${name(l.to, 'truncate min-w-0')}` })));
+  const { from, to } = links[0];
+  if (links.every(l => l.from === from)) {
+    const targets = chips(links.map(l => context.chip(l.to)).join(''));
+    return from === fromId ? targets : chips(context.chip(from) + arrow) + targets;
+  }
+  const byTarget = groupBy(links, l => l.to);
+  if (byTarget.length === 1) {
+    const sources = chips(links.map(l => context.chip(l.from)).join(''));
+    return to === toId ? sources : sources + chips(arrow + context.chip(to));
+  }
+  return accordionHTML(byTarget.sort(byGroupSize).map(([target, incoming]) => groupHTML('mod', target, context.translateHTML('links.fromModules', { count: incoming.length }),
+    chips(incoming.map(l => context.chip(l.from)).join('')))));
 }
