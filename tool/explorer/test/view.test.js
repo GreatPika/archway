@@ -2,35 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOT } from '#explorer/model.js';
 import { buildView, highlight } from '#explorer/view.js';
-import { EXAMPLES, example, project } from './helpers.js';
+import { graphs, layered as model, project } from './helpers.js';
 
-const layers = [{ id: 'api', members: ['Api'] }, { id: 'domain', members: ['Core'] }];
-const model = project({
-  subs: [{ id: 'Orders', layers }, { id: 'Pay' }, { id: 'UI' }],
-  mods: [{ id: 'Api', in: 'Orders' }, { id: 'Core', in: 'Orders' }, { id: 'Card', in: 'Pay' }, { id: 'Cash', in: 'Pay' }, { id: 'Screen', in: 'UI' }],
-  links: ['Api>Core', 'Api>Card', 'Api>Cash', 'Screen>Api'],
-});
 const edge = (view, key) => view.edges.find(e => e.key === key);
 
 test('module links are grouped into one arrow between subsystems', () => {
   const view = buildView(model, ROOT);
-  assert.deepEqual(view.edges.map(e => e.key).sort(), ['Orders>Pay', 'UI>Orders']);
-  assert.equal(edge(view, 'Orders>Pay').links.length, 2);
+  assert.deepEqual(view.edges.map(e => e.key).sort(), ['Service>Data', 'UI>Service']);
+  assert.equal(edge(view, 'Service>Data').links.length, 2);
   assert.equal(view.inside, null);
 });
 
 test('links within a single block do not produce arrows', () => {
-  assert.equal(edge(buildView(model, ROOT), 'Orders>Orders'), undefined);
+  assert.equal(edge(buildView(model, ROOT), 'Service>Service'), undefined);
 });
 
 test('subsystem layers stay inside, with consumers above and dependencies below', () => {
-  const view = buildView(model, 'Orders');
+  const view = buildView(model, 'Service');
   assert.deepEqual(view.inside, ['Api', 'Core']);
   assert.deepEqual(view.layers.map(l => [l.n, l.id, l.keys]), [[1, 'api', ['Api']], [2, 'domain', ['Core']]]);
-  assert.deepEqual(view.neighbours, { in: ['in:UI'], out: ['out:Pay'] });
-  assert.deepEqual(buildView(model, 'Pay').layers, [], 'layer bands require layers in the policy');
-  assert.deepEqual(view.nodes.map(n => n.key), ['Api', 'Core', 'in:UI', 'out:Pay']);
-  assert.deepEqual([edge(view, 'Api>Pay').outside, edge(view, 'Api>Core').outside], [true, false]);
+  assert.deepEqual(view.neighbours, { in: ['in:UI'], out: ['out:Data'] });
+  assert.deepEqual(buildView(model, 'Data').layers, [], 'layer bands require layers in the policy');
+  assert.deepEqual(view.nodes.map(n => n.key), ['Api', 'Core', 'in:UI', 'out:Data']);
+  assert.deepEqual([edge(view, 'Api>Data').outside, edge(view, 'Api>Core').outside], [true, false]);
 });
 
 test('bidirectional neighbors appear on both sides of modules and subsystems', () => {
@@ -86,27 +80,26 @@ test('the open module can be selected and follows the direction filter', () => {
 });
 
 test('highlighting respects the selected direction', () => {
-  const view = buildView(model, 'Orders'), sel = { type: 'node', id: 'Api' };
+  const view = buildView(model, 'Service'), sel = { type: 'node', id: 'Api' };
   assert.equal(highlight(view, model, null, 'both'), null);
   assert.equal(highlight(view, model, sel, 'both').edges.size, 3);
   assert.deepEqual([...highlight(view, model, sel, 'in').edges].sort(), ['UI>Api']);
-  assert.deepEqual([...highlight(view, model, sel, 'out').lit].sort(), ['Api', 'Core', 'out:Pay']);
+  assert.deepEqual([...highlight(view, model, sel, 'out').lit].sort(), ['Api', 'Core', 'out:Data']);
 });
 
 test('selecting a layer highlights its members and their links', () => {
-  const h = highlight(buildView(model, 'Orders'), model, { type: 'layer', sub: 'Orders', id: 'domain' }, 'both');
+  const h = highlight(buildView(model, 'Service'), model, { type: 'layer', sub: 'Service', id: 'domain' }, 'both');
   assert.deepEqual([...h.selected], ['Core']);
   assert.deepEqual([...h.edges].sort(), ['Api>Core']);
 });
 
 test('the direction filter also applies to a selected layer', () => {
-  const edges = dir => [...highlight(buildView(model, 'Orders'), model, { type: 'layer', sub: 'Orders', id: 'domain' }, dir).edges];
+  const edges = dir => [...highlight(buildView(model, 'Service'), model, { type: 'layer', sub: 'Service', id: 'domain' }, dir).edges];
   assert.deepEqual(edges('out'), []);
   assert.deepEqual(edges('in'), ['Api>Core']);
 });
 
-for (const name of EXAMPLES) test(`${name}: all views have unique arrows with existing endpoints`, () => {
-  const m = example(name);
+for (const [name, m] of graphs) test(`${name}: all views have unique arrows with existing endpoints`, () => {
   for (const id of [ROOT, ...m.ids()]) {
     const view = buildView(m, id);
     const keys = view.nodes.map(n => n.key), ends = new Set(keys);

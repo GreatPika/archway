@@ -6,6 +6,7 @@
     "#explorer/*": "./src/*"
   },
   "scripts": {
+    "pretest": "cd ../.. && dart --suppress-analytics run bin/archway.dart export --format html --out .dart_tool/architecture.html --overwrite",
     "test": "node --test test/*.test.js",
     "build": "node build.js"
   },

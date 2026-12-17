@@ -1,9 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createModel } from '#explorer/model.js';
 
-export const EXAMPLES = ['shop-app', 'archway-example', 'stress-edge-cases'];
-export const example = name => createModel(JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url))), `${name}.json`);
-
 export function project({ subs = [], mods = [], links = [] }) {
   const children = id => [...subs, ...mods].filter(x => x.in === id).map(x => ({ id: x.id, kind: subs.includes(x) ? 'subsystem' : 'node' }));
   return createModel({
@@ -13,3 +10,15 @@ export function project({ subs = [], mods = [], links = [] }) {
       return { from, to }; }),
   }, 'test');
 }
+
+const page = readFileSync(new URL('../../../.dart_tool/architecture.html', import.meta.url), 'utf8');
+const data = JSON.parse(page.split('id="archway-data">')[1].split('</script>')[0]);
+export const archway = createModel(data, data.source.policy_path);
+
+const layers = [{ id: 'api', members: ['Api'] }, { id: 'domain', members: ['Core'] }];
+export const layered = project({
+  subs: [{ id: 'Service', layers }, { id: 'Data' }, { id: 'Storage', in: 'Data' }, { id: 'UI' }],
+  mods: [{ id: 'Api', in: 'Service' }, { id: 'Core', in: 'Service' }, { id: 'Reader', in: 'Data' }, { id: 'Writer', in: 'Storage' }, { id: 'Screen', in: 'UI' }],
+  links: ['Api>Core', 'Api>Reader', 'Api>Writer', 'Screen>Api'],
+});
+export const graphs = [['Archway', archway], ['layered subsystems', layered]];

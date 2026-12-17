@@ -7,10 +7,10 @@ import { treeHTML } from '#explorer/tree.js';
 import { createTranslator } from '#explorer/translator.js';
 import { ROOT, createModel } from '#explorer/model.js';
 import { buildView } from '#explorer/view.js';
-import { EXAMPLES, example, project } from './helpers.js';
+import { archway, graphs, layered, project } from './helpers.js';
 
 test('every item that can be opened or selected has visible markup', () => {
-  for (const model of EXAMPLES.map(example)) for (const id of [ROOT, ...model.ids()]) {
+  for (const [, model] of graphs) for (const id of [ROOT, ...model.ids()]) {
     const view = buildView(model, id);
     const selections = [null, ...view.nodes.map(n => ({ type: 'node', id: n.id })), ...view.edges.map(e => ({ type: 'edge', key: e.key })),
       ...view.layers.map(l => ({ type: 'layer', sub: id, id: l.id })),
@@ -25,27 +25,26 @@ test('every item that can be opened or selected has visible markup', () => {
 });
 
 test('the card counts what the project or a subsystem directly contains', () => {
-  const model = example('shop-app'), view = buildView(model, ROOT);
+  const model = layered, view = buildView(model, ROOT);
   const text = (level, sel = null) => inspectorHTML({ model, view: level, sel }, view).replace(/<[^>]*>/g, '');
-  assert.match(text(ROOT), /Contains: 5 subsystems\s/);
-  assert.match(text('Orders'), /Contains: 4 layers · 1 subsystem · 5 modules\s/);
-  assert.match(text(ROOT, { type: 'node', id: 'Catalog' }), /Contains: 3 modules\s/);
-  assert.doesNotMatch(text('Checkout'), /Contains/);
+  assert.match(text(ROOT), /Contains: 3 subsystems\s/);
+  assert.match(text('Service'), /Contains: 2 layers · 2 modules\s/);
+  assert.match(text(ROOT, { type: 'node', id: 'Data' }), /Contains: 1 subsystem · 1 module\s/);
+  assert.doesNotMatch(text('Api'), /Contains/);
   const empty = project({ subs: [{ id: 'Empty' }] });
   assert.doesNotMatch(inspectorHTML({ model: empty, view: 'Empty', sel: null }, buildView(empty, 'Empty')), /Contains/);
 });
 
 test('the link inspector identifies allows as the source', () => {
-  const model = example('shop-app');
-  const id = 'Orders';
+  const model = archway;
+  const id = ROOT;
   const view = buildView(model, id);
-  const card = inspectorHTML({ model, view: id, sel: { type: 'edge', key: 'Checkout>OrderModel' } }, view);
+  const card = inspectorHTML({ model, view: id, sel: { type: 'edge', key: view.edges[0].key } }, view);
   assert.match(card, /Declared in allows/);
 });
 
 test('selecting and opening a block use separate buttons', () => {
-  const model = example('shop-app');
-  for (const id of ['Orders', 'Checkout']) {
+  for (const [model, id] of [[layered, 'Service'], [archway, 'cli']]) {
     const html = blockHTML(model, { kind: 'block', id });
     const buttons = [...html.matchAll(/<button\b([^>]*)>[\s\S]*?<\/button>/g)].map(match => match[1]);
     assert.equal(buttons.length, 2, id);
@@ -58,9 +57,8 @@ test('localized action labels escape text and preserve the target identifier', (
   const russianTranslator = createTranslator({ locale: 'ru', entries: {
     'module.openAriaLabel': '{id}: открыть "<модуль>"',
   } });
-  const model = example('shop-app');
-  const html = blockHTML(model, { kind: 'block', id: 'Checkout' }, russianTranslator);
-  assert.match(html, /data-open="Checkout"[^>]* aria-label="Checkout: открыть &quot;&lt;модуль&gt;&quot;"/);
+  const html = blockHTML(archway, { kind: 'block', id: 'cli' }, russianTranslator);
+  assert.match(html, /data-open="cli"[^>]* aria-label="cli: открыть &quot;&lt;модуль&gt;&quot;"/);
   assert.match(html, /title="Open module"/);
 });
 
