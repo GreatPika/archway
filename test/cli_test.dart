@@ -1360,7 +1360,7 @@ forbidden_reachability:
     },
   );
   test(
-    'CLI init emits one complete JSON result and creates its two files',
+    'CLI init emits one complete JSON result and creates only the policy',
     () async {
       final root = await Directory.systemTemp.createTemp('archway-cli-');
       addTearDown(() => root.delete(recursive: true));
@@ -1395,13 +1395,13 @@ forbidden_reachability:
         'template': 'dart',
         'dry_run': false,
         'outcome': 'created',
-        'planned_paths': ['architecture.yaml', 'ARCHITECTURE.md'],
+        'planned_paths': ['architecture.yaml'],
         'planned_files': <Object?>[],
-        'created_paths': ['architecture.yaml', 'ARCHITECTURE.md'],
+        'created_paths': ['architecture.yaml'],
         'residual_paths': <Object?>[],
         'conflicting_paths': <Object?>[],
       });
-      expect(await root.list().length, 2);
+      expect(await root.list().length, 1);
     },
   );
   test('CLI validates the exact init result with counts, hash and warning', () async {
@@ -1664,7 +1664,7 @@ forbidden_reachability:
       expect(exit, 2);
       expect(value['status'], 'error');
       expect(jsonObject(value['payload'])['outcome'], 'conflict');
-      expect(jsonObject(value['payload'])['planned_files'], hasLength(2));
+      expect(jsonObject(value['payload'])['planned_files'], hasLength(1));
       expect(jsonObject(value['payload'])['created_paths'], isEmpty);
       expect(jsonObject(value['payload'])['conflicting_paths'], [
         'architecture.yaml',
@@ -1924,83 +1924,47 @@ forbidden_reachability:
     expect(await root.list().toList(), isEmpty);
   });
 
-  test(
-    'diagnostics sort by path while init outcomes keep the fixed target order',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-cli-sort-');
-      addTearDown(() => root.delete(recursive: true));
-      await File('${root.path}/architecture.yaml').writeAsString('policy');
-      await File('${root.path}/ARCHITECTURE.md').writeAsString('guide');
-      final out = StringBuffer();
-      expect(
-        await CLI().run([
-          'init',
-          '--root',
-          root.path,
-          '--template',
-          'dart',
-        ], CliStreams(out, StringBuffer())),
-        2,
-      );
-      final value = jsonObject(jsonDecode(out.toString()));
-      expect(jsonObjects(value['diagnostics']).map((d) => d['path']), [
-        'ARCHITECTURE.md',
-        'architecture.yaml',
-      ]);
-      expect(jsonObject(value['payload'])['conflicting_paths'], [
-        'architecture.yaml',
-        'ARCHITECTURE.md',
-      ]);
-    },
-  );
-
-  test(
-    'CLI retains full first and second write-failure outcomes and exit streams',
-    () async {
-      for (final target in ['architecture.yaml', 'ARCHITECTURE.md']) {
-        final root = await Directory.systemTemp.createTemp(
-          'archway-cli-write-fail-',
-        );
-        addTearDown(() => root.delete(recursive: true));
-        final out = StringBuffer();
-        final err = StringBuffer();
-        final exit = await runZoned(
-          () => CLI().run([
-            'init',
-            '--root',
-            root.path,
-            '--template',
-            'dart',
-          ], CliStreams(out, err)),
-          zoneValues: {
-            #archwayBootstrapFault: (String stage, String path) {
-              if (stage == 'beforeWrite' && path == target) {
-                throw FileSystemException('Injected write failure', path);
-              }
-            },
-          },
-        );
-        final value = jsonObject(jsonDecode(out.toString()));
-        final expected = target == 'architecture.yaml'
-            ? ['architecture.yaml']
-            : ['architecture.yaml', 'ARCHITECTURE.md'];
-        expect(exit, 2);
-        expect(value['exit_code'], exit);
-        expect(value['status'], 'error');
-        expect(jsonObject(value['payload'])['outcome'], 'partial');
-        expect(jsonObject(value['payload'])['created_paths'], expected);
-        expect(jsonObject(value['payload'])['residual_paths'], expected);
-        expect(jsonObject(value['payload'])['planned_files'], isEmpty);
-        expect(value['policy_hash'], isNull);
-        expect(
-          jsonObjects(value['diagnostics']).map((d) => d['code']),
-          containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
-        );
-        expect(err.toString(), '');
-        expect(out.toString().split('\n'), hasLength(2));
-      }
-    },
-  );
+  test('CLI retains write-failure outcomes and exit streams', () async {
+    const target = 'architecture.yaml';
+    final root = await Directory.systemTemp.createTemp(
+      'archway-cli-write-fail-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runZoned(
+      () => CLI().run([
+        'init',
+        '--root',
+        root.path,
+        '--template',
+        'dart',
+      ], CliStreams(out, err)),
+      zoneValues: {
+        #archwayBootstrapFault: (String stage, String path) {
+          if (stage == 'beforeWrite' && path == target) {
+            throw FileSystemException('Injected write failure', path);
+          }
+        },
+      },
+    );
+    final value = jsonObject(jsonDecode(out.toString()));
+    const expected = [target];
+    expect(exit, 2);
+    expect(value['exit_code'], exit);
+    expect(value['status'], 'error');
+    expect(jsonObject(value['payload'])['outcome'], 'partial');
+    expect(jsonObject(value['payload'])['created_paths'], expected);
+    expect(jsonObject(value['payload'])['residual_paths'], expected);
+    expect(jsonObject(value['payload'])['planned_files'], isEmpty);
+    expect(value['policy_hash'], isNull);
+    expect(
+      jsonObjects(value['diagnostics']).map((d) => d['code']),
+      containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
+    );
+    expect(err.toString(), '');
+    expect(out.toString().split('\n'), hasLength(2));
+  });
   test(
     'global argument failures still identify the operational command',
     () async {

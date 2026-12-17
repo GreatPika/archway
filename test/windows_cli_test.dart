@@ -6,10 +6,10 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// One Windows init invocation binds success and framed CLI streams to the exact two files created in a fresh native root.
+// One Windows init invocation binds success and framed CLI streams to the sole policy file created in a fresh native root.
 // ignore: halstead-volume
 void main() {
-  test('Windows CLI init creates both files in a fresh root', () async {
+  test('Windows CLI init creates only the policy in a fresh root', () async {
     // Existing approved CLI.run seam; the expected success comes from the
     // init contract. A Linux run or dependency/load failure is not Windows red.
     final runnerTemp = Platform.environment['RUNNER_TEMP'];
@@ -37,7 +37,6 @@ void main() {
     expect(value['exit_code'], 0);
     expect(jsonObject(value['payload'])['outcome'], 'created');
     expect(await File('${root.path}/architecture.yaml').exists(), isTrue);
-    expect(await File('${root.path}/ARCHITECTURE.md').exists(), isTrue);
-    expect(await root.list().length, 2);
+    expect(await root.list().length, 1);
   }, skip: !Platform.isWindows ? 'Requires a real Windows runner.' : false);
 }

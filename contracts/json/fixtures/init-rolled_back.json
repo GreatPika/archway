@@ -28,8 +28,7 @@
     "dry_run": false,
     "outcome": "rolled_back",
     "planned_paths": [
-      "architecture.yaml",
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ],
     "planned_files": [],
     "created_paths": [

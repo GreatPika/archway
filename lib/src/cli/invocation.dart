@@ -254,7 +254,7 @@ class Invocation {
 }
 
 String invocationHelp(String? command) => switch (command) {
-  'init' => 'archway [--root ROOT] init [--template dart] [--dry-run]\nCreates architecture.yaml and ARCHITECTURE.md without overwrite.',
+  'init' => 'archway [--root ROOT] init [--template dart] [--dry-run]\nCreates architecture.yaml without overwriting an existing file.',
   'validate' => 'archway [--root ROOT] validate [--policy PATH] [--format text]\nValidates the declared policy without compiler runtimes.',
   'owner' => 'archway [--root ROOT] owner [--policy PATH] PATH\nReturns lexical ownership for an existing or future path.',
   'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',

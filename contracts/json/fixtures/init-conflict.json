@@ -28,14 +28,13 @@
     "dry_run": false,
     "outcome": "conflict",
     "planned_paths": [
-      "architecture.yaml",
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ],
     "planned_files": [],
     "created_paths": [],
     "residual_paths": [],
     "conflicting_paths": [
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ]
   }
 }

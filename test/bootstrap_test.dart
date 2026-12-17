@@ -10,16 +10,16 @@ import 'package:test/test.dart';
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
-    'existing guide files, directories and dangling links prevent all writes',
+    'existing policy files, directories and dangling links prevent all writes',
     () async {
       for (final kind in ['file', 'directory', 'link']) {
         for (final dryRun in [true, false]) {
-          final root = await Directory.systemTemp.createTemp('archway-guide-');
+          final root = await Directory.systemTemp.createTemp('archway-policy-');
           addTearDown(() => root.delete(recursive: true));
-          final target = '${root.path}/ARCHITECTURE.md';
-          if (kind == 'file') await File(target).writeAsString('user guide');
+          final target = '${root.path}/architecture.yaml';
+          if (kind == 'file') await File(target).writeAsString('user policy');
           if (kind == 'directory') await Directory(target).create();
-          if (kind == 'link') await Link(target).create('missing-guide');
+          if (kind == 'link') await Link(target).create('missing-policy');
           final before = await FileSystemEntity.type(
             target,
             followLinks: false,
@@ -30,19 +30,19 @@ void main() {
             dryRun,
           );
           expect(result.outcome, 'conflict');
-          expect(result.conflictingPaths, ['ARCHITECTURE.md']);
+          expect(result.conflictingPaths, ['architecture.yaml']);
           expect(result.createdPaths, isEmpty);
           expect(result.residualPaths, isEmpty);
-          expect(result.plannedFiles, hasLength(dryRun ? 2 : 0));
+          expect(result.plannedFiles, hasLength(dryRun ? 1 : 0));
           expect(
             await FileSystemEntity.type(target, followLinks: false),
             before,
           );
           if (kind == 'file') {
-            expect(await File(target).readAsString(), 'user guide');
+            expect(await File(target).readAsString(), 'user policy');
           }
           if (kind == 'link') {
-            expect(await Link(target).target(), 'missing-guide');
+            expect(await Link(target).target(), 'missing-policy');
           }
           expect(await root.list().length, 1);
         }
@@ -54,8 +54,7 @@ void main() {
     'ASCII-case startup collisions are refused before any write on every OS',
     () async {
       for (final entry in {
-        'architecture.md': 'ARCHITECTURE.md',
-        'ArChItEcTuRe.Md': 'ARCHITECTURE.md',
+        'ArChItEcTuRe.YaMl': 'architecture.yaml',
         'ARCHITECTURE.YAML': 'architecture.yaml',
       }.entries) {
         for (final dryRun in [true, false]) {
@@ -72,7 +71,7 @@ void main() {
           expect(result.conflictingPaths, [entry.value]);
           expect(result.createdPaths, isEmpty);
           expect(result.residualPaths, isEmpty);
-          expect(result.plannedFiles, hasLength(dryRun ? 2 : 0));
+          expect(result.plannedFiles, hasLength(dryRun ? 1 : 0));
           expect(result.diagnostics.single.path, entry.value);
           expect(result.diagnostics.single.message, contains(entry.key));
           expect(await existing.readAsString(), 'keep original');
@@ -82,54 +81,39 @@ void main() {
     },
   );
 
-  test(
-    'dry-run reports every preflight conflict without altering targets',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-conflict-');
-      addTearDown(() => root.delete(recursive: true));
-      await File('${root.path}/architecture.yaml').writeAsString('keep policy');
-      await Directory('${root.path}/ARCHITECTURE.md').create();
-      final result = await Bootstrap().initialize(root.path, 'dart', true);
-      expect(result.outcome, 'conflict');
-      expect(result.conflictingPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-      expect(result.plannedFiles, hasLength(2));
-      expect(result.createdPaths, isEmpty);
-      expect(
-        await File('${root.path}/architecture.yaml').readAsString(),
-        'keep policy',
-      );
-    },
-  );
+  test('init creates only the previewed policy beside an existing architecture guide', () async {
+    final root = await Directory.systemTemp.createTemp('archway-create-');
+    addTearDown(() => root.delete(recursive: true));
+    final notes = File('${root.path}/ARCHITECTURE.md');
+    await notes.writeAsString('project notes');
+    final preview = await Bootstrap().initialize(root.path, 'dart', true);
+    expect(preview.outcome, 'planned');
+    expect(preview.plannedPaths, ['architecture.yaml']);
+    expect(await root.list().length, 1);
+    final result = await Bootstrap().initialize(root.path, 'dart', false);
+    expect(result.outcome, 'created');
+    expect(result.createdPaths, ['architecture.yaml']);
+    expect(result.plannedFiles, isEmpty);
+    expect(result.residualPaths, isEmpty);
+    expect(await notes.readAsString(), 'project notes');
+    expect(await root.list().length, 2);
+    final file = preview.plannedFiles.single;
+    expect(file.path, 'architecture.yaml');
+    expect(
+      file.content
+          .split('\n')
+          .where((line) => !line.startsWith('#'))
+          .join('\n'),
+      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+    );
+    expect(
+      await File('${root.path}/architecture.yaml').readAsString(),
+      file.content,
+    );
+  });
 
   test(
-    'init creates the two previewed files and preserves unrelated files',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-create-');
-      addTearDown(() => root.delete(recursive: true));
-      final notes = File('${root.path}/notes.md');
-      await notes.writeAsString('project notes');
-      final preview = await Bootstrap().initialize(root.path, 'dart', true);
-      expect(preview.outcome, 'planned');
-      expect(preview.plannedPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-      expect(await root.list().length, 1);
-      final result = await Bootstrap().initialize(root.path, 'dart', false);
-      expect(result.outcome, 'created');
-      expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-      expect(result.plannedFiles, isEmpty);
-      expect(result.residualPaths, isEmpty);
-      expect(await notes.readAsString(), 'project notes');
-      expect(await root.list().length, 3);
-      for (final file in preview.plannedFiles) {
-        expect(
-          await File('${root.path}/${file.path}').readAsString(),
-          file.content,
-        );
-      }
-    },
-  );
-
-  test(
-    'failure before first exclusive create rolls back without residual files',
+    'failure before exclusive create rolls back without residual files',
     () async {
       final root = await Directory.systemTemp.createTemp('archway-first-fail-');
       addTearDown(() => root.delete(recursive: true));
@@ -151,39 +135,30 @@ void main() {
     },
   );
 
-  test(
-    'second write failure preserves both created paths and explicit residuals',
-    () async {
-      final root = await Directory.systemTemp.createTemp(
-        'archway-second-fail-',
-      );
-      addTearDown(() => root.delete(recursive: true));
-      final result = await runZoned(
-        () => Bootstrap().initialize(root.path, 'dart', false),
-        zoneValues: {
-          #archwayBootstrapFault: (String stage, String path) {
-            if (stage == 'beforeWrite' && path == 'ARCHITECTURE.md') {
-              throw const FileSystemException('Injected write failure');
-            }
-          },
+  test('write failure reports the created policy as a residual', () async {
+    final root = await Directory.systemTemp.createTemp('archway-write-fail-');
+    addTearDown(() => root.delete(recursive: true));
+    final result = await runZoned(
+      () => Bootstrap().initialize(root.path, 'dart', false),
+      zoneValues: {
+        #archwayBootstrapFault: (String stage, String path) {
+          if (stage == 'beforeWrite' && path == 'architecture.yaml') {
+            throw const FileSystemException('Injected write failure');
+          }
         },
-      );
-      expect(result.diagnostics.first.code, 'INIT_WRITE_FAILED');
-      expect(result.diagnostics.first.path, 'ARCHITECTURE.md');
-      expect(result.outcome, 'partial');
-      expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-      expect(result.residualPaths, result.createdPaths);
-      expect(
-        result.diagnostics.map((d) => d.code),
-        containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
-      );
-      expect(
-        await File('${root.path}/architecture.yaml').readAsString(),
-        contains('version: 3'),
-      );
-      expect(await File('${root.path}/ARCHITECTURE.md').length(), 0);
-    },
-  );
+      },
+    );
+    expect(result.diagnostics.first.code, 'INIT_WRITE_FAILED');
+    expect(result.diagnostics.first.path, 'architecture.yaml');
+    expect(result.outcome, 'partial');
+    expect(result.createdPaths, ['architecture.yaml']);
+    expect(result.residualPaths, result.createdPaths);
+    expect(
+      result.diagnostics.map((d) => d.code),
+      containsAll(['INIT_WRITE_FAILED', 'INIT_ROLLBACK_FAILED']),
+    );
+    expect(await File('${root.path}/architecture.yaml').length(), 0);
+  });
 
   test('exclusive-create race keeps the other writer file and reports its conflict', () async {
     final root = await Directory.systemTemp.createTemp('archway-race-');
@@ -192,18 +167,18 @@ void main() {
       () => Bootstrap().initialize(root.path, 'dart', false),
       zoneValues: {
         #archwayBootstrapFault: (String stage, String path) {
-          if (stage == 'beforeCreate' && path == 'ARCHITECTURE.md') {
+          if (stage == 'beforeCreate' && path == 'architecture.yaml') {
             File('${root.path}/$path').writeAsStringSync('other writer');
           }
         },
       },
     );
-    expect(result.outcome, 'partial');
-    expect(result.createdPaths, ['architecture.yaml']);
-    expect(result.residualPaths, ['architecture.yaml']);
-    expect(result.conflictingPaths, ['ARCHITECTURE.md']);
+    expect(result.outcome, 'rolled_back');
+    expect(result.createdPaths, isEmpty);
+    expect(result.residualPaths, isEmpty);
+    expect(result.conflictingPaths, ['architecture.yaml']);
     expect(
-      await File('${root.path}/ARCHITECTURE.md').readAsString(),
+      await File('${root.path}/architecture.yaml').readAsString(),
       'other writer',
     );
   });
@@ -215,11 +190,11 @@ void main() {
       () => Bootstrap().initialize(root.path, 'dart', false),
       zoneValues: {
         #archwayBootstrapFault: (String stage, String path) {
-          if (stage == 'beforeCreate' && path == 'ARCHITECTURE.md') {
+          if (stage == 'beforeWrite' && path == 'architecture.yaml') {
             final policy = File('${root.path}/architecture.yaml');
             policy.deleteSync();
             policy.writeAsStringSync('replacement belongs to someone else');
-            throw FileSystemException('Injected second create failure', path);
+            throw FileSystemException('Injected write failure', path);
           }
         },
       },
@@ -248,10 +223,10 @@ void main() {
         () => Bootstrap().initialize(root.path, 'dart', false),
         zoneValues: {
           #archwayBootstrapFault: (String stage, String path) {
-            if (stage == 'beforeCreate' && path == 'ARCHITECTURE.md') {
+            if (stage == 'beforeWrite' && path == 'architecture.yaml') {
               File('${root.path}/architecture.yaml').deleteSync();
               Link('${root.path}/architecture.yaml').createSync('missing');
-              throw const FileSystemException('Injected second create failure');
+              throw const FileSystemException('Injected write failure');
             }
           },
         },
@@ -279,57 +254,6 @@ void main() {
   );
 
   test(
-    'Dart template retains the complete approved architecture guide',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-templates-');
-      addTearDown(() => root.delete(recursive: true));
-      final guides = <String>{};
-      final policies = <String>{};
-      for (final template in ['dart']) {
-        final result = await Bootstrap().initialize(root.path, template, true);
-        expect(result.outcome, 'planned');
-        expect(result.plannedPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-        expect(result.plannedFiles.map((f) => f.path), result.plannedPaths);
-        expect(result.createdPaths, isEmpty);
-        expect(result.residualPaths, isEmpty);
-        expect(result.conflictingPaths, isEmpty);
-        expect(await root.list().toList(), isEmpty);
-        final policy = result.plannedFiles.first.content;
-        expect(
-          policy,
-          contains(
-            'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-          ),
-        );
-        expect(
-          policy.split('\n').where((line) => !line.startsWith('#')).join('\n'),
-          'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-        );
-        policies.add(policy);
-        final guide = result.plannedFiles.last.content;
-        guides.add(guide);
-        for (final phrase in [
-          '--root ROOT',
-          '--policy PATH',
-          'before changing application code',
-          'archway node ID',
-          'archway owner PATH',
-          'archway allows --paths FROM TO',
-          'archway check',
-          "application's own tests",
-          'separate approval',
-          'Never weaken policy',
-          'AGENTS.md',
-        ]) {
-          expect(guide, contains(phrase));
-        }
-      }
-      expect(policies, hasLength(1));
-      expect(guides, hasLength(1));
-    },
-  );
-
-  test(
     'already removed created paths are not reported as residual files',
     () async {
       final runnerTemp = Platform.environment['RUNNER_TEMP'];
@@ -343,9 +267,9 @@ void main() {
         () => Bootstrap().initialize(root.path, 'dart', false),
         zoneValues: {
           #archwayBootstrapFault: (String stage, String path) {
-            if (stage == 'beforeCreate' && path == 'ARCHITECTURE.md') {
+            if (stage == 'beforeWrite' && path == 'architecture.yaml') {
               File('${root.path}/architecture.yaml').deleteSync();
-              throw FileSystemException('Injected second create failure', path);
+              throw FileSystemException('Injected write failure', path);
             }
           },
         },

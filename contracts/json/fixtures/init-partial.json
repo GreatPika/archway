@@ -28,8 +28,7 @@
     "dry_run": false,
     "outcome": "partial",
     "planned_paths": [
-      "architecture.yaml",
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ],
     "planned_files": [],
     "created_paths": [

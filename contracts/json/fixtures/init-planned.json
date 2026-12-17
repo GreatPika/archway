@@ -17,17 +17,12 @@
     "dry_run": true,
     "outcome": "planned",
     "planned_paths": [
-      "architecture.yaml",
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ],
     "planned_files": [
       {
         "path": "architecture.yaml",
         "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"
-      },
-      {
-        "path": "ARCHITECTURE.md",
-        "content": "Read the architecture plan before changing code.\n"
       }
     ],
     "created_paths": [],
