@@ -109,7 +109,7 @@ void main() {
       orderedEquals(expected),
       reason:
           'Stale policy pattern derivative. Run '
-          'dart run tool/validation/generate_policy_path_pattern.dart.',
+          'dart run tool/validation/generate_contracts.dart.',
     );
   });
 

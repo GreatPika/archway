@@ -150,6 +150,11 @@ void main() {
     source.writeAsStringSync('{}\n');
     File('${root.path}/unlisted.json').writeAsStringSync('{}\n');
     expect(verifyManifest(root), ['unlisted file: unlisted.json']);
+    File('${root.path}/unexpected.pyc').writeAsBytesSync([0]);
+    expect(verifyManifest(root), [
+      'unlisted file: unexpected.pyc',
+      'unlisted file: unlisted.json',
+    ]);
   });
 }
 

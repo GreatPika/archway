@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 const policySchemaSource = 'contracts/json/policy.schema.json';
 const policyPatternDerivative = 'lib/src/plan/policy_path_pattern.g.dart';
@@ -341,19 +340,4 @@ String _dartLiteral(String value) {
       .replaceAll(r'$', r'\$')
       .replaceAll('\u2028', r'\u2028')
       .replaceAll('\u2029', r'\u2029');
-}
-
-void main() {
-  try {
-    final output = renderPolicyPatterns(
-      File(policySchemaSource).readAsStringSync(),
-    );
-    File(policyPatternDerivative).writeAsBytesSync(output);
-  } on FormatException catch (error) {
-    stderr.writeln(error);
-    exitCode = 1;
-  } on FileSystemException catch (error) {
-    stderr.writeln(error);
-    exitCode = 1;
-  }
 }
