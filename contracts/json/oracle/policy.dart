@@ -1,6 +1,8 @@
 import '../../compatibility/lexical_reference.dart' show matches, normalize;
 import 'validation.dart' show escapePointerSegment, require;
 
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
+
 /// Distinguishes finite-oracle rules which can fail at the same stage.
 enum EntrypointRule {
   publicRoot,
@@ -92,6 +94,8 @@ class EntrypointRuleFailure extends FormatException {
   if (mode == 'paths') {
     final matches = directLocalPointers(policy, source, target);
     if (matches.isNotEmpty) return ('denied', 'not_allowed', matches.first);
+    final ban = _plannedBan(policy, source, target);
+    if (ban != null) return ('denied', 'not_allowed', ban);
   }
   if (a == b) return ('allowed', 'same_owner', null);
   if (!((nodes[a] as Map<String, Object?>)['allows'] as List<Object?>).contains(
@@ -607,24 +611,83 @@ List<String> directLocalPointers(
   return result;
 }
 
-bool _directSource(
+String? _plannedBan(Map<String, Object?> policy, String source, String target) {
+  final rules =
+      policy['forbidden_reachability'] as Map<String, Object?>? ?? const {};
+  for (final rule in rules.entries) {
+    final row = rule.value as Map<String, Object?>;
+    bool selects(String key, String path) =>
+        (row[key] as List<Object?>? ?? const [])
+            .cast<Map<String, Object?>>()
+            .any((item) => _selectsFile(policy, item, path));
+    if (!selects('from', source) ||
+        selects('except_from', source) ||
+        !selects('to', target)) {
+      continue;
+    }
+    if (_ignoresPair(row, source, target)) continue;
+    return '/forbidden_reachability/${escapePointerSegment(rule.key)}';
+  }
+  return null;
+}
+
+bool _ignoresPair(Map<String, Object?> row, String source, String target) {
+  final ignored = row['ignore_edges'] as List<Object?>? ?? const [];
+  for (final edge in ignored.cast<Map<String, Object?>>()) {
+    final to = edge['to'] as Map<String, Object?>;
+    if (to.containsKey('path') &&
+        normalize(edge['from']) == source &&
+        normalize(to['path']) == target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Finite fixtures use an anchored expression independent of Plan's glob matcher.
+bool _globMatches(String pattern, String path) {
+  final parts = unicode.nfc(pattern.replaceAll(r'\', '/')).split('/');
+  final expression = parts
+      .where((part) => part.isNotEmpty && part != '.')
+      .map(
+        (part) => part == '**'
+            ? r'(?:/[^/]+)*'
+            : '/${part.split('*').map(RegExp.escape).join('[^/]*')}',
+      )
+      .join();
+  return RegExp('^$expression\$', unicode: true).hasMatch('/$path');
+}
+
+bool _selectsFile(
   Map<String, Object?> policy,
   Map<String, Object?> selector,
   String source,
 ) {
+  if (selector.containsKey('dependency')) return false;
+  if (selector['path'] case final String path when path.contains('*')) {
+    return _globMatches(path, source);
+  }
   if (selector.containsKey('path')) {
     return matches(normalize(selector['path']), normalize(source));
   }
   final owner = ownership(policy, source).$1;
   if (owner == null) return false;
   if (selector.containsKey('module')) return selector['module'] == owner;
+  return _inSubsystem(policy, owner, selector['subsystem']);
+}
+
+bool _inSubsystem(
+  Map<String, Object?> policy,
+  String owner,
+  Object? subsystem,
+) {
   final entities = [
     ...policy['nodes'] as List<Object?>,
     ...policy['subsystems'] as List<Object?>,
   ].cast<Map<String, Object?>>();
   var current = entities.singleWhere((row) => row['id'] == owner)['parent'];
   while (current != null) {
-    if (current == selector['subsystem']) return true;
+    if (current == subsystem) return true;
     current = entities.singleWhere((row) => row['id'] == current)['parent'];
   }
   return false;
@@ -677,6 +740,6 @@ bool _directApplies(
         (item) => normalize(item['path']) == normalize(source),
       ) &&
       (row['from'] as List<Object?>).cast<Map<String, Object?>>().any(
-        (selector) => _directSource(policy, selector, source),
+        (selector) => _selectsFile(policy, selector, source),
       );
 }

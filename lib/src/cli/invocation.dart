@@ -260,7 +260,7 @@ String invocationHelp(String? command) => switch (command) {
   'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
   'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
   'check' => 'archway [--root ROOT] check [--policy PATH] [--format text]\nChecks the independently enumerated source corpus against declared boundaries.',
-  'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nQueries direct module permission or exact-file public access without resolving or inspecting files.',
+  'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nChecks module permission or one planned file dependency. Run check for transitive paths in existing code.',
   'export' =>
     'archway [--root ROOT] export [--policy PATH] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   null =>

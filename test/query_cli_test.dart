@@ -487,6 +487,50 @@ void main() {
     }
   });
 
+  test('allows checks one planned edge against reachability rules', () async {
+    final root = await queryRoot();
+    final file = File('${root.path}/architecture.yaml');
+    final policy = jsonObject(jsonDecode(await file.readAsString()));
+    const target = 'src/core/api';
+    policy['forbidden_reachability'] = {
+      'boundary': {
+        'from': [
+          {'module': 'app'},
+        ],
+        'to': [
+          {'module': 'core'},
+        ],
+        'except_from': [
+          {'path': 'src/app/entry'},
+        ],
+        'ignore_edges': [
+          {
+            'from': 'src/app/bridge',
+            'to': {'path': target},
+          },
+        ],
+      },
+    };
+    await file.writeAsString(jsonEncode(policy));
+    Future<Map<String, Object?>> query(String source) =>
+        invoke(root, ['allows', '--paths', source, target]);
+
+    final denied = await query('src/app/new');
+    expect(denied['status'], 'negative');
+    expect(
+      denied['payload'],
+      allOf(
+        containsPair('policy_decision', 'denied'),
+        containsPair('reason', 'not_allowed'),
+        containsPair('rule_pointer', '/forbidden_reachability/boundary'),
+      ),
+    );
+    for (final path in ['src/app/entry', 'src/app/bridge']) {
+      expect((await query(path))['status'], 'ok', reason: path);
+    }
+    expect((await invoke(root, ['allows', 'app', 'core']))['status'], 'ok');
+  });
+
   test(
     'allows distinguishes module permission from file access and uncertainty',
     () async {

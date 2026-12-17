@@ -21,6 +21,27 @@ void main() {
     ),
   );
   group('PublicBoundary', () {
+    test('planned reachability does not reclassify observed local edges', () {
+      const source = 'src/app/a.ts';
+      const target = 'src/pricing/index.ts';
+      policy['forbidden_reachability'] = {
+        'boundary': {
+          'from': [
+            {'path': 'src/**/a.ts'},
+          ],
+          'to': [
+            {'module': 'pricing'},
+          ],
+        },
+      };
+      expect(decide(policy, source, target), (
+        'denied',
+        'not_allowed',
+        '/forbidden_reachability/boundary',
+      ));
+      expect(decide(policy, source, target, mode: 'local-edge').$1, 'allowed');
+    });
+
     test('test_nonlocal_resolution_not_subject_to_public', () {
       for (final kind in ['external', 'builtin', 'unresolved']) {
         expect(

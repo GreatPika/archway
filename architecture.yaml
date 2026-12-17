@@ -391,6 +391,9 @@ forbidden_reachability:
       - {path: lib/src/core/assessment/report.dart}
 
 examples:
+  - from: lib/src/adapters/dart/dart_adapter.dart
+    to: {path: lib/src/core/plan/plan.dart}
+    expect: denied
   - from: bin/archway.dart
     to: {path: lib/src/cli/cli.dart}
     expect: allowed

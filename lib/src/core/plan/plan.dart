@@ -430,9 +430,31 @@ class Plan {
       to: target,
       decision: source.ownerId != null && target.ownerId != null
           ? _directLocalDecision(source, target) ??
+                _plannedEdgeDenial(source, target) ??
                 _filePermission(source.ownerId, target)
           : _filePermission(source.ownerId, target),
     );
+  }
+
+  // A planned edge alone can prove a violation. Inspection instead qualifies
+  // actual directives and selects one shortest witness per rule over the graph.
+  PolicyDecision? _plannedEdgeDenial(Ownership source, Ownership target) {
+    for (final rule in forbiddenReachability) {
+      if (rule.ignoredEdges.containsKey((source.path, target.path))) continue;
+      if (rule.matchesSource(
+            source.path,
+            owner: source.ownerId,
+            inSubsystem: moduleInSubsystem,
+          ) &&
+          rule.matchesTarget(
+            target.path,
+            owner: target.ownerId,
+            inSubsystem: moduleInSubsystem,
+          )) {
+        return PolicyDecision('denied', 'not_allowed', rule.pointer);
+      }
+    }
+    return null;
   }
 
   /// Evidence can name non-file paths. Skip the source for an unowned target,
