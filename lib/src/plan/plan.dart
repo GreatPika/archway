@@ -33,6 +33,7 @@ class Plan {
   Map<String, String> get occupiedNodes => structure.occupiedNodes;
   final StructuralConfiguration structure;
   final List<PlanSubsystem> subsystems;
+  final PlanPathIndex _paths;
   final Map<String, PlanNode> _nodesById;
   final Map<String, PlanSubsystem> _subsystemsById;
   final Map<String, DependencyUseRules> _externalRules;
@@ -100,6 +101,7 @@ class Plan {
        }),
        _externalOwners = Map.unmodifiable(externalOwners),
        _declarationPlacements = Map.unmodifiable(declarationPlacements),
+       _paths = PlanPathIndex(scope, exclude, nodes),
        _nodesById = Map.unmodifiable({for (final n in nodes) n.id: n}),
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
@@ -292,8 +294,7 @@ class Plan {
 
   Ownership owner(String raw) => _classifyPath(normalizeRepositoryPath(raw));
 
-  Ownership _classifyPath(String path) =>
-      classifyPlanPath(path, scope, exclude, nodes);
+  Ownership _classifyPath(String path) => _paths.classify(path);
 
   Map<String, Object?>? node(String id) {
     final value = _nodesById[id];
@@ -586,25 +587,89 @@ Map<String, List<RequiredDependencySelection>> _requiredSelections(
     ]),
 });
 
-/// Shared pure lexical classification over normalized, admitted policy values.
-Ownership classifyPlanPath(
-  String path,
-  List<String> scope,
-  List<String> exclude,
-  List<PlanNode> nodes,
-) {
-  if (exclude.any((p) => repositoryPathMatches(p, path))) {
-    return Ownership(path, 'excluded', null);
-  }
-  if (!scope.any((p) => repositoryPathMatches(p, path))) {
-    return Ownership(path, 'outside_scope', null);
-  }
-  for (final node in nodes) {
-    if (node.owns.any((p) => repositoryPathMatches(p, path))) {
-      return Ownership(path, 'owned', node.id);
+/// Compiled lexical policy for one immutable generation. Admission also
+/// queries it before overlap validation, so the first node must still win.
+final class PlanPathIndex {
+  final _PathBranch _root = _PathBranch();
+
+  PlanPathIndex(
+    List<String> scope,
+    List<String> exclude,
+    List<PlanNode> nodes,
+  ) {
+    for (final path in scope) {
+      _root.claim(path).inScope = true;
+    }
+    for (final path in exclude) {
+      _root.claim(path).excluded = true;
+    }
+    for (final (ordinal, node) in nodes.indexed) {
+      for (final path in node.owns) {
+        _root.claim(path).owner ??= (ordinal: ordinal, id: node.id);
+      }
     }
   }
-  return Ownership(path, 'unowned', null);
+
+  /// Only normalized paths reach this predicate. A trailing slash includes
+  /// the directory itself, whereas the same name without it is an exact file.
+  Ownership classify(String path) {
+    final parts = path.split('/');
+    final match = _PathSelection()..include(_root.selection);
+    var branch = _root;
+    for (var i = 0; i < parts.length - 1; i++) {
+      final child = branch.directories[parts[i]];
+      if (child == null) return match.result(path);
+      match.include(child.selection);
+      branch = child;
+    }
+    final file = branch.files[parts.last];
+    if (file != null) match.include(file);
+    return match.result(path);
+  }
+}
+
+class _PathBranch {
+  final selection = _PathSelection();
+  final directories = <String, _PathBranch>{};
+  final files = <String, _PathSelection>{};
+
+  // Only the index constructor adds claims. No mutable buckets escape.
+  _PathSelection claim(String pattern) {
+    final kind = repositoryPathKind(pattern);
+    if (kind == RepositoryPathKind.root) return selection;
+    final parts = pattern.split('/');
+    var branch = this;
+    for (var i = 0; i < parts.length - 1; i++) {
+      branch = branch.directories.putIfAbsent(parts[i], _PathBranch.new);
+    }
+    return kind == RepositoryPathKind.directory
+        ? branch.selection
+        : branch.files.putIfAbsent(parts.last, _PathSelection.new);
+  }
+}
+
+class _PathSelection {
+  bool excluded = false;
+  bool inScope = false;
+  ({int ordinal, String id})? owner;
+
+  void include(_PathSelection claim) {
+    excluded |= claim.excluded;
+    inScope |= claim.inScope;
+    final current = owner;
+    final candidate = claim.owner;
+    if (candidate != null &&
+        (current == null || candidate.ordinal < current.ordinal)) {
+      owner = candidate;
+    }
+  }
+
+  Ownership result(String path) {
+    if (excluded) return Ownership(path, 'excluded', null);
+    if (!inScope) return Ownership(path, 'outside_scope', null);
+    final id = owner?.id;
+    return Ownership(path, id == null ? 'unowned' : 'owned', id);
+  }
 }
 
 /// Admission uses the same Plan-owned name permission as declaration queries.

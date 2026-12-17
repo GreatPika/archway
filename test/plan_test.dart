@@ -3009,6 +3009,27 @@ examples:
       expect(result.diagnostics, isEmpty);
     },
   );
+  test('exact files and directories sharing a name remain independent', () {
+    final plan = Plan.validated([], ['lib/', 'single'], ['lib/a/tmp', 'out/'], [
+      PlanNode('file', 'File', ['lib/a', 'single'], [], [], [], 1),
+      PlanNode('dir', 'Directory', ['lib/a/'], [], [], [], 0),
+    ], format: dartProjectFormat);
+    for (final (path, state, id) in [
+      ('lib/a', 'owned', 'file'),
+      ('lib/a/', 'owned', 'dir'),
+      (r'lib\a\nested\..\file', 'owned', 'dir'),
+      ('lib/ab', 'unowned', null),
+      ('lib/a/tmp', 'excluded', null),
+      ('lib/a/tmp/child', 'owned', 'dir'),
+      ('single', 'owned', 'file'),
+      ('single/child', 'outside_scope', null),
+      ('out/file', 'excluded', null),
+      ('./', 'outside_scope', null),
+    ]) {
+      final result = plan.owner(path);
+      expect((result.ownership, result.ownerId), (state, id), reason: path);
+    }
+  });
   test('rejects overlapping future ownership even when excluded', () async {
     final result = await loadPolicy({
       'version': 2,
