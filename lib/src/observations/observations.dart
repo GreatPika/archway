@@ -249,10 +249,13 @@ class ObservationInventory {
   }
 }
 
+String observationFileHash(List<int> bytes) => sha256.convert(bytes).toString();
+
 // Only complete admitted evidence is assembled; supplied bytes are precisely
 // the bytes returned by the analyzer, never a request for a replacement read.
 // Physical identity, attribution and kind-specific evidence are independent
-// facts checked together here for both native acquisition transports.
+// facts checked together here for both native acquisition transports. Only
+// extraction can supply a digest calculation over the current admitted bytes.
 // ignore: number-of-parameters
 InputObservation completeObservation({
   required String native,
@@ -263,16 +266,16 @@ InputObservation completeObservation({
   required List<Map<String, String>> hops,
   List<int>? bytes,
   String? inventoryHash,
+  String Function(String native, List<int> bytes)? fileHash,
   String? corpusRoot,
 }) {
+  if (canonical == null) throw StateError('Incomplete physical observation');
   final String? hash;
-  if (kind == 'file' && canonical != null && bytes != null) {
-    hash = sha256.convert(bytes).toString();
-  } else if (kind == 'directory' &&
-      canonical != null &&
-      inventoryHash != null) {
+  if (kind == 'file' && bytes != null) {
+    hash = fileHash?.call(native, bytes) ?? observationFileHash(bytes);
+  } else if (kind == 'directory' && inventoryHash != null) {
     hash = inventoryHash;
-  } else if (kind == 'absent' && canonical != null) {
+  } else if (kind == 'absent') {
     hash = null;
   } else {
     throw StateError('Incomplete physical observation');

@@ -215,6 +215,53 @@ class _ReadAttempts {
   _ReadAttempts(this.onTextRead);
 }
 
+class _FileDigestCache {
+  // Retain only private byte copies. Each hit must match the entire new read.
+  final _fileDigests = <String, ({Uint8List bytes, String hash})>{};
+  int _fileBytes = 0;
+
+  String hash(String native, List<int> current) {
+    if (current is! Uint8List ||
+        current.length < 32 * 1024 ||
+        current.length > 2 * 1024 * 1024) {
+      return observationFileHash(current);
+    }
+    final previous = _fileDigests.remove(native);
+    if (previous != null) {
+      if (_equalFileBytes(previous.bytes, current)) {
+        _fileDigests[native] = previous;
+        return previous.hash;
+      }
+      _fileBytes -= previous.bytes.length;
+    }
+    final hash = observationFileHash(current);
+    while (_fileDigests.length >= 64 ||
+        _fileBytes + current.length > 4 * 1024 * 1024) {
+      final oldest = _fileDigests.entries.first;
+      _fileBytes -= oldest.value.bytes.length;
+      _fileDigests.remove(oldest.key);
+    }
+    _fileDigests[native] = (bytes: Uint8List.fromList(current), hash: hash);
+    _fileBytes += current.length;
+    return hash;
+  }
+
+  static bool _equalFileBytes(Uint8List first, Uint8List second) {
+    if (first.length != second.length) return false;
+    final left = ByteData.sublistView(first);
+    final right = ByteData.sublistView(second);
+    final limit = first.length & ~7;
+    var index = 0;
+    for (; index < limit; index += 8) {
+      if (left.getUint64(index) != right.getUint64(index)) return false;
+    }
+    for (; index < first.length; index++) {
+      if (first[index] != second[index]) return false;
+    }
+    return true;
+  }
+}
+
 // No filesystem answers live here: every lookup follows ordinary acquisition.
 // Bound directories and children separately so both empty and wide listings
 // count. A matching observation can skip key construction only. The project
@@ -230,6 +277,8 @@ class _RecordingDerivations {
       >{};
   final _retained = <String, InputObservation>{};
   int _children = 0;
+
+  final fileDigests = _FileDigestCache();
 
   String hash(ObservationInventory inventory) {
     final previous = _inventories[inventory.native];
@@ -840,6 +889,14 @@ class DartResources implements afs.ResourceProvider {
       }
     }
     canonical ??= fileUri(route.path);
+    final fileDerivations =
+        IOOverrides.current == null &&
+            _inputCapture == null &&
+            !_recordingAliases &&
+            hops.isEmpty &&
+            readBytes != null
+        ? _derivations
+        : null;
     return (
       observation: completeObservation(
         native: path,
@@ -850,6 +907,7 @@ class DartResources implements afs.ResourceProvider {
         hops: hops,
         bytes: bytes,
         inventoryHash: inventoryHash,
+        fileHash: fileDerivations?.fileDigests.hash,
       ),
       bytes: readBytes,
       readPath: readPath,
