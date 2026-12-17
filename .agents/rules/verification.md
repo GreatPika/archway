@@ -12,7 +12,7 @@ checks against the final files and refresh evidence affected by later edits.
 | Dart code, dependencies, or analyzer/DCM configuration | Dart analyzer, DCM rules, repository-wide metrics, focused owning tests, full source suite, aggregate contracts |
 | Public fields, precedence, schemas, or contract fixtures | Aggregate contracts and relevant runtime/CLI tests selected through [contracts](../../contracts/README.md) |
 | Compiler inputs, filesystem identity, cancellation, or process behavior | [Inspection checks](#inspection-checks) and applicable [process probes](../../tool/ci/README.md#process-and-installation-evidence) |
-| Package layout, installation/update/removal, or release workflow | Applicable installed-command and lifecycle checks from the [CI guide](../../tool/ci/README.md) and [delivery contract](../../contracts/compatibility/delivery.md) |
+| Package layout, installation/update/removal, or release workflow | Applicable installed-command and lifecycle checks from the [CI guide](../../tool/ci/README.md#process-and-installation-evidence) |
 | Documentation, policy, or navigation | Compare prose with owning sources, check changed links, and run domain checks affected by policy changes |
 | Planning routes or active artifact placement/lifecycle | `python3 .agents/scripts/verify_artifacts.py --root .`; apply [planning lifecycle](../../docs/planning/README.md) and the applicable design/contract skill's lint and review gates |
 | Skill or repository tool | Validate owned paths, metadata, documented invocations, focused behavioral evidence, and checks required by its language and procedure |

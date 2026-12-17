@@ -34,4 +34,4 @@ affected reference unresolved while independent facts remain usable.
 ## Current owners and enforcement
 
 [Package origin tests](../../test/dart_package_origins_test.dart) exercise the
-[supported joins](../../contracts/compatibility/package-provenance.md#supported-joins).
+[supported joins](../../lib/src/inspection/dart_packages.dart).

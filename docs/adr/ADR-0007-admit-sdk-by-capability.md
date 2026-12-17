@@ -32,6 +32,6 @@ establishes no platform certification.
 
 ## Current owners and enforcement
 
-The compatibility predicate implements the [language bounds](../../contracts/compatibility/decisions.md#execution-and-analysis-compatibility).
+The compatibility predicate implements the [language bounds](../../lib/src/inspection/dart_compatibility.dart).
 [Inspection tests](../../test/dart_inspection_test.dart) cover unsupported
 versions.
