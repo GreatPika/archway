@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { ROOT } from '#explorer/model.js';
 import { buildView } from '#explorer/view.js';
 import { layoutView } from '#explorer/layout.js';
-import { EXAMPLES, example } from './helpers.js';
+import { graphs } from './helpers.js';
 
 const ELK = createRequire(import.meta.url)('elkjs/lib/elk.bundled.js');
 const elk = new ELK();
@@ -16,8 +16,7 @@ function fakeSizes(view) {
 }
 const overlap = (a, b) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
-for (const name of EXAMPLES) test(`${name}: blocks stay separate, arrows avoid unrelated blocks, and rows follow their order`, async () => {
-  const model = example(name);
+for (const [name, model] of graphs) test(`${name}: blocks stay separate, arrows avoid unrelated blocks, and rows follow their order`, async () => {
   for (const id of [ROOT, ...model.ids()]) {
     const view = buildView(model, id);
     if (!view.nodes.length) continue;

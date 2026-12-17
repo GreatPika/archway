@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edgeLabel } from '#explorer/blocks.js';
 import { buildView } from '#explorer/view.js';
-import { EXAMPLES, example } from './helpers.js';
+import { graphs } from './helpers.js';
 import { ROOT } from '#explorer/model.js';
 import { createTranslator } from '#explorer/translator.js';
 
 test('only arrows that group links show an English link count', () => {
-  for (const name of EXAMPLES) { const model = example(name);
+  for (const [name, model] of graphs) {
     for (const id of [ROOT, ...model.ids()]) { const view = buildView(model, id);
       for (const e of view.edges) { const text = edgeLabel(e);
         const expected = e.links.length > 1 ? `${e.links.length} links` : '';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOT } from '#explorer/model.js';
 import { treeHTML } from '#explorer/tree.js';
-import { EXAMPLES, example, project } from './helpers.js';
+import { graphs, project } from './helpers.js';
 
 const model = project({ subs: [{ id: 'Orders' }], mods: [{ id: 'Pay', in: 'Orders' }] });
 const hitsIn = (model, query) => [...treeHTML({ model, view: ROOT, sel: null }, query).matchAll(/data-tree="([^"]*)"[^>]* data-hit/g)].map(m => m[1]);
@@ -48,8 +48,8 @@ test('subsystems, layers and modules share the same row: an icon and a name', ()
 });
 
 test('the tree lists every subsystem and module once and never lists paths', () => {
-  for (const name of EXAMPLES) {
-    const model = example(name), modules = model.ids().filter(id => model.get(id).kind === 'mod');
+  for (const [, model] of graphs) {
+    const modules = model.ids().filter(id => model.get(id).kind === 'mod');
     for (const view of modules) {
       const html = treeHTML({ model, view, sel: null }, '');
       assert.deepEqual([...html.matchAll(/data-tree="([^"]*)"/g)].map(m => m[1]).sort(), model.ids().sort());
