@@ -387,7 +387,7 @@ class Inspection {
           ),
         );
       }
-      finalizeInspectionValues(facts, compareInspectionFacts);
+      finalizeInspectionFacts(facts);
       if (runtime.cancelled) {
         errors.add(
           inspectionDiagnostic(

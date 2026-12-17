@@ -222,6 +222,68 @@ int compareInspectionFacts(Map<String, Object?> a, Map<String, Object?> b) {
   return 0;
 }
 
+/// Source and range lead [compareInspectionFacts]. A distinct prefix proves
+/// uniqueness without making a canonical JSON copy of the whole fact.
+void finalizeInspectionFacts(List<Map<String, Object?>> facts) {
+  if (_strictlyIncreasingPositions(facts)) return;
+  final bySource = <String, List<Map<String, Object?>>>{};
+  for (final fact in facts) {
+    (bySource[fact['source'] as String] ??= []).add(fact);
+  }
+  final sources = bySource.keys.toList()..sort(comparePlanText);
+  facts.clear();
+  for (final source in sources) {
+    final rows = bySource[source]!;
+    if (_strictlyIncreasingPositions(rows)) {
+      facts.addAll(rows);
+    } else {
+      _appendOrderedRanges(rows, facts);
+    }
+  }
+}
+
+bool _strictlyIncreasingPositions(List<Map<String, Object?>> rows) {
+  for (var i = 1; i < rows.length; i++) {
+    final left = rows[i - 1], right = rows[i];
+    final a = left['source'] as String, b = right['source'] as String;
+    final order = a == b
+        ? _compareRanges(left['source_range'], right['source_range'])
+        : comparePlanText(a, b);
+    if (order >= 0) return false;
+  }
+  return true;
+}
+
+void _appendOrderedRanges(
+  List<Map<String, Object?>> rows,
+  List<Map<String, Object?>> facts,
+) {
+  // Sort indices, not rows: equal ranges must retain admission order until
+  // whole-value deduplication chooses the first spelling of nested maps.
+  int compare(int a, int b) =>
+      _compareRanges(rows[a]['source_range'], rows[b]['source_range']);
+  final order = List.generate(rows.length, (i) => i)
+    ..sort((a, b) {
+      final range = compare(a, b);
+      return range != 0 ? range : a.compareTo(b);
+    });
+  var start = 0;
+  while (start < order.length) {
+    var end = start + 1;
+    while (end < order.length && compare(order[start], order[end]) == 0) {
+      end++;
+    }
+    if (end == start + 1) {
+      facts.add(rows[order[start]]);
+    } else {
+      final tied = [for (var i = start; i < end; i++) rows[order[i]]];
+      finalizeInspectionValues(tied, compareInspectionFacts);
+      facts.addAll(tied);
+    }
+    start = end;
+  }
+}
+
 /// Apply the contract order, retaining one copy of each complete JSON value.
 void finalizeInspectionValues(
   List<Map<String, Object?>> values,

@@ -1281,6 +1281,44 @@ external_dependencies:
     expect(result.unknowns, isEmpty);
   });
 
+  test('fact order keeps the first full duplicate and distinct imports', () {
+    final first = _literalEdge(_literalLocalTarget());
+    final alias = _literalEdge(_literalLocalTarget('lib/alias/a.dart'));
+    final typeOnly = {...first, 'type_only': true};
+    final parallel = _literalEdge(_literalLocalTarget(), line: 2);
+    final context = {...first, 'context_id': 'dart:other'};
+    final reversed = _literalLocalTarget().entries.toList().reversed;
+    final reordered = Map.fromEntries({
+      ...first,
+      'resolution': Map.fromEntries(reversed),
+    }.entries.toList().reversed);
+    final facts = [parallel, context, typeOnly, first, alias, reordered, parallel];
+    finalizeInspectionFacts(facts);
+    expect(facts, [
+      same(alias),
+      same(first),
+      same(typeOnly),
+      same(context),
+      same(parallel),
+    ]);
+  });
+
+  test('fact order groups interleaved sources by Unicode scalar order', () {
+    Map<String, Object?> edge(String source, int line) {
+      final fact = _literalEdge({'kind': 'unresolved'}, line: line);
+      fact['source'] = source;
+      jsonObject(fact['source_range'])['path'] = source;
+      return fact;
+    }
+
+    final first = edge('lib/\uE000.dart', 1);
+    final second = edge('lib/\uE000.dart', 2);
+    final last = edge('lib/\u{10000}.dart', 1);
+    final facts = [last, first, last, second];
+    finalizeInspectionFacts(facts);
+    expect(facts, [same(first), same(second), same(last)]);
+  });
+
   test('complete repeated inventories compare attributed sets without vetoing real positives', () {
     const builtin = DirectNamedTarget(
       DirectNamedTargetKind.builtin,
@@ -1361,7 +1399,7 @@ external_dependencies:
             : 1,
         reason: variant,
       );
-      finalizeInspectionValues(result.facts, compareInspectionFacts);
+      finalizeInspectionFacts(result.facts);
       expect(
         result.facts,
         variant == 'empty'
