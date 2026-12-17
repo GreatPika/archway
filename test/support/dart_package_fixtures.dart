@@ -13,13 +13,21 @@ Future<Directory> hostedFixture() async {
   final root = await dartFixture(
     main: "import 'package:collection/collection.dart';",
   );
-  final spec = File('${root.path}/pubspec.yaml');
-  await spec.writeAsString(
-    '${await spec.readAsString()}dependencies:\n  collection: $fixtureCollectionVersion\n',
-  );
-  await prepare(root);
+  await _prepareHostedDependency(root, 'collection', fixtureCollectionVersion);
   await verifyHostedCollection(root);
   return root;
+}
+
+Future<void> _prepareHostedDependency(
+  Directory root,
+  String name,
+  String version,
+) async {
+  final spec = File('${root.path}/pubspec.yaml');
+  await spec.writeAsString(
+    '${await spec.readAsString()}dependencies:\n  $name: $version\n',
+  );
+  await prepare(root);
 }
 
 Future<YamlMap> readLockedPackage(Directory root, String name) async {
@@ -51,18 +59,16 @@ Future<void> verifyHostedCollection(Directory root) async {
 // Copy installed library and part evidence and redirect its prepared package mapping as one hosted-part fixture operation.
 // ignore: halstead-volume
 Future<Directory> hostedPartFixture() async {
+  const package = '_fe_analyzer_shared';
+  final locked = await readLockedPackage(Directory.current, package);
   final root = await dartFixture(
-    main: "import 'package:_fe_analyzer_shared/src/exhaustiveness/types.dart';",
+    main: "import 'package:$package/src/exhaustiveness/types.dart';",
   );
-  final spec = File('${root.path}/pubspec.yaml');
-  await spec.writeAsString(
-    '${await spec.readAsString()}dependencies:\n  _fe_analyzer_shared: 111.0.0\n',
-  );
-  await prepare(root);
+  await _prepareHostedDependency(root, package, locked['version'] as String);
   final configFile = File('${root.path}/.dart_tool/package_config.json');
   final config = jsonObject(jsonDecode(await configFile.readAsString()));
   final entry = jsonObjects(config['packages'])
-      .singleWhere((e) => e['name'] == '_fe_analyzer_shared');
+      .singleWhere((e) => e['name'] == package);
   final installed = Directory(
     configFile.uri.resolve(entry['rootUri'] as String).toFilePath(),
   );
