@@ -28,6 +28,9 @@ Set `design_revision` separately for design changes.
 For read-only checks, pass `--check` to the generator or `--manifest-only`
 to the test runner for inventory and hashes alone.
 
+In the [fixture index](json/fixture-index.json), `base` names a passing fixture.
+Tests reverse `rejection.changes` to build the failing input in memory.
+
 ## Verification limits
 
 Schemas define shape. Text defines semantics. The manifest verifies bytes only.

@@ -24,9 +24,7 @@ void main() {
   final validators = {
     for (final entry in schemas.entries) entry.key: ContractSchema(entry.value),
   };
-  final index = jsonObjects(
-    jsonDecode(File('${directory.path}/fixture-index.json').readAsStringSync()),
-  );
+  final index = readFixtureIndex(directory);
   test('parsed policy admits only closed local examples', () {
     final policy = _cyclePolicy();
     final row = <String, Object?>{
@@ -1217,7 +1215,7 @@ void main() {
         final policy = _qualifiedPolicy(row, rows, directory, validators);
         _expectFixture(
           row,
-          readContractJson(directory, row['file'] as String),
+          readFixture(directory, row),
           validators,
           policy,
         );
@@ -1386,7 +1384,7 @@ Map<String, Map<String, Object?>> _requireFixtureCoverage(
     );
     rows[file] = row;
   }
-  final indexed = rows.keys.toSet();
+  final indexed = _physicalFixtureNames(rows);
   expect(
     indexed.difference(physical),
     isEmpty,
@@ -1398,6 +1396,21 @@ Map<String, Map<String, Object?>> _requireFixtureCoverage(
     reason: 'unindexed physical JSON fixtures',
   );
   return rows;
+}
+
+Set<String> _physicalFixtureNames(Map<String, Map<String, Object?>> rows) {
+  final indexed = <String>{};
+  for (final entry in rows.entries) {
+    final row = entry.value;
+    if (row['base'] case final String base) {
+      expect(row['valid'], isFalse);
+      expect(rows[base]?['valid'], isTrue, reason: base);
+      expect(rows[base]?['schema'], row['schema'], reason: base);
+    } else {
+      indexed.add(entry.key);
+    }
+  }
+  return indexed;
 }
 
 Map<String, Object?>? _qualifiedPolicy(
@@ -1673,11 +1686,7 @@ void _correctFixtureField(
   Map<String, Object?> fixture,
   List<Object?> keys,
 ) {
-  Object? parent = fixture;
-  for (final segment in keys.take(keys.length - 1)) {
-    parent = _fixtureChild(parent, segment);
-  }
-  return (parent, keys.last);
+  return (fixtureParent(fixture, keys), keys.last);
 }
 
 Object? _fixtureChild(Object? parent, Object? key) => switch ((parent, key)) {
