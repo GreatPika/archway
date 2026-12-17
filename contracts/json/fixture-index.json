@@ -1,248 +1,55 @@
 [
-  {
-    "file": "fixtures/validate-ok.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-owned.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-excluded.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-outside_scope.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-unowned.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-catalogue.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-id.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-path.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-unmatched.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-ids-denied.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-paths-allowed.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-paths-denied.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-paths-undetermined.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-empty.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-violations.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-mixed-incomplete.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-invalid-policy.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-tool-error.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-complete-fact.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-resolution-external.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-resolution-builtin.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-resolution-unresolved.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/validate-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/validate-invalid-policy.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/validate-error.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-invalid-policy.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/owner-error.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-invalid-policy.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/node-error.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-invalid-policy.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/allows-error.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/unknown-command-usage.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-planned.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-created.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-conflict.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-rolled_back.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-partial.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/export-ok.json",
-    "schema": "export-diagnostics",
-    "valid": true
-  },
-  {
-    "file": "fixtures/export-invalid_policy.json",
-    "schema": "export-diagnostics",
-    "valid": true
-  },
-  {
-    "file": "fixtures/export-error.json",
-    "schema": "export-diagnostics",
-    "valid": true
-  },
-  {
-    "file": "fixtures/export-usage_error.json",
-    "schema": "export-diagnostics",
-    "valid": true
-  },
-  {
-    "file": "fixtures/check-external-and-negative-inputs.json",
-    "schema": "public-result",
-    "valid": true
-  },
-  {
-    "file": "fixtures/init-root-access-error.json",
-    "schema": "public-result",
-    "valid": true
-  },
+  {"file": "fixtures/validate-ok.json"},
+  {"file": "fixtures/owner-owned.json"},
+  {"file": "fixtures/owner-excluded.json"},
+  {"file": "fixtures/owner-outside_scope.json"},
+  {"file": "fixtures/owner-unowned.json"},
+  {"file": "fixtures/node-catalogue.json"},
+  {"file": "fixtures/node-id.json"},
+  {"file": "fixtures/node-path.json"},
+  {"file": "fixtures/node-unmatched.json"},
+  {"file": "fixtures/allows-ids-denied.json"},
+  {"file": "fixtures/allows-paths-allowed.json"},
+  {"file": "fixtures/allows-paths-denied.json"},
+  {"file": "fixtures/allows-paths-undetermined.json"},
+  {"file": "fixtures/check-empty.json"},
+  {"file": "fixtures/check-violations.json"},
+  {"file": "fixtures/check-mixed-incomplete.json"},
+  {"file": "fixtures/check-invalid-policy.json"},
+  {"file": "fixtures/check-tool-error.json"},
+  {"file": "fixtures/check-complete-fact.json"},
+  {"file": "fixtures/check-resolution-external.json"},
+  {"file": "fixtures/check-resolution-builtin.json"},
+  {"file": "fixtures/check-resolution-unresolved.json"},
+  {"file": "fixtures/validate-usage.json"},
+  {"file": "fixtures/validate-invalid-policy.json"},
+  {"file": "fixtures/validate-error.json"},
+  {"file": "fixtures/owner-usage.json"},
+  {"file": "fixtures/owner-invalid-policy.json"},
+  {"file": "fixtures/owner-error.json"},
+  {"file": "fixtures/node-usage.json"},
+  {"file": "fixtures/node-invalid-policy.json"},
+  {"file": "fixtures/node-error.json"},
+  {"file": "fixtures/allows-usage.json"},
+  {"file": "fixtures/allows-invalid-policy.json"},
+  {"file": "fixtures/allows-error.json"},
+  {"file": "fixtures/check-usage.json"},
+  {"file": "fixtures/init-usage.json"},
+  {"file": "fixtures/unknown-command-usage.json"},
+  {"file": "fixtures/init-planned.json"},
+  {"file": "fixtures/init-created.json"},
+  {"file": "fixtures/init-conflict.json"},
+  {"file": "fixtures/init-rolled_back.json"},
+  {"file": "fixtures/init-partial.json"},
+  {"file": "fixtures/export-ok.json"},
+  {"file": "fixtures/export-invalid_policy.json"},
+  {"file": "fixtures/export-error.json"},
+  {"file": "fixtures/export-usage_error.json"},
+  {"file": "fixtures/check-external-and-negative-inputs.json"},
+  {"file": "fixtures/init-root-access-error.json"},
   {
     "file": "fixtures/invalid-schema-version.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
       "rule": "Public result uses JSON schema version 3",
@@ -254,8 +61,7 @@
   },
   {
     "file": "fixtures/invalid-extra-envelope-key.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
       "rule": "Public envelope is closed",
@@ -267,8 +73,7 @@
   },
   {
     "file": "fixtures/invalid-wrong-exit.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-mixed-incomplete.json",
     "rejection": {
       "stage": "schema",
       "rule": "Incomplete status requires exit 2",
@@ -279,8 +84,7 @@
   },
   {
     "file": "fixtures/invalid-complete-unknowns.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-mixed-incomplete.json",
     "rejection": {
       "stage": "schema",
       "rule": "Successful check cannot have unresolved unknowns",
@@ -301,8 +105,7 @@
   },
   {
     "file": "fixtures/invalid-unowned-id.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/owner-unowned.json",
     "rejection": {
       "stage": "schema",
       "rule": "Unowned path cannot identify an owner",
@@ -313,8 +116,7 @@
   },
   {
     "file": "fixtures/invalid-unmatched-success.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/owner-unowned.json",
     "rejection": {
       "stage": "schema",
       "rule": "Unmatched owner query reports negative/1",
@@ -326,8 +128,7 @@
   },
   {
     "file": "fixtures/invalid-undetermined-owned.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-paths-allowed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Fully owned operands with a declared allow cannot be undetermined",
@@ -349,8 +150,7 @@
   },
   {
     "file": "fixtures/invalid-denied-unowned.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-paths-undetermined.json",
     "rejection": {
       "stage": "schema",
       "rule": "An unowned operand makes the decision undetermined with no denial pointer",
@@ -371,8 +171,7 @@
   },
   {
     "file": "fixtures/invalid-same-owner-denied.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-sealed-module-ids.json",
     "rejection": {
       "stage": "own",
       "rule": "Same owner cannot be denied",
@@ -388,8 +187,7 @@
   },
   {
     "file": "fixtures/invalid-pagination-total.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/node-catalogue.json",
     "rejection": {
       "stage": "own",
       "rule": "Total equals displayed nodes plus omissions",
@@ -400,8 +198,7 @@
   },
   {
     "file": "fixtures/invalid-missing-diagnostic.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/owner-error.json",
     "rejection": {
       "stage": "schema",
       "rule": "An error owner result must have a diagnostic",
@@ -412,8 +209,7 @@
   },
   {
     "file": "fixtures/invalid-absolute-owner-path.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/owner-owned.json",
     "rejection": {
       "stage": "schema",
       "rule": "Owner output path is repository-relative",
@@ -424,8 +220,7 @@
   },
   {
     "file": "fixtures/invalid-traversal-owner-path.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/owner-owned.json",
     "rejection": {
       "stage": "schema",
       "rule": "Owner output path has no parent traversal",
@@ -436,8 +231,7 @@
   },
   {
     "file": "fixtures/invalid-dry-run-created.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/init-planned.json",
     "rejection": {
       "stage": "schema",
       "rule": "Planned dry run never creates paths",
@@ -448,8 +242,7 @@
   },
   {
     "file": "fixtures/invalid-residual-not-created.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/init-partial.json",
     "rejection": {
       "stage": "own",
       "rule": "Residual paths must have been created",
@@ -460,8 +253,7 @@
   },
   {
     "file": "fixtures/invalid-dry-run-missing-content.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/init-planned.json",
     "rejection": {
       "stage": "schema",
       "rule": "Dry-run includes content for both fixed template files",
@@ -472,8 +264,7 @@
   },
   {
     "file": "fixtures/invalid-bad-source-range.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-complete-fact.json",
     "rejection": {
       "stage": "own",
       "rule": "Edge range endpoints are ordered",
@@ -484,8 +275,7 @@
   },
   {
     "file": "fixtures/invalid-inconsistent-counts.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-complete-fact.json",
     "rejection": {
       "stage": "own",
       "rule": "Observed edge count equals retained facts",
@@ -496,8 +286,7 @@
   },
   {
     "file": "fixtures/invalid-missing-context.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-complete-fact.json",
     "rejection": {
       "stage": "schema",
       "rule": "Assigned file names its context",
@@ -508,8 +297,7 @@
   },
   {
     "file": "fixtures/invalid-unknown-command-success.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
       "rule": "Unknown command cannot report success",
@@ -530,8 +318,7 @@
   },
   {
     "file": "fixtures/invalid-no-policy-input-evidence.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-empty.json",
     "rejection": {
       "stage": "schema",
       "rule": "Successful check requires nonempty recorded identity inputs",
@@ -542,8 +329,6 @@
   },
   {
     "file": "fixtures/invalid-complete-unresolved-fact.json",
-    "schema": "public-result",
-    "valid": false,
     "rejection": {
       "stage": "schema",
       "rule": "Complete reports cannot contain unresolved facts",
@@ -554,8 +339,6 @@
   },
   {
     "file": "fixtures/invalid-fact-not-candidate.json",
-    "schema": "public-result",
-    "valid": false,
     "rejection": {
       "stage": "own",
       "rule": "Every fact references a source candidate",
@@ -566,8 +349,7 @@
   },
   {
     "file": "fixtures/invalid-directory-file-coverage.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-complete-fact.json",
     "rejection": {
       "stage": "schema",
       "rule": "A coverage file path cannot be a directory prefix",
@@ -578,8 +360,6 @@
   },
   {
     "file": "fixtures/invalid-missing-context-descriptor.json",
-    "schema": "public-result",
-    "valid": false,
     "rejection": {
       "stage": "own",
       "rule": "A source candidate must reference a context descriptor",
@@ -588,8 +368,7 @@
   },
   {
     "file": "fixtures/invalid-empty-edge-range.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-complete-fact.json",
     "rejection": {
       "stage": "own",
       "rule": "Fact edge span cannot be zero width",
@@ -600,8 +379,7 @@
   },
   {
     "file": "fixtures/invalid-false-complete-file.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-complete-fact.json",
     "rejection": {
       "stage": "schema",
       "rule": "An analysis-complete report cannot list a partial file",
@@ -612,8 +390,6 @@
   },
   {
     "file": "fixtures/invalid-duplicate-slash.json",
-    "schema": "public-result",
-    "valid": false,
     "rejection": {
       "stage": "schema",
       "rule": "Normalized owner paths cannot contain empty segments",
@@ -622,20 +398,11 @@
       ]
     }
   },
-  {
-    "file": "fixtures/policy-empty.json",
-    "schema": "policy",
-    "valid": true
-  },
-  {
-    "file": "fixtures/policy-mixed.json",
-    "schema": "policy",
-    "valid": true
-  },
+  {"file": "fixtures/policy-empty.json"},
+  {"file": "fixtures/policy-mixed.json"},
   {
     "file": "fixtures/policy-invalid-version.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Only policy version 3 is accepted",
@@ -647,8 +414,7 @@
   },
   {
     "file": "fixtures/policy-invalid-unknown-key.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Parsed policy root is closed",
@@ -660,8 +426,7 @@
   },
   {
     "file": "fixtures/policy-invalid-missing-scope.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Parsed policy requires scope",
@@ -673,8 +438,6 @@
   },
   {
     "file": "fixtures/policy-invalid-unknown-adapter.json",
-    "schema": "policy",
-    "valid": false,
     "rejection": {
       "stage": "schema",
       "rule": "Project adapter must be dart, not python",
@@ -684,8 +447,7 @@
   },
   {
     "file": "fixtures/policy-invalid-bad-id.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Module IDs do not contain spaces",
@@ -697,8 +459,7 @@
   },
   {
     "file": "fixtures/policy-invalid-missing-responsibility.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Modules require a responsibility",
@@ -710,8 +471,6 @@
   },
   {
     "file": "fixtures/policy-invalid-absolute-path.json",
-    "schema": "policy",
-    "valid": false,
     "rejection": {
       "stage": "schema",
       "rule": "Policy scope paths cannot be absolute",
@@ -723,8 +482,6 @@
   },
   {
     "file": "fixtures/policy-invalid-glob-path.json",
-    "schema": "policy",
-    "valid": false,
     "rejection": {
       "stage": "schema",
       "rule": "Policy scope paths cannot contain glob metacharacters",
@@ -736,8 +493,7 @@
   },
   {
     "file": "fixtures/policy-invalid-empty-package-roots.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Dart project roots cannot be empty",
@@ -749,8 +505,7 @@
   },
   {
     "file": "fixtures/policy-invalid-string-version.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Policy version is an integer, not a string",
@@ -760,15 +515,10 @@
       ]
     }
   },
-  {
-    "file": "fixtures/policy-entrypoints.json",
-    "schema": "policy",
-    "valid": true
-  },
+  {"file": "fixtures/policy-entrypoints.json"},
   {
     "file": "fixtures/policy-invalid-public-directory.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "rule": "Public entry cannot name a directory",
@@ -779,8 +529,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-root.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "entrypoint_rule": "publicRoot",
@@ -792,8 +541,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-dot.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "rule": "Public entry cannot end in a raw dot segment",
@@ -804,8 +552,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-dotdot.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "rule": "Public entry cannot end in a raw dot-dot segment",
@@ -816,8 +563,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-excluded.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "entrypoint_rule": "publicExcluded",
@@ -829,8 +575,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-outside-scope.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "entrypoint_rule": "publicOutsideScope",
@@ -842,8 +587,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-unowned.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "rule": "Unowned file cannot be public",
@@ -854,8 +598,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-other-owner.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "rule": "Another owner’s file cannot be public",
@@ -866,8 +609,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-escape.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "own",
       "rule": "Public entry cannot escape the root",
@@ -878,8 +620,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-glob.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "schema",
       "rule": "Public entry cannot contain glob metacharacters",
@@ -891,8 +632,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-missing.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "schema",
       "rule": "Module public declaration is required",
@@ -904,8 +644,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-type.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-public-empty.json",
     "rejection": {
       "stage": "schema",
       "rule": "Module public must be an array or all",
@@ -917,8 +656,7 @@
   },
   {
     "file": "fixtures/policy-invalid-public-unknown-key.json",
-    "schema": "policy",
-    "valid": false,
+    "base": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "schema",
       "rule": "Module object is closed, including misspelled pubic",
@@ -928,84 +666,49 @@
       ]
     }
   },
-  {
-    "file": "fixtures/policy-public-empty.json",
-    "schema": "policy",
-    "valid": true
-  },
-  {
-    "file": "fixtures/policy-public-planned-file.json",
-    "schema": "policy",
-    "valid": true
-  },
-  {
-    "file": "fixtures/policy-public-normalization.json",
-    "schema": "policy",
-    "valid": true
-  },
-  {
-    "file": "fixtures/policy-public-exact-extensionless.json",
-    "schema": "policy",
-    "valid": true
-  },
+  {"file": "fixtures/policy-public-empty.json"},
+  {"file": "fixtures/policy-public-planned-file.json"},
+  {"file": "fixtures/policy-public-normalization.json"},
+  {"file": "fixtures/policy-public-exact-extensionless.json"},
   {
     "file": "fixtures/allows-ids-allowed.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-public-entrypoint.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-private-deep-import.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-same-owner-private.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-private-and-graph-denied.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-sealed-module-ids.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-unowned-source.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-excluded-target.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/allows-outside-target.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/invalid-missing-public-node-detail.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/node-id.json",
     "rejection": {
       "stage": "schema",
       "rule": "Detailed node has normalized public paths even when empty",
@@ -1016,8 +719,7 @@
   },
   {
     "file": "fixtures/invalid-public-directory-node-detail.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/node-id.json",
     "rejection": {
       "stage": "schema",
       "rule": "Detailed node public paths must name exact files",
@@ -1028,8 +730,7 @@
   },
   {
     "file": "fixtures/invalid-allows-wrong-scope.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-public-entrypoint.json",
     "rejection": {
       "stage": "schema",
       "rule": "Path-based allows uses file decision scope",
@@ -1040,8 +741,7 @@
   },
   {
     "file": "fixtures/invalid-allows-missing-reason.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-public-entrypoint.json",
     "rejection": {
       "stage": "schema",
       "rule": "Allows decision requires a reason",
@@ -1052,8 +752,7 @@
   },
   {
     "file": "fixtures/invalid-allows-directory-operand.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-paths-allowed.json",
     "rejection": {
       "stage": "schema",
       "rule": "Path-based allows cannot operate on a directory prefix",
@@ -1064,8 +763,7 @@
   },
   {
     "file": "fixtures/invalid-allows-false-reason.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-public-entrypoint.json",
     "rejection": {
       "stage": "schema",
       "rule": "An allowed result cannot claim the target is private",
@@ -1076,8 +774,7 @@
   },
   {
     "file": "fixtures/invalid-linked-private-allowed.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-private-deep-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1094,8 +791,7 @@
   },
   {
     "file": "fixtures/invalid-linked-public-denied.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-public-entrypoint.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1112,74 +808,51 @@
   },
   {
     "file": "fixtures/check-public-import.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-private-import.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-same-owner-internal.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-public-barrel-reexport.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-private-type-import.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-private-dynamic-import.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-dts-final-target.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-dts-private-target.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-graph-deny-precedence.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-excluded-before-public.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/check-outside-before-public.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-entrypoints.json"
   },
   {
     "file": "fixtures/invalid-linked-check-private-silent-success.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-private-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1193,8 +866,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-duplicate-boundary-error.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-private-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1206,8 +878,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-source-redirect-private.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-dts-private-target.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1222,8 +893,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-public-pointer.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-private-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1235,8 +905,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-public-project.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-private-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1248,8 +917,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-public-path.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-private-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1261,8 +929,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-missing-public-range.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-private-import.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1274,8 +941,7 @@
   },
   {
     "file": "fixtures/invalid-linked-check-wrong-allow-pointer.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/check-graph-deny-precedence.json",
     "policy": "fixtures/policy-entrypoints.json",
     "rejection": {
       "stage": "linked",
@@ -1287,8 +953,6 @@
   },
   {
     "file": "fixtures/policy-invalid-typescript.json",
-    "schema": "policy",
-    "valid": false,
     "rejection": {
       "stage": "schema",
       "rule": "Project adapter must be dart, not typescript",
@@ -1296,21 +960,13 @@
       "observed": {"at": ["projects", 0, "adapter"], "value": "typescript"}
     }
   },
-  {
-    "file": "fixtures/policy-hierarchy.json",
-    "schema": "policy",
-    "valid": true
-  },
+  {"file": "fixtures/policy-hierarchy.json"},
   {
     "file": "fixtures/node-hierarchy.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-hierarchy.json"
   },
   {
     "file": "fixtures/policy-layers.json",
-    "schema": "policy",
-    "valid": false,
     "rejection": {
       "stage": "own",
       "rule": "Reject a grant to an earlier layer at the lowest common ancestor",
@@ -1321,8 +977,7 @@
   },
   {
     "file": "fixtures/allows-layer-denied.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/allows-ids-denied.json",
     "rejection": {
       "stage": "schema",
       "rule": "Layer conflicts invalidate the policy before queries",
@@ -1335,8 +990,6 @@
   },
   {
     "file": "fixtures/invalid-linked-allows-pointer.json",
-    "schema": "public-result",
-    "valid": false,
     "policy": "fixtures/policy-hierarchy.json",
     "rejection": {
       "stage": "linked",
@@ -1348,31 +1001,20 @@
   },
   {
     "file": "fixtures/subsystem-catalogue.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-hierarchy.json"
   },
-  {
-    "file": "fixtures/policy-context.json",
-    "schema": "policy",
-    "valid": true
-  },
+  {"file": "fixtures/policy-context.json"},
   {
     "file": "fixtures/subsystem-id.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-context.json"
   },
   {
     "file": "fixtures/subsystem-unlayered.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-context.json"
   },
   {
     "file": "fixtures/invalid-linked-subsystem-kind.json",
-    "schema": "public-result",
-    "valid": false,
+    "base": "fixtures/subsystem-id.json",
     "policy": "fixtures/policy-context.json",
     "rejection": {
       "stage": "linked",
@@ -1382,27 +1024,21 @@
       ]
     }
   },
-  {
-    "file": "fixtures/policy-package-deny.json",
-    "schema": "policy",
-    "valid": true
-  },
+  {"file": "fixtures/policy-package-deny.json"},
   {
     "file": "fixtures/check-package-deny.json",
-    "schema": "public-result",
-    "valid": true,
     "policy": "fixtures/policy-package-deny.json",
     "named_keys": {
       "file:///installed/ordinary/lib/value.dart": "package:river",
       "dart:io/io.dart": "dart:io"
     }
   },
-  {"file": "fixtures/policy-module-allow.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-module-allow.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-module-allow.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}},
-  {"file": "fixtures/policy-package-owner.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-package-owner.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-owner.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river"}},
-  {"file": "fixtures/policy-package-declarations.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-package-declarations.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-declarations.json", "declaration_scans": [{"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependencies", "names_complete": true}], "declarations": [
+  {"file": "fixtures/policy-module-allow.json"},
+  {"file": "fixtures/check-module-allow.json", "policy": "fixtures/policy-module-allow.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}},
+  {"file": "fixtures/policy-package-owner.json"},
+  {"file": "fixtures/check-package-owner.json", "policy": "fixtures/policy-package-owner.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river"}},
+  {"file": "fixtures/policy-package-declarations.json"},
+  {"file": "fixtures/check-package-declarations.json", "policy": "fixtures/policy-package-declarations.json", "declaration_scans": [{"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependencies", "names_complete": true}], "declarations": [
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependencies", "name": "unused_sdk"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependency_overrides", "name": "unused_sdk"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec.yaml", "section": "dependency_overrides", "name": "replacement"},
@@ -1413,10 +1049,10 @@
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec_overrides.yaml", "section": "dependency_overrides", "name": "unused_sdk"},
     {"project": "app", "root": "packages/nested/", "file": "packages/nested/pubspec_overrides.yaml", "section": "dependency_overrides", "name": "replacement"}
   ]},
-  {"file": "fixtures/policy-literal-entry.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-literal-entry.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-literal-entry.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}},
-  {"file": "fixtures/policy-package-entry.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-package-entry.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-package-entry.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river"}, "named_files": [{"edge": {"project_id": "app", "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e", "source": "lib/app/main.dart", "source_range": {"path": "lib/app/main.dart", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "kind": "import", "specifier": "package:river/public.dart", "type_only": false, "resolution": {"kind": "external", "identity": "file:///installed/ordinary/lib/value.dart"}}, "file": "src/private.dart"}]},
-  {"file": "fixtures/policy-sdk-entry.json", "schema": "policy", "valid": true},
-  {"file": "fixtures/check-sdk-entry.json", "schema": "public-result", "valid": true, "policy": "fixtures/policy-sdk-entry.json", "named_keys": {"dart:io/io.dart": "dart:io", "dart:ui": "dart:ui"}, "named_files": [{"edge": {"project_id": "app", "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e", "source": "lib/app/main.dart", "source_range": {"path": "lib/app/main.dart", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 26}}, "kind": "import", "specifier": "dart:io/io.dart", "type_only": false, "resolution": {"kind": "builtin", "identity": "dart:io/io.dart"}}, "file": "lib/io/io.dart"}, {"edge": {"project_id": "app", "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e", "source": "lib/app/main.dart", "source_range": {"path": "lib/app/main.dart", "start": {"line": 2, "column": 1}, "end": {"line": 2, "column": 18}}, "kind": "import", "specifier": "dart:ui", "type_only": false, "resolution": {"kind": "builtin", "identity": "dart:ui"}}, "file": "ui/ui.dart"}]}
+  {"file": "fixtures/policy-literal-entry.json"},
+  {"file": "fixtures/check-literal-entry.json", "policy": "fixtures/policy-literal-entry.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river", "dart:io/io.dart": "dart:io"}},
+  {"file": "fixtures/policy-package-entry.json"},
+  {"file": "fixtures/check-package-entry.json", "policy": "fixtures/policy-package-entry.json", "named_keys": {"file:///installed/ordinary/lib/value.dart": "package:river"}, "named_files": [{"edge": {"project_id": "app", "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e", "source": "lib/app/main.dart", "source_range": {"path": "lib/app/main.dart", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "kind": "import", "specifier": "package:river/public.dart", "type_only": false, "resolution": {"kind": "external", "identity": "file:///installed/ordinary/lib/value.dart"}}, "file": "src/private.dart"}]},
+  {"file": "fixtures/policy-sdk-entry.json"},
+  {"file": "fixtures/check-sdk-entry.json", "policy": "fixtures/policy-sdk-entry.json", "named_keys": {"dart:io/io.dart": "dart:io", "dart:ui": "dart:ui"}, "named_files": [{"edge": {"project_id": "app", "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e", "source": "lib/app/main.dart", "source_range": {"path": "lib/app/main.dart", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 26}}, "kind": "import", "specifier": "dart:io/io.dart", "type_only": false, "resolution": {"kind": "builtin", "identity": "dart:io/io.dart"}}, "file": "lib/io/io.dart"}, {"edge": {"project_id": "app", "context_id": "dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e", "source": "lib/app/main.dart", "source_range": {"path": "lib/app/main.dart", "start": {"line": 2, "column": 1}, "end": {"line": 2, "column": 18}}, "kind": "import", "specifier": "dart:ui", "type_only": false, "resolution": {"kind": "builtin", "identity": "dart:ui"}}, "file": "ui/ui.dart"}]}
 ]

@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import '../contracts/json/entrypoint_oracle.dart' as oracle;
 import '../tool/validation/json_schema.dart';
 import '../tool/validation/json_values.dart';
+import 'contracts/contract_json.dart';
 import 'support/json_values.dart';
 import 'support/process_support.dart';
 
@@ -30,9 +31,7 @@ Future<void> main(List<String> arguments) async {
     jsonDecode(File('${contracts.path}/$name').readAsStringSync()),
   );
   final schema = ContractSchema(fixture('public-result.schema.json'));
-  final index = jsonObjects(
-    jsonDecode(File('${contracts.path}/fixture-index.json').readAsStringSync()),
-  );
+  final index = readFixtureIndex(contracts);
   final temporary = Directory.systemTemp.createTempSync('archway-plan-query-');
   var count = 0;
   try {
@@ -72,7 +71,9 @@ Future<void> main(List<String> arguments) async {
     for (final entry in index) {
       if (entry['schema'] != 'policy') continue;
       policyFile.writeAsBytesSync(
-        File('${contracts.path}/${entry['file']}').readAsBytesSync(),
+        entry.containsKey('base')
+            ? utf8.encode(jsonEncode(readFixture(contracts, entry)))
+            : File('${contracts.path}/${entry['file']}').readAsBytesSync(),
       );
       final result = await invoke([
         'validate',
