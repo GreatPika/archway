@@ -6,9 +6,9 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../io/physical_paths.dart';
-import '../plan/repository_path.dart';
+import '../core/plan/repository_path.dart';
 import 'physical_paths.dart';
-import 'input_observation.dart';
+import '../core/assessment/input_observation.dart';
 
 String inventoryEntryKind(FileSystemEntityType type) => switch (type) {
   FileSystemEntityType.file => 'file',

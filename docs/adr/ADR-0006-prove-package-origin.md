@@ -4,9 +4,9 @@
 - Date: 2026-11-28
 - Implementation state: implemented
 - Current owners:
-  - lib/src/dart_adapter/target_resolver.dart
-  - lib/src/dart_adapter/provenance.dart
-  - lib/src/dart_adapter/packages.dart
+  - lib/src/adapters/dart/target_resolver.dart
+  - lib/src/adapters/dart/provenance.dart
+  - lib/src/adapters/dart/packages.dart
 - Supersedes: none
 - Superseded by: none
 - Retired on: none
@@ -34,4 +34,4 @@ affected reference unresolved while independent facts remain usable.
 ## Current owners and enforcement
 
 [Package origin tests](../../test/dart_package_origins_test.dart) exercise the
-[supported joins](../../lib/src/dart_adapter/packages.dart).
+[supported joins](../../lib/src/adapters/dart/packages.dart).

@@ -4,8 +4,8 @@
 - Date: 2026-12-15
 - Implementation state: implemented
 - Current owners:
-  - lib/src/dart_adapter/dart_adapter.dart
-  - lib/src/dart_adapter/directives.dart
+  - lib/src/adapters/dart/dart_adapter.dart
+  - lib/src/adapters/dart/directives.dart
 - Supersedes: none
 - Superseded by: none
 - Retired on: none
@@ -32,6 +32,6 @@ preserve evidence and ordering under cancellation.
 
 ## Current owners and enforcement
 
-The [Dart adapter](../../lib/src/dart_adapter/dart_adapter.dart) drains pending
-work at serial boundaries. [Directive extraction](../../lib/src/dart_adapter/directives.dart)
+The [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart) drains pending
+work at serial boundaries. [Directive extraction](../../lib/src/adapters/dart/directives.dart)
 controls when lazy compiler state is accessed.

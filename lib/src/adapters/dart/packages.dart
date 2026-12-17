@@ -11,7 +11,7 @@ import 'package:pub_semver/pub_semver.dart' as semver;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
-import '../io/physical_paths.dart';
+import '../../io/physical_paths.dart';
 
 import 'project_format.dart';
 import 'git.dart';

@@ -2,19 +2,19 @@
 // These direct owner seams keep the repeated-supplier fixture independent.
 // ignore_for_file: number-of-imports
 
-import 'package:archway/src/plan/project_format.dart';
-import 'package:archway/src/dart_adapter/project_format.dart';
-import 'package:archway/src/inspection/assessment.dart';
-import 'package:archway/src/inspection/project_evidence.dart';
-import 'package:archway/src/inspection/report.dart';
-import 'package:archway/src/plan/plan.dart';
-import 'package:archway/src/plan/reachability_rules.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/project_format.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/assessment/report.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/core/plan/reachability_rules.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'dart:io';
 
-import 'package:archway/src/plan/policy_loader.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
 
 import '../support/json_values.dart';
 

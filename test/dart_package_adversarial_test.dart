@@ -1,4 +1,4 @@
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Reuse package/workspace fixture preparation while directly checking CLI,
 // Inspection, path, version, and YAML provenance boundaries.
@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/cli/cli.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';

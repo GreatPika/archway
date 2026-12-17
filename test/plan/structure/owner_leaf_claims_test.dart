@@ -1,4 +1,4 @@
-import 'package:archway/src/dart_adapter/project_format.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
 
 import 'dart:io';
 

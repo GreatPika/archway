@@ -1,10 +1,10 @@
-import 'package:archway/src/dart_adapter/project_format.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archway/src/plan/policy_definition.dart';
-import 'package:archway/src/plan/policy_loader.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 

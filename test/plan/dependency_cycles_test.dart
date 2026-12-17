@@ -1,4 +1,4 @@
-import 'package:archway/src/plan/dependency_cycles.dart';
+import 'package:archway/src/core/plan/dependency_cycles.dart';
 import 'package:test/test.dart';
 
 // One authored topology and its independent expected paths keep the depth,

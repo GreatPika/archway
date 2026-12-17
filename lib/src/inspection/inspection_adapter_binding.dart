@@ -1,5 +1,5 @@
-import '../plan/project_format.dart';
-import 'project_evidence.dart';
+import '../core/plan/project_format.dart';
+import '../core/assessment/project_evidence.dart';
 import 'runtime_process.dart';
 
 /// Private composition: configuration, presentation, and one inert invocation.

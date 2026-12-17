@@ -1,6 +1,6 @@
-import 'plan.dart';
-import 'policy_definition.dart';
-import 'repository_path.dart';
+import '../core/plan/plan.dart';
+import '../core/plan/policy_definition.dart';
+import '../core/plan/repository_path.dart';
 
 /// Compare admission-local examples against the candidate generation only.
 /// The original rows never become Plan state and no file acquisition is needed.

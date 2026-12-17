@@ -1,4 +1,4 @@
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Pure evidence and real-tree placement tests exercise Plan routes,
 // Assessment facts, and Inspection reports through their direct APIs.
@@ -6,15 +6,15 @@ import 'package:archway/src/dart_adapter/dart_adapter.dart';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archway/src/inspection/assessment.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/inspection/membership.dart';
-import 'package:archway/src/inspection/placement.dart';
-import 'package:archway/src/inspection/project_evidence.dart';
-import 'package:archway/src/plan/plan.dart';
-import 'package:archway/src/plan/policy_definition.dart';
-import 'package:archway/src/plan/policy_loader.dart';
-import 'package:archway/src/dart_adapter/project_format.dart';
+import 'package:archway/src/core/assessment/membership.dart';
+import 'package:archway/src/core/assessment/placement.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';

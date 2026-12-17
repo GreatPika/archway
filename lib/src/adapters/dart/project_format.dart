@@ -1,5 +1,5 @@
-import '../plan/project_format.dart';
-import '../plan/policy_path_pattern.g.dart';
+import '../../core/plan/project_format.dart';
+import '../../core/plan/policy_path_pattern.g.dart';
 
 const dartDependencySection = 'dependencies';
 const dartDevelopmentSection = 'dev_dependencies';

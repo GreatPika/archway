@@ -1,6 +1,6 @@
 import 'package:yaml/yaml.dart' as yaml;
 
-import '../io/physical_paths.dart';
+import '../../io/physical_paths.dart';
 
 import 'provenance.dart';
 import 'resources.dart';

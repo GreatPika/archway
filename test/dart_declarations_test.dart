@@ -1,4 +1,4 @@
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 // CLI envelopes, native read faults and portable path tracing share this
 // integration boundary with prepared Inspection fixtures and JSON assertions.
 // ignore_for_file: number-of-imports, number-of-external-imports
@@ -9,9 +9,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archway/src/cli/cli.dart';
-import 'package:archway/src/dart_adapter/resources.dart';
+import 'package:archway/src/adapters/dart/resources.dart';
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';

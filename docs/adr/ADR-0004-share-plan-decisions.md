@@ -4,8 +4,8 @@
 - Date: 2026-11-29
 - Implementation state: implemented
 - Current owners:
-  - lib/src/plan/plan.dart
-  - lib/src/inspection/assessment.dart
+  - lib/src/core/plan/plan.dart
+  - lib/src/core/assessment/assessment.dart
 - Supersedes: none
 - Superseded by: none
 - Retired on: none

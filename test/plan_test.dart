@@ -1,8 +1,8 @@
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
-import 'package:archway/src/plan/project_format.dart';
-import 'package:archway/src/dart_adapter/project_format.dart';
+import 'package:archway/src/core/plan/project_format.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
 // Native policy bytes, typed streams and cancellation require the Dart I/O,
 // async, conversion and byte APIs. Crypto supplies independent policy hashes
 // alongside the test API at the Plan loading boundary.
@@ -14,9 +14,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:archway/src/plan/policy_definition.dart';
-import 'package:archway/src/plan/plan.dart';
-import 'package:archway/src/plan/policy_loader.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:test/test.dart';
 
 import '../contracts/json/entrypoint_oracle.dart' as reference;

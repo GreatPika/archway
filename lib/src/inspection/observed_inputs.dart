@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../io/physical_paths.dart';
-import '../plan/repository_path.dart';
-import 'input_observation.dart';
+import '../core/plan/repository_path.dart';
+import '../core/assessment/input_observation.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
 

@@ -14,14 +14,14 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
-import '../plan/repository_path.dart';
+import '../../core/plan/repository_path.dart';
 import 'flutter.dart';
 import 'packages.dart';
 import 'provenance_inputs.dart';
-import '../io/physical_paths.dart';
+import '../../io/physical_paths.dart';
 import 'provenance.dart';
 import 'resources.dart';
-import '../inspection/physical_paths.dart';
+import '../../inspection/physical_paths.dart';
 
 typedef _PhysicalTarget = ({String logical, String canonical});
 

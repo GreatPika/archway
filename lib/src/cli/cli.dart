@@ -5,11 +5,11 @@ import 'dart:io';
 
 import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
-import '../dart_adapter/dart_adapter.dart';
+import '../adapters/dart/dart_adapter.dart';
 import '../io/physical_paths.dart';
-import '../plan/plan.dart';
-import '../plan/policy_definition.dart';
-import '../plan/policy_loader.dart';
+import '../core/plan/plan.dart';
+import '../core/plan/policy_definition.dart';
+import '../policy_loading/policy_loader.dart';
 import 'cli_output.dart';
 import 'explorer_dictionary.dart';
 import 'invocation.dart';

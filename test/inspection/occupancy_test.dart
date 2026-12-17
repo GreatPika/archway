@@ -1,11 +1,11 @@
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

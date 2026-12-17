@@ -9,11 +9,11 @@ import 'package:path/path.dart' as p;
 import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/file_system/physical_file_system.dart';
 
-import '../io/physical_paths.dart';
+import '../../io/physical_paths.dart';
 import 'project_format.dart';
-import '../inspection/input_observation.dart';
-import '../inspection/observations.dart';
-import '../inspection/physical_paths.dart';
+import '../../core/assessment/input_observation.dart';
+import '../../inspection/observations.dart';
+import '../../inspection/physical_paths.dart';
 
 /// A completed provider admission; endpoint projection performs no native work.
 class DartResourceAdmission {

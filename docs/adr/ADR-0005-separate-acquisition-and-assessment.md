@@ -5,9 +5,9 @@
 - Implementation state: implemented
 - Current owners:
   - lib/src/inspection/corpus.dart
-  - lib/src/inspection/project_evidence.dart
-  - lib/src/inspection/assessment.dart
-  - lib/src/inspection/report.dart
+  - lib/src/core/assessment/project_evidence.dart
+  - lib/src/core/assessment/assessment.dart
+  - lib/src/core/assessment/report.dart
 - Supersedes: none
 - Superseded by: none
 - Retired on: none

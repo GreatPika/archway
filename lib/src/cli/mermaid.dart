@@ -1,4 +1,4 @@
-import '../plan/plan.dart';
+import '../core/plan/plan.dart';
 
 String formatMermaid(Plan plan, String hash) {
   final nodes = plan.declaredProjection();

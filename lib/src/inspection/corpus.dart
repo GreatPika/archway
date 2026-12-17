@@ -7,17 +7,17 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
-import '../plan/plan.dart';
+import '../core/plan/plan.dart';
 import '../io/physical_paths.dart';
-import '../plan/policy_definition.dart';
-import '../plan/project_format.dart';
-import '../plan/repository_path.dart';
+import '../core/plan/policy_definition.dart';
+import '../core/plan/project_format.dart';
+import '../core/plan/repository_path.dart';
 import 'observations.dart';
 import 'observed_inputs.dart';
-import 'input_observation.dart';
+import '../core/assessment/input_observation.dart';
 import 'physical_paths.dart';
-import 'project_evidence.dart';
-import 'report.dart';
+import '../core/assessment/project_evidence.dart';
+import '../core/assessment/report.dart';
 
 // Invocation effects and cancellation are independent inputs, not retained policy.
 // ignore: number-of-parameters

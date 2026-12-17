@@ -1,4 +1,4 @@
-import '../plan/repository_path.dart';
+import '../core/plan/repository_path.dart';
 
 const _readCommands = {
   'validate',

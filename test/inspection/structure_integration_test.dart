@@ -1,19 +1,19 @@
 // Native Inspection and finite Assessment proofs require their explicit boundary types; a barrel would obscure the separate proof claims.
 // ignore_for_file: number-of-imports
 
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/inspection/assessment.dart';
-import 'package:archway/src/dart_adapter/project_format.dart';
-import 'package:archway/src/inspection/input_observation.dart';
-import 'package:archway/src/inspection/project_evidence.dart';
-import 'package:archway/src/inspection/report.dart';
-import 'package:archway/src/plan/plan.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/core/assessment/input_observation.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/assessment/report.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import '../support/dart_fixture.dart' show dartFixture;

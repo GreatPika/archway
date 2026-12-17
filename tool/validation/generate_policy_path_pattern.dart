@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 const policySchemaSource = 'contracts/json/policy.schema.json';
-const policyPatternDerivative = 'lib/src/plan/policy_path_pattern.g.dart';
+const policyPatternDerivative = 'lib/src/core/plan/policy_path_pattern.g.dart';
 
 /// Renders the bounded policy vocabulary shared by schema and Plan validation.
 List<int> renderPolicyPatterns(String schemaSource) {

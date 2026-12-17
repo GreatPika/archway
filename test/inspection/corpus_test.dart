@@ -1,8 +1,8 @@
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
-import 'package:archway/src/dart_adapter/project_format.dart';
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -11,8 +11,8 @@ import 'dart:io';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/corpus.dart';
 import 'package:archway/src/inspection/observed_inputs.dart';
-import 'package:archway/src/plan/policy_definition.dart';
-import 'package:archway/src/plan/policy_loader.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

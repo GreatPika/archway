@@ -4,7 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../io/physical_paths.dart';
-import '../plan/repository_path.dart';
+import '../core/plan/repository_path.dart';
 
 List<Map<String, String>> symlinkHops(String native) =>
     PhysicalPaths.trace(native).hops;

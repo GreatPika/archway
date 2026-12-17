@@ -2,7 +2,7 @@
 // require these direct imports at the owning Inspection seam.
 // ignore_for_file: number-of-imports, number-of-external-imports
 
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,7 +10,7 @@ import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 // Capability inputs come from the locked dependency, not production admission.
@@ -1862,8 +1862,8 @@ Future<File> _compileSdkProbe(Directory temporary) async {
 import 'dart:convert';
 import 'dart:io';
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 Future<void> main(List<String> args) async {
   final launches = <Map<String, Object?>>[];
   final report = await Inspection(

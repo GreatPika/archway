@@ -10,7 +10,7 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/cli/cli_output.dart'
     show CliIdentity, CliOutcome, CliRenderer;
-import 'package:archway/src/inspection/report.dart' show Report;
+import 'package:archway/src/core/assessment/report.dart' show Report;
 import 'package:test/test.dart';
 import 'package:crypto/crypto.dart';
 

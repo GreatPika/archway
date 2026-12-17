@@ -17,7 +17,7 @@ Directory _fixture() {
   final root = Directory.systemTemp.createTempSync('archway-generation-');
   addTearDown(() => root.deleteSync(recursive: true));
   Directory('${root.path}/contracts/json').createSync(recursive: true);
-  Directory('${root.path}/lib/src/plan').createSync(recursive: true);
+  Directory('${root.path}/lib/src/core/plan').createSync(recursive: true);
   for (final name in ['policy', 'public-result']) {
     final path = 'contracts/json/$name.schema.json';
     File(path).copySync('${root.path}/$path');
@@ -85,7 +85,8 @@ void _invalidInputTests() {
     expect(rejected.stderr, contains('Exact status/exit mapping'));
     expect(docs.readAsStringSync(), truncated);
     expect(
-      File('${root.path}/lib/src/plan/policy_path_pattern.g.dart').existsSync(),
+      File('${root.path}/lib/src/core/plan/policy_path_pattern.g.dart')
+          .existsSync(),
       isFalse,
     );
   });
@@ -131,7 +132,8 @@ void _verifyProjections(Directory root, File docs, File export) {
   expect(text, isNot(contains('stale')));
   expect(text, endsWith('Keep this rule.\n'));
   expect(
-    File('${root.path}/lib/src/plan/policy_path_pattern.g.dart').existsSync(),
+    File('${root.path}/lib/src/core/plan/policy_path_pattern.g.dart')
+        .existsSync(),
     isTrue,
   );
   _verifyResult(root);

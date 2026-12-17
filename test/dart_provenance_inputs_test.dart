@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:archway/src/dart_adapter/provenance.dart';
+import 'package:archway/src/adapters/dart/provenance.dart';
 import 'package:archway/src/io/physical_paths.dart';
-import 'package:archway/src/dart_adapter/provenance_inputs.dart';
-import 'package:archway/src/dart_adapter/resources.dart';
-import 'package:archway/src/dart_adapter/runtime.dart';
+import 'package:archway/src/adapters/dart/provenance_inputs.dart';
+import 'package:archway/src/adapters/dart/resources.dart';
+import 'package:archway/src/adapters/dart/runtime.dart';
 import 'package:archway/src/inspection/runtime_process.dart';
 import 'package:archway/src/inspection/observed_inputs.dart';
 import 'package:path/path.dart' as p;
@@ -448,7 +448,7 @@ void main() {
       path,
     );
     final origin = captured.value.stack.toString().split('\n').first;
-    expect(origin, contains('dart_adapter/resources.dart'));
+    expect(origin, contains('adapters/dart/resources.dart'));
     expect(captured.value.stack.toString(), isNot(contains('package:yaml/')));
 
     final file = File(path);

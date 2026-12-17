@@ -4,18 +4,18 @@
 
 import 'dart:convert';
 
-import 'direct_dependency_rules.dart';
+import '../core/plan/direct_dependency_rules.dart';
 
-import 'plan.dart';
-import 'reachability_rules.dart';
+import '../core/plan/plan.dart';
+import '../core/plan/reachability_rules.dart';
 import 'dependency_rule_admission.dart';
-import 'project_format.dart';
-import 'policy_definition.dart';
+import '../core/plan/project_format.dart';
+import '../core/plan/policy_definition.dart';
 import 'policy_forest.dart';
 import 'policy_examples.dart';
 import 'policy_schema.dart';
 import 'policy_yaml.dart';
-import 'repository_path.dart';
+import '../core/plan/repository_path.dart';
 
 // Publish only the validated plan and the ordered local contract references.
 // Stage normalized values and ordered original references together before publishing the single immutable Plan.

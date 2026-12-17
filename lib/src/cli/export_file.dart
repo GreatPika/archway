@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../io/file_output.dart';
-import '../plan/policy_definition.dart';
+import '../core/plan/policy_definition.dart';
 
 final class ExportTargetExists extends FileSystemException {
   ExportTargetExists(String path) : super('Output target already exists', path);

@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-import 'dependency_cycles.dart';
-import 'plan.dart';
-import 'project_format.dart';
+import '../core/plan/dependency_cycles.dart';
+import '../core/plan/plan.dart';
+import '../core/plan/project_format.dart';
 import 'policy_admission.dart';
-import 'policy_definition.dart';
+import '../core/plan/policy_definition.dart';
 
 Future<PlanLoad> loadPlan(
   RepositorySelection selection, {

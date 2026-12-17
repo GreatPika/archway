@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../inspection/report.dart';
-import '../plan/plan.dart';
-import '../plan/policy_definition.dart';
-import '../plan/repository_path.dart';
+import '../core/assessment/report.dart';
+import '../core/plan/plan.dart';
+import '../core/plan/policy_definition.dart';
+import '../core/plan/repository_path.dart';
 import 'explorer_template.g.dart';
 import 'export_file.dart';
 import 'package_version.g.dart';

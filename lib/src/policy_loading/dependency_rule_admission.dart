@@ -1,7 +1,7 @@
-import 'policy_definition.dart';
-import 'project_format.dart';
-import 'repository_path.dart';
-import 'policy_path_pattern.g.dart';
+import '../core/plan/policy_definition.dart';
+import '../core/plan/project_format.dart';
+import '../core/plan/repository_path.dart';
+import '../core/plan/policy_path_pattern.g.dart';
 
 /// Closed allow/deny and main-only required syntax at original caller pointers.
 // Field, list and token failures retain one ordered admission transaction.

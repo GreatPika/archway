@@ -8,19 +8,19 @@ import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/cli/cli_output.dart';
-import 'package:archway/src/inspection/assessment.dart';
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
-import 'package:archway/src/dart_adapter/resources.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/resources.dart';
 import 'package:archway/src/inspection/corpus.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:archway/src/inspection/observed_inputs.dart';
-import 'package:archway/src/inspection/project_evidence.dart';
-import 'package:archway/src/plan/policy_definition.dart';
-import 'package:archway/src/plan/plan.dart';
-import 'package:archway/src/plan/policy_loader.dart';
-import 'package:archway/src/plan/project_format.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as p;
 

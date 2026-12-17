@@ -1,4 +1,4 @@
-import 'policy_definition.dart';
+import '../core/plan/policy_definition.dart';
 
 // Every parent reference is admitted before any cycle is selected.
 PolicyDiagnostic? validateForest(

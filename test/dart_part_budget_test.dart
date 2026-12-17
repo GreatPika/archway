@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
-import 'package:archway/src/dart_adapter/parts.dart';
-import 'package:archway/src/dart_adapter/resources.dart';
+import 'package:archway/src/adapters/dart/parts.dart';
+import 'package:archway/src/adapters/dart/resources.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

@@ -1,8 +1,8 @@
-import 'package:archway/src/dart_adapter/project_format.dart';
-import 'package:archway/src/inspection/assessment.dart';
-import 'package:archway/src/inspection/project_evidence.dart';
-import 'package:archway/src/plan/plan.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 // Keep the supplier-role matrix together so the eligible and raw-conflicted

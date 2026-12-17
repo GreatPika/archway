@@ -7,23 +7,23 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import '../plan/policy_definition.dart';
-import '../plan/policy_loader.dart';
-import '../plan/repository_path.dart';
+import '../core/plan/policy_definition.dart';
+import '../policy_loading/policy_loader.dart';
+import '../core/plan/repository_path.dart';
 import '../io/physical_paths.dart';
-import 'assessment.dart';
+import '../core/assessment/assessment.dart';
 import 'corpus.dart';
 import 'inspection_adapter_binding.dart';
-import 'input_observation.dart';
+import '../core/assessment/input_observation.dart';
 import 'observations.dart';
 import 'observed_inputs.dart';
 import 'physical_paths.dart';
-import 'project_evidence.dart';
-import 'report.dart';
-import 'required_files.dart';
+import '../core/assessment/project_evidence.dart';
+import '../core/assessment/report.dart';
+import '../core/assessment/required_files.dart';
 import 'runtime_process.dart';
 
-export 'report.dart' show Report;
+export '../core/assessment/report.dart' show Report;
 
 // This facade coordinates acquisition, assessment, and revalidation in their
 // required order; the leaf owners supply the work rather than a second pipeline.

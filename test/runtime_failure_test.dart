@@ -1,4 +1,4 @@
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'support/json_values.dart';
 import 'dart_check_process_smoke.dart' show compileTripwire;
@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/runtime_process.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import 'support/dart_fixture.dart' show dartFixture, dartPolicy, layeredPolicy;

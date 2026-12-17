@@ -4,8 +4,8 @@
 - Date: 2026-11-29
 - Implementation state: implemented
 - Current owners:
-  - lib/src/dart_adapter/compatibility.dart
-  - lib/src/dart_adapter/runtime.dart
+  - lib/src/adapters/dart/compatibility.dart
+  - lib/src/adapters/dart/runtime.dart
 - Supersedes: none
 - Superseded by: none
 - Retired on: none
@@ -32,6 +32,6 @@ establishes no platform certification.
 
 ## Current owners and enforcement
 
-The compatibility predicate implements the [language bounds](../../lib/src/dart_adapter/compatibility.dart).
+The compatibility predicate implements the [language bounds](../../lib/src/adapters/dart/compatibility.dart).
 [Inspection tests](../../test/dart_inspection_test.dart) cover unsupported
 versions.

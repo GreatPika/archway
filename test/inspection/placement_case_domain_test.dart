@@ -1,9 +1,9 @@
-import 'package:archway/src/inspection/membership.dart';
-import 'package:archway/src/inspection/placement.dart';
-import 'package:archway/src/plan/policy_definition.dart';
-import 'package:archway/src/plan/project_format.dart';
-import 'package:archway/src/dart_adapter/project_format.dart';
-import 'package:archway/src/plan/repository_path.dart';
+import 'package:archway/src/core/assessment/membership.dart';
+import 'package:archway/src/core/assessment/placement.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/project_format.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/core/plan/repository_path.dart';
 import 'package:test/test.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 

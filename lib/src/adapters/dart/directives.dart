@@ -18,16 +18,16 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
-import '../io/physical_paths.dart' as native_paths;
-import '../plan/repository_path.dart';
-import '../inspection/project_evidence.dart';
+import '../../io/physical_paths.dart' as native_paths;
+import '../../core/plan/repository_path.dart';
+import '../../core/assessment/project_evidence.dart';
 import 'resources.dart';
 import 'parts.dart';
 import 'target_resolver.dart';
 import 'flutter.dart';
 import 'provenance.dart';
 import 'provenance_inputs.dart';
-import '../inspection/physical_paths.dart';
+import '../../inspection/physical_paths.dart';
 import 'diagnostic_uri.dart';
 
 typedef _PartRelation = ({

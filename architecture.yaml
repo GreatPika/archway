@@ -5,11 +5,25 @@ projects:
     package_roots: [./]
 scope: [bin/, lib/]
 exclude: []
-subsystems: []
+subsystems:
+  - id: archway
+    responsibility: Check project dependencies against architectural policies
+    layers:
+      - {id: application, members: [executable, cli]}
+      - {id: integration, members: [adapters, bootstrap]}
+      - {id: orchestration, members: [inspection, policy_loading]}
+      - {id: foundation, members: [core, io]}
+  - id: adapters
+    parent: archway
+    responsibility: Collect language-specific evidence for inspection
+  - id: core
+    parent: archway
+    responsibility: Decide permissions and assess collected evidence without filesystem or compiler access
 intra_module_file_cycles: true
 
 nodes:
   - id: executable
+    parent: archway
     responsibility: Start Archway through CLI composition
     contracts:
       - contracts/json/public-contract.md
@@ -17,36 +31,62 @@ nodes:
     allows: [cli]
     public: []
   - id: cli
+    parent: archway
     responsibility: Select the Dart binding, compose commands and render results
     contracts:
       - contracts/json/public-contract.md
       - contracts/json/public-result.schema.json
       - contracts/json/export-diagnostics.schema.json
     owns: [lib/src/cli/]
-    allows: [plan, inspection, dart_adapter, bootstrap, io]
+    allows: [plan, policy_loading, assessment, inspection, dart_adapter, bootstrap, io]
     public: [lib/src/cli/cli.dart]
   - id: plan
-    responsibility: Load and validate policy and decide permissions
+    parent: core
+    responsibility: Decide permissions from validated policy
     contracts:
       - contracts/json/policy.schema.json
-    owns: [lib/src/plan/]
+    owns: [lib/src/core/plan/]
     allows: []
     public: all
+  - id: assessment
+    parent: core
+    responsibility: Assess collected evidence and report findings
+    contracts:
+      - contracts/json/public-result.schema.json
+    owns: [lib/src/core/assessment/]
+    allows: [plan]
+    public:
+      - lib/src/core/assessment/assessment.dart
+      - lib/src/core/assessment/input_observation.dart
+      - lib/src/core/assessment/project_evidence.dart
+      - lib/src/core/assessment/report.dart
+      - lib/src/core/assessment/required_files.dart
+  - id: policy_loading
+    parent: archway
+    responsibility: Read, validate and compile architecture policies
+    contracts:
+      - contracts/json/policy.schema.json
+    owns: [lib/src/policy_loading/]
+    allows: [plan]
+    public: [lib/src/policy_loading/policy_loader.dart]
   - id: inspection
-    responsibility: Collect evidence, assess dependencies and report findings
+    parent: archway
+    responsibility: Collect and recheck evidence and coordinate assessment
     contracts:
       - contracts/json/public-result.schema.json
     owns: [lib/src/inspection/]
-    allows: [plan, io]
+    allows: [plan, policy_loading, assessment, io]
     public: all
   - id: dart_adapter
+    parent: adapters
     responsibility: Resolve Dart projects and collect compiler and package evidence
     contracts:
       - contracts/json/public-contract.md
-    owns: [lib/src/dart_adapter/]
-    allows: [inspection, plan, io]
-    public: [lib/src/dart_adapter/dart_adapter.dart]
+    owns: [lib/src/adapters/dart/]
+    allows: [inspection, assessment, plan, io]
+    public: [lib/src/adapters/dart/dart_adapter.dart]
   - id: bootstrap
+    parent: archway
     responsibility: Create starter files and report conflicts
     contracts:
       - contracts/json/public-contract.md
@@ -54,6 +94,7 @@ nodes:
     allows: [io]
     public: all
   - id: io
+    parent: archway
     responsibility: Trace filesystem paths and write regular files
     contracts:
       - contracts/json/public-contract.md
@@ -70,14 +111,21 @@ external_dependencies:
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
     plan:
-      allow: [dart:async, dart:convert, dart:io, package:crypto, package:path, package:unorm_dart, package:yaml]
+      allow: [package:path, package:unorm_dart]
       entrypoints:
-        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
+    assessment:
+      allow: [dart:collection, dart:convert, package:path]
+      entrypoints:
+        package:path: {specifiers: {allow: [package:path/path.dart]}}
+    policy_loading:
+      allow: [dart:async, dart:convert, dart:io, package:crypto, package:yaml]
+      entrypoints:
+        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart, package:yaml/src/parser.dart, package:yaml/src/event.dart]}}
     inspection:
-      allow: [dart:async, dart:collection, dart:convert, dart:io, dart:typed_data, package:crypto, package:path, package:unorm_dart]
+      allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:crypto, package:path, package:unorm_dart]
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
@@ -105,25 +153,25 @@ structure:
   strict_libraries: true
   forbid_self_dependencies: true
   required_dependencies:
-    - {from: lib/src/cli/cli.dart, to: lib/src/dart_adapter/dart_adapter.dart}
+    - {from: lib/src/cli/cli.dart, to: lib/src/adapters/dart/dart_adapter.dart}
   dependency_roots:
-    package:analyzer: lib/src/dart_adapter/dart_adapter.dart
+    package:analyzer: lib/src/adapters/dart/dart_adapter.dart
   required_files:
     - {project: archway, root: ./, path: bin/archway.dart, in_corpus: true}
     - {project: archway, root: ./, path: lib/src/cli/cli.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/dart_adapter/dart_adapter.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/plan/plan.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/plan/policy_loader.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/plan/policy_yaml.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/plan/policy_schema.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/plan/policy_definition.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/plan/repository_path.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/inspection/assessment.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/adapters/dart/dart_adapter.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/core/plan/plan.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/policy_loading/policy_loader.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/policy_loading/policy_yaml.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/policy_loading/policy_schema.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/core/plan/policy_definition.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/core/plan/repository_path.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/core/assessment/assessment.dart, in_corpus: true}
     - {project: archway, root: ./, path: lib/src/inspection/corpus.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/inspection/input_observation.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/dart_adapter/runtime.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/dart_adapter/context.dart, in_corpus: true}
-    - {project: archway, root: ./, path: lib/src/dart_adapter/directives.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/core/assessment/input_observation.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/adapters/dart/runtime.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/adapters/dart/context.dart, in_corpus: true}
+    - {project: archway, root: ./, path: lib/src/adapters/dart/directives.dart, in_corpus: true}
     - {project: archway, root: ./, path: lib/src/cli/invocation.dart, in_corpus: true}
     - {project: archway, root: ./, path: lib/src/cli/cli_output.dart, in_corpus: true}
     - {project: archway, root: ./, path: lib/src/cli/mermaid.dart, in_corpus: true}
@@ -135,37 +183,37 @@ forbidden_dependencies:
     except_from:
       - {path: bin/archway.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
-      - {path: lib/src/dart_adapter/dart_adapter.dart}
+      - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/inspection/inspection.dart}
       - {path: lib/src/inspection/observations.dart}
       - {path: lib/src/inspection/runtime_process.dart}
-      - {path: lib/src/plan/policy_loader.dart}
+      - {path: lib/src/policy_loading/policy_loader.dart}
   use-collection:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:collection}]
     except_from:
-      - {path: lib/src/inspection/project_evidence.dart}
+      - {path: lib/src/core/assessment/project_evidence.dart}
   use-convert:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
       - {path: lib/src/cli/cli_output.dart}
       - {path: lib/src/cli/explorer_dictionary.dart}
-      - {path: lib/src/inspection/code_dependency_cycles.dart}
-      - {path: lib/src/dart_adapter/dart_adapter.dart}
-      - {path: lib/src/dart_adapter/context.dart}
-      - {path: lib/src/dart_adapter/flutter.dart}
-      - {path: lib/src/dart_adapter/git.dart}
-      - {path: lib/src/dart_adapter/packages.dart}
-      - {path: lib/src/dart_adapter/resources.dart}
-      - {path: lib/src/dart_adapter/runtime.dart}
-      - {path: lib/src/inspection/dependency_reachability.dart}
-      - {path: lib/src/inspection/input_observation.dart}
+      - {path: lib/src/core/assessment/code_dependency_cycles.dart}
+      - {path: lib/src/adapters/dart/dart_adapter.dart}
+      - {path: lib/src/adapters/dart/context.dart}
+      - {path: lib/src/adapters/dart/flutter.dart}
+      - {path: lib/src/adapters/dart/git.dart}
+      - {path: lib/src/adapters/dart/packages.dart}
+      - {path: lib/src/adapters/dart/resources.dart}
+      - {path: lib/src/adapters/dart/runtime.dart}
+      - {path: lib/src/core/assessment/dependency_reachability.dart}
+      - {path: lib/src/core/assessment/input_observation.dart}
       - {path: lib/src/inspection/observations.dart}
       - {path: lib/src/inspection/observed_inputs.dart}
-      - {path: lib/src/inspection/report.dart}
+      - {path: lib/src/core/assessment/report.dart}
       - {path: lib/src/io/file_output.dart}
-      - {path: lib/src/plan/policy_admission.dart}
+      - {path: lib/src/policy_loading/policy_admission.dart}
   use-io:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:io}]
@@ -177,14 +225,14 @@ forbidden_dependencies:
       - {path: lib/src/cli/explorer_dictionary.dart}
       - {path: lib/src/cli/export_file.dart}
       - {path: lib/src/inspection/corpus.dart}
-      - {path: lib/src/dart_adapter/context.dart}
-      - {path: lib/src/dart_adapter/directives.dart}
-      - {path: lib/src/dart_adapter/flutter.dart}
-      - {path: lib/src/dart_adapter/packages.dart}
-      - {path: lib/src/dart_adapter/parts.dart}
-      - {path: lib/src/dart_adapter/resources.dart}
-      - {path: lib/src/dart_adapter/runtime.dart}
-      - {path: lib/src/dart_adapter/target_resolver.dart}
+      - {path: lib/src/adapters/dart/context.dart}
+      - {path: lib/src/adapters/dart/directives.dart}
+      - {path: lib/src/adapters/dart/flutter.dart}
+      - {path: lib/src/adapters/dart/packages.dart}
+      - {path: lib/src/adapters/dart/parts.dart}
+      - {path: lib/src/adapters/dart/resources.dart}
+      - {path: lib/src/adapters/dart/runtime.dart}
+      - {path: lib/src/adapters/dart/target_resolver.dart}
       - {path: lib/src/inspection/inspection.dart}
       - {path: lib/src/inspection/observations.dart}
       - {path: lib/src/inspection/observed_inputs.dart}
@@ -192,39 +240,39 @@ forbidden_dependencies:
       - {path: lib/src/inspection/runtime_process.dart}
       - {path: lib/src/io/file_output.dart}
       - {path: lib/src/io/physical_paths.dart}
-      - {path: lib/src/plan/policy_loader.dart}
+      - {path: lib/src/policy_loading/policy_loader.dart}
   use-typed_data:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:typed_data}]
     except_from:
-      - {path: lib/src/dart_adapter/resources.dart}
+      - {path: lib/src/adapters/dart/resources.dart}
       - {path: lib/src/inspection/runtime_process.dart}
   use-analyzer:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:analyzer}]
     except_from:
-      - {path: lib/src/dart_adapter/dart_adapter.dart}
-      - {path: lib/src/dart_adapter/compatibility.dart}
-      - {path: lib/src/dart_adapter/context.dart}
-      - {path: lib/src/dart_adapter/directives.dart}
-      - {path: lib/src/dart_adapter/flutter.dart}
-      - {path: lib/src/dart_adapter/packages.dart}
-      - {path: lib/src/dart_adapter/parts.dart}
-      - {path: lib/src/dart_adapter/resources.dart}
-      - {path: lib/src/dart_adapter/target_resolver.dart}
+      - {path: lib/src/adapters/dart/dart_adapter.dart}
+      - {path: lib/src/adapters/dart/compatibility.dart}
+      - {path: lib/src/adapters/dart/context.dart}
+      - {path: lib/src/adapters/dart/directives.dart}
+      - {path: lib/src/adapters/dart/flutter.dart}
+      - {path: lib/src/adapters/dart/packages.dart}
+      - {path: lib/src/adapters/dart/parts.dart}
+      - {path: lib/src/adapters/dart/resources.dart}
+      - {path: lib/src/adapters/dart/target_resolver.dart}
   use-crypto:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
-      - {path: lib/src/dart_adapter/dart_adapter.dart}
-      - {path: lib/src/dart_adapter/resources.dart}
+      - {path: lib/src/adapters/dart/dart_adapter.dart}
+      - {path: lib/src/adapters/dart/resources.dart}
       - {path: lib/src/inspection/observations.dart}
-      - {path: lib/src/plan/policy_loader.dart}
+      - {path: lib/src/policy_loading/policy_loader.dart}
   use-package_config:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:package_config}]
     except_from:
-      - {path: lib/src/dart_adapter/context.dart}
+      - {path: lib/src/adapters/dart/context.dart}
   use-path:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
@@ -232,112 +280,100 @@ forbidden_dependencies:
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/cli/export_file.dart}
       - {path: lib/src/inspection/corpus.dart}
-      - {path: lib/src/dart_adapter/dart_adapter.dart}
-      - {path: lib/src/dart_adapter/context.dart}
-      - {path: lib/src/dart_adapter/declarations.dart}
-      - {path: lib/src/dart_adapter/directives.dart}
-      - {path: lib/src/dart_adapter/flutter.dart}
-      - {path: lib/src/dart_adapter/git.dart}
-      - {path: lib/src/dart_adapter/packages.dart}
-      - {path: lib/src/dart_adapter/resources.dart}
-      - {path: lib/src/dart_adapter/runtime.dart}
-      - {path: lib/src/dart_adapter/target_resolver.dart}
+      - {path: lib/src/adapters/dart/dart_adapter.dart}
+      - {path: lib/src/adapters/dart/context.dart}
+      - {path: lib/src/adapters/dart/declarations.dart}
+      - {path: lib/src/adapters/dart/directives.dart}
+      - {path: lib/src/adapters/dart/flutter.dart}
+      - {path: lib/src/adapters/dart/git.dart}
+      - {path: lib/src/adapters/dart/packages.dart}
+      - {path: lib/src/adapters/dart/resources.dart}
+      - {path: lib/src/adapters/dart/runtime.dart}
+      - {path: lib/src/adapters/dart/target_resolver.dart}
       - {path: lib/src/inspection/inspection.dart}
       - {path: lib/src/inspection/observations.dart}
       - {path: lib/src/inspection/observed_inputs.dart}
       - {path: lib/src/inspection/physical_paths.dart}
-      - {path: lib/src/inspection/project_evidence.dart}
+      - {path: lib/src/core/assessment/project_evidence.dart}
       - {path: lib/src/inspection/runtime_process.dart}
       - {path: lib/src/io/physical_paths.dart}
-      - {path: lib/src/plan/project_format.dart}
+      - {path: lib/src/core/plan/project_format.dart}
   use-pub_semver:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:pub_semver}]
     except_from:
-      - {path: lib/src/dart_adapter/compatibility.dart}
-      - {path: lib/src/dart_adapter/packages.dart}
+      - {path: lib/src/adapters/dart/compatibility.dart}
+      - {path: lib/src/adapters/dart/packages.dart}
   use-unorm_dart:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:unorm_dart}]
     except_from:
       - {path: lib/src/inspection/corpus.dart}
-      - {path: lib/src/dart_adapter/directives.dart}
-      - {path: lib/src/dart_adapter/target_resolver.dart}
+      - {path: lib/src/adapters/dart/directives.dart}
+      - {path: lib/src/adapters/dart/target_resolver.dart}
       - {path: lib/src/inspection/physical_paths.dart}
-      - {path: lib/src/plan/repository_path.dart}
+      - {path: lib/src/core/plan/repository_path.dart}
   use-yaml:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:yaml}]
     except_from:
-      - {path: lib/src/dart_adapter/context.dart}
-      - {path: lib/src/dart_adapter/provenance_inputs.dart}
-      - {path: lib/src/plan/policy_yaml.dart}
+      - {path: lib/src/adapters/dart/context.dart}
+      - {path: lib/src/adapters/dart/provenance_inputs.dart}
+      - {path: lib/src/policy_loading/policy_yaml.dart}
   cli-callback:
     from: [{module: cli}]
     to: [{path: lib/src/cli/cli.dart}]
   inspection-callback:
-    from: [{module: inspection}, {module: dart_adapter}]
+    from: [{module: inspection}, {subsystem: adapters}]
     to: [{path: lib/src/inspection/inspection.dart}]
   loader-callback:
-    from: [{module: plan}]
-    to: [{path: lib/src/plan/policy_loader.dart}]
+    from: [{module: policy_loading}]
+    to: [{path: lib/src/policy_loading/policy_loader.dart}]
 
 forbidden_reachability:
   common-direction:
-    from: [{module: plan}, {module: cli}, {module: inspection}]
+    from: [{module: policy_loading}, {module: cli}, {module: inspection}]
     except_from:
       - {path: lib/src/cli/cli.dart}
     to:
-      - {module: dart_adapter}
+      - {subsystem: adapters}
       - {dependency: package:analyzer}
-  plan-query:
-    from: [{path: lib/src/plan/plan.dart}]
-    to: [{dependency: package:yaml}]
   context-preparation:
-    from: [{path: lib/src/dart_adapter/context.dart}]
+    from: [{path: lib/src/adapters/dart/context.dart}]
     to:
-      - {path: lib/src/dart_adapter/runtime.dart}
+      - {path: lib/src/adapters/dart/runtime.dart}
       - {path: lib/src/inspection/runtime_process.dart}
   process-analyzer:
     from: [{path: lib/src/inspection/runtime_process.dart}]
     to: [{dependency: package:analyzer}]
-  assessment:
-    from:
-      - {path: lib/src/inspection/assessment.dart}
-      - {path: lib/src/inspection/code_dependency_cycles.dart}
-      - {path: lib/src/inspection/code_file_dependencies.dart}
-      - {path: lib/src/inspection/dependency_reachability.dart}
-      - {path: lib/src/inspection/forbidden_paths.dart}
-      - {path: lib/src/inspection/required_files.dart}
+  core-isolation:
+    from: [{subsystem: core}]
     to:
       - {dependency: dart:io}
       - {dependency: package:yaml}
       - {dependency: package:analyzer}
-      - {path: lib/src/plan/policy_loader.dart}
-      - {path: lib/src/plan/policy_admission.dart}
       - {module: io}
-      - {path: lib/src/inspection/corpus.dart}
-      - {path: lib/src/inspection/observations.dart}
-      - {path: lib/src/inspection/observed_inputs.dart}
-      - {path: lib/src/inspection/physical_paths.dart}
-      - {module: dart_adapter}
-      - {path: lib/src/inspection/runtime_process.dart}
-  dart-direction:
-    from: [{module: dart_adapter}]
+      - {module: policy_loading}
+      - {module: inspection}
+      - {subsystem: adapters}
+      - {module: bootstrap}
+      - {module: cli}
+      - {module: executable}
+  adapter-direction:
+    from: [{subsystem: adapters}]
     to:
-      - {path: lib/src/dart_adapter/dart_adapter.dart}
+      - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/inspection/observed_inputs.dart}
-      - {path: lib/src/plan/policy_loader.dart}
-      - {path: lib/src/plan/policy_admission.dart}
-      - {path: lib/src/plan/plan.dart}
-      - {path: lib/src/plan/direct_dependency_rules.dart}
-      - {path: lib/src/inspection/assessment.dart}
-      - {path: lib/src/inspection/code_dependency_cycles.dart}
-      - {path: lib/src/inspection/code_file_dependencies.dart}
-      - {path: lib/src/inspection/dependency_reachability.dart}
-      - {path: lib/src/inspection/forbidden_paths.dart}
-      - {path: lib/src/inspection/required_files.dart}
-      - {path: lib/src/inspection/report.dart}
+      - {module: policy_loading}
+      - {path: lib/src/core/plan/plan.dart}
+      - {path: lib/src/core/plan/direct_dependency_rules.dart}
+      - {path: lib/src/core/assessment/assessment.dart}
+      - {path: lib/src/core/assessment/code_dependency_cycles.dart}
+      - {path: lib/src/core/assessment/code_file_dependencies.dart}
+      - {path: lib/src/core/assessment/dependency_reachability.dart}
+      - {path: lib/src/core/assessment/forbidden_paths.dart}
+      - {path: lib/src/core/assessment/required_files.dart}
+      - {path: lib/src/core/assessment/report.dart}
 
 examples:
   - from: bin/archway.dart
@@ -346,21 +382,27 @@ examples:
   - from: bin/archway.dart
     to: {path: lib/src/cli/invocation.dart}
     expect: denied
-  - from: lib/src/plan/plan.dart
+  - from: lib/src/core/plan/plan.dart
     to: {path: lib/src/inspection/inspection.dart}
     expect: denied
   - from: lib/src/cli/invocation.dart
     to: {path: lib/src/cli/cli.dart}
     expect: denied
-  - from: lib/src/inspection/report.dart
+  - from: lib/src/core/assessment/report.dart
     to: {path: lib/src/inspection/inspection.dart}
     expect: denied
-  - from: lib/src/plan/plan.dart
-    to: {path: lib/src/plan/policy_loader.dart}
+  - from: lib/src/core/plan/plan.dart
+    to: {path: lib/src/policy_loading/policy_loader.dart}
     expect: denied
   - from: lib/src/cli/cli.dart
-    to: {path: lib/src/dart_adapter/context.dart}
+    to: {path: lib/src/adapters/dart/context.dart}
     expect: denied
   - from: lib/src/inspection/inspection.dart
-    to: {path: lib/src/dart_adapter/dart_adapter.dart}
+    to: {path: lib/src/adapters/dart/dart_adapter.dart}
+    expect: denied
+  - from: lib/src/core/assessment/assessment.dart
+    to: {path: lib/src/core/plan/plan.dart}
+    expect: allowed
+  - from: lib/src/core/plan/plan.dart
+    to: {path: lib/src/core/assessment/assessment.dart}
     expect: denied

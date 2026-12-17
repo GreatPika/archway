@@ -1,5 +1,5 @@
-import 'package:archway/src/dart_adapter/project_format.dart';
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
 import 'dart:io';

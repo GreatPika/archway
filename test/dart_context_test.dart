@@ -1,7 +1,7 @@
 // The context tests exercise real adapter/CLI/identity seams and synchronous replay refusal timing.
 // ignore_for_file: number-of-external-imports, number-of-imports
 
-import 'package:archway/src/dart_adapter/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:convert';
 import 'dart:async';
@@ -10,7 +10,7 @@ import 'dart:isolate';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 

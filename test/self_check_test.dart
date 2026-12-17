@@ -13,24 +13,27 @@ void _boundaryTests() {
     'root policy preserves nested Dart and common library boundaries',
     () async {
       final root = await _productionFixture();
-      const nested = 'lib/src/dart_adapter/nested';
+      const nested = 'lib/src/adapters/dart/nested';
       await Directory('${root.path}/$nested').create(recursive: true);
       await File('${root.path}/$nested/helper.dart').writeAsString('library;');
       await File('${root.path}/lib/src/inspection/probe.dart')
-          .writeAsString("import '../plan/policy_schema.dart';");
+          .writeAsString("import '../core/plan/policy_definition.dart';");
       await _check(root: root);
       await File('${root.path}/$nested/helper.dart')
-          .writeAsString("import '../../plan/plan.dart';");
-      await File('${root.path}/lib/src/inspection/assessment.dart')
-          .writeAsString("import '../dart_adapter/nested/helper.dart';");
+          .writeAsString("import '../../../core/plan/plan.dart';");
+      await File('${root.path}/lib/src/core/assessment/assessment.dart')
+          .writeAsString("import '../../adapters/dart/nested/helper.dart';");
+      await File('${root.path}/lib/src/inspection/probe.dart')
+          .writeAsString("import '../adapters/dart/dart_adapter.dart';");
       final result = await _check(root: root, exit: 1);
       expect(
         jsonObjects(result['violations']).map((row) => row['rule_pointer']),
         unorderedEquals([
           endsWith('/allows'),
-          '/forbidden_reachability/dart-direction',
-          '/forbidden_reachability/assessment',
+          endsWith('/allows'),
           '/forbidden_reachability/common-direction',
+          '/forbidden_reachability/adapter-direction',
+          '/forbidden_reachability/core-isolation',
         ]),
       );
     },
@@ -52,14 +55,16 @@ void main() {
     'external privileges apply to exact sources and conditional arms',
     () async {
       final root = await _productionFixture();
-      await File('${root.path}/lib/src/plan/probe.dart')
+      await File('${root.path}/lib/src/core/plan/probe.dart')
           .writeAsString("import 'dart:io' if (dart.library.io) 'dart:math';");
       final report = await _check(root: root, exit: 1);
       expect(
-        jsonObjects(report['violations']).map((v) => v['code']),
+        jsonObjects(report['violations']).map((v) => v['rule_pointer']),
         unorderedEquals([
-          'DEPENDENCY_FORBIDDEN',
-          'EXTERNAL_DEPENDENCY_NOT_ALLOWED',
+          '/forbidden_dependencies/use-io',
+          '/forbidden_reachability/core-isolation',
+          endsWith('/plan/allow'),
+          endsWith('/plan/allow'),
         ]),
       );
     },
@@ -78,7 +83,7 @@ Future<Directory> _productionFixture() async {
     await file.writeAsString('library;');
   }
   await File('${root.path}/lib/src/cli/cli.dart')
-      .writeAsString("import '../dart_adapter/dart_adapter.dart';");
+      .writeAsString("import '../adapters/dart/dart_adapter.dart';");
   return root;
 }
 
