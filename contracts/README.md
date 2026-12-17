@@ -10,33 +10,23 @@
 | Installation | [Delivery](compatibility/delivery.md) | Git install, update, reinstall, uninstall and installed commands |
 | Package origin and declarations | [Provenance](compatibility/package-provenance.md) | Prepared Dart and [Flutter](../tool/ci/README.md#optional-genuine-dart-and-flutter-fixtures) projects |
 
-## Verification
-
-From the repository root, run `dart pub get --enforce-lockfile`, then
-`dart run contracts/run_tests.dart`. This verifies the inventory and SHA-256
-hashes before running `dart test test/contracts`. Append `--manifest-only`
-to check bytes alone. CI runs that check before the full source suite.
-
 ## Updating contracts
 
-Update the affected normative text, fixtures and schemas together. Keep policy
-and response versions independent of artifact and design revisions. Refresh
-the affected revisions and [manifest](manifest.json) hashes last.
+From the repository root after `dart pub get --enforce-lockfile`:
 
-The local `$defs.versions` in `json/public-result.schema.json` is the version-shape
-authority. When it changes, manually synchronize the independently usable local
-projection in `json/export-diagnostics.schema.json` in the same change.
-The standalone export versions test in
-[public_contract_test.dart](../test/contracts/public_contract_test.dart)
-compares both bindings and complete definitions.
+```sh
+dart run tool/validation/generate_contracts.dart
+dart run contracts/run_tests.dart
+```
 
-Regenerate Plan's Dart projection from the repository root with
-`dart run tool/validation/generate_policy_path_pattern.dart` after changing
-root `properties`, the `forbidden_dependencies` shape or its referenced
-definitions, `$defs.useSelector.pattern`, `$defs.path.pattern` or
-`$defs.namedExceptionUri.allOf`. The
-[schema tests](../test/contracts/json_schema_test.dart) verify the exact bytes.
-Runtime admission owns YAML typing, lexical path checks and bound native vocabularies.
+Edit [CLI help](../lib/src/cli/invocation.dart) for command syntax, the policy
+schema for Plan patterns and the result schema for shared export versions.
+The [generator](../tool/validation/generate_contracts.dart) refreshes these
+outputs and the [manifest](manifest.json). Review file additions and removals.
+Set `design_revision` separately for design changes.
+
+For read-only checks, pass `--check` to the generator or `--manifest-only`
+to the test runner for inventory and hashes alone.
 
 ## Verification limits
 

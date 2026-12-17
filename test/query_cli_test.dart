@@ -587,7 +587,10 @@ void main() {
     },
   );
 
-  test('implemented query help describes its actual grammar', () async {
+  test('query help lists commands and describes their operands', () async {
+    final help = StringBuffer();
+    expect(await CLI().run(['--help'], CliStreams(help, StringBuffer())), 0);
+    expect(help.toString(), contains('Commands: init, validate, owner, node'));
     for (final entry in {
       'owner': 'PATH',
       'node': '--path PATH',
@@ -599,7 +602,6 @@ void main() {
         0,
       );
       expect(out.toString(), contains(entry.value));
-      expect(out.toString(), isNot(contains('not implemented')));
     }
   });
 

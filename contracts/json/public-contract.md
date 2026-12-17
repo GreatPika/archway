@@ -40,6 +40,7 @@ without loading policy or adapters.
 ```text
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
 
+init [--template dart] [--dry-run]
 validate [--policy PATH] [--format text]
 owner [--policy PATH] PATH
 node [--policy PATH] [--limit N] [--offset N]
@@ -49,7 +50,6 @@ subsystem [ID] [--policy PATH]
 allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
 check [--policy PATH] [--format text]
-init [--template dart] [--dry-run]
 export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 ```
 
