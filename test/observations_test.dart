@@ -6,14 +6,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:archway/src/inspection/input_observation.dart';
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 
 import 'support/dart_fixture.dart';
 import 'support/json_values.dart';
 
-import 'package:archway/src/inspection/dart_resources.dart';
+import 'package:archway/src/dart_adapter/resources.dart';
 import 'package:archway/src/io/physical_paths.dart';
 import 'package:archway/src/inspection/observations.dart';
 import 'package:archway/src/inspection/observed_inputs.dart';

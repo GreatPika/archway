@@ -1,4 +1,4 @@
-import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/dart_adapter/project_format.dart';
 import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/plan/plan.dart';

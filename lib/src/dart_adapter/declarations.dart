@@ -4,12 +4,12 @@ import '../io/physical_paths.dart';
 
 import '../plan/policy_definition.dart';
 import '../plan/repository_path.dart';
-import 'dart_project_format.dart';
-import 'dart_provenance.dart';
-import 'dart_provenance_inputs.dart';
-import 'dart_resources.dart';
-import 'project_evidence.dart';
-import 'physical_paths.dart';
+import 'project_format.dart';
+import 'provenance.dart';
+import 'provenance_inputs.dart';
+import 'resources.dart';
+import '../inspection/project_evidence.dart';
+import '../inspection/physical_paths.dart';
 
 /// Each bounded synchronous transaction releases text and YAML before yielding.
 /// Only eager compact facts and attributed issues cross the SDK await boundary.

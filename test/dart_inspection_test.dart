@@ -2,7 +2,7 @@
 // require these direct imports at the owning Inspection seam.
 // ignore_for_file: number-of-imports, number-of-external-imports
 
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -1862,7 +1862,7 @@ Future<File> _compileSdkProbe(Directory temporary) async {
 import 'dart:convert';
 import 'dart:io';
 import 'package:archway/src/inspection/inspection.dart';
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 import 'package:archway/src/plan/policy_definition.dart';
 Future<void> main(List<String> args) async {
   final launches = <Map<String, Object?>>[];

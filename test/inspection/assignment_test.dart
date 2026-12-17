@@ -3,7 +3,7 @@
 // ignore_for_file: number-of-imports
 
 import 'package:archway/src/plan/project_format.dart';
-import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/dart_adapter/project_format.dart';
 import 'package:archway/src/inspection/assessment.dart';
 import 'package:archway/src/inspection/project_evidence.dart';
 import 'package:archway/src/inspection/report.dart';

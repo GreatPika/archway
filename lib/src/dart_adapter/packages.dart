@@ -13,12 +13,12 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
 import '../io/physical_paths.dart';
 
-import 'dart_project_format.dart';
-import 'dart_git.dart';
-import 'dart_package_config_shape.dart';
-import 'dart_resources.dart';
-import 'dart_provenance.dart';
-import 'dart_provenance_inputs.dart';
+import 'project_format.dart';
+import 'git.dart';
+import 'package_config_shape.dart';
+import 'resources.dart';
+import 'provenance.dart';
+import 'provenance_inputs.dart';
 
 typedef _InputFailure = ProvenanceInputFailure;
 

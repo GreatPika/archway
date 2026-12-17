@@ -20,14 +20,14 @@ import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import '../io/physical_paths.dart' as native_paths;
 import '../plan/repository_path.dart';
-import 'project_evidence.dart';
-import 'dart_resources.dart';
-import 'dart_parts.dart';
-import 'dart_target_resolver.dart';
-import 'dart_flutter.dart';
-import 'dart_provenance.dart';
-import 'dart_provenance_inputs.dart';
-import 'physical_paths.dart';
+import '../inspection/project_evidence.dart';
+import 'resources.dart';
+import 'parts.dart';
+import 'target_resolver.dart';
+import 'flutter.dart';
+import 'provenance.dart';
+import 'provenance_inputs.dart';
+import '../inspection/physical_paths.dart';
 import 'diagnostic_uri.dart';
 
 typedef _PartRelation = ({

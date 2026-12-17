@@ -5,7 +5,7 @@ import 'dart:io';
 
 import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
-import '../inspection/dart_adapter.dart';
+import '../dart_adapter/dart_adapter.dart';
 import '../io/physical_paths.dart';
 import '../plan/plan.dart';
 import '../plan/policy_definition.dart';

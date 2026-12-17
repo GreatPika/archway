@@ -16,16 +16,16 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
-import 'project_evidence.dart';
-import 'dart_project_format.dart';
-import 'inspection_adapter_binding.dart';
-import 'dart_resources.dart';
-import 'dart_declarations.dart';
-import 'dart_runtime.dart';
-import 'dart_context.dart';
-import 'dart_compatibility.dart';
-import 'dart_directives.dart';
-import 'runtime_process.dart';
+import '../inspection/project_evidence.dart';
+import 'project_format.dart';
+import '../inspection/inspection_adapter_binding.dart';
+import 'resources.dart';
+import 'declarations.dart';
+import 'runtime.dart';
+import 'context.dart';
+import 'compatibility.dart';
+import 'directives.dart';
+import '../inspection/runtime_process.dart';
 
 final dartAdapterBinding = InspectionAdapterBinding(
   format: dartProjectFormat,

@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 
-import 'dart_provenance.dart';
-import 'dart_provenance_inputs.dart';
-import 'dart_resources.dart';
+import 'provenance.dart';
+import 'provenance_inputs.dart';
+import 'resources.dart';
 
 // Checkout, subpath, detached HEAD and origin evidence must agree before a Git target is classified external.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code

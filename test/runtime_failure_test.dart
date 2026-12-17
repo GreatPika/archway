@@ -1,4 +1,4 @@
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 
 import 'support/json_values.dart';
 import 'dart_check_process_smoke.dart' show compileTripwire;

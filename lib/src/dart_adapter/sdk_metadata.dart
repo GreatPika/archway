@@ -1,5 +1,5 @@
-import 'dart_resources.dart';
-import 'physical_paths.dart';
+import 'resources.dart';
+import '../inspection/physical_paths.dart';
 
 DartOperationalFailure sdkMetadataFailure(
   String path,

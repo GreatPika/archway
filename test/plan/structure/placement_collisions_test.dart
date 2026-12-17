@@ -1,4 +1,4 @@
-import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/dart_adapter/project_format.dart';
 import 'package:test/test.dart';
 
 import 'placement_fixture.dart';

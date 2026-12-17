@@ -1,4 +1,4 @@
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 
 // Reuse package/workspace fixture preparation while directly checking CLI,
 // Inspection, path, version, and YAML provenance boundaries.

@@ -13,20 +13,21 @@ void _boundaryTests() {
     'root policy preserves nested Dart and common library boundaries',
     () async {
       final root = await _productionFixture();
-      const nested = 'lib/src/inspection/dart_nested';
+      const nested = 'lib/src/dart_adapter/nested';
       await Directory('${root.path}/$nested').create(recursive: true);
       await File('${root.path}/$nested/helper.dart').writeAsString('library;');
       await File('${root.path}/lib/src/inspection/probe.dart')
           .writeAsString("import '../plan/policy_schema.dart';");
       await _check(root: root);
-      await File('${root.path}/$nested/dart_helper.dart')
+      await File('${root.path}/$nested/helper.dart')
           .writeAsString("import '../../plan/plan.dart';");
       await File('${root.path}/lib/src/inspection/assessment.dart')
-          .writeAsString("import 'dart_nested/dart_helper.dart';");
+          .writeAsString("import '../dart_adapter/nested/helper.dart';");
       final result = await _check(root: root, exit: 1);
       expect(
         jsonObjects(result['violations']).map((row) => row['rule_pointer']),
         unorderedEquals([
+          endsWith('/allows'),
           '/forbidden_reachability/dart-direction',
           '/forbidden_reachability/assessment',
           '/forbidden_reachability/common-direction',
@@ -77,7 +78,7 @@ Future<Directory> _productionFixture() async {
     await file.writeAsString('library;');
   }
   await File('${root.path}/lib/src/cli/cli.dart')
-      .writeAsString("import '../inspection/dart_adapter.dart';");
+      .writeAsString("import '../dart_adapter/dart_adapter.dart';");
   return root;
 }
 

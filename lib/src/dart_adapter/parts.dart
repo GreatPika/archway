@@ -13,9 +13,9 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 
-import 'dart_project_format.dart';
-import 'dart_context.dart';
-import 'dart_resources.dart';
+import 'project_format.dart';
+import 'context.dart';
+import 'resources.dart';
 
 /// Detached membership proof; target resolution remains independently owned.
 enum DartPartOwnerCause {

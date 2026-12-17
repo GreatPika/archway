@@ -9,12 +9,12 @@ import 'package:path/path.dart' as p;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 
-import 'dart_project_format.dart';
-import 'dart_package_config_shape.dart';
-import 'dart_resources.dart';
-import 'dart_sdk_metadata.dart';
-import 'dart_provenance.dart';
-import 'dart_provenance_inputs.dart';
+import 'project_format.dart';
+import 'package_config_shape.dart';
+import 'resources.dart';
+import 'sdk_metadata.dart';
+import 'provenance.dart';
+import 'provenance_inputs.dart';
 
 sealed class _FlutterStage<T> {
   const _FlutterStage();

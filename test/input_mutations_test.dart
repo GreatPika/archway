@@ -1,4 +1,4 @@
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 
 // Native IOOverrides/byte operations and physical paths, JSON schema validation,
 // and shared physical fixtures jointly prove cancellation and recheck conservation.

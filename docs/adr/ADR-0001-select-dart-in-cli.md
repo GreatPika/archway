@@ -6,7 +6,7 @@
 - Current owners:
   - lib/src/cli/cli.dart
   - lib/src/inspection/inspection_adapter_binding.dart
-  - lib/src/inspection/dart_adapter.dart
+  - lib/src/dart_adapter/dart_adapter.dart
 - Supersedes: none
 - Superseded by: none
 - Retired on: none

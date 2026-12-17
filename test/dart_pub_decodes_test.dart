@@ -1,5 +1,5 @@
-import 'package:archway/src/inspection/dart_packages.dart';
-import 'package:archway/src/inspection/dart_provenance.dart';
+import 'package:archway/src/dart_adapter/packages.dart';
+import 'package:archway/src/dart_adapter/provenance.dart';
 import 'package:test/test.dart';
 
 typedef _Decode = Object? Function(String text, String path);

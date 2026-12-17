@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import 'dart_resources.dart';
-import 'dart_sdk_metadata.dart';
-import 'dart_compatibility.dart';
-import 'dart_flutter.dart';
-import 'runtime_process.dart';
-import 'input_observation.dart';
-import 'physical_paths.dart';
+import 'resources.dart';
+import 'sdk_metadata.dart';
+import 'compatibility.dart';
+import 'flutter.dart';
+import '../inspection/runtime_process.dart';
+import '../inspection/input_observation.dart';
+import '../inspection/physical_paths.dart';
 
 class DartRuntime {
   final RuntimeProcesses _runtime;

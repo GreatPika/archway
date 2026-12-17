@@ -2,8 +2,8 @@ import 'package:yaml/yaml.dart' as yaml;
 
 import '../io/physical_paths.dart';
 
-import 'dart_provenance.dart';
-import 'dart_resources.dart';
+import 'provenance.dart';
+import 'resources.dart';
 import 'diagnostic_yaml.dart';
 
 /// Transports an attributed acquisition failure without replacing its origin.

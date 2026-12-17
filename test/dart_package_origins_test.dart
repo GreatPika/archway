@@ -1,4 +1,4 @@
-import 'package:archway/src/inspection/dart_adapter.dart';
+import 'package:archway/src/dart_adapter/dart_adapter.dart';
 
 // Direct CLI/Inspection provenance assertions reuse hosted, path, Git, and
 // workspace fixture owners so their physical preparation is not duplicated.

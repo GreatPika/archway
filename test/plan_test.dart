@@ -2,7 +2,7 @@
 // ignore_for_file: number-of-imports
 
 import 'package:archway/src/plan/project_format.dart';
-import 'package:archway/src/inspection/dart_project_format.dart';
+import 'package:archway/src/dart_adapter/project_format.dart';
 // Native policy bytes, typed streams and cancellation require the Dart I/O,
 // async, conversion and byte APIs. Crypto supplies independent policy hashes
 // alongside the test API at the Plan loading boundary.

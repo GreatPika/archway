@@ -32,15 +32,15 @@ import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as analyzer_codes;
 
 import '../plan/repository_path.dart';
-import 'observations.dart';
-import 'dart_project_format.dart';
-import 'dart_package_config_shape.dart';
-import 'dart_resources.dart';
-import 'dart_include_trace.dart';
-import 'dart_compatibility.dart';
+import '../inspection/observations.dart';
+import 'project_format.dart';
+import 'package_config_shape.dart';
+import 'resources.dart';
+import 'include_trace.dart';
+import 'compatibility.dart';
 import 'diagnostic_uri.dart';
 import 'diagnostic_yaml.dart';
-import 'physical_paths.dart';
+import '../inspection/physical_paths.dart';
 
 // Publish one canonical descriptor only after every independent admission stage.
 // Descriptor, normalization and detached pruning share one admission transaction.
