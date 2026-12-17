@@ -213,7 +213,7 @@ examples:
     final names =
         root.listSync().map((entry) => p.basename(entry.path)).toList()..sort();
     _check(
-      sameJson(names, ['ARCHITECTURE.md', 'architecture.yaml']),
+      sameJson(names, ['architecture.yaml']),
       'dart: unexpected bootstrap files: $names',
     );
     for (final file in jsonObjects(
@@ -264,8 +264,8 @@ examples:
     _check(
       (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
               .length ==
-          2,
-      'dart: conflict must retain both planned files',
+          1,
+      'dart: conflict must retain the planned policy',
     );
     final defaultRoot = Directory(p.join(base.path, 'default Dart'))
       ..createSync();

@@ -256,9 +256,9 @@
     "base": "fixtures/init-planned.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Dry-run includes content for both fixed template files",
+      "rule": "Dry-run includes policy content",
       "changes": [
-        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}, {"path": "ARCHITECTURE.md", "content": "Read the architecture plan before changing code.\n"}]}
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}]}
       ]
     }
   },

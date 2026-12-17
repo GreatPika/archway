@@ -22,10 +22,9 @@ this revision. To update, select the new commit in `ref`. Uninstall with
 
 ## First project
 
-Run `archway init` in the project root. It creates `architecture.yaml` and
-`ARCHITECTURE.md` without overwriting files. Declare modules and direct grants
-in the policy. Prepare dependencies with the project's usual tooling before
-running `check`. Archway never installs dependencies or runs project code.
+Run `archway init` at the project root to create `architecture.yaml` without overwriting it.
+Declare modules and direct grants. Prepare dependencies before running `check`.
+Archway never installs dependencies or runs project code.
 
 ```sh
 archway validate --format text

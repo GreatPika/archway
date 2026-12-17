@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 
 import '../io/file_output.dart';
 
-/// Owns startup file contents and the two-file initialization operation.
 class Bootstrap {
   Future<InitResult> initialize(
     String root,
@@ -24,14 +23,12 @@ class Bootstrap {
         template: template,
         dryRun: dryRun,
         outcome: conflicts.isEmpty ? 'planned' : 'conflict',
-        conflictingPaths: [
-          for (final conflict in conflicts) conflict.path as String,
-        ],
-        plannedFiles: dryRun ? _startupFiles.toList() : const [],
+        conflictingPaths: conflicts.isEmpty ? const [] : [_policy.path],
+        plannedFiles: dryRun ? const [_policy] : const [],
         diagnostics: conflicts,
       );
     }
-    return _createStartupFiles(root, template);
+    return _createPolicy(root, template);
   }
 }
 
@@ -47,81 +44,75 @@ Future<String> _prepareRoot(String root) async {
 Future<List<InitDiagnostic>> _findTargetConflicts(String root) async {
   // Listing reports inaccessible roots instead of silently treating a failed
   // stat as absence. Names alone suffice, including directories/dangling links.
-  final present = <String, List<String>>{};
+  final matches = <String>[];
+  final uppercase = RegExp('[A-Z]');
   await for (final entry in Directory(root).list(followLinks: false)) {
     final name = entry.path.split(Platform.pathSeparator).last;
-    // Only init's two fixed ASCII names use this conservative collision rule.
+    // Fold ASCII only, regardless of the host filesystem.
     final folded = name.replaceAllMapped(
-      RegExp('[A-Z]'),
+      uppercase,
       (match) => (match[0] as String).toLowerCase(),
     );
-    (present[folded] ??= []).add(name);
+    if (folded == _policy.path) matches.add(name);
   }
   return [
-    for (final file in _startupFiles)
-      if (present[file.path.toLowerCase()] case final matches?)
-        InitDiagnostic(
-          'INIT_TARGET_EXISTS',
-          'A startup target already exists: ${(matches..sort()).join(', ')}. Init never overwrites or merges it.',
-          file.path,
-        ),
+    if (matches.isNotEmpty)
+      InitDiagnostic(
+        'INIT_TARGET_EXISTS',
+        'A startup target already exists: ${(matches..sort()).join(', ')}. Init never overwrites or merges it.',
+        _policy.path,
+      ),
   ];
 }
 
-// Exclusive creation records its path before writing; the same operation keeps
-// the failing path and reports residuals without deleting or restoring files.
-// ignore: halstead-volume
-InitResult _createStartupFiles(String root, String template) {
-  final created = <String>[];
-  String? currentPath;
+InitResult _createPolicy(String root, String template) {
+  final path = _policy.path;
+  final target = File(p.join(root, path));
+  var created = false;
   try {
-    for (final file in _startupFiles) {
-      currentPath = file.path;
-      _fault('beforeCreate', file.path);
-      final target = File(p.join(root, file.path));
-      target.createSync(exclusive: true);
-      created.add(file.path);
-      _fault('beforeWrite', file.path);
-      writeFileOutput(target, file.content);
-    }
+    _fault('beforeCreate', path);
+    target.createSync(exclusive: true);
+    created = true;
+    _fault('beforeWrite', path);
+    writeFileOutput(target, _policy.content);
   } on FileSystemException catch (error) {
-    final residual = _remainingCreatedPaths(root, created);
+    final residual = created && _policyRemains(root)
+        ? [path]
+        : const <String>[];
     return InitResult(
       template: template,
       dryRun: false,
       outcome: residual.isEmpty ? 'rolled_back' : 'partial',
-      createdPaths: created,
+      createdPaths: created ? [path] : const [],
       residualPaths: residual,
-      conflictingPaths: error is PathExistsException && currentPath != null
-          ? [currentPath]
+      conflictingPaths: !created && error is PathExistsException
+          ? [path]
           : const [],
-      diagnostics: _writeDiagnostics(error, currentPath, residual),
+      diagnostics: _writeDiagnostics(error, path, residual),
     );
   }
   return InitResult(
     template: template,
     dryRun: false,
     outcome: 'created',
-    createdPaths: created,
+    createdPaths: [path],
   );
 }
 
-List<String> _remainingCreatedPaths(String root, List<String> created) {
+bool _policyRemains(String root) {
   try {
-    final remaining = Directory(root)
+    return Directory(root)
         .listSync(followLinks: false)
-        .map((entry) => p.basename(entry.path))
-        .toSet();
-    return created.where(remaining.contains).toList();
+        .any((entry) => p.basename(entry.path) == _policy.path);
   } on FileSystemException {
-    // An unreadable directory cannot establish that a created path is gone.
-    return created.toList();
+    // An unreadable directory cannot establish that the created path is gone.
+    return true;
   }
 }
 
 List<InitDiagnostic> _writeDiagnostics(
   FileSystemException error,
-  String? currentPath,
+  String currentPath,
   List<String> residual,
 ) => [
   InitDiagnostic('INIT_WRITE_FAILED', error.toString(), currentPath),
@@ -133,13 +124,10 @@ List<InitDiagnostic> _writeDiagnostics(
     ),
 ];
 
-const _startupFiles = [
-  PlannedFile(
-    'architecture.yaml',
-    '# Archway: dart template\nversion: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
-  ),
-  PlannedFile('ARCHITECTURE.md', _guide),
-];
+const _policy = PlannedFile(
+  'architecture.yaml',
+  '# Archway: dart template\nversion: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+);
 
 class PlannedFile {
   final String path;
@@ -166,32 +154,8 @@ class InitResult {
     this.conflictingPaths = const [],
     this.diagnostics = const [],
   });
-  List<String> get plannedPaths =>
-      List<String>.unmodifiable(_startupFiles.map((file) => file.path));
+  List<String> get plannedPaths => [_policy.path];
 }
-
-const _guide = '''# Architecture agent workflow
-
-1. Select the repository explicitly with `archway --root ROOT`. Read commands
-   use `architecture.yaml` unless you choose `--policy PATH`. No parent search
-   occurs. If either startup file exists, inspect it and ask the user whether
-   to keep it or recover it manually. Init never overwrites or merges files.
-2. Agree the architecture plan before changing application code. An empty
-   policy is a starting point, not a description of the application.
-3. Use `archway validate`, `archway node`, `archway node ID`, and
-   `archway owner PATH` to obtain complete direct context for proposed files.
-4. Check every proposed file dependency with `archway allows --paths FROM TO`.
-   Module permission alone does not expose a private target file.
-5. Run `archway check` and the application's own tests after changes.
-   Incomplete analysis is not a clean result; retain and address known violations.
-6. Ask for separate approval before changing policy. Never weaken policy
-   automatically to make implementation pass.
-
-You may manually add a pointer to this guide in AGENTS.md after review.
-Init does not edit AGENTS.md, CI, or editor settings. Two-file creation is not
-crash-atomic; init leaves created files in place after failure. Inspect reported
-residual paths and decide manually whether to keep, recover, or remove them.
-''';
 
 class InitDiagnostic {
   final String code;

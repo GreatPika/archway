@@ -17,13 +17,11 @@
     "dry_run": false,
     "outcome": "created",
     "planned_paths": [
-      "architecture.yaml",
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ],
     "planned_files": [],
     "created_paths": [
-      "architecture.yaml",
-      "ARCHITECTURE.md"
+      "architecture.yaml"
     ],
     "residual_paths": [],
     "conflicting_paths": []

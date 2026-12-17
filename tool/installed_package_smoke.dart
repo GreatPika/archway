@@ -700,7 +700,7 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     final init = await run(['init'], 0);
     if ((init['payload'] as Map<String, Object?>)['outcome'] != 'created' ||
         (init['payload'] as Map<String, Object?>)['template'] != 'dart') {
-      throw StateError('Default Dart init did not create its files.');
+      throw StateError('Default Dart init did not create the policy.');
     }
     await run(['init'], 2); // Existing user files must remain untouched.
     final policy = File(p.join(project.path, 'architecture.yaml'));
