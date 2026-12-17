@@ -1,8 +1,10 @@
 # Package target provenance
 
-This finite classifier profile supplements [compatibility decisions](decisions.md). Keep the existing local/external/builtin/unresolved result variants; failure to prove a required join produces an unresolved classification and unknown/incomplete diagnostic for the affected reference, not a new field or category.
-
-Start with the actual compiler final target, observed and canonical package root, selected context's effective metadata and target manifest. Join the exact installed instance, not its name alone. This checks consistency of prepared local metadata, not authenticity of installed bytes. Record classification metadata, alias reads and negative probes in existing input evidence and direct fact input references. Do not run package-manager commands, fetch, evaluate hooks or infer origin from containment, a package-cache directory name or analyzer context membership alone.
+Classify the compiler target using its observed and canonical package root,
+selected context metadata and target manifest. Verify installed instance
+consistency only. Record joins, aliases and negative probes as inputs.
+Never infer origin from a name, cache location or context alone. Never fetch,
+run package managers or execute hooks.
 
 ## Supported joins
 
@@ -14,15 +16,21 @@ root and member constraint in `dependencies` and `dev_dependencies` must allow
 the installed version. Apply `pub_semver` to scalar constraints and mapping
 `version` fields. Invalid or conflicting constraints leave origin unresolved.
 
-| Manager and format | Required instance join | External evidence | Local evidence |
-| --- | --- | --- | --- |
-| pub package_config formatVersion 2 and selected pubspec.lock | Map actual target via selected rootUri/packageUri; join lock source/version/description with target pubspec and installed instance. | hosted source with agreeing instance; git requires remote URL, resolved-ref and package subpath plus config/instance agreement. | Effective workspace manifests and shared package_config establish workspace members before hosted-looking constraints; otherwise source:path description relative to lock directory plus agreeing config/pubspec. Local-path/file Git is local only when proven, otherwise unknown. |
-
-A confirmed installed external package stays external inside or outside the repository. A workspace/path/repository dependency stays local inside or outside: outside-root local is a known outside_scope violation. Non-link status does not prove external. HTTP(S) artifacts and remote Git origins do not override contradictory effective workspace/local evidence. No Git invocation or fetch is required to classify.
+Match the selected package_config v2 rootUri and packageUri to the installed
+manifest and lock source, version and description. Workspace membership takes
+precedence. Resolve path sources from the lock directory. Workspace, path and
+proved local Git targets stay local even outside the repository (`outside_scope`).
+Hosted and remote Git targets stay external even inside it. Remote Git requires
+URL, resolved revision and package subpath. Contradictions leave origin unknown.
 
 ## SDK and Flutter
 
-A verified compiler SDK library target is builtin. Pub source:sdk names an SDK; it does not alone prove a trusted target. source:sdk description:flutter together with the selected verified Flutter installation, selected package_config mapping and matching SDK package path/pubspec (SDK/packages/<name> or SDK/bin/cache/pkg/<name>) establishes builtin for Flutter-distributed SDK packages, including flutter and flutter_test. The stable Flutter/embedded Dart identity and analyzer-language capability predicate in compatibility decisions still applies; exact fixture versions are evidence identities, not a support list. dart:ui uses the verified selected Flutter SDK libraries/summaries. Flutter dependencies obtained from hosted/git sources retain their own external provenance; local overrides remain local. An import named package:flutter does not alone prove builtin. A proven SDK mapping can establish builtin without a lock when independent SDK evidence suffices. Missing or contradictory source metadata affects that reference, not all normal Flutter SDK imports.
+Verified SDK libraries are builtin. For Flutter require the [selected installation](decisions.md#execution-and-analysis-compatibility),
+matching package_config and package manifest under `packages/<name>` or
+`bin/cache/pkg/<name>`. Use verified Flutter libraries and summaries for `dart:ui`.
+Independent SDK proof can suffice without a lock. Neither `source: sdk` nor
+a package name suffices alone. Hosted, Git and overridden packages retain
+their actual origins.
 
 ## Dependency identity
 
@@ -73,8 +81,3 @@ actual aliases. Recheck the original route, kind and old hops without opening
 the leaf or its replacement. A stable refusal violates the constraint.
 Unconfirmed kind is unknown. Report kind changes and retargets at baseline
 locations.
-
-## Primary sources
-
-- [Flutter SDK package lookup and version metadata](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/sdk/flutter.dart)
-- [pub lock source/version/description](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/lock_file.dart), [workspace precedence and shared configuration](https://dart.dev/tools/pub/workspaces), [Git revision and subpath](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/source/git.dart), [SDK identity and package path](https://raw.githubusercontent.com/dart-lang/pub/master/lib/src/source/sdk.dart)

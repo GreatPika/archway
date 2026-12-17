@@ -1,12 +1,8 @@
 # Archway
 
 Archway checks **Dart** dependencies against an explicit architecture policy.
-Declare module ownership, responsibilities, public files and direct allowed
-permissions. Ask about a planned change before writing code; check prepared Dart
-projects; export the declared graph as Mermaid or interactive HTML.
-
-[Explore Archway’s own architecture](https://greatpika.github.io/archway/)
-to see the modules, allowed dependencies and linked contracts.
+See [Archway’s policy](architecture.yaml) and its
+[interactive graph](https://greatpika.github.io/archway/) for a working example.
 
 ## Install
 
@@ -26,94 +22,24 @@ this revision. To update, select the new commit in `ref`. Uninstall with
 
 ## First project
 
-Run `archway init` in your Dart project. It creates an empty policy and
-`ARCHITECTURE.md` without overwriting files. Replace `architecture.yaml` with
-this example for an app under `lib/app/` and a core API at `lib/core/api.dart`.
-
-Archway requires policy version 3 and emits [JSON schema 3](contracts/json/public-contract.md#transport-and-versioning).
-
-```yaml
-version: 3
-subsystems: []
-projects:
-  - id: app
-    adapter: dart
-    package_roots: [./]
-scope: [lib/]
-exclude: []
-nodes:
-  - id: app
-    responsibility: Application entry points
-    owns: [lib/app/]
-    allows: [core]
-    public: []
-  - id: core
-    responsibility: Shared domain logic
-    owns: [lib/core/]
-    allows: []
-    public: [lib/core/api.dart]
-```
-
-`app` may import `lib/core/api.dart`, not core's private files. Grants are
-explicit, direct and nontransitive. This policy allows same-owner references.
-Use `public: all` to expose every owned file to modules with a direct grant.
-
-Before `check`, prepare the project's dependencies with its normal workflow
-(such as `dart pub get` for a Dart package). Archway does not prepare your project.
-Use new output paths for the exports.
+Run `archway init` in the project root. It creates `architecture.yaml` and
+`ARCHITECTURE.md` without overwriting files. Declare modules and direct grants
+in the policy. Prepare dependencies with the project's usual tooling before
+running `check`. Archway never installs dependencies or runs project code.
 
 ```sh
-archway validate
-archway owner lib/app/future.dart
-archway node core
-archway allows --paths lib/app/main.dart lib/core/api.dart
-archway check
+archway validate --format text
+archway check --format text
 archway export --format html --out architecture.html
-archway export --format mermaid --out architecture.mmd
 ```
 
-Use `--root /path/to/project` from another directory. There is no upward policy
-search. Exit codes are 0 for success, 1 for a negative result, 2 for
-invalid/incomplete/error and 64 for usage. Both exports send JSON diagnostics
-to stderr. Omit `--out` for stdout or add `--overwrite` to replace a report.
+Open the HTML locally in a browser with JavaScript enabled. It shows declared
+permissions offline. Run `check` to inspect actual dependencies.
 
-Open `architecture.html` directly in a modern browser with JavaScript enabled.
-Search modules, expand subsystems and select arrows to inspect declared
-dependencies. The page works offline and contains policy
-details, including paths and contract references. Regenerate it after policy
-changes. Use `archway check` to inspect actual imports.
-
-If validation reports `POLICY_ALLOW_DENIED_BY_LAYER`, remove the reported
-`allows` entry or change the layer order to permit the intended dependency.
-
-Use `archway validate --format text` or `archway check --format text` for
-human-readable results.
-
-## Optional checks
-
-- [Policy examples](contracts/json/public-contract.md#policy-examples) test permissions before files exist.
-- [Module cycles](contracts/json/public-contract.md#confirmed-module-dependency-cycles)
-  fail `check` even when each access is allowed. Enable
-  [file cycles](contracts/json/public-contract.md#intra-module-file-dependency-cycles)
-  inside modules with `intra_module_file_cycles: true`.
-- [Reachability rules](contracts/json/public-contract.md#named-local-reachability)
-  forbid direct or indirect paths to selected targets. Use `except_from` to
-  exclude starting files while keeping paths through them visible.
-- [Named direct bans](contracts/json/public-contract.md#named-direct-dependency-bans)
-  cover local files, packages, package entries and SDK libraries.
-- [Subsystems and layers](contracts/json/public-contract.md#policy-shape-and-parser-rules)
-  group modules and restrict direct grants. Run `archway subsystem` to list
-  groups or `archway subsystem ID` to inspect one.
-
-## Analysis SDKs
-
-Archway never runs project code, plugins, generators or package installation
-during `check`. Use a [compatible stable SDK](contracts/compatibility/decisions.md#execution-and-analysis-compatibility).
-Prepared Flutter projects can use their embedded Dart SDK and package mappings.
-
-Directory scopes inspect `.dart` files only. Explicit non-Dart file scopes can
-produce warnings. Ownership queries also work for future paths. A clean check
-covers the declared architecture rules only.
+Use `--root PATH` from another directory. See the [command reference](contracts/json/public-contract.md#cli-grammar),
+[exit codes](contracts/json/public-contract.md#exact-statusexit-mapping),
+[policy rules](contracts/json/public-contract.md#policy-shape-and-parser-rules)
+and [Dart and Flutter requirements](contracts/compatibility/decisions.md#execution-and-analysis-compatibility).
 
 ## Contributing
 
