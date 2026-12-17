@@ -432,14 +432,17 @@ class Plan {
     String from,
     String to, {
     bool includeDirect = true,
-    ({Ownership? source, Ownership? target})? assigned,
+    ({Ownership? source, Ownership? target}) assigned = (
+      source: null,
+      target: null,
+    ),
   }) {
-    final assignedTarget = _paths._assignedFile(to, assigned?.target);
+    final assignedTarget = _paths._assignedFile(to, assigned.target);
     final target = assignedTarget ?? owner(to);
     if (target.ownerId == null) {
       return (source: null, target: target, decision: null);
     }
-    final assignedSource = _paths._assignedFile(from, assigned?.source);
+    final assignedSource = _paths._assignedFile(from, assigned.source);
     final source = assignedSource ?? owner(from);
     if (source.ownerId == null) {
       return (source: source, target: target, decision: null);
