@@ -7,7 +7,7 @@ import 'package:archway/src/plan/policy_loader.dart';
 import 'package:test/test.dart';
 
 const _base = '''
-version: 2
+version: 3
 projects: []
 scope: [ui/, billing/, unowned/]
 exclude: [ui/excluded/, billing/excluded/]

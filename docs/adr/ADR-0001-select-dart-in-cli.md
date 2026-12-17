@@ -33,6 +33,6 @@ bindings can exercise common logic in isolation.
 
 ## Current owners and enforcement
 
-The [module checks](../../test/module_structure_test.dart) restrict imports.
+The [root policy](../../architecture.yaml) restricts imports and requires the CLI to depend directly on the Dart adapter.
 [Adapter tests](../../test/inspection/adapter_boundary_test.dart) exercise the
 format through queries and inspection.

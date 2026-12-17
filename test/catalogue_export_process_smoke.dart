@@ -162,7 +162,7 @@ class _CatalogueProbe {
     ];
     policy.writeAsStringSync(
       jsonEncode({
-        'version': 2,
+        'version': 3,
         'subsystems': <Object?>[],
         'projects': <Object?>[],
         'scope': <Object?>[],

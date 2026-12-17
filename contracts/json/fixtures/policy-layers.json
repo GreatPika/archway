@@ -1,5 +1,5 @@
 {
-  "version": 2, "projects": [], "scope": ["src/"], "exclude": [],
+  "version": 3, "projects": [], "scope": ["src/"], "exclude": [],
   "nodes": [
     {"id": "app", "responsibility": "Compose application", "owns": ["src/app/"], "allows": ["pricing"], "public": ["src/app/main.ts"], "parent": "inner"},
     {"id": "pricing", "responsibility": "Calculate prices", "owns": ["src/pricing/"], "allows": [], "public": ["src/pricing/index.ts"], "parent": "outer"}

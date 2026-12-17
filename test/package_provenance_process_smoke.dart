@@ -28,7 +28,7 @@ void write(String path, String text) {
 }
 
 String policy(String directory, [String packageRoots = './']) =>
-    '''version: 2
+    '''version: 3
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [$packageRoots]}
@@ -200,7 +200,7 @@ Future<void> main(List<String> args) async {
     'package:collection/collection.dart',
   );
   // Literal transport adds a new rule pointer while retaining the actual origin,
-  // local finding and the same JSON2 framing across negative/incomplete exits.
+  // local finding and the same JSON3 framing across negative/incomplete exits.
   final literalPolicy = File(p.join(root, 'architecture.yaml'));
   final originalPolicy = literalPolicy.readAsStringSync();
   final literalSource = File(p.join(root, 'lib/app/main.dart'));

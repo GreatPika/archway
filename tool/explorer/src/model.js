@@ -15,7 +15,7 @@ export function createModel(data, source) {
   for (const s of data.subsystems) entries.set(s.id, { id: s.id, kind: 'sub', parent: s.parent_id, resp: s.responsibility,
     children: s.children.map(c => c.id), layers: s.layers });
   for (const m of data.modules) entries.set(m.id, { id: m.id, kind: 'mod', parent: m.parent_id, resp: m.responsibility,
-    owns: m.owns, public: m.public, contracts: m.contracts ?? [] });
+    owns: m.owns, public: m.public === 'all' ? [] : m.public, allPublic: m.public === 'all', contracts: m.contracts ?? [] });
   const roots = [...entries.values()].filter(e => e.parent == null).map(e => e.id);
   const links = data.links;
   const outgoing = new Map(groupBy(links, link => link.from)), incoming = new Map(groupBy(links, link => link.to));

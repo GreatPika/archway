@@ -115,7 +115,7 @@ void main() {
         ),
       ]) {
         await File('${root.path}/architecture.yaml').writeAsString('''
-version: 2
+version: 3
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [lib/]
 exclude: []

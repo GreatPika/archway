@@ -142,6 +142,7 @@ class ProjectRequest {
   final Set<String> structuralPackageRoots;
   final Set<String> mainPresenceRoots;
   final Set<String> mainNameRoots;
+  final bool strictLibraries;
   final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
@@ -153,6 +154,7 @@ class ProjectRequest {
     Set<String> structuralPackageRoots = const {},
     Set<String> mainPresenceRoots = const {},
     Set<String> mainNameRoots = const {},
+    this.strictLibraries = false,
     this.entryFileKeys = const {},
   }) : expectedFiles = corpus.files,
        selectedDependencies = List.unmodifiable(selectedDependencies),
@@ -295,6 +297,7 @@ final class DirectDependencyFact {
   final DirectDirectiveKind kind;
   final String specifier;
   final bool typeOnly;
+  final bool canonicalSpecifier;
   final DirectTarget target;
 
   DirectDependencyFact({
@@ -305,6 +308,7 @@ final class DirectDependencyFact {
     required this.specifier,
     required this.typeOnly,
     required this.target,
+    this.canonicalSpecifier = true,
   });
 }
 

@@ -126,7 +126,7 @@ Future<void> main(List<String> args) async {
     }
     config['flutterRoot'] = newUri;
     at('.dart_tool/package_config.json').writeAsStringSync(jsonEncode(config));
-    at('architecture.yaml').writeAsStringSync('''version: 2
+    at('architecture.yaml').writeAsStringSync('''version: 3
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}

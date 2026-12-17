@@ -9,6 +9,7 @@ class ReachabilityRule {
   final String pointer;
   final List<ReachabilitySelector> from;
   final List<ReachabilitySelector> to;
+  final List<ReachabilitySelector> exceptFrom;
   final Map<(String, String), String> ignoredEdges;
   final Map<(String, NamedDependencyEndpoint), String> ignoredNamedEdges;
 
@@ -34,21 +35,18 @@ class ReachabilityRule {
     Iterable<ReachabilitySelector> to, [
     Map<(String, String), String> ignoredEdges = const {},
     Map<(String, NamedDependencyEndpoint), String> ignoredNamedEdges = const {},
+    Iterable<ReachabilitySelector> exceptFrom = const [],
   ]) : from = List.unmodifiable(from),
+       exceptFrom = List.unmodifiable(exceptFrom),
        to = List.unmodifiable(to),
        ignoredEdges = Map.unmodifiable(ignoredEdges),
-       ignoredNamedEdges = Map.unmodifiable(ignoredNamedEdges),
-       usesOwnership =
-           from.any(
-             (selector) =>
-                 selector.kind == 'module' || selector.kind == 'subsystem',
-           ) ||
-           to.any(
-             (selector) =>
-                 selector.kind == 'module' || selector.kind == 'subsystem',
-           );
+       ignoredNamedEdges = Map.unmodifiable(ignoredNamedEdges);
 
-  final bool usesOwnership;
+  late final bool usesOwnership = [from, to, exceptFrom].any(
+    (selectors) => selectors.any(
+      (selector) => selector.kind == 'module' || selector.kind == 'subsystem',
+    ),
+  );
 
   bool get usesNamedTargets =>
       to.any((selector) => selector.kind == 'dependency') ||
@@ -62,7 +60,17 @@ class ReachabilityRule {
     String path, {
     String? owner,
     bool Function(String, String)? inSubsystem,
-  }) => from.any((selector) => selector.matches(path, owner, inSubsystem));
+  }) {
+    for (final selector in from) {
+      if (!selector.matches(path, owner, inSubsystem)) continue;
+      for (final excluded in exceptFrom) {
+        if (excluded.matches(path, owner, inSubsystem)) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
   bool matchesTarget(
     String path, {
     String? owner,

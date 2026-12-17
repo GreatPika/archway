@@ -38,10 +38,15 @@ function subsystem(model, id, translator) {
     body: membersHTML(model, e.children, translatedHTML(translator, e.children.length ? 'subsystem.contains' : 'state.empty'), translator) });
 }
 
+function publicSummary(e, translator) {
+  return e.allPublic ? translatedHTML(translator, 'publicFiles.all')
+    : translatedHTML(translator, 'publicFiles.count', { count: e.public.length });
+}
+
 function module(model, id, translator) {
   const e = model.get(id);
   return card('mod', 'w-56', id, id, translator, { selectionAriaLabel: translatedHTML(translator, 'module.selectAriaLabel', { id }), resp: e.resp,
-    foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, esc(ownedPathsSummary(e, translator)))}${fact('pub', ICON.pub, translatedHTML(translator, 'publicFiles.count', { count: e.public.length }))}` });
+    foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, esc(ownedPathsSummary(e, translator)))}${fact('pub', ICON.pub, publicSummary(e, translator))}` });
 }
 
 function outside(model, { key, id, members }, translator) {
@@ -57,7 +62,7 @@ function opened(model, { id }, translator) {
     <header>${tagline('mod', translator)}<h3 class="font-mono truncate text-(color:--k)" title="${esc(id)}"><button type="button" class="select-node">${esc(id)}</button></h3><p class="line-clamp-3 wrap-anywhere" title="${esc(e.resp)}">${esc(e.resp)}</p></header>
     ${model.ancestors(id).length ? `<section>${locationHTML(model, id, translator)}</section>` : ''}
     <section class="grid gap-1.5">
-      ${counter('public', 'pub', ICON.pub, translatedHTML(translator, 'publicFiles.count', { count: e.public.length }))}
+      ${counter('public', 'pub', ICON.pub, publicSummary(e, translator))}
       ${counter('owned', 'file', ICON.folder, esc(ownedPathsSummary(e, translator)))}</section></div>`;
 }
 

@@ -529,6 +529,8 @@ class InspectionAssessment {
 
   final projects = <Map<String, Object?>>[];
   final facts = <Map<String, Object?>>[];
+  final missingDependencies = <Map<String, Object?>>[];
+  final _usersByRoot = <String, Map<String, Set<String>>>{};
   final unmatchedReachability = <UnmatchedReachabilityException>[];
   final violations = <Map<String, Object?>>[];
   final unknowns = <Map<String, Object?>>[];
@@ -1728,7 +1730,9 @@ class InspectionAssessment {
     Set<String> conflictedProjects,
     _RepeatedAdmission repeated,
   ) {
-    final reachability = plan.forbiddenReachability.isNotEmpty;
+    final reachability =
+        plan.forbiddenReachability.isNotEmpty ||
+        plan.structure.needsDependencyGraph;
     final files = plan.intraModuleFileCycles || reachability
         ? CodeFileDependencies(
             reachability: reachability,
@@ -1765,6 +1769,11 @@ class InspectionAssessment {
     }
     violations.addAll(cycles.diagnostics());
     if (files != null && reachability) {
+      if (plan.structure.needsDependencyGraph) {
+        missingDependencies.addAll(
+          _missingDependencies(plan.structure, files, _usersByRoot),
+        );
+      }
       violations.addAll(
         reachabilityDiagnostics(
           plan.forbiddenReachability,
@@ -1790,10 +1799,17 @@ class InspectionAssessment {
     CodeFileDependencies? files,
   ) {
     final unknownFiles = <(String, String)>{};
+    final rules = plan.structure;
+    final checkDirectives =
+        rules.strictLibraries || rules.forbidSelfDependencies;
     for (final fact in surviving) {
       facts.add(InspectionFactRow(projectId, fact));
-      if (fact.target is DirectNamedTarget) {
+      if (checkDirectives) _checkDirective(rules, fact, projectId);
+      if (fact.target case final DirectNamedTarget named) {
         files?.addNamed(fact, projectId);
+        if (rules.dependencyRoots.isNotEmpty) {
+          _recordDependencyUser(rules, named.dependencyKey, fact.source);
+        }
         if (_admitNamedBoundary(
           plan,
           projectId,
@@ -1807,6 +1823,53 @@ class InspectionAssessment {
       }
     }
     return unknownFiles;
+  }
+
+  void _recordDependencyUser(
+    StructuralConfiguration rules,
+    String key,
+    String source,
+  ) {
+    final root = rules.dependencyRoots[key];
+    if (root != null) ((_usersByRoot[root] ??= {})[key] ??= {}).add(source);
+  }
+
+  void _checkDirective(
+    StructuralConfiguration rules,
+    DirectDependencyFact fact,
+    String project,
+  ) {
+    if (rules.forbidSelfDependencies &&
+        fact.target is DirectLocalTarget &&
+        (fact.target as DirectLocalTarget).path == fact.source) {
+      violations.add(
+        inspectionDiagnostic(
+          'SELF_DEPENDENCY',
+          'A file cannot depend on itself.',
+          path: fact.source,
+          project: project,
+          pointer: '/structure/forbid_self_dependencies',
+          range: directRangeWire(fact.source, fact.span),
+        ),
+      );
+    }
+    if (!rules.strictLibraries) return;
+    final part =
+        fact.kind == DirectDirectiveKind.part ||
+        fact.kind == DirectDirectiveKind.partOf;
+    if (!part && fact.canonicalSpecifier) return;
+    violations.add(
+      inspectionDiagnostic(
+        part ? 'LIBRARY_PART_FORBIDDEN' : 'NONCANONICAL_DEPENDENCY_URI',
+        part
+            ? 'Expected an independent library.'
+            : 'Expected a canonical dependency URI.',
+        path: fact.source,
+        project: project,
+        pointer: '/structure/strict_libraries',
+        range: directRangeWire(fact.source, fact.span),
+      ),
+    );
   }
 
   // Local policy and graph projection borrow their independent visit inputs.
@@ -2535,4 +2598,35 @@ Iterable<Object> _placementCollisionKeys(
     if (canonical != null && main != null)
       (canonical, main, row.owner.id, row.special, relative),
   ];
+}
+
+// Retain only absence candidates until final replay proves completeness.
+Iterable<Map<String, Object?>> _missingDependencies(
+  StructuralConfiguration structure,
+  CodeFileDependencies files,
+  Map<String, Map<String, Set<String>>> usersByRoot,
+) sync* {
+  for (final (i, edge) in structure.requiredDependencies.indexed) {
+    if (files.contains(edge.from, edge.to)) continue;
+    yield inspectionDiagnostic(
+      'REQUIRED_DEPENDENCY_MISSING',
+      'Missing direct dependency on ${edge.to}.',
+      path: edge.from,
+      pointer: '/structure/required_dependencies/$i',
+    );
+  }
+  for (final group in usersByRoot.entries) {
+    final reached = files.reachableFrom(group.key);
+    for (final users in group.value.entries) {
+      for (final source in users.value) {
+        if (reached.contains(source)) continue;
+        yield inspectionDiagnostic(
+          'DEPENDENCY_USER_UNREACHABLE',
+          '${group.key} cannot reach this user of ${users.key}.',
+          path: source,
+          pointer: '/structure/dependency_roots/${users.key}',
+        );
+      }
+    }
+  }
 }

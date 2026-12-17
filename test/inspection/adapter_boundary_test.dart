@@ -118,7 +118,7 @@ Future<void> _codeCycles() async {
   final root = await _root();
   final names = ['a', 'b', 'c', 'd', 'e', 'f'];
   final policy = <String, Object?>{
-    'version': 2,
+    'version': 3,
     'projects': [
       for (final id in ['left', 'right'])
         {
@@ -1218,7 +1218,7 @@ Future<void> _namedMasks() async {
     await File('${root.path}/src/$file.unit').writeAsString('native fixture');
   }
   final policy = <String, Object?>{
-    'version': 2,
+    'version': 3,
     'projects': [
       {
         'id': 'app',
@@ -1513,7 +1513,7 @@ Future<Directory> _root() async {
 Map<String, Object?> _policy() => jsonObject(
   jsonDecode(
     jsonEncode({
-      'version': 2,
+      'version': 3,
       'projects': [
         {
           'id': 'app',
@@ -1716,7 +1716,7 @@ Future<void> _policyCapture() async {
   expect(plan.format.isSourcePath('x.unit'), true);
   expect(plan.format.sourceExtensions, {'.unit'});
   final foreignNamespacePolicy = <String, Object?>{
-    'version': 2,
+    'version': 3,
     'projects': <Object?>[],
     'scope': ['lib/'],
     'exclude': <String>[],
@@ -2738,7 +2738,7 @@ Future<Directory> _stageProjects() async {
       await _writeStagePackage(package, index);
     }
   }
-  await File('${root.path}/architecture.yaml').writeAsString("""version: 2
+  await File('${root.path}/architecture.yaml').writeAsString("""version: 3
 subsystems: []
 projects:
   - {id: left, adapter: dart, package_roots: [left/0/, left/1/, left/2/, left/3/, left/4/, left/5/]}

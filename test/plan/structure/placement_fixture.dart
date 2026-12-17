@@ -107,7 +107,7 @@ final class PlacementFixture {
 
   Future<void> writePolicy() async {
     final policy = <String, Object?>{
-      'version': 2,
+      'version': 3,
       'projects': [
         {
           'id': 'app',

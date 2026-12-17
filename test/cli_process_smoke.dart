@@ -97,7 +97,7 @@ class _CliProbe {
     const name = 'selected.yaml';
     final policy = File(p.join(root.path, name));
     const header = """
-version: 2
+version: 3
 projects: []
 scope: [ui/, billing/]
 exclude: []

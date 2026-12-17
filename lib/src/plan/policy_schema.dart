@@ -44,11 +44,11 @@ PolicyDiagnostic? validatePolicySchema(
       );
     }
   }
-  if (policy['version'] != 2) {
+  if (policy['version'] != 3) {
     return const PolicyDiagnostic(
       'POLICY_VERSION_UNSUPPORTED',
       'error',
-      'Only policy version 2 is supported.',
+      'Only policy version 3 is supported.',
       '/version',
     );
   }
@@ -458,22 +458,17 @@ String? _validateNode(Object? value, String pointer) {
   final node = value as Map<Object?, Object?>;
   final entityError = _validateEntity(node, pointer);
   if (entityError != null) return entityError;
-  for (final key in [
-    'owns',
-    'public',
-    'allows',
-    if (node.containsKey('contracts')) 'contracts',
-    if (node.containsKey('routes')) 'routes',
+  for (final (key, validate) in const [
+    ('owns', _schemaPath),
+    ('public', _schemaPath),
+    ('allows', _identifier),
+    ('contracts', _nonemptyString),
+    ('routes', _identifier),
   ]) {
-    final error = _validateArray(
-      node[key],
-      (key == 'allows' || key == 'routes')
-          ? _identifier
-          : key == 'contracts'
-          ? _nonemptyString
-          : _schemaPath,
-      '$pointer/$key',
-    );
+    if (!node.containsKey(key) || (key == 'public' && node[key] == 'all')) {
+      continue;
+    }
+    final error = _validateArray(node[key], validate, '$pointer/$key');
     if (error != null) return error;
   }
   return null;
@@ -539,6 +534,10 @@ String? _validateStructure(
   final structure = policy['structure'];
   const pointer = '/structure';
   final error = _validateFields(structure, [], [
+    'strict_libraries',
+    'forbid_self_dependencies',
+    'required_dependencies',
+    'dependency_roots',
     'occupancy',
     'discovery',
     'routes',
@@ -551,9 +550,56 @@ String? _validateStructure(
   if (routeError != null) return routeError;
   final discoveryError = _validateDiscovery(block, format, admitsTemplate);
   if (discoveryError != null) return discoveryError;
-  return _validateOccupancy(block) ??
+  return _validateGraphStructure(block, format) ??
+      _validateOccupancy(block) ??
       _validateRequiredFiles(block, admitsTemplate) ??
       _validateForbiddenPaths(block);
+}
+
+String? _validateGraphStructure(
+  Map<Object?, Object?> block,
+  ProjectFormat format,
+) {
+  for (final flag in const ['strict_libraries', 'forbid_self_dependencies']) {
+    if (block.containsKey(flag) && block[flag] is! bool) {
+      return '/structure/$flag';
+    }
+  }
+  return _validateRequiredEdges(block) ??
+      _validateDependencyRoots(block, format);
+}
+
+String? _validateRequiredEdges(Map<Object?, Object?> block) {
+  if (!block.containsKey('required_dependencies')) return null;
+  const at = '/structure/required_dependencies';
+  final rows = block['required_dependencies'];
+  if (rows is! List<Object?>) return at;
+  for (final (i, row) in rows.indexed) {
+    final error = _validateFields(row, ['from', 'to'], [], '$at/$i');
+    if (error != null) return error;
+    for (final key in const ['from', 'to']) {
+      if (!_schemaPath((row as Map<Object?, Object?>)[key])) {
+        return '$at/$i/$key';
+      }
+    }
+  }
+  return null;
+}
+
+String? _validateDependencyRoots(
+  Map<Object?, Object?> block,
+  ProjectFormat format,
+) {
+  if (!block.containsKey('dependency_roots')) return null;
+  const at = '/structure/dependency_roots';
+  final roots = block['dependency_roots'];
+  if (roots is! Map<Object?, Object?>) return at;
+  for (final entry in roots.entries) {
+    if (!format.admitsUseSelector(entry.key) || !_schemaPath(entry.value)) {
+      return '$at/${_pointerKey(entry.key?.toString() ?? 'null')}';
+    }
+  }
+  return null;
 }
 
 String? _validateOccupancy(Map<Object?, Object?> block) {
@@ -1236,12 +1282,16 @@ String? _validateReachability(
     final error = _validateFields(
       entry.value,
       ['from', 'to'],
-      ['ignore_edges'],
+      ['except_from', 'ignore_edges'],
       pointer,
     );
     if (error != null) return error;
     final rule = entry.value as Map<Object?, Object?>;
-    for (final role in ['from', 'to']) {
+    for (final role in [
+      'from',
+      'to',
+      if (rule.containsKey('except_from')) 'except_from',
+    ]) {
       final selectors = rule[role];
       final location = '$pointer/$role';
       if (selectors is! List<Object?> || selectors.isEmpty) return location;

@@ -124,7 +124,8 @@ function moduleCard(context, e, isOpen, requestedSection) {
     <section class="border-t">${accordionHTML([
       linksHTML('outgoing', 'links.outgoing', context.model.uses(e.id).map(l => l.to), 'allows'),
       linksHTML('incoming', 'links.incoming', context.model.usedBy(e.id).map(l => l.from)),
-      e.public.length ? sectionHTML('public', 'publicFiles.heading', e.public, paths => pathsHTML(paths, publicRow(e.id)), { field: 'public' }) : emptyHTML(translateHTML('publicFiles.empty')),
+      e.allPublic ? emptyHTML(translateHTML('publicFiles.all')) :
+        e.public.length ? sectionHTML('public', 'publicFiles.heading', e.public, paths => pathsHTML(paths, publicRow(e.id)), { field: 'public' }) : emptyHTML(translateHTML('publicFiles.empty')),
       e.owns.length ? sectionHTML('owned', 'ownership.heading', e.owns, ownedHTML, { field: 'owns' }) : emptyHTML(translateHTML('ownership.empty')),
       e.contracts.length ? sectionHTML('contracts', 'details.contracts', e.contracts, references => references.map(contractReferenceHTML).join(''), { field: 'contracts' }) : '',
     ])}</section>`;

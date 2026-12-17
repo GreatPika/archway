@@ -25,7 +25,7 @@ environment:
 ''');
   }
   await File('${root.path}/architecture.yaml').writeAsString('''
-version: 2
+version: 3
 subsystems: []
 projects:
   - id: workspace

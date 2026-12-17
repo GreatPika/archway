@@ -32,7 +32,7 @@ missing relevant ranges before drawing conclusions or editing.
 - [Contracts](contracts/README.md) define observable behavior. Schemas own
   shape. The corresponding text owns precedence, ordering and uncertainty.
 - [Architecture](docs/spec/architecture.md) describes internal boundaries.
-  [Module tests](test/module_structure_test.dart) enforce dependency rules.
+  The [root policy](architecture.yaml) enforces them through the [self-check workflow](docs/spec/architecture.md#checking-archway).
   Consult the applicable [ADRs](docs/adr/README.md) before changing a boundary.
   Follow the catalog lifecycle and verification instructions when changing
   a decision or moving its owners.

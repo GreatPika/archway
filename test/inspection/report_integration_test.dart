@@ -18,7 +18,7 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString(
-      'version: 2\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: [{id: loop, responsibility: Loop, parent: loop}]\n',
+      'version: 3\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: [{id: loop, responsibility: Loop, parent: loop}]\n',
     );
     final report = await Inspection(adapter: dartAdapterBinding)
         .check(RepositorySelection(root.path));

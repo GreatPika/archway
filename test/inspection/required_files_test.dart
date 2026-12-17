@@ -31,7 +31,7 @@ void main() {
     await Directory('${root.path}/pkg/DIRECTORY').create();
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 2,
+        'version': 3,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -191,7 +191,7 @@ void main() {
       await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -314,7 +314,7 @@ void main() {
       ];
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -443,7 +443,7 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 2,
+            'version': 3,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -588,7 +588,7 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 2,
+            'version': 3,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -685,7 +685,7 @@ void main() {
         await main.writeAsString('name: $name');
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 2,
+            'version': 3,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -876,7 +876,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -1044,7 +1044,7 @@ void _expectPrunedSourceObligations(Map<String, Object?> payload) {
 }
 
 const _prunedSourceCoveragePolicy = '''
-version: 2
+version: 3
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [pkg/, empty/]
