@@ -3,7 +3,7 @@
   "subsystems": [],
   "projects": [
     {
-      "id": "legacy",
+      "id": "web",
       "adapter": "typescript",
       "tsconfig": "tsconfig.json"
     }

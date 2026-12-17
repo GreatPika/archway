@@ -1441,7 +1441,7 @@ void _verifyPayload(
   }
 }
 
-// Manually migrated fixture: the first-declared subsystem sorts last. A direct
+// The first-declared subsystem sorts last. A direct
 // grant follows the order, while the observed reverse import has no grant.
 const _layeredPolicy = '''
 version: 3

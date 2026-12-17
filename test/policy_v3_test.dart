@@ -36,7 +36,7 @@ Future<Map<String, Object?>> _run(
 }
 
 void main() {
-  test('a v2 policy fails before inspection in a v3 envelope', () async {
+  test('unsupported policy versions fail before inspection in the current envelope', () async {
     final root = await dartFixture(
       policy: dartPolicy.replaceFirst('version: 3', 'version: 2'),
     );

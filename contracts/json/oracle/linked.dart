@@ -19,7 +19,7 @@ import 'reachability.dart'
 import 'validation.dart' show escapePointerSegment, require;
 
 // Each independently supplied finite evidence role remains explicit at the shared
-// command dispatch; keeping specialized admission here preserves the legacy route.
+// command dispatch to avoid combining unrelated evidence inventories.
 // ignore: number-of-parameters, halstead-volume
 void verifyLinked(
   Map<String, Object?> result,
@@ -66,7 +66,7 @@ void verifyLinked(
 }
 
 // Inactive channel refusal and active rule/inventory admission form one gate:
-// legacy filtering is safe only after this complete route judgment.
+// filter diagnostics only after validating the complete inventory.
 // ignore: halstead-volume
 void _verifyReachabilityRoute(
   Map<String, Object?> result,

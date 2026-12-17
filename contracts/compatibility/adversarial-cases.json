@@ -164,8 +164,8 @@
     },
     {
       "id": "R03",
-      "input": "Genuine prepared stable SDK patch absent from the former exact list, with language within bundled analyzer capability",
-      "expected": "Admit by capability and verified identity; successful project analysis retains the actual exact SDK version, without list-only denial",
+      "input": "Prepared stable SDK with a language version within bundled analyzer capability",
+      "expected": "Admit by capability and verified identity. Successful analysis retains the exact SDK version.",
       "verification": "test/dart_inspection_test.dart: prepared Dart import checks its physical boundary and CLI envelope, executed with the genuine additional SDK"
     },
     {

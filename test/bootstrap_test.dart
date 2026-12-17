@@ -9,26 +9,6 @@ import 'package:test/test.dart';
 // assert exact created and residual outcomes at the same Bootstrap boundary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
-  test('init preserves the legacy guide without migrating it', () async {
-    final root = await Directory.systemTemp.createTemp('archway-legacy-');
-    addTearDown(() => root.delete(recursive: true));
-    final legacy = File('${root.path}/ARCHITECTURE_AGENT.md');
-    await legacy.writeAsString('user-maintained legacy guide');
-    final preview = await Bootstrap().initialize(root.path, 'dart', true);
-    expect(preview.outcome, 'planned');
-    expect(preview.plannedPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-    expect(await root.list().length, 1);
-    final result = await Bootstrap().initialize(root.path, 'dart', false);
-    expect(result.outcome, 'created');
-    expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
-    expect(await legacy.readAsString(), 'user-maintained legacy guide');
-    expect(await root.list().length, 3);
-    expect(
-      await File('${root.path}/ARCHITECTURE.md').readAsString(),
-      preview.plannedFiles.last.content,
-    );
-  });
-
   test(
     'existing guide files, directories and dangling links prevent all writes',
     () async {
@@ -122,17 +102,23 @@ void main() {
   );
 
   test(
-    'normal init exclusively creates exactly the two previewed files',
+    'init creates the two previewed files and preserves unrelated files',
     () async {
       final root = await Directory.systemTemp.createTemp('archway-create-');
       addTearDown(() => root.delete(recursive: true));
+      final notes = File('${root.path}/notes.md');
+      await notes.writeAsString('project notes');
       final preview = await Bootstrap().initialize(root.path, 'dart', true);
+      expect(preview.outcome, 'planned');
+      expect(preview.plannedPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
+      expect(await root.list().length, 1);
       final result = await Bootstrap().initialize(root.path, 'dart', false);
       expect(result.outcome, 'created');
       expect(result.createdPaths, ['architecture.yaml', 'ARCHITECTURE.md']);
       expect(result.plannedFiles, isEmpty);
       expect(result.residualPaths, isEmpty);
-      expect(await root.list().length, 2);
+      expect(await notes.readAsString(), 'project notes');
+      expect(await root.list().length, 3);
       for (final file in preview.plannedFiles) {
         expect(
           await File('${root.path}/${file.path}').readAsString(),
