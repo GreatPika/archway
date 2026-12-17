@@ -1827,10 +1827,15 @@ class InspectionAssessment {
         fact.source,
         path,
         includeDirect: false,
+        assigned: (
+          source: _files[fact.source]?.ownership,
+          target: _files[path]?.ownership,
+        ),
       ),
       _ => null,
     };
-    if (fact.target case DirectLocalTarget(path: final path?)) {
+    if (fact.target case DirectLocalTarget(path: final path?)
+        when !plan.forbiddenDependencies.isEmpty) {
       _recordDirectViolations(
         plan
             .directLocalMatches(

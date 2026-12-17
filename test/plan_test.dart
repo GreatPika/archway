@@ -3030,6 +3030,52 @@ examples:
       expect((result.ownership, result.ownerId), (state, id), reason: path);
     }
   });
+  test('local permission rejects stale or unrelated file assignments', () {
+    const source = 'app/main.dart';
+    const target = 'core/private.dart';
+    final prior = Plan.validated(
+      [],
+      ['./'],
+      [],
+      [
+        PlanNode('app', 'App', ['./'], [], [], [], 0),
+      ],
+      format: dartProjectFormat,
+    );
+    final plan = Plan.validated(
+      [],
+      ['./'],
+      [],
+      [
+        PlanNode('app', 'App', ['app/'], [], ['core'], [], 0),
+        PlanNode('core', 'Core', ['core/'], ['core/api.dart'], [], [], 1),
+      ],
+      format: dartProjectFormat,
+    );
+    for (final row in [
+      prior.owner(target),
+      plan.owner('core/api.dart'),
+      const Ownership(target, 'owned', 'app'),
+      plan.owner(target),
+      null,
+    ]) {
+      final pair = plan.localPathPermission(
+        source,
+        target,
+        assigned: (source: plan.owner(source), target: row),
+      );
+      expect((pair.target.path, pair.target.ownerId), (target, 'core'));
+      expect(
+        (pair.decision?.reason, pair.decision?.rulePointer),
+        ('target_not_public', '/nodes/1/public'),
+      );
+    }
+    final unowned = plan.localPathPermission('../escape', 'other/file');
+    expect(
+      (unowned.source, unowned.target.ownership, unowned.decision),
+      (null, 'unowned', null),
+    );
+  });
   test('rejects overlapping future ownership even when excluded', () async {
     final result = await loadPolicy({
       'version': 2,
