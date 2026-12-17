@@ -385,18 +385,7 @@ void _resolveBindingRoles(
   for (final bindings in projects.values) {
     for (final entry in bindings.entries) {
       final binding = entry.value;
-      for (final rules in binding.collections.values) {
-        final conflict = conflictingRequiredDeclaration(rules);
-        if (conflict == null) continue;
-        throw PolicyAdmissionError(
-          PolicyDiagnostic(
-            'REQUIRED_DEPENDENCY_CONFLICT',
-            'error',
-            'Required dependency is denied by its section rules.',
-            conflict,
-          ),
-        );
-      }
+      _validateRequiredDeclarations(binding);
       final prefix = binding.root == './' ? '' : binding.root;
       final lexical = paths
           .classify('$prefix${format.mainManifestBasename}')
@@ -409,6 +398,21 @@ void _resolveBindingRoles(
         ),
       );
     }
+  }
+}
+
+void _validateRequiredDeclarations(PackageDependencyBinding binding) {
+  for (final rules in binding.collections.values) {
+    final conflict = conflictingRequiredDeclaration(rules);
+    if (conflict == null) continue;
+    throw PolicyAdmissionError(
+      PolicyDiagnostic(
+        'REQUIRED_DEPENDENCY_CONFLICT',
+        'error',
+        'Required dependency is denied by its section rules.',
+        conflict,
+      ),
+    );
   }
 }
 

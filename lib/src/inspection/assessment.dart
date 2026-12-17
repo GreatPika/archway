@@ -1853,7 +1853,7 @@ class InspectionAssessment {
 
   // One Plan result supplies independent uncertainty and its principal diagnostic.
   // Direct and ordinary uncertainty meet here so one occurrence emits one unknown.
-  // ignore: source-lines-of-code, number-of-parameters, halstead-volume, cyclomatic-complexity
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
   bool _admitNamedBoundary(
     Plan plan,
     String projectId,
