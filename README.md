@@ -1,43 +1,99 @@
 # Archway
 
-Archway checks **Dart** dependencies against an explicit architecture policy.
-See [Archway’s policy](architecture.yaml) and its
-[interactive graph](https://greatpika.github.io/archway/) for a working example.
+Archway checks Dart imports against rules you define in YAML. You can let
+the UI depend on business logic and catch imports that go the other way.
 
-## Install
+See [Archway’s own rules](architecture.yaml) and [interactive graph](https://greatpika.github.io/archway/).
 
-See [GitHub Releases](https://github.com/GreatPika/archway/releases) for published versions.
+## Install from main
 
-Use Git and a stable Dart SDK satisfying the [package constraint](pubspec.yaml).
-Replace `REVISION` with a Git commit or tag.
+Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: REVISION}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: main}}'
 archway --help
 ```
 
-Follow Dart's PATH instructions if needed. Repeat the command to reinstall
-this revision. To update, select the new commit in `ref`. Uninstall with
-`dart uninstall archway`.
+If you install an older tag, use its README for the matching policy format.
 
-## First project
+## Catch a forbidden import
 
-Run `archway init` at the project root to create `architecture.yaml` without overwriting it.
-Declare modules and direct grants. Prepare dependencies before running `check`.
-Archway never installs dependencies or runs project code.
+In an **empty directory**, use a Unix shell to create a Dart package where
+`core` imports a title from the UI.
 
 ```sh
-archway validate --format text
-archway check --format text
-archway export --format html --out architecture.html
+printf 'name: demo\nenvironment:\n  sdk: ^3.14.0\n' > pubspec.yaml
+mkdir -p lib/app lib/core
+echo 'const title = "Demo";' > lib/app/title.dart
+echo "import '../app/title.dart';
+const label = title;" > lib/core/label.dart
+dart pub get
 ```
 
-Open the HTML locally in a browser with JavaScript enabled. It shows declared
-permissions offline. Policy queries work even for planned files.
-Run `check` to inspect actual dependencies and detect inputs that changed during analysis.
+Save this as `architecture.yaml` beside `pubspec.yaml`. The `allows` lists
+let `app` import `core` and forbid the reverse.
 
-Use `--root PATH` from another directory. See the [command reference](contracts/json/public-contract.md#cli-grammar),
-[exit codes](contracts/json/public-contract.md#exact-statusexit-mapping),
-and [policy schema](contracts/json/policy.schema.json).
+```yaml
+version: 3
+projects:
+  - {id: demo, adapter: dart, package_roots: [./]}
+scope: [lib/]
+exclude: []
+subsystems: []
+nodes:
+  - id: app
+    responsibility: Display the user interface
+    owns: [lib/app/]
+    allows: [core]
+    public: all
+  - id: core
+    responsibility: Define business rules
+    owns: [lib/core/]
+    allows: []
+    public: all
+```
 
-[Contributing to Archway](AGENTS.md)
+```sh
+archway check --format text
+```
+
+The check exits with code `1` because `core` imports `app`.
+
+```text
+  error DEPENDENCY_NOT_ALLOWED: Local dependency violates the declared boundary.
+    Path: lib/core/label.dart
+    Policy: architecture.yaml#/nodes/1/allows
+```
+
+Reverse the dependency so the UI reads the label from `core`.
+The check now prints `check: ok` and exits with code `0`.
+
+```sh
+echo 'const label = "Demo";' > lib/core/label.dart
+echo "import '../core/label.dart';
+const title = label;" > lib/app/title.dart
+archway check --format text
+```
+
+## Check a planned import
+
+Even before `page.dart` exists, this query returns `"policy_decision":"allowed"`.
+
+```sh
+archway allows --paths lib/app/page.dart lib/core/label.dart
+```
+
+## Use Archway in your project
+
+Run `archway init` at the project root to create `architecture.yaml` without
+overwriting an existing file. Define the project, scope and modules as above.
+Prepare dependencies before running `check`. Archway never installs dependencies
+or executes project code.
+
+To explore declared permissions offline, run
+`archway export --format html --out architecture.html` and open the file
+in a browser with JavaScript enabled.
+
+[Commands](contracts/json/public-contract.md#cli-grammar) ·
+[Exit codes](contracts/json/public-contract.md#exact-statusexit-mapping) ·
+[Policy schema](contracts/json/policy.schema.json)
