@@ -1,18 +1,18 @@
 # GitHub release notes
 
 Keep published history in [GitHub Releases](https://github.com/GreatPika/archway/releases).
-Draft in English outside the repository. Cover changes since the previous tag
-using the [Codex format](https://github.com/openai/codex/releases/tag/rust-v0.177.0).
+Draft in English outside the repository. Never move or reuse a published tag.
 
+- During preview, bump the minor version for features or breaking changes and
+  the patch version for compatible fixes. Skip internal-only releases.
+- [Prepare the version](../../tool/ci/README.md#preparing-package-release-identity)
+  and pin the README install command to the same tag. Test the candidate and
+  its examples before tagging. Verify public installation in tag CI before publishing.
 - Use tag `vX.Y.Z` and title `Archway X.Y.Z`. Mark previews as prereleases.
-- Lead with `## Breaking Changes` when needed. Explain who is affected, what
-  changed and how to migrate, including policy, JSON or SDK requirements.
-- Use `## New Features`, `## Bug Fixes`, `## Documentation` and `## Chores`
-  in that order. Skip empty sections. Group related changes into one short
-  bullet per outcome, ending with PR references like `(#123, #124)` or commit links.
-- End with `## Changelog`. Write `Full Changelog:` followed by the GitHub
-  comparison URL for the previous and current tags, then list merged PRs
-  as `- #123 Title @author`. For the first release, link the tagged source.
-- Verify the tag, version, links and examples against the
-  [release candidate](../../tool/ci/README.md#preparing-package-release-identity).
-  Report only checks actually run and identify relevant skips.
+- Lead with `## Breaking Changes` when needed. Identify affected users and give
+  migration steps for SDK, policy, command and output changes.
+- Use `## New Features`, `## Bug Fixes` and `## Documentation` in that order.
+  Skip empty sections. Group changes since the previous tag by user outcome.
+  Aim for three to five short bullets overall. Link details where useful.
+- End with a `Full Changelog` link comparing the two tags, or link the tagged
+  source for the first release. Verify links and report checks and skips separately.

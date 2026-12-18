@@ -5,16 +5,17 @@ the UI depend on business logic and catch imports that go the other way.
 
 See [Archway’s own rules](architecture.yaml) and [interactive graph](https://greatpika.github.io/archway/).
 
-## Install from main
+## Install the preview
 
 Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: main}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.3.0}}'
 archway --help
 ```
 
-If you install an older tag, use its README for the matching policy format.
+To upgrade, repeat the command with the desired [release tag](https://github.com/GreatPika/archway/releases).
+Use that tag’s README for the matching policy format.
 
 ## Catch a forbidden import
 
