@@ -3,6 +3,15 @@
 Keep published history in [GitHub Releases](https://github.com/GreatPika/archway/releases).
 Draft in English outside the repository. Never move or reuse a published tag.
 
+## Link every change
+
+End each change bullet with one link in parentheses, or two for grouped changes.
+Prefer the merged PR (`#123`). Otherwise link the full commit SHA and show its
+first seven characters in code font. Extend the prefix until unique. Verify
+each link against the change and the release range.
+
+## Prepare and publish
+
 - During preview, bump the minor version for features or breaking changes and
   the patch version for compatible fixes. Skip internal-only releases.
 - [Prepare the version](../../tool/ci/README.md#preparing-package-release-identity)
@@ -13,6 +22,6 @@ Draft in English outside the repository. Never move or reuse a published tag.
   migration steps for SDK, policy, command and output changes.
 - Use `## New Features`, `## Bug Fixes` and `## Documentation` in that order.
   Skip empty sections. Group changes since the previous tag by user outcome.
-  Aim for three to five short bullets overall. Link details where useful.
+  Aim for three to five short bullets overall.
 - End with a `Full Changelog` link comparing the two tags, or link the tagged
   source for the first release. Verify links and report checks and skips separately.

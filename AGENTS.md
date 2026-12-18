@@ -34,8 +34,8 @@ For other commands, use `dart run bin/archway.dart --help`.
 - Apply [README rules](.agents/rules/readme.md) to README edits and reviews.
   Use [documentation review](.agents/skills/documentation-review/SKILL.md) for doc reviews and audits.
 - After [Explorer](tool/explorer/) edits, run `npm ci --ignore-scripts`, `npm run build` and `npm test` there.
-- See [CI](tool/ci/README.md) for fixtures and installed checks,
-  [release notes](.agents/rules/releases.md) for GitHub release drafts and reviews.
+- See [CI](tool/ci/README.md) for fixtures and installed checks.
+- Follow [GitHub release notes](.agents/rules/releases.md) for drafts, reviews and change links.
 - Use [architecture design](.agents/skills/architecture-design/SKILL.md) to create or edit formal
   designs or for explicitly requested reviews of named designs.
 - Use [Change Contract](.agents/skills/change-contract/SKILL.md) for requested or required formal
