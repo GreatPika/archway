@@ -1,7 +1,13 @@
 # Dart package checks
 
+Use workflow path filters instead of skip directives. [Package checks](../../.github/workflows/dart-package.yml)
+run on three hosts. [Explorer](../../.github/workflows/explorer.yml) and
+[ADR checks](../../.github/workflows/decisions.yml) run independently on Linux.
+Update each filter when its inputs change, including ADR owners outside `lib/`.
+Release tags run all three workflows regardless of paths.
+
 If the [published revision](https://greatpika.github.io/archway/revision.txt) trails `main`,
-run [Architecture Pages](../../.github/workflows/architecture.yml) on `main`.
+wait for the scheduled refresh or run [Architecture Pages](../../.github/workflows/architecture.yml) on `main`.
 
 ## Optional genuine Dart and Flutter fixtures
 

@@ -3,6 +3,15 @@ name: Architecture Pages
 on:
   push:
     branches: [main]
+    paths:
+      - 'bin/**'
+      - 'lib/**'
+      - architecture.yaml
+      - pubspec.yaml
+      - pubspec.lock
+      - 'contracts/**'
+      - analysis_options.yaml
+      - .github/workflows/architecture.yml
   workflow_dispatch:
   schedule:
     # Recover skipped pushes and failed deployments.
