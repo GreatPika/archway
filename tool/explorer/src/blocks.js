@@ -12,17 +12,17 @@ function openButtonHTML(id, kind, translator) {
   const typeName = dictionaryTypeByKind[kind];
   const tooltip = translatedHTML(translator, `${typeName}.open`);
   const ariaLabel = translatedHTML(translator, `${typeName}.openAriaLabel`, { id });
-  return `<button type="button" class="btn card-action relative z-10" data-variant="ghost" data-size="icon-xs" data-open="${esc(id)}" title="${tooltip}" aria-label="${ariaLabel}">${ICON.open}</button>`;
+  return `<button type="button" class="btn card-action row-end-2 relative z-10" data-variant="outline" data-size="icon-sm" data-open="${esc(id)}" title="${tooltip}" aria-label="${ariaLabel}">${ICON.open}</button>`;
 }
 const fact = (k, icon, text, title = '') => `<span class="k-${k} flex items-center gap-1.5 text-(color:--k)"${title && ` title="${title}"`}>${icon}${text}</span>`;
 const SMALL = 'text-xs text-muted-foreground';
-const chip = (k, name, title = '') => `<span class="badge k-${k}"${title && ` title="${esc(title)}"`}><i></i><span class="truncate">${esc(name)}</span></span>`;
+const chip = (k, name, title = '') => `<span class="badge k-${k}"${title && ` title="${esc(title)}"`}><i></i><span class="wrap-anywhere whitespace-normal">${esc(name)}</span></span>`;
 
 const card = (k, look, id, key, translator, { resp = '', body = '', foot = '', selectionAriaLabel = '' }) =>
   `<div class="n ${look} k-${k} el card text-left cursor-pointer" data-size="sm" data-el="${esc(key)}" data-id="${esc(id)}" title="${esc(id)}">
-    <header>${tagline(k, translator)}
-      <h3 class="font-mono truncate text-(color:--k)"><button type="button" class="select-node"${selectionAriaLabel && ` aria-label="${selectionAriaLabel}"`}>${esc(id)}</button></h3>
-      ${openButtonHTML(id, k, translator)}${resp && `<p class="col-span-full line-clamp-2 wrap-anywhere">${esc(resp)}</p>`}</header>
+    <header class="items-center">${tagline(k, translator)}
+      <h3 class="col-span-full font-mono wrap-anywhere text-(color:--k)"><button type="button" class="select-node"${selectionAriaLabel && ` aria-label="${selectionAriaLabel}"`}>${esc(id)}</button></h3>
+      ${openButtonHTML(id, k, translator)}${resp && `<p class="col-span-full wrap-anywhere">${esc(resp)}</p>`}</header>
     ${body && `<section>${body}</section>`}${foot && `<footer class="flex-wrap gap-x-3 gap-y-1 text-xs">${foot}</footer>`}</div>`;
 
 const MAX_MEMBER_CHIPS = 6;
@@ -45,7 +45,7 @@ function publicSummary(e, translator) {
 
 function module(model, id, translator) {
   const e = model.get(id);
-  return card('mod', 'w-56', id, id, translator, { selectionAriaLabel: translatedHTML(translator, 'module.selectAriaLabel', { id }), resp: e.resp,
+  return card('mod', 'w-68', id, id, translator, { selectionAriaLabel: translatedHTML(translator, 'module.selectAriaLabel', { id }), resp: e.resp,
     foot: `${fact('file', e.owns.some(o => o.endsWith('/')) ? ICON.folder : ICON.file, esc(ownedPathsSummary(e, translator)))}${fact('pub', ICON.pub, publicSummary(e, translator))}` });
 }
 
@@ -59,7 +59,7 @@ function opened(model, { id }, translator) {
   const e = model.get(id);
   const counter = (section, k, icon, text) => `<button type="button" class="btn justify-start relative z-10" data-variant="outline" data-size="sm" data-show-section="${section}">${fact(k, icon, text)}</button>`;
   return `<div class="n n-big k-mod el card w-80" data-el="${esc(id)}" data-id="${esc(id)}">
-    <header>${tagline('mod', translator)}<h3 class="font-mono truncate text-(color:--k)" title="${esc(id)}"><button type="button" class="select-node">${esc(id)}</button></h3><p class="line-clamp-3 wrap-anywhere" title="${esc(e.resp)}">${esc(e.resp)}</p></header>
+    <header>${tagline('mod', translator)}<h3 class="col-span-full font-mono wrap-anywhere text-(color:--k)" title="${esc(id)}"><button type="button" class="select-node">${esc(id)}</button></h3><p class="wrap-anywhere" title="${esc(e.resp)}">${esc(e.resp)}</p></header>
     ${model.ancestors(id).length ? `<section>${locationHTML(model, id, translator)}</section>` : ''}
     <section class="grid gap-1.5">
       ${counter('public', 'pub', ICON.pub, publicSummary(e, translator))}

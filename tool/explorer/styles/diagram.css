@@ -14,6 +14,7 @@
 .n-sub { background: color-mix(in oklab, var(--k) 8%, var(--card)); }
 .n-out { background: var(--background); box-shadow: none; border: 1px dashed color-mix(in oklab, var(--k) 55%, transparent); }
 .n-out:hover { border-color: var(--k); }
+.n .badge { height: auto; }
 .where .badge { transition: none; }
 .where .v:not(.fit) > .badge:last-child { flex-shrink: 1; }
 
@@ -28,5 +29,6 @@
 .dim { opacity: .25; }
 .edge.dim { opacity: .3; }
 .el, .band, .edge, .elabel { transition: opacity .2s, box-shadow .15s; }
+.select-node { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 .select-node::after { content: ''; position: absolute; inset: 0; cursor: pointer; }
 .n:has(.select-node:focus-visible), .band-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }

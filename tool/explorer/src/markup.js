@@ -14,7 +14,7 @@ export function translatedHTML(translator, key, values, trustedSlots) {
 export const icon = (name, size = 14) => `<svg width="${size}" height="${size}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 export const ICON = {
   sub: icon('layout-grid'), layer: icon('layers'), mod: icon('box'), file: icon('file'), folder: icon('folder'), pub: icon('log-in'),
-  open: icon('arrow-up-right'), warn: icon('triangle-alert', 12), down: icon('arrow-down', 20),
+  open: icon('chevron-right', 16), warn: icon('triangle-alert', 12), down: icon('arrow-down', 20),
 };
 export const tile = (k, sm, picture = ICON[k]) => `<span class="k-${k} ${sm ? 'size-5' : 'size-6'} grid place-items-center shrink-0 rounded-sm bg-(--k)/20 text-(color:--k)">${picture}</span>`;
 export const named = (k, html, cls = '') => `<span class="k-${k} font-mono text-(color:--k) ${cls}">${html}</span>`;
