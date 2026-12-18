@@ -20,6 +20,7 @@ class DartResourceAdmission {
   final String _path;
   final InputObservation _observation;
   DartResourceAdmission._(this._path, this._observation);
+  late final String _endpoint = _canonicalEndpoint(_observation);
 
   String canonicalPath({required String expectedKind}) {
     final item = _observation;
@@ -30,7 +31,7 @@ class DartResourceAdmission {
         observedKind: item.kind,
       );
     }
-    return _canonicalEndpoint(item);
+    return _endpoint;
   }
 }
 
@@ -221,8 +222,13 @@ class _FileDigestCache {
   int _fileBytes = 0;
 
   String hash(String native, List<int> current) {
+    // These repeatedly read Pub inputs can fall just below the ordinary
+    // threshold. Reuse still requires equality of every freshly read byte.
+    final smallerPubInput =
+        native.endsWith('/.dart_tool/package_config.json') ||
+        native.endsWith('/pubspec.lock');
     if (current is! Uint8List ||
-        current.length < 32 * 1024 ||
+        current.length < (smallerPubInput ? 16 : 32) * 1024 ||
         current.length > 2 * 1024 * 1024) {
       return observationFileHash(current);
     }

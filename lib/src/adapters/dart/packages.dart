@@ -30,6 +30,26 @@ class DartPubDecodes {
   final _yaml = <String, ({String text, Object? value})>{};
   final _json = <String, ({String text, Object? value})>{};
 
+  final _folderPaths = <(String, String, String), DartPackageFolderSpelling>{};
+
+  DartPackageFolderSpelling? projectFolderPath(
+    String configPath,
+    String root,
+    String package,
+  ) {
+    if (root.length + package.length > 1024) {
+      return _projectFolderPath(configPath, root, package);
+    }
+    final key = (configPath, root, package);
+    final previous = _folderPaths[key];
+    if (previous != null) return previous;
+    final value = _projectFolderPath(configPath, root, package);
+    if (value != null && _folderPaths.length < 1024) {
+      _folderPaths[key] = value;
+    }
+    return value;
+  }
+
   Object? yaml(String text, String path, ProvenanceOwner owner) =>
       _decode(_yaml, text, path, (_) => parseProvenanceYaml(text, path, owner));
 
@@ -52,7 +72,7 @@ class DartPubDecodes {
       return previous.value;
     }
     final retain =
-        text.length <= 16384 && (previous != null || entries.length < 16);
+        text.length <= 32768 && (previous != null || entries.length < 16);
     final value = parse(retain);
     if (retain) {
       entries[path] = (text: text, value: value);
@@ -114,6 +134,26 @@ final class _Evidence<T> extends _PubStage<T> {
 final class _Decision<T> extends _PubStage<T> {
   final DartProvenance provenance;
   const _Decision(this.provenance);
+}
+
+class DartPackageFolderSpelling {
+  final Uri root;
+  final Uri lib;
+  DartPackageFolderSpelling(this.root, this.lib);
+  late final String libPath = p.normalize(lib.toFilePath());
+}
+
+DartPackageFolderSpelling? _projectFolderPath(
+  String config,
+  String root,
+  Object? package,
+) {
+  final rootUri = File(config).uri.resolve(root);
+  if (rootUri.scheme != 'file') return null;
+  final libUri = Uri.directory(rootUri.toFilePath())
+      .resolve(package as String? ?? '');
+  if (libUri.scheme != 'file') return null;
+  return DartPackageFolderSpelling(rootUri, libUri);
 }
 
 typedef _PackageMapping = ({Object? name, String root, String lib});
@@ -749,6 +789,10 @@ class DartPackages {
     PhysicalPathPrefixes? prefixes,
   }) {
     final candidates = <_PackageMapping>[];
+    final shareLexical =
+        IOOverrides.current == null &&
+        configPath.length <= 1024 &&
+        isPlainAbsolutePosixPath(configPath);
     final _PubStage<List<_PackageMapping>> initial = _Evidence(candidates);
     return DartProvenanceStep.fold(entries.indexed, initial, (stage, indexed) {
       final (index, entry) = indexed;
@@ -758,9 +802,18 @@ class DartPackages {
       if (entry is! Map<Object?, Object?> || entry['rootUri'] is! String) {
         return DartProvenanceStep.value(_Evidence(candidates));
       }
-      final Uri rootUri;
+      final DartPackageFolderSpelling? folderPath;
       try {
-        rootUri = File(configPath).uri.resolve(entry['rootUri'] as String);
+        final rawRoot = entry['rootUri'] as String;
+        final rawPackage = entry['packageUri'];
+        folderPath =
+            shareLexical && (rawPackage == null || rawPackage is String)
+            ? _decodes.projectFolderPath(
+                configPath,
+                rawRoot,
+                rawPackage as String? ?? '',
+              )
+            : _projectFolderPath(configPath, rawRoot, rawPackage);
       } on Object catch (_) {
         return DartProvenanceStep.value(
           _refusal(
@@ -770,26 +823,11 @@ class DartPackages {
           ),
         );
       }
-      if (rootUri.scheme != 'file') {
+      if (folderPath == null) {
         return DartProvenanceStep.value(_Evidence(candidates));
       }
-      final Uri libUri;
-      try {
-        libUri = Uri.directory(rootUri.toFilePath())
-            .resolve(entry['packageUri'] as String? ?? '');
-      } on Object catch (_) {
-        return DartProvenanceStep.value(
-          _refusal(
-            ProvenanceOwner.packageConfig,
-            ProvenanceFailure.mappingConflict,
-            configPath,
-          ),
-        );
-      }
-      if (libUri.scheme != 'file') {
-        return DartProvenanceStep.value(_Evidence(candidates));
-      }
-      final libPath = p.normalize(libUri.toFilePath());
+      final rootUri = folderPath.root;
+      final libPath = folderPath.libPath;
       return _candidateFolder(libPath, prefixes, index).then((folder) {
         final DartResourceAdmission? admission;
         switch (folder) {
