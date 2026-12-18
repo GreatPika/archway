@@ -2,6 +2,8 @@
 // prepared pub provenance through their concrete owning libraries.
 // ignore_for_file: number-of-imports
 
+import 'dart:async';
+
 import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 // Pinned analyzer internals supply physical context and SDK evidence.
@@ -47,6 +49,7 @@ class DartTargetResolver {
   final _pubDecodes = DartPubDecodes();
   final _pendingRoots = _PendingOperations<String>();
   final _pendingManifests = _PendingOperations<bool>();
+  final _pendingFolders = _PendingOperations<DartResourceAdmission?>(ranked: _RankedDispatch());
 
   DartTargetResolver(
     this._root,
@@ -331,6 +334,10 @@ class DartTargetResolver {
               owner: owner,
               prefixes: prefixes,
             ), cancelled),
+      candidateFolder: cancelled == null
+          ? null
+          : (path, prefixes, position) =>
+              _candidateFolder(context, path, prefixes, cancelled, position),
       cancelled: cancelled,
     ).classify(actualUri, physical.canonical, sourcePath).map((pub) {
       if (pub.origin == DartOrigin.external) {
@@ -424,6 +431,25 @@ class DartTargetResolver {
     );
   }
 
+  DartProvenanceStep<DartResourceAdmission?> _candidateFolder(
+    DriverBasedAnalysisContext context,
+    String path,
+    PhysicalPathPrefixes? prefixes,
+    bool Function() cancelled,
+    int position,
+  ) {
+    if (cancelled()) throw const DartProvenanceCancelled();
+    DartResourceAdmission? acquire() => _resources.observeFolder(path, prefixes: prefixes);
+    if (!_resources.allowsOverlappingAcquisition || !isPlainAbsolutePosixPath(path)) {
+      return DartProvenanceStep.value(acquire());
+    }
+    return _pendingFolders.acquire(
+      (context: context, path: path, owner: ProvenanceOwner.packageConfig),
+      acquire,
+      cancelled,position: position,
+    );
+  }
+
   DartProvenanceStep<bool> _manifestExists(
     DriverBasedAnalysisContext context,
     ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
@@ -447,6 +473,8 @@ class DartTargetResolver {
 
 /// Each typed instance is a distinct operation namespace, never a result cache.
 class _PendingOperations<T> {
+  _PendingOperations({this.ranked});
+  final _RankedDispatch? ranked;
   final _contexts =
       Map<
         DriverBasedAnalysisContext,
@@ -457,23 +485,66 @@ class _PendingOperations<T> {
     ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
     request,
     T Function() acquire,
-    bool Function() cancelled,
-  ) {
+    bool Function() cancelled, {
+    int position = 0,
+  }) {
     final (:context, :path, :owner) = request;
     final entries = _contexts.putIfAbsent(context, () => {});
     final key = (path, owner);
     final existing = entries[key];
     if (existing != null) return DartProvenanceStep.pending(existing);
     // Membership precedes suspension and is removed before native entry/callback.
-    final pending = Future<T>(() {
+    T sealed() {
       if (entries.remove(key) == null) {
         throw StateError('Physical request was already sealed.');
       }
       if (entries.isEmpty) _contexts.remove(context);
       if (cancelled()) throw const DartProvenanceCancelled();
       return acquire();
-    });
+    }
+    final pending = ranked?.schedule(sealed, position) ?? Future<T>(sealed);
     entries[key] = pending;
     return DartProvenanceStep.pending(pending);
+  }
+}
+
+/// Schedules already-issued native operations; never retains their results.
+class _RankedDispatch {
+  final _ready = <({int rank, int born, void Function() run})>[];
+  int _turn = 0;
+  bool _active = false;
+  Future<T> schedule<T>(T Function() acquire, int position) {
+    final owner = Zone.current;
+    final result = Completer<T>();
+    _ready.add((rank: position, born: _turn, run: () {
+      owner.run(() {
+        try {
+          result.complete(acquire());
+        } on Object catch (error, stack) {
+          result.completeError(error, stack);
+        }
+      });
+    }));
+    if (!_active) {
+      _active = true;
+      Timer.run(_dispatch);
+    }
+    return result.future;
+  }
+
+  void _dispatch() {
+    var picked = 0;
+    if (_turn - _ready.first.born < 64) {
+      for (var i = 1; i < _ready.length; i++) {
+        if (_ready[i].rank < _ready[picked].rank) picked = i;
+      }
+    }
+    _turn++;
+    _ready.removeAt(picked).run();
+    if (_ready.isEmpty) {
+      _active = false;
+    } else {
+      Timer.run(_dispatch);
+    }
   }
 }

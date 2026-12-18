@@ -162,6 +162,12 @@ class DartPackages {
     PhysicalPathPrefixes?,
   )?
   manifestExists;
+  final DartProvenanceStep<DartResourceAdmission?> Function(
+    String,
+    PhysicalPathPrefixes?,
+    int,
+  )?
+  candidateFolder;
   final bool Function()? cancelled;
   DartPackages(
     this._context,
@@ -170,6 +176,7 @@ class DartPackages {
     this._entryFileKeys = const {},
     this.canonicalRoot,
     this.manifestExists,
+    this.candidateFolder,
     this.cancelled,
   });
 
@@ -742,10 +749,11 @@ class DartPackages {
     PhysicalPathPrefixes? prefixes,
   }) {
     final candidates = <_PackageMapping>[];
-    return DartProvenanceStep.fold<Object?, _PubStage<List<_PackageMapping>>>(
-      entries,
+    return DartProvenanceStep.fold<(int, Object?), _PubStage<List<_PackageMapping>>>(
+      entries.indexed,
       _Evidence(candidates),
-      (stage, entry) {
+      (stage, indexed) {
+        final (index, entry) = indexed;
         if (cancelled?.call() ?? false) {
           throw const DartProvenanceCancelled();
         }
@@ -784,58 +792,34 @@ class DartPackages {
           return DartProvenanceStep.value(_Evidence(candidates));
         }
         final libPath = p.normalize(libUri.toFilePath());
-        final DartResourceAdmission? admission;
-        try {
-          admission = _resources.observeFolder(libPath, prefixes: prefixes);
-        } on Object catch (error) {
-          return DartProvenanceStep.value(
-            _Decision(
-              DartProvenance.unresolved([
-                ProvenanceCause(
-                  ProvenanceOwner.packageConfig,
-                  ProvenanceFailure.readFailure,
-                  libPath,
-                  provenanceFolderExistsOperation,
-                  safeDartFailure(error, provenanceFolderExistsOperation),
-                ),
-              ]),
-            ),
+        return _candidateFolder(libPath, prefixes, index).then((folder) {
+          final DartResourceAdmission? admission;
+          switch (folder) {
+            case _Decision(:final provenance):
+              return DartProvenanceStep.value(_Decision(provenance));
+            case _Evidence(:final value):
+              admission = value;
+          }
+          if (admission == null) {
+            return DartProvenanceStep.value(_Evidence(candidates));
+          }
+          final lib = admittedProvenanceFolder(
+            libPath,
+            ProvenanceOwner.packageConfig,
+            admission,
           );
-        }
-        if (admission == null) {
-          return DartProvenanceStep.value(_Evidence(candidates));
-        }
-        final lib = admittedProvenanceFolder(
-          libPath,
-          ProvenanceOwner.packageConfig,
-          admission,
-        );
-        if (!p.isWithin(lib, target)) {
-          return DartProvenanceStep.value(_Evidence(candidates));
-        }
-        return _canonicalRoot(
-          p.normalize(rootUri.toFilePath()),
-          ProvenanceOwner.packageConfig,
-          prefixes: prefixes,
-        ).then((root) {
-          final name = entry['name'];
-          _checkCancellation();
-          final mapped = _context.driver.sourceFactory.packageMap?[name]?.path;
-          if (mapped == null) {
-            return DartProvenanceStep.value(
-              _refusal(
-                ProvenanceOwner.packageConfig,
-                ProvenanceFailure.mappingConflict,
-                configPath,
-              ),
-            );
+          if (!p.isWithin(lib, target)) {
+            return DartProvenanceStep.value(_Evidence(candidates));
           }
           return _canonicalRoot(
-            mapped,
+            p.normalize(rootUri.toFilePath()),
             ProvenanceOwner.packageConfig,
             prefixes: prefixes,
-          ).then((mappedRoot) {
-            if (mappedRoot != lib) {
+          ).then((root) {
+            final name = entry['name'];
+            _checkCancellation();
+            final mapped = _context.driver.sourceFactory.packageMap?[name]?.path;
+            if (mapped == null) {
               return DartProvenanceStep.value(
                 _refusal(
                   ProvenanceOwner.packageConfig,
@@ -844,8 +828,23 @@ class DartPackages {
                 ),
               );
             }
-            candidates.add((name: name, root: root, lib: lib));
-            return DartProvenanceStep.value(_Evidence(candidates));
+            return _canonicalRoot(
+              mapped,
+              ProvenanceOwner.packageConfig,
+              prefixes: prefixes,
+            ).then((mappedRoot) {
+              if (mappedRoot != lib) {
+                return DartProvenanceStep.value(
+                  _refusal(
+                    ProvenanceOwner.packageConfig,
+                    ProvenanceFailure.mappingConflict,
+                    configPath,
+                  ),
+                );
+              }
+              candidates.add((name: name, root: root, lib: lib));
+              return DartProvenanceStep.value(_Evidence(candidates));
+            });
           });
         });
       },
@@ -857,6 +856,36 @@ class DartPackages {
       },
     );
   }
+
+  DartProvenanceStep<_PubStage<DartResourceAdmission?>> _candidateFolder(
+    String path,
+    PhysicalPathPrefixes? prefixes,
+    int position,
+  ) => DartProvenanceStep.guarded(
+    () =>
+        (candidateFolder?.call(path, prefixes, position) ??
+                DartProvenanceStep.value(
+                  _resources.observeFolder(path, prefixes: prefixes),
+                ))
+            .map<_PubStage<DartResourceAdmission?>>(_Evidence.new),
+    (error, stack) {
+      if (error is DartProvenanceCancelled) {
+        Error.throwWithStackTrace(error, stack);
+      }
+      return _Decision(
+        DartProvenance.unresolved([
+          ProvenanceCause(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.readFailure,
+            path,
+            provenanceFolderExistsOperation,
+            safeDartFailure(error, provenanceFolderExistsOperation),
+          ),
+        ]),
+      );
+    },
+    () {},
+  );
 
   // Select overrides before ordinary constraints and retain each supplying input.
   // workspace membership is admitted only after those installed-version checks.
