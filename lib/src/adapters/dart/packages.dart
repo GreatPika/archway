@@ -749,113 +749,129 @@ class DartPackages {
     PhysicalPathPrefixes? prefixes,
   }) {
     final candidates = <_PackageMapping>[];
-    return DartProvenanceStep.fold<(int, Object?), _PubStage<List<_PackageMapping>>>(
-      entries.indexed,
-      _Evidence(candidates),
-      (stage, indexed) {
-        final (index, entry) = indexed;
-        if (cancelled?.call() ?? false) {
-          throw const DartProvenanceCancelled();
+    final _PubStage<List<_PackageMapping>> initial = _Evidence(candidates);
+    return DartProvenanceStep.fold(entries.indexed, initial, (stage, indexed) {
+      final (index, entry) = indexed;
+      if (cancelled?.call() ?? false) {
+        throw const DartProvenanceCancelled();
+      }
+      if (entry is! Map<Object?, Object?> || entry['rootUri'] is! String) {
+        return DartProvenanceStep.value(_Evidence(candidates));
+      }
+      final Uri rootUri;
+      try {
+        rootUri = File(configPath).uri.resolve(entry['rootUri'] as String);
+      } on Object catch (_) {
+        return DartProvenanceStep.value(
+          _refusal(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.mappingConflict,
+            configPath,
+          ),
+        );
+      }
+      if (rootUri.scheme != 'file') {
+        return DartProvenanceStep.value(_Evidence(candidates));
+      }
+      final Uri libUri;
+      try {
+        libUri = Uri.directory(rootUri.toFilePath())
+            .resolve(entry['packageUri'] as String? ?? '');
+      } on Object catch (_) {
+        return DartProvenanceStep.value(
+          _refusal(
+            ProvenanceOwner.packageConfig,
+            ProvenanceFailure.mappingConflict,
+            configPath,
+          ),
+        );
+      }
+      if (libUri.scheme != 'file') {
+        return DartProvenanceStep.value(_Evidence(candidates));
+      }
+      final libPath = p.normalize(libUri.toFilePath());
+      return _candidateFolder(libPath, prefixes, index).then((folder) {
+        final DartResourceAdmission? admission;
+        switch (folder) {
+          case _Decision(:final provenance):
+            return DartProvenanceStep.value(_Decision(provenance));
+          case _Evidence(:final value):
+            admission = value;
         }
-        if (entry is! Map<Object?, Object?> || entry['rootUri'] is! String) {
+        if (admission == null) {
           return DartProvenanceStep.value(_Evidence(candidates));
         }
-        final Uri rootUri;
-        try {
-          rootUri = File(configPath).uri.resolve(entry['rootUri'] as String);
-        } on Object catch (_) {
-          return DartProvenanceStep.value(
-            _refusal(
-              ProvenanceOwner.packageConfig,
-              ProvenanceFailure.mappingConflict,
-              configPath,
-            ),
-          );
-        }
-        if (rootUri.scheme != 'file') {
+        final lib = admittedProvenanceFolder(
+          libPath,
+          ProvenanceOwner.packageConfig,
+          admission,
+        );
+        if (!p.isWithin(lib, target)) {
           return DartProvenanceStep.value(_Evidence(candidates));
         }
-        final Uri libUri;
-        try {
-          libUri = Uri.directory(rootUri.toFilePath())
-              .resolve(entry['packageUri'] as String? ?? '');
-        } on Object catch (_) {
-          return DartProvenanceStep.value(
-            _refusal(
-              ProvenanceOwner.packageConfig,
-              ProvenanceFailure.mappingConflict,
-              configPath,
-            ),
-          );
-        }
-        if (libUri.scheme != 'file') {
-          return DartProvenanceStep.value(_Evidence(candidates));
-        }
-        final libPath = p.normalize(libUri.toFilePath());
-        return _candidateFolder(libPath, prefixes, index).then((folder) {
-          final DartResourceAdmission? admission;
-          switch (folder) {
+        return _matchPackageFolder((
+          name: entry['name'],
+          root: rootUri,
+          lib: lib,
+          config: configPath,
+        ), prefixes).map((match) {
+          switch (match) {
             case _Decision(:final provenance):
-              return DartProvenanceStep.value(_Decision(provenance));
+              return _Decision(provenance);
             case _Evidence(:final value):
-              admission = value;
+              candidates.add(value);
+              return _Evidence(candidates);
           }
-          if (admission == null) {
-            return DartProvenanceStep.value(_Evidence(candidates));
-          }
-          final lib = admittedProvenanceFolder(
-            libPath,
-            ProvenanceOwner.packageConfig,
-            admission,
-          );
-          if (!p.isWithin(lib, target)) {
-            return DartProvenanceStep.value(_Evidence(candidates));
-          }
-          return _canonicalRoot(
-            p.normalize(rootUri.toFilePath()),
-            ProvenanceOwner.packageConfig,
-            prefixes: prefixes,
-          ).then((root) {
-            final name = entry['name'];
-            _checkCancellation();
-            final mapped = _context.driver.sourceFactory.packageMap?[name]?.path;
-            if (mapped == null) {
-              return DartProvenanceStep.value(
-                _refusal(
-                  ProvenanceOwner.packageConfig,
-                  ProvenanceFailure.mappingConflict,
-                  configPath,
-                ),
-              );
-            }
-            return _canonicalRoot(
-              mapped,
-              ProvenanceOwner.packageConfig,
-              prefixes: prefixes,
-            ).then((mappedRoot) {
-              if (mappedRoot != lib) {
-                return DartProvenanceStep.value(
-                  _refusal(
-                    ProvenanceOwner.packageConfig,
-                    ProvenanceFailure.mappingConflict,
-                    configPath,
-                  ),
-                );
-              }
-              candidates.add((name: name, root: root, lib: lib));
-              return DartProvenanceStep.value(_Evidence(candidates));
-            });
-          });
         });
-      },
-      done: (stage) => stage is _Decision<List<_PackageMapping>>,
-    ).map(
+      });
+    }, done: (stage) => stage is _Decision<List<_PackageMapping>>).map(
       (stage) => switch (stage) {
         _Decision(:final provenance) => _Decision(provenance),
         _Evidence(:final value) => _Evidence(List.unmodifiable(value)),
       },
     );
   }
+
+  DartProvenanceStep<_PubStage<_PackageMapping>> _matchPackageFolder(
+    ({Object? name, Uri root, String lib, String config}) candidate,
+    PhysicalPathPrefixes? prefixes,
+  ) =>
+      _canonicalRoot(
+        p.normalize(candidate.root.toFilePath()),
+        ProvenanceOwner.packageConfig,
+        prefixes: prefixes,
+      ).then((root) {
+        _checkCancellation();
+        final mapped =
+            _context.driver.sourceFactory.packageMap?[candidate.name]?.path;
+        if (mapped == null) {
+          return DartProvenanceStep.value(
+            _refusal(
+              ProvenanceOwner.packageConfig,
+              ProvenanceFailure.mappingConflict,
+              candidate.config,
+            ),
+          );
+        }
+        return _canonicalRoot(
+          mapped,
+          ProvenanceOwner.packageConfig,
+          prefixes: prefixes,
+        ).map((mappedRoot) {
+          if (mappedRoot != candidate.lib) {
+            return _refusal(
+              ProvenanceOwner.packageConfig,
+              ProvenanceFailure.mappingConflict,
+              candidate.config,
+            );
+          }
+          return _Evidence((
+            name: candidate.name,
+            root: root,
+            lib: candidate.lib,
+          ));
+        });
+      });
 
   DartProvenanceStep<_PubStage<DartResourceAdmission?>> _candidateFolder(
     String path,
@@ -884,7 +900,6 @@ class DartPackages {
         ]),
       );
     },
-    () {},
   );
 
   // Select overrides before ordinary constraints and retain each supplying input.

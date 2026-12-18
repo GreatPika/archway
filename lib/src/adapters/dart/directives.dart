@@ -103,6 +103,7 @@ class DartDirectives {
     this._collection,
     this._facts,
     this._unknowns, {
+    required DartFolderReadSchedule scheduleFolderRead,
     this._partCandidateLimitOverride,
     this.projectAdmissionComplete = true,
   }) : _targets = DartTargetResolver(
@@ -111,6 +112,7 @@ class DartDirectives {
          sdkPath,
          verifiedSdk,
          flutterSdk,
+         scheduleFolderRead: scheduleFolderRead,
          entryFileKeys: _request.entryFileKeys,
        );
 

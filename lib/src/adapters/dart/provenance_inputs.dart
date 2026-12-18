@@ -302,9 +302,9 @@ class DartProvenanceStep<T> {
 
   static DartProvenanceStep<R> guarded<R>(
     DartProvenanceStep<R> Function() acquire,
-    R Function(Object, StackTrace) failure,
-    void Function() release,
-  ) {
+    R Function(Object, StackTrace) failure, [
+    void Function()? release,
+  ]) {
     final DartProvenanceStep<R> result;
     try {
       result = acquire();
@@ -312,7 +312,7 @@ class DartProvenanceStep<T> {
       try {
         return DartProvenanceStep.value(failure(error, stack));
       } finally {
-        release();
+        release?.call();
       }
     }
     final future = result.pending;
@@ -320,20 +320,20 @@ class DartProvenanceStep<T> {
       return DartProvenanceStep.pending(
         future.then<R>(
           (value) {
-            release();
+            release?.call();
             return value;
           },
           onError: (Object error, StackTrace stack) {
             try {
               return failure(error, stack);
             } finally {
-              release();
+              release?.call();
             }
           },
         ),
       );
     }
-    release();
+    release?.call();
     return result;
   }
 }
