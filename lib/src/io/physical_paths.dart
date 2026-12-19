@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 const _aliasHopLimit = 40;
 
 /// Exact spelling for which native joins and file URI projection are lexical.
-bool isPlainAbsolutePosixPath(String path) {
+bool isPlainAbsolutePosixPath(String path, {bool allowPlus = false}) {
   if (Platform.isWindows) return false;
   if (path == '/') return true;
   if (path.isEmpty || path.codeUnitAt(0) != 47) return false;
@@ -23,7 +23,8 @@ bool isPlainAbsolutePosixPath(String path) {
         code == 46 ||
         code == 95 ||
         code == 126 ||
-        code == 45) {
+        code == 45 ||
+        (allowPlus && code == 43)) {
       continue;
     }
     return false;

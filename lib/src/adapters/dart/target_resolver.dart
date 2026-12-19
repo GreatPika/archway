@@ -478,9 +478,11 @@ class _PackageFolderReads {
     if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
     DartResourceAdmission? read() =>
         _resources.observeFolder(path, prefixes: prefixes);
+    // A literal '+' in a package version does not change the native route.
+    // Only pending folder reads share it; every other lexical guard is unchanged.
     if (cancelled == null ||
         !_resources.allowsOverlappingAcquisition ||
-        !isPlainAbsolutePosixPath(path)) {
+        !isPlainAbsolutePosixPath(path, allowPlus: true)) {
       return DartProvenanceStep.value(read());
     }
     return _pending.acquire(
