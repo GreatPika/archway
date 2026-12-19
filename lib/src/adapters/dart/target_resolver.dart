@@ -50,6 +50,10 @@ class DartTargetResolver {
   // This resolver exists only inside DartAdapter._acquire, never on the session
   // or resource provider; completion, faults and cancellation release its state.
   final _pubDecodes = DartPubDecodes();
+  late final FlutterBuiltinDecoders _flutterDecoders = (
+    json: _pubDecodes.json,
+    yaml: _pubDecodes.yaml,
+  );
   final _pendingRoots = _PendingOperations<String>();
   final _pendingManifests = _PendingOperations<bool>();
   final _PackageFolderReads _packageFolders;
@@ -277,6 +281,7 @@ class DartTargetResolver {
           context,
           _resources,
           entryFileKeys: _entryFileKeys,
+          decoders: _flutterDecoders,
         ) ??
         const DartProvenance.notApplicable();
     if (flutter.origin == DartOrigin.builtin) {
