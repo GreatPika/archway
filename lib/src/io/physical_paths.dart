@@ -4,18 +4,39 @@ import 'package:path/path.dart' as p;
 
 const _aliasHopLimit = 40;
 
-final _nonPlainPosixCharacter = RegExp(r'[^A-Za-z0-9._~/-]');
-final _dotComponent = RegExp(r'(^|/)\.{1,2}(/|$)');
-
 /// Exact spelling for which native joins and file URI projection are lexical.
-bool isPlainAbsolutePosixPath(String path) =>
-    !Platform.isWindows &&
-    (path == '/' ||
-        (path.startsWith('/') &&
-            !_nonPlainPosixCharacter.hasMatch(path) &&
-            !path.endsWith('/') &&
-            !path.contains('//') &&
-            !_dotComponent.hasMatch(path)));
+bool isPlainAbsolutePosixPath(String path) {
+  if (Platform.isWindows) return false;
+  if (path == '/') return true;
+  if (path.isEmpty || path.codeUnitAt(0) != 47) return false;
+  var segmentStart = 1;
+  for (var i = 1; i < path.length; i++) {
+    final code = path.codeUnitAt(i);
+    if (code == 47) {
+      if (!_ordinarySegment(path, segmentStart, i)) return false;
+      segmentStart = i + 1;
+      continue;
+    }
+    final lower = code | 32;
+    if ((lower >= 97 && lower <= 122) ||
+        (code >= 48 && code <= 57) ||
+        code == 46 ||
+        code == 95 ||
+        code == 126 ||
+        code == 45) {
+      continue;
+    }
+    return false;
+  }
+  return _ordinarySegment(path, segmentStart, path.length);
+}
+
+bool _ordinarySegment(String path, int start, int end) {
+  final length = end - start;
+  if (length == 0) return false;
+  if (length > 2 || path.codeUnitAt(start) != 46) return true;
+  return length == 2 && path.codeUnitAt(start + 1) != 46;
+}
 
 /// Classification-local lexical data only; native observations never enter it.
 class PhysicalPathPrefixes {

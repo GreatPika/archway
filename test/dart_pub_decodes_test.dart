@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:archway/src/adapters/dart/packages.dart';
 import 'package:archway/src/adapters/dart/provenance.dart';
 import 'package:test/test.dart';
@@ -5,6 +7,44 @@ import 'package:test/test.dart';
 typedef _Decode = Object? Function(String text, String path);
 
 void main() {
+  test('pure folder routes distinguish spelling and config ancestry', () {
+    final d = DartPubDecodes();
+    final original = d.projectFolderPath(
+      '/work/one/config.json',
+      '../dep A/',
+      'lib/',
+    );
+    expect(original?.libPath, '/work/dep A/lib');
+    expect(
+      d.projectFolderPath('/work/one/config.json', '../dep A/', 'lib/'),
+      same(original),
+    );
+    expect(
+      d
+          .projectFolderPath('/other/one/config.json', '../dep A/', 'lib/')
+          ?.libPath,
+      '/other/dep A/lib',
+    );
+    expect(
+      d
+          .projectFolderPath('/work/one/config.json', '../dep%20A/', 'lib/src/')
+          ?.libPath,
+      '/work/dep A/lib/src',
+    );
+    expect(
+      d.projectFolderPath('/work/one/config.json', '../dep A/', '')?.libPath,
+      '/work/dep A',
+    );
+    expect(
+      d.projectFolderPath(
+        '/work/one/config.json',
+        'https://example.com/',
+        'lib/',
+      ),
+      isNull,
+    );
+  }, skip: Platform.isWindows);
+
   _budgetTests('JSON', () => DartPubDecodes().json);
   _budgetTests('YAML', () {
     final decodes = DartPubDecodes();
@@ -29,13 +69,28 @@ void _budgetTests(String format, _Decode Function() createDecoder) {
     expect(decode(replacement, '/package0'), same(updated));
   });
 
+  test('Pub $format observes replacement of larger retained text', () {
+    final decode = createDecoder();
+    const path = '/large';
+    final a = '{"name":"old"}'.padRight(25000);
+    final b = '{"name":"new"}'.padRight(25000);
+    final invalid = '{'.padRight(25000);
+    final first = decode(a, path);
+    expect(decode(a, path), same(first));
+    expect(() => decode(invalid, path), throwsA(isA<Object>()));
+    final changed = decode(b, path);
+    expect(changed, {'name': 'new'});
+    expect(changed, isNot(same(first)));
+    expect(decode(b, path), same(changed));
+    expect(decode(a, path), {'name': 'old'});
+  });
   _textBudgetTest(format, createDecoder);
 }
 
 void _textBudgetTest(String format, _Decode Function() createDecoder) {
   test('Pub $format bypasses retention above the text budget', () {
     final decode = createDecoder();
-    final limit = '{"name":"value"}'.padRight(16384);
+    final limit = '{"name":"value"}'.padRight(32768);
     expect(decode(limit, '/data'), same(decode(limit, '/data')));
     final larger = '$limit ';
     expect(decode(larger, '/data'), isNot(same(decode(larger, '/data'))));

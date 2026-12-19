@@ -21,6 +21,13 @@ class DartResourceAdmission {
   final InputObservation _observation;
   DartResourceAdmission._(this._path, this._observation);
 
+  late final String _endpoint = _canonicalEndpoint(_observation);
+
+  /// Pure lexical property of the verified route, not a filesystem observation.
+  late final bool hasPlainCanonicalEndpoint = isPlainAbsolutePosixPath(
+    _endpoint,
+  );
+
   String canonicalPath({required String expectedKind}) {
     final item = _observation;
     if (item.kind != expectedKind) {
@@ -30,7 +37,7 @@ class DartResourceAdmission {
         observedKind: item.kind,
       );
     }
-    return _canonicalEndpoint(item);
+    return _endpoint;
   }
 }
 
@@ -216,16 +223,37 @@ class _ReadAttempts {
 }
 
 class _FileDigestCache {
+  final _ordinary = _RetainedFileDigests(64, 4 * 1024 * 1024);
+  final _manifests = _RetainedFileDigests(32, 128 * 1024);
+
+  String hash(String native, List<int> current) {
+    if (current is! Uint8List) return observationFileHash(current);
+    if (current.length <= 16 * 1024 && native.endsWith('/pubspec.yaml')) {
+      return _manifests.hash(native, current);
+    }
+    // Pub configs and lockfiles can be just below the ordinary threshold.
+    // A retained hash still requires equality of all freshly read bytes.
+    final smallerPubInput =
+        native.endsWith('/.dart_tool/package_config.json') ||
+        native.endsWith('/pubspec.lock');
+    if (current.length < (smallerPubInput ? 16 : 32) * 1024 ||
+        current.length > 2 * 1024 * 1024) {
+      return observationFileHash(current);
+    }
+    return _ordinary.hash(native, current);
+  }
+}
+
+class _RetainedFileDigests {
+  final int entryLimit;
+  final int byteLimit;
+  _RetainedFileDigests(this.entryLimit, this.byteLimit);
+
   // Retain only private byte copies. Each hit must match the entire new read.
   final _fileDigests = <String, ({Uint8List bytes, String hash})>{};
   int _fileBytes = 0;
 
-  String hash(String native, List<int> current) {
-    if (current is! Uint8List ||
-        current.length < 32 * 1024 ||
-        current.length > 2 * 1024 * 1024) {
-      return observationFileHash(current);
-    }
+  String hash(String native, Uint8List current) {
     final previous = _fileDigests.remove(native);
     if (previous != null) {
       if (_equalFileBytes(previous.bytes, current)) {
@@ -235,8 +263,8 @@ class _FileDigestCache {
       _fileBytes -= previous.bytes.length;
     }
     final hash = observationFileHash(current);
-    while (_fileDigests.length >= 64 ||
-        _fileBytes + current.length > 4 * 1024 * 1024) {
+    while (_fileDigests.length >= entryLimit ||
+        _fileBytes + current.length > byteLimit) {
       final oldest = _fileDigests.entries.first;
       _fileBytes -= oldest.value.bytes.length;
       _fileDigests.remove(oldest.key);

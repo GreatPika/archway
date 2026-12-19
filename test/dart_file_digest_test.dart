@@ -16,6 +16,56 @@ void main() {
     );
     expect(reads.map((row) => row.hash), versions.map(_digest));
   });
+  test(
+    'unchanged length and timestamp do not hide a changed Pub input',
+    () async {
+      final file = _temporaryFile('pubspec.lock');
+      final resources = DartResources('app');
+      final original = Uint8List(28039);
+      final changed = Uint8List.fromList(original)..last = 42;
+      final stamp = DateTime.utc(2020);
+      await resources.withExtractionDerivations(() async {
+        for (final bytes in [original, original, changed]) {
+          file.writeAsBytesSync(bytes);
+          file.setLastModifiedSync(stamp);
+          expect(
+            resources.getFile(file.path).readAsBytesSync(),
+            orderedEquals(bytes),
+          );
+        }
+      });
+      expect(
+        resources.observations
+            .where((row) => row.native == file.path)
+            .map((row) => row.hash),
+        [_digest(original), _digest(changed)],
+      );
+    },
+  );
+  test(
+    'small pubspec observes same-size changes after repeated reads',
+    () async {
+      final file = _temporaryFile('pubspec.yaml');
+      final resources = DartResources('app');
+      final original = Uint8List.fromList('name: example\n# one\n'.codeUnits);
+      final changed = Uint8List.fromList('name: example\n# two\n'.codeUnits);
+      expect(changed.length, original.length);
+      await resources.withExtractionDerivations(() async {
+        for (final bytes in [original, original, changed, changed]) {
+          file.writeAsBytesSync(bytes);
+          final observed = resources.getFile(file.path).readAsBytesSync();
+          expect(observed, orderedEquals(bytes));
+        }
+      });
+      final rows = resources.observations.where(
+        (row) => row.native == file.path,
+      );
+      expect(rows.map((row) => row.hash), [
+        _digest(original),
+        _digest(changed),
+      ]);
+    },
+  );
   _linkTest();
 }
 
@@ -37,10 +87,10 @@ void _linkTest() {
   );
 }
 
-File _temporaryFile() {
+File _temporaryFile([String basename = 'a.dart']) {
   final temporary = Directory.systemTemp.createTempSync('archway-digests-');
   addTearDown(() => temporary.deleteSync(recursive: true));
-  return File(p.join(temporary.resolveSymbolicLinksSync(), 'a.dart'));
+  return File(p.join(temporary.resolveSymbolicLinksSync(), basename));
 }
 
 String _digest(Uint8List bytes) => sha256.convert(bytes).toString();
