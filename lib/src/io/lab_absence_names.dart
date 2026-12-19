@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-final _enabled=Platform.environment['ARCHWAY_LAB_ABSENCE_NAMES']=='1';
-final labAbsenceStats=Platform.environment['ARCHWAY_LAB_ABSENCE_STATS']=='1';
+import 'lab_linux_library.dart';
+
+final labAbsenceStats = labLinuxStats;
 final labAbsenceReader= _NamesLab.create();
 final _clock = Stopwatch()..start();
 int _standard=0,_native=0,_standardTicks=0,_nativeTicks=0,_nativeResults=0,_declines=0;
@@ -35,12 +36,10 @@ class _NamesLab {
  _NamesLab(this._read,this._message,this._rootAddress):_outAddress=_rootAddress+1024;
 
  static _NamesLab? create(){
-  final env=Platform.environment;
-  if(!_enabled || !Platform.isLinux || IOOverrides.current!=null ||
-      (env['DART_VM_OPTIONS']??'').isNotEmpty || env['ARCHWAY_LAB_FUSED_LIB']==null) return null;
+  final library=labLinuxLibrary;
+  if(library==null || IOOverrides.current!=null) return null;
   try{
-   final f=DynamicLibrary.open(env['ARCHWAY_LAB_FUSED_LIB']!)
-      .lookupFunction<_NativeNames,_Names>('fused_absence_inventory');
+   final f=library.lookupFunction<_NativeNames,_Names>('fused_absence_inventory');
    final libc=DynamicLibrary.process();
    final msg=libc.lookupFunction<Pointer<Uint8> Function(Int32),_Message>('strerror');
    final alloc=libc.lookupFunction<Pointer<Uint8> Function(Size),Pointer<Uint8> Function(int)>('malloc');

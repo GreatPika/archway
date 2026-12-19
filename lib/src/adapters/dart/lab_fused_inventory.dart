@@ -3,16 +3,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../observations/observations.dart';
+import '../../io/lab_linux_library.dart';
 
 const _width=260;
 const _cap=256;
 typedef _Read=int Function(Pointer<Uint8>,Pointer<Uint8>);
 typedef _NativeRead=Int32 Function(Pointer<Uint8>,Pointer<Uint8>);
 final labFused = _LabFused.create();
-final _stats = Platform.environment['ARCHWAY_LAB_FUSED_STATS']=='1';
+final _stats = labLinuxStats;
 
-final labPackedMemoEnabled = Platform.environment['ARCHWAY_LAB_PACKED_MEMO'] == '1';
-final labPackedMemoStats = Platform.environment['ARCHWAY_LAB_PACKED_MEMO_STATS'] == '1';
+final labPackedMemoStats = labLinuxStats;
 int labPackedHits = 0, labPackedMisses = 0;
 
 /// Retain only validated comparison inputs and a derived string. No observation
@@ -66,13 +66,10 @@ class _LabFused {
   String get counts => 'positive=$positives entries=$entries declined=$declined';
 
   static _LabFused? create() {
-    final env=Platform.environment;
-    if(!Platform.isLinux || env['ARCHWAY_LAB_FUSED']!='1' ||
-       env['ARCHWAY_LAB_FUSED_LIB']==null || IOOverrides.current!=null ||
-       (env['DART_VM_OPTIONS']??'').isNotEmpty) return null;
+    final library=labLinuxLibrary;
+    if (library==null || IOOverrides.current!=null) return null;
     try {
-      final r=DynamicLibrary.open(env['ARCHWAY_LAB_FUSED_LIB']!)
-          .lookupFunction<_NativeRead,_Read>('fused_inventory');
+      final r=library.lookupFunction<_NativeRead,_Read>('fused_inventory');
       final calloc=DynamicLibrary.process().lookupFunction<
           Pointer<Uint8> Function(IntPtr,IntPtr),
           Pointer<Uint8> Function(int,int)>('calloc');

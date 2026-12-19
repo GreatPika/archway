@@ -3,10 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'physical_paths.dart';
+import 'lab_linux_library.dart';
 
 final labWholePath = _WholePathLab.create();
-final _stats = Platform.environment['ARCHWAY_LAB_WHOLE_PATH_STATS'] == '1';
-final _plus = Platform.environment['ARCHWAY_LAB_WHOLE_PATH_PLUS'] == '1';
+final _stats = labLinuxStats;
+const _plus = true;
 final _elapsed = Stopwatch()..start();
 
 /// The native experiment adds only '+' to the older plain spelling. It uses
@@ -29,14 +30,10 @@ class _WholePathLab {
       'plusFallbackSeconds=${plusFallbackTicks/_elapsed.frequency}';
 
   static _WholePathLab? create() {
-    final env = Platform.environment;
-    if (!Platform.isLinux || env['ARCHWAY_LAB_WHOLE_PATH'] != '1' ||
-        env['ARCHWAY_LAB_WHOLE_PATH_LIB'] == null ||
-        (env['DART_VM_OPTIONS'] ?? '').isNotEmpty || IOOverrides.current != null) {
-      return null;
-    }
+    final library = labLinuxLibrary;
+    if (library == null || IOOverrides.current != null) return null;
     try {
-      final probe = DynamicLibrary.open(env['ARCHWAY_LAB_WHOLE_PATH_LIB']!)
+      final probe = library
           .lookupFunction<Int32 Function(Pointer<Uint8>), _Probe>('lab_walk_open');
       final malloc = DynamicLibrary.process().lookupFunction<
         Pointer<Uint8> Function(IntPtr), Pointer<Uint8> Function(int)>('malloc');

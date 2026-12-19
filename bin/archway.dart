@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:archway/src/io/lab_linux_library.dart';
 import 'package:archway/src/io/lab_absence_names.dart';
 import 'package:archway/src/io/lab_whole_path.dart';
 import 'package:archway/src/adapters/dart/lab_fused_inventory.dart';
@@ -35,8 +36,8 @@ Future<void> main(List<String> args) async {
   // This does not terminate or reap an unconfirmed child process.
   await stdout.flush();
   if(labAbsenceStats)stderr.writeln(labAbsenceResult());
-  if(Platform.environment['ARCHWAY_LAB_WHOLE_PATH_STATS']=='1')stderr.writeln(labWholePath?.counts);
-  if(Platform.environment['ARCHWAY_LAB_FUSED_STATS']=='1')stderr.writeln(labFused?.counts);
+  if(labLinuxStats)stderr.writeln(labWholePath?.counts);
+  if(labLinuxStats)stderr.writeln(labFused?.counts);
   if(labPackedMemoStats)stderr.writeln('packed hits=$labPackedHits misses=$labPackedMisses');
   await stderr.flush();
   exit(code);

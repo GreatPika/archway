@@ -297,7 +297,7 @@ class _RetainedFileDigests {
 // count. A matching observation can skip key construction only. The project
 // journal still owns conflict detection and independent replay.
 class _RecordingDerivations {
-  final packedDirectoryMemo = labPackedMemoEnabled ? LabPackedDirectoryMemo() : null;
+  final packedDirectoryMemo = labFused != null ? LabPackedDirectoryMemo() : null;
   final _inventories =
       <
         String,

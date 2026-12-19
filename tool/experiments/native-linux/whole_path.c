@@ -18,3 +18,6 @@ int lab_walk_open(const unsigned char *bytes) {
     close(fd);
     return result;
 }
+
+/* Contract version for the laboratory helper compiled with directory.c. */
+int archway_lab_fs_abi(void) { return 1; }

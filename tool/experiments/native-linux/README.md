@@ -1,8 +1,6 @@
 # Native Linux filesystem prototype
 
-This is a performance experiment, not a new installation requirement. The CLI uses the existing Dart implementation by default. Linux with working `openat2` is needed for the whole-path experiment. The directory and missing-name flags are independent. No macOS, Windows, or release-CI support is asserted here.
-
-From the repository root, using a prepared project and the same Dart SDK and dependencies for both modes:
+This is an experiment, not a release or installation requirement. Build the optional helper from this same revision. Use its absolute path from a trusted location; the CLI never searches the current directory or PATH for executable code.
 
 ```sh
 dart pub get --enforce-lockfile
@@ -11,18 +9,15 @@ cc -O3 -fPIC -shared tool/experiments/native-linux/whole_path.c \
   tool/experiments/native-linux/directory.c -o /tmp/libarchway-experiment.so
 ```
 
-From the prepared project's root run the baseline with all lab flags unset. Run the native configuration with:
+Run from a prepared project root. There are no per-optimization switches:
 
 ```sh
-ARCHWAY_LAB_WHOLE_PATH=1 ARCHWAY_LAB_WHOLE_PATH_PLUS=1 \
-ARCHWAY_LAB_FUSED=1 ARCHWAY_LAB_ABSENCE_NAMES=1 \
-ARCHWAY_LAB_WHOLE_PATH_LIB=/tmp/libarchway-experiment.so \
-ARCHWAY_LAB_FUSED_LIB=/tmp/libarchway-experiment.so \
-/tmp/archway-experiment check
+ARCHWAY_LINUX_FS_LIBRARY=/tmp/libarchway-experiment.so \
+  /tmp/archway-experiment check
 ```
 
-Compare stdout byte-for-byte and compare status, exit code, and input recheck results. A completed architecture violation can legitimately exit 1. Keep project paths identical, keep `DART_VM_OPTIONS` unset, and alternate processes without other concurrent runs. Do not use private fixtures or raw project reports in public CI.
+The CLI selects the verified fast path for each eligible operation. No helper, an incompatible helper, an unsupported platform, or an ineligible route uses Dart. A real filesystem refusal does not become a successful result. Rebuild the helper if using an older lab build.
 
-The whole-path fast lane returns a positive result only for the guarded ordinary absolute route and falls back to ordered Dart tracing when it cannot prove it. Directory packing retains native order and separately checks the current kind of each child. The absence lane uses ordered names after the existing searchability check. Independent input replay stays in Dart. The helper has no persistent observation cache.
+The native code performs a guarded whole-path check, complete ordered directory reads with fresh child-kind checks, and ordered names for an absence check. A byte-identical freshly acquired directory list can reuse its validated representation. Independent input replay remains in Dart. No completed filesystem answer is cached across requests.
 
-Optional second Dart-side experiment: add `ARCHWAY_LAB_PACKED_MEMO=1` to the native configuration. On an exact byte-for-byte match against a previously validated directory listing, reuse the derived listing identity. A fresh native enumeration and a fresh check of every child's kind still run. The comparison excludes unused padding, and reuse does not apply during observation capture or with a directory observer. Independent replay is unchanged. Set `ARCHWAY_LAB_PACKED_MEMO_STATS=1` during a separate diagnostic run to count hits and misses.
+For parity, run the same binary with the library path unset, set to the helper, and set to a nonexistent path. Compare complete stdout, exit code, and the input recheck result. Exit 1 can mean a completed architecture violation. Optional diagnostic counters on stderr are available with `ARCHWAY_LAB_FS_STATS=1`; leave them unset for timing runs.
