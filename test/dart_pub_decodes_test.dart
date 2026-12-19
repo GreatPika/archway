@@ -7,36 +7,48 @@ import 'package:test/test.dart';
 typedef _Decode = Object? Function(String text, String path);
 
 void main() {
+  _folderPathTest();
+  _budgetTests('JSON', () => DartPubDecodes().json);
+  _budgetTests('YAML', () {
+    final decodes = DartPubDecodes();
+    return (text, path) =>
+        decodes.yaml(text, path, ProvenanceOwner.targetManifest);
+  });
+}
+
+void _folderPathTest() {
   test('pure folder routes distinguish spelling and config ancestry', () {
-    final d = DartPubDecodes();
-    final original = d.projectFolderPath(
+    final decodes = DartPubDecodes();
+    final original = decodes.projectFolderPath(
       '/work/one/config.json',
       '../dep A/',
       'lib/',
     );
     expect(original?.libPath, '/work/dep A/lib');
     expect(
-      d.projectFolderPath('/work/one/config.json', '../dep A/', 'lib/'),
+      decodes.projectFolderPath('/work/one/config.json', '../dep A/', 'lib/'),
       same(original),
     );
     expect(
-      d
+      decodes
           .projectFolderPath('/other/one/config.json', '../dep A/', 'lib/')
           ?.libPath,
       '/other/dep A/lib',
     );
     expect(
-      d
+      decodes
           .projectFolderPath('/work/one/config.json', '../dep%20A/', 'lib/src/')
           ?.libPath,
       '/work/dep A/lib/src',
     );
     expect(
-      d.projectFolderPath('/work/one/config.json', '../dep A/', '')?.libPath,
+      decodes
+          .projectFolderPath('/work/one/config.json', '../dep A/', '')
+          ?.libPath,
       '/work/dep A',
     );
     expect(
-      d.projectFolderPath(
+      decodes.projectFolderPath(
         '/work/one/config.json',
         'https://example.com/',
         'lib/',
@@ -44,13 +56,6 @@ void main() {
       isNull,
     );
   }, skip: Platform.isWindows);
-
-  _budgetTests('JSON', () => DartPubDecodes().json);
-  _budgetTests('YAML', () {
-    final decodes = DartPubDecodes();
-    return (text, path) =>
-        decodes.yaml(text, path, ProvenanceOwner.targetManifest);
-  });
 }
 
 void _budgetTests(String format, _Decode Function() createDecoder) {
@@ -69,6 +74,11 @@ void _budgetTests(String format, _Decode Function() createDecoder) {
     expect(decode(replacement, '/package0'), same(updated));
   });
 
+  _replacementTest(format, createDecoder);
+  _textBudgetTest(format, createDecoder);
+}
+
+void _replacementTest(String format, _Decode Function() createDecoder) {
   test('Pub $format observes replacement of larger retained text', () {
     final decode = createDecoder();
     const path = '/large';
@@ -84,7 +94,6 @@ void _budgetTests(String format, _Decode Function() createDecoder) {
     expect(decode(b, path), same(changed));
     expect(decode(a, path), {'name': 'old'});
   });
-  _textBudgetTest(format, createDecoder);
 }
 
 void _textBudgetTest(String format, _Decode Function() createDecoder) {

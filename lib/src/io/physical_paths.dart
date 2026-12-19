@@ -17,19 +17,20 @@ bool isPlainAbsolutePosixPath(String path, {bool allowPlus = false}) {
       segmentStart = i + 1;
       continue;
     }
-    final lower = code | 32;
-    if ((lower >= 97 && lower <= 122) ||
-        (code >= 48 && code <= 57) ||
-        code == 46 ||
-        code == 95 ||
-        code == 126 ||
-        code == 45 ||
-        (allowPlus && code == 43)) {
-      continue;
-    }
-    return false;
+    if (!_plainPosixCharacter(code, allowPlus)) return false;
   }
   return _ordinarySegment(path, segmentStart, path.length);
+}
+
+bool _plainPosixCharacter(int code, bool allowPlus) {
+  final lower = code | 32;
+  return (lower >= 97 && lower <= 122) ||
+      (code >= 48 && code <= 57) ||
+      code == 46 ||
+      code == 95 ||
+      code == 126 ||
+      code == 45 ||
+      (allowPlus && code == 43);
 }
 
 bool _ordinarySegment(String path, int start, int end) {

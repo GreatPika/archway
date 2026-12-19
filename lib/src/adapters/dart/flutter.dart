@@ -30,7 +30,8 @@ final class _FlutterDecision<T> extends _FlutterStage<T> {
   const _FlutterDecision(this.provenance);
 }
 
-typedef FlutterBuiltinDecoders = ({
+typedef FlutterBuiltinInputs = ({
+  DartResources resources,
   Object? Function(String text, String path) json,
   Object? Function(String text, String path, ProvenanceOwner owner) yaml,
 });
@@ -38,17 +39,16 @@ typedef FlutterBuiltinDecoders = ({
 Object? _readBuiltinYaml(
   String path,
   ProvenanceOwner owner,
-  DartResources resources,
-  FlutterBuiltinDecoders decoders, {
+  FlutterBuiltinInputs inputs, {
   bool packageMain = false,
 }) {
   final text = readProvenanceText(
     path,
     owner,
-    resources,
+    inputs.resources,
     packageMain: packageMain,
   );
-  return decoders.yaml(text, path, owner);
+  return inputs.yaml(text, path, owner);
 }
 
 typedef _BuiltinCandidate = ({
@@ -191,8 +191,7 @@ class FlutterSdk {
     Uri sourceUri,
     String target,
     DriverBasedAnalysisContext context,
-    DartResources resources, {
-    required FlutterBuiltinDecoders decoders,
+    FlutterBuiltinInputs inputs, {
     Set<String> entryFileKeys = const {},
   }) {
     // Only physical containment in this selected installation permits SDK proof.
@@ -213,27 +212,16 @@ class FlutterSdk {
     );
     try {
       final _SelectedBuiltin package;
-      switch (_selectedPackage(candidate, context, resources, decoders)) {
+      switch (_selectedPackage(candidate, context, inputs)) {
         case _FlutterDecision(:final provenance):
           return provenance;
         case _FlutterEvidence(:final value):
           package = value;
       }
-      final lockConflict = _lockConflict(
-        candidate,
-        package,
-        resources,
-        decoders,
-      );
+      final lockConflict = _lockConflict(candidate, package, inputs);
       if (lockConflict != null) return lockConflict;
       if (candidate.identity.scheme == 'dart') {
-        return _embedder(
-          candidate,
-          package.lib,
-          resources,
-          entryFileKeys,
-          decoders,
-        );
+        return _embedder(candidate, package.lib, inputs, entryFileKeys);
       }
       final key = dartProjectFormat.packageKey(name);
       final entry = demandedEntryFile(
@@ -320,17 +308,16 @@ class FlutterSdk {
   // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   _FlutterStage<List<Object?>> _configuration(
     String configPath,
-    DartResources resources,
-    FlutterBuiltinDecoders decoders,
+    FlutterBuiltinInputs inputs,
   ) {
     final Object? config;
     try {
       final text = readProvenanceText(
         configPath,
         ProvenanceOwner.packageConfig,
-        resources,
+        inputs.resources,
       );
-      config = decoders.json(text, configPath);
+      config = inputs.json(text, configPath);
     } on Object catch (error) {
       if (error is ProvenanceInputFailure) rethrow;
       return _FlutterDecision(
@@ -377,7 +364,7 @@ class FlutterSdk {
       if (canonicalProvenanceFolder(
             _nativeFilePath(rootUri, configPath),
             ProvenanceOwner.packageConfig,
-            resources,
+            inputs.resources,
           ) !=
           _root) {
         return _refusal(
@@ -396,12 +383,11 @@ class FlutterSdk {
   _FlutterStage<_SelectedBuiltin> _selectedPackage(
     _BuiltinCandidate candidate,
     DriverBasedAnalysisContext context,
-    DartResources resources,
-    FlutterBuiltinDecoders decoders,
+    FlutterBuiltinInputs inputs,
   ) {
     final configPath = candidate.configPath;
     final List<Object?> entries;
-    switch (_configuration(configPath, resources, decoders)) {
+    switch (_configuration(configPath, inputs)) {
       case _FlutterDecision(:final provenance):
         return _FlutterDecision(provenance);
       case _FlutterEvidence(:final value):
@@ -416,7 +402,7 @@ class FlutterSdk {
       final name = candidate.name;
       if (isDart && name != 'sky_engine') continue;
       final String packageRoot;
-      switch (_mappedPackage(candidate, entry, context, resources)) {
+      switch (_mappedPackage(candidate, entry, context, inputs.resources)) {
         case _FlutterDecision(:final provenance):
           return _FlutterDecision(provenance);
         case _FlutterEvidence(:final value):
@@ -430,8 +416,7 @@ class FlutterSdk {
       final pubspec = _readBuiltinYaml(
         manifestPath,
         ProvenanceOwner.flutterManifest,
-        resources,
-        decoders,
+        inputs,
         packageMain: true,
       );
       if (pubspec is! Map<Object?, Object?> || pubspec['name'] != name) {
@@ -530,12 +515,11 @@ class FlutterSdk {
   DartProvenance? _lockConflict(
     _BuiltinCandidate candidate,
     _SelectedBuiltin package,
-    DartResources resources,
-    FlutterBuiltinDecoders decoders,
+    FlutterBuiltinInputs inputs,
   ) {
     final configPath = candidate.configPath;
     final lockPath = p.join(p.dirname(p.dirname(configPath)), 'pubspec.lock');
-    final lock = resources.getFile(lockPath);
+    final lock = inputs.resources.getFile(lockPath);
     bool lockExists;
     try {
       lockExists = lock.exists;
@@ -551,12 +535,7 @@ class FlutterSdk {
       ]);
     }
     if (lockExists) {
-      final content = _readBuiltinYaml(
-        lockPath,
-        ProvenanceOwner.lock,
-        resources,
-        decoders,
-      );
+      final content = _readBuiltinYaml(lockPath, ProvenanceOwner.lock, inputs);
       final rows = content is Map<Object?, Object?>
           ? content['packages']
           : null;
@@ -600,16 +579,14 @@ class FlutterSdk {
   DartProvenance _embedder(
     _BuiltinCandidate candidate,
     String lib,
-    DartResources resources,
+    FlutterBuiltinInputs inputs,
     Set<String> entryFileKeys,
-    FlutterBuiltinDecoders decoders,
   ) {
     final embedderPath = p.join(lib, '_embedder.yaml');
     final embedder = _readBuiltinYaml(
       embedderPath,
       ProvenanceOwner.flutterEmbedder,
-      resources,
-      decoders,
+      inputs,
     );
     final libraries = embedder is Map<Object?, Object?>
         ? embedder['embedded_libs']
@@ -627,7 +604,10 @@ class FlutterSdk {
     final expectedPath = p.join(lib, path);
     final String expected;
     try {
-      expected = resources.canonicalPath(expectedPath, expectedKind: 'file');
+      expected = inputs.resources.canonicalPath(
+        expectedPath,
+        expectedKind: 'file',
+      );
     } on Object catch (error) {
       return DartProvenance.unresolved([
         ProvenanceCause(

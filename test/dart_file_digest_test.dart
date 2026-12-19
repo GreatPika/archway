@@ -16,45 +16,32 @@ void main() {
     );
     expect(reads.map((row) => row.hash), versions.map(_digest));
   });
+  final lock = Uint8List(28039);
+  _pubChangeTest('pubspec.lock', lock, Uint8List.fromList(lock)..last = 42);
+  _pubChangeTest(
+    'pubspec.yaml',
+    Uint8List.fromList('name: example\n# one\n'.codeUnits),
+    Uint8List.fromList('name: example\n# two\n'.codeUnits),
+  );
+  _linkTest();
+}
+
+void _pubChangeTest(String basename, Uint8List original, Uint8List changed) {
   test(
-    'unchanged length and timestamp do not hide a changed Pub input',
+    'unchanged length and timestamp do not hide changes to $basename',
     () async {
-      final file = _temporaryFile('pubspec.lock');
+      final file = _temporaryFile(basename);
       final resources = DartResources('app');
-      final original = Uint8List(28039);
-      final changed = Uint8List.fromList(original)..last = 42;
       final stamp = DateTime.utc(2020);
+      expect(changed.length, original.length);
       await resources.withExtractionDerivations(() async {
-        for (final bytes in [original, original, changed]) {
+        for (final bytes in [original, original, changed, changed]) {
           file.writeAsBytesSync(bytes);
           file.setLastModifiedSync(stamp);
           expect(
             resources.getFile(file.path).readAsBytesSync(),
             orderedEquals(bytes),
           );
-        }
-      });
-      expect(
-        resources.observations
-            .where((row) => row.native == file.path)
-            .map((row) => row.hash),
-        [_digest(original), _digest(changed)],
-      );
-    },
-  );
-  test(
-    'small pubspec observes same-size changes after repeated reads',
-    () async {
-      final file = _temporaryFile('pubspec.yaml');
-      final resources = DartResources('app');
-      final original = Uint8List.fromList('name: example\n# one\n'.codeUnits);
-      final changed = Uint8List.fromList('name: example\n# two\n'.codeUnits);
-      expect(changed.length, original.length);
-      await resources.withExtractionDerivations(() async {
-        for (final bytes in [original, original, changed, changed]) {
-          file.writeAsBytesSync(bytes);
-          final observed = resources.getFile(file.path).readAsBytesSync();
-          expect(observed, orderedEquals(bytes));
         }
       });
       final rows = resources.observations.where(
@@ -66,7 +53,6 @@ void main() {
       ]);
     },
   );
-  _linkTest();
 }
 
 void _linkTest() {
