@@ -11,6 +11,50 @@ typedef _NativeRead=Int32 Function(Pointer<Uint8>,Pointer<Uint8>);
 final labFused = _LabFused.create();
 final _stats = Platform.environment['ARCHWAY_LAB_FUSED_STATS']=='1';
 
+final labPackedMemoEnabled = Platform.environment['ARCHWAY_LAB_PACKED_MEMO'] == '1';
+final labPackedMemoStats = Platform.environment['ARCHWAY_LAB_PACKED_MEMO_STATS'] == '1';
+int labPackedHits = 0, labPackedMisses = 0;
+
+/// Retain only validated comparison inputs and a derived string. No observation
+/// or native pointer is retained. New acquisitions still read every entry.
+class LabPackedDirectoryMemo {
+  final _byParent = <String, ({int count, Uint8List bytes, String hash})>{};
+
+  String? match(String parent, Uint8List rows, int count) {
+    final old = _byParent[parent];
+    if (old == null || old.count != count) return null;
+    var position = 0;
+    for (var i = 0; i < count; i++) {
+      final offset = i * _width;
+      final length = rows[offset] + 4;
+      if (position + length > old.bytes.length || rows[offset] != old.bytes[position]) {
+        return null;
+      }
+      for (var j = 0; j < length; j++) {
+        if (rows[offset+j] != old.bytes[position+j]) return null;
+      }
+      position += length;
+    }
+    return position == old.bytes.length ? old.hash : null;
+  }
+
+  void remember(String parent, Uint8List rows, int count, String hash) {
+    if (count > 32 || (_byParent.length >= 128 && !_byParent.containsKey(parent))) return;
+    var length = 0;
+    for (var i = 0; i < count; i++) { length += rows[i*_width] + 4; }
+    if (length > 4096) return;
+    final copy = Uint8List(length);
+    var position = 0;
+    for (var i = 0; i < count; i++) {
+      final offset = i*_width;
+      final rowLength = rows[offset] + 4;
+      copy.setRange(position,position+rowLength,rows,offset);
+      position += rowLength;
+    }
+    _byParent[parent] = (count:count,bytes:copy,hash:hash);
+  }
+}
+
 class _LabFused {
   final _Read read;
   final Pointer<Uint8> raw;
@@ -40,22 +84,33 @@ class _LabFused {
     }
   }
 
-  bool fill(String parent,ObservationInventory inventory) {
+  bool fill(String parent, ObservationInventory inventory) =>
+      fillAndCompare(parent, inventory, null).filled;
+
+  ({bool filled, String? hash}) fillAndCompare(
+    String parent, ObservationInventory inventory, LabPackedDirectoryMemo? memo,
+  ) {
     if(IOOverrides.current!=null || parent.length<2 || parent.length>=1024 ||
-       parent.codeUnitAt(0)!=47 || parent.endsWith('/')) return false;
+       parent.codeUnitAt(0)!=47 || parent.endsWith('/')) return (filled:false,hash:null);
     for(var i=0;i<parent.length;i++) {
       final c=parent.codeUnitAt(i);
-      if(c<32 || c>126) return false;
+      if(c<32 || c>126) return (filled:false,hash:null);
       _bytes[i]=c;
     }
     _bytes[parent.length]=0;
     final count=read(raw,packed);
-    if(count==-10001) {if(_stats)declined++;return false;}
+    if(count==-10001) {if(_stats)declined++;return (filled:false,hash:null);}
     if(count<0) {
       throw FileSystemException('Directory listing failed',parent,
           OSError('Directory listing failed',-count));
     }
     if(_stats){positives++;entries+=count;}
+    final reused = memo?.match(parent,_list,count);
+    if (reused != null) {
+      if (labPackedMemoStats) labPackedHits++;
+      return (filled:true,hash:reused);
+    }
+    if (memo != null && labPackedMemoStats) labPackedMisses++;
     for(var i=0;i<count;i++) {
       final off=i*_width;
       final name=String.fromCharCodes(_list,off+4,off+4+_list[off]);
@@ -70,6 +125,8 @@ class _LabFused {
       };
       inventory.add(entry,type);
     }
-    return true;
+    final hash = memo != null ? inventory.completeHash() : null;
+    if (hash != null) memo!.remember(parent,_list,count,hash);
+    return (filled:true,hash:hash);
   }
 }

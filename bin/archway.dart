@@ -37,6 +37,7 @@ Future<void> main(List<String> args) async {
   if(labAbsenceStats)stderr.writeln(labAbsenceResult());
   if(Platform.environment['ARCHWAY_LAB_WHOLE_PATH_STATS']=='1')stderr.writeln(labWholePath?.counts);
   if(Platform.environment['ARCHWAY_LAB_FUSED_STATS']=='1')stderr.writeln(labFused?.counts);
+  if(labPackedMemoStats)stderr.writeln('packed hits=$labPackedHits misses=$labPackedMisses');
   await stderr.flush();
   exit(code);
 }

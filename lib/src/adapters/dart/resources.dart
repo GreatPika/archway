@@ -297,6 +297,7 @@ class _RetainedFileDigests {
 // count. A matching observation can skip key construction only. The project
 // journal still owns conflict detection and independent replay.
 class _RecordingDerivations {
+  final packedDirectoryMemo = labPackedMemoEnabled ? LabPackedDirectoryMemo() : null;
   final _inventories =
       <
         String,
@@ -910,9 +911,12 @@ class DartResources implements afs.ResourceProvider {
         }
       } else {
         final inventory = ObservationInventory(path);
-        final fused = _derivations != null && _inputCapture == null
-            && (labFused?.fill(path,inventory) ?? false);
-        if(!fused) {
+        final packed = _derivations != null && _inputCapture == null
+            ? labFused?.fillAndCompare(path, inventory,
+                _directoryObserver == null && !_recordingAliases
+                  ? _derivations?.packedDirectoryMemo : null)
+            : null;
+        if (packed?.filled != true) {
           for (final entry in Directory(path).listSync(followLinks: false)) {
             inventory.add(
               entry,
@@ -921,7 +925,7 @@ class DartResources implements afs.ResourceProvider {
           }
         }
         inventoryHash =
-            _derivations?.hash(inventory) ?? inventory.completeHash();
+            packed?.hash ?? _derivations?.hash(inventory) ?? inventory.completeHash();
         if (_directoryObserver != null) directoryInventory = inventory;
       }
     }
