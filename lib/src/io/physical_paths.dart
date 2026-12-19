@@ -1,3 +1,4 @@
+import 'lab_absence_names.dart';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -179,7 +180,8 @@ class PhysicalPaths {
             ? terminalType
             : FileSystemEntity.typeSync(current, followLinks: false);
         parent = type == FileSystemEntityType.notFound
-            ? _confirmMissing(current, aliases)
+            ? _confirmMissing(current, aliases,
+                allowNative: original && prefixes != null)
             : null;
         if (type != FileSystemEntityType.link) {
           continue;
@@ -239,8 +241,9 @@ class PhysicalPaths {
 
   static PhysicalParentInventory _confirmMissing(
     String path,
-    List<Map<String, String>> hops,
-  ) {
+    List<Map<String, String>> hops, {
+    required bool allowNative,
+  }) {
     final parent = p.dirname(path);
     // Listing alone can succeed with read permission but no search permission.
     // Keep the dot lookup native so path joining cannot erase this access check.
@@ -249,10 +252,12 @@ class PhysicalPaths {
       throw UnconfirmedAbsence(path, hops, null);
     }
     try {
-      final names = Directory(parent)
+      final names = (!allowNative || labAbsenceReader==null ? null :
+        labAbsenceTime(true,()=>labAbsenceReader!.names(parent))) ??
+        labAbsenceTime<List<String>>(false,()=>Directory(parent)
           .listSync(followLinks: false)
           .map((entry) => p.basename(entry.path))
-          .toList();
+          .toList());
       if (!names.contains(p.basename(path))) {
         return (path: parent, names: List.unmodifiable(names));
       }

@@ -10,7 +10,9 @@ import 'package:analyzer/file_system/file_system.dart' as afs;
 import 'package:analyzer/file_system/physical_file_system.dart';
 
 import '../../io/physical_paths.dart';
+import '../../io/lab_whole_path.dart';
 import 'project_format.dart';
+import 'lab_fused_inventory.dart';
 import '../../core/assessment/input_observation.dart';
 import '../../observations/observations.dart';
 import '../../observations/physical_paths.dart';
@@ -809,7 +811,10 @@ class DartResources implements afs.ResourceProvider {
         terminalType != FileSystemEntityType.notFound) {
       throw FileSystemException('Cannot verify absent analyzer input', path);
     }
-    final route = PhysicalPaths.trace(
+    final fast = mode == _InputMode.regular && _derivations != null &&
+        _inputCapture == null ? labWholePath : null;
+    final route = fast?.inspect(path,forFileRead:bytes==null,prefixes:prefixes)
+        ?? PhysicalPaths.trace(
       path,
       terminalNoFollowType: terminalType,
       forFileRead: bytes == null && mode != _InputMode.absent,
@@ -905,11 +910,15 @@ class DartResources implements afs.ResourceProvider {
         }
       } else {
         final inventory = ObservationInventory(path);
-        for (final entry in Directory(path).listSync(followLinks: false)) {
-          inventory.add(
-            entry,
-            FileSystemEntity.typeSync(entry.path, followLinks: false),
-          );
+        final fused = _derivations != null && _inputCapture == null
+            && (labFused?.fill(path,inventory) ?? false);
+        if(!fused) {
+          for (final entry in Directory(path).listSync(followLinks: false)) {
+            inventory.add(
+              entry,
+              FileSystemEntity.typeSync(entry.path, followLinks: false),
+            );
+          }
         }
         inventoryHash =
             _derivations?.hash(inventory) ?? inventory.completeHash();
