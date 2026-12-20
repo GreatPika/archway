@@ -71,17 +71,12 @@ members, or `null` when omitted.
 
 ## Writes
 
-Version 0.6 uses response schema 5 for all commands. Update validators for the
-new command and two-file init results. Policy version 3 is unchanged.
-
-- Init plans the policy then `.agents/skills/archway/SKILL.md`. Use `--no-skill`
-  for the previous single-file behavior. A conflict prevents both writes.
-- `skill sync` works without policy. It creates or refreshes `archway/SKILL.md`
-  under `.agents/skills` or root-relative `--dir`. It checks the embedded digest
-  before replacing an older copy. Move edited files aside to reinstall.
-  `--check` never writes. Missing or outdated files in check mode and modified
-  files in either mode return `negative`. Linked routes are errors.
-
-- [Init](../../test/bootstrap_test.dart) creates files exclusively. Use `--dry-run` to preview conflicts. Inspect `partial` results before retrying.
+- [Init](../../test/bootstrap_test.dart) creates the policy then `.agents/skills/archway/SKILL.md`
+  unless `--no-skill` omits the skill. Preflight conflicts prevent all writes.
+  `--dry-run` previews the files. A `partial` result lists remaining files.
+- [Skill sync](../../test/skill_test.dart) needs no policy. It creates or refreshes
+  `archway/SKILL.md` under `.agents/skills` or root-relative `--dir`. Local edits
+  return `negative` without replacement. Linked routes are errors. Read-only
+  `--check` also returns `negative` for missing or outdated files.
 - [Export](../../test/catalogue_export_test.dart) rejects linked output routes and protects the policy and dictionary. Overwrites are not atomic. Local links resolve from the HTML directory.
 - HTML [dictionaries](../../lib/src/cli/explorer_dictionary.dart) use version 1, a locale and entries matching the [English keys and placeholders](../../tool/explorer/src/english_dictionary.js). Missing keys use English.

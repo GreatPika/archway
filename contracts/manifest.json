@@ -2,7 +2,7 @@
   "policy_version": 3,
   "public_schema_version": 5,
   "design_revision": 89,
-  "artifact_revision": 188,
+  "artifact_revision": 189,
   "files": {
     "README.md": "8d9ddfdb9f95e84ea0ef3a0e807be5948222fe6e928b956a607fd4e8646184c0",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -126,7 +126,7 @@
     "json/oracle/reachability.dart": "fb3422e43ef11a3fba60d230793a8493b4179f962b78731be37f43d63d2d6450",
     "json/oracle/validation.dart": "5d263908c4521f290df3bfc0686c813f995a66f19235ae8e802d4fef20df721e",
     "json/policy.schema.json": "1cb3b7277d3c4028f439e75e8a5b47c56560ad749c29cb1d4ee8e1e3ffaeaef4",
-    "json/public-contract.md": "649cf4882c2467a4fd802d89160a5834b4e68234213e0976465cb7713ff66e22",
+    "json/public-contract.md": "6f4eea30cc5aa742170b949ffc95fea7b592a0a6c3673f2241400c4e5756ad20",
     "json/public-result.schema.json": "c4a2cd46f60c8ac99d98d519338733bde585aab2971571110ab719c6284eeefa",
     "json/validate_contract.dart": "72f5e324fec722dc711064f1adeaa05487dd3c6871f87bd763e775c4f77dd6c3",
     "run_tests.dart": "18a930de39b0abe4061eef81cc093aa896aaa2820a5650e3d0bfa9be53cb0334"
