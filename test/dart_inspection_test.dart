@@ -79,6 +79,8 @@ void main() {
           '--root',
           root.path,
           'check',
+          '--detail',
+          'full',
         ], CliStreams(StringBuffer(), StringBuffer()));
         expect(result, 0);
       }
@@ -1067,6 +1069,8 @@ void main() {
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       final report = jsonObject(jsonDecode(out.toString()));
       expect(exit, 1, reason: jsonEncode(report));

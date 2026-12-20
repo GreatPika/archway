@@ -21,7 +21,8 @@ const _optionGrammar = {
   '--paths': (value: false, commands: {'allows'}),
   '--limit': (value: true, commands: {'node'}),
   '--offset': (value: true, commands: {'node'}),
-  '--format': (value: true, commands: {'validate', 'check', 'export'}),
+  '--format': (value: true, commands: {'export'}),
+  '--detail': (value: true, commands: {'check'}),
   '--explorer-dictionary': (value: true, commands: {'export'}),
   '--out': (value: true, commands: {'export'}),
   '--overwrite': (value: false, commands: {'export'}),
@@ -201,8 +202,9 @@ class Invocation {
           file: true,
         );
       }
-    } else if (format != null && format != 'text') {
-      throw FormatException('$command supports only --format text.');
+    }
+    if (options.containsKey('--detail') && options['--detail'] != 'full') {
+      throw const FormatException('--detail supports only full.');
     }
   }
 
@@ -255,15 +257,15 @@ class Invocation {
 
 String invocationHelp(String? command) => switch (command) {
   'init' => 'archway [--root ROOT] init [--template dart] [--dry-run]\nCreates architecture.yaml without overwriting an existing file.',
-  'validate' => 'archway [--root ROOT] validate [--policy PATH] [--format text]\nValidates the declared policy without compiler runtimes.',
+  'validate' => 'archway [--root ROOT] validate [--policy PATH]\nValidates the declared policy without compiler runtimes.',
   'owner' => 'archway [--root ROOT] owner [--policy PATH] PATH\nReturns lexical ownership for an existing or future path.',
   'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
   'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
-  'check' => 'archway [--root ROOT] check [--policy PATH] [--format text]\nChecks the independently enumerated source corpus against declared boundaries.',
+  'check' => 'archway [--root ROOT] check [--policy PATH] [--detail full]\nChecks the independently enumerated source corpus against declared boundaries.',
   'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nChecks module permission or one planned file dependency. Run check for transitive paths in existing code.',
   'export' =>
     'archway [--root ROOT] export [--policy PATH] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   null =>
-    'archway [--root ROOT] COMMAND [OPTIONS]\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results default to JSON; validate and check accept --format text. Mermaid or HTML export with separate JSON diagnostics.',
+    'archway [--root ROOT] COMMAND [OPTIONS]\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.',
   _ => throw ArgumentError.value(command, 'command'),
 };

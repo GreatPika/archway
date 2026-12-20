@@ -1,6 +1,6 @@
 {
   "command": "export",
-  "schema_version": 3,
+  "schema_version": 4,
   "tool_versions": {
     "archway": "1.0.0-design",
     "dart_adapter": null,

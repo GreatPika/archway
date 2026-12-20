@@ -55,25 +55,22 @@ nodes:
 ```
 
 ```sh
-archway check --format text
+archway check
 ```
 
 The check exits with code `1` because `core` imports `app`.
 
-```text
-  error DEPENDENCY_NOT_ALLOWED: Local dependency violates the declared boundary.
-    Path: lib/core/label.dart
-    Policy: architecture.yaml#/nodes/1/allows
-```
+The JSON `payload.violations` identifies `DEPENDENCY_NOT_ALLOWED`,
+`lib/core/label.dart` and the rule `/nodes/1/allows`.
 
 Reverse the dependency so the UI reads the label from `core`.
-The check now prints `check: ok` and exits with code `0`.
+The check now returns JSON status `ok` and exits with code `0`.
 
 ```sh
 echo 'const label = "Demo";' > lib/core/label.dart
 echo "import '../core/label.dart';
 const title = label;" > lib/app/title.dart
-archway check --format text
+archway check
 ```
 
 ## Check a planned import

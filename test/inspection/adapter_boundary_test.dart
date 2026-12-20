@@ -1195,7 +1195,13 @@ Future<void> _codeCycles() async {
   await _writePolicy(root, policy);
   final stdout = StringBuffer(), stderr = StringBuffer();
   expect(
-    await CLI().run(['--root', root.path, 'check'], CliStreams(stdout, stderr)),
+    await CLI().run([
+      '--root',
+      root.path,
+      'check',
+      '--detail',
+      'full',
+    ], CliStreams(stdout, stderr)),
     2,
   );
   final rejected = jsonObject(jsonDecode(stdout.toString()));
@@ -2091,6 +2097,8 @@ Future<void> _alternateCheck() async {
     '--root',
     root.path,
     'check',
+    '--detail',
+    'full',
   ], CliStreams(stdout, stderr));
   expect(exit, 2);
   final production = jsonObject(jsonDecode(stdout.toString()));

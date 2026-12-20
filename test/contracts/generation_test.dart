@@ -18,6 +18,7 @@ Directory _fixture() {
   addTearDown(() => root.deleteSync(recursive: true));
   Directory('${root.path}/contracts/json').createSync(recursive: true);
   Directory('${root.path}/lib/src/core/plan').createSync(recursive: true);
+  Directory('${root.path}/lib/src/cli').createSync(recursive: true);
   for (final name in ['policy', 'public-result']) {
     final path = 'contracts/json/$name.schema.json';
     File(path).copySync('${root.path}/$path');
@@ -125,7 +126,7 @@ Future<void> _verifyStaleOutputs(
 
 void _verifyProjections(Directory root, File docs, File export) {
   final text = docs.readAsStringSync();
-  expect(text, contains('check [--policy PATH] [--format text]'));
+  expect(text, contains('check [--policy PATH] [--detail full]'));
   expect(text, contains('Policy version: 9'));
   expect(text, contains('JSON schema version: 15'));
   expect(text, contains('usage_error: 64'));

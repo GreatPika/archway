@@ -36,7 +36,7 @@ class CLI {
       invocation.parse(args);
       renderer = CliRenderer(
         streams,
-        text: invocation.options['--format'] == 'text',
+        compact: invocation.options['--detail'] != 'full',
       );
       root = await _admitRoot(invocation.options['--root']);
     } on FormatException catch (error) {

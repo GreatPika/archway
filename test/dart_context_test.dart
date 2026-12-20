@@ -1792,6 +1792,8 @@ analyzer:
       '--root',
       root.path,
       'check',
+      '--detail',
+      'full',
     ], CliStreams(out, err));
     final report = jsonObject(jsonDecode(out.toString()));
     expect(exit, 2);

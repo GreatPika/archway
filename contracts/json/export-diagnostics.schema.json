@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:export-diagnostics:3",
+  "$id": "urn:archway:export-diagnostics:4",
   "type": "object",
   "properties": {
     "command": {
       "const": "export"
     },
     "schema_version": {
-      "const": 3
+      "const": 4
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"

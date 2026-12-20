@@ -21,13 +21,24 @@ void invariants(Map<String, Object?> result) {
   if (command == 'subsystem') _subsystemInvariants(p);
   if (command == 'allows') _allowsInvariants(p);
   if (command == 'init') _initInvariants(p);
-  if (command == 'check') {
-    _coverageAndFactInvariants(p);
-    _policyHashInvariant(result, p);
-    _completenessInvariants(result, p);
-    _severityInvariants(p);
-  }
+  if (command == 'check') _checkInvariants(result, p);
   _visitRanges(result);
+}
+
+void _checkInvariants(Map<String, Object?> result, Map<String, Object?> p) {
+  if (p.containsKey('coverage')) _coverageAndFactInvariants(p);
+  if (p.containsKey('input_identity')) _policyHashInvariant(result, p);
+  final observed = p['observed'] as Map<String, Object?>;
+  _require(
+    (observed['analyzed_files'] as num) <= (observed['files'] as num),
+    'analyzed <= corpus',
+  );
+  if (p.containsKey('coverage')) {
+    _completenessInvariants(result, p);
+  } else {
+    _incompleteStatusInvariant(result, p);
+  }
+  _severityInvariants(p);
 }
 
 void _subsystemInvariants(Map<String, Object?> p) {
@@ -153,10 +164,6 @@ void _coverageAndFactInvariants(Map<String, Object?> p) {
   );
   _require(observed['edges'] == edges.length, 'edge count');
   _edgeSpanInvariants(edges);
-  _require(
-    (observed['analyzed_files'] as num) <= (observed['files'] as num),
-    'analyzed <= corpus',
-  );
   _require(p['projects'] == projects.length, 'project count');
   _descriptorReferences(files, projects, edges);
   _sourceCandidateReferences(files, edges);

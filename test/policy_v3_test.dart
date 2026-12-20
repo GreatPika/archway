@@ -41,7 +41,7 @@ void main() {
       policy: dartPolicy.replaceFirst('version: 3', 'version: 2'),
     );
     final result = await _run(root, ['check'], 2);
-    expect(result['schema_version'], 3);
+    expect(result['schema_version'], 4);
     expect(
       jsonObjects(result['diagnostics']).single['code'],
       'POLICY_VERSION_UNSUPPORTED',
@@ -96,11 +96,11 @@ structure:
         'lib/app/a.dart',
         'lib/core/future.dart',
       ], 0);
-      expect(future['schema_version'], 3);
+      expect(future['schema_version'], 4);
       final node = await _run(root, ['node', 'core'], 0);
       expect(jsonObject(jsonObject(node['payload'])['node'])['public'], 'all');
       final check = await _run(root, ['check'], 0);
-      expect(check['schema_version'], 3);
+      expect(check['schema_version'], 4);
       expect(jsonObject(check['payload'])['violations'], isEmpty);
     },
   );

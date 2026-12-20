@@ -91,7 +91,7 @@ Future<void> main(List<String> args) async {
   }) async {
     final before = snapshot(Directory(root));
     final result = await runProcess(
-      [executable.path, '--root', root, 'check'],
+      [executable.path, '--root', root, 'check', '--detail', 'full'],
       workingDirectory: output.path,
       timeout: const Duration(seconds: 90),
     );
@@ -200,7 +200,7 @@ Future<void> main(List<String> args) async {
     'package:collection/collection.dart',
   );
   // Literal transport adds a new rule pointer while retaining the actual origin,
-  // local finding and the same JSON3 framing across negative/incomplete exits.
+  // local finding and the same JSON4 framing across negative/incomplete exits.
   final literalPolicy = File(p.join(root, 'architecture.yaml'));
   final originalPolicy = literalPolicy.readAsStringSync();
   final literalSource = File(p.join(root, 'lib/app/main.dart'));

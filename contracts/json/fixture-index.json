@@ -52,10 +52,10 @@
     "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Public result uses JSON schema version 3",
+      "rule": "Public result uses JSON schema version 4",
       "schema_paths": ["/schema_version", "/properties/schema_version"],
       "changes": [
-        {"at": ["schema_version"], "before": 2, "after": 3}
+        {"at": ["schema_version"], "before": 2, "after": 4}
       ]
     }
   },

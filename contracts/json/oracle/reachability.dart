@@ -1,3 +1,5 @@
+import 'package:archway/src/cli/response_version.g.dart';
+
 import '../../../tool/validation/json_values.dart'
     show compareUnicode, sameJson;
 
@@ -49,7 +51,7 @@ class ReachabilityInventory {
   final bool complete;
 }
 
-/// Standalone finite JSON3 judgment; does not certify compiler or replay truth.
+/// Standalone finite JSON4 judgment; does not certify compiler or replay truth.
 // The conformance entrypoint keeps input admission and both diagnostic judgments together for an auditable independent boundary.
 // ignore: halstead-volume
 void verifyReachability(
@@ -313,7 +315,10 @@ void _verifyAttribution(Map<String, Object?> edge) {
 
 void _verifyState(Map<String, Object?> result, bool complete) {
   final payload = result['payload'] as Map<String, Object?>;
-  require(result['schema_version'] == 3, 'reachability requires JSON3');
+  require(
+    result['schema_version'] == responseSchemaVersion,
+    'reachability requires JSON4',
+  );
   require(
     payload['analysis_complete'] == complete,
     'reachability completeness differs from authored inventory',

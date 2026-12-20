@@ -4,7 +4,7 @@ Archway checks Dart dependencies. Queries support planned files. Inspection uses
 projects without installing dependencies, running generators or executing project code.
 
 From the repository root, run `dart pub get --enforce-lockfile`, then
-`dart run bin/archway.dart check --format text` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.
+`dart run bin/archway.dart check` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.
 For other commands, use `dart run bin/archway.dart --help`.
 
 ## Working rules

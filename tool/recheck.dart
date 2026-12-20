@@ -18,11 +18,7 @@ Future<void> main() async {
       );
     } else {
       final cli = CLI(onCheckedInputs: (check) => replay = check);
-      exitCode = await cli.run([
-        'check',
-        '--format',
-        'text',
-      ], CliStreams(stdout, stderr));
+      exitCode = await cli.run(['check'], CliStreams(stdout, stderr));
     }
     stdout.writeln('Elapsed ${clock.elapsedMilliseconds} ms');
     await stdout.flush();

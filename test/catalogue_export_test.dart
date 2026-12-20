@@ -1019,7 +1019,7 @@ void _expectWriteFailure(
   final frame = jsonObject(jsonDecode(result.$3));
   expect(frame, {
     'command': 'export',
-    'schema_version': 3,
+    'schema_version': 4,
     'tool_versions': {
       'archway': archwayVersion,
       'dart_adapter': null,

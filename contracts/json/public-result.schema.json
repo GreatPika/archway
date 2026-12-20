@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:public-result:3",
+  "$id": "urn:archway:public-result:4",
   "type": "object",
   "properties": {
     "command": {
@@ -16,7 +16,7 @@
       ]
     },
     "schema_version": {
-      "const": 3
+      "const": 4
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -1341,139 +1341,14 @@
       ]
     },
     "check": {
-      "type": "object",
-      "properties": {
-        "policy_valid": {
-          "type": "boolean"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/check_full"
         },
-        "analysis_complete": {
-          "type": "boolean"
-        },
-        "violations": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/diagnostic"
-          }
-        },
-        "unknowns": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/diagnostic"
-          }
-        },
-        "warnings": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/diagnostic"
-          }
-        },
-        "tool_errors": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/diagnostic"
-          }
-        },
-        "observed": {
-          "type": "object",
-          "properties": {
-            "files": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "analyzed_files": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "edges": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          "required": [
-            "files",
-            "analyzed_files",
-            "edges"
-          ],
-          "additionalProperties": false
-        },
-        "coverage": {
-          "type": "object",
-          "properties": {
-            "projects": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/project_coverage"
-              }
-            },
-            "files": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/file_coverage"
-              }
-            }
-          },
-          "required": [
-            "projects",
-            "files"
-          ],
-          "additionalProperties": false
-        },
-        "facts": {
-          "type": "object",
-          "properties": {
-            "edges": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/edge"
-              }
-            }
-          },
-          "required": [
-            "edges"
-          ],
-          "additionalProperties": false
-        },
-        "input_identity": {
-          "$ref": "#/$defs/identity"
-        },
-        "scope": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/path"
-          }
-        },
-        "exclude": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/path"
-          }
-        },
-        "projects": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "nodes": {
-          "type": "integer",
-          "minimum": 0
+        {
+          "$ref": "#/$defs/check_compact"
         }
-      },
-      "required": [
-        "policy_valid",
-        "analysis_complete",
-        "violations",
-        "unknowns",
-        "warnings",
-        "tool_errors",
-        "observed",
-        "coverage",
-        "facts",
-        "input_identity",
-        "scope",
-        "exclude",
-        "projects",
-        "nodes"
-      ],
-      "additionalProperties": false
+      ]
     },
     "init": {
       "type": "object",
@@ -1911,6 +1786,301 @@
           }
         }
       ]
+    },
+    "assignment_group": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "const": "ANALYSIS_CONTEXT_DISCOVERY_FAILED"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
+        "message": {
+          "const": "Source assignment is failed."
+        },
+        "rule_pointer": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_range": {
+          "type": "null"
+        },
+        "project_id": {
+          "type": "null"
+        },
+        "recovery_hints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "rule_pointer",
+        "source_range",
+        "project_id",
+        "recovery_hints",
+        "paths"
+      ],
+      "additionalProperties": false
+    },
+    "check_full": {
+      "type": "object",
+      "properties": {
+        "policy_valid": {
+          "type": "boolean"
+        },
+        "analysis_complete": {
+          "type": "boolean"
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "tool_errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "observed": {
+          "type": "object",
+          "properties": {
+            "files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "analyzed_files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "edges": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "files",
+            "analyzed_files",
+            "edges"
+          ],
+          "additionalProperties": false
+        },
+        "coverage": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/project_coverage"
+              }
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/file_coverage"
+              }
+            }
+          },
+          "required": [
+            "projects",
+            "files"
+          ],
+          "additionalProperties": false
+        },
+        "facts": {
+          "type": "object",
+          "properties": {
+            "edges": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/edge"
+              }
+            }
+          },
+          "required": [
+            "edges"
+          ],
+          "additionalProperties": false
+        },
+        "input_identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "projects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "policy_valid",
+        "analysis_complete",
+        "violations",
+        "unknowns",
+        "warnings",
+        "tool_errors",
+        "observed",
+        "coverage",
+        "facts",
+        "input_identity",
+        "scope",
+        "exclude",
+        "projects",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    "check_compact": {
+      "type": "object",
+      "properties": {
+        "policy_valid": {
+          "type": "boolean"
+        },
+        "analysis_complete": {
+          "type": "boolean"
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/diagnostic"
+              },
+              {
+                "$ref": "#/$defs/assignment_group"
+              }
+            ]
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "tool_errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnostic"
+          }
+        },
+        "observed": {
+          "type": "object",
+          "properties": {
+            "files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "analyzed_files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "edges": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "files",
+            "analyzed_files",
+            "edges"
+          ],
+          "additionalProperties": false
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "projects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "policy_valid",
+        "analysis_complete",
+        "violations",
+        "unknowns",
+        "warnings",
+        "tool_errors",
+        "observed",
+        "scope",
+        "exclude",
+        "projects",
+        "nodes"
+      ],
+      "additionalProperties": false
     }
   },
   "oneOf": [

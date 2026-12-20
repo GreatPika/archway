@@ -71,7 +71,7 @@ nodes:
     // Resource invocation validation keeps exit, schema, stream, and incomplete-evidence checks inseparable.
     Future<Map<String, Object?>> invoke(String runtime, int expected) async {
       final result = await runProcess(
-        [executable, '--root', root.path, 'check'],
+        [executable, '--root', root.path, 'check', '--detail', 'full'],
         timeout: const Duration(seconds: 5),
         workingDirectory: base.path,
         environment: {...Platform.environment, 'PATH': p.join(runtime, 'bin')},

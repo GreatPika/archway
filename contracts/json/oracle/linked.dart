@@ -54,6 +54,12 @@ void verifyLinked(
     }
   }
   if (result['command'] == 'check') {
+    require(
+      payload.containsKey('coverage') &&
+          payload.containsKey('facts') &&
+          payload.containsKey('input_identity'),
+      'linked inspection requires full evidence',
+    );
     _verifyReachabilityRoute(result, policy, reachabilityInventory);
     _verifyCheckDiagnostics(
       result,

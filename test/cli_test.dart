@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart';
 
 import '../tool/validation/json_schema.dart';
 import '../contracts/json/entrypoint_oracle.dart' show verifyLinked;
+import '../contracts/json/validate_contract.dart' show invariants;
 
 import 'package:yaml/yaml.dart';
 
@@ -30,6 +31,77 @@ import 'support/dart_package_fixtures.dart'
 // diagnostic-channel loops remain within their disposable CLI fixture.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  test(
+    'compact check omits bulk evidence and full retains authored inventory',
+    () async {
+      final root = await dartFixture();
+      final results = <Map<String, Object?>>[];
+      for (final detail in [false, true]) {
+        final out = StringBuffer(), err = StringBuffer();
+        expect(
+          await CLI().run([
+            '--root',
+            root.path,
+            'check',
+            if (detail) ...['--detail', 'full'],
+          ], CliStreams(out, err)),
+          1,
+        );
+        expect(err.toString(), '');
+        results.add(jsonObject(jsonDecode(out.toString())));
+      }
+      final compact = jsonObject(results[0]['payload']);
+      final full = jsonObject(results[1]['payload']);
+      for (final key in ['coverage', 'facts', 'input_identity']) {
+        expect(compact.containsKey(key), false, reason: key);
+        expect(full.containsKey(key), true, reason: key);
+      }
+      expect(
+        jsonObjects(jsonObject(full['coverage'])['files'])
+            .map((row) => row['path']),
+        ['lib/app/main.dart', 'lib/core/private.dart'],
+      );
+      final edge = jsonObjects(jsonObject(full['facts'])['edges']).single;
+      expect(edge['source'], 'lib/app/main.dart');
+      expect(jsonObject(edge['resolution'])['path'], 'lib/core/private.dart');
+      expect(jsonObject(full['input_identity'])['rechecked'], true);
+      expect(
+        jsonObjects(jsonObject(full['input_identity'])['inputs']),
+        isNotEmpty,
+      );
+      expect(
+        {...full}
+          ..remove('coverage')
+          ..remove('facts')
+          ..remove('input_identity'),
+        compact,
+      );
+      expect(
+        {...results[0]}..remove('payload'),
+        {...results[1]}..remove('payload'),
+      );
+      final validator = ContractSchema(
+        jsonObject(
+          jsonDecode(
+            File('contracts/json/public-result.schema.json').readAsStringSync(),
+          ),
+        ),
+      );
+      for (final result in results) {
+        expect(validator.errors(result), isEmpty);
+        expect(() => invariants(result), returnsNormally);
+      }
+      for (final key in ['coverage', 'facts', 'input_identity']) {
+        expect(
+          validator.errors({
+            ...results[0],
+            'payload': {...compact, key: full[key]},
+          }),
+          isNotEmpty,
+        );
+      }
+    },
+  );
   test('invalid direct exact-file rule gates real check before acquisition', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-direct-invalid-check-',
@@ -77,7 +149,7 @@ void main() {
     ),
   );
   test(
-    'empty direct rules preserve real query and check fields in JSON3',
+    'empty direct rules preserve real query and check fields in JSON4',
     () async {
       final root = await dartFixture();
       final policy = File('${root.path}/architecture.yaml');
@@ -89,7 +161,7 @@ void main() {
         for (final operands in [
           ['allows', '--paths', 'lib/app/future.dart', 'lib/core/private.dart'],
           ['allows', 'app', 'core'],
-          ['check'],
+          ['check', '--detail', 'full'],
         ]) {
           final out = StringBuffer(), err = StringBuffer();
           final exit = await CLI().run([
@@ -237,6 +309,8 @@ void main() {
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(checkOut, err)),
       1,
     );
@@ -272,78 +346,66 @@ void main() {
           ],
       ]),
     );
-    final text = StringBuffer();
-    expect(
-      await CLI().run([
-        '--root',
-        root.path,
-        'check',
-        '--format=text',
-      ], CliStreams(text, err)),
-      1,
-    );
-    expect(text.toString(), contains('lib/app/future.dart'));
-    expect(text.toString(), contains('/forbidden_dependencies/boundary'));
   });
-  test('grouped check text expands to every finalized JSON diagnostic', () {
+  test('grouped compact check expands to every finalized full diagnostic', () {
     final paths = [
       for (var index = 0; index < 200; index++)
         'lib/failed_${index.toString().padLeft(3, '0')}.dart',
     ];
     final assignments = [
       for (final path in paths)
-        _textDiagnostic(
+        _diagnostic(
           'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
           'Source assignment is failed.',
           path: path,
         ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Source assignment is failed.',
         path: 'lib/hint.dart',
         hints: ['Repair A.', 'Repair B.'],
       ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Source assignment is failed.',
         path: 'lib/reversed.dart',
         hints: ['Repair B.', 'Repair A.'],
       ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Source assignment is failed.',
         path: 'lib/scope.dart',
       ),
     ];
     final independent = [
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Source assignment is failed.',
         path: 'lib/complete.dart',
       ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Project discovery failed.',
         project: 'alpha',
         hints: ['Prepare alpha outside check.'],
       ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Pruned directory "lib/pruned/".',
         path: 'lib/pruned',
       ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Source assignment is failed.',
         path: 'lib/anchored.dart',
         project: 'alpha',
       ),
-      _textDiagnostic(
+      _diagnostic(
         'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
         'Repeated context "one" disagrees.',
         project: 'alpha',
       ),
-      _textDiagnostic(
+      _diagnostic(
         'UNRESOLVED_IMPORT',
         'Unresolved URI "absent.dart".',
         path: 'lib/source.dart',
@@ -360,7 +422,7 @@ void main() {
     final channels = <String, List<Map<String, Object?>>>{
       'unknowns': [...assignments, ...independent],
       'violations': [
-        _textDiagnostic(
+        _diagnostic(
           'DEPENDENCY_NOT_ALLOWED',
           'Denied edge.',
           path: 'lib/good.dart',
@@ -375,7 +437,7 @@ void main() {
         ),
       ],
       'warnings': [
-        _textDiagnostic(
+        _diagnostic(
           'POLICY_WARNING',
           'Independent warning.',
           pointer: '/nodes',
@@ -384,7 +446,7 @@ void main() {
         ),
       ],
       'tool_errors': [
-        _textDiagnostic(
+        _diagnostic(
           'DART_OPTIONS_INVALID',
           'Invalid options.',
           path: 'options/nested.yaml',
@@ -431,7 +493,7 @@ void main() {
       ...channels,
     };
     final envelopeRows = [
-      _textDiagnostic(
+      _diagnostic(
         'POLICY_NOTE',
         'Original policy note.',
         pointer: '/projects',
@@ -446,9 +508,12 @@ void main() {
     );
     final before = jsonEncode(payload);
     final captures = <String>[];
-    for (final text in [false, true, false, true]) {
+    for (final compact in [false, true, false, true]) {
       final out = StringBuffer(), err = StringBuffer();
-      expect(CliRenderer(CliStreams(out, err), text: text).write(outcome), 2);
+      expect(
+        CliRenderer(CliStreams(out, err), compact: compact).write(outcome),
+        2,
+      );
       expect(err.toString(), '');
       captures.add(out.toString());
     }
@@ -457,53 +522,41 @@ void main() {
     expect(jsonEncode(payload), before);
     final wire = jsonObject(jsonDecode(captures.first));
     expect(wire['payload'], payload);
-    final text = captures[1];
-    expect(text, startsWith('check: incomplete\nPolicy: chosen.yaml\n'));
-    expect(text, contains('Files: 206; analyzed: 1; edges: 1'));
-    expect(text, contains('Failed assignments: 204'));
+    final compact = jsonObject(jsonObject(jsonDecode(captures[1]))['payload']);
+    final unknowns = jsonObjects(compact['unknowns']);
     expect(
-      text,
-      contains(
-        '    Files: 200\n${paths.map((path) => '    Path: $path\n').join()}',
-      ),
+      unknowns.first,
+      {...assignments.first}
+        ..remove('path')
+        ..['paths'] = paths,
     );
-    const groupMarker = '    Files: 200\n    Path: lib/failed_000.dart\n';
-    expect(RegExp(RegExp.escape(groupMarker)).allMatches(text), hasLength(1));
-    final groupOffset = text.indexOf(groupMarker);
-    for (final causeMarker in const [
-      'DART_OPTIONS_INVALID: Invalid options.',
-      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Source assignment is failed.\n'
-          '    Path: lib/complete.dart\n',
-      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Project discovery failed.',
-      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Pruned directory "lib/pruned/".',
-      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Source assignment is failed.\n'
-          '    Path: lib/anchored.dart\n',
-      'ANALYSIS_CONTEXT_DISCOVERY_FAILED: Repeated context "one" disagrees.',
-      'UNRESOLVED_IMPORT: Unresolved URI "absent.dart".',
-    ]) {
-      expect(RegExp(RegExp.escape(causeMarker)).allMatches(text), hasLength(1));
-      expect(
-        text.indexOf(causeMarker),
-        lessThan(groupOffset),
-        reason: causeMarker,
-      );
+    expect(unknowns.skip(1), [
+      ...assignments.skip(paths.length),
+      ...independent,
+    ]);
+    final expanded = <Object?>[];
+    for (final channel in channels.keys) {
+      for (final row in jsonObjects(compact[channel])) {
+        final grouped = row['paths'];
+        if (grouped is List<Object?>) {
+          for (final path in grouped) {
+            expanded.add([
+              channel,
+              {...row}
+                ..remove('paths')
+                ..['path'] = path,
+            ]);
+          }
+        } else {
+          expanded.add([channel, row]);
+        }
+      }
     }
-    const violationMarker = 'DEPENDENCY_NOT_ALLOWED: Denied edge.';
-    expect(
-      RegExp(RegExp.escape(violationMarker)).allMatches(text),
-      hasLength(1),
-    );
-    expect(groupOffset, lessThan(text.indexOf(violationMarker)));
-    expect(
-      RegExp('Source assignment is failed[.]').allMatches(text),
-      hasLength(6),
-    );
-    final expected = <String>[
-      for (final row in envelopeRows) jsonEncode(['diagnostics', row]),
-      for (final MapEntry(key: channel, value: rows) in channels.entries)
-        for (final row in rows) jsonEncode([channel, row]),
-    ]..sort();
-    expect(_expandedTextRows(text), expected);
+    final expected = [
+      for (final entry in channels.entries)
+        for (final row in entry.value) [entry.key, row],
+    ];
+    expect(expanded, unorderedEquals(expected));
   });
   test('examples report all original rows in both validating views and isolate queries', () async {
     final root = await Directory.systemTemp.createTemp('archway-cli-examples-');
@@ -534,7 +587,7 @@ examples:
       await policy.writeAsBytes(bytes);
       final failed = suffix == failing;
       for (final command in ['validate', 'check']) {
-        for (final text in [false, true]) {
+        for (final full in [false, true]) {
           final out = StringBuffer(), err = StringBuffer();
           expect(
             await CLI().run([
@@ -543,31 +596,13 @@ examples:
               command,
               '--policy',
               name,
-              if (text) '--format=text',
+              if (full && command == 'check') ...['--detail', 'full'],
             ], CliStreams(out, err)),
             failed ? 2 : 0,
-            reason: '$command $text: $out',
+            reason: '$command $full: $out',
           );
           expect(err.toString(), '');
-          if (text) {
-            expect(out.toString(), contains(name));
-            expect(out.toString(), contains(failed ? 'invalid_policy' : 'ok'));
-            if (failed) {
-              for (final pointer in [
-                '/examples/0',
-                '/examples/2',
-                '/examples/3',
-              ]) {
-                expect(out.toString(), contains(pointer));
-              }
-              expect(out.toString(), isNot(contains('/examples/1')));
-              expect(out.toString(), contains('expected denied/not_allowed'));
-              expect(
-                out.toString(),
-                contains('actual denied/target_not_public'),
-              );
-            }
-          } else {
+          {
             final value = jsonObject(jsonDecode(out.toString()));
             expect(schema.errors(value), isEmpty);
             expect(value['policy_path'], name);
@@ -661,11 +696,14 @@ examples:
       }
     }
   });
-  test('explicit text is admitted only for validate and check before policy access', () async {
-    final root = await Directory.systemTemp.createTemp('archway-text-format-');
+  test('retired text and invalid detail fail before policy access', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-retired-format-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
-    const policyName = 'architecture.yaml';
-    final policy = File('${root.path}/$policyName');
+    final policy = File('${root.path}/architecture.yaml');
+    final defaultPolicy = '${Directory.current.path}/architecture.yaml';
     await policy.writeAsString(
       'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
     );
@@ -673,34 +711,15 @@ examples:
     final outerZone = Zone.current;
     await IOOverrides.runZoned(
       () async {
-        for (final command in ['validate', 'check']) {
-          for (final format in [
-            ['--format', 'text'],
-            ['--format=text'],
-          ]) {
-            final out = StringBuffer(), err = StringBuffer();
-            expect(
-              await CLI().run([
-                '--root',
-                root.path,
-                command,
-                ...format,
-              ], CliStreams(out, err)),
-              0,
-              reason: '$command $format: $out',
-            );
-            expect(err.toString(), '');
-          }
-          final help = StringBuffer();
-          expect(
-            await CLI().run([
-              command,
-              '--help',
-            ], CliStreams(help, StringBuffer())),
-            0,
-          );
-          expect(help.toString(), contains('[--format text]'));
-        }
+        final admitted = StringBuffer();
+        expect(
+          await CLI().run([
+            '--root',
+            root.path,
+            'validate',
+          ], CliStreams(admitted, StringBuffer())),
+          0,
+        );
         expect(typeRequests, greaterThan(0));
         expect(fileRequests, greaterThan(0));
         await policy.delete();
@@ -712,7 +731,6 @@ examples:
             '--root',
             root.path,
             'validate',
-            '--format=text',
           ], CliStreams(missing, StringBuffer())),
           2,
         );
@@ -721,17 +739,14 @@ examples:
         typeRequests = 0;
         fileRequests = 0;
         for (final args in [
-          ['validate', '--format=json'],
-          ['check', '--format=mermaid'],
-          ['validate', '--format=text', '--format', 'text'],
-          ['check', '--format=text', '--out=report.txt'],
-          ['validate', '--format=text', '--help'],
-          ['owner', 'lib/a.dart', '--format=text'],
-          ['node', '--format=text'],
-          ['subsystem', '--format=text'],
-          ['allows', 'a', 'b', '--format=text'],
-          ['init', '--format=text'],
-          ['export', '--format=text'],
+          for (final command in ['validate', 'check']) ...[
+            [command, '--format', 'text'],
+            [command, '--format=text'],
+          ],
+          ['check', '--detail', 'compact'],
+          ['check', '--detail=full', '--detail', 'full'],
+          ['check', '--detail'],
+          ['validate', '--detail=full'],
         ]) {
           final out = StringBuffer(), err = StringBuffer();
           expect(
@@ -741,38 +756,46 @@ examples:
               ...args,
             ], CliStreams(out, err)),
             64,
-            reason: args.toString(),
           );
-          final value = jsonObject(
-            jsonDecode(
-              args.first == 'export' ? err.toString() : out.toString(),
-            ),
-          );
+          final value = jsonObject(jsonDecode(out.toString()));
           expect(value['status'], 'usage_error');
           expect(value['resolved_root'], isNull);
-          expect(value['policy_hash'], isNull);
           expect(
             jsonObjects(value['diagnostics']).single['code'],
             'USAGE_ERROR',
           );
-          expect(typeRequests, 0, reason: args.toString());
-          expect(fileRequests, 0, reason: args.toString());
-          expect(await root.list().toList(), isEmpty);
+          expect(err.toString(), '');
+          expect(typeRequests, 0, reason: '$args');
+          expect(fileRequests, 0, reason: '$args');
+        }
+        for (final args in [
+          ['--help'],
+          ['--version'],
+          ['validate', '--help'],
+          ['check', '--help'],
+        ]) {
+          final out = StringBuffer(), err = StringBuffer();
+          expect(await CLI().run(args, CliStreams(out, err)), 0);
+          expect(out.toString(), isNotEmpty);
+          expect(err.toString(), '');
+          expect(typeRequests, 0, reason: '$args');
+          expect(fileRequests, 0, reason: '$args');
         }
       },
       fseGetType: (path, followLinks) {
-        if (Uri.file(path).pathSegments.last == policyName) typeRequests++;
+        if (path == policy.path || path == defaultPolicy) typeRequests++;
         return outerZone.run(
           () => FileSystemEntity.type(path, followLinks: followLinks),
         );
       },
       createFile: (path) {
-        if (Uri.file(path).pathSegments.last == policyName) fileRequests++;
+        if (path == policy.path || path == defaultPolicy) fileRequests++;
         return outerZone.run(() => File(path));
       },
     );
+    expect(await root.list().toList(), isEmpty);
   });
-  test('text results retain operational status, policy attribution and check channels', () async {
+  test('compact and full retain operational status, attribution and check channels', () async {
     final root = await hostedFixture();
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "import 'package:collection/collection.dart';\n"
@@ -801,10 +824,10 @@ examples:
     ];
     final policy = File('${root.path}/selected.yaml');
     await policy.writeAsString(
-      '$dartPolicy\nforbidden_reachability:\n  unused:\n    from: [{path: lib/app/main.dart}]\n    to: [{path: lib/core/private.dart}]\n    ignore_edges: [{from: lib/app/main.dart, to: {path: lib/app/main.dart}}]\n',
+      '$dartPolicy\nforbidden_dependencies:\n  direct:\n    from: [{module: app}]\n    to: [{module: core}]\nforbidden_reachability:\n  unused:\n    from: [{path: lib/app/main.dart}]\n    to: [{path: lib/core/private.dart}]\n    ignore_edges: [{from: lib/app/main.dart, to: {path: lib/app/main.dart}}]\n',
     );
     final observedChannels = <String>{};
-    // One matched JSON/text observation keeps status, summary and diagnostic
+    // One matched compact/full JSON observation keeps status, summary and diagnostic
     // assertions together at CLI.run; splitting it would duplicate fixture
     // selection or obscure which completed outcome each assertion compares.
     // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
@@ -812,51 +835,53 @@ examples:
       String command,
       String status,
       int expectedExit, {
-      bool expectHostedProvenanceFailure = false,
+      String? expectedGap,
     }) async {
       final args = ['--root', root.path, command, '--policy=selected.yaml'];
-      final json = StringBuffer(), jsonErr = StringBuffer();
+      final compactJson = StringBuffer(), compactErr = StringBuffer();
       expect(
-        await CLI().run(args, CliStreams(json, jsonErr)),
+        await CLI().run(args, CliStreams(compactJson, compactErr)),
         expectedExit,
-        reason: json.toString(),
+        reason: compactJson.toString(),
       );
-      final value = jsonObject(jsonDecode(json.toString()));
+      final value = jsonObject(jsonDecode(compactJson.toString()));
       expect(schema.errors(value), isEmpty);
       expect(value['status'], status);
-      final text = StringBuffer(), err = StringBuffer();
+      final fullJson = StringBuffer(), err = StringBuffer();
       expect(
-        await CLI().run([...args, '--format=text'], CliStreams(text, err)),
+        await CLI().run([
+          ...args,
+          if (command == 'check') ...['--detail', 'full'],
+        ], CliStreams(fullJson, err)),
         expectedExit,
       );
       expect(err.toString(), '');
-      expect(jsonErr.toString(), '');
-      expect(text.toString(), startsWith('$command: $status\n'));
-      expect(text.toString(), contains('Policy: selected.yaml\n'));
-      expect(text.toString(), endsWith('\n'));
-      final payload = value['payload'];
-      if (payload is Map<String, Object?>) {
-        expect(
-          text.toString(),
-          contains(
-            'Projects: ${payload['projects']}; nodes: ${payload['nodes']}',
-          ),
-        );
-        if (command == 'check') {
-          expect(
-            text.toString(),
-            contains('Analysis complete: ${payload['analysis_complete']}'),
-          );
-          final observed = jsonObject(payload['observed']);
-          expect(
-            text.toString(),
-            contains(
-              'Files: ${observed['files']}; analyzed: ${observed['analyzed_files']}; edges: ${observed['edges']}',
-            ),
-          );
-          expect(text.toString(), contains('Coverage:'));
+      expect(compactErr.toString(), '');
+      final fullValue = jsonObject(jsonDecode(fullJson.toString()));
+      if (command == 'check') {
+        final projected = jsonObject(fullValue['payload']);
+        for (final key in ['coverage', 'facts', 'input_identity']) {
+          projected.remove(key);
         }
       }
+      if (command == 'check') {
+        final fullPayload = jsonObject(fullValue['payload']);
+        final compactPayload = jsonObject(value['payload']);
+        final expanded = [
+          for (final row in jsonObjects(compactPayload['unknowns']))
+            if (row['paths'] case final List<Object?> paths) ...[
+              for (final path in paths)
+                {...row}
+                  ..remove('paths')
+                  ..['path'] = path,
+            ] else
+              row,
+        ];
+        expect(expanded, unorderedEquals(jsonObjects(fullPayload['unknowns'])));
+        fullPayload['unknowns'] = compactPayload['unknowns'];
+      }
+      expect(fullValue, value);
+      final payload = value['payload'];
       final channels = <String, Object?>{'diagnostics': value['diagnostics']};
       if (command == 'check' && payload is Map<String, Object?>) {
         for (final channel in [
@@ -868,91 +893,46 @@ examples:
           channels[channel] = payload[channel];
         }
       }
-      if (expectHostedProvenanceFailure) {
+      if (expectedGap == 'missing') {
+        final denial = jsonObjects(channels['violations'])
+            .singleWhere((row) => row['code'] == 'DEPENDENCY_FORBIDDEN');
+        expect(denial['code'], 'DEPENDENCY_FORBIDDEN');
+        expect(denial['rule_pointer'], '/forbidden_dependencies/direct');
+        expect(jsonObject(denial['source_range'])['start'], {
+          'line': 1,
+          'column': 1,
+        });
+        final gap = jsonObjects(channels['unknowns']).single;
+        expect(gap['code'], 'UNRESOLVED_IMPORT');
+        expect(jsonObject(gap['source_range'])['start'], {
+          'line': 2,
+          'column': 1,
+        });
+        expect(jsonObject(payload)['analysis_complete'], false);
+      }
+      if (expectedGap == 'hosted') {
         expect(jsonObject(jsonObject(payload)['observed'])['edges'], 3);
         final unresolved = jsonObjects(channels['unknowns'])
             .where((row) => row['code'] == 'UNRESOLVED_IMPORT')
             .toList();
         expect(unresolved.map((row) => row['recovery_hints']), [hints, hints]);
-        final blocks = text.toString().split(
-          RegExp(r'(?=  (?:error|warning|info) )'),
-        );
-        final gaps = blocks
-            .where((block) => block.startsWith('  error UNRESOLVED_IMPORT:'))
-            .toList();
-        expect(gaps, hasLength(2));
-        for (var index = 0; index < gaps.length; index++) {
-          expect(gaps[index], contains('    Project: app\n'));
-          expect(gaps[index], contains('    Path: lib/app/main.dart\n'));
-          expect(
-            gaps[index],
-            contains(
-              '    Source: lib/app/main.dart:${index + 1}:1-${index + 1}:45\n',
-            ),
-          );
-          expect(
-            gaps[index],
-            contains(
-              "Dart directive URI 'package:collection/collection.dart' at branch 0 has unproven target provenance: installed version conflicts with selected metadata; installed version conflicts with selected metadata.",
-            ),
-          );
-          expect(
-            gaps[index],
-            contains('    Hint: ${hints[0]}\n    Hint: ${hints[1]}\n'),
-          );
-        }
-        final denial = blocks.singleWhere(
-          (block) => block.startsWith('  error DEPENDENCY_NOT_ALLOWED:'),
-        );
-        expect(denial, contains('    Project: app\n'));
-        expect(denial, contains('    Policy: selected.yaml#/nodes/0/allows\n'));
-        expect(denial, contains('    Source: lib/app/main.dart:3:1-3:31\n'));
-        expect(denial, isNot(contains('    Hint:')));
       }
       for (final entry in channels.entries) {
-        final rows = jsonObjects(entry.value);
-        if (rows.isNotEmpty) {
+        if (jsonObjects(entry.value).isNotEmpty) {
           observedChannels.add(entry.key);
-          expect(text.toString(), contains('${entry.key}:\n'));
-        }
-        for (final row in rows) {
-          expect(
-            text.toString(),
-            contains('${row['severity']} ${row['code']}: ${row['message']}'),
-          );
-          if (row['path'] != null) {
-            expect(text.toString(), contains(row['path']));
-          }
-          if (row['rule_pointer'] != null) {
-            expect(
-              text.toString(),
-              contains('selected.yaml#${row['rule_pointer']}'),
-            );
-          }
-          if (row['source_range'] case final Map<String, Object?> range) {
-            final start = jsonObject(range['start']),
-                end = jsonObject(range['end']);
-            expect(
-              text.toString(),
-              contains(
-                '${range['path']}:${start['line']}:${start['column']}-${end['line']}:${end['column']}',
-              ),
-            );
-          }
         }
       }
     }
 
     await compare('validate', 'ok', 0);
-    await compare(
-      'check',
-      'incomplete',
-      2,
-      expectHostedProvenanceFailure: true,
-    );
+    await compare('check', 'incomplete', 2, expectedGap: 'hosted');
     await File('${root.path}/lib/app/main.dart')
         .writeAsString("import '../core/private.dart';\n");
     await compare('check', 'negative', 1);
+    await File(
+      '${root.path}/lib/app/main.dart',
+    ).writeAsString("import '../core/private.dart';\nimport 'missing.dart';\n");
+    await compare('check', 'incomplete', 2, expectedGap: 'missing');
     await File('${root.path}/lib/app/main.dart')
         .writeAsString('class Main {}\n');
     await compare('check', 'ok', 0);
@@ -979,17 +959,16 @@ examples:
     );
     if (!Platform.isWindows) {
       await Link('${root.path}/cycle').create('cycle');
-      final text = StringBuffer(), err = StringBuffer();
+      final errorJson = StringBuffer(), err = StringBuffer();
       expect(
         await CLI().run([
           'validate',
           '--root=${root.path}/cycle',
-          '--format=text',
-        ], CliStreams(text, err)),
+        ], CliStreams(errorJson, err)),
         2,
       );
-      expect(text.toString(), startsWith('validate: error\n'));
-      expect(text.toString(), contains('error ROOT_ACCESS_FAILED:'));
+      expect(jsonObject(jsonDecode(errorJson.toString()))['status'], 'error');
+      expect(errorJson.toString(), contains('ROOT_ACCESS_FAILED'));
       expect(err.toString(), '');
     }
   });
@@ -1030,6 +1009,8 @@ forbidden_reachability:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       final expectedExit = incomplete ? 2 : (active && !warningOnly ? 1 : 0);
       expect(exit, expectedExit, reason: mode);
@@ -1038,7 +1019,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 3);
+      expect(value['schema_version'], 4);
       expect(value['exit_code'], expectedExit);
       expect(
         value['status'],
@@ -1094,7 +1075,7 @@ forbidden_reachability:
       );
     }
   });
-  test('CLI selected declarations retain JSON3 attribution with incomplete precedence', () async {
+  test('CLI selected declarations retain JSON4 attribution with incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1123,6 +1104,8 @@ forbidden_reachability:
           '--root',
           root.path,
           'check',
+          '--detail',
+          'full',
         ], CliStreams(out, err));
         final value = jsonObject(jsonDecode(out.toString()));
         expect(exit, unknown ? 2 : 1);
@@ -1205,6 +1188,8 @@ forbidden_reachability:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(exit, 1);
@@ -1232,7 +1217,7 @@ forbidden_reachability:
       });
     }
   });
-  test('CLI package deny preserves exact JSON3 attribution and incomplete precedence', () async {
+  test('CLI package deny preserves exact JSON4 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1280,13 +1265,15 @@ forbidden_reachability:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       expect(exit, incomplete ? 2 : 1);
       expect(err.toString(), '');
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 3);
+      expect(value['schema_version'], 4);
       expect(value['status'], incomplete ? 'incomplete' : 'negative');
       final payload = jsonObject(value['payload']);
       expect(payload['observed'], {
@@ -1342,6 +1329,8 @@ forbidden_reachability:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(stdout, stderr));
       expect(exit, 0);
       expect(stderr.toString(), '');
@@ -1379,7 +1368,7 @@ forbidden_reachability:
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
       expect(value['command'], 'init');
-      expect(value['schema_version'], 3);
+      expect(value['schema_version'], 4);
       expect(value['resolved_root'], await root.resolveSymbolicLinks());
       expect(value['policy_path'], isNull);
       expect(value['policy_hash'], isNull);
@@ -1985,7 +1974,7 @@ forbidden_reachability:
 
 // Authored wire values deliberately do not call a production diagnostic factory.
 // ignore: number-of-parameters
-Map<String, Object?> _textDiagnostic(
+Map<String, Object?> _diagnostic(
   String code,
   String message, {
   String severity = 'error',
@@ -2004,88 +1993,3 @@ Map<String, Object?> _textDiagnostic(
   'path': path,
   'recovery_hints': hints,
 };
-
-// Parse the public display grammar, expanding each complete path list back to
-// wire rows. This independent decoder detects missing and misassociated fields.
-// One streaming state machine must keep the current channel, row and full path
-// list together to catch field misassociation; splitting states obscures the oracle.
-// ignore: halstead-volume
-List<String> _expandedTextRows(String text) {
-  final rows = <String>[];
-  String? channel;
-  Map<String, Object?>? row;
-  var paths = <String>[];
-  void finish() {
-    final current = row;
-    if (current == null) return;
-    for (final path in paths.isEmpty ? <String?>[null] : paths) {
-      rows.add(
-        jsonEncode([
-          channel,
-          {...current, 'path': path},
-        ]),
-      );
-    }
-  }
-
-  for (final line in const LineSplitter().convert(text)) {
-    final heading = RegExp(
-      r'^(diagnostics|tool_errors|unknowns|violations|warnings):$',
-    ).firstMatch(line);
-    final diagnostic = RegExp(r'^  (\S+) (\S+): (.*)$').firstMatch(line);
-    if (heading != null) {
-      finish();
-      row = null;
-      channel = heading[1];
-    } else if (diagnostic != null) {
-      finish();
-      paths = [];
-      row = _textDiagnostic(
-        diagnostic[2] as String,
-        diagnostic[3] as String,
-        severity: diagnostic[1] as String,
-        hints: [],
-      );
-    } else if (row case final current?) {
-      _readTextField(current, paths, line);
-    }
-  }
-  finish();
-  return rows..sort();
-}
-
-void _readTextField(Map<String, Object?> row, List<String> paths, String line) {
-  final field = RegExp(r'^    (Path|Project|Policy|Hint|Source): (.*)$')
-      .firstMatch(line);
-  if (field == null) return;
-  final value = field[2] as String;
-  switch (field[1]) {
-    case 'Path':
-      paths.add(value);
-    case 'Project':
-      row['project_id'] = value;
-    case 'Policy':
-      row['rule_pointer'] = value.split('#').skip(1).join('#');
-    case 'Hint':
-      (row['recovery_hints'] as List<String>).add(value);
-    case 'Source':
-      row['source_range'] = _readTextRange(value);
-  }
-}
-
-Map<String, Object?> _readTextRange(String value) {
-  final span = RegExp(
-    r'^(.*):(\d+):(\d+)-(\d+):(\d+)$',
-  ).firstMatch(value) as RegExpMatch;
-  return {
-    'path': span[1],
-    'start': {
-      'line': int.parse(span[2] as String),
-      'column': int.parse(span[3] as String),
-    },
-    'end': {
-      'line': int.parse(span[4] as String),
-      'column': int.parse(span[5] as String),
-    },
-  };
-}

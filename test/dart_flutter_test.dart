@@ -288,6 +288,8 @@ void main() {
           '--root',
           root.path,
           'check',
+          '--detail',
+          'full',
         ], CliStreams(out, err));
         final report = jsonObject(jsonDecode(out.toString()));
         final payload = jsonObject(report['payload']);
@@ -609,6 +611,8 @@ void main() {
           '--root',
           root.path,
           'check',
+          '--detail',
+          'full',
         ],
         environment: {
           'PATH':
@@ -677,6 +681,8 @@ void main() {
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ],
       environment: {'PATH': '$flutterRoot/bin'},
     );

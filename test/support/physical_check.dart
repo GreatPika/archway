@@ -15,6 +15,8 @@ Future<Map<String, Object?>> checkPhysical(
     '--root',
     root.path,
     'check',
+    '--detail',
+    'full',
   ], CliStreams(stdout, stderr));
   expect(exit, expectedExit, reason: stdout.toString());
   expect(stderr.toString(), '');
@@ -22,6 +24,6 @@ Future<Map<String, Object?>> checkPhysical(
   final report = jsonObject(jsonDecode(stdout.toString()));
   expect(report['exit_code'], expectedExit);
   expect(report['command'], 'check');
-  expect(report['schema_version'], 3);
+  expect(report['schema_version'], 4);
   return report;
 }

@@ -8,7 +8,7 @@
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
 
 init [--template dart] [--dry-run]
-validate [--policy PATH] [--format text]
+validate [--policy PATH]
 owner [--policy PATH] PATH
 node [--policy PATH] [--limit N] [--offset N]
 node [--policy PATH] ID
@@ -16,7 +16,7 @@ node [--policy PATH] --path PATH
 subsystem [ID] [--policy PATH]
 allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
-check [--policy PATH] [--format text]
+check [--policy PATH] [--detail full]
 export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 ```
 
@@ -28,7 +28,7 @@ Help and version print text and exit 0 without loading policy. Usage errors stay
 
 ```text
 Policy version: 3
-JSON schema version: 3
+JSON schema version: 4
 
 ok: 0
 negative: 1
@@ -40,7 +40,9 @@ usage_error: 64
 
 By default read one JSON object from stdout. For export, read diagnostics
 from stderr and the document from stdout or `--out`. Policy and response
-versions evolve independently.
+versions evolve independently. Check defaults to compact findings; `--detail full`
+adds coverage, facts and input identity. Equivalent failed assignments in compact
+unknowns share ordered `paths`; full retains individual `path` rows.
 
 - [Queries](../../test/query_cli_test.dart) return `negative` for unmatched paths and denied or undetermined permissions.
 - [Check](../../test/cli_test.dart) retains violations when analysis is incomplete. A complete check with violations returns `negative`. Warnings do not change status.

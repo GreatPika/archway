@@ -174,7 +174,7 @@ nodes:
       required String? expectedSdk,
     }) async {
       final result = await runProcess(
-        [binary.path, '--root', root.path, 'check'],
+        [binary.path, '--root', root.path, 'check', '--detail', 'full'],
         workingDirectory: base.path,
         environment: {...Platform.environment, 'PATH': runtimePath},
         timeout: const Duration(seconds: 45),

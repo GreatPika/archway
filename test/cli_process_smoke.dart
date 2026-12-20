@@ -155,29 +155,8 @@ examples:
             '$command: exact reason and governing pointer',
           );
         }
-        final text = await run([...args, '--format=text']);
-        _check(text.exitCode == (failed ? 2 : 0), '$command: text OS exit');
-        _check(text.stderr.isEmpty, '$command: text stderr');
-        final content = utf8.decode(text.stdout);
-        final status = failed ? 'invalid_policy' : 'ok';
-        _check(
-          content.startsWith('$command: $status\nPolicy: $name\n') &&
-              content.endsWith('\n'),
-          '$command: expected a text status and policy header; stdout=$content',
-        );
-        if (failed) {
-          _check(
-            content.contains('/examples/0') &&
-                content.contains('/examples/2') &&
-                !content.contains('/examples/1'),
-            '$command: text original rows',
-          );
-          _check(
-            content.contains('expected denied/not_allowed') &&
-                content.contains('actual denied/target_not_public'),
-            '$command: text exact reason',
-          );
-        }
+        final retired = await invoke([...args, '--format=text'], 64);
+        _check(retired['status'] == 'usage_error', '$command: retired text');
         count++;
       }
     }
