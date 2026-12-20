@@ -129,6 +129,20 @@ final class ProjectFormat {
         nativeNames.admits(parts.last);
   }
 
+  /// Compare only an explicit named URI head. Keep the original literal for
+  /// entry rules and leave physical origin to inspection.
+  bool admitsUseSpecifier(String selector, Object? value) {
+    if (value is! String || value.isEmpty) return false;
+    if (!value.contains(':') ||
+        !useNamespaces.contains(value.split(':').first.toLowerCase())) {
+      return true;
+    }
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        !uri.hasAuthority &&
+        '${uri.scheme}:${uri.path.split('/').first}' == selector;
+  }
+
   /// An explicit policy dialect binding selects its projected entry grammar.
   /// Without that binding, alternate formats retain their native vocabulary.
   bool admitsPackageSelector(Object? value, {String? policyPattern}) {

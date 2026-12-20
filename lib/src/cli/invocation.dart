@@ -178,6 +178,13 @@ class Invocation {
     if (!format.admitsUseSelector(operands[1])) {
       throw const FormatException('Invalid dependency selector.');
     }
+    final specifier = options['--specifier'];
+    if (specifier != null &&
+        !format.admitsUseSpecifier(operands[1], specifier)) {
+      throw const FormatException(
+        'The --specifier URI must identify the selected dependency key.',
+      );
+    }
     final target = options['--target-file'];
     if (target != null) {
       options['--target-file'] = normalizeRepositoryPath(target, file: true);

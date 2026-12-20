@@ -272,6 +272,15 @@ examples:
       }
 
       for (final target in <Map<String, Object?>>[
+        {'dependency': 'dart:io', 'specifier': 'dart:io/io.dart'},
+        {
+          'dependency': 'package:collection',
+          'specifier': 'package:%63ollection/api.dart',
+        },
+        {
+          'dependency': 'package:collection',
+          'specifier': 'file:///tmp/other.dart',
+        },
         for (final key in ['dart:io', 'package:collection']) ...[
           {'dependency': key},
           {'dependency': key, 'specifier': ' exact decoded \u00e9 value '},
@@ -300,8 +309,22 @@ examples:
           'dart:io\n',
         ])
           ({'dependency': key}, 'dependency'),
-        for (final literal in [3, '', null])
+        for (final literal in [
+          3,
+          '',
+          null,
+          'dart:async',
+          'package:io/io.dart',
+          'dart:async/../foo',
+        ])
           ({'dependency': 'dart:io', 'specifier': literal}, 'specifier'),
+        (
+          {
+            'dependency': 'package:path',
+            'specifier': 'package:path_utils/api.dart',
+          },
+          'specifier',
+        ),
         for (final file in [
           3,
           null,

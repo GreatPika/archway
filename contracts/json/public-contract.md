@@ -51,7 +51,12 @@ unknowns share ordered `paths`; full retains individual `path` rows.
 
 Named dependency queries use policy evidence only; source files and prepared projects are
 not required. `priority_unknown` qualifies a proved denial when earlier target evidence
-is missing. Supplying a literal specifier does not resolve it or prove package origin.
+is missing. For `--specifier` and `examples[].to.specifier`, a `dart:` or `package:`
+URI must identify the selected key by scheme and first path segment after Dart URI
+parsing. Use a rootless URI without authority. Correct mismatches in the command
+(`usage_error`) or at the example's specifier (`invalid_policy`). Other spellings,
+including relative paths and `file:`, remain independent. Literal rules compare
+the original string. No specifier proves package origin or the physical target.
 
 ## Layers
 

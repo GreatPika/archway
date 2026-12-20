@@ -1426,11 +1426,12 @@ String? _validateExampleTarget(
   if (error != null) return error;
   final target = value as Map<Object?, Object?>;
   if (!named) return _exampleFile(target['path']) ? null : '$pointer/path';
-  if (!format.admitsUseSelector(target['dependency'])) {
+  final key = target['dependency'];
+  if (key is! String || !format.admitsUseSelector(key)) {
     return '$pointer/dependency';
   }
   if (target.containsKey('specifier') &&
-      !_nonemptyString(target['specifier'])) {
+      !format.admitsUseSpecifier(key, target['specifier'])) {
     return '$pointer/specifier';
   }
   if (target.containsKey('target_file') &&

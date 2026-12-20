@@ -48,6 +48,30 @@ void main() {
         ['allows', '--dependency', 'src/app/', 'dart:io'],
         ['allows', '--dependency', 'src/app/a.dart', 'dart:'],
         [...valid, '--specifier='],
+        [...valid, '--specifier', 'dart:async'],
+        [...valid, '--specifier=DART:%61sync'],
+        [...valid, '--specifier=dart:async/../foo'],
+        [...valid, '--specifier=dart://hostname/io'],
+        [...valid, '--specifier=dart:'],
+        [...valid, '--specifier=dart:io%2Fasync'],
+        [...valid, '--specifier=package:io/io.dart'],
+        for (final literal in [
+          'dart:io',
+          'package:path_utils/api.dart',
+          'package:crypto/crypto.dart',
+          'package:%63rypto/api.dart',
+          'package:crypto/%2e%2e/path/api.dart',
+          'package:/path/api.dart',
+          'package:%FF/api.dart',
+        ])
+          [
+            'allows',
+            '--dependency',
+            'src/app/a.dart',
+            'package:path',
+            '--specifier',
+            literal,
+          ],
         [...valid, '--specifier', 'x', '--specifier=y'],
         [...valid, '--target-file', 'api.dart', '--target-file=other.dart'],
         [...valid, '--target-file', '../api.dart'],
@@ -63,6 +87,11 @@ void main() {
       for (final extra in <List<String>>[
         [],
         ['--specifier= literal value ', '--target-file=api.dart'],
+        ['--specifier=dart:io'],
+        ['--specifier=dart:io/io.dart'],
+        ['--specifier=DART:%69o'],
+        ['--specifier=file:///tmp/other.dart'],
+        ['--specifier=../other.dart'],
       ]) {
         final attempts = <String>[];
         final missing = await tracedQuery(root, [...valid, ...extra], attempts);
@@ -209,27 +238,32 @@ void main() {
                 'external_unrestricted',
                 null,
               ),
-              (
-                {
-                  'modules': {
-                    'app': {
-                      'entrypoints': {
-                        key: {
-                          'specifiers': {
-                            'allow': [' literal '],
+              for (final (allowed, requested) in [
+                (' literal ', 'literal'),
+                if (key == 'package:river')
+                  ('package:river/api.dart', 'package:%72iver/api.dart'),
+              ])
+                (
+                  {
+                    'modules': {
+                      'app': {
+                        'entrypoints': {
+                          key: {
+                            'specifiers': {
+                              'allow': [allowed],
+                            },
                           },
                         },
                       },
                     },
                   },
-                },
-                false,
-                'src/app/a.dart',
-                {'specifier': 'literal'},
-                'denied',
-                'external_not_allowed',
-                '$entry/specifiers/allow',
-              ),
+                  false,
+                  'src/app/a.dart',
+                  {'specifier': requested},
+                  'denied',
+                  'external_not_allowed',
+                  '$entry/specifiers/allow',
+                ),
               (
                 {
                   'modules': {
