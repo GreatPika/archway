@@ -165,6 +165,29 @@ void main() {
           (row) => row['rule_pointer'] == '/forbidden_reachability/$id',
         );
         expect(finding, {
+          'witness': [
+            for (final (source, target, targetOwner, edgeLine, endColumn) in [
+              ('lib/app/main.dart', 'lib/app/bridge.dart', 'app', 1, 22),
+              ('lib/app/bridge.dart', key, null, line, end),
+            ])
+              {
+                'dependency': {
+                  'source': source,
+                  'target': target,
+                  'source_module_id': 'app',
+                  'target_module_id': targetOwner,
+                  'kind': 'import',
+                  'branch': 0,
+                },
+                'project_id': 'app',
+                'context_id': context,
+                'source_range': {
+                  'path': source,
+                  'start': {'line': edgeLine, 'column': 1},
+                  'end': {'line': edgeLine, 'column': endColumn},
+                },
+              },
+          ],
           'code': 'REACHABILITY_FORBIDDEN',
           'severity': 'error',
           'message':

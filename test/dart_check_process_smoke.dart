@@ -318,6 +318,39 @@ forbidden_reachability:
           active && !warningOnly
               ? [
                   {
+                    'witness': [
+                      for (final (source, target, kind, endColumn) in [
+                        (
+                          'lib/app/main.dart',
+                          'lib/app/bridge.dart',
+                          'import',
+                          22,
+                        ),
+                        (
+                          'lib/app/bridge.dart',
+                          'lib/app/end.dart',
+                          'export',
+                          19,
+                        ),
+                      ])
+                        {
+                          'dependency': {
+                            'source': source,
+                            'target': target,
+                            'source_module_id': 'app',
+                            'target_module_id': 'app',
+                            'kind': kind,
+                            'branch': 0,
+                          },
+                          'project_id': 'dart',
+                          'context_id': reachabilityContext,
+                          'source_range': {
+                            'path': source,
+                            'start': {'line': 1, 'column': 1},
+                            'end': {'line': 1, 'column': endColumn},
+                          },
+                        },
+                    ],
                     'code': 'REACHABILITY_FORBIDDEN',
                     'severity': 'error',
                     'message':
@@ -397,6 +430,39 @@ forbidden_reachability:
         check(
           sameJson(findings, [
             {
+              'witness': [
+                for (final (source, target, kind, endColumn) in [
+                  (
+                    'lib/app/left → right.dart',
+                    'lib/app/main.dart',
+                    'export',
+                    20,
+                  ),
+                  (
+                    'lib/app/main.dart',
+                    'lib/app/left → right.dart',
+                    'import',
+                    40,
+                  ),
+                ])
+                  {
+                    'dependency': {
+                      'source': source,
+                      'target': target,
+                      'source_module_id': 'app',
+                      'target_module_id': 'app',
+                      'kind': kind,
+                      'branch': 0,
+                    },
+                    'project_id': 'dart',
+                    'context_id': reachabilityContext,
+                    'source_range': {
+                      'path': source,
+                      'start': {'line': 1, 'column': 1},
+                      'end': {'line': 1, 'column': endColumn},
+                    },
+                  },
+              ],
               'code': 'INTRA_MODULE_FILE_CYCLE',
               'severity': 'error',
               'message': 'Intra-module file cycle: "lib/app/left → right.dart" → "lib/app/main.dart" → "lib/app/left → right.dart". Edges: "lib/app/left → right.dart":1:1-1:20; "lib/app/main.dart":1:1-1:40.',
@@ -457,6 +523,42 @@ forbidden_reachability:
       );
       check(
         sameJson(cycles.single, {
+          'witness': [
+            for (final (source, target, sourceOwner, targetOwner, endColumn)
+                in [
+                  (
+                    'lib/app/main.dart',
+                    'lib/core/private.dart',
+                    'app',
+                    'core',
+                    31,
+                  ),
+                  (
+                    'lib/core/private.dart',
+                    'lib/app/main.dart',
+                    'core',
+                    'app',
+                    27,
+                  ),
+                ])
+              {
+                'dependency': {
+                  'source': source,
+                  'target': target,
+                  'source_module_id': sourceOwner,
+                  'target_module_id': targetOwner,
+                  'kind': 'import',
+                  'branch': 0,
+                },
+                'project_id': 'dart',
+                'context_id': reachabilityContext,
+                'source_range': {
+                  'path': source,
+                  'start': {'line': 1, 'column': 1},
+                  'end': {'line': 1, 'column': endColumn},
+                },
+              },
+          ],
           'code': 'MODULE_DEPENDENCY_CYCLE',
           'severity': 'error',
           'message': 'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:31; "lib/core/private.dart":1:1-1:27.',
