@@ -34,6 +34,13 @@ bool _plainPosixChildOf(String parent, String child) => parent == '/'
 /// Keep caller-specific validation and overrides outside the shared decode.
 /// Preparation, declarations, SDK discovery and part lookup bypass it.
 class DartPubDecodes {
+  // A shared text future identifies one pending config read in one context.
+  // Remove its sibling requests before native scanning, including on failure.
+  final _scans =
+      <
+        (Future<String>, String),
+        DartProvenanceStep<_PubStage<List<_PackageMapping>>>
+      >{};
   final _yaml = <String, ({String text, Object? value})>{};
   final _json = <String, ({String text, Object? value})>{};
 
@@ -777,10 +784,23 @@ class DartPackages {
     const owner = ProvenanceOwner.packageConfig;
     String read() => _read(configPath, owner, prefixes: prefixes);
     final text = readText(configPath, owner, read);
-    return text.then(
-      (configText) =>
-          _decodeCandidates(configText, target, configPath, prefixes),
-    );
+    // A library directory contains either every file in a plain parent
+    // directory or none. Only share that candidate list. URI agreement,
+    // manifest ownership and source provenance still belong to each target.
+    DartProvenanceStep<_PubStage<List<_PackageMapping>>> scan(
+      String configText,
+    ) => _decodeCandidates(configText, target, configPath, prefixes);
+    final future = text.pending;
+    if (future == null || !isPlainAbsolutePosixPath(target, allowPlus: true)) {
+      return text.then(scan);
+    }
+    final key = (future, p.dirname(target));
+    return _decodes._scans.putIfAbsent(key, () {
+      final ready = future.whenComplete(() {
+        _decodes._scans.remove(key);
+      });
+      return DartProvenanceStep.pending(ready).then(scan);
+    });
   }
 
   DartProvenanceStep<_PubStage<List<_PackageMapping>>> _decodeCandidates(

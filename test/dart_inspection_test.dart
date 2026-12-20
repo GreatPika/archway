@@ -27,6 +27,45 @@ import 'support/json_values.dart';
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(
+    'wide imports retain distinct sibling targets across a missing branch',
+    () async {
+      final names = [for (var i = 0; i < 32; i++) 'item$i.dart'];
+      final root = await dartFixture(
+        main: [
+          for (final name in names.take(23)) "import '$name';",
+          "import 'dart:io' if (dart.library.html) 'missing.dart';",
+          for (final name in names.skip(23)) "export '$name';",
+        ].join('\n'),
+      );
+      for (final name in names) {
+        await File('${root.path}/lib/app/$name').create();
+      }
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(report.payload['tool_errors'], isEmpty);
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(
+        edges.map((edge) {
+          final target = jsonObject(edge['resolution']);
+          return (edge['specifier'], target['kind'], target['path']);
+        }),
+        [
+          for (final name in names.take(23)) (name, 'local', 'lib/app/$name'),
+          ('dart:io', 'builtin', null),
+          ('missing.dart', 'unresolved', null),
+          for (final name in names.skip(23)) (name, 'local', 'lib/app/$name'),
+        ],
+      );
+      expect(
+        jsonObjects(report.payload['unknowns']).single['code'],
+        'UNRESOLVED_IMPORT',
+      );
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    },
+  );
+
+  test(
     'repeat checks detect same-size edits and newly added sources',
     () async {
       final root = await dartFixture(main: 'class A {}\n');

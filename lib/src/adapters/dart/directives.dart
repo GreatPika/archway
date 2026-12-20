@@ -178,14 +178,8 @@ class DartDirectives {
     );
   }
 
-  // Keep source-order counters, synchronous URI-part work and the sole named-owner
-  // await together, so a later failure cannot defer earlier evidence publication.
-  // The remaining branches select compiler directive kinds in source order.
-  // URI and incomplete part ownership must publish synchronously; only the
-  // original named-owner operation suspends on the serial path. Staged namespace
-  // operands snapshot compiler getters before their independent dispatch. Later
-  // directive state stays lazy until preceding operands settle, since analyzer's
-  // import/export list getters can themselves acquire native target evidence.
+  // Read compiler getters in source order. Only clean namespace units can
+  // stage independent provenance work. Parts and observers remain serial.
   // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index
   Future<void> collect(
     ParsedUnitResult parsed,
@@ -205,6 +199,38 @@ class DartDirectives {
     );
     final site = (context: context, cell: cell, absolute: absolute);
     var importIndex = 0, exportIndex = 0, partIndexInFile = 0;
+    List<_NamespaceOperand> operands(ast.NamespaceDirective directive) {
+      final uris = directive is ast.ImportDirective
+          ? sourceState.kind.libraryImports[importIndex++].uris
+          : sourceState.kind.libraryExports[exportIndex++].uris;
+      return _namespaceOperands(
+        directive,
+        uris,
+        parsed,
+        _request.strictLibraries,
+      );
+    }
+
+    final schedule = control.scheduleNamespace;
+    if (schedule != null) {
+      final requests = parsed.unit.directives
+          .cast<ast.NamespaceDirective>()
+          .expand(operands);
+      final batch = _NamespaceBatch(
+        requests.iterator,
+        control.cancelled,
+        (operand) =>
+            _collectNamespace(operand, site, cancelled: control.cancelled),
+      );
+      while (!batch.done) {
+        if (control.cancelled() || !await schedule(batch.run)) {
+          _complete = false;
+          return;
+        }
+      }
+      return;
+    }
+
     for (final directive in parsed.unit.directives) {
       if (control.cancelled()) {
         _complete = false;
@@ -248,34 +274,12 @@ class DartDirectives {
         );
         _publishPart(relation, parsed, directive, cell);
       } else if (directive is ast.NamespaceDirective) {
-        final uris = directive is ast.ImportDirective
-            ? sourceState.kind.libraryImports[importIndex++].uris
-            : sourceState.kind.libraryExports[exportIndex++].uris;
-        for (final operand in _namespaceOperands(
-          directive,
-          uris,
-          parsed,
-          _request.strictLibraries,
-        )) {
+        for (final operand in operands(directive)) {
           if (control.cancelled()) {
             _complete = false;
             return;
           }
-          final schedule = control.scheduleNamespace;
-          if (schedule == null) {
-            _collectNamespace(operand, site).immediate;
-          } else if (!await schedule(
-            () => _settleNamespace(
-              () => _collectNamespace(
-                operand,
-                site,
-                cancelled: control.cancelled,
-              ),
-            ),
-          )) {
-            _complete = false;
-            return;
-          }
+          _collectNamespace(operand, site).immediate();
         }
       }
     }
@@ -454,7 +458,7 @@ class DartDirectives {
     cell.recordOperand(fact, directive.offset, 0);
   }
 
-  DartProvenanceStep<void> _collectNamespace(
+  DartProvenanceStep<void Function()> _collectNamespace(
     _NamespaceOperand operand,
     _DirectiveSite site, {
     bool Function()? cancelled,
@@ -467,28 +471,30 @@ class DartDirectives {
       sourcePath: site.absolute,
       cancelled: cancelled,
     );
-    return result.map((result) {
-      final fact = DirectDependencyFact(
-        contextId: site.cell.contextId,
-        source: site.cell.file,
-        span: operand.span,
-        kind: operand.kind,
-        canonicalSpecifier: operand.canonical,
-        specifier: operand.specifier ?? '',
-        typeOnly: false,
-        target: _directTarget(result),
-      );
-      if (result is DartUnresolvedTarget) {
-        _provenanceIssue(
-          result,
-          fact,
-          operand.ordinal,
-          uriProven: operand.specifier != null,
+    return result.map(
+      (result) => () {
+        final fact = DirectDependencyFact(
+          contextId: site.cell.contextId,
+          source: site.cell.file,
+          span: operand.span,
+          kind: operand.kind,
+          canonicalSpecifier: operand.canonical,
+          specifier: operand.specifier ?? '',
+          typeOnly: false,
+          target: _directTarget(result),
         );
-      }
-      _facts.add(fact);
-      site.cell.recordOperand(fact, operand.locus, operand.ordinal);
-    });
+        if (result is DartUnresolvedTarget) {
+          _provenanceIssue(
+            result,
+            fact,
+            operand.ordinal,
+            uriProven: operand.specifier != null,
+          );
+        }
+        _facts.add(fact);
+        site.cell.recordOperand(fact, operand.locus, operand.ordinal);
+      },
+    );
   }
 }
 
@@ -711,17 +717,56 @@ String? _safeInputPath(String root, String? native) {
   return null;
 }
 
-// The staged operand settles control-flow cancellation without changing native
-// failure reduction or the adapter's admission and publication responsibilities.
-Future<bool> _settleNamespace(
-  DartProvenanceStep<void> Function() acquire,
-) async {
-  try {
-    final pending = acquire().pending;
-    if (pending != null) await pending;
-    return true;
-  } on DartProvenanceCancelled {
-    return false;
+// Only advance the lazy iterator after the preceding operand has acquired
+// its compiler target. Stop on a synchronous failure, drain all issued work
+// and publish in source order even if cancellation interrupts a later read.
+class _NamespaceBatch {
+  static const _limit = 24;
+  final Iterator<_NamespaceOperand> _operands;
+  final bool Function() _cancelled;
+  final DartProvenanceStep<void Function()> Function(_NamespaceOperand)
+  _acquire;
+  bool done = false;
+
+  _NamespaceBatch(this._operands, this._cancelled, this._acquire);
+
+  Future<bool> run() async {
+    final results = <Future<void Function()?>>[];
+    var complete = true;
+    try {
+      while (results.length < _limit && !_cancelled()) {
+        if (!_operands.moveNext()) {
+          done = true;
+          break;
+        }
+        if (_cancelled()) break;
+        results.add(_settle(_acquire(_operands.current)));
+      }
+    } on DartProvenanceCancelled {
+      complete = false;
+    } finally {
+      for (final publish in await Future.wait(results)) {
+        if (publish == null) {
+          complete = false;
+        } else {
+          publish();
+        }
+      }
+    }
+    return complete && (done || !_cancelled());
+  }
+
+  static Future<void Function()?> _settle(
+    DartProvenanceStep<void Function()> step,
+  ) async {
+    try {
+      final pending = step.pending;
+      return pending == null ? step.immediate : await pending;
+    } on DartProvenanceCancelled {
+      return null;
+    } on Object catch (error, stack) {
+      return () => Error.throwWithStackTrace(error, stack);
+    }
   }
 }
 
