@@ -319,7 +319,7 @@ class _DartAcquisition {
   final String? sdkVersion;
   final observe =
       Zone.current[#archwayDartContextUse] as DartContextUseObserver?;
-  final window = <_CellAcquisition?>[];
+  final window = <_CellAcquisition>[];
   final failureKey = Object();
   _DartAcquisition(
     this._runtime,
@@ -378,9 +378,8 @@ class _DartAcquisition {
         () => _settleCell(pending, child, context, parsed),
       );
       window.add(pending);
-      // Drain before parsing another cell. Even a serial barrier holds its
-      // parsed unit while waiting for predecessors and must fit the same bound.
-      if (window.length == 128) await _drainCells();
+      // Reserve room before parsing even a potential serial barrier.
+      if (window.length == 128) await _drainCells(allowRefill: true);
     } else {
       await _drainCells();
       if (parsed != null && !_runtime.cancelled) {
@@ -426,24 +425,20 @@ class _DartAcquisition {
       pending.errors.add(error);
     } finally {
       pending.parsed = null;
+      pending.settlement = null;
     }
   }
 
-  Future<void> _drainCells() async {
+  // At capacity wait for the oldest cell and release the settled prefix.
+  // Serial work, context changes and exit still drain all issued cells.
+  Future<void> _drainCells({bool allowRefill = false}) async {
     if (window.isEmpty) return;
-    try {
-      // Every started task catches its own error and settles before publication.
-      for (final pending in window) {
-        if (pending != null) await pending.settlement;
-      }
-      for (var index = 0; index < window.length; index++) {
-        final pending = window[index];
-        if (pending != null) _publishCell(pending);
-        window[index] = null;
-      }
-    } finally {
-      window.clear();
-    }
+    do {
+      final settlement = window.first.settlement;
+      if (settlement != null) await settlement;
+      _publishCell(window.removeAt(0));
+    } while (window.isNotEmpty &&
+        (!allowRefill || window.first.settlement == null));
     await Future<void>.delayed(Duration.zero);
   }
 
@@ -461,7 +456,6 @@ class _DartAcquisition {
     pending.failures.clear();
     pending.errors.clear();
     pending.parsed = null;
-    pending.settlement = null;
   }
 
   Future<void> _collectSerial(

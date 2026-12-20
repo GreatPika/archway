@@ -26,6 +26,42 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'ordered edges survive a window refill and a later parse error',
+    () async {
+      final root = await dartFixture(main: '');
+      final app = Directory('${root.path}/lib/app');
+      for (var i = 0; i < 132; i++) {
+        final name = i.toString().padLeft(3, '0');
+        final content = switch (i) {
+          0 => "import 'f005.dart';\n",
+          120 => "import 'f000.dart';\nexport 'f001.dart';\n",
+          129 => "import 'f002.dart';\n",
+          130 => "import 'f003.dart';\nclass Broken {\n",
+          131 => "import 'f004.dart';\n",
+          _ => '',
+        };
+        await File('${app.path}/f$name.dart').writeAsString(content);
+      }
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.payload['tool_errors'], isEmpty);
+      final errors = jsonObjects(report.payload['unknowns']);
+      expect(errors.map((row) => (row['path'], row['code'])), [
+        ('lib/app/f130.dart', 'DART_PARSE_ERROR'),
+      ]);
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.map((edge) => (edge['source'], edge['specifier'])), [
+        ('lib/app/f000.dart', 'f005.dart'),
+        ('lib/app/f120.dart', 'f000.dart'),
+        ('lib/app/f120.dart', 'f001.dart'),
+        ('lib/app/f129.dart', 'f002.dart'),
+        ('lib/app/f130.dart', 'f003.dart'),
+        ('lib/app/f131.dart', 'f004.dart'),
+      ]);
+    },
+  );
+
   test('path-only direct ban survives confirmed unowned target', () async {
     final root = await dartFixture(
       main: "import '../orphan.dart';\n",
