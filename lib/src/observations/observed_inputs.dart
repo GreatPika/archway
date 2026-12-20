@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:convert';
 import 'dart:io';
 
@@ -136,95 +137,20 @@ class ObservedInputs {
     );
   }
 
-  // Recheck every original row and every hop even after a failure, retaining
-  // changed identities before reporting the first observation failure.
-  // Both factual modes retain the same every-old-hop and every-original replay.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
   Future<void> recheck({InputReplayFailures? failures}) async {
     rechecked = false;
     ({Object error, StackTrace stack})? failure;
-    for (final old in _observations) {
-      // The fixed collector receives detached values only at the failed attempt.
-      InputRefusal? detail;
-      void recordRefusal(InputRefusal refusal) {
-        detail ??= refusal;
-      }
-
-      final capture = failures == null ? null : recordRefusal;
-      // Hop-only helper evidence must not depend on redundant standalone input
-      // rows, or on successful traversal through an earlier hop in the route.
-      for (final hop in old.symlinkHops) {
-        detail = null;
-        try {
-          final path = PhysicalPaths.fromFileUri(
-            Uri.parse(hop['observed_uri']!),
-          );
-          if (captureInputStep(
-                    'inspect kind',
-                    path,
-                    root,
-                    () => FileSystemEntity.typeSync(path, followLinks: false),
-                    onRefusal: capture,
-                  ) !=
-                  FileSystemEntityType.link ||
-              captureInputStep(
-                    'read link target',
-                    path,
-                    root,
-                    () => PhysicalPaths.readLinkTarget(path),
-                    onRefusal: capture,
-                  ) !=
-                  hop['target']) {
-            _markChanged(old);
-          }
-        } on Object catch (error, stack) {
-          failure ??= (error: error, stack: stack);
-          failures?._append(
-            detail ?? inputRefusal('recheck link hop', old.native, root, error),
-          );
-        }
-      }
-      detail = null;
-      try {
-        if (old is NativeRouteRefusal) {
-          if (!nativeRouteRefusalUnchanged(old, onRefusal: capture)) {
-            _markChanged(old);
-          }
-        } else if (old is NativeKindWitness) {
-          if (!corpusKindUnchanged(old, onRefusal: capture)) {
-            _markChanged(old);
-          } else if (old.kind == 'absent') {
-            final checked = await observeCorpusInput(
-              old.native,
-              'structure-kind',
-              old.root,
-              FileSystemEntityType.notFound,
-              onRefusal: capture,
-            );
-            if (checked.observation.identity != old.identity) _markChanged(old);
-          }
-        } else if (old is NativeKindRefusal) {
-          if (!nativeRefusalUnchanged(old, onRefusal: capture)) {
-            _markChanged(old);
-          }
-        } else {
-          if (!await contentObservationUnchanged(old, onRefusal: capture)) {
-            _markChanged(old);
-          }
-        }
-      } on Object catch (error, stack) {
-        if (old is NativeKindWitness && error is InvalidIntermediate) {
-          _markChanged(old);
-        }
-        failure ??= (error: error, stack: stack);
-        failures?._append(
-          detail ?? inputRefusal('recheck input', old.native, root, error),
-        );
-      }
+    void apply(int index, _ReplayResult result) {
+      if (result.changed) _markChanged(_observations[index]);
+      failure ??= result.failure;
+      failures?._values.addAll(result.refusals);
     }
-    if (failure != null) {
+
+    await _replayLedger(root, _observations, failures != null, apply);
+    final first = failure;
+    if (first != null) {
       if (failures == null) {
-        Error.throwWithStackTrace(failure.error, failure.stack);
+        Error.throwWithStackTrace(first.error, first.stack);
       }
       return;
     }
@@ -316,7 +242,6 @@ final class _InputChange {
 final class InputReplayFailures {
   final _values = <InputRefusal>[];
   Iterable<InputRefusal> get values => List<InputRefusal>.unmodifiable(_values);
-  void _append(InputRefusal refusal) => _values.add(refusal);
 }
 
 /// One original route can prove a no-follow leaf link and a followed endpoint.
@@ -565,3 +490,188 @@ bool _requiredRouteProof(InputObservation row, String root) => switch (row) {
   NativeKindWitness() => row.root == root,
   _ => row.corpusRoot == root,
 };
+
+typedef _ReplayResult = ({
+  bool changed,
+  ({Object error, StackTrace stack})? failure,
+  List<InputRefusal> refusals,
+});
+
+Future<Map<int, _ReplayResult>> _parallelReplay(
+  String root,
+  List<InputObservation> rows,
+  int workers,
+) async {
+  final parts = await Future.wait([
+    for (var i = 0; i < workers && i < rows.length; i++)
+      _dispatchReplay(root, [
+        for (var j = i; j < rows.length; j += workers) rows[j],
+      ]),
+  ]);
+  final results = <int, _ReplayResult>{};
+  for (var i = 0; i < rows.length; i++) {
+    final part = parts[i % workers];
+    final result = part[i ~/ workers];
+    if (result != null) results[i] = result;
+  }
+  return results;
+}
+
+Future<Map<int, _ReplayResult>> _dispatchReplay(
+  String root,
+  List<InputObservation> rows,
+) async {
+  try {
+    return await Isolate.run(() => _replayRows(root, rows));
+  } on Object catch (error, stack) {
+    // Delivery failure must not turn a lost change into a clean report.
+    // Retry every original in this stripe and keep the infrastructure fault.
+    final retry = await _replayRows(root, rows);
+    final first = retry[0];
+    retry[0] = (
+      changed: first?.changed ?? false,
+      failure: (error: error, stack: stack),
+      refusals: [
+        inputRefusal('deliver input recheck', rows.first.native, root, error),
+        ...?first?.refusals,
+      ],
+    );
+    return retry;
+  }
+}
+
+Future<Map<int, _ReplayResult>> _replayRows(
+  String root,
+  List<InputObservation> rows,
+) async {
+  final results = <int, _ReplayResult>{};
+  for (final (index, old) in rows.indexed) {
+    final result = await _replay(old, root, true);
+    if (result.changed || result.failure != null) results[index] = result;
+  }
+  return results;
+}
+
+// Check each old hop independently of the original route and retain the
+// first fault with its stack for callers without a diagnostic collector.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+Future<_ReplayResult> _replay(
+  InputObservation old,
+  String root,
+  bool collect,
+) async {
+  var changed = false;
+  final refusals = <InputRefusal>[];
+  ({Object error, StackTrace stack})? failure;
+
+  // The fixed collector receives detached values only at the failed attempt.
+  InputRefusal? detail;
+  void recordRefusal(InputRefusal refusal) {
+    detail ??= refusal;
+  }
+
+  final capture = !collect ? null : recordRefusal;
+  // Hop-only helper evidence must not depend on redundant standalone input
+  // rows, or on successful traversal through an earlier hop in the route.
+  for (final hop in old.symlinkHops) {
+    detail = null;
+    try {
+      final path = PhysicalPaths.fromFileUri(Uri.parse(hop['observed_uri']!));
+      if (captureInputStep(
+                'inspect kind',
+                path,
+                root,
+                () => FileSystemEntity.typeSync(path, followLinks: false),
+                onRefusal: capture,
+              ) !=
+              FileSystemEntityType.link ||
+          captureInputStep(
+                'read link target',
+                path,
+                root,
+                () => PhysicalPaths.readLinkTarget(path),
+                onRefusal: capture,
+              ) !=
+              hop['target']) {
+        changed = true;
+      }
+    } on Object catch (error, stack) {
+      failure ??= (error: error, stack: stack);
+      if (collect) {
+        refusals.add(
+          detail ?? inputRefusal('recheck link hop', old.native, root, error),
+        );
+      }
+    }
+  }
+  detail = null;
+  try {
+    if (old is NativeRouteRefusal) {
+      if (!nativeRouteRefusalUnchanged(old, onRefusal: capture)) {
+        changed = true;
+      }
+    } else if (old is NativeKindWitness) {
+      if (!corpusKindUnchanged(old, onRefusal: capture)) {
+        changed = true;
+      } else if (old.kind == 'absent') {
+        final checked = await observeCorpusInput(
+          old.native,
+          'structure-kind',
+          old.root,
+          FileSystemEntityType.notFound,
+          onRefusal: capture,
+        );
+        if (checked.observation.identity != old.identity) changed = true;
+      }
+    } else if (old is NativeKindRefusal) {
+      if (!nativeRefusalUnchanged(old, onRefusal: capture)) {
+        changed = true;
+      }
+    } else {
+      if (!await contentObservationUnchanged(old, onRefusal: capture)) {
+        changed = true;
+      }
+    }
+  } on Object catch (error, stack) {
+    if (old is NativeKindWitness && error is InvalidIntermediate) {
+      changed = true;
+    }
+    failure ??= (error: error, stack: stack);
+    if (collect) {
+      refusals.add(
+        detail ?? inputRefusal('recheck input', old.native, root, error),
+      );
+    }
+  }
+
+  return (changed: changed, failure: failure, refusals: refusals);
+}
+
+Future<void> _replayLedger(
+  String root,
+  List<InputObservation> rows,
+  bool collect,
+  void Function(int, _ReplayResult) apply,
+) async {
+  final workers = Platform.numberOfProcessors.clamp(1, 8);
+  if (!collect || rows.length < 512 || !canIsolateObservations) {
+    for (final (index, old) in rows.indexed) {
+      apply(index, await _replay(old, root, collect));
+    }
+  } else {
+    // Only the parent publishes. Bound copied input and retain a stable
+    // index for each original, including equal routes from distinct suppliers.
+    const window = 8192;
+    for (var base = 0; base < rows.length; base += window) {
+      final end = (base + window).clamp(0, rows.length);
+      final results = await _parallelReplay(
+        root,
+        rows.sublist(base, end),
+        workers,
+      );
+      for (final entry in results.entries) {
+        apply(base + entry.key, entry.value);
+      }
+    }
+  }
+}

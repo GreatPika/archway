@@ -10,6 +10,12 @@ import '../core/plan/repository_path.dart';
 import 'physical_paths.dart';
 import '../core/assessment/input_observation.dart';
 
+/// Detached native work cannot inherit filesystem overrides or caller zones.
+bool get canIsolateObservations =>
+    IOOverrides.current == null &&
+    Zone.current == Zone.root &&
+    Platform.numberOfProcessors > 1;
+
 String inventoryEntryKind(FileSystemEntityType type) => switch (type) {
   FileSystemEntityType.file => 'file',
   FileSystemEntityType.directory => 'directory',

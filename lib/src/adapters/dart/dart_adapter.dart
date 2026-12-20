@@ -17,6 +17,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import '../../core/assessment/project_evidence.dart';
+import '../../core/plan/policy_definition.dart';
 import 'project_format.dart';
 import '../../inspection/inspection_adapter_binding.dart';
 import 'resources.dart';
@@ -29,6 +30,7 @@ import '../../runtime/runtime_process.dart';
 
 final dartAdapterBinding = InspectionAdapterBinding(
   format: dartProjectFormat,
+  canOpenBeforeTraversal: true,
   adapterVersion: '0.1.0',
   repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
   open: (runtime, selectedMainRepositoryRoot) {
@@ -38,6 +40,7 @@ final dartAdapterBinding = InspectionAdapterBinding(
     );
     return InspectionAdapter(
       admit: adapter.admit,
+      preparation: (start: adapter._start, discard: adapter._discard),
       analysisRuntimeVersion: () => adapter.sdkVersion,
     );
   },
@@ -75,6 +78,26 @@ class DartAdapter {
 
   /// Admission owns the original collection until terminal retirement. No
   /// dependency collector is run until Inspection has frozen every project.
+  _Preparation? _preparing;
+
+  // Only the first project can overlap traversal. The handoff below owns
+  // the collection until admission transfers it to the returned session.
+  Future<void> _start(String root, PlanProject project) async {
+    final state = _Preparation(
+      project,
+      _selectedMainRepositoryRoot,
+      _dartRuntime,
+    );
+    _preparing = state;
+    await state.prepare(root, _runtime);
+  }
+
+  Future<void> _discard() async {
+    final state = _preparing;
+    _preparing = null;
+    await state?.collection?.dispose();
+  }
+
   // Preflight, one collection creation, sibling admission recovery and session
   // handoff share one failure bracket and must retain the returned collection.
   // Context staging and listing-failure accumulation have independent owners below.
@@ -86,15 +109,22 @@ class DartAdapter {
     final observe =
         Zone.current[#archwayDartContextAdmission]
             as _ContextAdmissionObserver?;
-    final resources = DartResources(
-      request.project.id,
-      repositoryRoot: _selectedMainRepositoryRoot,
-    );
+    final prepared = _preparing;
+    final state =
+        prepared ??
+        _Preparation(
+          request.project,
+          _selectedMainRepositoryRoot,
+          _dartRuntime,
+        );
+    if (!identical(state.project, request.project)) {
+      throw StateError('Prepared a different project');
+    }
+    final resources = state.resources;
     final admitted = <ContextAdmission>[];
     final originals = <DriverBasedAnalysisContext>[];
     final pruned = <String, Set<DartPruningEvidence>>{};
-    final failures = _AdmissionFailures(resources, _dartRuntime);
-    AnalysisContextCollection? collection;
+    final failures = state.failures;
     final declarations = _needsDeclarations(request)
         ? await acquireDeclarations(
             request,
@@ -106,29 +136,16 @@ class DartAdapter {
             issues: const <Map<String, Object?>>[],
           );
 
+    if (prepared == null) await state.prepare(request.selection.root, _runtime);
+    final collection = state.collection;
+    final roots = state.roots;
     try {
-      if (_runtime.cancelled) {
-        throw const DartDiagnosticFailure('Inspection cancelled.');
-      }
-      await _dartRuntime.prepare(request.selection.root, resources);
-      // Shared successful cold/warm continuation guard: preparation may have
-      // completed while cancellation was delivered at its existing await.
-      if (_runtime.cancelled) {
-        throw const DartDiagnosticFailure('Inspection cancelled.');
-      }
-      final roots = request.project.packageRoots
-          .map((s) => p.normalize(p.join(request.selection.root, s)))
-          .toSet()
-          .toList();
-      collection = AnalysisContextCollection(
-        includedPaths: roots,
-        resourceProvider: resources,
-        sdkPath: _dartRuntime.sdkPath,
-      );
       failures.reportListing();
+      final contexts = collection == null || _runtime.cancelled
+          ? const <DriverBasedAnalysisContext>[]
+          : collection.contexts.cast<DriverBasedAnalysisContext>();
       final paths = _participatingPaths(request, roots);
-      for (final context
-          in collection.contexts.cast<DriverBasedAnalysisContext>()) {
+      for (final context in contexts) {
         observe?.call('candidate', request.project.id, context);
         final before = resources.failures.length;
         try {
@@ -170,6 +187,7 @@ class DartAdapter {
       collection,
       originals,
     );
+    _preparing = null;
     return ProjectSession(
       session.evidence,
       acquire: () async {
@@ -869,3 +887,36 @@ Map<String, Object?> _pruningIssue(
       'because of analyzer.exclude pattern ${jsonEncode(pruning.pattern)}'
       '${pruning.source == null ? '' : ' declared in ${pruning.source}'}.',
 };
+
+class _Preparation {
+  final PlanProject project;
+  final DartResources resources;
+  final DartRuntime runtime;
+  late final failures = _AdmissionFailures(resources, runtime);
+  List<String> roots = const [];
+  AnalysisContextCollection? collection;
+  _Preparation(this.project, String? root, this.runtime)
+    : resources = DartResources(project.id, repositoryRoot: root);
+  Future<void> prepare(String root, RuntimeProcesses processes) async {
+    try {
+      if (processes.cancelled) {
+        throw const DartDiagnosticFailure('Inspection cancelled.');
+      }
+      await runtime.prepare(root, resources);
+      if (processes.cancelled) {
+        throw const DartDiagnosticFailure('Inspection cancelled.');
+      }
+      roots = project.packageRoots
+          .map((s) => p.normalize(p.join(root, s)))
+          .toSet()
+          .toList();
+      collection = AnalysisContextCollection(
+        includedPaths: roots,
+        resourceProvider: resources,
+        sdkPath: runtime.sdkPath,
+      );
+    } on Object catch (error) {
+      failures.record(error);
+    }
+  }
+}

@@ -106,14 +106,23 @@ class Inspection {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
       reachStage('source enumeration');
-      final corpus = await enumerateCorpus(
+      final early =
+          adapter.canOpenBeforeTraversal &&
+          plan.projects.isNotEmpty &&
+          canIsolateObservations &&
+          !runtime.cancelled;
+      Future<CanonicalCorpus> localCorpus() => enumerateCorpus(
         plan,
         inputs,
         unknowns,
         warnings,
         isCancelled: () => runtime.cancelled,
       );
-      reachStage('project admission');
+      late final CanonicalCorpus corpus;
+      if (!early) {
+        corpus = await localCorpus();
+        reachStage('project admission');
+      }
       final openedAdapter = plan.projects.isEmpty
           ? null
           : adapter.open(
@@ -128,62 +137,80 @@ class Inspection {
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
       final sessions = <ProjectSession>[];
-      final structuralRoots = <String, Set<String>>{};
-      final mainPresenceRoots = <String, Set<String>>{};
-      // Additional noncandidate MAINs need names, not package-directory identity.
-      final mainNameRoots = <String, Set<String>>{};
-      for (final entry in plan.structure.discovery.entries) {
-        final roots = structuralRoots.putIfAbsent(
-          entry.value.project.id,
-          () => {},
-        );
-        roots.addAll(entry.value.bindings.map((binding) => binding.root));
-        for (final rule
-            in entry.value.membership?.declarationPresence ??
-                <DeclarationPresenceObligation>[]) {
-          if (rule.mainRequired.isEmpty) continue;
-          mainPresenceRoots
-              .putIfAbsent(entry.value.project.id, () => {})
-              .add(rule.binding.root);
-        }
-        roots.addAll(
-          corpus.packageSearches[entry.key]!.packages.entries
-              .where((package) => package.value.isCandidate)
-              .map((package) => package.key),
-        );
-      }
-      for (final rule in plan.structure.requiredFiles) {
-        if (rule.template?.needsName ?? false) {
-          structuralRoots
-              .putIfAbsent(rule.project.id, () => {})
-              .add(rule.binding.root);
-        }
-      }
-      final mainNameProfiles = {
-        for (final rule in plan.structure.forbiddenPaths)
-          if (rule.profile case final profile?
-              when rule.select.any(
-                (branch) => branch.selectsMain && branch.packageName != null,
-              ))
-            profile,
-      };
-      for (final entry in plan.structure.discovery.entries) {
-        if (!mainNameProfiles.contains(entry.value)) continue;
-        final roots = mainNameRoots.putIfAbsent(
-          entry.value.project.id,
-          () => {},
-        );
-        roots.addAll(
-          corpus.packageSearches[entry.key]!.packages.entries
-              .where(
-                (package) =>
-                    package.value.mainFile && package.value.mainInSearch,
-              )
-              .map((package) => package.key),
-        );
-      }
-      final InspectionAssessment assessment;
+      final preparation = openedAdapter?.preparation;
+      final overlap = early && preparation != null;
+      late final InspectionAssessment assessment;
       try {
+        if (overlap) {
+          final pair = await (
+            enumerateDetached(
+              plan,
+              inputs,
+              (unknowns: unknowns, warnings: warnings),
+              (signal: cancelled, isCancelled: () => runtime.cancelled),
+            ),
+            preparation.start(selection.root, orderedProjects.first),
+          ).wait;
+          corpus = pair.$1;
+        } else if (early) {
+          corpus = await localCorpus();
+        }
+        if (early) reachStage('project admission');
+        final structuralRoots = <String, Set<String>>{};
+        final mainPresenceRoots = <String, Set<String>>{};
+        // Additional noncandidate MAINs need names, not package-directory identity.
+        final mainNameRoots = <String, Set<String>>{};
+        for (final entry in plan.structure.discovery.entries) {
+          final roots = structuralRoots.putIfAbsent(
+            entry.value.project.id,
+            () => {},
+          );
+          roots.addAll(entry.value.bindings.map((binding) => binding.root));
+          for (final rule
+              in entry.value.membership?.declarationPresence ??
+                  <DeclarationPresenceObligation>[]) {
+            if (rule.mainRequired.isEmpty) continue;
+            mainPresenceRoots
+                .putIfAbsent(entry.value.project.id, () => {})
+                .add(rule.binding.root);
+          }
+          roots.addAll(
+            corpus.packageSearches[entry.key]!.packages.entries
+                .where((package) => package.value.isCandidate)
+                .map((package) => package.key),
+          );
+        }
+        for (final rule in plan.structure.requiredFiles) {
+          if (rule.template?.needsName ?? false) {
+            structuralRoots
+                .putIfAbsent(rule.project.id, () => {})
+                .add(rule.binding.root);
+          }
+        }
+        final mainNameProfiles = {
+          for (final rule in plan.structure.forbiddenPaths)
+            if (rule.profile case final profile?
+                when rule.select.any(
+                  (branch) => branch.selectsMain && branch.packageName != null,
+                ))
+              profile,
+        };
+        for (final entry in plan.structure.discovery.entries) {
+          if (!mainNameProfiles.contains(entry.value)) continue;
+          final roots = mainNameRoots.putIfAbsent(
+            entry.value.project.id,
+            () => {},
+          );
+          roots.addAll(
+            corpus.packageSearches[entry.key]!.packages.entries
+                .where(
+                  (package) =>
+                      package.value.mainFile && package.value.mainInSearch,
+                )
+                .map((package) => package.key),
+          );
+        }
+
         if (openedAdapter != null) {
           for (final project in orderedProjects) {
             reachStage('project admission');
@@ -225,6 +252,7 @@ class Inspection {
         // Terminal retirement begins only when no B/E unit remains. Every
         // returned session detaches before observations and conflicts reach F.
         reachStage('session retirement');
+        if (overlap) await preparation.discard();
         for (final session in sessions) {
           await session.retire();
         }
