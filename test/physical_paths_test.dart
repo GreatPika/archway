@@ -34,6 +34,36 @@ nodes: []
 // and inventory controls retain genuine platform access checks and skips.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'literal plus prefixes retain spelling but follow each new link',
+    () async {
+      final root = await physicalFixture('[]', '[]');
+      final link = Link('${root.path}/dep+1');
+      final path = '${link.path}/leaf';
+      final prefixes = PhysicalPathPrefixes();
+      expect(prefixes.forPath('/dep+1/lib')?.prefixes, [
+        '/dep+1',
+        '/dep+1/lib',
+      ]);
+      expect(prefixes.forPath('/dep+1/../lib'), isNull);
+      for (final name in ['first', 'second']) {
+        final target = Directory('${root.path}/$name')..createSync();
+        final file = File('${target.path}/leaf')..createSync();
+        link.createSync(name);
+        final trace = PhysicalPaths.trace(
+          path,
+          prefixes: prefixes,
+          forFileRead: true,
+        );
+        expect(trace.path, file.path);
+        expect((trace as PhysicalFileTrace).readPath, file.path);
+        expect(trace.hops.single['target'], name);
+        link.deleteSync();
+      }
+    },
+    skip: Platform.isWindows ? 'POSIX paths only' : false,
+  );
+
   test('lexical prefixes fall back beyond classification limits', () {
     final prefixes = PhysicalPathPrefixes();
     expect(prefixes.forPath('/a/../b'), isNull);

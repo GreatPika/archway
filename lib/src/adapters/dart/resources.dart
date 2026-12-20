@@ -46,6 +46,10 @@ String _canonicalEndpoint(InputObservation observation) {
   if (canonical == null) {
     throw StateError('Completed native observation has no canonical endpoint');
   }
+  final native = observation.native;
+  if (isPlainAbsolutePosixPath(native) && canonical == 'file://$native') {
+    return native;
+  }
   return PhysicalPaths.fromFileUri(Uri.parse(canonical));
 }
 

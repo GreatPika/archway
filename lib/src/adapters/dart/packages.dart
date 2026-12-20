@@ -148,6 +148,10 @@ class DartPackageFolderSpelling {
   final Uri lib;
   DartPackageFolderSpelling(this.root, this.lib);
   late final String libPath = p.normalize(lib.toFilePath());
+  late final bool hasPlainLibPath = isPlainAbsolutePosixPath(
+    libPath,
+    allowPlus: true,
+  );
 }
 
 DartPackageFolderSpelling? _projectFolderPath(
@@ -210,7 +214,7 @@ class DartPackages {
   )?
   manifestExists;
   final DartProvenanceStep<DartResourceAdmission?> Function(
-    String,
+    DartPackageFolderSpelling,
     PhysicalPathPrefixes?,
     int,
   )?
@@ -837,7 +841,7 @@ class DartPackages {
       }
       final rootUri = folderPath.root;
       final libPath = folderPath.libPath;
-      return _candidateFolder(libPath, prefixes, index).then((folder) {
+      return _candidateFolder(folderPath, prefixes, index).then((folder) {
         final DartResourceAdmission? admission;
         switch (folder) {
           case _Decision(:final provenance):
@@ -925,14 +929,14 @@ class DartPackages {
       });
 
   DartProvenanceStep<_PubStage<DartResourceAdmission?>> _candidateFolder(
-    String path,
+    DartPackageFolderSpelling folder,
     PhysicalPathPrefixes? prefixes,
     int position,
   ) => DartProvenanceStep.guarded(
     () =>
-        (candidateFolder?.call(path, prefixes, position) ??
+        (candidateFolder?.call(folder, prefixes, position) ??
                 DartProvenanceStep.value(
-                  _resources.observeFolder(path, prefixes: prefixes),
+                  _resources.observeFolder(folder.libPath, prefixes: prefixes),
                 ))
             .map<_PubStage<DartResourceAdmission?>>(_Evidence.new),
     (error, stack) {
@@ -944,7 +948,7 @@ class DartPackages {
           ProvenanceCause(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.readFailure,
-            path,
+            folder.libPath,
             provenanceFolderExistsOperation,
             safeDartFailure(error, provenanceFolderExistsOperation),
           ),

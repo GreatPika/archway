@@ -343,9 +343,9 @@ class DartTargetResolver {
               owner: owner,
               prefixes: prefixes,
             ), cancelled),
-      candidateFolder: (path, prefixes, position) => _packageFolders.observe(
+      candidateFolder: (folder, prefixes, position) => _packageFolders.observe(
         context,
-        (path: path, prefixes: prefixes, position: position),
+        (folder: folder, prefixes: prefixes, position: position),
         cancelled,
       ),
       cancelled: cancelled,
@@ -471,10 +471,16 @@ class _PackageFolderReads {
 
   DartProvenanceStep<DartResourceAdmission?> observe(
     DriverBasedAnalysisContext context,
-    ({String path, PhysicalPathPrefixes? prefixes, int position}) request,
+    ({
+      DartPackageFolderSpelling folder,
+      PhysicalPathPrefixes? prefixes,
+      int position,
+    })
+    request,
     bool Function()? cancelled,
   ) {
-    final (:path, :prefixes, :position) = request;
+    final (:folder, :prefixes, :position) = request;
+    final path = folder.libPath;
     if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
     DartResourceAdmission? read() =>
         _resources.observeFolder(path, prefixes: prefixes);
@@ -482,7 +488,7 @@ class _PackageFolderReads {
     // Only pending folder reads share it; every other lexical guard is unchanged.
     if (cancelled == null ||
         !_resources.allowsOverlappingAcquisition ||
-        !isPlainAbsolutePosixPath(path, allowPlus: true)) {
+        !folder.hasPlainLibPath) {
       return DartProvenanceStep.value(read());
     }
     return _pending.acquire(

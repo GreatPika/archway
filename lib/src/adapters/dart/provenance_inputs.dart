@@ -265,8 +265,12 @@ class DartProvenanceStep<T> {
     );
   }
 
-  DartProvenanceStep<R> map<R>(R Function(T) next) =>
-      then((value) => DartProvenanceStep.value(next(value)));
+  DartProvenanceStep<R> map<R>(R Function(T) next) {
+    final future = pending;
+    return future == null
+        ? DartProvenanceStep.value(next(immediate))
+        : DartProvenanceStep.pending(future.then<R>(next));
+  }
 
   /// Advance iteratively while admissions are immediate; only queued work resumes.
   static DartProvenanceStep<R> fold<E, R>(

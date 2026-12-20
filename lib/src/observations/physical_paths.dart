@@ -33,9 +33,7 @@ String? inputPhysicalPath(String? relative) {
   return relative;
 }
 
-String fileUri(String native) => isPlainAbsolutePosixPath(native)
-    ? 'file://$native'
-    : File(native).uri.toString();
+String fileUri(String native) => _fileUri(native, preserveDots: false);
 
 String absoluteObservationPath(String native) => p.isAbsolute(native)
     ? native
@@ -51,8 +49,13 @@ bool hasNativeDotSegments(String native) =>
 
 // File.uri normalizes dot segments. Encode each native segment separately so
 // output/conflict keys preserve the original spelling without becoming replay.
-String observedFileUri(String native) {
-  if (!hasNativeDotSegments(native)) return fileUri(native);
+String observedFileUri(String native) => _fileUri(native, preserveDots: true);
+
+String _fileUri(String native, {required bool preserveDots}) {
+  if (isPlainAbsolutePosixPath(native)) return 'file://$native';
+  if (!preserveDots || !hasNativeDotSegments(native)) {
+    return File(native).uri.toString();
+  }
   final root = fileUri(p.rootPrefix(native));
   return '$root${p.split(native).skip(1).map(Uri.encodeComponent).join('/')}';
 }

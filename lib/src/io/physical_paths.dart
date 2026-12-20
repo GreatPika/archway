@@ -40,14 +40,20 @@ bool _ordinarySegment(String path, int start, int end) {
   return length == 2 && path.codeUnitAt(start + 1) != 46;
 }
 
+String _appendSegment(String parent, String segment) {
+  if (Platform.isWindows || parent.isEmpty) return p.join(parent, segment);
+  return parent == '/' ? '/$segment' : '$parent/$segment';
+}
+
 /// Classification-local lexical data only; native observations never enter it.
 class PhysicalPathPrefixes {
   final _paths = <String, ({List<String> segments, List<String> prefixes})>{};
 
   ({List<String> segments, List<String> prefixes})? forPath(String path) {
-    if (path.length >= 1024 || !isPlainAbsolutePosixPath(path)) return null;
+    if (path.length >= 1024) return null;
     final retained = _paths[path];
     if (retained != null) return retained;
+    if (!isPlainAbsolutePosixPath(path, allowPlus: true)) return null;
     final segments = path == '/'
         ? <String>[]
         : path.split('/').skip(1).toList();
@@ -168,7 +174,7 @@ class PhysicalPaths {
           current = p.dirname(current);
           continue;
         }
-        current = lexical?.prefixes[index] ?? p.join(current, segment);
+        current = lexical?.prefixes[index] ?? _appendSegment(current, segment);
         // Capture the expanded parent plus original leaf before expanding a
         // terminal alias. Only synchronous content acquisition requests this.
         if (original && forFileRead && index == segments.length - 1) {
