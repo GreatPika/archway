@@ -1,7 +1,20 @@
 import '../plan/repository_path.dart';
 import 'project_evidence.dart';
+import 'report.dart';
 
-typedef CodeDependencyEvidence = ({DirectDependencyFact fact, String project});
+typedef CodeDependencyEvidence = ({
+  DirectDependencyFact fact,
+  String project,
+  String? sourceOwner,
+  String? targetOwner,
+});
+
+Map<String, Object?> codeDependencyWitness(CodeDependencyEvidence edge) => {
+  'dependency': dependencyWire(edge.fact, edge.sourceOwner, edge.targetOwner),
+  'project_id': edge.project,
+  'context_id': edge.fact.contextId,
+  'source_range': directRangeWire(edge.fact.source, edge.fact.span),
+};
 
 /// Qualified ordered file pairs with one ranked original witness per pair.
 /// Cycles and reachability share forward edges built during fact admission.
@@ -46,7 +59,12 @@ class CodeFileDependencies {
         sourceOwner != null &&
         sourceOwner == targetOwner &&
         fact.source != target;
-    final evidence = (fact: fact, project: project);
+    final evidence = (
+      fact: fact,
+      project: project,
+      sourceOwner: sourceOwner,
+      targetOwner: targetOwner,
+    );
     if (same) {
       retainCodeDependencyPair(sameOwner, fact.source, target, evidence);
     } else if (_remaining case final graph?) {
@@ -54,7 +72,12 @@ class CodeFileDependencies {
     }
   }
 
-  void addNamed(DirectDependencyFact fact, String project) {
+  void addNamed(
+    DirectDependencyFact fact,
+    String project, {
+    String? sourceOwner,
+    String? targetOwner,
+  }) {
     if (!namedTargets || fact.kind == DirectDirectiveKind.partOf) return;
     final target = fact.target as DirectNamedTarget;
     final graph = _remaining;
@@ -63,7 +86,12 @@ class CodeFileDependencies {
       graph,
       fact.source,
       (dependency: target.dependencyKey, uri: target.identity),
-      (fact: fact, project: project),
+      (
+        fact: fact,
+        project: project,
+        sourceOwner: sourceOwner,
+        targetOwner: targetOwner,
+      ),
     );
   }
 
@@ -126,7 +154,9 @@ int _compareEvidence(CodeDependencyEvidence a, CodeDependencyEvidence b) {
     if (coordinate != 0) return coordinate;
   }
   final project = comparePlanText(a.project, b.project);
-  return project != 0
-      ? project
-      : comparePlanText(a.fact.contextId, b.fact.contextId);
+  if (project != 0) return project;
+  final context = comparePlanText(a.fact.contextId, b.fact.contextId);
+  return context != 0
+      ? context
+      : (a.fact.branch ?? 0).compareTo(b.fact.branch ?? 0);
 }

@@ -1,7 +1,11 @@
+// Real CLI frames and independent schema/linked fixtures meet at this public contract seam.
+// ignore_for_file: number-of-imports
+
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
+import 'package:archway/src/cli/cli.dart';
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
@@ -422,60 +426,102 @@ void main() {
       jsonObject(schemas['public-result']![r'$defs'])['versions'],
     );
   });
-  test('JSON3 requires exact query and export shapes and rejects JSON1', () {
-    for (final (name, schema) in [
-      ('node-id', 'public-result'),
-      ('node-path', 'public-result'),
-      ('node-unmatched', 'public-result'),
-      ('allows-ids-denied', 'public-result'),
-      ('allows-paths-allowed', 'public-result'),
-      ('allows-paths-undetermined', 'public-result'),
-      ('export-ok', 'export-diagnostics'),
-    ]) {
-      final value = jsonObject(
-        jsonDecode(
-          File('${directory.path}/fixtures/$name.json').readAsStringSync(),
-        ),
+  test(
+    'JSON4 requires exact query and export shapes and rejects old versions',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-wire-version-',
       );
-      final payload = jsonObject(value['payload']);
-      final node = payload['node'] as Map<String, Object?>?;
-      final metadata = value['command'] == 'allows'
-          ? <String, Object?>{
-              'rule_pointer': payload['policy_decision'] == 'denied'
-                  ? '/nodes/0/allows'
-                  : null,
-            }
-          : node != null
-          ? <String, Object?>{'parent_id': null, 'ancestor_ids': <String>[]}
-          : <String, Object?>{};
-      final target = node ?? payload;
-      expect(validators[schema]!.errors(value), isEmpty, reason: name);
-      for (final entry in metadata.entries) {
-        target.remove(entry.key);
-        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
-        target[entry.key] = 7;
-        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
-        target[entry.key] = entry.value;
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'version: 3\nprojects: []\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
+      );
+      expect(
+        jsonObject(
+          jsonObject(schemas['policy']!['properties'])['version'],
+        )['const'],
+        3,
+      );
+      for (final args in [
+        ['validate'],
+        ['owner', 'lib/a.dart'],
+        ['check'],
+        ['validate', '--policy', 'missing.yaml'],
+        ['check', '--detail', 'bad'],
+        ['export', '--format', 'mermaid', '--policy', 'missing.yaml'],
+        ['export', '--format', 'text'],
+      ]) {
+        final out = StringBuffer(), err = StringBuffer();
+        await CLI().run(['--root', root.path, ...args], CliStreams(out, err));
+        final exporting = args.first == 'export';
+        final frame = jsonObject(
+          jsonDecode(exporting ? err.toString() : out.toString()),
+        );
+        expect(exporting ? out.toString() : err.toString(), '');
+        final validator =
+            validators[exporting ? 'export-diagnostics' : 'public-result']!;
+        expect(frame['schema_version'], 4);
+        expect(validator.errors(frame), isEmpty, reason: '$args');
+        expect(
+          validator.errors({...frame, 'schema_version': 3}),
+          isNotEmpty,
+          reason: '$args',
+        );
       }
-      if (metadata.containsKey('rule_pointer')) {
-        target['rule_pointer'] = metadata['rule_pointer'] == null
-            ? '/nodes/0/allows'
-            : null;
+      for (final (name, schema) in [
+        ('node-id', 'public-result'),
+        ('node-path', 'public-result'),
+        ('node-unmatched', 'public-result'),
+        ('allows-ids-denied', 'public-result'),
+        ('allows-paths-allowed', 'public-result'),
+        ('allows-paths-undetermined', 'public-result'),
+        ('export-ok', 'export-diagnostics'),
+      ]) {
+        final value = jsonObject(
+          jsonDecode(
+            File('${directory.path}/fixtures/$name.json').readAsStringSync(),
+          ),
+        );
+        final payload = jsonObject(value['payload']);
+        final node = payload['node'] as Map<String, Object?>?;
+        final metadata = value['command'] == 'allows'
+            ? <String, Object?>{
+                'rule_pointer': payload['policy_decision'] == 'denied'
+                    ? '/nodes/0/allows'
+                    : null,
+              }
+            : node != null
+            ? <String, Object?>{'parent_id': null, 'ancestor_ids': <String>[]}
+            : <String, Object?>{};
+        final target = node ?? payload;
+        expect(validators[schema]!.errors(value), isEmpty, reason: name);
+        for (final entry in metadata.entries) {
+          target.remove(entry.key);
+          expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+          target[entry.key] = 7;
+          expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+          target[entry.key] = entry.value;
+        }
+        if (metadata.containsKey('rule_pointer')) {
+          target['rule_pointer'] = metadata['rule_pointer'] == null
+              ? '/nodes/0/allows'
+              : null;
+          expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+          target.addAll(metadata);
+        }
+        for (final key in metadata.keys) {
+          target.remove(key);
+        }
+        value['schema_version'] = 1;
         expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
         target.addAll(metadata);
+        for (final version in <Object>[2, 3, '4', 4.5]) {
+          value['schema_version'] = version;
+          expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
+        }
       }
-      for (final key in metadata.keys) {
-        target.remove(key);
-      }
-      value['schema_version'] = 1;
-      expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
-      target.addAll(metadata);
-      for (final version in <Object>[2, '3', 3.5]) {
-        value['schema_version'] = version;
-        expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
-      }
-    }
-  });
+    },
+  );
   test('finite file cycles require enabled rule independent facts and exact quoted evidence', () {
     final policy = _cyclePolicy();
     policy['nodes'] = [
@@ -497,6 +543,32 @@ void main() {
     payload['nodes'] = 1;
     final expected = <Map<String, Object?>>[
       {
+        'witness': [
+          _literalWitness((
+            'lib/a → x.dart',
+            'lib/c.dart',
+            'import',
+            2,
+            3,
+            19,
+          ), sameOwner: 'files'),
+          _literalWitness((
+            'lib/c.dart',
+            'lib/b.dart',
+            'part',
+            4,
+            1,
+            20,
+          ), sameOwner: 'files'),
+          _literalWitness((
+            'lib/b.dart',
+            'lib/a → x.dart',
+            'export',
+            3,
+            1,
+            18,
+          ), sameOwner: 'files'),
+        ],
         'code': 'INTRA_MODULE_FILE_CYCLE',
         'severity': 'error',
         'message': 'Intra-module file cycle: "lib/a → x.dart" → "lib/c.dart" → "lib/b.dart" → "lib/a → x.dart". Edges: "lib/a → x.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
@@ -507,6 +579,24 @@ void main() {
         'recovery_hints': <String>[],
       },
       {
+        'witness': [
+          _literalWitness((
+            'lib/d.dart',
+            'lib/e.dart',
+            'import',
+            5,
+            1,
+            21,
+          ), sameOwner: 'files'),
+          _literalWitness((
+            'lib/e.dart',
+            'lib/d.dart',
+            'export',
+            6,
+            1,
+            22,
+          ), sameOwner: 'files'),
+        ],
         'code': 'INTRA_MODULE_FILE_CYCLE',
         'severity': 'error',
         'message': 'Intra-module file cycle: "lib/d.dart" → "lib/e.dart" → "lib/d.dart". Edges: "lib/d.dart":5:1-5:21; "lib/e.dart":6:1-6:22.',
@@ -656,21 +746,25 @@ void main() {
         'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
     final facts = [
       for (final (source, target, line) in [('a', 'b', 1), ('b', 'c', 2)])
-        ReachabilityFact({
-          'project_id': 'web',
-          'context_id': context,
-          'source': 'lib/$source.dart',
-          'source_range': _cycleSpan('lib/$source.dart', line, 1, 20),
-          'kind': 'import',
-          'specifier': './$target.dart',
-          'type_only': false,
-          'resolution': {
-            'kind': 'local',
-            'path': 'lib/$target.dart',
-            'canonical_file_uri': 'file:///repo/lib/$target.dart',
-            'via_path': null,
+        ReachabilityFact(
+          {
+            'project_id': 'web',
+            'context_id': context,
+            'source': 'lib/$source.dart',
+            'source_range': _cycleSpan('lib/$source.dart', line, 1, 20),
+            'kind': 'import',
+            'specifier': './$target.dart',
+            'type_only': false,
+            'resolution': {
+              'kind': 'local',
+              'path': 'lib/$target.dart',
+              'canonical_file_uri': 'file:///repo/lib/$target.dart',
+              'via_path': null,
+            },
           },
-        }),
+          sourceOwner: source,
+          targetOwner: target,
+        ),
     ];
     const rule = ReachabilityRule(
       id: 'ban',
@@ -697,6 +791,10 @@ void main() {
     final payload = jsonObject(report['payload']);
     payload['violations'] = [
       {
+        'witness': [
+          _literalWitness(('lib/a.dart', 'lib/b.dart', 'import', 1, 1, 20)),
+          _literalWitness(('lib/b.dart', 'lib/c.dart', 'import', 2, 1, 20)),
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message':
@@ -959,7 +1057,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON3 integer-valued decimals retain the same independently authored
+      // JSON4 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1065,7 +1163,7 @@ void main() {
       }
       jsonObject(payload['observed'])['edges'] = reported.length;
       // A duplicate fact has its own uniqueness gate; every other corruption
-      // remains a valid standalone JSON3 report and reaches linked comparison.
+      // remains a valid standalone JSON4 report and reaches linked comparison.
       expect(validators['public-result']!.errors(value), isEmpty);
       if (change != 'duplicate') {
         expect(() => invariants(value), returnsNormally);
@@ -1088,7 +1186,7 @@ void main() {
       returnsNormally,
     );
   });
-  test('JSON3 linked allows provenance follows original policy order', () {
+  test('JSON4 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1114,11 +1212,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 3;
+      value['schema_version'] = 4;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 3.0;
+      value['schema_version'] = 4.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -1980,7 +2078,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON3 frame.
+// Keep the literal expected messages beside the complete authored JSON4 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(
@@ -2014,6 +2112,11 @@ Map<String, Object?> _cycleReport(
   };
   payload['violations'] = [
     {
+      'witness': [
+        _literalWitness(('lib/a.dart', 'lib/c.dart', 'import', 2, 3, 19)),
+        _literalWitness(('lib/c.dart', 'lib/b.dart', 'part', 4, 1, 20)),
+        _literalWitness(('lib/b.dart', 'lib/a.dart', 'export', 3, 1, 18)),
+      ],
       'code': 'MODULE_DEPENDENCY_CYCLE',
       'severity': 'error',
       'message': 'Module dependency cycle: a → c → b → a. Edges: "lib/a.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
@@ -2024,6 +2127,10 @@ Map<String, Object?> _cycleReport(
       'recovery_hints': <String>[],
     },
     {
+      'witness': [
+        _literalWitness(('lib/d.dart', 'lib/e.dart', 'import', 5, 1, 21)),
+        _literalWitness(('lib/e.dart', 'lib/d.dart', 'export', 6, 1, 22)),
+      ],
       'code': 'MODULE_DEPENDENCY_CYCLE',
       'severity': 'error',
       'message': 'Module dependency cycle: d → e → d. Edges: "lib/d.dart":5:1-5:21; "lib/e.dart":6:1-6:22.',
@@ -2035,4 +2142,24 @@ Map<String, Object?> _cycleReport(
     },
   ];
   return result;
+}
+
+Map<String, Object?> _literalWitness(
+  (String, String, String, int, int, int) edge, {
+  String? sameOwner,
+}) {
+  final (source, target, kind, line, column, end) = edge;
+  return {
+    'dependency': {
+      'source': source,
+      'target': target,
+      'source_module_id': sameOwner ?? source.split('/').last.split('.').first,
+      'target_module_id': sameOwner ?? target.split('/').last.split('.').first,
+      'kind': kind,
+      'branch': kind == 'part' ? null : 0,
+    },
+    'project_id': 'web',
+    'context_id': 'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+    'source_range': _cycleSpan(source, line, column, end),
+  };
 }

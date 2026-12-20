@@ -13,12 +13,17 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+import '../contracts/json/entrypoint_oracle.dart' show verifyLinked;
+
 // Capability inputs come from the locked dependency, not production admission.
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/analysis/experiments.dart';
 
 import 'support/dart_context_trace.dart';
 import 'support/dart_fixture.dart';
+import 'support/dart_package_fixtures.dart' show hostedFixture;
 import 'support/json_values.dart';
 
 // Actual analyzer contexts retain exact directive spans and known violations
@@ -79,6 +84,8 @@ void main() {
           '--root',
           root.path,
           'check',
+          '--detail',
+          'full',
         ], CliStreams(StringBuffer(), StringBuffer()));
         expect(result, 0);
       }
@@ -227,6 +234,25 @@ void main() {
           ],
       ],
     );
+    expect(direct.map((row) => row['dependency']), [
+      for (final (source, target, owner, kind, branch) in [
+        ('lib/app/a.dart', 'lib/app/b.dart', 'app', 'import', 0),
+        ('lib/app/b.dart', 'lib/app/c.dart', 'app', 'import', 0),
+        ('lib/app/main.dart', 'lib/core/other.dart', 'core', 'import', 1),
+        ('lib/app/main.dart', 'lib/core/private.dart', 'core', 'import', 0),
+        ('lib/app/main.dart', 'lib/core/private.dart', 'core', 'export', 0),
+        ('lib/app/main.dart', 'lib/app/piece.dart', 'app', 'part', null),
+        ('lib/app/piece.dart', 'lib/app/main.dart', 'app', 'part_of', null),
+      ])
+        {
+          'source': source,
+          'target': target,
+          'source_module_id': 'app',
+          'target_module_id': owner,
+          'kind': kind,
+          'branch': branch,
+        },
+    ]);
     final descriptor = {
       'excluded_paths': <String>[],
       'included_paths': ['./'],
@@ -242,6 +268,29 @@ void main() {
           .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN'),
       [
         {
+          'witness': [
+            for (final (source, target) in [
+              ('lib/app/a.dart', 'lib/app/b.dart'),
+              ('lib/app/b.dart', 'lib/app/c.dart'),
+            ])
+              {
+                'dependency': {
+                  'source': source,
+                  'target': target,
+                  'source_module_id': 'app',
+                  'target_module_id': 'app',
+                  'kind': 'import',
+                  'branch': 0,
+                },
+                'project_id': 'app',
+                'context_id': context,
+                'source_range': {
+                  'path': source,
+                  'start': {'line': 1, 'column': 1},
+                  'end': {'line': 1, 'column': 17},
+                },
+              },
+          ],
           'code': 'REACHABILITY_FORBIDDEN',
           'severity': 'error',
           'message':
@@ -268,6 +317,177 @@ void main() {
       ]),
     );
   });
+  test('structural direct findings distinguish identical self arms and parts', () async {
+    final root = await dartFixture(
+      main: "import './main.dart' if (dart.library.io) './main.dart';\npart 'piece.dart';\n",
+      policy:
+          '$dartPolicy\nstructure: {strict_libraries: true, forbid_self_dependencies: true}\n',
+    );
+    await File('${root.path}/lib/app/piece.dart')
+        .writeAsString("part of 'main.dart';\n");
+    for (final detail in [
+      <String>[],
+      ['--detail', 'full'],
+    ]) {
+      final output = StringBuffer();
+      expect(
+        await CLI().run([
+          '--root',
+          root.path,
+          'check',
+          ...detail,
+        ], CliStreams(output, StringBuffer())),
+        1,
+        reason: output.toString(),
+      );
+      final payload = jsonObject(
+        jsonObject(jsonDecode(output.toString()))['payload'],
+      );
+      expect(
+        jsonObjects(payload['violations'])
+            .map((row) => [row['code'], row['dependency']]),
+        [
+          for (final code in ['SELF_DEPENDENCY'])
+            for (final branch in [0, 1])
+              [
+                code,
+                {
+                  'source': 'lib/app/main.dart',
+                  'target': 'lib/app/main.dart',
+                  'source_module_id': 'app',
+                  'target_module_id': 'app',
+                  'kind': 'import',
+                  'branch': branch,
+                },
+              ],
+          [
+            'LIBRARY_PART_FORBIDDEN',
+            {
+              'source': 'lib/app/main.dart',
+              'target': 'lib/app/piece.dart',
+              'source_module_id': 'app',
+              'target_module_id': 'app',
+              'kind': 'part',
+              'branch': null,
+            },
+          ],
+          [
+            'LIBRARY_PART_FORBIDDEN',
+            {
+              'source': 'lib/app/piece.dart',
+              'target': 'lib/app/main.dart',
+              'source_module_id': 'app',
+              'target_module_id': 'app',
+              'kind': 'part_of',
+              'branch': null,
+            },
+          ],
+        ],
+      );
+      expect(jsonObject(payload['observed'])['edges'], 3);
+    }
+  });
+  test(
+    'named forbidden operands retain safe identities in both views',
+    () async {
+      final root = await hostedFixture();
+      await File('${root.path}/lib/app/main.dart').writeAsString(
+        "import 'dart:io' if (dart.library.html) 'dart:async';\n"
+        "export 'package:collection/collection.dart' if (dart.library.io) 'package:collection/src/priority_queue.dart';\n"
+        "import 'https://user:secret@example.invalid/a.dart?token=PRIVATE_SENTINEL#fragment';\n",
+      );
+      final policy = File('${root.path}/architecture.yaml');
+      await policy.writeAsString(
+        '${await policy.readAsString()}\n'
+        'external_dependencies: {owners: {package:collection: core}, modules: {app: {deny: [dart:io]}}}\n'
+        'forbidden_dependencies: {named: {from: [{module: app}], to: [{dependency: dart:io}, {dependency: package:collection}]}}\n',
+      );
+      for (final detail in [
+        <String>[],
+        ['--detail', 'full'],
+      ]) {
+        final output = StringBuffer(), error = StringBuffer();
+        final exit = await CLI().run([
+          '--root',
+          root.path,
+          'check',
+          ...detail,
+        ], CliStreams(output, error));
+        expect(exit, 2);
+        expect(error.toString(), isEmpty);
+        final result = jsonObject(jsonDecode(output.toString()));
+        final payload = jsonObject(result['payload']);
+        expect(payload['policy_valid'], true, reason: output.toString());
+        expect(payload['analysis_complete'], false);
+        final unknowns = jsonObjects(payload['unknowns']);
+        expect(unknowns, [
+          {
+            'code': 'UNRESOLVED_IMPORT',
+            'severity': 'error',
+            'message': "Dart directive URI 'https://example.invalid/a.dart' at branch 0 has unproven target provenance: compiler target is unavailable.",
+            'rule_pointer': null,
+            'project_id': 'app',
+            'path': 'lib/app/main.dart',
+            'source_range': {
+              'path': 'lib/app/main.dart',
+              'start': {'line': 3, 'column': 1},
+              'end': {'line': 3, 'column': 85},
+            },
+            'recovery_hints': [
+              'Verify the directive URI and the prepared compiler target, then rerun check.',
+            ],
+          },
+        ]);
+        expect(unknowns.single.containsKey('dependency'), false);
+        expect(unknowns.single.containsKey('witness'), false);
+        final rows = jsonObjects(payload['violations']);
+        expect(
+          rows.map((row) => [row['code'], row['dependency']]),
+          unorderedEquals([
+            for (final (key, kind, branch) in [
+              ('dart:io', 'import', 0),
+              ('package:collection', 'export', 0),
+              ('package:collection', 'export', 1),
+            ])
+              for (final code in [
+                'DEPENDENCY_FORBIDDEN',
+                key == 'dart:io'
+                    ? 'EXTERNAL_DEPENDENCY_NOT_ALLOWED'
+                    : 'EXTERNAL_DEPENDENCY_OWNED_BY_OTHER',
+              ])
+                [
+                  code,
+                  {
+                    'source': 'lib/app/main.dart',
+                    'target': key,
+                    'source_module_id': 'app',
+                    'target_module_id': key == 'dart:io' ? null : 'core',
+                    'kind': kind,
+                    'branch': branch,
+                  },
+                ],
+          ]),
+        );
+        final findings = jsonEncode([
+          result['diagnostics'],
+          for (final channel in [
+            'violations',
+            'unknowns',
+            'warnings',
+            'tool_errors',
+          ])
+            payload[channel],
+        ]);
+        for (final sentinel in [
+          'user:secret',
+          'PRIVATE_SENTINEL',
+          '#fragment',
+        ]) {
+          expect(findings, isNot(contains(sentinel)));
+        }
+      }
+    },
+  );
   test('direct SDK ban follows the proved named target', () async {
     final root = await dartFixture(
       main: "import 'dart:io';\n",
@@ -949,6 +1169,29 @@ void main() {
         (row) => row['rule_pointer'] == '/forbidden_reachability/$id',
       );
       expect(finding, {
+        'witness': [
+          for (final (source, target, targetOwner, edgeLine, edgeEnd) in [
+            ('lib/app/main.dart', 'lib/app/bridge.dart', 'app', 1, 22),
+            ('lib/app/bridge.dart', key, null, line, end),
+          ])
+            {
+              'dependency': {
+                'source': source,
+                'target': target,
+                'source_module_id': 'app',
+                'target_module_id': targetOwner,
+                'kind': 'import',
+                'branch': 0,
+              },
+              'project_id': 'app',
+              'context_id': context,
+              'source_range': {
+                'path': source,
+                'start': {'line': edgeLine, 'column': 1},
+                'end': {'line': edgeLine, 'column': edgeEnd},
+              },
+            },
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message':
@@ -1067,6 +1310,8 @@ void main() {
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       final report = jsonObject(jsonDecode(out.toString()));
       expect(exit, 1, reason: jsonEncode(report));
@@ -1099,13 +1344,14 @@ void main() {
         'via_path': null,
       });
       expect(
-        jsonObjects(jsonObject(report['payload'])['violations']).single['code'],
-        'DEPENDENCY_NOT_ALLOWED',
+        jsonObjects(jsonObject(report['payload'])['violations'])
+            .map((row) => row['code']),
+        ['DEPENDENCY_NOT_ALLOWED', 'DEPENDENCY_NOT_ALLOWED'],
       );
       expect(
         jsonObjects(jsonObject(report['payload'])['violations'])
-            .single['rule_pointer'],
-        '/nodes/0/allows',
+            .map((row) => row['rule_pointer']),
+        ['/nodes/0/allows', '/nodes/0/allows'],
       );
       expect(jsonObject(report['payload'])['unknowns'], isEmpty);
       expect(jsonObject(report['payload'])['tool_errors'], isEmpty);
@@ -1153,6 +1399,16 @@ void main() {
         .writeAsString("export 'main.dart';\n");
     await File('${root.path}/lib/app/piece.dart')
         .writeAsString("part of 'main.dart';\n");
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
     for (final setting in ['', 'false', 'true']) {
       await File('${root.path}/architecture.yaml').writeAsString(
         '$dartPolicy${setting.isEmpty ? '' : 'intra_module_file_cycles: $setting\n'}',
@@ -1173,8 +1429,41 @@ void main() {
         expect(findings, isEmpty);
       } else {
         expect(report.status, 'negative');
-        expect(findings, [
+        final expected = [
           {
+            'witness': [
+              for (final (source, target, kind, end) in [
+                (
+                  'lib/app/left → right.dart',
+                  'lib/app/main.dart',
+                  'export',
+                  20,
+                ),
+                (
+                  'lib/app/main.dart',
+                  'lib/app/left → right.dart',
+                  'import',
+                  40,
+                ),
+              ])
+                {
+                  'dependency': {
+                    'source': source,
+                    'target': target,
+                    'source_module_id': 'app',
+                    'target_module_id': 'app',
+                    'kind': kind,
+                    'branch': 0,
+                  },
+                  'project_id': 'app',
+                  'context_id': context,
+                  'source_range': {
+                    'path': source,
+                    'start': {'line': 1, 'column': 1},
+                    'end': {'line': 1, 'column': end},
+                  },
+                },
+            ],
             'code': 'INTRA_MODULE_FILE_CYCLE',
             'recovery_hints': <String>[],
             'severity': 'error',
@@ -1188,7 +1477,29 @@ void main() {
               'end': {'line': 1, 'column': 20},
             },
           },
-        ]);
+        ];
+        expect(findings, expected);
+        for (final detail in [
+          <String>[],
+          ['--detail', 'full'],
+        ]) {
+          final output = StringBuffer();
+          expect(
+            await CLI().run([
+              '--root',
+              root.path,
+              'check',
+              ...detail,
+            ], CliStreams(output, StringBuffer())),
+            1,
+          );
+          expect(
+            jsonObject(
+              jsonObject(jsonDecode(output.toString()))['payload'],
+            )['violations'],
+            expected,
+          );
+        }
       }
     }
     // The real loop is now open, so reverse membership cannot hide inside it.
@@ -1263,6 +1574,16 @@ void main() {
               .writeAsString("import '../app/main.dart';\n");
         }
       }
+      final descriptor = {
+        'excluded_paths': <String>[],
+        'included_paths': ['./'],
+        'options_paths': <String>[],
+        'package_config_path': '.dart_tool/package_config.json',
+        'root': './',
+        'sdk_version': Platform.version.split(' ').first,
+      };
+      final context =
+          'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
       final report = await Inspection(adapter: dartAdapterBinding)
           .check(RepositorySelection(root.path));
       expect(
@@ -1285,6 +1606,84 @@ void main() {
         expect(finding['path'], 'lib/app/main.dart');
         expect(finding['project_id'], 'app');
         expect(finding['rule_pointer'], isNull);
+        final expectedWitness = [
+          for (final (
+                source,
+                target,
+                sourceOwner,
+                targetOwner,
+                kind,
+                branch,
+                end,
+              )
+              in [
+                (
+                  'lib/app/main.dart',
+                  'lib/core/private.dart',
+                  'app',
+                  'core',
+                  mode == 'conditional' ? 'import' : 'part',
+                  mode == 'conditional' ? 0 : null,
+                  mode == 'conditional' ? 68 : 29,
+                ),
+                (
+                  mode == 'conditional'
+                      ? 'lib/core/private.dart'
+                      : 'lib/core/return.dart',
+                  'lib/app/main.dart',
+                  'core',
+                  'app',
+                  mode == 'conditional' ? 'export' : 'import',
+                  0,
+                  27,
+                ),
+              ])
+            {
+              'dependency': {
+                'source': source,
+                'target': target,
+                'source_module_id': sourceOwner,
+                'target_module_id': targetOwner,
+                'kind': kind,
+                'branch': branch,
+              },
+              'project_id': 'app',
+              'context_id': context,
+              'source_range': {
+                'path': source,
+                'start': {'line': 1, 'column': 1},
+                'end': {'line': 1, 'column': end},
+              },
+            },
+        ];
+        expect(finding['witness'], expectedWitness);
+        for (final detail in [
+          <String>[],
+          ['--detail', 'full'],
+        ]) {
+          final output = StringBuffer();
+          expect(
+            await CLI().run([
+              '--root',
+              root.path,
+              'check',
+              ...detail,
+            ], CliStreams(output, StringBuffer())),
+            1,
+          );
+          final payload = jsonObject(
+            jsonObject(jsonDecode(output.toString()))['payload'],
+          );
+          final cycle = jsonObjects(payload['violations'])
+              .singleWhere((row) => row['code'] == 'MODULE_DEPENDENCY_CYCLE');
+          expect(cycle['witness'], expectedWitness);
+          expect(cycle['message'], finding['message']);
+          expect(cycle['source_range'], {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': mode == 'conditional' ? 68 : 29},
+          });
+        }
       }
       final reach = jsonObjects(report.payload['violations'])
           .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
@@ -1459,12 +1858,29 @@ void main() {
         (d) => [
           jsonObject(jsonObject(d['source_range'])['start'])['line'],
           d['code'],
+          d['dependency'],
         ],
       ),
       [
-        [1, 'DEPENDENCY_NOT_ALLOWED'],
-        [2, 'DEPENDENCY_NOT_ALLOWED'],
-        [3, 'DEPENDENCY_NOT_ALLOWED'],
+        for (final (line, kind, branch, target) in [
+          (1, 'import', 0, 'lib/core/private.dart'),
+          (1, 'import', 1, 'lib/core/private.dart'),
+          (2, 'import', 0, 'lib/core/private.dart'),
+          (3, 'export', 0, 'lib/core/private.dart'),
+          (3, 'export', 1, 'lib/core/other.dart'),
+        ])
+          [
+            line,
+            'DEPENDENCY_NOT_ALLOWED',
+            {
+              'source': 'lib/app/main.dart',
+              'target': target,
+              'source_module_id': 'app',
+              'target_module_id': 'core',
+              'kind': kind,
+              'branch': branch,
+            },
+          ],
       ],
     );
     expect(
@@ -1509,6 +1925,130 @@ void main() {
     expect(display, isNot(contains('fragment')));
     expect(report.payload['tool_errors'], isEmpty);
     expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    final policy = dartPolicy
+        .replaceFirst('allows: []', 'allows: [core]')
+        .replaceFirst(
+          'owns: [lib/core/]\n    allows: []\n    public: []',
+          'owns: [lib/core/]\n    allows: []\n    public: [lib/core/other.dart]',
+        );
+    await File('${root.path}/architecture.yaml').writeAsString(policy);
+    for (final bannedFirst in [true, false]) {
+      final primary = bannedFirst
+          ? '../core/private.dart'
+          : '../core/other.dart';
+      final alternate = bannedFirst
+          ? '../core/other.dart'
+          : '../core/private.dart';
+      await File('${root.path}/lib/app/main.dart').writeAsString(
+        "import '$primary' if (dart.library.io) '$alternate';\n"
+        "export '$primary' if (dart.library.io) '$alternate';\n"
+        "export '../core/private.dart' if (dart.library.io) '../core/private.dart';\n",
+      );
+      final expected = [
+        for (final (line, kind, branch, end) in [
+          (1, 'import', bannedFirst ? 0 : 1, 73),
+          (2, 'export', bannedFirst ? 0 : 1, 73),
+          (3, 'export', 0, 75),
+          (3, 'export', 1, 75),
+        ])
+          {
+            'code': 'TARGET_NOT_PUBLIC',
+            'severity': 'error',
+            'message': 'Local dependency violates the declared boundary.',
+            'rule_pointer': '/nodes/1/public',
+            'project_id': 'app',
+            'path': 'lib/app/main.dart',
+            'recovery_hints': <String>[],
+            'source_range': {
+              'path': 'lib/app/main.dart',
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+            'dependency': {
+              'source': 'lib/app/main.dart',
+              'target': 'lib/core/private.dart',
+              'source_module_id': 'app',
+              'target_module_id': 'core',
+              'kind': kind,
+              'branch': branch,
+            },
+          },
+      ];
+      for (final detail in [
+        <String>[],
+        ['--detail', 'full'],
+      ]) {
+        final output = StringBuffer(), error = StringBuffer();
+        expect(
+          await CLI().run([
+            '--root',
+            root.path,
+            'check',
+            ...detail,
+          ], CliStreams(output, error)),
+          1,
+          reason: output.toString(),
+        );
+        expect(error.toString(), isEmpty);
+        final payload = jsonObject(
+          jsonObject(jsonDecode(output.toString()))['payload'],
+        );
+        expect(payload['violations'], expected);
+        expect(jsonObject(payload['observed'])['edges'], 5);
+        if (detail.isNotEmpty) {
+          final operands = [
+            for (final (line, kind, targets, end) in [
+              (1, 'import', [primary, alternate], 73),
+              (2, 'export', [primary, alternate], 73),
+              (
+                3,
+                'export',
+                ['../core/private.dart', '../core/private.dart'],
+                75,
+              ),
+            ])
+              for (var branch = 0; branch < targets.length; branch++)
+                {
+                  'branch': branch,
+                  'project_id': 'app',
+                  'context_id': context,
+                  'source': 'lib/app/main.dart',
+                  'kind': kind,
+                  'type_only': false,
+                  'specifier': targets[branch],
+                  'source_range': {
+                    'path': 'lib/app/main.dart',
+                    'start': {'line': line, 'column': 1},
+                    'end': {'line': line, 'column': end},
+                  },
+                  'resolution': {
+                    'kind': 'local',
+                    'path': 'lib/core/${targets[branch].split('/').last}',
+                    'canonical_file_uri': File(
+                      '${root.path}/lib/core/${targets[branch].split('/').last}',
+                    ).uri.toString(),
+                    'via_path': null,
+                  },
+                },
+          ];
+          verifyLinked(
+            jsonObject(jsonDecode(output.toString())),
+            jsonObject(jsonDecode(jsonEncode(loadYaml(policy)))),
+            operands: operands,
+          );
+        }
+      }
+    }
   });
 
   test('every conditional export branch keeps known violations beside missing targets', () async {

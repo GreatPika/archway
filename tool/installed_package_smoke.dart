@@ -366,6 +366,7 @@ final class InstallationSandbox {
       'tool/ci/fixture_pins.dart',
       'tool/ci/git_executable.dart',
       'tool/validation/json_values.dart',
+      'contracts/json/public-result.schema.json',
       'test/support/process_support.dart',
     ]) {
       final target = File(p.join(harness.path, name));
@@ -618,6 +619,15 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
   if (args.length != 1) {
     throw ArgumentError('Pass the actual dart-install executable path.');
   }
+  final schema = jsonDecode(
+    File.fromUri(
+      Platform.script.resolve('../contracts/json/public-result.schema.json'),
+    ).readAsStringSync(),
+  ) as Map<String, Object?>;
+  final responseSchemaVersion =
+      (((schema['properties'] as Map<String, Object?>)['schema_version']
+              as Map<String, Object?>)['const'])
+          as int;
   final binary = sdkExecutable(args.single);
   if (expectedVersion != null) {
     verifyVersionOutput(
@@ -679,7 +689,7 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
         throw StateError('Incorrect installed version metadata: $command');
       }
       if (resultJson['exit_code'] != expected ||
-          resultJson['schema_version'] != 3 ||
+          resultJson['schema_version'] != responseSchemaVersion ||
           (expectedVersion != null &&
               (resultJson['tool_versions']
                       as Map<String, Object?>)['archway'] !=
@@ -770,7 +780,7 @@ Future<String> _verifyInstalledPackageDeclarations(
     '${actualPolicy.readAsStringSync()}\nexternal_dependencies:\n'
     '  packages: [{project: app, root: selected/, owner: app, dependencies: {required: [needed, needed]}, dependency_overrides: {allow: []}}]\n',
   );
-  final overrides = await run(['check'], 1);
+  final overrides = await run(['check', '--detail', 'full'], 1);
   final overridePayload = overrides['payload'] as Map<String, Object?>;
   final requiredRow = (overridePayload['violations'] as List<Object?>)
       .cast<Map<String, Object?>>()
@@ -828,7 +838,7 @@ Future<String> _verifyInstalledPackageDeclarations(
           '  packages: [{project: app, root: utility/}, ',
         ),
   );
-  final central = await run(['check'], 1);
+  final central = await run(['check', '--detail', 'full'], 1);
   final centralPayload = central['payload'] as Map<String, Object?>;
   final placements = (centralPayload['violations'] as List<Object?>)
       .cast<Map<String, Object?>>()
@@ -878,7 +888,7 @@ Future<String> _verifyInstalledPackageDeclarations(
   for (final validName in [false, true]) {
     File(p.join(project.path, 'local_target', 'pubspec.yaml'))
         .writeAsStringSync('name: ${validName ? 'local_core' : 'wrong'}\n');
-    final pathResult = await run(['check'], 1);
+    final pathResult = await run(['check', '--detail', 'full'], 1);
     final payload = pathResult['payload'] as Map<String, Object?>;
     final row = (payload['violations'] as List<Object?>)
         .cast<Map<String, Object?>>()
@@ -924,7 +934,7 @@ Future<void> _verifyInstalledExternalEntrypoints(
   source.writeAsStringSync(
     "import 'dart:io/io.dart';\n${source.readAsStringSync()}",
   );
-  final literalResult = await run(['check'], 1);
+  final literalResult = await run(['check', '--detail', 'full'], 1);
   final literalPayload = literalResult['payload'] as Map<String, Object?>;
   final literal = (literalPayload['violations'] as List<Object?>)
       .cast<Map<String, Object?>>()
@@ -956,7 +966,7 @@ Future<void> _verifyInstalledExternalEntrypoints(
   source.writeAsStringSync(
     "import 'package:collection/collection.dart';\n${source.readAsStringSync()}",
   );
-  final packageResult = await run(['check'], 1);
+  final packageResult = await run(['check', '--detail', 'full'], 1);
   final packagePayload = packageResult['payload'] as Map<String, Object?>;
   final packageViolations = (packagePayload['violations'] as List<Object?>)
       .cast<Map<String, Object?>>();
@@ -1009,7 +1019,7 @@ Future<void> _verifyInstalledExternalEntrypoints(
   actualPolicy.writeAsStringSync(
     '$basePolicy\nexternal_dependencies: {modules: {app: {entrypoints: {dart:io: {targets: {deny: ["lib/io/../io/io.dart", "lib/io/io.dart"]}}}}}}\n',
   );
-  final sdkResult = await run(['check'], 1);
+  final sdkResult = await run(['check', '--detail', 'full'], 1);
   final sdkPayload = sdkResult['payload'] as Map<String, Object?>;
   final sdkViolations = (sdkPayload['violations'] as List<Object?>)
       .cast<Map<String, Object?>>();
@@ -1203,7 +1213,7 @@ Future<void> _verifyInstalledPolicies(
         },
       );
     }
-    final check = await run(['check'], 1);
+    final check = await run(['check', '--detail', 'full'], 1);
     _verifyLinkedDartEvidence(
       check,
       code: 'DEPENDENCY_NOT_ALLOWED',

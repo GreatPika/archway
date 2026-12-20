@@ -1800,13 +1800,15 @@ class InspectionAssessment {
   ) {
     final unknownFiles = <(String, String)>{};
     final rules = plan.structure;
-    final checkDirectives =
-        rules.strictLibraries || rules.forbidSelfDependencies;
     for (final fact in surviving) {
       facts.add(InspectionFactRow(projectId, fact));
-      if (checkDirectives) _checkDirective(rules, fact, projectId);
       if (fact.target case final DirectNamedTarget named) {
-        files?.addNamed(fact, projectId);
+        files?.addNamed(
+          fact,
+          projectId,
+          sourceOwner: _files[fact.source]?.ownership.ownerId,
+          targetOwner: plan.declaredDependencyOwner(named.dependencyKey),
+        );
         if (rules.dependencyRoots.isNotEmpty) {
           _recordDependencyUser(rules, named.dependencyKey, fact.source);
         }
@@ -1838,6 +1840,7 @@ class InspectionAssessment {
     StructuralConfiguration rules,
     DirectDependencyFact fact,
     String project,
+    Map<String, Object?> dependency,
   ) {
     if (rules.forbidSelfDependencies &&
         fact.target is DirectLocalTarget &&
@@ -1850,6 +1853,7 @@ class InspectionAssessment {
           project: project,
           pointer: '/structure/forbid_self_dependencies',
           range: directRangeWire(fact.source, fact.span),
+          dependency: dependency,
         ),
       );
     }
@@ -1868,13 +1872,14 @@ class InspectionAssessment {
         project: project,
         pointer: '/structure/strict_libraries',
         range: directRangeWire(fact.source, fact.span),
+        dependency: dependency,
       ),
     );
   }
 
-  // Local policy and graph projection borrow their independent visit inputs.
-  // A carrier would obscure the fact and graph responsibilities.
-  // ignore: number-of-parameters
+  // One admission shares the permission and established owners with structural,
+  // direct and graph consumers; splitting it would detach their qualification.
+  // ignore: number-of-parameters, cyclomatic-complexity, halstead-volume, source-lines-of-code
   void _admitLocalBoundary(
     Plan plan,
     String projectId,
@@ -1882,18 +1887,22 @@ class InspectionAssessment {
     CodeDependencyCycles cycles,
     CodeFileDependencies? files,
   ) {
+    final sourceOwnership = _files[fact.source]?.ownership;
     final localPair = switch (fact.target) {
       DirectLocalTarget(path: final path?) => plan.localPathPermission(
         fact.source,
         path,
         includeDirect: false,
-        assigned: (
-          source: _files[fact.source]?.ownership,
-          target: _files[path]?.ownership,
-        ),
+        assigned: (source: sourceOwnership, target: _files[path]?.ownership),
       ),
       _ => null,
     };
+    final dependency = dependencyWire(
+      fact,
+      localPair?.source?.ownerId ?? sourceOwnership?.ownerId,
+      localPair?.target.ownerId,
+    );
+    _checkDirective(plan.structure, fact, projectId, dependency);
     if (fact.target case DirectLocalTarget(path: final path?)
         when !plan.forbiddenDependencies.isEmpty) {
       _recordDirectViolations(
@@ -1901,16 +1910,23 @@ class InspectionAssessment {
             .directLocalMatches(
               fact.source,
               path,
-              sourceOwnership:
-                  localPair?.source ?? _files[fact.source]?.ownership,
+              sourceOwnership: localPair?.source ?? sourceOwnership,
               targetOwnership: localPair?.target,
             )
             .rules,
         projectId,
         fact,
+        dependency,
       );
     }
-    final violation = _boundary(projectId, fact, cycles, files, localPair);
+    final violation = _boundary(
+      projectId,
+      fact,
+      cycles,
+      files,
+      localPair,
+      sourceOwnership?.ownerId,
+    );
     if (violation != null) violations.add(violation);
   }
 
@@ -1923,18 +1939,21 @@ class InspectionAssessment {
     DirectDependencyFact fact,
     bool disputedFile,
   ) {
+    final target = fact.target as DirectNamedTarget;
+    final ownership = _files[fact.source]?.ownership;
+    final targetOwner = plan.declaredDependencyOwner(target.dependencyKey);
+    final dependency = dependencyWire(fact, ownership?.ownerId, targetOwner);
+    _checkDirective(plan.structure, fact, projectId, dependency);
     if (!plan.hasNonlocalConstraints && plan.forbiddenDependencies.isEmpty) {
       return false;
     }
-    final target = fact.target as DirectNamedTarget;
-    final ownership = _files[fact.source]?.ownership;
     final direct = plan.directNamedMatches(
       fact.source,
       target.dependencyKey,
       disputedFile ? null : target.entryFile,
       sourceOwnership: ownership,
     );
-    _recordDirectViolations(direct.rules, projectId, fact);
+    _recordDirectViolations(direct.rules, projectId, fact, dependency);
     final verdict = _ordinaryNamedVerdict(
       plan,
       fact,
@@ -1961,7 +1980,7 @@ class InspectionAssessment {
     }
     if (verdict?.decision case final decision?
         when decision.decision == 'denied') {
-      _recordNamedViolation(decision, projectId, fact);
+      _recordNamedViolation(decision, projectId, fact, dependency);
     }
     return fileUnknown;
   }
@@ -1970,6 +1989,7 @@ class InspectionAssessment {
     Iterable<DirectDependencyRule> rules,
     String project,
     DirectDependencyFact fact,
+    Map<String, Object?> dependency,
   ) {
     final target = switch (fact.target) {
       DirectLocalTarget(path: final path) => path,
@@ -1987,6 +2007,7 @@ class InspectionAssessment {
           project: project,
           range: range ??= directRangeWire(fact.source, fact.span),
           pointer: rule.pointer,
+          dependency: dependency,
         ),
       );
     }
@@ -1996,6 +2017,7 @@ class InspectionAssessment {
     PolicyDecision decision,
     String projectId,
     DirectDependencyFact fact,
+    Map<String, Object?> dependency,
   ) {
     final target = fact.target as DirectNamedTarget;
     final foreignOwner = decision.reason == 'external_owned_by_other';
@@ -2011,6 +2033,7 @@ class InspectionAssessment {
         project: projectId,
         range: directRangeWire(fact.source, fact.span),
         pointer: decision.rulePointer,
+        dependency: dependency,
       ),
     );
   }
@@ -2074,12 +2097,14 @@ Map<String, Object?>? _boundary(
   CodeDependencyCycles cycles,
   CodeFileDependencies? files,
   ({Ownership? source, Ownership target, PolicyDecision? decision})? pair,
+  String? admittedSourceOwner,
 ) {
   final target = fact.target;
   if (target is! DirectLocalTarget) return null;
   final source = fact.source;
-  cycles.add(pair?.source?.ownerId, pair?.target.ownerId, fact, projectId);
-  files?.add(pair?.source?.ownerId, pair?.target.ownerId, fact, projectId);
+  final sourceOwner = pair?.source?.ownerId ?? admittedSourceOwner;
+  cycles.add(sourceOwner, pair?.target.ownerId, fact, projectId);
+  files?.add(sourceOwner, pair?.target.ownerId, fact, projectId);
   final result = _localBoundaryResult(
     pair?.target ?? const Ownership('', 'outside_scope', null),
     pair?.decision,
@@ -2095,6 +2120,7 @@ Map<String, Object?>? _boundary(
           project: projectId,
           range: directRangeWire(source, fact.span),
           pointer: pointer,
+          dependency: dependencyWire(fact, sourceOwner, pair?.target.ownerId),
         );
 }
 
@@ -2261,6 +2287,8 @@ _reconcile(
   );
 }
 
+// Slot inventory, withheld originals and completeness are reconciled in one pass.
+// ignore: halstead-volume
 ({Map<(int, int), List<DirectiveOperand>> slots, bool disagreement})
 _collectRepeatedOperands(
   List<SourceCell> group,
@@ -2272,12 +2300,11 @@ _collectRepeatedOperands(
   for (final cell in group) {
     final inventory = <Object>{};
     for (final operand in cell.takeOperands()) {
+      final slot = (operand.locus, operand.fact.branch ?? 0);
       if (cell.coverage == WorkCoverage.complete) {
-        inventory.add((operand.locus, operand.ordinal, _wire(operand.fact)));
+        inventory.add((slot.$1, slot.$2, _wire(operand.fact)));
       }
-      slots
-          .putIfAbsent((operand.locus, operand.ordinal), () => [])
-          .add(operand);
+      slots.putIfAbsent(slot, () => []).add(operand);
       withheld.add(operand.fact);
     }
     if (cell.coverage == WorkCoverage.complete) {

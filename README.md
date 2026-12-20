@@ -10,12 +10,11 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.4.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.5.0}}'
 archway --help
 ```
 
-To upgrade, repeat the command with the desired [release tag](https://github.com/GreatPika/archway/releases).
-Use that tag’s README for the matching policy format.
+[Release notes](https://github.com/GreatPika/archway/releases)
 
 ## Catch a forbidden import
 
@@ -55,25 +54,22 @@ nodes:
 ```
 
 ```sh
-archway check --format text
+archway check
 ```
 
 The check exits with code `1` because `core` imports `app`.
 
-```text
-  error DEPENDENCY_NOT_ALLOWED: Local dependency violates the declared boundary.
-    Path: lib/core/label.dart
-    Policy: architecture.yaml#/nodes/1/allows
-```
+The JSON `payload.violations` identifies `DEPENDENCY_NOT_ALLOWED`,
+`lib/core/label.dart` and the rule `/nodes/1/allows`.
 
 Reverse the dependency so the UI reads the label from `core`.
-The check now prints `check: ok` and exits with code `0`.
+The check now returns JSON status `ok` and exits with code `0`.
 
 ```sh
 echo 'const label = "Demo";' > lib/core/label.dart
 echo "import '../core/label.dart';
 const title = label;" > lib/app/title.dart
-archway check --format text
+archway check
 ```
 
 ## Check a planned import

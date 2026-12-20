@@ -6,16 +6,22 @@ import 'dependency_cycles.dart'
         isCodeCycleDiagnostic,
         verifyCycleDiagnostics,
         verifyCycleInventory;
-import 'edges.dart' show expectedEdgeDiagnostics, indexNamedFiles;
+import 'edges.dart'
+    show expectedEdgeDiagnostics, indexNamedFiles, finiteDependency;
 import 'policy.dart'
     show
         EntrypointRule,
         EntrypointRuleFailure,
         decide,
+        decideNamed,
         ownership,
         validatePolicy;
 import 'reachability.dart'
-    show ReachabilityInventory, isReachabilityDiagnostic, verifyReachability;
+    show
+        ReachabilityFact,
+        ReachabilityInventory,
+        isReachabilityDiagnostic,
+        verifyReachability;
 import 'validation.dart' show escapePointerSegment, require;
 
 // Each independently supplied finite evidence role remains explicit at the shared
@@ -29,6 +35,7 @@ void verifyLinked(
   List<Map<String, Object?>> declarations = const [],
   List<Map<String, Object?>> declarationScans = const [],
   List<Map<String, Object?>>? expectedCycleEdges,
+  List<Map<String, Object?>>? operands,
   ReachabilityInventory? reachabilityInventory,
 }) {
   validatePolicy(policy);
@@ -54,6 +61,13 @@ void verifyLinked(
     }
   }
   if (result['command'] == 'check') {
+    require(
+      payload.containsKey('coverage') &&
+          payload.containsKey('facts') &&
+          payload.containsKey('input_identity'),
+      'linked inspection requires full evidence',
+    );
+    _verifyOwnedSources(payload, policy);
     _verifyReachabilityRoute(result, policy, reachabilityInventory);
     _verifyCheckDiagnostics(
       result,
@@ -61,13 +75,28 @@ void verifyLinked(
       (keys: namedKeys, files: indexNamedFiles(namedFiles)),
       (declarations: declarations, scans: declarationScans),
       expectedCycleEdges,
+      operands,
     );
   }
 }
 
-// Inactive channel refusal and active rule/inventory admission form one gate:
-// filter diagnostics only after validating the complete inventory.
-// ignore: halstead-volume
+void _verifyOwnedSources(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  // This finite oracle covers owned sources; compiler discovery is separate.
+  final facts = payload['facts'] as Map<String, Object?>;
+  require(
+    (facts['edges'] as List<Object?>).cast<Map<String, Object?>>().every(
+      (edge) => ownership(policy, edge['source'] as String).$1 != null,
+    ),
+    'linked fixture requires owned sources',
+  );
+}
+
+// Keep inventory, rule identity and route validation in one admission barrier.
+// Checking findings first could accept a partial finite judgment.
+// ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code
 void _verifyReachabilityRoute(
   Map<String, Object?> result,
   Map<String, Object?> policy,
@@ -108,7 +137,37 @@ void _verifyReachabilityRoute(
         ),
     'reachability authored rules differ from active policy',
   );
-  verifyReachability(result, inventory);
+  verifyReachability(
+    result,
+    ReachabilityInventory(
+      facts: [
+        for (final fact in inventory.facts)
+          _ownedReachabilityFact(policy, fact),
+      ],
+      rules: inventory.rules,
+      complete: inventory.complete,
+    ),
+  );
+}
+
+ReachabilityFact _ownedReachabilityFact(
+  Map<String, Object?> policy,
+  ReachabilityFact fact,
+) {
+  final namedKeys = <String, String>{};
+  if (fact.provedKey case final key?) {
+    namedKeys[(fact.wire['resolution'] as Map<String, Object?>)['identity']
+            as String] =
+        key;
+  }
+  final dependency = finiteDependency(policy, fact.wire, namedKeys);
+  return ReachabilityFact(
+    fact.wire,
+    provedKey: fact.provedKey,
+    branch: fact.branch,
+    sourceOwner: dependency['source_module_id'] as String?,
+    targetOwner: dependency['target_module_id'] as String?,
+  );
 }
 
 void _verifyCycleDiagnosticChannels(
@@ -223,6 +282,10 @@ void _verifyAllowsDecision(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
 ) {
+  if (payload['mode'] == 'dependency') {
+    _verifyNamedDecision(payload, policy);
+    return;
+  }
   final mode = payload['mode'] as String;
   final (source, target) = mode == 'ids'
       ? (payload['from_id'] as String, payload['to_id'] as String)
@@ -241,6 +304,33 @@ void _verifyAllowsDecision(
   require(
     payload['rule_pointer'] == expected.$3,
     'rule pointer differs from linked policy',
+  );
+}
+
+void _verifyNamedDecision(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final from = payload['from'] as Map<String, Object?>;
+  final source = from['path'] as String;
+  require(
+    (from['owner_id'], from['ownership']) == ownership(policy, source),
+    'named source ownership differs from linked policy',
+  );
+  final expected = decideNamed(
+    policy,
+    source,
+    payload['to'] as Map<String, Object?>,
+  );
+  require(
+    (
+          payload['policy_decision'],
+          payload['reason'],
+          payload['rule_pointer'],
+          payload['priority_unknown'],
+        ) ==
+        expected,
+    'named decision differs from linked policy',
   );
 }
 
@@ -270,6 +360,7 @@ void _verifyCheckDiagnostics(
   ({List<Map<String, Object?>> declarations, List<Map<String, Object?>> scans})
   declarationEvidence,
   List<Map<String, Object?>>? expectedCycleEdges,
+  List<Map<String, Object?>>? operands,
 ) {
   final payload = result['payload'] as Map<String, Object?>;
   _verifyCycleDiagnosticChannels(result, payload);
@@ -278,14 +369,6 @@ void _verifyCheckDiagnostics(
   if (expectedCycleEdges != null) {
     verifyCycleInventory(expectedCycleEdges, edges);
   }
-  // This finite fixture oracle covers owned sources only. File-level discovery
-  // and compiler diagnostics are outside this linked-fixture comparison.
-  require(
-    edges.every(
-      (edge) => ownership(policy, edge['source'] as String).$1 != null,
-    ),
-    'linked fixture requires owned sources',
-  );
   if (expectedCycleEdges != null) {
     verifyCycleDiagnostics(codeCycleDiagnostics(policy, expectedCycleEdges), [
       for (final diagnostic
@@ -294,7 +377,22 @@ void _verifyCheckDiagnostics(
         if (isCodeCycleDiagnostic(diagnostic)) diagnostic,
     ]);
   }
-  final edgeDiagnostics = expectedEdgeDiagnostics(policy, edges, named);
+  if (operands != null) {
+    final unique = <Map<String, Object?>>[];
+    for (final operand in operands) {
+      final wire = {
+        for (final entry in operand.entries)
+          if (entry.key != 'branch') entry.key: entry.value,
+      };
+      if (!unique.any((edge) => sameJson(edge, wire))) unique.add(wire);
+    }
+    verifyCycleInventory(unique, edges);
+  }
+  final edgeDiagnostics = expectedEdgeDiagnostics(
+    policy,
+    operands ?? edges,
+    named,
+  );
   final declarations = declarationDiagnostics(
     policy,
     declarationEvidence.declarations,
@@ -321,6 +419,7 @@ void _verifyCheckDiagnostics(
           diagnostic['source_range'],
           diagnostic['project_id'],
           diagnostic['message'],
+          diagnostic['dependency'],
         ],
   ];
   _compareDiagnosticMultisets(expected, actual);
@@ -378,13 +477,15 @@ void _compareDiagnosticMultisets(
       (value) =>
           sameJson(value.take(5).toList(), diagnostic.take(5).toList()) &&
           (value.length == 5 ||
-              ((diagnostic[5] as String).startsWith(
-                    'Dependency ${value[5]} in ${value[6]} ',
-                  ) &&
-                  (value.length == 7 ||
-                      (diagnostic[5] as String).endsWith(
-                        'cannot satisfy ${value[7]}.',
-                      )))),
+              (value[5] is Map<String, Object?>
+                  ? sameJson(value[5], diagnostic[6])
+                  : ((diagnostic[5] as String).startsWith(
+                          'Dependency ${value[5]} in ${value[6]} ',
+                        ) &&
+                        (value.length == 7 ||
+                            (diagnostic[5] as String).endsWith(
+                              'cannot satisfy ${value[7]}.',
+                            ))))),
     );
     require(
       index >= 0,

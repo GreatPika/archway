@@ -613,8 +613,13 @@ Future<void> _budgetReportWitness(_PartBudget budget) async {
 
   final out = StringBuffer();
   final err = StringBuffer();
-  Future<int> check() =>
-      CLI().run(['check', '--root', root.path], CliStreams(out, err));
+  Future<int> check() => CLI().run([
+    'check',
+    '--detail',
+    'full',
+    '--root',
+    root.path,
+  ], CliStreams(out, err));
   final exit = switch (budget) {
     _PartBudget.smallCount => await runZoned(
       check,

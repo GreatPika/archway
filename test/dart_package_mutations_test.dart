@@ -227,7 +227,13 @@ Future<Map<String, Object?>> mutate(
 ) async {
   final out = StringBuffer(), err = StringBuffer();
   final exit = await runZoned(
-    () => CLI().run(['--root', root.path, 'check'], CliStreams(out, err)),
+    () => CLI().run([
+      '--root',
+      root.path,
+      'check',
+      '--detail',
+      'full',
+    ], CliStreams(out, err)),
     zoneValues: {#archwayBeforeInputRecheck: change},
   );
   final report = jsonObject(jsonDecode(out.toString()));

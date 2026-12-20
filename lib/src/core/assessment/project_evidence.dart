@@ -299,6 +299,7 @@ final class DirectDependencyFact {
   final bool typeOnly;
   final bool canonicalSpecifier;
   final DirectTarget target;
+  final int? branch;
 
   DirectDependencyFact({
     required this.contextId,
@@ -309,7 +310,12 @@ final class DirectDependencyFact {
     required this.typeOnly,
     required this.target,
     this.canonicalSpecifier = true,
-  });
+    int branch = 0,
+  }) : branch =
+           kind == DirectDirectiveKind.part ||
+               kind == DirectDirectiveKind.partOf
+           ? null
+           : branch;
 }
 
 enum DirectDirectiveKind {
@@ -426,11 +432,7 @@ final class DirectUnresolvedTarget extends DirectTarget {
   const DirectUnresolvedTarget();
 }
 
-typedef DirectiveOperand = ({
-  int locus,
-  int ordinal,
-  DirectDependencyFact fact,
-});
+typedef DirectiveOperand = ({int locus, DirectDependencyFact fact});
 
 enum WorkCoverage { notAttempted, failed, partial, complete }
 
@@ -443,8 +445,8 @@ class SourceCell {
   List<DirectiveOperand>? _operands;
   // Ordinary cells have no recorder, so attribution is a no-op. Repeated
   // recorders are consumed only at terminal F, after extraction and retirement.
-  void recordOperand(DirectDependencyFact fact, int locus, int ordinal) =>
-      _operands?.add((fact: fact, locus: locus, ordinal: ordinal));
+  void recordOperand(DirectDependencyFact fact, int locus) =>
+      _operands?.add((fact: fact, locus: locus));
   List<DirectiveOperand> takeOperands() {
     final result = _operands ?? const <DirectiveOperand>[];
     _operands = null;

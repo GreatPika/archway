@@ -249,6 +249,36 @@ forbidden_dependencies:
         (row) => row['rule_pointer'] == '/forbidden_reachability/$id',
       );
       expect(finding, {
+        'witness': [
+          for (final (source, target, targetOwner, kind, edgeLine, edgeEnd) in [
+            (
+              'lib/app/main.dart',
+              'lib/app/bridge.dart',
+              'app',
+              'import',
+              1,
+              22,
+            ),
+            ('lib/app/bridge.dart', key, null, 'export', line, end),
+          ])
+            {
+              'dependency': {
+                'source': source,
+                'target': target,
+                'source_module_id': 'app',
+                'target_module_id': targetOwner,
+                'kind': kind,
+                'branch': 0,
+              },
+              'project_id': 'app',
+              'context_id': context,
+              'source_range': {
+                'path': source,
+                'start': {'line': edgeLine, 'column': 1},
+                'end': {'line': edgeLine, 'column': edgeEnd},
+              },
+            },
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message':
@@ -277,6 +307,8 @@ forbidden_dependencies:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       final report = jsonObject(jsonDecode(out.toString()));
       expect(exit, 1, reason: out.toString());
@@ -315,7 +347,10 @@ forbidden_dependencies:
     );
     for (final (rule, pointers) in <(Map<String, Object?>, List<String>)>[
       ({}, []),
-      ({'allow': <String>[]}, ['allow', 'allow', 'allow']),
+      (
+        {'allow': <String>[]},
+        ['allow', 'allow', 'allow', 'allow', 'allow', 'allow'],
+      ),
       (
         {
           'allow': ['package:collection', 'dart:io'],
@@ -326,14 +361,14 @@ forbidden_dependencies:
         {
           'allow': ['dart:io'],
         },
-        ['allow', 'allow'],
+        ['allow', 'allow', 'allow', 'allow', 'allow'],
       ),
       (
         {
           'allow': ['package:collection', 'dart:io'],
           'deny': ['package:collection', 'package:collection'],
         },
-        ['deny/0', 'deny/0'],
+        ['deny/0', 'deny/0', 'deny/0', 'deny/0', 'deny/0'],
       ),
     ]) {
       await file.writeAsString(
@@ -355,18 +390,22 @@ forbidden_dependencies:
         ),
         reason: jsonEncode(report.payload),
       );
-      expect(
-        named.map((issue) => issue['source_range']),
-        jsonObjects(jsonObject(report.payload['facts'])['edges'])
-            .where(
-              (edge) =>
-                  pointers.isNotEmpty &&
-                      jsonObject(edge['resolution'])['kind'] == 'external' ||
-                  pointers.length == 3 &&
-                      jsonObject(edge['resolution'])['kind'] == 'builtin',
-            )
-            .map((edge) => edge['source_range']),
-      );
+      expect(named.map((issue) => issue['source_range']), [
+        if (pointers.isNotEmpty)
+          for (final (line, end) in [
+            (1, 163),
+            (1, 163),
+            (1, 163),
+            (2, 103),
+            (2, 103),
+            if (pointers.length == 6) (3, 18),
+          ])
+            {
+              'path': 'lib/app/main.dart',
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+      ]);
       expect(
         violations.where((issue) => issue['code'] == 'DEPENDENCY_NOT_ALLOWED'),
         hasLength(1),
@@ -552,6 +591,8 @@ forbidden_dependencies:
                   '$prefix/deny/0',
                   '$prefix/deny/0',
                   '$prefix/deny/0',
+                  '$prefix/deny/0',
+                  '$prefix/deny/0',
                   '$prefix/deny/1',
                 ]
               : [
@@ -563,7 +604,7 @@ forbidden_dependencies:
         expect(
           named.map((v) => v['source_range']),
           (mode == 'name'
-                  ? [edges[0], edges[2], edges[4], edges[5]]
+                  ? [edges[0], edges[1], edges[2], edges[3], edges[4], edges[5]]
                   : [edges[1], edges[2], edges[5]])
               .map((edge) => edge['source_range']),
         );

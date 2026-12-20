@@ -758,6 +758,7 @@ void main() {
               .single;
           row['code'] = code;
           row['rule_pointer'] = pointer;
+          jsonObject(row['dependency'])['target_module_id'] = owner;
           final rows = pointer == null ? <Map<String, Object?>>[] : [row];
           jsonObject(expected['payload'])['violations'] = rows;
           expected['status'] = pointer == null ? 'ok' : 'negative';

@@ -364,8 +364,8 @@ Future<void> _codeCycles() async {
               final peers = cells
                   .where((cell) => cell.file == original.source)
                   .toList();
-              peers[0].recordOperand(original, 21, 0);
-              peers[1].recordOperand(peer, 21, 0);
+              peers[0].recordOperand(original, 21);
+              peers[1].recordOperand(peer, 21);
               facts.add(peer);
             }
             evidence.facts.addAll(
@@ -433,6 +433,29 @@ Future<void> _codeCycles() async {
       } else {
         expect(fileCycles, hasLength(1));
         expect(fileCycles.single, {
+          'witness': [
+            for (final (source, target) in [
+              ('a/one.unit', 'a/z.unit'),
+              ('a/z.unit', 'a/one.unit'),
+            ])
+              {
+                'dependency': {
+                  'source': source,
+                  'target': target,
+                  'source_module_id': 'a',
+                  'target_module_id': 'a',
+                  'kind': 'import',
+                  'branch': 0,
+                },
+                'project_id': 'left',
+                'context_id': 'a-context',
+                'source_range': {
+                  'path': source,
+                  'start': {'line': 1, 'column': 1},
+                  'end': {'line': 1, 'column': 17},
+                },
+              },
+          ],
           'code': 'INTRA_MODULE_FILE_CYCLE',
           'severity': 'error',
           'message': 'Intra-module file cycle: "a/one.unit" → "a/z.unit" → "a/one.unit". Edges: "a/one.unit":1:1-1:17; "a/z.unit":1:1-1:17.',
@@ -546,6 +569,25 @@ Future<void> _codeCycles() async {
       (row) => row['rule_pointer'] == '/forbidden_reachability/direct',
     );
     expect(direct, {
+      'witness': [
+        {
+          'dependency': {
+            'source': 'a/one.unit',
+            'target': 'b/one.unit',
+            'source_module_id': 'a',
+            'target_module_id': 'b',
+            'kind': 'import',
+            'branch': 0,
+          },
+          'project_id': 'left',
+          'context_id': 'a-context',
+          'source_range': {
+            'path': 'a/one.unit',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 17},
+          },
+        },
+      ],
       'code': 'REACHABILITY_FORBIDDEN',
       'severity': 'error',
       'message': 'Forbidden reachability rule "direct": "a/one.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context").',
@@ -564,6 +606,59 @@ Future<void> _codeCycles() async {
         (row) => row['rule_pointer'] == '/forbidden_reachability/shortest_tie',
       ),
       {
+        'witness': [
+          {
+            'dependency': {
+              'source': 'e/one.unit',
+              'target': 'd/one.unit',
+              'source_module_id': 'e',
+              'target_module_id': 'd',
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'left',
+            'context_id': 'e-context',
+            'source_range': {
+              'path': 'e/one.unit',
+              'start': {'line': 8, 'column': 1},
+              'end': {'line': 8, 'column': 17},
+            },
+          },
+          {
+            'dependency': {
+              'source': 'd/one.unit',
+              'target': 'a/one.unit',
+              'source_module_id': 'd',
+              'target_module_id': 'a',
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'right',
+            'context_id': 'd-context',
+            'source_range': {
+              'path': 'd/one.unit',
+              'start': {'line': 10, 'column': 1},
+              'end': {'line': 10, 'column': 17},
+            },
+          },
+          {
+            'dependency': {
+              'source': 'a/one.unit',
+              'target': 'terminal/one.unit',
+              'source_module_id': 'a',
+              'target_module_id': null,
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'left',
+            'context_id': 'a-context',
+            'source_range': {
+              'path': 'a/one.unit',
+              'start': {'line': 12, 'column': 1},
+              'end': {'line': 12, 'column': 17},
+            },
+          },
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message': 'Forbidden reachability rule "shortest_tie": "e/one.unit" → "d/one.unit" → "a/one.unit" → "terminal/one.unit". Edges: "e/one.unit":8:1-8:17 (project "left", context "e-context"); "d/one.unit":10:1-10:17 (project "right", context "d-context"); "a/one.unit":12:1-12:17 (project "left", context "a-context").',
@@ -838,6 +933,42 @@ Future<void> _codeCycles() async {
         .toList(),
     [
       {
+        'witness': [
+          {
+            'dependency': {
+              'source': 'a/one.unit',
+              'target': 'a/z.unit',
+              'source_module_id': 'a',
+              'target_module_id': 'a',
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'left',
+            'context_id': 'a-context',
+            'source_range': {
+              'path': 'a/one.unit',
+              'start': {'line': 1, 'column': 1},
+              'end': {'line': 1, 'column': 17},
+            },
+          },
+          {
+            'dependency': {
+              'source': 'a/z.unit',
+              'target': 'b/one.unit',
+              'source_module_id': 'a',
+              'target_module_id': 'b',
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'left',
+            'context_id': 'a-context',
+            'source_range': {
+              'path': 'a/z.unit',
+              'start': {'line': 1, 'column': 1},
+              'end': {'line': 1, 'column': 17},
+            },
+          },
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message': 'Forbidden reachability rule "masked": "a/one.unit" → "a/z.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context"); "a/z.unit":1:1-1:17 (project "left", context "a-context").',
@@ -852,6 +983,25 @@ Future<void> _codeCycles() async {
         'recovery_hints': <String>[],
       },
       {
+        'witness': [
+          {
+            'dependency': {
+              'source': 'a/one.unit',
+              'target': 'b/one.unit',
+              'source_module_id': 'a',
+              'target_module_id': 'b',
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'left',
+            'context_id': 'a-context',
+            'source_range': {
+              'path': 'a/one.unit',
+              'start': {'line': 1, 'column': 1},
+              'end': {'line': 1, 'column': 17},
+            },
+          },
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message': 'Forbidden reachability rule "other": "a/one.unit" → "b/one.unit". Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context").',
@@ -1008,6 +1158,42 @@ Future<void> _codeCycles() async {
   };
   final expectedNamed = <Map<String, Object?>>[
     {
+      'witness': [
+        {
+          'dependency': {
+            'source': 'a/one.unit',
+            'target': 'e/one.unit',
+            'source_module_id': 'a',
+            'target_module_id': 'e',
+            'kind': 'import',
+            'branch': 0,
+          },
+          'project_id': 'left',
+          'context_id': 'a-context',
+          'source_range': {
+            'path': 'a/one.unit',
+            'start': {'line': 1, 'column': 1},
+            'end': {'line': 1, 'column': 17},
+          },
+        },
+        {
+          'dependency': {
+            'source': 'e/one.unit',
+            'target': 'sys:io',
+            'source_module_id': 'e',
+            'target_module_id': null,
+            'kind': 'import',
+            'branch': 0,
+          },
+          'project_id': 'left',
+          'context_id': 'e-context',
+          'source_range': {
+            'path': 'e/one.unit',
+            'start': {'line': 21, 'column': 2},
+            'end': {'line': 21, 'column': 31},
+          },
+        },
+      ],
       'code': 'REACHABILITY_FORBIDDEN',
       'severity': 'error',
       'message': 'Forbidden reachability rule "named": "a/one.unit" → "e/one.unit" → dependency("sys:io", "file:///sdk/io.unit"). Edges: "a/one.unit":1:1-1:17 (project "left", context "a-context"); "e/one.unit":21:2-21:31 (project "left", context "e-context").',
@@ -1195,7 +1381,13 @@ Future<void> _codeCycles() async {
   await _writePolicy(root, policy);
   final stdout = StringBuffer(), stderr = StringBuffer();
   expect(
-    await CLI().run(['--root', root.path, 'check'], CliStreams(stdout, stderr)),
+    await CLI().run([
+      '--root',
+      root.path,
+      'check',
+      '--detail',
+      'full',
+    ], CliStreams(stdout, stderr)),
     2,
   );
   final rejected = jsonObject(jsonDecode(stdout.toString()));
@@ -2091,6 +2283,8 @@ Future<void> _alternateCheck() async {
     '--root',
     root.path,
     'check',
+    '--detail',
+    'full',
   ], CliStreams(stdout, stderr));
   expect(exit, 2);
   final production = jsonObject(jsonDecode(stdout.toString()));

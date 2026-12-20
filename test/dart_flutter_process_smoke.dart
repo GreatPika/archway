@@ -34,7 +34,9 @@ void validateFlutterTrace(
       .toList();
   check(launches.length == 2, 'Unexpected launches: $launches');
   check(
-    launches[0].contains(launch(executable, ['--root', root, 'check'])),
+    launches[0].contains(
+      launch(executable, ['--root', root, 'check', '--detail', 'full']),
+    ),
     'Unexpected Archway executable or arguments: $launches',
   );
   check(
@@ -182,6 +184,8 @@ nodes:
           '--root',
           root.path,
           'check',
+          '--detail',
+          'full',
         ],
         workingDirectory: base.path,
         environment: {...Platform.environment, 'PATH': runtimeBin},

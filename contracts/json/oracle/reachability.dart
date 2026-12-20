@@ -1,3 +1,5 @@
+import 'package:archway/src/cli/response_version.g.dart';
+
 import '../../../tool/validation/json_values.dart'
     show compareUnicode, sameJson;
 
@@ -10,9 +12,18 @@ typedef ReachabilityEndpoint = ({String? path, String? key, String? uri});
 
 /// One independently authored wire occurrence and its non-public proof key.
 class ReachabilityFact {
-  const ReachabilityFact(this.wire, {this.provedKey});
+  const ReachabilityFact(
+    this.wire, {
+    this.provedKey,
+    this.branch = 0,
+    this.sourceOwner,
+    this.targetOwner,
+  });
   final Map<String, Object?> wire;
   final String? provedKey;
+  final int branch;
+  final String? sourceOwner;
+  final String? targetOwner;
 }
 
 class ReachabilityException {
@@ -49,7 +60,7 @@ class ReachabilityInventory {
   final bool complete;
 }
 
-/// Standalone finite JSON3 judgment; does not certify compiler or replay truth.
+/// Standalone finite JSON4 judgment; does not certify compiler or replay truth.
 // The conformance entrypoint keeps input admission and both diagnostic judgments together for an auditable independent boundary.
 // ignore: halstead-volume
 void verifyReachability(
@@ -139,7 +150,7 @@ ReachabilityEndpoint _local(String path) => (path: path, key: null, uri: null);
 Map<_Pair, Map<String, Object?>> _pairs(List<ReachabilityFact> facts) {
   final pairs = <_Pair, Map<String, Object?>>{};
   for (final fact in facts) {
-    final edge = fact.wire;
+    final edge = {...fact.wire, 'branch': fact.branch};
     if (!['import', 'export', 'part'].contains(edge['kind'])) continue;
     final resolution = edge['resolution'] as Map<String, Object?>;
     final target = _target(resolution, fact.provedKey);
@@ -148,11 +159,23 @@ Map<_Pair, Map<String, Object?>> _pairs(List<ReachabilityFact> facts) {
     final pair = (_local(edge['source'] as String), target);
     final previous = pairs[pair];
     if (previous == null || _compareEvidence(edge, previous) < 0) {
-      pairs[pair] = edge;
+      pairs[pair] = {...edge, 'dependency': _factDependency(fact, target)};
     }
   }
   return pairs;
 }
+
+Map<String, Object?> _factDependency(
+  ReachabilityFact fact,
+  ReachabilityEndpoint target,
+) => {
+  'source': fact.wire['source'],
+  'target': target.path ?? target.key,
+  'source_module_id': fact.sourceOwner,
+  'target_module_id': fact.targetOwner,
+  'kind': fact.wire['kind'],
+  'branch': fact.wire['kind'] == 'part' ? null : fact.branch,
+};
 
 ReachabilityEndpoint? _target(Map<String, Object?> resolution, String? key) {
   if (resolution['kind'] == 'local') {
@@ -227,7 +250,7 @@ int _compareEvidence(Map<String, Object?> a, Map<String, Object?> b) {
     final compared = compareUnicode(a[key] as String, b[key] as String);
     if (compared != 0) return compared;
   }
-  return 0;
+  return (a['branch'] as int? ?? 0).compareTo(b['branch'] as int? ?? 0);
 }
 
 List<num> _coordinates(Map<String, Object?> edge) {
@@ -259,6 +282,15 @@ Map<String, Object?> _finding(
   ];
   final first = evidence.first;
   return {
+    'witness': [
+      for (final edge in evidence)
+        {
+          'dependency': edge['dependency'],
+          'project_id': edge['project_id'],
+          'context_id': edge['context_id'],
+          'source_range': edge['source_range'],
+        },
+    ],
     'code': _forbidden,
     'recovery_hints': <String>[],
     'severity': 'error',
@@ -313,7 +345,10 @@ void _verifyAttribution(Map<String, Object?> edge) {
 
 void _verifyState(Map<String, Object?> result, bool complete) {
   final payload = result['payload'] as Map<String, Object?>;
-  require(result['schema_version'] == 3, 'reachability requires JSON3');
+  require(
+    result['schema_version'] == responseSchemaVersion,
+    'reachability requires JSON4',
+  );
   require(
     payload['analysis_complete'] == complete,
     'reachability completeness differs from authored inventory',

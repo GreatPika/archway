@@ -41,7 +41,6 @@ void main() {
             ),
           ),
           locus: 0,
-          ordinal: 0,
         ));
       }
       final result = assignEvidence(
@@ -152,7 +151,6 @@ external_dependencies:
               ),
             ),
             locus: 0,
-            ordinal: 0,
           ));
         }
         final result = assignEvidence(
@@ -247,11 +245,7 @@ external_dependencies:
             'dart:io',
           ),
         );
-        _append(evidence, cells[index][peer], (
-          fact: fact,
-          locus: 0,
-          ordinal: 0,
-        ));
+        _append(evidence, cells[index][peer], (fact: fact, locus: 0));
       }
     }
     final result = assignEvidence(plan, files, {'app': evidence});
@@ -814,20 +808,12 @@ external_dependencies:
           );
           for (final (i, peer) in peers.indexed) {
             if (peer != null) {
-              _append(evidence, cells[i], (
-                fact: _fact(peer),
-                locus: 0,
-                ordinal: 0,
-              ));
+              _append(evidence, cells[i], (fact: _fact(peer), locus: 0));
             }
             if (compilerPartial && i == 1) {
               cells[i].coverage = WorkCoverage.partial;
             }
-            _append(evidence, cells[i], (
-              fact: _siblingFact(),
-              locus: 25,
-              ordinal: 0,
-            ));
+            _append(evidence, cells[i], (fact: _siblingFact(), locus: 25));
           }
           if (compilerPartial) {
             evidence.unknowns.add({
@@ -975,12 +961,10 @@ external_dependencies:
         _append(evidence, cells[0], (
           fact: operands[reverse ? 1 : 0],
           locus: 0,
-          ordinal: 0,
         ));
         _append(evidence, cells[1], (
           fact: operands[reverse ? 0 : 1],
           locus: 0,
-          ordinal: 0,
         ));
         for (final (source, target) in [
           ('lib/core/private.dart', 'lib/app/main.dart'),
@@ -1019,6 +1003,25 @@ external_dependencies:
           ),
           [
             {
+              'witness': [
+                {
+                  'dependency': {
+                    'source': 'lib/left/a.dart',
+                    'target': 'lib/right/b.dart',
+                    'source_module_id': 'left',
+                    'target_module_id': 'right',
+                    'kind': 'import',
+                    'branch': 0,
+                  },
+                  'project_id': 'app',
+                  'context_id': 'independent',
+                  'source_range': {
+                    'path': 'lib/left/a.dart',
+                    'start': {'line': 1, 'column': 1},
+                    'end': {'line': 1, 'column': 17},
+                  },
+                },
+              ],
               'code': 'REACHABILITY_FORBIDDEN',
               'severity': 'error',
               'message': 'Forbidden reachability rule "independent": "lib/left/a.dart" → "lib/right/b.dart". Edges: "lib/left/a.dart":1:1-1:17 (project "app", context "independent").',
@@ -1133,22 +1136,10 @@ external_dependencies:
         final first = _fact(left);
         final second = _fact(right);
         final sibling = _siblingFact();
-        _append(evidence, cells[0], (
-          fact: reverse ? second : first,
-          locus: 0,
-          ordinal: 0,
-        ));
-        _append(evidence, cells[1], (
-          fact: reverse ? first : second,
-          locus: 0,
-          ordinal: 0,
-        ));
-        _append(evidence, cells[0], (fact: sibling, locus: 25, ordinal: 0));
-        _append(evidence, cells[1], (
-          fact: _siblingFact(),
-          locus: 25,
-          ordinal: 0,
-        ));
+        _append(evidence, cells[0], (fact: reverse ? second : first, locus: 0));
+        _append(evidence, cells[1], (fact: reverse ? first : second, locus: 0));
+        _append(evidence, cells[0], (fact: sibling, locus: 25));
+        _append(evidence, cells[1], (fact: _siblingFact(), locus: 25));
         final result = assignEvidence(
           plan,
           ['lib/app/main.dart'],
@@ -1196,9 +1187,9 @@ external_dependencies:
         );
         final original = _fact(_localTarget());
         final sibling = _siblingFact();
-        _append(evidence, cells[0], (fact: original, locus: 0, ordinal: 0));
-        _append(evidence, cells[1], (fact: differing, locus: 0, ordinal: 0));
-        _append(evidence, cells[0], (fact: sibling, locus: 25, ordinal: 0));
+        _append(evidence, cells[0], (fact: original, locus: 0));
+        _append(evidence, cells[1], (fact: differing, locus: 0));
+        _append(evidence, cells[0], (fact: sibling, locus: 25));
         if (differing.target is DirectUnresolvedTarget) {
           cells[1].coverage = WorkCoverage.partial;
           evidence.unknowns.add({
@@ -1255,12 +1246,10 @@ external_dependencies:
       _append(evidence, cells[0], (
         fact: reverse ? proof : unresolved,
         locus: 0,
-        ordinal: 0,
       ));
       _append(evidence, cells[1], (
         fact: reverse ? unresolved : proof,
         locus: 0,
-        ordinal: 0,
       ));
       evidence.unknowns.add({
         'code': 'UNRESOLVED_IMPORT',
@@ -1294,7 +1283,6 @@ external_dependencies:
       _append(evidence, cell, (
         fact: _fact(const DirectUnresolvedTarget()),
         locus: 0,
-        ordinal: 0,
       ));
     }
     evidence.unknowns.add({
@@ -1418,23 +1406,18 @@ external_dependencies:
               builtin,
               span: (startLine: 2, startColumn: 1, endLine: 2, endColumn: 18),
             )
-          : _fact(builtin);
+          : _fact(builtin, branch: variant == 'ordinal' ? 1 : 0);
       if (variant != 'left-empty' && variant != 'empty') {
-        _append(evidence, cells[0], (fact: left, locus: 0, ordinal: 0));
+        _append(evidence, cells[0], (fact: left, locus: 0));
       }
       if (variant != 'right-empty' && variant != 'empty') {
         _append(evidence, cells[1], (
           fact: right,
           locus: variant == 'locus' ? 19 : 0,
-          ordinal: variant == 'ordinal' ? 1 : 0,
         ));
       }
       if (variant == 'identical-repeat') {
-        _append(evidence, cells[0], (
-          fact: _fact(builtin),
-          locus: 0,
-          ordinal: 0,
-        ));
+        _append(evidence, cells[0], (fact: _fact(builtin), locus: 0));
       }
       final result = assignEvidence(
         plan,
@@ -1567,16 +1550,20 @@ Map<String, Object?> _descriptor() => {
   return (plan, evidence, cells);
 }
 
+// Independent lexical and resolved inputs stay explicit at this prepared-evidence fixture boundary.
+// ignore: number-of-parameters
 DirectDependencyFact _fact(
   DirectTarget target, {
   DirectSpan span = (startLine: 1, startColumn: 1, endLine: 1, endColumn: 18),
   String specifier = 'shared',
   DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+  int branch = 0,
 }) => DirectDependencyFact(
   contextId: 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
   source: 'lib/app/main.dart',
   span: span,
   kind: kind,
+  branch: branch,
   specifier: specifier,
   typeOnly: false,
   target: target,
@@ -1613,7 +1600,7 @@ void _append(
   DirectiveOperand operand,
 ) {
   evidence.facts.add(operand.fact);
-  cell.recordOperand(operand.fact, operand.locus, operand.ordinal);
+  cell.recordOperand(operand.fact, operand.locus);
 }
 
 DirectLocalTarget _localTarget([String? alias]) => DirectLocalTarget(
@@ -1632,6 +1619,14 @@ Map<String, Object?> _literalLocalTarget([String? alias]) => {
 // The long directive starts at original offset 25, line 3, column 1; its
 // 30 UTF-16 code units include the semicolon, so its exclusive column is 31.
 Map<String, Object?> _deniedSibling() => {
+  'dependency': {
+    'source': 'lib/app/main.dart',
+    'target': 'lib/core/private.dart',
+    'source_module_id': 'app',
+    'target_module_id': 'core',
+    'kind': 'import',
+    'branch': 0,
+  },
   'code': 'DEPENDENCY_NOT_ALLOWED',
   'severity': 'error',
   'message': 'Local dependency violates the declared boundary.',

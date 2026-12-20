@@ -743,3 +743,96 @@ bool _directApplies(
         (selector) => _selectsFile(policy, selector, source),
       );
 }
+
+/// Finite hypothetical query specification from raw policy declarations.
+// One ordered raw-policy specification preserves direct, owner, name, target,
+// and literal precedence alongside unresolved evidence. Splitting the verdict
+// would scatter that independent oracle across helpers mirroring production.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+(String, String, String?, bool) decideNamed(
+  Map<String, Object?> policy,
+  String source,
+  Map<String, Object?> target,
+) {
+  final module = ownership(policy, source).$1;
+  if (module == null) return ('undetermined', 'ownership_unknown', null, false);
+  final key = target['dependency'] as String;
+  final file = target['target_file'] as String?;
+  final direct = directNamedPointers(policy, source, key, file);
+  if (direct.pointers.isNotEmpty) {
+    return ('denied', 'not_allowed', direct.pointers.first, false);
+  }
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final owners = external?['owners'] as Map<String, Object?>?;
+  if (owners?[key] != null && owners?[key] != module) {
+    return (
+      'denied',
+      'external_owned_by_other',
+      '/external_dependencies/owners/${escapePointerSegment(key)}',
+      direct.unknown,
+    );
+  }
+  final modules = external?['modules'] as Map<String, Object?>?;
+  final rules = modules?[module] as Map<String, Object?>?;
+  final prefix =
+      '/external_dependencies/modules/${escapePointerSegment(module)}';
+  final principal = _namedRule(rules, key, prefix);
+  if (principal != null) {
+    return ('denied', principal.$1, principal.$2, direct.unknown);
+  }
+  final entries = rules?['entrypoints'] as Map<String, Object?>?;
+  final entry = entries?[key] as Map<String, Object?>?;
+  final targets = entry?['targets'] as Map<String, Object?>?;
+  final literals = entry?['specifiers'] as Map<String, Object?>?;
+  final base = '$prefix/entrypoints/${escapePointerSegment(key)}';
+  final targetUnknown =
+      _activeNamedRule(targets) &&
+      file == null &&
+      (targets?['allow'] as List<Object?>?)?.isEmpty != true;
+  final targetDenial = targetUnknown
+      ? null
+      : _namedRule(targets, file ?? '', '$base/targets', paths: true);
+  if (targetDenial != null) {
+    return ('denied', targetDenial.$1, targetDenial.$2, direct.unknown);
+  }
+  final literal = target['specifier'] as String?;
+  final literalDenial = literal == null
+      ? null
+      : _namedRule(literals, literal, '$base/specifiers');
+  if (literalDenial != null) {
+    return (
+      'denied',
+      literalDenial.$1,
+      literalDenial.$2,
+      direct.unknown || targetUnknown,
+    );
+  }
+  if (direct.unknown || targetUnknown) {
+    return ('undetermined', 'external_target_unknown', null, false);
+  }
+  if (_activeNamedRule(literals) && literal == null) {
+    return ('undetermined', 'external_specifier_unknown', null, false);
+  }
+  return ('allowed', 'external_unrestricted', null, false);
+}
+
+bool _activeNamedRule(Map<String, Object?>? rule) =>
+    rule?['allow'] != null ||
+    (rule?['deny'] as List<Object?>? ?? const []).isNotEmpty;
+
+(String, String)? _namedRule(
+  Map<String, Object?>? rule,
+  String value,
+  String pointer, {
+  bool paths = false,
+}) {
+  final deny = rule?['deny'] as List<Object?>? ?? const [];
+  final allow = rule?['allow'] as List<Object?>?;
+  final index = (paths ? deny.map(normalize).toList() : deny).indexOf(value);
+  if (index >= 0) return ('external_denied', '$pointer/deny/$index');
+  final permitted = paths ? allow?.map<Object?>(normalize) : allow;
+  if (permitted != null && !permitted.contains(value)) {
+    return ('external_not_allowed', '$pointer/allow');
+  }
+  return null;
+}

@@ -6,12 +6,584 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'support/json_values.dart';
+import '../tool/validation/json_schema.dart';
+import '../contracts/json/validate_contract.dart';
+import '../contracts/json/entrypoint_oracle.dart' show verifyLinked;
 
 // Policy-only queries share public JSON transport and a common policy shape.
 // Each callback owns its disposable query root and supplies literal payload,
 // grammar and diagnostic expectations for that command boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'dependency grammar admits valid requests before policy acquisition',
+    () async {
+      final root = await queryRoot();
+      final policy = File('${root.path}/architecture.yaml');
+      final contents = await policy.readAsString();
+      await policy.delete();
+      final valid = [
+        'allows',
+        '--dependency',
+        'src/app/future.dart',
+        'dart:io',
+      ];
+      for (final args in <List<String>>[
+        ['validate', '--dependency'],
+        ['check', '--dependency'],
+        ['init', '--dependency'],
+        ['node', '--dependency'],
+        ['subsystem', '--dependency'],
+        ['owner', '--dependency', 'src/app/a.dart'],
+        ['node', '--dependency', 'app'],
+        ['subsystem', '--dependency', 'app'],
+        ['export', '--dependency', '--format', 'mermaid'],
+        ['allows', '--dependency'],
+        ['allows', '--dependency', 'src/app/a.dart'],
+        [...valid, '--paths'],
+        ['allows', 'app', 'core', '--dependency'],
+        [...valid, '--dependency'],
+        [...valid, '--dependency=true'],
+        ['allows', '--dependency', '../a.dart', 'dart:io'],
+        ['allows', '--dependency', 'src/app/', 'dart:io'],
+        ['allows', '--dependency', 'src/app/a.dart', 'dart:'],
+        [...valid, '--specifier='],
+        [...valid, '--specifier', 'dart:async'],
+        [...valid, '--specifier=DART:%61sync'],
+        [...valid, '--specifier=dart:async/../foo'],
+        [...valid, '--specifier=dart://hostname/io'],
+        [...valid, '--specifier=dart:'],
+        [...valid, '--specifier=dart:io%2Fasync'],
+        [...valid, '--specifier=package:io/io.dart'],
+        for (final literal in [
+          'dart:io',
+          'package:path_utils/api.dart',
+          'package:crypto/crypto.dart',
+          'package:%63rypto/api.dart',
+          'package:crypto/%2e%2e/path/api.dart',
+          'package:/path/api.dart',
+          'package:%FF/api.dart',
+        ])
+          [
+            'allows',
+            '--dependency',
+            'src/app/a.dart',
+            'package:path',
+            '--specifier',
+            literal,
+          ],
+        [...valid, '--specifier', 'x', '--specifier=y'],
+        [...valid, '--target-file', 'api.dart', '--target-file=other.dart'],
+        [...valid, '--target-file', '../api.dart'],
+        ['allows', 'app', 'core', '--specifier', 'x'],
+        ['allows', 'app', 'core', '--target-file', 'api.dart'],
+      ]) {
+        final attempts = <String>[];
+        final result = await tracedQuery(root, args, attempts);
+        expect(result['status'], 'usage_error', reason: '$args');
+        expect(result['exit_code'], 64);
+        expect(attempts, isEmpty, reason: '$args');
+      }
+      for (final extra in <List<String>>[
+        [],
+        ['--specifier= literal value ', '--target-file=api.dart'],
+        ['--specifier=dart:io'],
+        ['--specifier=dart:io/io.dart'],
+        ['--specifier=DART:%69o'],
+        ['--specifier=file:///tmp/other.dart'],
+        ['--specifier=../other.dart'],
+      ]) {
+        final attempts = <String>[];
+        final missing = await tracedQuery(root, [...valid, ...extra], attempts);
+        expect(missing['status'], 'error');
+        expect(missing['exit_code'], 2);
+        expect(attempts, isNotEmpty);
+      }
+      await policy.writeAsString(contents);
+      final admitted = await invoke(root, valid);
+      expect(admitted['status'], isNot('usage_error'));
+      expect(admitted['policy_hash'], isNotNull);
+    },
+  );
+
+  test(
+    'named dependencies share file exceptions and policy precedence',
+    () async {
+      final root = await queryRoot();
+      final file = File('${root.path}/architecture.yaml');
+      final base = jsonObject(jsonDecode(await file.readAsString()));
+      for (final key in ['dart:io', 'package:river']) {
+        final prefix = '/external_dependencies/modules/app';
+        final entry = '$prefix/entrypoints/$key';
+        for (final (external, direct, source, facets, decision, reason, pointer)
+            in <
+              (
+                Map<String, Object?>,
+                bool,
+                String,
+                Map<String, String>,
+                String,
+                String,
+                String?,
+              )
+            >[
+              (
+                {},
+                false,
+                'src/unowned/a.dart',
+                {},
+                'undetermined',
+                'ownership_unknown',
+                null,
+              ),
+              (
+                {},
+                true,
+                'src/app/exception.dart',
+                {},
+                'allowed',
+                'external_unrestricted',
+                null,
+              ),
+              (
+                {},
+                true,
+                'src/app/adjacent.dart',
+                {},
+                'denied',
+                'not_allowed',
+                '/forbidden_dependencies/named',
+              ),
+              (
+                {
+                  'owners': {key: 'core'},
+                },
+                false,
+                'src/app/a.dart',
+                {},
+                'denied',
+                'external_owned_by_other',
+                '/external_dependencies/owners/$key',
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'deny': [key],
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {},
+                'denied',
+                'external_denied',
+                '$prefix/deny/0',
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {'allow': <String>[]},
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {},
+                'denied',
+                'external_not_allowed',
+                '$prefix/allow',
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'targets': {
+                            'allow': ['api.dart'],
+                          },
+                          'specifiers': {
+                            'deny': ['blocked'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {'target_file': 'private.dart', 'specifier': 'blocked'},
+                'denied',
+                'external_not_allowed',
+                '$entry/targets/allow',
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'specifiers': {
+                            'allow': [' literal '],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {'specifier': ' literal '},
+                'allowed',
+                'external_unrestricted',
+                null,
+              ),
+              for (final (allowed, requested) in [
+                (' literal ', 'literal'),
+                if (key == 'package:river')
+                  ('package:river/api.dart', 'package:%72iver/api.dart'),
+              ])
+                (
+                  {
+                    'modules': {
+                      'app': {
+                        'entrypoints': {
+                          key: {
+                            'specifiers': {
+                              'allow': [allowed],
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  false,
+                  'src/app/a.dart',
+                  {'specifier': requested},
+                  'denied',
+                  'external_not_allowed',
+                  '$entry/specifiers/allow',
+                ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'targets': {
+                            'allow': ['api.dart'],
+                          },
+                          'specifiers': {
+                            'allow': ['public'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {},
+                'undetermined',
+                'external_target_unknown',
+                null,
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'targets': {
+                            'allow': ['api.dart'],
+                          },
+                          'specifiers': {
+                            'allow': ['public'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {'target_file': 'api.dart'},
+                'undetermined',
+                'external_specifier_unknown',
+                null,
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'targets': {
+                            'allow': ['api.dart'],
+                          },
+                          'specifiers': {
+                            'allow': ['public'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {'target_file': 'api.dart', 'specifier': 'public'},
+                'allowed',
+                'external_unrestricted',
+                null,
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'targets': {
+                            'allow': ['api.dart'],
+                          },
+                          'specifiers': {
+                            'deny': ['blocked'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {'specifier': 'blocked'},
+                'denied',
+                'external_denied',
+                '$entry/specifiers/deny/0',
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'entrypoints': {
+                        key: {
+                          'targets': {
+                            'allow': ['api.dart'],
+                          },
+                          'specifiers': {
+                            'deny': ['blocked'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                false,
+                'src/app/a.dart',
+                {'target_file': 'api.dart', 'specifier': 'blocked'},
+                'denied',
+                'external_denied',
+                '$entry/specifiers/deny/0',
+              ),
+              (
+                {
+                  'owners': {key: 'core'},
+                },
+                true,
+                'src/app/adjacent.dart',
+                {},
+                'denied',
+                'not_allowed',
+                '/forbidden_dependencies/named',
+              ),
+              (
+                {},
+                true,
+                'src/app/entry.dart',
+                {},
+                'undetermined',
+                'external_target_unknown',
+                null,
+              ),
+              (
+                {},
+                true,
+                'src/app/entry.dart',
+                {'target_file': 'hidden.dart'},
+                'denied',
+                'not_allowed',
+                '/forbidden_dependencies/named',
+              ),
+              (
+                {},
+                true,
+                'src/app/entry.dart',
+                {'target_file': 'api.dart'},
+                'allowed',
+                'external_unrestricted',
+                null,
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'deny': [key],
+                    },
+                  },
+                },
+                true,
+                'src/app/entry.dart',
+                {},
+                'denied',
+                'external_denied',
+                '$prefix/deny/0',
+              ),
+              (
+                {
+                  'modules': {
+                    'app': {
+                      'deny': [key],
+                    },
+                  },
+                },
+                true,
+                'src/app/entry.dart',
+                {'target_file': 'api.dart'},
+                'denied',
+                'external_denied',
+                '$prefix/deny/0',
+              ),
+            ]) {
+          if (key.startsWith('dart:') &&
+              (external.containsKey('owners') ||
+                  source == 'src/app/entry.dart')) {
+            continue;
+          }
+          final policy = {...base, 'external_dependencies': external};
+          if (direct) {
+            policy['forbidden_dependencies'] = {
+              'named': {
+                'from': [
+                  {'module': 'app'},
+                ],
+                'to': [
+                  {
+                    'dependency': key,
+                    if (source == 'src/app/entry.dart')
+                      'target_file': 'hidden.dart',
+                  },
+                ],
+                'except_from': [
+                  {'path': 'src/app/exception.dart'},
+                ],
+              },
+            };
+          }
+          policy['examples'] = [
+            {
+              'from': source,
+              'to': {'dependency': key, ...facets},
+              'expect': decision == 'undetermined' ? 'allowed' : decision,
+            },
+          ];
+          await file.writeAsString(jsonEncode(policy));
+          final validation = await invoke(root, ['validate']);
+          expect(
+            validation['status'],
+            decision == 'undetermined' ? 'invalid_policy' : 'ok',
+            reason: '$validation',
+          );
+          if (decision == 'undetermined') {
+            expect(
+              jsonObjects(validation['diagnostics']).single['code'],
+              'POLICY_EXAMPLE_UNEVALUABLE',
+            );
+          }
+          final attempts = <String>[];
+          final result = await tracedQuery(root, [
+            'allows',
+            '--dependency',
+            source,
+            key,
+            if (facets['specifier'] case final literal?) '--specifier=$literal',
+            if (facets['target_file'] case final target?)
+              '--target-file=$target',
+          ], attempts);
+          expect(result['status'], decision == 'allowed' ? 'ok' : 'negative');
+          expect(result['exit_code'], decision == 'allowed' ? 0 : 1);
+          final payload = jsonObject(result['payload']);
+          expect(payload, containsPair('mode', 'dependency'));
+          expect(payload, containsPair('policy_only', true));
+          expect(payload, containsPair('decision_scope', 'file'));
+          expect(
+            jsonObject(payload['from']),
+            containsPair('owner_id', source.contains('unowned') ? null : 'app'),
+          );
+          expect(jsonObject(payload['from']), containsPair('path', source));
+          expect(payload['to'], {'dependency': key, ...facets});
+          final schema = ContractSchema(
+            jsonDecode(
+              await File('contracts/json/public-result.schema.json')
+                  .readAsString(),
+            ),
+          );
+          expect(schema.errors(result), isEmpty);
+          invariants(result);
+          verifyLinked(result, policy);
+          for (final corruption in <Map<String, Object?>>[
+            {
+              'policy_decision': 'denied',
+              'reason': 'external_not_allowed',
+              'rule_pointer': '/wrong',
+              'priority_unknown': false,
+            },
+            {'rule_pointer': pointer == null ? '/wrong' : null},
+            if (decision == 'denied' && reason != 'not_allowed')
+              {'priority_unknown': payload['priority_unknown'] != true},
+            {
+              'from': {
+                ...jsonObject(payload['from']),
+                'owner_id': 'core',
+                'ownership': 'owned',
+              },
+            },
+          ]) {
+            final changed = {
+              ...result,
+              'payload': {...payload, ...corruption},
+            };
+            expect(
+              () => verifyLinked(changed, policy),
+              throwsA(isA<FormatException>()),
+            );
+          }
+          expect(payload['policy_decision'], decision);
+          expect(payload['reason'], reason);
+          expect(payload['rule_pointer'], pointer);
+          expect(
+            payload['priority_unknown'],
+            (facets['specifier'] == 'blocked' ||
+                    (source == 'src/app/entry.dart' && decision == 'denied')) &&
+                !facets.containsKey('target_file'),
+          );
+          if (facets['specifier'] == 'blocked' &&
+              !facets.containsKey('target_file')) {
+            jsonObjects(policy['examples']).single['reason'] =
+                'external_denied';
+            await file.writeAsString(jsonEncode(policy));
+            final pinned = await invoke(root, ['validate']);
+            expect(pinned['status'], 'invalid_policy');
+            expect(
+              jsonObjects(pinned['diagnostics']).single['code'],
+              'POLICY_EXAMPLE_UNEVALUABLE',
+            );
+          }
+          expect(attempts.where((path) => path.contains('/src/')), isEmpty);
+          expect(await Directory('${root.path}/src').exists(), false);
+        }
+      }
+    },
+  );
+
   test('root layers order modules without introducing a subsystem', () async {
     final root = await queryRoot();
     final file = File('${root.path}/architecture.yaml');
@@ -181,7 +753,7 @@ void main() {
           'subsystem',
           '--policy=architecture.yaml',
         ]);
-        expect(value['schema_version'], 3);
+        expect(value['schema_version'], 4);
         expect(value['command'], 'subsystem');
         expect(value['status'], 'ok');
         expect(value['exit_code'], 0);
@@ -284,7 +856,7 @@ void main() {
     ]);
     expect(value['status'], 'ok');
     expect(value['command'], 'subsystem');
-    expect(value['schema_version'], 3);
+    expect(value['schema_version'], 4);
     expect(value['exit_code'], 0);
     expect(value['resolved_root'], await root.resolveSymbolicLinks());
     expect(value['policy_path'], 'architecture.yaml');
@@ -762,9 +1334,11 @@ Future<Map<String, Object?>> invoke(Directory root, List<String> args) async {
     root.path,
     ...args,
   ], CliStreams(out, err));
-  expect(err.toString(), '');
-  expect(out.toString().split('\n'), hasLength(2));
-  final value = jsonObject(jsonDecode(out.toString()));
+  final exporting = args.firstOrNull == 'export';
+  final response = exporting ? err.toString() : out.toString();
+  expect(exporting ? out.toString() : err.toString(), '');
+  expect(response.split('\n'), hasLength(2));
+  final value = jsonObject(jsonDecode(response));
   expect(value['exit_code'], exit);
   return value;
 }

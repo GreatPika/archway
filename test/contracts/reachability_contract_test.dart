@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:archway/src/cli/cli.dart';
+import 'package:crypto/crypto.dart';
+
+import '../support/dart_fixture.dart';
 
 import '../../contracts/json/oracle/reachability.dart';
 import '../../tool/validation/json_schema.dart';
@@ -15,8 +19,77 @@ const _context =
     'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
 
 // Keep the five authored finite corpus judgments and corruption tables at one public seam.
-// ignore: source-lines-of-code, halstead-volume, maintainability-index
+// ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('real competing paths expose every selected structured hop in both views', () async {
+    final root = await dartFixture(
+      main: "import 'a.dart';\nimport 'b.dart';\n",
+      policy:
+          '$dartPolicy\nforbidden_reachability: {ban: {from: [{path: lib/app/main.dart}], to: [{dependency: dart:io}], ignore_edges: [{from: lib/app/a.dart, to: {path: lib/app/tail.dart}}]}}\n',
+    );
+    for (final (name, contents) in [
+      ('a', "import 'tail.dart';\n"),
+      ('b', "import 'tail.dart';\n"),
+      ('tail', "import 'dart:io';\n"),
+    ]) {
+      await File('${root.path}/lib/app/$name.dart').writeAsString(contents);
+    }
+    final descriptor = {
+      'excluded_paths': <String>[],
+      'included_paths': ['./'],
+      'options_paths': <String>[],
+      'package_config_path': '.dart_tool/package_config.json',
+      'root': './',
+      'sdk_version': Platform.version.split(' ').first,
+    };
+    final context =
+        'dart:app:${sha256.convert(utf8.encode(jsonEncode(descriptor)))}';
+    for (final detail in [
+      <String>[],
+      ['--detail', 'full'],
+    ]) {
+      final output = StringBuffer(), error = StringBuffer();
+      expect(
+        await CLI().run([
+          '--root',
+          root.path,
+          'check',
+          ...detail,
+        ], CliStreams(output, error)),
+        1,
+        reason: output.toString(),
+      );
+      expect(error.toString(), isEmpty);
+      final payload = jsonObject(
+        jsonObject(jsonDecode(output.toString()))['payload'],
+      );
+      final finding = jsonObjects(payload['violations']).single;
+      expect(finding['witness'], [
+        for (final (source, target, targetOwner, line, end) in [
+          ('lib/app/main.dart', 'lib/app/b.dart', 'app', 2, 17),
+          ('lib/app/b.dart', 'lib/app/tail.dart', 'app', 1, 20),
+          ('lib/app/tail.dart', 'dart:io', null, 1, 18),
+        ])
+          {
+            'dependency': {
+              'source': source,
+              'target': target,
+              'source_module_id': 'app',
+              'target_module_id': targetOwner,
+              'kind': 'import',
+              'branch': 0,
+            },
+            'project_id': 'app',
+            'context_id': context,
+            'source_range': {
+              'path': source,
+              'start': {'line': line, 'column': 1},
+              'end': {'line': line, 'column': end},
+            },
+          },
+      ]);
+    }
+  });
   test('pins parallel and non-witness occurrences before judging a report', () {
     final facts = [
       _fact('lib/a.dart', 'unowned/b.dart', 2),
@@ -70,6 +143,16 @@ void main() {
       );
       final valid = _withFinding(_report(facts));
       _accepts(valid, inventory);
+      final wrongHop = jsonObject(jsonDecode(jsonEncode(valid)));
+      final hops = jsonObjects(
+        jsonObjects(jsonObject(wrongHop['payload'])['violations'])
+            .single['witness'],
+      );
+      jsonObject(hops[1]['dependency'])['target'] = 'wrong.dart';
+      expect(
+        () => verifyReachability(wrongHop, inventory),
+        throwsFormatException,
+      );
       for (final change in <(String, Object?)>[
         ('message', 'fabricated proof'),
         ('message', _proof.replaceFirst(':2:1-2:20', ':10:1-10:20')),
@@ -220,6 +303,19 @@ void main() {
       );
       final facts = [
         _fact('lib/a.dart', 'unowned/b.dart', 2),
+        ReachabilityFact(
+          {
+            ..._named(
+              'unowned/b.dart',
+              'package:proved',
+              'package:alias/z.dart',
+              3,
+            ).wire,
+            'specifier': 'alias',
+          },
+          provedKey: 'package:proved',
+          branch: 1,
+        ),
         _named('unowned/b.dart', 'package:proved', 'package:alias/z.dart', 3),
         _named('lib/a.dart', 'package:other', 'package:alias/z.dart', 1),
         _named('lib/a.dart', null, 'package:alias/z.dart', 1),
@@ -250,9 +346,19 @@ void main() {
         '"outside/z.dart"',
         'dependency("package:proved", "package:alias/z.dart")',
       );
+      jsonObjects(jsonObject(valid['payload'])['violations'])
+          .single['witness'] = [
+        _hop('lib/a.dart', 'unowned/b.dart', 2),
+        _hop('unowned/b.dart', 'package:proved', 3),
+      ];
       _accepts(valid, inventory);
       final wrongKey = [...facts];
-      wrongKey[1] = ReachabilityFact(facts[1].wire, provedKey: 'package:alias');
+      for (final index in [1, 2]) {
+        wrongKey[index] = ReachabilityFact(
+          facts[index].wire,
+          provedKey: 'package:alias',
+        );
+      }
       expect(
         () => verifyReachability(
           valid,
@@ -329,6 +435,11 @@ void main() {
     final valid = _withFinding(_report(facts));
     final finding = jsonObjects(jsonObject(valid['payload'])['violations'])
         .single;
+    finding['witness'] = [
+      _hop('lib/d.dart', 'lib/b.dart', 2),
+      _hop('lib/b.dart', 'lib/e.dart', 3),
+      _hop('lib/e.dart', 'outside/z.dart', 4),
+    ];
     finding['path'] = 'lib/d.dart';
     finding['source_range'] = _span('lib/d.dart', 2);
     finding['message'] =
@@ -356,6 +467,12 @@ void main() {
     final returnFinding = jsonObjects(
       jsonObject(positive['payload'])['violations'],
     ).single;
+    returnFinding['witness'] = [
+      _hop('lib/a.dart', 'lib/c.dart', 1),
+      _hop('lib/c.dart', 'lib/e.dart', 1),
+      _hop('lib/e.dart', 'outside/z.dart', 4),
+      _hop('outside/z.dart', 'lib/a.dart', 5),
+    ];
     returnFinding['source_range'] = _span('lib/a.dart', 1);
     returnFinding['message'] =
         'Forbidden reachability rule "ban": "lib/a.dart" → "lib/c.dart" → "lib/e.dart" → "outside/z.dart" → "lib/a.dart". Edges: "lib/a.dart":1:1-1:20 (project "web", context "$_context"); "lib/c.dart":1:1-1:20 (project "web", context "$_context"); "lib/e.dart":4:1-4:20 (project "web", context "$_context"); "outside/z.dart":5:1-5:20 (project "web", context "$_context").';
@@ -431,6 +548,10 @@ Map<String, Object?> _withFinding(Map<String, Object?> result) {
   result['exit_code'] = 1;
   jsonObject(result['payload'])['violations'] = [
     {
+      'witness': [
+        _hop('lib/a.dart', 'unowned/b.dart', 2),
+        _hop('unowned/b.dart', 'outside/z.dart', 3),
+      ],
       'code': 'REACHABILITY_FORBIDDEN',
       'recovery_hints': <String>[],
       'severity': 'error',
@@ -498,3 +619,17 @@ Matcher get _wrongChannel => throwsA(
     'reachability diagnostic in wrong channel',
   ),
 );
+
+Map<String, Object?> _hop(String source, String target, int line) => {
+  'dependency': {
+    'source': source,
+    'target': target,
+    'source_module_id': null,
+    'target_module_id': null,
+    'kind': 'import',
+    'branch': 0,
+  },
+  'project_id': 'web',
+  'context_id': _context,
+  'source_range': _span(source, line),
+};

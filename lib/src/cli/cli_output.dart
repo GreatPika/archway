@@ -8,6 +8,7 @@ import '../core/plan/repository_path.dart';
 import 'explorer_template.g.dart';
 import 'export_file.dart';
 import 'package_version.g.dart';
+import 'response_version.g.dart';
 
 export 'export_file.dart' show RenderedExport;
 
@@ -221,7 +222,7 @@ class CliOutcome {
 
   Map<String, Object?> toJson() => {
     'command': identity.command,
-    'schema_version': 3,
+    'schema_version': responseSchemaVersion,
     'tool_versions': {
       'archway': archwayVersion,
       'dart_adapter': adapterVersion,
@@ -254,18 +255,21 @@ int _compareDiagnostics(Map<String, Object?> a, Map<String, Object?> b) {
 /// Publishes completed results and owns export's file/stdout/stderr protocol.
 class CliRenderer {
   final CliStreams streams;
-  final bool text;
-  const CliRenderer(this.streams, {this.text = false});
+  final bool compact;
+  const CliRenderer(this.streams, {this.compact = false});
 
   int write(CliOutcome result) {
-    if (text) {
-      _CliText(streams.stdout).write(result);
-      return result.exitCode;
-    }
     final exporting = result.identity.command == 'export';
     if (!exporting || result.diagnostics.isNotEmpty) {
       final output = exporting ? streams.stderr : streams.stdout;
-      output.writeln(jsonEncode(result.toJson()));
+      final frame = result.toJson();
+      final payload = frame['payload'];
+      if (compact &&
+          result.identity.command == 'check' &&
+          payload is Map<String, Object?>) {
+        frame['payload'] = compactInspection(payload);
+      }
+      output.writeln(jsonEncode(frame));
     }
     return result.exitCode;
   }
@@ -305,140 +309,6 @@ class CliRenderer {
         error.toString(),
         out,
       );
-    }
-  }
-}
-
-/// Formats explicit operational text from completed outcomes, without transport.
-class _CliText {
-  final StringSink out;
-  const _CliText(this.out);
-
-  void write(CliOutcome result) {
-    out.writeln('${result.identity.command}: ${result.status.wireName}');
-    final policy = result.identity.policyPath;
-    if (policy != null) out.writeln('Policy: $policy');
-    final payload = result.payload;
-    if (payload is Map<String, Object?>) _writeSummary(payload);
-    final inspection =
-        result.identity.command == 'check' &&
-        payload is Map<String, Object?> &&
-        payload['policy_valid'] == true;
-    _writeDiagnostics(
-      'diagnostics',
-      result.diagnostics,
-      policy,
-      check: inspection,
-    );
-    if (result.identity.command == 'check' && payload is Map<String, Object?>) {
-      _writeInspection(payload, policy);
-    }
-  }
-
-  void _writeInspection(Map<String, Object?> payload, String? policy) {
-    if (payload['policy_valid'] != true) {
-      _writeChannels(
-        ['violations', 'unknowns', 'warnings', 'tool_errors'],
-        payload,
-        policy,
-      );
-      return;
-    }
-    final view = InspectionTextView(payload);
-    out.writeln('Failed assignments: ${view.failedAssignmentCount}');
-    _writeDiagnostics(
-      'tool_errors',
-      payload['tool_errors'] as List<Object?>,
-      policy,
-      check: true,
-    );
-    _writeDiagnostics('unknowns', view.independent, policy, check: true);
-    if (view.assignments.isNotEmpty) out.writeln('unknowns:');
-    for (final group in view.assignments) {
-      _writeDiagnostic(
-        group.diagnostic,
-        policy,
-        check: true,
-        paths: group.paths.length > 1 ? group.paths : null,
-      );
-    }
-    _writeChannels(['violations', 'warnings'], payload, policy);
-  }
-
-  void _writeChannels(
-    List<String> channels,
-    Map<String, Object?> payload,
-    String? policy,
-  ) {
-    for (final channel in channels) {
-      _writeDiagnostics(
-        channel,
-        payload[channel] as List<Object?>,
-        policy,
-        check: true,
-      );
-    }
-  }
-
-  void _writeSummary(Map<String, Object?> payload) {
-    out.writeln('Projects: ${payload['projects']}; nodes: ${payload['nodes']}');
-    if (payload['observed'] case final Map<String, Object?> observed) {
-      out.writeln('Analysis complete: ${payload['analysis_complete']}');
-      out.writeln(
-        'Files: ${observed['files']}; analyzed: ${observed['analyzed_files']}; edges: ${observed['edges']}',
-      );
-      final coverage = payload['coverage'] as Map<String, Object?>;
-      out.writeln(
-        'Coverage: ${(coverage['projects'] as List<Object?>).length} projects; ${(coverage['files'] as List<Object?>).length} files',
-      );
-    }
-  }
-
-  void _writeDiagnostics(
-    String channel,
-    List<Object?> rows,
-    String? policy, {
-    bool check = false,
-  }) {
-    if (rows.isEmpty) return;
-    out.writeln('$channel:');
-    for (final row in rows.cast<Map<String, Object?>>()) {
-      _writeDiagnostic(row, policy, check: check);
-    }
-  }
-
-  void _writeDiagnostic(
-    Map<String, Object?> row,
-    String? policy, {
-    required bool check,
-    List<String>? paths,
-  }) {
-    out.writeln('  ${row['severity']} ${row['code']}: ${row['message']}');
-    if (paths != null) {
-      out.writeln('    Files: ${paths.length}');
-      for (final path in paths) {
-        out.writeln('    Path: $path');
-      }
-    } else if (row['path'] case final String path) {
-      out.writeln('    Path: $path');
-    }
-    if (row['rule_pointer'] case final String pointer) {
-      out.writeln('    Policy: ${policy ?? ''}#$pointer');
-    }
-    if (row['source_range'] case final Map<String, Object?> range) {
-      out.writeln(
-        '    Source: ${range['path']}${diagnosticCoordinates(range)}',
-      );
-    }
-    if (check) _writeProjectAndHints(row);
-  }
-
-  void _writeProjectAndHints(Map<String, Object?> row) {
-    if (row['project_id'] case final String project) {
-      out.writeln('    Project: $project');
-    }
-    for (final hint in row['recovery_hints'] as List<Object?>) {
-      out.writeln('    Hint: $hint');
     }
   }
 }

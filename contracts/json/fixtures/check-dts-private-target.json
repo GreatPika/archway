@@ -1,6 +1,6 @@
 {
   "command": "check",
-  "schema_version": 3,
+  "schema_version": 4,
   "tool_versions": {
     "archway": "1.0.0-design",
     "dart_adapter": null,
@@ -34,7 +34,15 @@
         },
         "project_id": "web",
         "path": "src/app/main.ts",
-        "recovery_hints": []
+        "recovery_hints": [],
+        "dependency": {
+          "source": "src/app/main.ts",
+          "target": "src/pricing/internal.d.ts",
+          "source_module_id": "app",
+          "target_module_id": "pricing",
+          "kind": "import",
+          "branch": 0
+        }
       }
     ],
     "unknowns": [],

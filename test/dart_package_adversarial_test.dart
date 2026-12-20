@@ -88,7 +88,13 @@ forbidden_dependencies:
 ''');
       final out = StringBuffer(), err = StringBuffer();
       expect(
-        await CLI().run(['--root', root.path, 'check'], CliStreams(out, err)),
+        await CLI().run([
+          '--root',
+          root.path,
+          'check',
+          '--detail',
+          'full',
+        ], CliStreams(out, err)),
         2,
       );
       final result = jsonObject(jsonDecode(out.toString()));
@@ -116,7 +122,8 @@ forbidden_dependencies:
           '--root',
           root.path,
           'check',
-          '--format=text',
+          '--detail',
+          'full',
         ], CliStreams(text, err)),
         2,
       );
@@ -526,6 +533,8 @@ forbidden_dependencies:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       final envelope = jsonObject(jsonDecode(out.toString()));
       expect(exit, 2);
@@ -700,6 +709,8 @@ forbidden_dependencies:
         '--root',
         root.path,
         'check',
+        '--detail',
+        'full',
       ], CliStreams(out, err));
       expect(exit, 2);
       expect(err.toString(), isEmpty);

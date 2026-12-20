@@ -455,7 +455,7 @@ class DartDirectives {
       );
     }
     _facts.add(fact);
-    cell.recordOperand(fact, directive.offset, 0);
+    cell.recordOperand(fact, directive.offset);
   }
 
   DartProvenanceStep<void Function()> _collectNamespace(
@@ -477,6 +477,7 @@ class DartDirectives {
           contextId: site.cell.contextId,
           source: site.cell.file,
           span: operand.span,
+          branch: operand.ordinal,
           kind: operand.kind,
           canonicalSpecifier: operand.canonical,
           specifier: operand.specifier ?? '',
@@ -492,7 +493,7 @@ class DartDirectives {
           );
         }
         _facts.add(fact);
-        site.cell.recordOperand(fact, operand.locus, operand.ordinal);
+        site.cell.recordOperand(fact, operand.locus);
       },
     );
   }

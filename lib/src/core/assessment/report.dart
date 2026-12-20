@@ -29,51 +29,54 @@ class Report {
 const failedAssignmentCode = 'ANALYSIS_CONTEXT_DISCOVERY_FAILED';
 const failedAssignmentMessage = 'Source assignment is failed.';
 
-/// A render-local partition of finalized unknowns; never retained by Report.
-class InspectionTextView {
-  final List<Map<String, Object?>> independent = [];
-  final List<AssignmentTextGroup> assignments = [];
-  final int failedAssignmentCount;
+/// Projects finalized findings without retaining state or changing full evidence.
+Map<String, Object?> compactInspection(Map<String, Object?> payload) => {
+  for (final field in payload.entries)
+    if (!const {'coverage', 'facts', 'input_identity'}.contains(field.key))
+      field.key: field.key == 'unknowns' && payload['policy_valid'] == true
+          ? _compactUnknowns(payload)
+          : field.value,
+};
 
-  InspectionTextView(Map<String, Object?> payload)
-    : this._(payload, _failedCoverage(payload));
-
-  InspectionTextView._(
-    Map<String, Object?> payload,
-    Map<String, Object?> failed,
-  ) : failedAssignmentCount = failed.length {
-    final groups = <String, AssignmentTextGroup>{};
-    for (final row
-        in (payload['unknowns'] as List<Object?>)
-            .cast<Map<String, Object?>>()) {
-      final path = row['path'];
-      if (!_isFailedAssignment(row) || !failed.containsKey(path)) {
-        independent.add(row);
-        continue;
-      }
-      final key = jsonEncode([
-        _canonicalInspectionValue({
-          for (final field in row.entries)
-            if (field.key != 'path') field.key: field.value,
-        }),
-        failed[path],
-      ]);
-      final group = groups.putIfAbsent(key, () {
-        final created = AssignmentTextGroup(row);
-        assignments.add(created);
-        return created;
-      });
-      group.paths.add(path as String);
+// One ordered projection and its path sets share a traversal so independent
+// rows retain their positions; splitting that state obscures first occurrence.
+// ignore: halstead-volume
+List<Map<String, Object?>> _compactUnknowns(Map<String, Object?> payload) {
+  final failed = _failedCoverage(payload);
+  final rows = <Map<String, Object?>>[];
+  final groups = <String, ({Map<String, Object?> row, Set<String> paths})>{};
+  for (final row
+      in (payload['unknowns'] as List<Object?>).cast<Map<String, Object?>>()) {
+    final path = row['path'];
+    if (!_isFailedAssignment(row) || !failed.containsKey(path)) {
+      rows.add(row);
+      continue;
+    }
+    final key = _assignmentKey(row, failed[path]);
+    final group = groups.putIfAbsent(key, () {
+      final projected = {...row};
+      rows.add(projected);
+      return (row: projected, paths: <String>{});
+    });
+    group.paths.add(path as String);
+  }
+  for (final group in groups.values) {
+    if (group.paths.length > 1) {
+      group.row.remove('path');
+      group.row['paths'] = group.paths.toList();
     }
   }
+  return rows;
 }
 
-/// Common diagnostic fields and the complete ordered paths for one text row.
-class AssignmentTextGroup {
-  final Map<String, Object?> diagnostic;
-  final List<String> paths = [];
-  AssignmentTextGroup(this.diagnostic);
-}
+String _assignmentKey(Map<String, Object?> row, Object? projects) =>
+    jsonEncode([
+      _canonicalInspectionValue({
+        for (final field in row.entries)
+          if (field.key != 'path') field.key: field.value,
+      }),
+      projects,
+    ]);
 
 Iterable<Map<String, Object?>> _failedCoverageRows(
   Map<String, Object?> payload,
@@ -108,7 +111,11 @@ Map<String, Object?> inspectionDiagnostic(
   String? project,
   Object? range,
   List<String> recoveryHints = const [],
+  Map<String, Object?>? dependency,
+  List<Map<String, Object?>>? witness,
 }) => {
+  'dependency': ?dependency,
+  'witness': ?witness,
   'code': code,
   'severity': severity,
   'message': message,
@@ -117,6 +124,24 @@ Map<String, Object?> inspectionDiagnostic(
   'project_id': project,
   'path': path,
   'recovery_hints': List<String>.unmodifiable(recoveryHints),
+};
+
+/// Project admitted endpoints only; raw compiler URIs never enter findings.
+Map<String, Object?> dependencyWire(
+  DirectDependencyFact fact,
+  String? sourceOwner,
+  String? targetOwner,
+) => {
+  'source': fact.source,
+  'target': switch (fact.target) {
+    DirectLocalTarget(:final path) => path,
+    DirectNamedTarget(:final dependencyKey) => dependencyKey,
+    DirectUnresolvedTarget() => null,
+  },
+  'source_module_id': sourceOwner,
+  'target_module_id': targetOwner,
+  'kind': fact.kind.wireName,
+  'branch': fact.branch,
 };
 
 /// Admit only the original portable spelling; diagnostics never repair identity.
@@ -202,7 +227,10 @@ int compareInspectionDiagnostics(
         : _nullableCompare(a[key], b[key]);
     if (c != 0) return c;
   }
-  return 0;
+  final left = a['dependency'], right = b['dependency'];
+  return left is Map<String, Object?> && right is Map<String, Object?>
+      ? _nullableCompare(left['branch'], right['branch'])
+      : 0;
 }
 
 int _compareFactRanges(Map<String, Object?> a, Map<String, Object?> b) {
