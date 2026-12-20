@@ -91,7 +91,7 @@ class _CliProbe {
 
   // Each view observes actual process exit, streams and authored row locations
   // against the same absent-file policy, without a discoverable analysis runtime.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
   Future<void> checkExamples() async {
     final root = Directory(p.join(base.path, 'examples root'))..createSync();
     const name = 'selected.yaml';
