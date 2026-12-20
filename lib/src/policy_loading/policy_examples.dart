@@ -1,6 +1,5 @@
 import '../core/plan/plan.dart';
 import '../core/plan/policy_definition.dart';
-import '../core/plan/repository_path.dart';
 
 /// Compare admission-local examples against the candidate generation only.
 /// The original rows never become Plan state and no file acquisition is needed.
@@ -44,53 +43,21 @@ _ExampleVerdict _exampleVerdict(Plan plan, Map<Object?, Object?> row) {
   return _namedExampleVerdict(plan, row);
 }
 
-// Direct precedence, ordinary denial and unavailable entry proof form one hypothetical verdict.
-// Keep this arbitration together so pinned and unpinned examples share the same evidence.
-// ignore: source-lines-of-code, halstead-volume
 _ExampleVerdict _namedExampleVerdict(Plan plan, Map<Object?, Object?> row) {
   final target = row['to'] as Map<Object?, Object?>;
-  final source = plan.owner(row['from'] as String);
-  final module = source.ownerId;
-  if (module == null) {
-    return (
-      decision: const PolicyDecision('undetermined', 'ownership_unknown'),
-      unknownOwnership: ['from ${source.path}: ${source.ownership}'],
-      priorityUnknown: false,
-    );
-  }
-  final file = target['target_file'] as String?;
-  final direct = plan.directNamedMatches(
-    source.path,
+  final verdict = plan.namedPermission(
+    row['from'] as String,
     target['dependency'] as String,
-    file == null ? null : normalizeRepositoryPath(file, file: true),
-    sourceOwnership: source,
-  );
-  if (direct.rules.isNotEmpty) {
-    return (
-      decision: PolicyDecision(
-        'denied',
-        'not_allowed',
-        direct.rules.first.pointer,
-      ),
-      unknownOwnership: const [],
-      priorityUnknown: false,
-    );
-  }
-  final verdict = plan.nonlocalUseVerdicts(
-    module,
-    target['dependency'] as String,
-    example: true,
     specifier: target['specifier'] as String?,
-    targetFile: file == null ? null : normalizeRepositoryPath(file, file: true),
+    targetFile: target['target_file'] as String?,
   );
+  final source = verdict.from;
   return (
-    decision: direct.needsEntry && verdict.decision.decision != 'denied'
-        ? const PolicyDecision('undetermined', 'external_target_unknown')
-        : verdict.decision,
-    unknownOwnership: const [],
-    priorityUnknown:
-        (direct.needsEntry || verdict.fileUnknown) &&
-        verdict.decision.decision == 'denied',
+    decision: verdict.decision,
+    unknownOwnership: [
+      if (source.ownerId == null) 'from ${source.path}: ${source.ownership}',
+    ],
+    priorityUnknown: verdict.priorityUnknown,
   );
 }
 

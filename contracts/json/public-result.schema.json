@@ -2218,6 +2218,190 @@
         "source_range"
       ],
       "additionalProperties": false
+    },
+    "allows_dependency": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "dependency"
+        },
+        "policy_only": {
+          "const": true
+        },
+        "decision_scope": {
+          "const": "file"
+        },
+        "from": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/owner"
+            },
+            {
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/file_path"
+                }
+              }
+            }
+          ]
+        },
+        "to": {
+          "type": "object",
+          "properties": {
+            "dependency": {
+              "type": "string",
+              "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "specifier": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target_file": {
+              "$ref": "#/$defs/file_path"
+            }
+          },
+          "required": [
+            "dependency"
+          ],
+          "additionalProperties": false
+        },
+        "policy_decision": {
+          "enum": [
+            "allowed",
+            "denied",
+            "undetermined"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "external_unrestricted",
+            "not_allowed",
+            "external_owned_by_other",
+            "external_denied",
+            "external_not_allowed",
+            "ownership_unknown",
+            "external_specifier_unknown",
+            "external_target_unknown"
+          ]
+        },
+        "rule_pointer": {
+          "$ref": "#/$defs/diagnostic/properties/rule_pointer"
+        },
+        "priority_unknown": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mode",
+        "policy_only",
+        "decision_scope",
+        "from",
+        "to",
+        "policy_decision",
+        "reason",
+        "rule_pointer",
+        "priority_unknown"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "policy_decision": {
+                "const": "allowed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "external_unrestricted"
+                ]
+              },
+              "rule_pointer": {
+                "type": "null"
+              },
+              "priority_unknown": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "policy_decision": {
+                "const": "denied"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "not_allowed",
+                  "external_owned_by_other",
+                  "external_denied",
+                  "external_not_allowed"
+                ]
+              },
+              "rule_pointer": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "policy_decision": {
+                "const": "undetermined"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "ownership_unknown",
+                  "external_specifier_unknown",
+                  "external_target_unknown"
+                ]
+              },
+              "rule_pointer": {
+                "type": "null"
+              },
+              "priority_unknown": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "priority_unknown": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "policy_decision": {
+                "const": "denied"
+              },
+              "reason": {
+                "enum": [
+                  "external_owned_by_other",
+                  "external_denied",
+                  "external_not_allowed"
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "oneOf": [
@@ -2336,6 +2520,9 @@
             },
             {
               "$ref": "#/$defs/allows_paths"
+            },
+            {
+              "$ref": "#/$defs/allows_dependency"
             }
           ]
         }
@@ -2417,6 +2604,9 @@
             },
             {
               "$ref": "#/$defs/allows_paths"
+            },
+            {
+              "$ref": "#/$defs/allows_dependency"
             }
           ]
         }

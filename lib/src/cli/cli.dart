@@ -33,7 +33,7 @@ class CLI {
     late final CliRenderer renderer;
     final String root;
     try {
-      invocation.parse(args);
+      invocation.parse(args, format: dartAdapterBinding.format);
       renderer = CliRenderer(
         streams,
         compact: invocation.options['--detail'] != 'full',
@@ -206,6 +206,12 @@ CliOutcome _query(
     identity,
     diagnostics,
   ),
+  'allows' when invocation.options.containsKey('--dependency') => _namedQuery(
+    invocation,
+    plan,
+    identity,
+    diagnostics,
+  ),
   'allows' => _allowsQuery(invocation, plan, identity, diagnostics),
   'node' => _nodeQuery(invocation, plan, identity, diagnostics),
   'subsystem' => _subsystemQuery(invocation, plan, identity, diagnostics),
@@ -258,6 +264,44 @@ CliOutcome _allowsQuery(
       'policy_decision': decision.decision,
       'reason': decision.reason,
       'rule_pointer': decision.rulePointer,
+    },
+    diagnostics,
+  );
+}
+
+CliOutcome _namedQuery(
+  Invocation invocation,
+  Plan plan,
+  CliIdentity identity,
+  List<Map<String, Object?>> diagnostics,
+) {
+  final dependency = invocation.operands[1];
+  final specifier = invocation.options['--specifier'];
+  final target = invocation.options['--target-file'];
+  final permission = plan.namedPermission(
+    invocation.operands[0],
+    dependency,
+    specifier: specifier,
+    targetFile: target,
+  );
+  final decision = permission.decision;
+  return CliOutcome(
+    identity,
+    decision.decision == 'allowed' ? CliStatus.ok : CliStatus.negative,
+    {
+      'mode': 'dependency',
+      'policy_only': true,
+      'decision_scope': 'file',
+      'from': permission.from.toJson(),
+      'to': {
+        'dependency': dependency,
+        'specifier': ?specifier,
+        'target_file': ?target,
+      },
+      'policy_decision': decision.decision,
+      'reason': decision.reason,
+      'rule_pointer': decision.rulePointer,
+      'priority_unknown': permission.priorityUnknown,
     },
     diagnostics,
   );

@@ -13,6 +13,7 @@ import 'policy.dart'
         EntrypointRule,
         EntrypointRuleFailure,
         decide,
+        decideNamed,
         ownership,
         validatePolicy;
 import 'reachability.dart'
@@ -281,6 +282,10 @@ void _verifyAllowsDecision(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
 ) {
+  if (payload['mode'] == 'dependency') {
+    _verifyNamedDecision(payload, policy);
+    return;
+  }
   final mode = payload['mode'] as String;
   final (source, target) = mode == 'ids'
       ? (payload['from_id'] as String, payload['to_id'] as String)
@@ -299,6 +304,33 @@ void _verifyAllowsDecision(
   require(
     payload['rule_pointer'] == expected.$3,
     'rule pointer differs from linked policy',
+  );
+}
+
+void _verifyNamedDecision(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final from = payload['from'] as Map<String, Object?>;
+  final source = from['path'] as String;
+  require(
+    (from['owner_id'], from['ownership']) == ownership(policy, source),
+    'named source ownership differs from linked policy',
+  );
+  final expected = decideNamed(
+    policy,
+    source,
+    payload['to'] as Map<String, Object?>,
+  );
+  require(
+    (
+          payload['policy_decision'],
+          payload['reason'],
+          payload['rule_pointer'],
+          payload['priority_unknown'],
+        ) ==
+        expected,
+    'named decision differs from linked policy',
   );
 }
 

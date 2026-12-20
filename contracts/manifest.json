@@ -1,8 +1,8 @@
 {
   "policy_version": 3,
   "public_schema_version": 4,
-  "design_revision": 86,
-  "artifact_revision": 182,
+  "design_revision": 87,
+  "artifact_revision": 186,
   "files": {
     "README.md": "8d9ddfdb9f95e84ea0ef3a0e807be5948222fe6e928b956a607fd4e8646184c0",
     "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
@@ -121,14 +121,14 @@
     "json/oracle/declarations.dart": "a5dd366749d9b57ec6904071b0136c2384e633f341cad2c0b871c93b280bf545",
     "json/oracle/dependency_cycles.dart": "75e02244315a5fe6c326d82cbadd5cb54bf8005aeacc59d54115e0cd41b78778",
     "json/oracle/edges.dart": "b8aa4bde441ea802019e16561788fa0b8a013682a87c24caa9b06f3743739e94",
-    "json/oracle/linked.dart": "a153eb51ff199e683fa7ed1e7235f96d5733d3e70a3e9397ef6056f924fc137f",
-    "json/oracle/policy.dart": "f4267252394c4846e596eb84e83042bb8cf212198f8a3fbd300a3803e74f691c",
+    "json/oracle/linked.dart": "7686c5994dbdc375f99c4273f1360a636125bf215351bccefb1f841cb94a75b7",
+    "json/oracle/policy.dart": "d48c78933c99d24475101a685aaa6f71c12ba6d97f7c8364b5812b390a7904c1",
     "json/oracle/reachability.dart": "e2fd049571ecfe50695d1e66117bda53c91631a12122ef323e3a6f183a7882c4",
     "json/oracle/validation.dart": "5d263908c4521f290df3bfc0686c813f995a66f19235ae8e802d4fef20df721e",
     "json/policy.schema.json": "1cb3b7277d3c4028f439e75e8a5b47c56560ad749c29cb1d4ee8e1e3ffaeaef4",
-    "json/public-contract.md": "811d1adc8d54215b5147d544cd0acdc469d2f9c1d761e3895a80afceb0ca4ea8",
-    "json/public-result.schema.json": "3fee102d2665141420534220ef7e8c8044cd6b8b99231dd905c813b20de12668",
-    "json/validate_contract.dart": "0eee828bf2f50f5fedd506275d3c2af4bcca19b42ad839af7e7bb4980b03d5b2",
+    "json/public-contract.md": "c8cb7da82245d494250ec8205d47c74f016891e74aeea394579fa30f7be8405b",
+    "json/public-result.schema.json": "6b340c92fcdb821389a3eb120c5e06d0f9e74361dc2af86fa4c81f2eb1bc8841",
+    "json/validate_contract.dart": "75429b9d6283e383b433f7c0145e104ed757d1221b639a4a495593be198eb2f3",
     "run_tests.dart": "18a930de39b0abe4061eef81cc093aa896aaa2820a5650e3d0bfa9be53cb0334"
   }
 }

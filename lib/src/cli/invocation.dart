@@ -1,4 +1,5 @@
 import '../core/plan/repository_path.dart';
+import '../core/plan/project_format.dart';
 
 const _readCommands = {
   'validate',
@@ -19,6 +20,9 @@ const _optionGrammar = {
   '--dry-run': (value: false, commands: {'init'}),
   '--path': (value: true, commands: {'node'}),
   '--paths': (value: false, commands: {'allows'}),
+  '--dependency': (value: false, commands: {'allows'}),
+  '--specifier': (value: true, commands: {'allows'}),
+  '--target-file': (value: true, commands: {'allows'}),
   '--limit': (value: true, commands: {'node'}),
   '--offset': (value: true, commands: {'node'}),
   '--format': (value: true, commands: {'export'}),
@@ -61,7 +65,8 @@ List<_Argument> _scan(List<String> args) {
 // One mutable invocation owns the ordered admission stages: later normalization
 // deliberately cannot replace the earlier grammar error or partial metadata.
 // Splitting that state across stage owners would duplicate the invocation.
-// ignore: weighted-methods-per-class
+// Named admission stays in this ordered invocation transaction (11 methods).
+// ignore: weighted-methods-per-class, number-of-methods
 class Invocation {
   String? command;
   final options = <String, String>{};
@@ -84,13 +89,14 @@ class Invocation {
     };
   }
 
-  void parse(List<String> args) {
+  void parse(List<String> args, {required ProjectFormat format}) {
     final scanned = _scan(args);
     final recognized = scanned.where((arg) => !arg.option).firstOrNull?.text;
     command = commands.contains(recognized) ? recognized : null;
     _acceptArguments(scanned);
-    _normalizeQueryPaths();
     _admitOptions();
+    _admitDependency(format);
+    _normalizeQueryPaths();
     _admitOutput();
     _admitPagination();
     _normalizeSelection();
@@ -142,8 +148,8 @@ class Invocation {
     if (options.containsKey(flag)) {
       throw FormatException('Repeated option: $flag.');
     }
-    if (flag == '--paths' && operands.isNotEmpty) {
-      throw const FormatException('--paths requires two following operands.');
+    if ((flag == '--paths' || flag == '--dependency') && operands.isNotEmpty) {
+      throw FormatException('$flag requires two following operands.');
     }
     if (!grammar.value) {
       if (arg.equals) throw FormatException('$flag takes no value.');
@@ -153,6 +159,28 @@ class Invocation {
       if (value == null) throw FormatException('Missing value for $flag.');
       options[flag] = value;
       if (value.isEmpty) throw FormatException('Empty value for $flag.');
+    }
+  }
+
+  void _admitDependency(ProjectFormat format) {
+    final dependency = options.containsKey('--dependency');
+    if (!dependency) {
+      if (options.containsKey('--specifier') ||
+          options.containsKey('--target-file')) {
+        throw const FormatException('Named options require --dependency.');
+      }
+      return;
+    }
+    if (options.containsKey('--paths')) {
+      throw const FormatException('--dependency and --paths are exclusive.');
+    }
+    operands[0] = normalizeRepositoryPath(operands[0], file: true);
+    if (!format.admitsUseSelector(operands[1])) {
+      throw const FormatException('Invalid dependency selector.');
+    }
+    final target = options['--target-file'];
+    if (target != null) {
+      options['--target-file'] = normalizeRepositoryPath(target, file: true);
     }
   }
 
@@ -262,7 +290,7 @@ String invocationHelp(String? command) => switch (command) {
   'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
   'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
   'check' => 'archway [--root ROOT] check [--policy PATH] [--detail full]\nChecks the independently enumerated source corpus against declared boundaries.',
-  'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\nChecks module permission or one planned file dependency. Run check for transitive paths in existing code.',
+  'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\narchway [--root ROOT] allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]\nChecks module permission or one planned file or named dependency. Run check for transitive paths in existing code.',
   'export' =>
     'archway [--root ROOT] export [--policy PATH] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   null =>

@@ -100,6 +100,7 @@ void _nodeInvariants(Map<String, Object?> p) {
 }
 
 void _allowsInvariants(Map<String, Object?> p) {
+  if (p['mode'] == 'dependency') return;
   final from = p['from'] as Map<String, Object?>?;
   final to = p['to'] as Map<String, Object?>?;
   final same = p['mode'] == 'ids'

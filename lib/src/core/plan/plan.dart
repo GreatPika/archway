@@ -10,6 +10,12 @@ typedef PathPermission = ({
   PolicyDecision decision,
 });
 
+typedef NamedPermission = ({
+  Ownership from,
+  PolicyDecision decision,
+  bool priorityUnknown,
+});
+
 // Public context, ownership and permission queries share one immutable model.
 // Keep the conjunctive decision at this owner rather than split its authority.
 // Queries reuse the same immutable declarations, hierarchy indexes and path
@@ -137,6 +143,63 @@ class Plan {
     specifier: specifier,
     targetFile: targetFile,
   ).decision;
+
+  /// Decide a hypothetical named use from policy evidence alone.
+  // Direct precedence, ordinary denial and unavailable entry proof form one
+  // hypothetical verdict shared by CLI queries and pinned/unpinned examples.
+  // ignore: source-lines-of-code, halstead-volume
+  NamedPermission namedPermission(
+    String from,
+    String dependencyKey, {
+    String? specifier,
+    String? targetFile,
+  }) {
+    final source = owner(from);
+    final module = source.ownerId;
+    if (module == null) {
+      return (
+        from: source,
+        decision: const PolicyDecision('undetermined', 'ownership_unknown'),
+        priorityUnknown: false,
+      );
+    }
+    final file = targetFile == null
+        ? null
+        : normalizeRepositoryPath(targetFile, file: true);
+    final direct = directNamedMatches(
+      source.path,
+      dependencyKey,
+      file,
+      sourceOwnership: source,
+    );
+    if (direct.rules.isNotEmpty) {
+      return (
+        from: source,
+        decision: PolicyDecision(
+          'denied',
+          'not_allowed',
+          direct.rules.first.pointer,
+        ),
+        priorityUnknown: false,
+      );
+    }
+    final verdict = nonlocalUseVerdicts(
+      module,
+      dependencyKey,
+      example: true,
+      specifier: specifier,
+      targetFile: file,
+    );
+    return (
+      from: source,
+      decision: direct.needsEntry && verdict.decision.decision != 'denied'
+          ? const PolicyDecision('undetermined', 'external_target_unknown')
+          : verdict.decision,
+      priorityUnknown:
+          (direct.needsEntry || verdict.fileUnknown) &&
+          verdict.decision.decision == 'denied',
+    );
+  }
 
   /// Decide supplied nonlocal uses; actual origin proof belongs to Inspection.
   /// A genuine target uncertainty remains independent of a known literal denial.

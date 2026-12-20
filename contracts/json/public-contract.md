@@ -16,6 +16,7 @@ node [--policy PATH] --path PATH
 subsystem [ID] [--policy PATH]
 allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
+allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]
 check [--policy PATH] [--detail full]
 export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 ```
@@ -47,6 +48,10 @@ unknowns share ordered `paths`; full retains individual `path` rows.
 - [Queries](../../test/query_cli_test.dart) return `negative` for unmatched paths and denied or undetermined permissions.
 - [Check](../../test/cli_test.dart) retains violations when analysis is incomplete. A complete check with violations returns `negative`. Warnings do not change status.
 - [Policy loading](../../lib/src/policy_loading/policy_loader.dart) stops before inspection on invalid policy or read failure. [Cancellation](../../test/policy_loading_cancellation_test.dart) gives `error` before publication and [`incomplete` during inspection](../../test/runtime_failure_test.dart).
+
+Named dependency queries use policy evidence only; source files and prepared projects are
+not required. `priority_unknown` qualifies a proved denial when earlier target evidence
+is missing. Supplying a literal specifier does not resolve it or prove package origin.
 
 ## Layers
 

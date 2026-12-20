@@ -67,7 +67,7 @@ _Json _payload(String command) {
     'validate' || 'owner' || 'check' || 'init' => [command],
     'node' => ['catalogue', 'node_id', 'node_path'],
     'subsystem' => ['subsystem_catalogue', 'subsystem_id'],
-    'allows' => ['allows_ids', 'allows_paths'],
+    'allows' => ['allows_ids', 'allows_paths', 'allows_dependency'],
     _ => throw FormatException('Missing result contract for $command'),
   };
   final refs = [
@@ -237,6 +237,14 @@ String _receipt(_Json manifest, int policy, int response) {
   });
 }
 
+// Result syntax derives from the unchanged policy selector authority.
+void _projectNamedSelector(_Json result, _Json policySchema) {
+  final named = (result[r'$defs'] as _Json)['allows_dependency'] as _Json;
+  final target =
+      ((named['properties'] as _Json)['to'] as _Json)['properties'] as _Json;
+  target['dependency'] = (policySchema[r'$defs'] as _Json)['useSelector'];
+}
+
 void _generate(bool check) {
   const docs = 'contracts/json/public-contract.md';
   const export = 'contracts/json/export-diagnostics.schema.json';
@@ -244,7 +252,9 @@ void _generate(bool check) {
   final result = _read(resultPath);
   _projectResults(result);
   final policy = File(policySchemaSource).readAsStringSync();
-  final policyVersion = _version(jsonDecode(policy) as _Json, 'version');
+  final policySchema = jsonDecode(policy) as _Json;
+  _projectNamedSelector(result, policySchema);
+  final policyVersion = _version(policySchema, 'version');
   final responseVersion = _version(result, 'schema_version');
   final manifest = _read(_manifest);
   final outputs = {
