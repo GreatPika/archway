@@ -8,7 +8,7 @@ and internal limits with their implementations and tests. The
 
 ## Format
 
-Use the next stable `ADR-NNNN-short-slug.md` and follow [ADR-0001](ADR-0001-select-dart-in-cli.md).
+Use the next stable `ADR-NNNN-short-slug.md` and follow [ADR-0009](ADR-0009-overlap-adapter-preparation.md).
 Date records acceptance. Where no approval date was recorded, use the date
 the decision took effect. Implementation state is `modeled`, `partially implemented`
 or `implemented`. Keep accepted owners current using repository-relative paths.
@@ -37,3 +37,4 @@ Run `python3 tool/validation/verify_adr.py` from the repository root.
 - [ADR-0006: Classify dependencies from the resolved package instance](ADR-0006-prove-package-origin.md)
 - [ADR-0007: Admit Dart SDKs by language capability](ADR-0007-admit-sdk-by-capability.md)
 - [ADR-0008: Use Dart filesystem APIs for inspection and writes](ADR-0008-use-dart-io.md)
+- [ADR-0009: Allow adapter preparation during shared file discovery](ADR-0009-overlap-adapter-preparation.md)

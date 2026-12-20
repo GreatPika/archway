@@ -40,14 +40,20 @@ bool _ordinarySegment(String path, int start, int end) {
   return length == 2 && path.codeUnitAt(start + 1) != 46;
 }
 
+String _appendSegment(String parent, String segment) {
+  if (Platform.isWindows || parent.isEmpty) return p.join(parent, segment);
+  return parent == '/' ? '/$segment' : '$parent/$segment';
+}
+
 /// Classification-local lexical data only; native observations never enter it.
 class PhysicalPathPrefixes {
   final _paths = <String, ({List<String> segments, List<String> prefixes})>{};
 
   ({List<String> segments, List<String> prefixes})? forPath(String path) {
-    if (path.length >= 1024 || !isPlainAbsolutePosixPath(path)) return null;
+    if (path.length >= 1024) return null;
     final retained = _paths[path];
     if (retained != null) return retained;
+    if (!isPlainAbsolutePosixPath(path, allowPlus: true)) return null;
     final segments = path == '/'
         ? <String>[]
         : path.split('/').skip(1).toList();
@@ -114,6 +120,34 @@ class PhysicalPaths {
     return resolved;
   }
 
+  // On macOS, an existing plain absolute path that equals its real path
+  // already identifies the endpoint. Keep the component walk for any alias,
+  // absent or unsupported leaf, or unsuccessful qualification.
+  static PhysicalPathTrace? directRoute(
+    String path, {
+    required bool forFileRead,
+  }) {
+    if (!Platform.isMacOS ||
+        IOOverrides.current != null ||
+        !isPlainAbsolutePosixPath(path, allowPlus: true)) {
+      return null;
+    }
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    if (type != FileSystemEntityType.file &&
+        type != FileSystemEntityType.directory) {
+      return null;
+    }
+    try {
+      if (File(path).resolveSymbolicLinksSync() != path) return null;
+    } on FileSystemException {
+      return null;
+    }
+    if (forFileRead && type == FileSystemEntityType.file) {
+      return PhysicalFileTrace(path, const [], path);
+    }
+    return PhysicalPathTrace(path, type, const []);
+  }
+
   // Alias witnesses and the recursive walk share one hop budget and cycle set
   // for the selected physical route. Dot segments, cycle refusal, hop witnesses
   // and admission before target lookup follow that same filesystem order.
@@ -168,7 +202,7 @@ class PhysicalPaths {
           current = p.dirname(current);
           continue;
         }
-        current = lexical?.prefixes[index] ?? p.join(current, segment);
+        current = lexical?.prefixes[index] ?? _appendSegment(current, segment);
         // Capture the expanded parent plus original leaf before expanding a
         // terminal alias. Only synchronous content acquisition requests this.
         if (original && forFileRead && index == segments.length - 1) {

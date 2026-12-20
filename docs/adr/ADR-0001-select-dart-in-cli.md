@@ -1,6 +1,6 @@
 # ADR-0001: Select the Dart adapter in the CLI
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-11
 - Implementation state: implemented
 - Current owners:
@@ -8,7 +8,7 @@
   - lib/src/inspection/inspection_adapter_binding.dart
   - lib/src/adapters/dart/dart_adapter.dart
 - Supersedes: none
-- Superseded by: none
+- Superseded by: ADR-0009
 - Retired on: none
 
 ## Context

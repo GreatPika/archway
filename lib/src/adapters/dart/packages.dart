@@ -34,6 +34,13 @@ bool _plainPosixChildOf(String parent, String child) => parent == '/'
 /// Keep caller-specific validation and overrides outside the shared decode.
 /// Preparation, declarations, SDK discovery and part lookup bypass it.
 class DartPubDecodes {
+  // A shared text future identifies one pending config read in one context.
+  // Remove its sibling requests before native scanning, including on failure.
+  final _scans =
+      <
+        (Future<String>, String),
+        DartProvenanceStep<_PubStage<List<_PackageMapping>>>
+      >{};
   final _yaml = <String, ({String text, Object? value})>{};
   final _json = <String, ({String text, Object? value})>{};
 
@@ -59,6 +66,13 @@ class DartPubDecodes {
 
   Object? yaml(String text, String path, ProvenanceOwner owner) =>
       _decode(_yaml, text, path, (_) => parseProvenanceYaml(text, path, owner));
+
+  Map<Object?, Object?>? lockRow(String text, String path, Object? name) {
+    final content = yaml(text, path, ProvenanceOwner.lock);
+    final rows = content is Map<Object?, Object?> ? content['packages'] : null;
+    final row = rows is Map<Object?, Object?> ? rows[name] : null;
+    return row is Map<Object?, Object?> ? row : null;
+  }
 
   Object? json(String text, String path) => _decode(
     _json,
@@ -115,6 +129,30 @@ class _EffectiveManifest {
     this.overriddenKeys,
   );
 
+  factory _EffectiveManifest.merge(
+    Map<Object?, Object?> spec,
+    String manifestPath,
+    Map<Object?, Object?>? overrides,
+    String overridesPath,
+  ) {
+    Map<Object?, Object?>? values;
+    final keys = <String>{};
+    if (overrides != null) {
+      for (final key in ['workspace', 'resolution', dartOverrideSection]) {
+        if (overrides.containsKey(key)) {
+          (values ??= Map.of(spec))[key] = overrides[key];
+          keys.add(key);
+        }
+      }
+    }
+    return _EffectiveManifest(
+      Map.unmodifiable(values ?? spec),
+      manifestPath,
+      overridesPath,
+      Set.unmodifiable(keys),
+    );
+  }
+
   Object? operator [](Object key) => values[key];
 
   String inputFor(String key) =>
@@ -148,6 +186,10 @@ class DartPackageFolderSpelling {
   final Uri lib;
   DartPackageFolderSpelling(this.root, this.lib);
   late final String libPath = p.normalize(lib.toFilePath());
+  late final bool hasPlainLibPath = isPlainAbsolutePosixPath(
+    libPath,
+    allowPlus: true,
+  );
 }
 
 DartPackageFolderSpelling? _projectFolderPath(
@@ -210,16 +252,30 @@ class DartPackages {
   )?
   manifestExists;
   final DartProvenanceStep<DartResourceAdmission?> Function(
-    String,
+    DartPackageFolderSpelling,
     PhysicalPathPrefixes?,
     int,
   )?
   candidateFolder;
+  final DartProvenanceStep<String> Function(
+    String,
+    ProvenanceOwner,
+    String Function(),
+  )
+  readText;
+  final DartProvenanceStep<String?> Function(
+    String,
+    ProvenanceOwner,
+    String? Function(),
+  )
+  readIfPresent;
   final bool Function()? cancelled;
   DartPackages(
     this._context,
     this._resources,
     this._decodes, {
+    required this.readText,
+    required this.readIfPresent,
     this._entryFileKeys = const {},
     this.canonicalRoot,
     this.manifestExists,
@@ -240,21 +296,14 @@ class DartPackages {
     return readProvenanceText(path, owner, _resources, prefixes: prefixes);
   }
 
-  Object? _yaml(
-    String path,
-    ProvenanceOwner owner, {
-    PhysicalPathPrefixes? prefixes,
-  }) => _decodes.yaml(_read(path, owner, prefixes: prefixes), path, owner);
-
-  // Existence, fresh MAIN read and parser attribution form one ordered admission.
-  Map<Object?, Object?>? _manifest(
+  DartProvenanceStep<Map<Object?, Object?>?> _manifest(
     String root,
     _PubInputs inputs,
     ProvenanceOwner owner, {
     bool? exists,
   }) {
     if (inputs.manifests.containsKey(root)) {
-      return inputs.manifests[root];
+      return DartProvenanceStep.value(inputs.manifests[root]);
     }
     final path = p.join(root, dartProjectFormat.mainManifestBasename);
     _checkCancellation();
@@ -265,103 +314,80 @@ class DartPackages {
           _resources,
           prefixes: inputs.prefixes,
         ))) {
-      return inputs.manifests[root] = null;
+      inputs.manifests[root] = null;
+      return DartProvenanceStep.value(null);
     }
     _checkCancellation();
-    final text = readProvenanceText(
+    String read() => readProvenanceText(
       path,
       owner,
       _resources,
       packageMain: true,
       prefixes: inputs.prefixes,
     );
+    // Only the staged owner walk can wait on a pending MAIN read.
+    final pending = exists == null ? null : readText(path, owner, read);
+    return (pending ?? DartProvenanceStep.value(read())).map((text) {
+      return inputs.manifests[root] = _decodeManifest(text, path, owner);
+    });
+  }
+
+  Map<Object?, Object?> _decodeManifest(
+    String text,
+    String path,
+    ProvenanceOwner owner,
+  ) {
     final value = _decodes.yaml(text, path, owner);
     if (value is! Map<Object?, Object?>) {
       throw _InputFailure(
         ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
       );
     }
-    return inputs.manifests[root] = value;
+    return value;
   }
 
-  // Manifest precedence and supplying-input paths are established together to preserve exact diagnostic attribution.
-  // ignore: halstead-volume, source-lines-of-code
-  _EffectiveManifest? _effective(
+  DartProvenanceStep<_EffectiveManifest?> _effective(
     String root,
     _PubInputs inputs,
     ProvenanceOwner owner,
   ) {
-    final spec = _manifest(root, inputs, owner);
-    if (spec == null) {
-      return null;
-    }
-    Map<Object?, Object?>? result;
-    final overriddenKeys = <String>{};
-    final manifestPath = p.join(root, dartProjectFormat.mainManifestBasename);
+    final spec = _manifest(root, inputs, owner).immediate;
+    if (spec == null) return DartProvenanceStep.value(null);
     final path = p.join(root, 'pubspec_overrides.yaml');
-    _checkCancellation();
-    final file = _resources.getFile(path);
-    bool exists;
-    try {
-      exists = file.exists;
-    } on Object catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        _InputFailure(
-          ProvenanceCause(
-            ProvenanceOwner.sourceOverrides,
-            ProvenanceFailure.readFailure,
-            path,
-            'File.exists',
-            safeDartFailure(error, 'File.exists'),
-          ),
-        ),
-        stackTrace,
-      );
-    }
-    if (exists) {
-      final overrides = _yaml(
+    const overridesOwner = ProvenanceOwner.sourceOverrides;
+    return _metadata(path, overridesOwner, inputs.prefixes).map((text) {
+      return _EffectiveManifest.merge(
+        spec,
+        p.join(root, dartProjectFormat.mainManifestBasename),
+        text == null ? null : _decodeManifest(text, path, overridesOwner),
         path,
-        ProvenanceOwner.sourceOverrides,
-        prefixes: inputs.prefixes,
       );
-      if (overrides is! Map<Object?, Object?>) {
-        throw _InputFailure(
-          ProvenanceCause(
-            ProvenanceOwner.sourceOverrides,
-            ProvenanceFailure.parseFailure,
-            path,
-          ),
-        );
-      }
-      for (final key in ['workspace', 'resolution', dartOverrideSection]) {
-        if (overrides.containsKey(key)) {
-          (result ??= Map.of(spec))[key] = overrides[key];
-          overriddenKeys.add(key);
-        }
-      }
-    }
-    return _EffectiveManifest(
-      Map.unmodifiable(result ?? spec),
-      manifestPath,
-      path,
-      Set.unmodifiable(overriddenKeys),
-    );
+    });
   }
 
-  // Workspace admission checks each direct member against the same root mapping before accepting the membership set.
-  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   DartProvenanceStep<Map<String, _EffectiveManifest>> _workspace(
     String configRoot,
     _PubInputs inputs,
   ) {
-    final spec = _effective(
+    return _effective(
       configRoot,
       inputs,
       ProvenanceOwner.workspaceManifest,
-    );
-    if (spec == null) {
-      return DartProvenanceStep.value({});
-    }
+    ).then((spec) {
+      if (spec == null) {
+        return DartProvenanceStep.value({});
+      }
+      return _workspaceMembers(configRoot, inputs, spec);
+    });
+  }
+
+  // Workspace admission checks each direct member against the same root mapping before accepting the membership set.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  DartProvenanceStep<Map<String, _EffectiveManifest>> _workspaceMembers(
+    String configRoot,
+    _PubInputs inputs,
+    _EffectiveManifest spec,
+  ) {
     final result = <String, _EffectiveManifest>{configRoot: spec};
     final members = spec['workspace'];
     if (members == null) {
@@ -391,34 +417,33 @@ class DartPackages {
         ProvenanceOwner.workspaceManifest,
         prefixes: inputs.prefixes,
       ).then((root) {
-        final manifest = _effective(
-          root,
-          inputs,
-          ProvenanceOwner.workspaceManifest,
+        return _effective(root, inputs, ProvenanceOwner.workspaceManifest).then(
+          (manifest) {
+            if (manifest == null ||
+                manifest['resolution'] != 'workspace' ||
+                result.containsKey(root)) {
+              throw _InputFailure(
+                ProvenanceCause(
+                  ProvenanceOwner.workspaceManifest,
+                  ProvenanceFailure.mappingConflict,
+                  manifest?.inputFor('resolution') ??
+                      p.join(root, dartProjectFormat.mainManifestBasename),
+                ),
+              );
+            }
+            if (manifest['workspace'] != null) {
+              throw _InputFailure(
+                ProvenanceCause(
+                  ProvenanceOwner.workspaceManifest,
+                  ProvenanceFailure.mappingConflict,
+                  manifest.inputFor('workspace'),
+                ),
+              );
+            }
+            result[root] = manifest;
+            return DartProvenanceStep.value(result);
+          },
         );
-        if (manifest == null ||
-            manifest['resolution'] != 'workspace' ||
-            result.containsKey(root)) {
-          throw _InputFailure(
-            ProvenanceCause(
-              ProvenanceOwner.workspaceManifest,
-              ProvenanceFailure.mappingConflict,
-              manifest?.inputFor('resolution') ??
-                  p.join(root, dartProjectFormat.mainManifestBasename),
-            ),
-          );
-        }
-        if (manifest['workspace'] != null) {
-          throw _InputFailure(
-            ProvenanceCause(
-              ProvenanceOwner.workspaceManifest,
-              ProvenanceFailure.mappingConflict,
-              manifest.inputFor('workspace'),
-            ),
-          );
-        }
-        result[root] = manifest;
-        return DartProvenanceStep.value(result);
       });
     });
   }
@@ -484,15 +509,18 @@ class DartPackages {
                     prefixes: inputs.prefixes,
                   ),
                 );
-      return existence.then((exists) {
-        final spec = _manifest(folder, inputs, owner, exists: exists);
-        if (spec == null) return DartProvenanceStep.value(null);
-        return _canonicalRoot(
-          folder,
-          owner,
-          prefixes: inputs.prefixes,
-        ).map((root) => (root: root, spec: spec));
-      });
+      return existence
+          .then((exists) {
+            return _manifest(folder, inputs, owner, exists: exists);
+          })
+          .then((spec) {
+            if (spec == null) return DartProvenanceStep.value(null);
+            return _canonicalRoot(
+              folder,
+              owner,
+              prefixes: inputs.prefixes,
+            ).map((root) => (root: root, spec: spec));
+          });
     }, done: (result) => result != null);
   }
 
@@ -746,11 +774,34 @@ class DartPackages {
     String configPath, {
     PhysicalPathPrefixes? prefixes,
   }) {
-    final configText = _read(
-      configPath,
-      ProvenanceOwner.packageConfig,
-      prefixes: prefixes,
-    );
+    const owner = ProvenanceOwner.packageConfig;
+    String read() => _read(configPath, owner, prefixes: prefixes);
+    final text = readText(configPath, owner, read);
+    // A library directory contains either every file in a plain parent
+    // directory or none. Only share that candidate list. URI agreement,
+    // manifest ownership and source provenance still belong to each target.
+    DartProvenanceStep<_PubStage<List<_PackageMapping>>> scan(
+      String configText,
+    ) => _decodeCandidates(configText, target, configPath, prefixes);
+    final future = text.pending;
+    if (future == null || !isPlainAbsolutePosixPath(target, allowPlus: true)) {
+      return text.then(scan);
+    }
+    final key = (future, p.dirname(target));
+    return _decodes._scans.putIfAbsent(key, () {
+      final ready = future.whenComplete(() {
+        _decodes._scans.remove(key);
+      });
+      return DartProvenanceStep.pending(ready).then(scan);
+    });
+  }
+
+  DartProvenanceStep<_PubStage<List<_PackageMapping>>> _decodeCandidates(
+    String configText,
+    String target,
+    String configPath,
+    PhysicalPathPrefixes? prefixes,
+  ) {
     final Object? config;
     try {
       config = _decodes.json(configText, configPath);
@@ -837,7 +888,7 @@ class DartPackages {
       }
       final rootUri = folderPath.root;
       final libPath = folderPath.libPath;
-      return _candidateFolder(libPath, prefixes, index).then((folder) {
+      return _candidateFolder(folderPath, prefixes, index).then((folder) {
         final DartResourceAdmission? admission;
         switch (folder) {
           case _Decision(:final provenance):
@@ -925,14 +976,14 @@ class DartPackages {
       });
 
   DartProvenanceStep<_PubStage<DartResourceAdmission?>> _candidateFolder(
-    String path,
+    DartPackageFolderSpelling folder,
     PhysicalPathPrefixes? prefixes,
     int position,
   ) => DartProvenanceStep.guarded(
     () =>
-        (candidateFolder?.call(path, prefixes, position) ??
+        (candidateFolder?.call(folder, prefixes, position) ??
                 DartProvenanceStep.value(
-                  _resources.observeFolder(path, prefixes: prefixes),
+                  _resources.observeFolder(folder.libPath, prefixes: prefixes),
                 ))
             .map<_PubStage<DartResourceAdmission?>>(_Evidence.new),
     (error, stack) {
@@ -944,7 +995,7 @@ class DartPackages {
           ProvenanceCause(
             ProvenanceOwner.packageConfig,
             ProvenanceFailure.readFailure,
-            path,
+            folder.libPath,
             provenanceFolderExistsOperation,
             safeDartFailure(error, provenanceFolderExistsOperation),
           ),
@@ -985,55 +1036,56 @@ class DartPackages {
         );
       }
       final effectiveRoot = join.sourceRoot ?? configRoot;
-      final sourceSpec = _effective(
+      return _effective(
         effectiveRoot,
         inputs,
         ProvenanceOwner.sourceManifest,
-      );
-      final selectedDeclaration = overrides.isNotEmpty
-          ? overrides.single
-          : _sourceDeclaration(sourceSpec, effectiveRoot, name);
-      final declaration =
-          selectedDeclaration ??
-          (
-            value: null,
-            root: effectiveRoot,
-            inputPath:
-                sourceSpec?.inputFor(dartDependencySection) ??
-                p.join(effectiveRoot, dartProjectFormat.mainManifestBasename),
-            owner: ProvenanceOwner.sourceManifest,
-          );
-      final declarations = <_Declaration>[
-        ?selectedDeclaration,
-        if (overrides.isEmpty)
-          ..._memberDeclarations(members, name, [
-            dartDependencySection,
-            dartDevelopmentSection,
-          ], ProvenanceOwner.workspaceManifest),
-      ];
-      final conflict = _constraintConflict(instance, declarations);
-      if (conflict != null) {
-        return DartProvenanceStep.value(_Decision(conflict));
-      }
-      final declared = declaration.value;
-      final declaredSource = declared is Map<Object?, Object?>
-          ? [
-              'path',
-              'git',
-              'sdk',
-              'hosted',
-            ].where(declared.containsKey).toList()
-          : <String>[];
-      return DartProvenanceStep.value(
-        _Evidence((
-          workspaceMember:
-              members.containsKey(root) &&
-              members[root]!['name'] == name &&
-              (root != configRoot || members.containsKey(join.sourceRoot)),
-          declaration: declaration,
-          sources: List.unmodifiable(declaredSource),
-        )),
-      );
+      ).then((sourceSpec) {
+        final selectedDeclaration = overrides.isNotEmpty
+            ? overrides.single
+            : _sourceDeclaration(sourceSpec, effectiveRoot, name);
+        final declaration =
+            selectedDeclaration ??
+            (
+              value: null,
+              root: effectiveRoot,
+              inputPath:
+                  sourceSpec?.inputFor(dartDependencySection) ??
+                  p.join(effectiveRoot, dartProjectFormat.mainManifestBasename),
+              owner: ProvenanceOwner.sourceManifest,
+            );
+        final declarations = <_Declaration>[
+          ?selectedDeclaration,
+          if (overrides.isEmpty)
+            ..._memberDeclarations(members, name, [
+              dartDependencySection,
+              dartDevelopmentSection,
+            ], ProvenanceOwner.workspaceManifest),
+        ];
+        final conflict = _constraintConflict(instance, declarations);
+        if (conflict != null) {
+          return DartProvenanceStep.value(_Decision(conflict));
+        }
+        final declared = declaration.value;
+        final declaredSource = declared is Map<Object?, Object?>
+            ? [
+                'path',
+                'git',
+                'sdk',
+                'hosted',
+              ].where(declared.containsKey).toList()
+            : <String>[];
+        return DartProvenanceStep.value(
+          _Evidence((
+            workspaceMember:
+                members.containsKey(root) &&
+                members[root]!['name'] == name &&
+                (root != configRoot || members.containsKey(join.sourceRoot)),
+            declaration: declaration,
+            sources: List.unmodifiable(declaredSource),
+          )),
+        );
+      });
     });
   }
 
@@ -1148,29 +1200,34 @@ class DartPackages {
         if (workspace != null) {
           return DartProvenanceStep.value(workspace);
         }
-        final _LockedPackage lock;
-        switch (_requiredLock(join, dependency, prefixes: prefixes)) {
-          case _Decision(:final provenance):
-            return DartProvenanceStep.value(provenance);
-          case _Evidence(:final value):
-            lock = value;
-        }
-        final row = lock.row;
-        final description = row['description'];
-        if (row['source'] == 'path' &&
-            description is Map<Object?, Object?> &&
-            description['path'] is String &&
-            description['relative'] is bool) {
-          return _pathOrigin(join, dependency, lock, prefixes: prefixes);
-        }
-        if (row['source'] == 'git' && description is Map<Object?, Object?>) {
+        final lockPath = p.join(join.configRoot, 'pubspec.lock');
+        // Only the native transaction is shared. Every import still checks
+        // its own installed version, declaration and source against its row.
+        return _metadata(lockPath, ProvenanceOwner.lock, prefixes).then((text) {
+          final _LockedPackage lock;
+          switch (_requiredLock(join.instance, dependency, lockPath, text)) {
+            case _Decision(:final provenance):
+              return DartProvenanceStep.value(provenance);
+            case _Evidence(:final value):
+              lock = value;
+          }
+          final row = lock.row;
+          final description = row['description'];
+          if (row['source'] == 'path' &&
+              description is Map<Object?, Object?> &&
+              description['path'] is String &&
+              description['relative'] is bool) {
+            return _pathOrigin(join, dependency, lock, prefixes: prefixes);
+          }
+          if (row['source'] == 'git' && description is Map<Object?, Object?>) {
+            return DartProvenanceStep.value(
+              _gitLockOrigin(join.instance, dependency, lock),
+            );
+          }
           return DartProvenanceStep.value(
-            _gitLockOrigin(join.instance, dependency, lock),
+            _hostedOrigin(join.instance, dependency, lock),
           );
-        }
-        return DartProvenanceStep.value(
-          _hostedOrigin(join.instance, dependency, lock),
-        );
+        });
       },
     );
   }
@@ -1229,89 +1286,83 @@ class DartPackages {
     return DartProvenanceStep.value(null);
   }
 
-  // Required lock presence, version and source agreement form one join with
-  // both supplying manifests; conflicts retain all implicated input paths.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
-  _PubStage<_LockedPackage> _requiredLock(
-    _PackageJoin join,
-    _EffectiveDependency dependency, {
+  // Keep the optional analyzer existence probe and its attributed read in
+  // one dispatch. Missing overrides and missing locks have different meanings.
+  DartProvenanceStep<String?> _metadata(
+    String path,
+    ProvenanceOwner owner,
     PhysicalPathPrefixes? prefixes,
-  }) {
-    final instance = join.instance;
-    final root = instance.root;
-    final name = instance.name;
-    final configRoot = join.configRoot;
-    final declaredSource = dependency.sources;
-    final declaredOwner = dependency.declaration.owner;
-    final declaredInput = dependency.declaration.inputPath;
-    final versionPath = p.join(root, dartProjectFormat.mainManifestBasename);
-    final lockPath = p.join(configRoot, 'pubspec.lock');
-    _checkCancellation();
-    final lock = _resources.getFile(lockPath);
-    bool lockExists;
-    try {
-      lockExists = lock.exists;
-    } on Object catch (error) {
-      return _Decision(
-        DartProvenance.unresolved([
-          ProvenanceCause(
-            ProvenanceOwner.lock,
-            ProvenanceFailure.readFailure,
-            lockPath,
-            'File.exists',
-            safeDartFailure(error, 'File.exists'),
+  ) {
+    return readIfPresent(path, owner, () {
+      _checkCancellation();
+      final file = _resources.getFile(path);
+      try {
+        if (!file.exists) return null;
+      } on Object catch (error, stack) {
+        Error.throwWithStackTrace(
+          _InputFailure(
+            ProvenanceCause(
+              owner,
+              ProvenanceFailure.readFailure,
+              path,
+              'File.exists',
+              safeDartFailure(error, 'File.exists'),
+            ),
           ),
-        ]),
-      );
-    }
-    if (!lockExists) {
+          stack,
+        );
+      }
+      return _read(path, owner, prefixes: prefixes);
+    });
+  }
+
+  _Decision<_LockedPackage> _lockConflict(
+    String lockPath,
+    ProvenanceFailure failure,
+    ProvenanceOwner owner,
+    String path,
+  ) => _Decision(
+    DartProvenance.unresolved([
+      ProvenanceCause(ProvenanceOwner.lock, failure, lockPath),
+      ProvenanceCause(owner, failure, path),
+    ]),
+  );
+
+  // Version and source conflicts retain both supplying manifest paths.
+  _PubStage<_LockedPackage> _requiredLock(
+    _InstalledPackage instance,
+    _EffectiveDependency dependency,
+    String lockPath,
+    String? text,
+  ) {
+    final declaredSource = dependency.sources;
+    final row = text == null
+        ? null
+        : _decodes.lockRow(text, lockPath, instance.name);
+    if (row == null) {
       return _refusal(
         ProvenanceOwner.lock,
-        ProvenanceFailure.missingLock,
-        lockPath,
-      );
-    }
-    final content = _yaml(lockPath, ProvenanceOwner.lock, prefixes: prefixes);
-    final rows = content is Map<Object?, Object?> ? content['packages'] : null;
-    final row = rows is Map<Object?, Object?> ? rows[name] : null;
-    if (row is! Map<Object?, Object?>) {
-      return _refusal(
-        ProvenanceOwner.lock,
-        ProvenanceFailure.mappingConflict,
+        text == null
+            ? ProvenanceFailure.missingLock
+            : ProvenanceFailure.mappingConflict,
         lockPath,
       );
     }
     if (row['version'] != (instance.version ?? '0.0.0')) {
-      return _Decision(
-        DartProvenance.unresolved([
-          ProvenanceCause(
-            ProvenanceOwner.lock,
-            ProvenanceFailure.versionConflict,
-            lockPath,
-          ),
-          ProvenanceCause(
-            ProvenanceOwner.targetManifest,
-            ProvenanceFailure.versionConflict,
-            versionPath,
-          ),
-        ]),
+      return _lockConflict(
+        lockPath,
+        ProvenanceFailure.versionConflict,
+        ProvenanceOwner.targetManifest,
+        p.join(instance.root, dartProjectFormat.mainManifestBasename),
       );
     }
     if (declaredSource.length > 1 ||
         (declaredSource.isNotEmpty && declaredSource.single != row['source'])) {
-      return _Decision(
-        DartProvenance.unresolved([
-          ProvenanceCause(
-            ProvenanceOwner.lock,
-            ProvenanceFailure.mappingConflict,
-            lockPath,
-          ),
-          ProvenanceCause(
-            declaredOwner,
-            ProvenanceFailure.mappingConflict,
-            declaredInput,
-          ),
-        ]),
+      return _lockConflict(
+        lockPath,
+        ProvenanceFailure.mappingConflict,
+        dependency.declaration.owner,
+        dependency.declaration.inputPath,
       );
     }
     return _Evidence((path: lockPath, row: Map.unmodifiable(row)));

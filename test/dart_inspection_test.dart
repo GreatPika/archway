@@ -26,6 +26,111 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'wide imports retain distinct sibling targets across a missing branch',
+    () async {
+      final names = [for (var i = 0; i < 32; i++) 'item$i.dart'];
+      final root = await dartFixture(
+        main: [
+          for (final name in names.take(23)) "import '$name';",
+          "import 'dart:io' if (dart.library.html) 'missing.dart';",
+          for (final name in names.skip(23)) "export '$name';",
+        ].join('\n'),
+      );
+      for (final name in names) {
+        await File('${root.path}/lib/app/$name').create();
+      }
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.status, 'incomplete');
+      expect(report.payload['tool_errors'], isEmpty);
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(
+        edges.map((edge) {
+          final target = jsonObject(edge['resolution']);
+          return (edge['specifier'], target['kind'], target['path']);
+        }),
+        [
+          for (final name in names.take(23)) (name, 'local', 'lib/app/$name'),
+          ('dart:io', 'builtin', null),
+          ('missing.dart', 'unresolved', null),
+          for (final name in names.skip(23)) (name, 'local', 'lib/app/$name'),
+        ],
+      );
+      expect(
+        jsonObjects(report.payload['unknowns']).single['code'],
+        'UNRESOLVED_IMPORT',
+      );
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    },
+  );
+
+  test(
+    'repeat checks detect same-size edits and newly added sources',
+    () async {
+      final root = await dartFixture(main: 'class A {}\n');
+      final file = File('${root.path}/lib/app/main.dart');
+      final stamp = file.lastModifiedSync();
+      Future<bool> Function()? replay;
+      Future<void> run() async {
+        replay = null;
+        final cli = CLI(onCheckedInputs: (check) => replay = check);
+        final result = await cli.run([
+          '--root',
+          root.path,
+          'check',
+        ], CliStreams(StringBuffer(), StringBuffer()));
+        expect(result, 0);
+      }
+
+      await run();
+      expect(await replay?.call(), isTrue);
+      file.writeAsStringSync('class B {}\n');
+      file.setLastModifiedSync(stamp);
+      expect(await replay?.call(), isFalse);
+      await run();
+      expect(await replay?.call(), isTrue);
+      File('${root.path}/lib/app/more.dart').createSync();
+      expect(await replay?.call(), isFalse);
+    },
+  );
+
+  test(
+    'ordered edges survive a window refill and a later parse error',
+    () async {
+      final root = await dartFixture(main: '');
+      final app = Directory('${root.path}/lib/app');
+      for (var i = 0; i < 132; i++) {
+        final name = i.toString().padLeft(3, '0');
+        final content = switch (i) {
+          0 => "import 'f005.dart';\n",
+          120 => "import 'f000.dart';\nexport 'f001.dart';\n",
+          129 => "import 'f002.dart';\n",
+          130 => "import 'f003.dart';\nclass Broken {\n",
+          131 => "import 'f004.dart';\n",
+          _ => '',
+        };
+        await File('${app.path}/f$name.dart').writeAsString(content);
+      }
+      final report = await Inspection(adapter: dartAdapterBinding)
+          .check(RepositorySelection(root.path));
+      expect(report.payload['tool_errors'], isEmpty);
+      final errors = jsonObjects(report.payload['unknowns']);
+      expect(errors.map((row) => (row['path'], row['code'])), [
+        ('lib/app/f130.dart', 'DART_PARSE_ERROR'),
+      ]);
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      expect(edges.map((edge) => (edge['source'], edge['specifier'])), [
+        ('lib/app/f000.dart', 'f005.dart'),
+        ('lib/app/f120.dart', 'f000.dart'),
+        ('lib/app/f120.dart', 'f001.dart'),
+        ('lib/app/f129.dart', 'f002.dart'),
+        ('lib/app/f130.dart', 'f003.dart'),
+        ('lib/app/f131.dart', 'f004.dart'),
+      ]);
+    },
+  );
+
   test('path-only direct ban survives confirmed unowned target', () async {
     final root = await dartFixture(
       main: "import '../orphan.dart';\n",

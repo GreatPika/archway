@@ -25,7 +25,9 @@ import 'support/dart_package_fixtures.dart'
         hostedPartFixture,
         isolatedGit,
         isolatedHosted,
-        pathFixture;
+        pathFixture,
+        prepare,
+        readLockedPackage;
 import 'support/dart_workspace_fixture.dart' show workspaceFixture;
 import 'support/json_values.dart';
 import 'support/yaml_scalar.dart' show replaceYamlScalar;
@@ -35,6 +37,37 @@ import 'support/yaml_scalar.dart' show replaceYamlScalar;
 // reference-local recovery, while valid aliases and remotes retain proved origins.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('a stale lock row affects only imports of that package', () async {
+    final root = await hostedFixture();
+    final path = await readLockedPackage(Directory.current, 'path');
+    final spec = File('${root.path}/pubspec.yaml');
+    await spec.writeAsString(
+      "  path: ${path['version']}\n",
+      mode: FileMode.append,
+    );
+    await prepare(root);
+    await File('${root.path}/lib/app/main.dart').writeAsString(
+      "import 'package:path/path.dart';\nimport 'package:collection/collection.dart';\n",
+    );
+    await replaceYamlScalar(
+      File('${root.path}/pubspec.lock'),
+      ['packages', 'collection', 'version'],
+      fixtureCollectionVersion,
+      _otherHostedVersion,
+    );
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(edges.map((edge) => jsonObject(edge['resolution'])['kind']), [
+      'external',
+      'unresolved',
+    ]);
+    expect(report.status, 'incomplete');
+    final issue = jsonObjects(report.payload['unknowns'])
+        .singleWhere((entry) => entry['code'] == 'UNRESOLVED_IMPORT');
+    expect(issue['message'], contains('installed version conflicts'));
+  });
+
   test(
     'direct entry proof loss keeps real command partial and known denial',
     () async {

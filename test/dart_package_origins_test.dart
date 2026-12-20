@@ -28,6 +28,34 @@ import 'support/json_values.dart';
 // override metadata. Each callback owns its full physical origin/control setup.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity
 void main() {
+  test('shared SDK and local targets retain each import and export', () async {
+    const imports =
+        "import 'dart:async';\nimport 'package:fixture/core/private.dart';";
+    final root = await dartFixture(main: imports);
+    final sibling = File('${root.path}/lib/app/nested/second.dart');
+    await sibling.parent.create();
+    await sibling.writeAsString(imports.replaceAll('import', 'export'));
+    final report = await Inspection(adapter: dartAdapterBinding)
+        .check(RepositorySelection(root.path));
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(
+      edges.map(
+        (edge) => (
+          edge['source'],
+          edge['kind'],
+          jsonObject(edge['resolution'])['kind'],
+        ),
+      ),
+      [
+        ('lib/app/main.dart', 'import', 'builtin'),
+        ('lib/app/main.dart', 'import', 'local'),
+        ('lib/app/nested/second.dart', 'export', 'builtin'),
+        ('lib/app/nested/second.dart', 'export', 'local'),
+      ],
+    );
+    expect(report.payload['unknowns'], isEmpty);
+  });
+
   test('direct package rules use physical aliases and canonical entries', () async {
     final root = await hostedFixture();
     final configFile = File('${root.path}/.dart_tool/package_config.json');

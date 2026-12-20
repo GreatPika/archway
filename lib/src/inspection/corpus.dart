@@ -3,6 +3,7 @@
 // ignore_for_file: number-of-imports
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
@@ -27,7 +28,13 @@ Future<CanonicalCorpus> enumerateCorpus(
   List<Map<String, Object?>> unknowns,
   List<Map<String, Object?>> warnings, {
   required bool Function() isCancelled,
-}) => _CorpusTraversal(plan, inputs, unknowns, warnings, isCancelled).run();
+}) => _CorpusTraversal(
+  plan,
+  (root: inputs.root, add: inputs.add),
+  unknowns,
+  warnings,
+  isCancelled,
+).run();
 
 // The invocation owns boundary dispatch and native recursion.
 // Inventories stay local to their visit. Compact facts survive acquisition.
@@ -37,7 +44,7 @@ Future<CanonicalCorpus> enumerateCorpus(
 // ignore: response-for-class, weighted-methods-per-class, coupling-between-object-classes, number-of-methods
 class _CorpusTraversal {
   final Plan plan;
-  final ObservedInputs inputs;
+  final ({String root, void Function(InputObservation) add}) inputs;
   final List<Map<String, Object?>> unknowns;
   final List<Map<String, Object?>> warnings;
   final bool Function() isCancelled;
@@ -892,3 +899,102 @@ class _SearchProgress {
 }
 
 String _directoryPath(String path) => path == './' ? path : '$path/';
+
+typedef _TraversalResult = ({
+  CanonicalCorpus corpus,
+  List<InputObservation> rows,
+  List<Map<String, Object?>> unknowns,
+  List<Map<String, Object?>> warnings,
+});
+
+// Keep the mutable traversal in one isolate. Only the caller publishes
+// original observations and diagnostics, in traversal order.
+Future<CanonicalCorpus> enumerateDetached(
+  Plan plan,
+  ObservedInputs inputs,
+  ({List<Map<String, Object?>> unknowns, List<Map<String, Object?>> warnings})
+  diagnostics,
+  ({Future<void>? signal, bool Function() isCancelled}) cancellation,
+) async {
+  final (:unknowns, :warnings) = diagnostics;
+  final (:signal, :isCancelled) = cancellation;
+  final _TraversalResult result;
+  try {
+    result = await _startTraversal(plan, inputs.root, signal, isCancelled);
+  } on Object {
+    unknowns.add(
+      inspectionDiagnostic(
+        'CORPUS_ENUMERATION_FAILED',
+        'Could not deliver source inventory. Repeating traversal locally.',
+      ),
+    );
+    return enumerateCorpus(
+      plan,
+      inputs,
+      unknowns,
+      warnings,
+      isCancelled: isCancelled,
+    );
+  }
+  for (final row in result.rows) {
+    inputs.add(row);
+  }
+  unknowns.addAll(result.unknowns);
+  warnings.addAll(result.warnings);
+  return result.corpus;
+}
+
+// Never send the runtime, callbacks, or the ledger to a worker.
+Future<_TraversalResult> _remoteTraversal(
+  Plan plan,
+  String root,
+  SendPort ready,
+) => Isolate.run(() async {
+  final rows = <InputObservation>[];
+  final unknowns = <Map<String, Object?>>[];
+  final warnings = <Map<String, Object?>>[];
+  final stop = ReceivePort();
+  var cancelled = false;
+  stop.listen((_) {
+    cancelled = true;
+  });
+  ready.send(stop.sendPort);
+  try {
+    final corpus = await _CorpusTraversal(
+      plan,
+      (root: root, add: rows.add),
+      unknowns,
+      warnings,
+      () => cancelled,
+    ).run();
+    return (corpus: corpus, rows: rows, unknowns: unknowns, warnings: warnings);
+  } finally {
+    stop.close();
+  }
+});
+
+Future<_TraversalResult> _startTraversal(
+  Plan plan,
+  String root,
+  Future<void>? signal,
+  bool Function() isCancelled,
+) async {
+  final ready = ReceivePort();
+  SendPort? stop;
+  ready.listen((port) {
+    stop = port as SendPort;
+    if (isCancelled()) stop?.send(null);
+  });
+  signal
+      ?.then<void>(
+        (_) => stop?.send(null),
+        onError: (Object _) => stop?.send(null),
+      )
+      .ignore();
+  try {
+    return await _remoteTraversal(plan, root, ready.sendPort);
+  } finally {
+    ready.close();
+    stop = null;
+  }
+}

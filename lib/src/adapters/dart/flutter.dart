@@ -183,12 +183,11 @@ class FlutterSdk {
   }
 
   // Keep applicability, selected-package proof, optional lock and required
-  // embedder proof ordered; the compiler supplies both logical URIs and target.
+  // embedder proof ordered; the resolver selects the compiler identity and target.
   // Requested short-file projection belongs to the same successful trust join.
   // ignore: halstead-volume, number-of-parameters, source-lines-of-code, cyclomatic-complexity
   DartProvenance builtin(
-    Uri actualUri,
-    Uri sourceUri,
+    Uri identity,
     String target,
     DriverBasedAnalysisContext context,
     FlutterBuiltinInputs inputs, {
@@ -206,7 +205,7 @@ class FlutterSdk {
     }
     final candidate = (
       name: name,
-      identity: actualUri.scheme == 'dart' ? actualUri : sourceUri,
+      identity: identity,
       target: target,
       configPath: configPath,
     );

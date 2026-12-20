@@ -46,6 +46,10 @@ String _canonicalEndpoint(InputObservation observation) {
   if (canonical == null) {
     throw StateError('Completed native observation has no canonical endpoint');
   }
+  final native = observation.native;
+  if (isPlainAbsolutePosixPath(native) && canonical == 'file://$native') {
+    return native;
+  }
   return PhysicalPaths.fromFileUri(Uri.parse(canonical));
 }
 
@@ -470,14 +474,22 @@ class DartResources implements afs.ResourceProvider {
     return item == null ? null : DartResourceAdmission._(path, item);
   }
 
-  /// Qualification is eligibility only; it neither records nor answers absence.
-  bool qualifiesMissingManifest(String path) =>
-      allowsOverlappingAcquisition &&
-      isPlainAbsolutePosixPath(path) &&
-      FileSystemEntity.typeSync(path, followLinks: false) ==
-          FileSystemEntityType.notFound &&
-      FileSystemEntity.typeSync('${p.dirname(path)}/.') ==
-          FileSystemEntityType.directory;
+  /// Separate regular and missing probes before dispatch. This sample
+  /// never answers existence. Null keeps uncertain and aliased leaves serial.
+  bool? metadataProbePresence(String path) {
+    if (!allowsOverlappingAcquisition ||
+        !isPlainAbsolutePosixPath(path, allowPlus: true)) {
+      return null;
+    }
+    final kind = FileSystemEntity.typeSync(path, followLinks: false);
+    if (kind == FileSystemEntityType.file) return true;
+    if (kind == FileSystemEntityType.notFound &&
+        FileSystemEntity.typeSync('${p.dirname(path)}/.') ==
+            FileSystemEntityType.directory) {
+      return false;
+    }
+    return null;
+  }
 
   /// Pub may climb only after this operation records complete terminal absence.
   /// Analyzer's optional marker probes retain their separate `_exists` policy.
@@ -809,22 +821,28 @@ class DartResources implements afs.ResourceProvider {
         terminalType != FileSystemEntityType.notFound) {
       throw FileSystemException('Cannot verify absent analyzer input', path);
     }
-    final route = PhysicalPaths.trace(
-      path,
-      terminalNoFollowType: terminalType,
-      forFileRead: bytes == null && mode != _InputMode.absent,
-      onLink: mode == _InputMode.absent
-          ? (link) {
-              if (fileUri(link) == fileUri(path)) {
-                throw FileSystemException(
-                  'Cannot verify absent analyzer input',
-                  path,
-                );
-              }
-            }
-          : null,
-      prefixes: prefixes,
-    );
+    final forFileRead = bytes == null && mode != _InputMode.absent;
+    final direct = terminalType == null
+        ? PhysicalPaths.directRoute(path, forFileRead: forFileRead)
+        : null;
+    final route =
+        direct ??
+        PhysicalPaths.trace(
+          path,
+          terminalNoFollowType: terminalType,
+          forFileRead: forFileRead,
+          onLink: mode == _InputMode.absent
+              ? (link) {
+                  if (fileUri(link) == fileUri(path)) {
+                    throw FileSystemException(
+                      'Cannot verify absent analyzer input',
+                      path,
+                    );
+                  }
+                }
+              : null,
+          prefixes: prefixes,
+        );
     final hops = route.hops;
     final type = terminalType ?? FileSystemEntity.typeSync(path);
     final kind = observationKind(type);
@@ -844,7 +862,9 @@ class DartResources implements afs.ResourceProvider {
         route,
       );
     } else {
-      canonical = fileUri(File(path).resolveSymbolicLinksSync());
+      canonical = fileUri(
+        direct?.path ?? File(path).resolveSymbolicLinksSync(),
+      );
       if (needsCanonicalBracket(route.path, canonical)) {
         final beforeEndpoint = PhysicalPaths.trace(route.path);
         final beforeOriginal = PhysicalPaths.trace(path, prefixes: prefixes);

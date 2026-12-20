@@ -30,6 +30,8 @@ typedef DartFolderReadSchedule = Future<DartResourceAdmission?> Function(
 
 typedef _PhysicalTarget = ({String logical, String canonical});
 
+typedef _TargetEvidence = ({_PhysicalTarget physical, DartProvenance builtin});
+
 class _TargetFailure implements Exception {
   final ProvenanceCause cause;
   const _TargetFailure(this.cause);
@@ -55,9 +57,9 @@ class DartTargetResolver {
     json: _pubDecodes.json,
     yaml: _pubDecodes.yaml,
   );
-  final _pendingRoots = _PendingOperations<String>();
-  final _pendingManifests = _PendingOperations<bool>();
-  final _PackageFolderReads _packageFolders;
+  late final _targets = _TargetReads(_resources);
+  final _pendingRoots = _PendingOperations<String, String>();
+  final _PackageReads _packageReads;
 
   DartTargetResolver(
     this._root,
@@ -67,7 +69,7 @@ class DartTargetResolver {
     this._flutterSdk, {
     required DartFolderReadSchedule scheduleFolderRead,
     this._entryFileKeys = const {},
-  }) : _packageFolders = _PackageFolderReads(_resources, scheduleFolderRead);
+  }) : _packageReads = _PackageReads(_resources, scheduleFolderRead);
 
   // Each call supplies distinct compiler target/URI/context evidence and its
   // library/part constraints; project dependencies are immutable resolver fields.
@@ -96,110 +98,71 @@ class DartTargetResolver {
         ]),
       );
     }
-    final _PhysicalTarget physical;
-    try {
-      physical = _observeTarget(target, libraryTarget, expectedCanonical);
-    } on _TargetFailure catch (error) {
-      return DartProvenanceStep.value(DartUnresolvedTarget([error.cause]));
-    }
-    return _classify(
-      actualUri,
-      sourceUri,
-      physical,
-      context,
-      sourcePath,
-      cancelled,
-    ).map((origin) {
-      final key = origin.dependencyKey;
-      return switch (origin.origin) {
-        DartOrigin.builtin when key != null => DartBuiltinTarget(
-          (actualUri.scheme == 'dart' ? actualUri : sourceUri).toString(),
-          key,
-          entryFile: origin.entryFile,
-          entryFileFailure: origin.entryFileFailure,
-        ),
-        DartOrigin.external when key != null => DartExternalTarget(
-          sourceUri.toString(),
-          key,
-          entryFile: origin.entryFile,
-          entryFileFailure: origin.entryFileFailure,
-        ),
-        DartOrigin.local => _localResolution(physical),
-        _ => DartUnresolvedTarget(origin.causes),
-      };
-    });
-  }
-
-  _PhysicalTarget _observeTarget(
-    state.FileState target,
-    bool libraryTarget,
-    String? expectedCanonical,
-  ) {
     final invalid = _validateTarget(target, libraryTarget);
     if (invalid != null) {
-      throw _TargetFailure(invalid);
+      return DartProvenanceStep.value(DartUnresolvedTarget([invalid]));
     }
+
+    // Compiler validation belongs to each operand. Only the same pending
+    // physical read and SDK identity proof can serve multiple sources.
     final logical = target.path;
-    final String canonical;
-    const operation = 'DartResources.record';
-    try {
-      canonical = _resources
-          .recordInput(logical)
-          .canonicalPath(expectedKind: 'file');
-    } on Object catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        _TargetFailure(
-          ProvenanceCause(
-            ProvenanceOwner.target,
-            ProvenanceFailure.pathFailure,
-            logical,
-            operation,
-            safeDartFailure(error, operation),
-          ),
-        ),
-        stackTrace,
-      );
-    }
-    if (expectedCanonical != null && canonical != expectedCanonical) {
-      throw _TargetFailure(
-        ProvenanceCause(
-          ProvenanceOwner.target,
-          ProvenanceFailure.mappingConflict,
-          logical,
-        ),
-      );
-    }
-    return (logical: logical, canonical: canonical);
+    final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
+    return DartProvenanceStep.guarded(
+      () {
+        final evidence = _targets.acquire(
+          (context: context, logical: logical, identity: identity),
+          expectedCanonical,
+          (path) => _builtinOrigin(identity, path, context),
+          cancelled,
+        );
+        return evidence.then((value) {
+          final (:physical, :builtin) = value;
+          final origin =
+              identity.scheme == 'dart' || builtin.origin == DartOrigin.builtin
+              ? DartProvenanceStep.value(builtin)
+              : _packageOrigin(
+                  actualUri,
+                  physical,
+                  context,
+                  sourcePath,
+                  builtin,
+                  cancelled,
+                );
+          return origin.map(
+            (result) => _resolution(result, identity, sourceUri, physical),
+          );
+        });
+      },
+      (error, stack) {
+        if (error is _TargetFailure) return DartUnresolvedTarget([error.cause]);
+        Error.throwWithStackTrace(error, stack);
+      },
+    );
   }
 
-  ProvenanceCause? _validateTarget(state.FileState target, bool libraryTarget) {
-    var operation = 'FileState.exists';
-    try {
-      if (!target.exists) {
-        return ProvenanceCause(
-          ProvenanceOwner.target,
-          ProvenanceFailure.compilerTargetUnavailable,
-          target.path,
-        );
-      }
-      operation = 'FileState.kind';
-      if (libraryTarget && target.kind is! state.LibraryFileKind) {
-        return ProvenanceCause(
-          ProvenanceOwner.target,
-          ProvenanceFailure.invalidTarget,
-          target.path,
-        );
-      }
-    } on Object catch (error) {
-      return ProvenanceCause(
-        ProvenanceOwner.target,
-        ProvenanceFailure.readFailure,
-        target.path,
-        operation,
-        safeDartFailure(error, operation),
-      );
-    }
-    return null;
+  DartTargetResolution _resolution(
+    DartProvenance origin,
+    Uri identity,
+    Uri sourceUri,
+    _PhysicalTarget physical,
+  ) {
+    final key = origin.dependencyKey;
+    return switch (origin.origin) {
+      DartOrigin.builtin when key != null => DartBuiltinTarget(
+        identity.toString(),
+        key,
+        entryFile: origin.entryFile,
+        entryFileFailure: origin.entryFileFailure,
+      ),
+      DartOrigin.external when key != null => DartExternalTarget(
+        sourceUri.toString(),
+        key,
+        entryFile: origin.entryFile,
+        entryFileFailure: origin.entryFileFailure,
+      ),
+      DartOrigin.local => _localResolution(physical),
+      _ => DartUnresolvedTarget(origin.causes),
+    };
   }
 
   // The selected mapping, real failed operation, fallback-only rejection and
@@ -258,56 +221,34 @@ class DartTargetResolver {
     return const DartProvenance.notApplicable();
   }
 
-  // Compiler URI identity, observed physical target and source context jointly
-  // determine SDK/Flutter admission before package provenance is attempted.
-  // ignore: number-of-parameters
-  DartProvenanceStep<DartProvenance> _classify(
-    Uri actualUri,
-    Uri sourceUri,
-    _PhysicalTarget physical,
+  DartProvenance _builtinOrigin(
+    Uri identity,
+    String canonical,
     DriverBasedAnalysisContext context,
-    String sourcePath,
-    bool Function()? cancelled,
   ) {
-    final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
-    final sdk = _sdkOrigin(identity, physical.canonical);
-    if (!sdk.notApplicable) {
-      return DartProvenanceStep.value(sdk);
-    }
+    final sdk = _sdkOrigin(identity, canonical);
+    if (!sdk.notApplicable) return sdk;
     final flutter =
         _flutterSdk?.builtin(
-          actualUri,
-          sourceUri,
-          physical.canonical,
+          identity,
+          canonical,
           context,
           _flutterInputs,
           entryFileKeys: _entryFileKeys,
         ) ??
         const DartProvenance.notApplicable();
-    if (flutter.origin == DartOrigin.builtin) {
-      return DartProvenanceStep.value(flutter);
+    if (flutter.origin == DartOrigin.builtin || identity.scheme != 'dart') {
+      return flutter;
     }
-    if (identity.scheme == 'dart') {
-      return DartProvenanceStep.value(
-        DartProvenance.unresolved([
-          if (sdk.causes.isEmpty)
-            const ProvenanceCause(
-              ProvenanceOwner.sdk,
-              ProvenanceFailure.mappingConflict,
-            ),
-          ...sdk.causes,
-          ...flutter.causes,
-        ]),
-      );
-    }
-    return _packageOrigin(
-      actualUri,
-      physical,
-      context,
-      sourcePath,
-      flutter,
-      cancelled,
-    );
+    return DartProvenance.unresolved([
+      if (sdk.causes.isEmpty)
+        const ProvenanceCause(
+          ProvenanceOwner.sdk,
+          ProvenanceFailure.mappingConflict,
+        ),
+      ...sdk.causes,
+      ...flutter.causes,
+    ]);
   }
 
   // Pub's contextual source/target join needs the preceding Flutter outcome to
@@ -338,14 +279,24 @@ class DartTargetResolver {
             ), cancelled),
       manifestExists: cancelled == null
           ? null
-          : (path, owner, prefixes) => _manifestExists(context, (
+          : (path, owner, prefixes) => _packageReads.manifestExists(context, (
               path: path,
               owner: owner,
               prefixes: prefixes,
             ), cancelled),
-      candidateFolder: (path, prefixes, position) => _packageFolders.observe(
+      readIfPresent: (path, owner, read) => _packageReads.readIfPresent(
+        (context: context, path: path, owner: owner),
+        read,
+        cancelled,
+      ),
+      readText: (path, owner, read) => _packageReads.readText(
+        (context: context, path: path, owner: owner),
+        read,
+        cancelled,
+      ),
+      candidateFolder: (folder, prefixes, position) => _packageReads.observe(
         context,
-        (path: path, prefixes: prefixes, position: position),
+        (folder: folder, prefixes: prefixes, position: position),
         cancelled,
       ),
       cancelled: cancelled,
@@ -440,8 +391,119 @@ class DartTargetResolver {
       cancelled,
     );
   }
+}
 
-  DartProvenanceStep<bool> _manifestExists(
+ProvenanceCause? _validateTarget(state.FileState target, bool libraryTarget) {
+  var operation = 'FileState.exists';
+  try {
+    if (!target.exists) {
+      return ProvenanceCause(
+        ProvenanceOwner.target,
+        ProvenanceFailure.compilerTargetUnavailable,
+        target.path,
+      );
+    }
+    operation = 'FileState.kind';
+    if (libraryTarget && target.kind is! state.LibraryFileKind) {
+      return ProvenanceCause(
+        ProvenanceOwner.target,
+        ProvenanceFailure.invalidTarget,
+        target.path,
+      );
+    }
+  } on Object catch (error) {
+    return ProvenanceCause(
+      ProvenanceOwner.target,
+      ProvenanceFailure.readFailure,
+      target.path,
+      operation,
+      safeDartFailure(error, operation),
+    );
+  }
+  return null;
+}
+
+class _TargetReads {
+  final DartResources _resources;
+  final _pending = _PendingOperations<(String, Uri), _TargetEvidence>();
+
+  _TargetReads(this._resources);
+
+  DartProvenanceStep<_TargetEvidence> acquire(
+    ({DriverBasedAnalysisContext context, String logical, Uri identity})
+    request,
+    String? expectedCanonical,
+    DartProvenance Function(String) builtin,
+    bool Function()? cancelled,
+  ) {
+    final (:context, :logical, :identity) = request;
+    _TargetEvidence read() {
+      final physical = _observeTarget(logical, expectedCanonical);
+      return (physical: physical, builtin: builtin(physical.canonical));
+    }
+
+    if (cancelled == null ||
+        expectedCanonical != null ||
+        !_resources.allowsOverlappingAcquisition ||
+        !isPlainAbsolutePosixPath(logical, allowPlus: true)) {
+      return DartProvenanceStep.value(read());
+    }
+    return _pending.acquire(
+      (
+        context: context,
+        path: (logical, identity),
+        owner: ProvenanceOwner.target,
+      ),
+      read,
+      cancelled,
+    );
+  }
+
+  _PhysicalTarget _observeTarget(String logical, String? expectedCanonical) {
+    final String canonical;
+    const operation = 'DartResources.record';
+    try {
+      canonical = _resources
+          .recordInput(logical)
+          .canonicalPath(expectedKind: 'file');
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        _TargetFailure(
+          ProvenanceCause(
+            ProvenanceOwner.target,
+            ProvenanceFailure.pathFailure,
+            logical,
+            operation,
+            safeDartFailure(error, operation),
+          ),
+        ),
+        stackTrace,
+      );
+    }
+    if (expectedCanonical != null && canonical != expectedCanonical) {
+      throw _TargetFailure(
+        ProvenanceCause(
+          ProvenanceOwner.target,
+          ProvenanceFailure.mappingConflict,
+          logical,
+        ),
+      );
+    }
+    return (logical: logical, canonical: canonical);
+  }
+}
+
+class _PackageReads {
+  final _pendingManifests = _PendingOperations<(String, bool), bool>();
+  final _pendingMetadata = _PendingOperations<(String, bool), String?>();
+  final _pendingTexts = _PendingOperations<String, String>();
+  final DartResources _resources;
+  final _PendingOperations<String, DartResourceAdmission?> _pending;
+
+  _PackageReads(this._resources, DartFolderReadSchedule schedule)
+    : _pending = _PendingOperations(schedule: schedule);
+
+  DartProvenanceStep<bool> manifestExists(
     DriverBasedAnalysisContext context,
     ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
     request,
@@ -451,30 +513,64 @@ class DartTargetResolver {
     final (:path, :owner, :prefixes) = request;
     bool acquire() =>
         provenanceManifestExists(path, owner, _resources, prefixes: prefixes);
-    if (!_resources.qualifiesMissingManifest(path)) {
+    final presence = _resources.metadataProbePresence(path);
+    if (presence == null) {
       return DartProvenanceStep.value(acquire());
     }
     return _pendingManifests.acquire(
-      (context: context, path: path, owner: owner),
+      (context: context, path: (path, presence), owner: owner),
       acquire,
       cancelled,
     );
   }
-}
 
-class _PackageFolderReads {
-  final DartResources _resources;
-  final _PendingOperations<DartResourceAdmission?> _pending;
+  DartProvenanceStep<String?> readIfPresent(
+    ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
+    request,
+    String? Function() read,
+    bool Function()? cancelled,
+  ) {
+    if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
+    if (cancelled == null) return DartProvenanceStep.value(read());
+    final (:context, :path, :owner) = request;
+    final presence = _resources.metadataProbePresence(path);
+    if (presence == null) return DartProvenanceStep.value(read());
+    return _pendingMetadata.acquire(
+      (context: context, path: (path, presence), owner: owner),
+      read,
+      cancelled,
+    );
+  }
 
-  _PackageFolderReads(this._resources, DartFolderReadSchedule schedule)
-    : _pending = _PendingOperations(schedule: schedule);
+  // Config and MAIN requests have distinct owners. Only the pending native
+  // read is shared; each classification decodes and validates its own input.
+  DartProvenanceStep<String> readText(
+    ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
+    request,
+    String Function() read,
+    bool Function()? cancelled,
+  ) {
+    if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
+    if (cancelled == null ||
+        !_resources.allowsOverlappingAcquisition ||
+        !isPlainAbsolutePosixPath(request.path, allowPlus: true)) {
+      return DartProvenanceStep.value(read());
+    }
+    return _pendingTexts.acquire(request, read, cancelled);
+  }
 
   DartProvenanceStep<DartResourceAdmission?> observe(
     DriverBasedAnalysisContext context,
-    ({String path, PhysicalPathPrefixes? prefixes, int position}) request,
+    ({
+      DartPackageFolderSpelling folder,
+      PhysicalPathPrefixes? prefixes,
+      int position,
+    })
+    request,
     bool Function()? cancelled,
   ) {
-    final (:path, :prefixes, :position) = request;
+    final (:folder, :prefixes, :position) = request;
+    final path = folder.libPath;
     if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
     DartResourceAdmission? read() =>
         _resources.observeFolder(path, prefixes: prefixes);
@@ -482,7 +578,7 @@ class _PackageFolderReads {
     // Only pending folder reads share it; every other lexical guard is unchanged.
     if (cancelled == null ||
         !_resources.allowsOverlappingAcquisition ||
-        !isPlainAbsolutePosixPath(path, allowPlus: true)) {
+        !folder.hasPlainLibPath) {
       return DartProvenanceStep.value(read());
     }
     return _pending.acquire(
@@ -495,17 +591,17 @@ class _PackageFolderReads {
 }
 
 /// Each typed instance is a distinct operation namespace, never a result cache.
-class _PendingOperations<T> {
+class _PendingOperations<K, T> {
   _PendingOperations({this.schedule});
   final Future<T> Function(T Function(), int)? schedule;
   final _contexts =
       Map<
         DriverBasedAnalysisContext,
-        Map<(String, ProvenanceOwner), Future<T>>
+        Map<(K, ProvenanceOwner), Future<T>>
       >.identity();
 
   DartProvenanceStep<T> acquire(
-    ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
+    ({DriverBasedAnalysisContext context, K path, ProvenanceOwner owner})
     request,
     T Function() acquire,
     bool Function() cancelled, {

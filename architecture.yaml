@@ -129,7 +129,7 @@ external_dependencies:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart, package:yaml/src/parser.dart, package:yaml/src/event.dart]}}
     inspection:
-      allow: [dart:async, dart:io, package:path, package:unorm_dart]
+      allow: [dart:async, dart:io, dart:isolate, package:path, package:unorm_dart]
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
@@ -138,7 +138,7 @@ external_dependencies:
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
     observations:
-      allow: [dart:async, dart:convert, dart:io, package:crypto, package:path, package:unorm_dart]
+      allow: [dart:async, dart:convert, dart:io, dart:isolate, package:crypto, package:path, package:unorm_dart]
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
@@ -201,6 +201,12 @@ forbidden_dependencies:
       - {path: lib/src/observations/observations.dart}
       - {path: lib/src/runtime/runtime_process.dart}
       - {path: lib/src/policy_loading/policy_loader.dart}
+  use-isolate:
+    from: [{path: lib/}, {path: bin/}]
+    to: [{dependency: dart:isolate}]
+    except_from:
+      - {path: lib/src/inspection/corpus.dart}
+      - {path: lib/src/observations/observed_inputs.dart}
   use-collection:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:collection}]

@@ -10,6 +10,12 @@ import '../core/plan/repository_path.dart';
 import 'physical_paths.dart';
 import '../core/assessment/input_observation.dart';
 
+/// Detached native work cannot inherit filesystem overrides or caller zones.
+bool get canIsolateObservations =>
+    IOOverrides.current == null &&
+    Zone.current == Zone.root &&
+    Platform.numberOfProcessors > 1;
+
 String inventoryEntryKind(FileSystemEntityType type) => switch (type) {
   FileSystemEntityType.file => 'file',
   FileSystemEntityType.directory => 'directory',
@@ -748,12 +754,11 @@ Future<ObservedInputAcquisition> _acquireInput(
   String? inventoryHash;
   var entries = const <ObservedInventoryEntry>[];
   if (kind == 'absent') {
-    final noFollow = await captureInputOperation(
-      'inspect kind',
+    final noFollow = await _inspectNoFollow(
       native,
       corpusRoot,
-      () => FileSystemEntity.type(native, followLinks: false),
-      onRefusal: onRefusal,
+      onRefusal,
+      synchronous: nativeOperations,
     );
     requireResolvableAbsence(native, noFollow, route);
     if (admittedType != null) {
@@ -826,12 +831,11 @@ Future<ObservedInputAcquisition> _acquireInput(
       requireCorpusKind(
         native,
         admittedType,
-        await captureInputOperation(
-          'inspect kind',
+        await _inspectNoFollow(
           native,
           corpusRoot,
-          () => FileSystemEntity.type(native, followLinks: false),
-          onRefusal: onRefusal,
+          onRefusal,
+          synchronous: nativeOperations,
         ),
         root: corpusRoot,
         onRefusal: onRefusal,
@@ -885,7 +889,7 @@ Future<ObservedInputAcquisition> _acquireInput(
       final inventory = await _acquireInventory(
         native,
         canonical,
-        route.hops,
+        (hops: route.hops, nativeOperations: nativeOperations),
         retainEntries ? corpusRoot : null,
         onRefusal,
       );
@@ -914,7 +918,7 @@ Future<ObservedInputAcquisition> _acquireInput(
 Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
   String native,
   String canonical,
-  List<Map<String, String>> hops,
+  ({List<Map<String, String>> hops, bool nativeOperations}) route,
   String? corpusRoot,
   void Function(InputRefusal)? onRefusal,
 ) async {
@@ -925,7 +929,7 @@ Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
       corpusRoot,
       () => _directoryInventory(
         native,
-        retainEntries: corpusRoot != null,
+        nativeOperations: route.nativeOperations,
         root: corpusRoot,
         onRefusal: onRefusal,
       ),
@@ -936,7 +940,7 @@ Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
     final after = _sampleCorpusKind(native, corpusRoot, onRefusal: onRefusal);
     if (after.type != FileSystemEntityType.directory ||
         after.canonical != canonical ||
-        jsonEncode(after.hops) != jsonEncode(hops)) {
+        jsonEncode(after.hops) != jsonEncode(route.hops)) {
       rethrow;
     }
     Error.throwWithStackTrace(
@@ -947,7 +951,7 @@ Future<({String hash, List<ObservedInventoryEntry> entries})> _acquireInventory(
           observedFileUri(native),
           canonical,
           corpusRoot,
-          hops,
+          route.hops,
         ),
         failure,
       ),
@@ -970,27 +974,41 @@ bool _hasBoundedFileSize(String native) {
   }
 }
 
+Future<FileSystemEntityType> _inspectNoFollow(
+  String path,
+  String? root,
+  void Function(InputRefusal)? onRefusal, {
+  required bool synchronous,
+}) => captureInputOperation<FileSystemEntityType>(
+  'inspect kind',
+  path,
+  root,
+  () => synchronous
+      ? FileSystemEntity.typeSync(path, followLinks: false)
+      : FileSystemEntity.type(path, followLinks: false),
+  onRefusal: onRefusal,
+);
+
 // Validate and hash one complete immediate listing before returning either the
 // names used for traversal or their identity. Later acquisitions list afresh.
 Future<({String hash, List<ObservedInventoryEntry> entries})>
 _directoryInventory(
   String native, {
-  required bool retainEntries,
+  required bool nativeOperations,
   String? root,
   void Function(InputRefusal)? onRefusal,
 }) async {
   final inventory = ObservationInventory(native);
-  final entries = retainEntries ? <ObservedInventoryEntry>[] : null;
+  final entries = root != null ? <ObservedInventoryEntry>[] : null;
   var entriesSinceYield = 0;
   await for (final entry in observedDirectoryEntries(native)) {
     (Zone.current[#archwayBeforeInventoryEntryStat] as void Function(String)?)
         ?.call(entry.path);
-    final kind = await captureInputOperation(
-      'inspect kind',
+    final kind = await _inspectNoFollow(
       entry.path,
       root,
-      () => FileSystemEntity.type(entry.path, followLinks: false),
-      onRefusal: onRefusal,
+      onRefusal,
+      synchronous: nativeOperations && isPlainAbsolutePosixPath(entry.path),
     );
     inventory.add(entry, kind);
     entries?.add((path: entry.path, type: kind));

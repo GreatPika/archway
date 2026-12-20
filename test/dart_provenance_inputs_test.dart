@@ -27,6 +27,35 @@ void main() {
     addTearDown(() => root.deleteSync(recursive: true));
   });
 
+  test(
+    'folder observations retain transient children and redirected parents',
+    () async {
+      final parent = Directory('${root.path}/pkg+1')..createSync();
+      final lib = Directory('${parent.path}/lib')..createSync();
+      final other = Directory('${root.path}/other/lib')
+        ..createSync(recursive: true);
+      await resources.withExtractionDerivations(() async {
+        String? endpoint() => resources
+            .observeFolder(lib.path)
+            ?.canonicalPath(expectedKind: 'directory');
+        expect(endpoint(), lib.path);
+        final marker = File('${lib.path}/entry')..createSync();
+        expect(endpoint(), lib.path);
+        marker.deleteSync();
+        expect(endpoint(), lib.path);
+        parent.renameSync('${root.path}/original');
+        Link(parent.path).createSync('other');
+        expect(endpoint(), other.path);
+      });
+      final rows = resources.observations.where(
+        (row) => row.native == lib.path,
+      );
+      expect(rows.map((row) => row.hash).toSet(), hasLength(2));
+      expect(rows.last.symlinkHops.single['target'], 'other');
+    },
+    skip: Platform.isWindows ? 'POSIX symbolic links' : false,
+  );
+
   test('warm runtime replays original success and classified failure without another launch or stale invocation', () async {
     final program = File('${root.path}/mismatch.dart')
       ..writeAsStringSync(
