@@ -10,12 +10,11 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.4.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.5.0}}'
 archway --help
 ```
 
-To upgrade, repeat the command with the desired [release tag](https://github.com/GreatPika/archway/releases).
-Use that tag’s README for the matching policy format.
+[Release notes](https://github.com/GreatPika/archway/releases)
 
 ## Catch a forbidden import
 
