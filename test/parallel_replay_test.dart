@@ -20,6 +20,16 @@ void main() {
     expect(inputs.changed, contains(last.uri.toString()));
   });
 
+  group(
+    'worker recovery',
+    _workerRecovery,
+    skip: Platform.numberOfProcessors < 2
+        ? 'Requires parallel execution.'
+        : false,
+  );
+}
+
+void _workerRecovery() {
   test(
     'failed worker delivery cannot hide changes in the same group',
     () async {
@@ -28,9 +38,16 @@ void main() {
       expect(inputs.rechecked, isFalse);
       expect(failures.values.single.operation, 'deliver input recheck');
     },
-    skip: Platform.numberOfProcessors < 2
-        ? 'Requires parallel execution.'
-        : false,
+  );
+
+  test(
+    'a worker exiting mid-replay loses neither earlier nor later changes',
+    () async {
+      final (:inputs, :failures, :expected) = await _interruptedReplay();
+      expect(failures.values.single.operation, 'deliver input recheck');
+      expect(inputs.rechecked, isFalse);
+      expect(inputs.changed, orderedEquals(expected));
+    },
   );
 }
 
@@ -112,4 +129,57 @@ _failedDelivery() async {
   final failures = InputReplayFailures();
   await Zone.root.run(() => inputs.recheck(failures: failures));
   return (inputs: inputs, failures: failures, file: file);
+}
+
+Future<
+  ({ObservedInputs inputs, InputReplayFailures failures, List<String> expected})
+>
+_interruptedReplay() async {
+  final root = await _temporary();
+  final inputs = ObservedInputs(root.path);
+  final exited = ReceivePort();
+  addTearDown(exited.close);
+  final expected = await _changedRows(inputs, exited.sendPort);
+  final failures = InputReplayFailures();
+  await Zone.root.run(() => inputs.recheck(failures: failures));
+  expect(await exited.first, 'exiting');
+  return (inputs: inputs, failures: failures, expected: expected);
+}
+
+Future<List<String>> _changedRows(
+  ObservedInputs inputs,
+  SendPort notice,
+) async {
+  final expected = <String>[];
+  for (var i = 0; i < 520; i++) {
+    final file = File('${inputs.root}/row$i')..writeAsStringSync('before');
+    final row = await observeInput(file.path, 'config');
+    inputs.add(i == 260 ? _ExitDuringReplay(row, notice) : row);
+    file.writeAsStringSync('after!');
+    expected.add(file.uri.toString());
+  }
+  return expected;
+}
+
+class _ExitDuringReplay extends InputObservation {
+  final SendPort _owner = Isolate.current.controlPort;
+  final SendPort _notice;
+
+  _ExitDuringReplay(InputObservation row, this._notice)
+    : super(
+        row.native,
+        row.kind,
+        row.observed,
+        row.canonical,
+        row.hash,
+        row.role,
+      );
+
+  @override
+  List<Map<String, String>> get symlinkHops {
+    if (Isolate.current.controlPort != _owner) {
+      Isolate.exit(_notice, 'exiting');
+    }
+    return super.symlinkHops;
+  }
 }
