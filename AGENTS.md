@@ -3,9 +3,9 @@
 Archway checks Dart dependencies. Queries support planned files. Inspection uses prepared
 projects without installing dependencies, running generators or executing project code.
 
-From the repository root, run `dart pub get --enforce-lockfile`, then
+For a local self-check, run `dart pub get --enforce-lockfile` from the repository root, then
 `dart run bin/archway.dart check` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.
-For other commands, use `dart run bin/archway.dart --help`.
+For CLI help, use `dart run bin/archway.dart --help`.
 
 ## Working rules
 
@@ -26,20 +26,11 @@ For other commands, use `dart run bin/archway.dart --help`.
 
 - Follow [repository inspection](.agents/rules/repository-inspection.md) for navigation
   and [naming](.agents/rules/naming.md) when writing or reviewing code.
-- Use TDD for behavior changes. Test decisions, ordering and incomplete evidence.
+- Test decisions, ordering and incomplete evidence.
   Update schemas for shape changes, then [regenerate and verify contracts](contracts/README.md).
-- Apply [testing rules](.agents/rules/testing.md) to tests and support,
-  [test review](.agents/skills/test-review/SKILL.md) to test reviews and audits.
+- Apply [testing rules](.agents/rules/testing.md) to tests and support.
 - For diagnostics and suppressions, follow [static analysis](.agents/rules/static-analysis.md).
 - Apply [README rules](.agents/rules/readme.md) to README edits and reviews.
-  Use [documentation review](.agents/skills/documentation-review/SKILL.md) for doc reviews and audits.
 - After [Explorer](tool/explorer/) edits, run `npm ci --ignore-scripts`, `npm run build` and `npm test` there.
 - See [CI](tool/ci/README.md) for fixtures and installed checks.
 - Follow [GitHub release notes](.agents/rules/releases.md) for drafts, reviews and change links.
-- Use [architecture design](.agents/skills/architecture-design/SKILL.md) to create or edit formal
-  designs or for explicitly requested reviews of named designs.
-- Use [Change Contract](.agents/skills/change-contract/SKILL.md) for requested or required formal
-  contract creation, edits and reviews. Use [unit-by-unit execution](.agents/skills/lead-unit-by-unit/SKILL.md)
-  when asked to implement an accepted Change Contract. Ordinary plans trigger neither.
-- Before completion, apply [change verification](.agents/skills/change-verification/SKILL.md).
-  Close work only after acceptance and integration.
