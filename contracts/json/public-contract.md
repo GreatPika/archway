@@ -7,7 +7,7 @@
 ```text
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
 
-init [--template dart] [--dry-run]
+init [--template TEMPLATE] [--dry-run] [--no-skill]
 validate [--policy PATH]
 owner [--policy PATH] PATH
 node [--policy PATH] [--limit N] [--offset N]
@@ -19,6 +19,7 @@ allows [--policy PATH] --paths FROM TO
 allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]
 check [--policy PATH] [--detail full]
 export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
+skill sync [--dir DIR] [--check]
 ```
 
 Use each option once. Single values accept `--name=value`. The `--` delimiter ends option parsing.
@@ -29,7 +30,7 @@ Help and version print text and exit 0 without loading policy. Usage errors stay
 
 ```text
 Policy version: 3
-JSON schema version: 4
+JSON schema version: 5
 
 ok: 0
 negative: 1
@@ -69,6 +70,17 @@ The `subsystem` catalogue returns `root_layers` in declaration order with sorted
 members, or `null` when omitted.
 
 ## Writes
+
+Version 0.6 uses response schema 5 for all commands. Update validators for the
+new command and two-file init results. Policy version 3 is unchanged.
+
+- Init plans the policy then `.agents/skills/archway/SKILL.md`. Use `--no-skill`
+  for the previous single-file behavior. A conflict prevents both writes.
+- `skill sync` works without policy. It creates or refreshes `archway/SKILL.md`
+  under `.agents/skills` or root-relative `--dir`. It checks the embedded digest
+  before replacing an older copy. Move edited files aside to reinstall.
+  `--check` never writes. Missing or outdated files in check mode and modified
+  files in either mode return `negative`. Linked routes are errors.
 
 - [Init](../../test/bootstrap_test.dart) creates files exclusively. Use `--dry-run` to preview conflicts. Inspect `partial` results before retrying.
 - [Export](../../test/catalogue_export_test.dart) rejects linked output routes and protects the policy and dictionary. Overwrites are not atomic. Local links resolve from the HTML directory.

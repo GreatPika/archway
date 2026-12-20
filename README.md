@@ -10,7 +10,7 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.5.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.6.0}}'
 archway --help
 ```
 
@@ -82,8 +82,14 @@ archway allows --paths lib/app/page.dart lib/core/label.dart
 
 ## Use Archway in your project
 
-Run `archway init` at the project root to create `architecture.yaml` without
-overwriting an existing file. Define the project, scope and modules as above.
+Run `archway init` at the project root to create `architecture.yaml` and
+`.agents/skills/archway/SKILL.md`. Commit both files to share the skill.
+Use `--no-skill` for policy only. Define the project, scope and modules as above.
+
+For existing projects and upgrades, run `archway skill sync`. It preserves local
+edits. Use `archway skill sync --check` in CI to detect missing or stale guidance.
+For another skills directory, add `--dir DIR` to either sync command.
+
 Prepare dependencies before running `check`. Archway never installs dependencies
 or executes project code.
 

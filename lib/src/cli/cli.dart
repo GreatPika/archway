@@ -14,6 +14,7 @@ import 'cli_output.dart';
 import 'explorer_dictionary.dart';
 import 'invocation.dart';
 import 'mermaid.dart';
+import 'skill.dart';
 
 export 'cli_output.dart' show CliStreams, archwayVersion;
 
@@ -55,6 +56,9 @@ class CLI {
           [cliDiagnostic('ROOT_ACCESS_FAILED', 'error', error.toString())],
         ),
       );
+    }
+    if (invocation.command == 'skill') {
+      return renderer.write(syncSkill(invocation, root));
     }
     if (invocation.command == 'init') {
       return renderer.write(await _initialize(invocation, root));
@@ -406,6 +410,9 @@ Future<CliOutcome> _initialize(Invocation invocation, String root) async {
       root,
       invocation.options['--template'] as String,
       invocation.options.containsKey('--dry-run'),
+      skillBody: invocation.options.containsKey('--no-skill')
+          ? null
+          : skillBody,
     );
   } on FileSystemException catch (error) {
     return _initFailure(identity, 'INIT_PREPARATION_FAILED', error);

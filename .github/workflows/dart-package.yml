@@ -4,23 +4,25 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: &unrelated
-      - README.md
-      - AGENTS.md
-      - '.agents/**'
-      - '.codex/**'
-      - '.serena/**'
-      - 'docs/**'
-      - .github/dependabot.yml
-      - .github/workflows/architecture.yml
-      - .github/workflows/decisions.yml
-      - .github/workflows/explorer.yml
-      - 'tool/explorer/**'
-      - tool/ci/README.md
-      - tool/validation/verify_adr.py
-      - test/tool/test_verify_adr.py
+    paths: &package_paths
+      - '**'
+      - '!README.md'
+      - '!AGENTS.md'
+      - '!.agents/**'
+      - '!.codex/**'
+      - '!.serena/**'
+      - '!docs/**'
+      - '!.github/dependabot.yml'
+      - '!.github/workflows/architecture.yml'
+      - '!.github/workflows/decisions.yml'
+      - '!.github/workflows/explorer.yml'
+      - '!tool/explorer/**'
+      - '!tool/ci/README.md'
+      - '!tool/validation/verify_adr.py'
+      - '!test/tool/test_verify_adr.py'
+      - '.agents/skills/archway/**'
   pull_request:
-    paths-ignore: *unrelated
+    paths: *package_paths
   workflow_dispatch:
 
 permissions:
@@ -122,6 +124,8 @@ jobs:
         run: |
           dart --suppress-analytics run contracts/run_tests.dart --manifest-only
           if ($LASTEXITCODE -ne 0) { throw 'Contract manifest verification failed.' }
+      - name: Verify the bundled project skill
+        run: dart --suppress-analytics run bin/archway.dart skill sync --check
       - name: Run full source suite
         run: |
           dart --suppress-analytics test --concurrency=2 -r expanded

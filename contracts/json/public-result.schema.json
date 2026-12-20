@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:public-result:4",
+  "$id": "urn:archway:public-result:5",
   "type": "object",
   "properties": {
     "command": {
@@ -12,11 +12,12 @@
         "subsystem",
         "allows",
         "check",
+        "skill",
         null
       ]
     },
     "schema_version": {
-      "const": 4
+      "const": 5
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -1381,8 +1382,14 @@
           ]
         },
         "planned_paths": {
-          "const": [
-            "architecture.yaml"
+          "enum": [
+            [
+              "architecture.yaml"
+            ],
+            [
+              "architecture.yaml",
+              ".agents/skills/archway/SKILL.md"
+            ]
           ]
         },
         "planned_files": {
@@ -1391,7 +1398,10 @@
             "type": "object",
             "properties": {
               "path": {
-                "const": "architecture.yaml"
+                "enum": [
+                  "architecture.yaml",
+                  ".agents/skills/archway/SKILL.md"
+                ]
               },
               "content": {
                 "type": "string"
@@ -1408,21 +1418,30 @@
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "const": "architecture.yaml"
+            "enum": [
+              "architecture.yaml",
+              ".agents/skills/archway/SKILL.md"
+            ]
           }
         },
         "residual_paths": {
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "const": "architecture.yaml"
+            "enum": [
+              "architecture.yaml",
+              ".agents/skills/archway/SKILL.md"
+            ]
           }
         },
         "conflicting_paths": {
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "const": "architecture.yaml"
+            "enum": [
+              "architecture.yaml",
+              ".agents/skills/archway/SKILL.md"
+            ]
           }
         }
       },
@@ -2402,6 +2421,29 @@
           }
         }
       ]
+    },
+    "skill": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "outcome": {
+          "enum": [
+            "created",
+            "updated",
+            "current",
+            "missing",
+            "outdated",
+            "modified"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "outcome"
+      ],
+      "additionalProperties": false
     }
   },
   "oneOf": [
@@ -2547,6 +2589,22 @@
     {
       "properties": {
         "command": {
+          "const": "skill"
+        },
+        "status": {
+          "const": "ok"
+        },
+        "exit_code": {
+          "const": 0
+        },
+        "payload": {
+          "$ref": "#/$defs/skill"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
           "const": "owner"
         },
         "status": {
@@ -2625,6 +2683,22 @@
         },
         "payload": {
           "$ref": "#/$defs/check"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "skill"
+        },
+        "status": {
+          "const": "negative"
+        },
+        "exit_code": {
+          "const": 1
+        },
+        "payload": {
+          "$ref": "#/$defs/skill"
         }
       }
     },
@@ -2745,6 +2819,22 @@
     },
     {
       "properties": {
+        "command": {
+          "const": "skill"
+        },
+        "status": {
+          "const": "error"
+        },
+        "exit_code": {
+          "const": 2
+        },
+        "payload": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
         "status": {
           "const": "usage_error"
         },
@@ -2807,7 +2897,10 @@
       "if": {
         "properties": {
           "command": {
-            "const": "init"
+            "enum": [
+              "init",
+              "skill"
+            ]
           }
         }
       },
@@ -3428,8 +3521,14 @@
                 "maxItems": 0
               },
               "created_paths": {
-                "const": [
-                  "architecture.yaml"
+                "enum": [
+                  [
+                    "architecture.yaml"
+                  ],
+                  [
+                    "architecture.yaml",
+                    ".agents/skills/archway/SKILL.md"
+                  ]
                 ]
               },
               "residual_paths": {
@@ -3591,7 +3690,7 @@
             "properties": {
               "planned_files": {
                 "minItems": 1,
-                "maxItems": 1
+                "maxItems": 2
               }
             }
           }
@@ -3646,6 +3745,60 @@
                 "severity": {
                   "const": "error"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "skill"
+          },
+          "status": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "created",
+                  "updated",
+                  "current"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "skill"
+          },
+          "status": {
+            "const": "negative"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "modified",
+                  "outdated",
+                  "missing"
+                ]
               }
             }
           }

@@ -60,7 +60,7 @@ class ReachabilityInventory {
   final bool complete;
 }
 
-/// Standalone finite JSON4 judgment; does not certify compiler or replay truth.
+/// Standalone finite reachability judgment; does not certify compiler or replay truth.
 // The conformance entrypoint keeps input admission and both diagnostic judgments together for an auditable independent boundary.
 // ignore: halstead-volume
 void verifyReachability(
@@ -347,7 +347,7 @@ void _verifyState(Map<String, Object?> result, bool complete) {
   final payload = result['payload'] as Map<String, Object?>;
   require(
     result['schema_version'] == responseSchemaVersion,
-    'reachability requires JSON4',
+    'reachability requires the current response schema',
   );
   require(
     payload['analysis_complete'] == complete,

@@ -32,11 +32,7 @@ String _block(String source, String heading, List<String> lines) {
 }
 
 String _reference(String source, int policy, int response) {
-  final grammar = _block(source, 'CLI grammar', [
-    '${invocationHelp(null).split('\n').first} [OPERANDS]',
-    '',
-    for (final command in Invocation.commands) ..._usage(command),
-  ]);
+  final grammar = _block(source, 'CLI grammar', commandGrammar);
   return _block(grammar, 'Exact status/exit mapping', [
     'Policy version: $policy',
     'JSON schema version: $response',
@@ -46,25 +42,16 @@ String _reference(String source, int policy, int response) {
   ]);
 }
 
-Iterable<String> _usage(String command) {
-  const prefix = 'archway [--root ROOT] ';
-  final lines = invocationHelp(command).split('\n');
-  if (!lines.first.startsWith('$prefix$command ')) {
-    throw FormatException('Missing CLI usage for $command.');
-  }
-  return lines
-      .takeWhile((line) => line.startsWith(prefix))
-      .map((line) => line.replaceFirst(prefix, ''));
-}
-
 int _version(_Json schema, String field) =>
     ((schema['properties'] as _Json)[field] as _Json)['const'] as int;
 
 const _nullPayload = {'type': 'null'};
 
 _Json _payload(String command) {
+  if (const {'validate', 'owner', 'check', 'init', 'skill'}.contains(command)) {
+    return {r'$ref': '#/\$defs/$command'};
+  }
   final names = switch (command) {
-    'validate' || 'owner' || 'check' || 'init' => [command],
     'node' => ['catalogue', 'node_id', 'node_path'],
     'subsystem' => ['subsystem_catalogue', 'subsystem_id'],
     'allows' => ['allows_ids', 'allows_paths', 'allows_dependency'],
@@ -73,7 +60,7 @@ _Json _payload(String command) {
   final refs = [
     for (final name in names) {r'$ref': '#/\$defs/$name'},
   ];
-  return refs.length == 1 ? refs.single : {'oneOf': refs};
+  return {'oneOf': refs};
 }
 
 _Json _outcome(CliStatus status, {Object? commands, _Json? payload}) => {
@@ -101,13 +88,11 @@ void _projectResults(_Json result) {
 }
 
 List<_Json> _commandOutcomes(List<String> commands) {
-  final queries = commands
-      .where((name) => name != 'init' && name != 'check')
-      .toList();
+  final queries = policyCommands.difference({'check', 'export'}).toList();
   return [
     for (final name in commands)
       _outcome(CliStatus.ok, commands: name, payload: _payload(name)),
-    for (final name in ['owner', 'node', 'allows', 'check'])
+    for (final name in ['owner', 'node', 'allows', 'check', 'skill'])
       _outcome(CliStatus.negative, commands: name, payload: _payload(name)),
     for (final status in [CliStatus.invalidPolicy, CliStatus.error]) ...[
       _outcome(status, commands: queries, payload: _nullPayload),
@@ -125,6 +110,7 @@ List<_Json> _commandOutcomes(List<String> commands) {
         'anyOf': [_payload('init'), _nullPayload],
       },
     ),
+    _outcome(CliStatus.error, commands: 'skill', payload: _nullPayload),
     _outcome(CliStatus.usageError, payload: _nullPayload),
   ];
 }

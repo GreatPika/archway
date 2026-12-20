@@ -192,7 +192,7 @@ examples:
     final names =
         root.listSync().map((entry) => p.basename(entry.path)).toList()..sort();
     _check(
-      sameJson(names, ['architecture.yaml']),
+      sameJson(names, ['.agents', 'architecture.yaml']),
       'dart: unexpected bootstrap files: $names',
     );
     for (final file in jsonObjects(
@@ -206,6 +206,7 @@ examples:
         'dart: preview differs from written bytes',
       );
     }
+    await invoke(['skill', 'sync', '--root', root.path, '--check'], 0);
     final validated = await invoke(['validate', '--root', root.path], 0);
     final policy = File(p.join(root.path, 'architecture.yaml'))
         .readAsBytesSync();
@@ -243,8 +244,8 @@ examples:
     _check(
       (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
               .length ==
-          1,
-      'dart: conflict must retain the planned policy',
+          2,
+      'dart: conflict must retain both planned files',
     );
     final defaultRoot = Directory(p.join(base.path, 'default Dart'))
       ..createSync();

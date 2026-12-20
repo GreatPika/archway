@@ -753,7 +753,7 @@ void main() {
           'subsystem',
           '--policy=architecture.yaml',
         ]);
-        expect(value['schema_version'], 4);
+        expect(value['schema_version'], 5);
         expect(value['command'], 'subsystem');
         expect(value['status'], 'ok');
         expect(value['exit_code'], 0);
@@ -856,7 +856,7 @@ void main() {
     ]);
     expect(value['status'], 'ok');
     expect(value['command'], 'subsystem');
-    expect(value['schema_version'], 4);
+    expect(value['schema_version'], 5);
     expect(value['exit_code'], 0);
     expect(value['resolved_root'], await root.resolveSymbolicLinks());
     expect(value['policy_path'], 'architecture.yaml');

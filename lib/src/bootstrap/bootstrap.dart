@@ -4,31 +4,47 @@ import 'dart:async';
 import 'package:path/path.dart' as p;
 
 import '../io/file_output.dart';
+import 'skill_file.dart';
 
 class Bootstrap {
   Future<InitResult> initialize(
     String root,
     String template,
-    bool dryRun,
-  ) async {
+    bool dryRun, {
+    String? skillBody,
+  }) async {
     if (template != 'dart') {
       throw UnsupportedError(
         'Only the Dart initialization template is supported.',
       );
     }
     root = await _prepareRoot(root);
+    final skill = skillBody == null ? null : SkillFile(skillBody);
+    final files = [
+      _policy,
+      if (skill != null) PlannedFile(skill.path, skill.content),
+    ];
     final conflicts = await _findTargetConflicts(root);
+    if (skill != null && skill.exists(root)) {
+      conflicts.add(
+        InitDiagnostic(
+          'INIT_TARGET_EXISTS',
+          'Skill already exists. Use --no-skill to keep it.',
+          skill.path,
+        ),
+      );
+    }
     if (conflicts.isNotEmpty || dryRun) {
       return InitResult(
         template: template,
         dryRun: dryRun,
         outcome: conflicts.isEmpty ? 'planned' : 'conflict',
-        conflictingPaths: conflicts.isEmpty ? const [] : [_policy.path],
-        plannedFiles: dryRun ? const [_policy] : const [],
+        conflictingPaths: [for (final d in conflicts) d.path],
+        files: files,
         diagnostics: conflicts,
       );
     }
-    return _createPolicy(root, template);
+    return _createFiles(root, template, files, skill);
   }
 }
 
@@ -65,27 +81,32 @@ Future<List<InitDiagnostic>> _findTargetConflicts(String root) async {
   ];
 }
 
-InitResult _createPolicy(String root, String template) {
-  final path = _policy.path;
-  final target = File(p.join(root, path));
-  var created = false;
+InitResult _createFiles(
+  String root,
+  String template,
+  List<PlannedFile> files,
+  SkillFile? skill,
+) {
+  final created = <String>[];
+  var path = _policy.path;
   try {
-    _fault('beforeCreate', path);
-    target.createSync(exclusive: true);
-    created = true;
-    _fault('beforeWrite', path);
-    writeFileOutput(target, _policy.content);
+    for (final file in files) {
+      path = file.path;
+      final target = _reserve(root, path, skill);
+      created.add(path);
+      _fault('beforeWrite', path);
+      writeFileOutput(target, file.content);
+    }
   } on FileSystemException catch (error) {
-    final residual = created && _policyRemains(root)
-        ? [path]
-        : const <String>[];
+    final residual = created.where((name) => _remains(root, name)).toList();
     return InitResult(
       template: template,
       dryRun: false,
+      files: files,
       outcome: residual.isEmpty ? 'rolled_back' : 'partial',
-      createdPaths: created ? [path] : const [],
+      createdPaths: created,
       residualPaths: residual,
-      conflictingPaths: !created && error is PathExistsException
+      conflictingPaths: !created.contains(path) && error is PathExistsException
           ? [path]
           : const [],
       diagnostics: _writeDiagnostics(error, path, residual),
@@ -94,16 +115,26 @@ InitResult _createPolicy(String root, String template) {
   return InitResult(
     template: template,
     dryRun: false,
+    files: files,
     outcome: 'created',
-    createdPaths: [path],
+    createdPaths: created,
   );
 }
 
-bool _policyRemains(String root) {
+File _reserve(String root, String path, SkillFile? skill) {
+  _fault('beforeCreate', path);
+  final target = skill != null && path == skill.path
+      ? skill.target(root, createParents: true)
+      : File(p.join(root, path));
+  return target..createSync(exclusive: true);
+}
+
+bool _remains(String root, String path) {
+  final target = File(p.join(root, path));
   try {
-    return Directory(root)
+    return target.parent
         .listSync(followLinks: false)
-        .any((entry) => p.basename(entry.path) == _policy.path);
+        .any((entry) => p.basename(entry.path) == p.basename(target.path));
   } on FileSystemException {
     // An unreadable directory cannot establish that the created path is gone.
     return true;
@@ -139,7 +170,7 @@ class InitResult {
   final String template;
   final bool dryRun;
   final String outcome;
-  final List<PlannedFile> plannedFiles;
+  final List<PlannedFile> files;
   final List<String> createdPaths;
   final List<String> residualPaths;
   final List<String> conflictingPaths;
@@ -148,19 +179,20 @@ class InitResult {
     required this.template,
     required this.dryRun,
     required this.outcome,
-    this.plannedFiles = const [],
+    required this.files,
     this.createdPaths = const [],
     this.residualPaths = const [],
     this.conflictingPaths = const [],
     this.diagnostics = const [],
   });
-  List<String> get plannedPaths => [_policy.path];
+  List<PlannedFile> get plannedFiles => dryRun ? files : const [];
+  List<String> get plannedPaths => files.map((f) => f.path).toList();
 }
 
 class InitDiagnostic {
   final String code;
   final String message;
-  final String? path;
+  final String path;
   const InitDiagnostic(this.code, this.message, this.path);
 }
 

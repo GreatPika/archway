@@ -427,7 +427,7 @@ void main() {
     );
   });
   test(
-    'JSON4 requires exact query and export shapes and rejects old versions',
+    'JSON v5 requires exact query and export shapes and rejects old versions',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-wire-version-',
@@ -460,7 +460,7 @@ void main() {
         expect(exporting ? out.toString() : err.toString(), '');
         final validator =
             validators[exporting ? 'export-diagnostics' : 'public-result']!;
-        expect(frame['schema_version'], 4);
+        expect(frame['schema_version'], 5);
         expect(validator.errors(frame), isEmpty, reason: '$args');
         expect(
           validator.errors({...frame, 'schema_version': 3}),
@@ -515,7 +515,7 @@ void main() {
         value['schema_version'] = 1;
         expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
         target.addAll(metadata);
-        for (final version in <Object>[2, 3, '4', 4.5]) {
+        for (final version in <Object>[2, 3, 4, '5', 5.5]) {
           value['schema_version'] = version;
           expect(validators[schema]!.errors(value), isNotEmpty, reason: name);
         }
@@ -1057,7 +1057,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON4 integer-valued decimals retain the same independently authored
+      // JSON v5 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1163,7 +1163,7 @@ void main() {
       }
       jsonObject(payload['observed'])['edges'] = reported.length;
       // A duplicate fact has its own uniqueness gate; every other corruption
-      // remains a valid standalone JSON4 report and reaches linked comparison.
+      // remains a valid standalone JSON v5 report and reaches linked comparison.
       expect(validators['public-result']!.errors(value), isEmpty);
       if (change != 'duplicate') {
         expect(() => invariants(value), returnsNormally);
@@ -1186,7 +1186,7 @@ void main() {
       returnsNormally,
     );
   });
-  test('JSON4 linked allows provenance follows original policy order', () {
+  test('JSON v5 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1212,11 +1212,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 4;
+      value['schema_version'] = 5;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 4.0;
+      value['schema_version'] = 5.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -2078,7 +2078,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON4 frame.
+// Keep the literal expected messages beside the complete authored JSON v5 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(

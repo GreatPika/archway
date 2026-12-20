@@ -120,17 +120,23 @@ void _allowsInvariants(Map<String, Object?> p) {
 }
 
 void _initInvariants(Map<String, Object?> p) {
+  final planned = (p['planned_paths'] as List<Object?>).toSet();
   final created = (p['created_paths'] as List<Object?>).toSet();
+  final conflicts = p['conflicting_paths'] as List<Object?>;
+  _require(
+    p['outcome'] != 'created' ||
+        sameJson(p['planned_paths'], p['created_paths']),
+    'create every planned file in order',
+  );
+  _require(
+    planned.containsAll(created) && planned.containsAll(conflicts),
+    'only planned files can be created or conflict',
+  );
   _require(
     created.containsAll(p['residual_paths'] as List<Object?>),
     'residual subset of created',
   );
-  _require(
-    created
-        .intersection((p['conflicting_paths'] as List<Object?>).toSet())
-        .isEmpty,
-    'never create existing target',
-  );
+  _require(!conflicts.any(created.contains), 'never create existing target');
   _require(
     p['dry_run'] != true ||
         sameJson([

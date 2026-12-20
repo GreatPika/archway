@@ -153,8 +153,9 @@ external_dependencies:
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart]}}
     bootstrap:
-      allow: [dart:async, dart:io, package:path]
+      allow: [dart:async, dart:convert, dart:io, package:crypto, package:path]
       entrypoints:
+        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
     io:
       allow: [dart:convert, dart:io, package:path]
@@ -216,6 +217,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
+      - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/cli_output.dart}
       - {path: lib/src/cli/explorer_dictionary.dart}
       - {path: lib/src/core/assessment/code_dependency_cycles.dart}
@@ -237,6 +239,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:io}]
     except_from:
+      - {path: lib/src/bootstrap/skill_file.dart}
+      - {path: lib/src/cli/skill.dart}
       - {path: bin/archway.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/cli/cli.dart}
@@ -283,6 +287,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
+      - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/adapters/dart/resources.dart}
       - {path: lib/src/observations/observations.dart}

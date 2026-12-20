@@ -1,7 +1,7 @@
 import '../core/plan/repository_path.dart';
 import '../core/plan/project_format.dart';
 
-const _readCommands = {
+const policyCommands = {
   'validate',
   'owner',
   'node',
@@ -15,8 +15,11 @@ const _readCommands = {
 // the same arity as lexical scanning, including when admission later fails.
 const _optionGrammar = {
   '--root': (value: true, commands: Invocation.commands),
-  '--policy': (value: true, commands: _readCommands),
+  '--policy': (value: true, commands: policyCommands),
   '--template': (value: true, commands: {'init'}),
+  '--check': (value: false, commands: {'skill'}),
+  '--dir': (value: true, commands: {'skill'}),
+  '--no-skill': (value: false, commands: {'init'}),
   '--dry-run': (value: false, commands: {'init'}),
   '--path': (value: true, commands: {'node'}),
   '--paths': (value: false, commands: {'allows'}),
@@ -72,7 +75,7 @@ class Invocation {
   final options = <String, String>{};
   final operands = <String>[];
   static const exportFormats = {'mermaid', 'html'};
-  static const commands = {'init', ..._readCommands};
+  static const commands = {'init', ...policyCommands, 'skill'};
 
   Map<String, Object?> get exportPayload {
     String? out;
@@ -101,6 +104,7 @@ class Invocation {
     _admitPagination();
     _normalizeSelection();
     _admitInit();
+    if (command == 'skill') _admitSkill(operands.single, options);
   }
 
   // Command admission precedes operand arity, whose node modes depend on the
@@ -125,6 +129,7 @@ class Invocation {
     final expected = command == 'allows'
         ? 2
         : command == 'owner' ||
+              command == 'skill' ||
               ((command == 'node' && !options.containsKey('--path') ||
                       command == 'subsystem') &&
                   operands.isNotEmpty)
@@ -290,17 +295,83 @@ class Invocation {
   }
 }
 
-String invocationHelp(String? command) => switch (command) {
-  'init' => 'archway [--root ROOT] init [--template dart] [--dry-run]\nCreates architecture.yaml without overwriting an existing file.',
-  'validate' => 'archway [--root ROOT] validate [--policy PATH]\nValidates the declared policy without compiler runtimes.',
-  'owner' => 'archway [--root ROOT] owner [--policy PATH] PATH\nReturns lexical ownership for an existing or future path.',
-  'node' => 'archway [--root ROOT] node [--policy PATH] [--limit N] [--offset N]\narchway [--root ROOT] node [--policy PATH] ID\narchway [--root ROOT] node [--policy PATH] --path PATH\nReturns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
-  'subsystem' => 'archway [--root ROOT] subsystem [ID] [--policy PATH]\nReturns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
-  'check' => 'archway [--root ROOT] check [--policy PATH] [--detail full]\nChecks the independently enumerated source corpus against declared boundaries.',
-  'allows' => 'archway [--root ROOT] allows [--policy PATH] FROM_ID TO_ID\narchway [--root ROOT] allows [--policy PATH] --paths FROM TO\narchway [--root ROOT] allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]\nChecks module permission or one planned file or named dependency. Run check for transitive paths in existing code.',
-  'export' =>
-    'archway [--root ROOT] export [--policy PATH] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]\nExports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
-  null =>
-    'archway [--root ROOT] COMMAND [OPTIONS]\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.',
-  _ => throw ArgumentError.value(command, 'command'),
+void _admitSkill(String action, Map<String, String> options) {
+  if (action != 'sync') throw const FormatException('Expected skill sync.');
+  final directory = options['--dir'];
+  if (directory != null) {
+    final normalized = normalizeRepositoryPath(directory, directory: true);
+    options['--dir'] = normalized == './' ? '' : normalized;
+  }
+}
+
+const _prefix = 'archway [--root ROOT] ';
+const _policy = '[--policy PATH]';
+const commandSynopsis = '${_prefix}COMMAND [OPTIONS] [OPERANDS]';
+
+final _help = {
+  'init': (
+    forms: ['[--template TEMPLATE] [--dry-run] [--no-skill]'],
+    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Template: dart.',
+  ),
+  'skill': (
+    forms: ['sync [--dir DIR] [--check]'],
+    description: 'Install or update archway/SKILL.md under DIR (default .agents/skills). --check reports drift without writing.',
+  ),
+  'validate': (
+    forms: [_policy],
+    description: 'Validates the declared policy without compiler runtimes.',
+  ),
+  'owner': (
+    forms: ['$_policy PATH'],
+    description: 'Returns lexical ownership for an existing or future path.',
+  ),
+  'node': (
+    forms: [
+      '$_policy [--limit N] [--offset N]',
+      '$_policy ID',
+      '$_policy --path PATH',
+    ],
+    description: 'Returns the complete sorted catalogue or full direct module context. Only explicit pagination omits entries.',
+  ),
+  'subsystem': (
+    forms: ['[ID] $_policy'],
+    description: 'Returns the complete subsystem catalogue or immediate ID context without compiler runtimes.',
+  ),
+  'check': (
+    forms: ['$_policy [--detail full]'],
+    description: 'Checks the independently enumerated source corpus against declared boundaries.',
+  ),
+  'allows': (
+    forms: [
+      '$_policy FROM_ID TO_ID',
+      '$_policy --paths FROM TO',
+      '$_policy --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]',
+    ],
+    description: 'Checks module permission or one planned file or named dependency. Run check for transitive paths in existing code.',
+  ),
+  'export': (
+    forms: [
+      "$_policy --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]",
+    ],
+    description: 'Exports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
+  ),
 };
+
+Iterable<String> _forms(String command) =>
+    _help[command]!.forms.map((form) => '$command $form');
+
+List<String> get commandGrammar => [
+  commandSynopsis,
+  '',
+  for (final command in Invocation.commands) ..._forms(command),
+];
+
+String invocationHelp(String? command) {
+  if (command == null) {
+    return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.';
+  }
+  return [
+    for (final form in _forms(command)) '$_prefix$form',
+    _help[command]!.description,
+  ].join('\n');
+}

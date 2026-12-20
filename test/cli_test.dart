@@ -149,7 +149,7 @@ void main() {
     ),
   );
   test(
-    'empty direct rules preserve real query and check fields in JSON4',
+    'empty direct rules preserve real query and check fields in JSON v5',
     () async {
       final root = await dartFixture();
       final policy = File('${root.path}/architecture.yaml');
@@ -1019,7 +1019,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 4);
+      expect(value['schema_version'], 5);
       expect(value['exit_code'], expectedExit);
       expect(
         value['status'],
@@ -1103,7 +1103,7 @@ forbidden_reachability:
       );
     }
   });
-  test('CLI selected declarations retain JSON4 attribution with incomplete precedence', () async {
+  test('CLI selected declarations retain JSON v5 attribution with incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1245,7 +1245,7 @@ forbidden_reachability:
       });
     }
   });
-  test('CLI package deny preserves exact JSON4 attribution and incomplete precedence', () async {
+  test('CLI package deny preserves exact JSON v5 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1301,7 +1301,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 4);
+      expect(value['schema_version'], 5);
       expect(value['status'], incomplete ? 'incomplete' : 'negative');
       final payload = jsonObject(value['payload']);
       expect(payload['observed'], {
@@ -1377,7 +1377,7 @@ forbidden_reachability:
     },
   );
   test(
-    'CLI init emits one complete JSON result and creates only the policy',
+    'CLI init --no-skill emits one complete JSON result and creates only the policy',
     () async {
       final root = await Directory.systemTemp.createTemp('archway-cli-');
       addTearDown(() => root.delete(recursive: true));
@@ -1387,6 +1387,7 @@ forbidden_reachability:
         '--root',
         root.path,
         'init',
+        '--no-skill',
         '--template',
         'dart',
       ], CliStreams(out, err));
@@ -1396,7 +1397,7 @@ forbidden_reachability:
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
       expect(value['command'], 'init');
-      expect(value['schema_version'], 4);
+      expect(value['schema_version'], 5);
       expect(value['resolved_root'], await root.resolveSymbolicLinks());
       expect(value['policy_path'], isNull);
       expect(value['policy_hash'], isNull);
@@ -1681,7 +1682,7 @@ forbidden_reachability:
       expect(exit, 2);
       expect(value['status'], 'error');
       expect(jsonObject(value['payload'])['outcome'], 'conflict');
-      expect(jsonObject(value['payload'])['planned_files'], hasLength(1));
+      expect(jsonObject(value['payload'])['planned_files'], hasLength(2));
       expect(jsonObject(value['payload'])['created_paths'], isEmpty);
       expect(jsonObject(value['payload'])['conflicting_paths'], [
         'architecture.yaml',
