@@ -27,6 +27,36 @@ import 'support/json_values.dart';
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
   test(
+    'repeat checks detect same-size edits and newly added sources',
+    () async {
+      final root = await dartFixture(main: 'class A {}\n');
+      final file = File('${root.path}/lib/app/main.dart');
+      final stamp = file.lastModifiedSync();
+      Future<bool> Function()? replay;
+      Future<void> run() async {
+        replay = null;
+        final cli = CLI(onCheckedInputs: (check) => replay = check);
+        final result = await cli.run([
+          '--root',
+          root.path,
+          'check',
+        ], CliStreams(StringBuffer(), StringBuffer()));
+        expect(result, 0);
+      }
+
+      await run();
+      expect(await replay?.call(), isTrue);
+      file.writeAsStringSync('class B {}\n');
+      file.setLastModifiedSync(stamp);
+      expect(await replay?.call(), isFalse);
+      await run();
+      expect(await replay?.call(), isTrue);
+      File('${root.path}/lib/app/more.dart').createSync();
+      expect(await replay?.call(), isFalse);
+    },
+  );
+
+  test(
     'ordered edges survive a window refill and a later parse error',
     () async {
       final root = await dartFixture(main: '');

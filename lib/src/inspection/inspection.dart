@@ -25,6 +25,9 @@ import '../runtime/runtime_process.dart';
 
 export '../core/assessment/report.dart' show Report;
 
+/// Revalidate the recorded routes of a complete inspection, one call at a time.
+typedef InputRecheck = Future<bool> Function();
+
 // This facade coordinates acquisition, assessment, and revalidation in their
 // required order; the leaf owners supply the work rather than a second pipeline.
 // Policy, corpus, runtime, bound acquisition, evidence and report types are
@@ -40,7 +43,13 @@ class Inspection {
   startProcess;
   final Future<void>? cancelled;
   final InspectionAdapterBinding adapter;
-  Inspection({required this.adapter, this.startProcess, this.cancelled});
+  final void Function(InputRecheck)? onCheckedInputs;
+  Inspection({
+    required this.adapter,
+    this.startProcess,
+    this.cancelled,
+    this.onCheckedInputs,
+  });
 
   // Keep the acquire-assess-revalidate lifetime together so late input changes
   // cannot erase independently retained violations or bypass completeness checks.
@@ -425,6 +434,7 @@ class Inspection {
         : violations.isNotEmpty
         ? 'negative'
         : 'ok';
+    if (complete) onCheckedInputs?.call(_recheckInputs(inputs));
     return Report(
       status,
       loaded.policyHash,
@@ -454,6 +464,13 @@ class Inspection {
     );
   }
 }
+
+// Retain only the original ledger. The caller discards it after any mismatch
+// or read failure and starts a new inspection before reporting another result.
+InputRecheck _recheckInputs(ObservedInputs inputs) => () async {
+  await inputs.recheck(failures: InputReplayFailures());
+  return inputs.rechecked && inputs.changed.isEmpty;
+};
 
 // Publish the accepted-byte baseline before physical and hop evidence so any
 // disagreement remains visible. Raw routes require a proved physical location.

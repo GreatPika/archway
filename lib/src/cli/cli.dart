@@ -20,7 +20,8 @@ export 'cli_output.dart' show CliStreams, archwayVersion;
 /// Owns invocation grammar, root admission, and composition. It never exits the VM.
 class CLI {
   final Future<void>? cancelled;
-  CLI({this.cancelled});
+  final void Function(InputRecheck)? onCheckedInputs;
+  CLI({this.cancelled, this.onCheckedInputs});
 
   // Admission must finish before routes acquire policy or write output.
   // keeping its failure precedence here makes the public run seam auditable.
@@ -66,6 +67,7 @@ class CLI {
       final report = await Inspection(
         adapter: dartAdapterBinding,
         cancelled: cancelled,
+        onCheckedInputs: onCheckedInputs,
       ).check(selection);
       return renderer.write(
         CliOutcome.inspection(
