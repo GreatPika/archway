@@ -111,7 +111,11 @@ Map<String, Object?> inspectionDiagnostic(
   String? project,
   Object? range,
   List<String> recoveryHints = const [],
+  Map<String, Object?>? dependency,
+  List<Map<String, Object?>>? witness,
 }) => {
+  'dependency': ?dependency,
+  'witness': ?witness,
   'code': code,
   'severity': severity,
   'message': message,
@@ -120,6 +124,24 @@ Map<String, Object?> inspectionDiagnostic(
   'project_id': project,
   'path': path,
   'recovery_hints': List<String>.unmodifiable(recoveryHints),
+};
+
+/// Project admitted endpoints only; raw compiler URIs never enter findings.
+Map<String, Object?> dependencyWire(
+  DirectDependencyFact fact,
+  String? sourceOwner,
+  String? targetOwner,
+) => {
+  'source': fact.source,
+  'target': switch (fact.target) {
+    DirectLocalTarget(:final path) => path,
+    DirectNamedTarget(:final dependencyKey) => dependencyKey,
+    DirectUnresolvedTarget() => null,
+  },
+  'source_module_id': sourceOwner,
+  'target_module_id': targetOwner,
+  'kind': fact.kind.wireName,
+  'branch': fact.branch,
 };
 
 /// Admit only the original portable spelling; diagnostics never repair identity.
@@ -205,7 +227,10 @@ int compareInspectionDiagnostics(
         : _nullableCompare(a[key], b[key]);
     if (c != 0) return c;
   }
-  return 0;
+  final left = a['dependency'], right = b['dependency'];
+  return left is Map<String, Object?> && right is Map<String, Object?>
+      ? _nullableCompare(left['branch'], right['branch'])
+      : 0;
 }
 
 int _compareFactRanges(Map<String, Object?> a, Map<String, Object?> b) {

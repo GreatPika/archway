@@ -23,7 +23,12 @@ class CodeDependencyCycles {
         fact.kind == DirectDirectiveKind.partOf) {
       return;
     }
-    final candidate = (fact: fact, project: project);
+    final candidate = (
+      fact: fact,
+      project: project,
+      sourceOwner: source,
+      targetOwner: target,
+    );
     if (source != target) {
       retainCodeDependencyPair(_modules, source, target, candidate);
     }
@@ -68,6 +73,10 @@ Iterable<Map<String, Object?>> _diagnostics(
       pointer: files ? '/intra_module_file_cycles' : null,
       project: anchor.project,
       range: directRangeWire(anchor.fact.source, anchor.fact.span),
+      witness: [
+        for (var i = 0; i < cycle.length - 1; i++)
+          codeDependencyWitness(graph[cycle[i]]![cycle[i + 1]]!),
+      ],
     );
   }
 }

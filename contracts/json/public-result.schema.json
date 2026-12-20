@@ -205,6 +205,16 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "dependency": {
+          "$ref": "#/$defs/dependency"
+        },
+        "witness": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/witnessEdge"
+          }
         }
       },
       "required": [
@@ -2079,6 +2089,133 @@
         "exclude",
         "projects",
         "nodes"
+      ],
+      "additionalProperties": false
+    },
+    "dependency": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/file_path"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_module_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_module_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "import",
+            "export",
+            "import_type",
+            "require",
+            "dynamic_import",
+            "part",
+            "part_of"
+          ]
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "source_module_id",
+        "target_module_id",
+        "kind",
+        "branch"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "part",
+                  "part_of"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "branch": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "branch": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "witnessEdge": {
+      "type": "object",
+      "properties": {
+        "dependency": {
+          "$ref": "#/$defs/dependency"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "context_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_range": {
+          "$ref": "#/$defs/range"
+        }
+      },
+      "required": [
+        "dependency",
+        "project_id",
+        "context_id",
+        "source_range"
       ],
       "additionalProperties": false
     }

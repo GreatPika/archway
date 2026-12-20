@@ -860,7 +860,7 @@
       "changes": [
         {"at": ["status"], "before": "ok", "after": "negative"},
         {"at": ["exit_code"], "before": 0, "after": 1},
-        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": []}]}
+        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": [], "dependency": {"source": "src/app/main.ts", "target": "src/pricing/internal.ts", "source_module_id": "app", "target_module_id": "pricing", "kind": "import", "branch": 0}}]}
       ]
     }
   },
@@ -887,7 +887,7 @@
       "changes": [
         {"at": ["status"], "before": "ok", "after": "negative"},
         {"at": ["exit_code"], "before": 0, "after": 1},
-        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": []}]}
+        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": [], "dependency": {"source": "src/app/main.ts", "target": "src/pricing/internal.d.ts", "source_module_id": "app", "target_module_id": "pricing", "kind": "import", "branch": 0}}]}
       ]
     }
   },

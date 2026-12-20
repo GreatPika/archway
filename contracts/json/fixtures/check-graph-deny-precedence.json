@@ -34,7 +34,15 @@
         },
         "project_id": "web",
         "path": "src/pricing/index.ts",
-        "recovery_hints": []
+        "recovery_hints": [],
+        "dependency": {
+          "source": "src/pricing/index.ts",
+          "target": "src/app/private.ts",
+          "source_module_id": "pricing",
+          "target_module_id": "app",
+          "kind": "import",
+          "branch": 0
+        }
       }
     ],
     "unknowns": [],

@@ -213,7 +213,14 @@ expectedEdgeDiagnostics(
   for (final edge in edges) {
     final direct = _directEdgeMatches(policy, edge, named);
     for (final pointer in direct.pointers) {
-      violations.add(_edgeDiagnostic('DEPENDENCY_FORBIDDEN', pointer, edge));
+      violations.add(
+        _edgeDiagnostic(
+          'DEPENDENCY_FORBIDDEN',
+          pointer,
+          edge,
+          finiteDependency(policy, edge, named.keys),
+        ),
+      );
     }
     final (code, pointer, fileUnknown) = _edgeDecision(
       policy,
@@ -222,7 +229,14 @@ expectedEdgeDiagnostics(
       named.files,
     );
     if (code != null) {
-      violations.add(_edgeDiagnostic(code, pointer, edge));
+      violations.add(
+        _edgeDiagnostic(
+          code,
+          pointer,
+          edge,
+          finiteDependency(policy, edge, named.keys),
+        ),
+      );
     }
     if (fileUnknown || direct.unknown) {
       unknowns.add(
@@ -236,8 +250,16 @@ expectedEdgeDiagnostics(
 List<Object?> _edgeDiagnostic(
   String code,
   String? pointer,
-  Map<String, Object?> edge,
-) => [code, pointer, edge['source'], edge['source_range'], edge['project_id']];
+  Map<String, Object?> edge, [
+  Map<String, Object?>? dependency,
+]) => [
+  code,
+  pointer,
+  edge['source'],
+  edge['source_range'],
+  edge['project_id'],
+  ?dependency,
+];
 
 // Finite local eligibility and independently supplied named proof inputs share one result boundary.
 // Splitting this dispatch would duplicate its unknown/key admission rules.
@@ -282,4 +304,33 @@ List<Object?> _edgeDiagnostic(
     'finite direct target edge requires an explicit occurrence file fact',
   );
   return verdict;
+}
+
+/// Independent projection from finite policy and explicitly authored arm identity.
+Map<String, Object?> finiteDependency(
+  Map<String, Object?> policy,
+  Map<String, Object?> edge, [
+  Map<String, String> namedKeys = const {},
+]) {
+  final resolution = edge['resolution'] as Map<String, Object?>;
+  final local = resolution['kind'] == 'local';
+  final target = local
+      ? resolution['path'] as String?
+      : namedKeys[resolution['identity']];
+  final external = policy['external_dependencies'] as Map<String, Object?>?;
+  final owners = external?['owners'] as Map<String, Object?>?;
+  return {
+    'source': edge['source'],
+    'target': target,
+    'source_module_id': ownership(policy, edge['source'] as String).$1,
+    'target_module_id': target == null
+        ? null
+        : local
+        ? ownership(policy, target).$1
+        : owners?[target],
+    'kind': edge['kind'],
+    'branch': ['part', 'part_of'].contains(edge['kind'])
+        ? null
+        : edge['branch'] ?? 0,
+  };
 }

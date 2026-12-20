@@ -34,7 +34,15 @@
         },
         "project_id": "web",
         "path": "src/app/main.ts",
-        "recovery_hints": []
+        "recovery_hints": [],
+        "dependency": {
+          "source": "src/app/main.ts",
+          "target": "package:river",
+          "source_module_id": "app",
+          "target_module_id": null,
+          "kind": "import",
+          "branch": 0
+        }
       },
       {
         "code": "EXTERNAL_DEPENDENCY_NOT_ALLOWED",
@@ -54,7 +62,15 @@
         },
         "project_id": "web",
         "path": "src/app/main.ts",
-        "recovery_hints": []
+        "recovery_hints": [],
+        "dependency": {
+          "source": "src/app/main.ts",
+          "target": "dart:io",
+          "source_module_id": "app",
+          "target_module_id": null,
+          "kind": "import",
+          "branch": 0
+        }
       }
     ],
     "unknowns": [],

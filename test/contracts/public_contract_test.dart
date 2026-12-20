@@ -543,6 +543,32 @@ void main() {
     payload['nodes'] = 1;
     final expected = <Map<String, Object?>>[
       {
+        'witness': [
+          _literalWitness((
+            'lib/a → x.dart',
+            'lib/c.dart',
+            'import',
+            2,
+            3,
+            19,
+          ), sameOwner: 'files'),
+          _literalWitness((
+            'lib/c.dart',
+            'lib/b.dart',
+            'part',
+            4,
+            1,
+            20,
+          ), sameOwner: 'files'),
+          _literalWitness((
+            'lib/b.dart',
+            'lib/a → x.dart',
+            'export',
+            3,
+            1,
+            18,
+          ), sameOwner: 'files'),
+        ],
         'code': 'INTRA_MODULE_FILE_CYCLE',
         'severity': 'error',
         'message': 'Intra-module file cycle: "lib/a → x.dart" → "lib/c.dart" → "lib/b.dart" → "lib/a → x.dart". Edges: "lib/a → x.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
@@ -553,6 +579,24 @@ void main() {
         'recovery_hints': <String>[],
       },
       {
+        'witness': [
+          _literalWitness((
+            'lib/d.dart',
+            'lib/e.dart',
+            'import',
+            5,
+            1,
+            21,
+          ), sameOwner: 'files'),
+          _literalWitness((
+            'lib/e.dart',
+            'lib/d.dart',
+            'export',
+            6,
+            1,
+            22,
+          ), sameOwner: 'files'),
+        ],
         'code': 'INTRA_MODULE_FILE_CYCLE',
         'severity': 'error',
         'message': 'Intra-module file cycle: "lib/d.dart" → "lib/e.dart" → "lib/d.dart". Edges: "lib/d.dart":5:1-5:21; "lib/e.dart":6:1-6:22.',
@@ -702,21 +746,25 @@ void main() {
         'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';
     final facts = [
       for (final (source, target, line) in [('a', 'b', 1), ('b', 'c', 2)])
-        ReachabilityFact({
-          'project_id': 'web',
-          'context_id': context,
-          'source': 'lib/$source.dart',
-          'source_range': _cycleSpan('lib/$source.dart', line, 1, 20),
-          'kind': 'import',
-          'specifier': './$target.dart',
-          'type_only': false,
-          'resolution': {
-            'kind': 'local',
-            'path': 'lib/$target.dart',
-            'canonical_file_uri': 'file:///repo/lib/$target.dart',
-            'via_path': null,
+        ReachabilityFact(
+          {
+            'project_id': 'web',
+            'context_id': context,
+            'source': 'lib/$source.dart',
+            'source_range': _cycleSpan('lib/$source.dart', line, 1, 20),
+            'kind': 'import',
+            'specifier': './$target.dart',
+            'type_only': false,
+            'resolution': {
+              'kind': 'local',
+              'path': 'lib/$target.dart',
+              'canonical_file_uri': 'file:///repo/lib/$target.dart',
+              'via_path': null,
+            },
           },
-        }),
+          sourceOwner: source,
+          targetOwner: target,
+        ),
     ];
     const rule = ReachabilityRule(
       id: 'ban',
@@ -743,6 +791,10 @@ void main() {
     final payload = jsonObject(report['payload']);
     payload['violations'] = [
       {
+        'witness': [
+          _literalWitness(('lib/a.dart', 'lib/b.dart', 'import', 1, 1, 20)),
+          _literalWitness(('lib/b.dart', 'lib/c.dart', 'import', 2, 1, 20)),
+        ],
         'code': 'REACHABILITY_FORBIDDEN',
         'severity': 'error',
         'message':
@@ -2060,6 +2112,11 @@ Map<String, Object?> _cycleReport(
   };
   payload['violations'] = [
     {
+      'witness': [
+        _literalWitness(('lib/a.dart', 'lib/c.dart', 'import', 2, 3, 19)),
+        _literalWitness(('lib/c.dart', 'lib/b.dart', 'part', 4, 1, 20)),
+        _literalWitness(('lib/b.dart', 'lib/a.dart', 'export', 3, 1, 18)),
+      ],
       'code': 'MODULE_DEPENDENCY_CYCLE',
       'severity': 'error',
       'message': 'Module dependency cycle: a → c → b → a. Edges: "lib/a.dart":2:3-2:19; "lib/c.dart":4:1-4:20; "lib/b.dart":3:1-3:18.',
@@ -2070,6 +2127,10 @@ Map<String, Object?> _cycleReport(
       'recovery_hints': <String>[],
     },
     {
+      'witness': [
+        _literalWitness(('lib/d.dart', 'lib/e.dart', 'import', 5, 1, 21)),
+        _literalWitness(('lib/e.dart', 'lib/d.dart', 'export', 6, 1, 22)),
+      ],
       'code': 'MODULE_DEPENDENCY_CYCLE',
       'severity': 'error',
       'message': 'Module dependency cycle: d → e → d. Edges: "lib/d.dart":5:1-5:21; "lib/e.dart":6:1-6:22.',
@@ -2081,4 +2142,24 @@ Map<String, Object?> _cycleReport(
     },
   ];
   return result;
+}
+
+Map<String, Object?> _literalWitness(
+  (String, String, String, int, int, int) edge, {
+  String? sameOwner,
+}) {
+  final (source, target, kind, line, column, end) = edge;
+  return {
+    'dependency': {
+      'source': source,
+      'target': target,
+      'source_module_id': sameOwner ?? source.split('/').last.split('.').first,
+      'target_module_id': sameOwner ?? target.split('/').last.split('.').first,
+      'kind': kind,
+      'branch': kind == 'part' ? null : 0,
+    },
+    'project_id': 'web',
+    'context_id': 'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+    'source_range': _cycleSpan(source, line, column, end),
+  };
 }

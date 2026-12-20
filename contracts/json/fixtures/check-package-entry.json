@@ -34,7 +34,15 @@
         },
         "project_id": "app",
         "path": "lib/app/main.dart",
-        "recovery_hints": []
+        "recovery_hints": [],
+        "dependency": {
+          "source": "lib/app/main.dart",
+          "target": "package:river",
+          "source_module_id": "app",
+          "target_module_id": null,
+          "kind": "import",
+          "branch": 0
+        }
       }
     ],
     "unknowns": [],

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../../tool/validation/json_values.dart'
     show compareUnicode, sameJson;
 import 'policy.dart' show ownership;
+import 'edges.dart' show finiteDependency;
 import 'validation.dart' show require;
 
 const _moduleCycleCode = 'MODULE_DEPENDENCY_CYCLE';
@@ -73,6 +74,15 @@ Map<String, Object?> _cycleDiagnostic(
   ];
   final first = evidence.first;
   return {
+    'witness': [
+      for (final edge in evidence)
+        {
+          'dependency': edge['dependency'],
+          'project_id': edge['project_id'],
+          'context_id': edge['context_id'],
+          'source_range': edge['source_range'],
+        },
+    ],
     'code': files ? _fileCycleCode : _moduleCycleCode,
     'severity': 'error',
     'message':
@@ -113,7 +123,7 @@ Map<(String, String), Map<String, Object?>> _pairs(
     final pair = files ? (sourcePath, targetPath) : (source, target);
     final previous = pairs[pair];
     if (previous == null || _compareEvidence(edge, previous) < 0) {
-      pairs[pair] = edge;
+      pairs[pair] = {...edge, 'dependency': finiteDependency(policy, edge)};
     }
   }
   return pairs;
@@ -168,6 +178,8 @@ List<String> _returnPath(
   return reversed.reversed.toList();
 }
 
+// A single ranking preserves source, numeric range, supplier and lexical arm precedence.
+// ignore: halstead-volume
 int _compareEvidence(Map<String, Object?> left, Map<String, Object?> right) {
   final source = compareUnicode(
     left['source'] as String,
@@ -188,7 +200,7 @@ int _compareEvidence(Map<String, Object?> left, Map<String, Object?> right) {
     final compared = compareUnicode(left[key] as String, right[key] as String);
     if (compared != 0) return compared;
   }
-  return 0;
+  return (left['branch'] as int? ?? 0).compareTo(right['branch'] as int? ?? 0);
 }
 
 String _edgeSpan(Map<String, Object?> edge) {
@@ -216,6 +228,7 @@ void verifyCycleDiagnostics(
         'path',
         'source_range',
         'project_id',
+        'witness',
       ])
         key: diagnostic[key],
     };
@@ -237,7 +250,13 @@ void verifyCycleInventory(
   List<Map<String, Object?>> expected,
   List<Map<String, Object?>> actual,
 ) {
-  final remaining = [...expected];
+  final remaining = [
+    for (final edge in expected)
+      {
+        for (final entry in edge.entries)
+          if (entry.key != 'branch') entry.key: entry.value,
+      },
+  ];
   for (final edge in actual) {
     final index = remaining.indexWhere((value) => sameJson(value, edge));
     require(

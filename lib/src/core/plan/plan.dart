@@ -122,6 +122,9 @@ class Plan {
   bool get hasNonlocalConstraints =>
       _externalRules.isNotEmpty || _externalOwners.isNotEmpty;
 
+  /// Declared attribution only; actual package provenance belongs to Inspection.
+  String? declaredDependencyOwner(String key) => _externalOwners[key]?.moduleId;
+
   /// Compatible single-decision projection of the same complete use verdict.
   PolicyDecision nonlocalUse(
     String module,

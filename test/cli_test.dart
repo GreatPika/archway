@@ -1034,6 +1034,34 @@ forbidden_reachability:
         active && !warningOnly
             ? [
                 {
+                  'witness': [
+                    for (final (source, target, kind, end) in [
+                      (
+                        'lib/app/main.dart',
+                        'lib/app/bridge.dart',
+                        'import',
+                        22,
+                      ),
+                      ('lib/app/bridge.dart', 'lib/app/end.dart', 'export', 19),
+                    ])
+                      {
+                        'dependency': {
+                          'source': source,
+                          'target': target,
+                          'source_module_id': 'app',
+                          'target_module_id': 'app',
+                          'kind': kind,
+                          'branch': 0,
+                        },
+                        'project_id': 'app',
+                        'context_id': context,
+                        'source_range': {
+                          'path': source,
+                          'start': {'line': 1, 'column': 1},
+                          'end': {'line': 1, 'column': end},
+                        },
+                      },
+                  ],
                   'code': 'REACHABILITY_FORBIDDEN',
                   'severity': 'error',
                   'message':

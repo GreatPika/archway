@@ -68,6 +68,7 @@ Iterable<Map<String, Object?>> reachabilityDiagnostics(
       path: anchor.fact.source,
       project: anchor.project,
       range: directRangeWire(anchor.fact.source, anchor.fact.span),
+      witness: chain.map(codeDependencyWitness).toList(),
     );
   }
 }
