@@ -474,14 +474,22 @@ class DartResources implements afs.ResourceProvider {
     return item == null ? null : DartResourceAdmission._(path, item);
   }
 
-  /// Qualification is eligibility only; it neither records nor answers absence.
-  bool qualifiesMissingManifest(String path) =>
-      allowsOverlappingAcquisition &&
-      isPlainAbsolutePosixPath(path) &&
-      FileSystemEntity.typeSync(path, followLinks: false) ==
-          FileSystemEntityType.notFound &&
-      FileSystemEntity.typeSync('${p.dirname(path)}/.') ==
-          FileSystemEntityType.directory;
+  /// Separate regular and missing probes before dispatch. This sample
+  /// never answers existence. Null keeps uncertain and aliased leaves serial.
+  bool? metadataProbePresence(String path) {
+    if (!allowsOverlappingAcquisition ||
+        !isPlainAbsolutePosixPath(path, allowPlus: true)) {
+      return null;
+    }
+    final kind = FileSystemEntity.typeSync(path, followLinks: false);
+    if (kind == FileSystemEntityType.file) return true;
+    if (kind == FileSystemEntityType.notFound &&
+        FileSystemEntity.typeSync('${p.dirname(path)}/.') ==
+            FileSystemEntityType.directory) {
+      return false;
+    }
+    return null;
+  }
 
   /// Pub may climb only after this operation records complete terminal absence.
   /// Analyzer's optional marker probes retain their separate `_exists` policy.

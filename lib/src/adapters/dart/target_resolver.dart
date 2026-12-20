@@ -59,7 +59,6 @@ class DartTargetResolver {
   );
   late final _targets = _TargetReads(_resources);
   final _pendingRoots = _PendingOperations<String, String>();
-  final _pendingManifests = _PendingOperations<String, bool>();
   final _PackageReads _packageReads;
 
   DartTargetResolver(
@@ -280,11 +279,16 @@ class DartTargetResolver {
             ), cancelled),
       manifestExists: cancelled == null
           ? null
-          : (path, owner, prefixes) => _manifestExists(context, (
+          : (path, owner, prefixes) => _packageReads.manifestExists(context, (
               path: path,
               owner: owner,
               prefixes: prefixes,
             ), cancelled),
+      readIfPresent: (path, owner, read) => _packageReads.readIfPresent(
+        (context: context, path: path, owner: owner),
+        read,
+        cancelled,
+      ),
       readText: (path, owner, read) => _packageReads.readText(
         (context: context, path: path, owner: owner),
         read,
@@ -382,26 +386,6 @@ class DartTargetResolver {
       return DartProvenanceStep.value(acquire());
     }
     return _pendingRoots.acquire(
-      (context: context, path: path, owner: owner),
-      acquire,
-      cancelled,
-    );
-  }
-
-  DartProvenanceStep<bool> _manifestExists(
-    DriverBasedAnalysisContext context,
-    ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
-    request,
-    bool Function() cancelled,
-  ) {
-    if (cancelled()) throw const DartProvenanceCancelled();
-    final (:path, :owner, :prefixes) = request;
-    bool acquire() =>
-        provenanceManifestExists(path, owner, _resources, prefixes: prefixes);
-    if (!_resources.qualifiesMissingManifest(path)) {
-      return DartProvenanceStep.value(acquire());
-    }
-    return _pendingManifests.acquire(
       (context: context, path: path, owner: owner),
       acquire,
       cancelled,
@@ -510,12 +494,53 @@ class _TargetReads {
 }
 
 class _PackageReads {
+  final _pendingManifests = _PendingOperations<(String, bool), bool>();
+  final _pendingMetadata = _PendingOperations<(String, bool), String?>();
   final _pendingTexts = _PendingOperations<String, String>();
   final DartResources _resources;
   final _PendingOperations<String, DartResourceAdmission?> _pending;
 
   _PackageReads(this._resources, DartFolderReadSchedule schedule)
     : _pending = _PendingOperations(schedule: schedule);
+
+  DartProvenanceStep<bool> manifestExists(
+    DriverBasedAnalysisContext context,
+    ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
+    request,
+    bool Function() cancelled,
+  ) {
+    if (cancelled()) throw const DartProvenanceCancelled();
+    final (:path, :owner, :prefixes) = request;
+    bool acquire() =>
+        provenanceManifestExists(path, owner, _resources, prefixes: prefixes);
+    final presence = _resources.metadataProbePresence(path);
+    if (presence == null) {
+      return DartProvenanceStep.value(acquire());
+    }
+    return _pendingManifests.acquire(
+      (context: context, path: (path, presence), owner: owner),
+      acquire,
+      cancelled,
+    );
+  }
+
+  DartProvenanceStep<String?> readIfPresent(
+    ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
+    request,
+    String? Function() read,
+    bool Function()? cancelled,
+  ) {
+    if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
+    if (cancelled == null) return DartProvenanceStep.value(read());
+    final (:context, :path, :owner) = request;
+    final presence = _resources.metadataProbePresence(path);
+    if (presence == null) return DartProvenanceStep.value(read());
+    return _pendingMetadata.acquire(
+      (context: context, path: (path, presence), owner: owner),
+      read,
+      cancelled,
+    );
+  }
 
   // Config and MAIN requests have distinct owners. Only the pending native
   // read is shared; each classification decodes and validates its own input.
