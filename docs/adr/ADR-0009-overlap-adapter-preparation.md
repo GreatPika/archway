@@ -16,42 +16,29 @@
 
 ## Context
 
-Queries and inspection need the same file and manifest rules before a compiler
-is available. Preparing a compiler can take place while inspection discovers
-files, provided compiler exclusions cannot change the scope of discovery.
+Waiting for file discovery delays compiler setup even when the two are independent.
 
 ## Decision
 
-The CLI selects the adapter binding and supplies its immutable format to Plan.
-Inspection enumerates files using that format. By default it opens the adapter
-after discovery. A binding whose construction starts no work may opt into early
-opening with `canOpenBeforeTraversal`. With `preparation` available, inspection
-can run discovery in an isolate while the adapter prepares the first project
-in project ID order. Both operations settle before project admission.
-
-The adapter owns its compiler state. It transfers prepared resources to the
-admitted session or discards them if the handoff fails. It reports the inputs
-used to establish its facts, including configuration and resolution probes.
-Inspection merges those observations into the same ledger as discovery.
+The CLI selects one immutable adapter format for queries and inspection.
+Inspection normally opens the adapter after discovery. An adapter that starts
+no work on opening may opt into preparing the first project during discovery.
+Both operations must finish before admission. The adapter transfers prepared
+resources to the session or releases them if admission fails.
 
 ## Rationale
 
-Separate compiler state lets discovery proceed independently. A single ledger
-lets [original-route verification](ADR-0002-recheck-original-inputs.md) cover
-every adapter without teaching the verifier how a language resolves imports.
+The shared format keeps [discovery independent of compiler exclusions](ADR-0005-separate-acquisition-and-assessment.md).
+All adapters contribute inputs to [one verification ledger](ADR-0002-recheck-original-inputs.md).
 
 ## Consequences
 
-An adapter can use shared discovery and final verification with no early
-preparation. Dart opts into overlap. Its directive scheduling and package
-resolution stay in the [Dart adapter](../../lib/src/adapters/dart/).
-The ledger may recheck original observations concurrently. The caller applies
-results in recorded order. If a worker fails to deliver, the caller repeats
-the affected work locally and reports incomplete coverage even after recovery.
+Final verification can run in parallel even without early preparation.
+The caller publishes results in recorded order. If a discovery or verification
+worker fails to deliver, the caller retries its work locally and reports an incomplete check.
 
 ## Current owners and enforcement
 
-[Binding tests](../../test/inspection/adapter_boundary_test.dart) exercise
-alternate adapters. [Discovery tests](../../test/parallel_inspection_test.dart)
-compare serial and overlapping reports. [Replay tests](../../test/parallel_replay_test.dart)
-check ordered results and recovery after worker failure.
+[Binding tests](../../test/inspection/adapter_boundary_test.dart) cover alternate formats.
+[Discovery](../../test/parallel_inspection_test.dart) and [replay](../../test/parallel_replay_test.dart)
+tests cover report equivalence and worker recovery.
