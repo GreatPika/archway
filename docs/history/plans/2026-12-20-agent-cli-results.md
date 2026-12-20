@@ -87,7 +87,7 @@ Work Budget And Cost Displacement: Output projection only. No runtime or byte ce
 
 ## Execution Units
 
-### [ ] Unit 1: Publish compact and full JSON4 results
+### [x] Unit 1: Publish compact and full JSON4 results
 
 Owner: CLI, Assessment report presentation and public contracts
 Boundary: All operational envelopes, check detail selection, retained verification consumers and command references.
@@ -107,7 +107,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Identify forbidden operands and ordered witnesses
+### [x] Unit 2: Identify forbidden operands and ordered witnesses
 
 Owner: Dart adapter, project evidence, Assessment and CLI result schema
 Boundary: Direct code dependency denials and existing module/file cycle and forbidden reachability findings in both views.
@@ -126,7 +126,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: compact and full JSON4 diagnostic projections; consumed as: both witness delivery routes
 
-### [ ] Unit 3: Decide planned named dependencies
+### [x] Unit 3: Decide planned named dependencies
 
 Owner: Plan, policy loading, CLI and result schema
 Boundary: One additional policy-only allows form for SDK and package keys.
