@@ -57,7 +57,7 @@ class DartTargetResolver {
   );
   final _pendingRoots = _PendingOperations<String>();
   final _pendingManifests = _PendingOperations<bool>();
-  final _PackageFolderReads _packageFolders;
+  final _PackageReads _packageReads;
 
   DartTargetResolver(
     this._root,
@@ -67,7 +67,7 @@ class DartTargetResolver {
     this._flutterSdk, {
     required DartFolderReadSchedule scheduleFolderRead,
     this._entryFileKeys = const {},
-  }) : _packageFolders = _PackageFolderReads(_resources, scheduleFolderRead);
+  }) : _packageReads = _PackageReads(_resources, scheduleFolderRead);
 
   // Each call supplies distinct compiler target/URI/context evidence and its
   // library/part constraints; project dependencies are immutable resolver fields.
@@ -343,7 +343,12 @@ class DartTargetResolver {
               owner: owner,
               prefixes: prefixes,
             ), cancelled),
-      candidateFolder: (folder, prefixes, position) => _packageFolders.observe(
+      readText: (path, owner, read) => _packageReads.readText(
+        (context: context, path: path, owner: owner),
+        read,
+        cancelled,
+      ),
+      candidateFolder: (folder, prefixes, position) => _packageReads.observe(
         context,
         (folder: folder, prefixes: prefixes, position: position),
         cancelled,
@@ -462,12 +467,30 @@ class DartTargetResolver {
   }
 }
 
-class _PackageFolderReads {
+class _PackageReads {
+  final _pendingTexts = _PendingOperations<String>();
   final DartResources _resources;
   final _PendingOperations<DartResourceAdmission?> _pending;
 
-  _PackageFolderReads(this._resources, DartFolderReadSchedule schedule)
+  _PackageReads(this._resources, DartFolderReadSchedule schedule)
     : _pending = _PendingOperations(schedule: schedule);
+
+  // Config and MAIN requests have distinct owners. Only the pending native
+  // read is shared; each classification decodes and validates its own input.
+  DartProvenanceStep<String> readText(
+    ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
+    request,
+    String Function() read,
+    bool Function()? cancelled,
+  ) {
+    if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
+    if (cancelled == null ||
+        !_resources.allowsOverlappingAcquisition ||
+        !isPlainAbsolutePosixPath(request.path, allowPlus: true)) {
+      return DartProvenanceStep.value(read());
+    }
+    return _pendingTexts.acquire(request, read, cancelled);
+  }
 
   DartProvenanceStep<DartResourceAdmission?> observe(
     DriverBasedAnalysisContext context,

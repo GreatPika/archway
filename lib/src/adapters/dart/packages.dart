@@ -219,11 +219,18 @@ class DartPackages {
     int,
   )?
   candidateFolder;
+  final DartProvenanceStep<String> Function(
+    String,
+    ProvenanceOwner,
+    String Function(),
+  )
+  readText;
   final bool Function()? cancelled;
   DartPackages(
     this._context,
     this._resources,
     this._decodes, {
+    required this.readText,
     this._entryFileKeys = const {},
     this.canonicalRoot,
     this.manifestExists,
@@ -251,14 +258,14 @@ class DartPackages {
   }) => _decodes.yaml(_read(path, owner, prefixes: prefixes), path, owner);
 
   // Existence, fresh MAIN read and parser attribution form one ordered admission.
-  Map<Object?, Object?>? _manifest(
+  DartProvenanceStep<Map<Object?, Object?>?> _manifest(
     String root,
     _PubInputs inputs,
     ProvenanceOwner owner, {
     bool? exists,
   }) {
     if (inputs.manifests.containsKey(root)) {
-      return inputs.manifests[root];
+      return DartProvenanceStep.value(inputs.manifests[root]);
     }
     final path = p.join(root, dartProjectFormat.mainManifestBasename);
     _checkCancellation();
@@ -269,23 +276,37 @@ class DartPackages {
           _resources,
           prefixes: inputs.prefixes,
         ))) {
-      return inputs.manifests[root] = null;
+      inputs.manifests[root] = null;
+      return DartProvenanceStep.value(null);
     }
     _checkCancellation();
-    final text = readProvenanceText(
+    String read() => readProvenanceText(
       path,
       owner,
       _resources,
       packageMain: true,
       prefixes: inputs.prefixes,
     );
+    // Effective declarations are synchronous. Only the staged owner walk
+    // supplies an existence result and can wait on a pending MAIN read.
+    final pending = exists == null ? null : readText(path, owner, read);
+    return (pending ?? DartProvenanceStep.value(read())).map((text) {
+      return inputs.manifests[root] = _decodeManifest(text, path, owner);
+    });
+  }
+
+  Map<Object?, Object?> _decodeManifest(
+    String text,
+    String path,
+    ProvenanceOwner owner,
+  ) {
     final value = _decodes.yaml(text, path, owner);
     if (value is! Map<Object?, Object?>) {
       throw _InputFailure(
         ProvenanceCause(owner, ProvenanceFailure.parseFailure, path),
       );
     }
-    return inputs.manifests[root] = value;
+    return value;
   }
 
   // Manifest precedence and supplying-input paths are established together to preserve exact diagnostic attribution.
@@ -295,7 +316,7 @@ class DartPackages {
     _PubInputs inputs,
     ProvenanceOwner owner,
   ) {
-    final spec = _manifest(root, inputs, owner);
+    final spec = _manifest(root, inputs, owner).immediate;
     if (spec == null) {
       return null;
     }
@@ -488,15 +509,18 @@ class DartPackages {
                     prefixes: inputs.prefixes,
                   ),
                 );
-      return existence.then((exists) {
-        final spec = _manifest(folder, inputs, owner, exists: exists);
-        if (spec == null) return DartProvenanceStep.value(null);
-        return _canonicalRoot(
-          folder,
-          owner,
-          prefixes: inputs.prefixes,
-        ).map((root) => (root: root, spec: spec));
-      });
+      return existence
+          .then((exists) {
+            return _manifest(folder, inputs, owner, exists: exists);
+          })
+          .then((spec) {
+            if (spec == null) return DartProvenanceStep.value(null);
+            return _canonicalRoot(
+              folder,
+              owner,
+              prefixes: inputs.prefixes,
+            ).map((root) => (root: root, spec: spec));
+          });
     }, done: (result) => result != null);
   }
 
@@ -750,11 +774,21 @@ class DartPackages {
     String configPath, {
     PhysicalPathPrefixes? prefixes,
   }) {
-    final configText = _read(
-      configPath,
-      ProvenanceOwner.packageConfig,
-      prefixes: prefixes,
+    const owner = ProvenanceOwner.packageConfig;
+    String read() => _read(configPath, owner, prefixes: prefixes);
+    final text = readText(configPath, owner, read);
+    return text.then(
+      (configText) =>
+          _decodeCandidates(configText, target, configPath, prefixes),
     );
+  }
+
+  DartProvenanceStep<_PubStage<List<_PackageMapping>>> _decodeCandidates(
+    String configText,
+    String target,
+    String configPath,
+    PhysicalPathPrefixes? prefixes,
+  ) {
     final Object? config;
     try {
       config = _decodes.json(configText, configPath);

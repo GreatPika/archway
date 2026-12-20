@@ -813,22 +813,28 @@ class DartResources implements afs.ResourceProvider {
         terminalType != FileSystemEntityType.notFound) {
       throw FileSystemException('Cannot verify absent analyzer input', path);
     }
-    final route = PhysicalPaths.trace(
-      path,
-      terminalNoFollowType: terminalType,
-      forFileRead: bytes == null && mode != _InputMode.absent,
-      onLink: mode == _InputMode.absent
-          ? (link) {
-              if (fileUri(link) == fileUri(path)) {
-                throw FileSystemException(
-                  'Cannot verify absent analyzer input',
-                  path,
-                );
-              }
-            }
-          : null,
-      prefixes: prefixes,
-    );
+    final forFileRead = bytes == null && mode != _InputMode.absent;
+    final direct = terminalType == null
+        ? PhysicalPaths.directRoute(path, forFileRead: forFileRead)
+        : null;
+    final route =
+        direct ??
+        PhysicalPaths.trace(
+          path,
+          terminalNoFollowType: terminalType,
+          forFileRead: forFileRead,
+          onLink: mode == _InputMode.absent
+              ? (link) {
+                  if (fileUri(link) == fileUri(path)) {
+                    throw FileSystemException(
+                      'Cannot verify absent analyzer input',
+                      path,
+                    );
+                  }
+                }
+              : null,
+          prefixes: prefixes,
+        );
     final hops = route.hops;
     final type = terminalType ?? FileSystemEntity.typeSync(path);
     final kind = observationKind(type);
@@ -848,7 +854,9 @@ class DartResources implements afs.ResourceProvider {
         route,
       );
     } else {
-      canonical = fileUri(File(path).resolveSymbolicLinksSync());
+      canonical = fileUri(
+        direct?.path ?? File(path).resolveSymbolicLinksSync(),
+      );
       if (needsCanonicalBracket(route.path, canonical)) {
         final beforeEndpoint = PhysicalPaths.trace(route.path);
         final beforeOriginal = PhysicalPaths.trace(path, prefixes: prefixes);
