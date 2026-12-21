@@ -1884,7 +1884,7 @@ void _validatePlacementCollisions(Iterable<PackageDiscoveryProfile> profiles) {
           group.preparedAddresses[row]!,
           group.binding.root,
         );
-        final addressKey = (group.binding, row.owner.id, row.special, address);
+        final addressKey = row.addressCollisionKey(group.binding, address);
         _collectPlacementClaim(addresses, addressKey, row, conflicts);
       }
     }

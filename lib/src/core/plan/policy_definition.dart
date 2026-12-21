@@ -686,6 +686,12 @@ class FilePlacementRule {
     this.occupied = false,
   }) : coordinates = Map.unmodifiable(coordinates);
 
+  /// Logical identity for both symbolic and resolved placement addresses.
+  (PackageDependencyBinding, String, bool, String) addressCollisionKey(
+    PackageDependencyBinding binding,
+    String address,
+  ) => (binding, owner.id, special, address);
+
   PlacementAddressResult renderAddress(String bindingRoot, String? name) =>
       renderStructuralAddress(
         bindingRoot,

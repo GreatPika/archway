@@ -2621,7 +2621,7 @@ Iterable<Object> _placementCollisionKeys(
       ? address
       : address.replaceFirst(binding.root, '');
   return <Object>[
-    (binding, row.owner.id, row.special, address),
+    row.addressCollisionKey(binding, address),
     if (canonical != null && main != null)
       (canonical, main, row.owner.id, row.special, relative),
   ];
