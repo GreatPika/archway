@@ -192,8 +192,8 @@ external_dependencies:
     },
   );
   test('repeated evidence retains distinct context rows and compatible facts', () {
-    final project = PlanProject('app', 'dart', ['./'], 0);
-    final plan = Plan.validated([project], ['lib/'], [], [
+    final project = PlanProject('app', dartProjectFormat, ['./'], 0);
+    final plan = Plan.validated({project.id: project}, ['lib/'], [], [
       PlanNode('app', 'App', ['lib/'], [], [], [], 0),
     ], format: dartProjectFormat);
     const ids = [
@@ -307,11 +307,11 @@ external_dependencies:
       for (final gap in [false, true]) {
         for (final conflict in [false, true]) {
           final projects = [
-            PlanProject('right', 'dart', ['./'], 1),
-            PlanProject('left', 'dart', ['./'], 0),
+            PlanProject('right', dartProjectFormat, ['./'], 1),
+            PlanProject('left', dartProjectFormat, ['./'], 0),
           ];
           final plan = Plan.validated(
-            projects,
+            {for (final project in projects) project.id: project},
             ['lib/'],
             [],
             [
@@ -418,7 +418,7 @@ external_dependencies:
       }
     }
     final emptyPlan = Plan.validated(
-      [],
+      {},
       ['lib/'],
       [],
       [
@@ -436,8 +436,8 @@ external_dependencies:
   test(
     'equal logical descriptors keep sticky membership gaps and union positives',
     () {
-      final project = PlanProject('app', 'dart', ['./'], 0);
-      final plan = Plan.validated([project], ['lib/'], [], [
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
+      final plan = Plan.validated({project.id: project}, ['lib/'], [], [
         PlanNode('app', 'test', ['lib/'], [], [], [], 0),
       ], format: dartProjectFormat);
       final corpus = CanonicalCorpus.fromAdmitted({'lib/a.dart', 'lib/b.dart'});
@@ -560,8 +560,8 @@ external_dependencies:
   );
 
   test('unrepresentable context IDs are quarantined without healing or hidden coverage', () {
-    final project = PlanProject('app', 'dart', ['./'], 0);
-    final plan = Plan.validated([project], ['lib/'], [], [
+    final project = PlanProject('app', dartProjectFormat, ['./'], 0);
+    final plan = Plan.validated({project.id: project}, ['lib/'], [], [
       PlanNode('app', 'test', ['lib/'], [], [], [], 0),
     ], format: dartProjectFormat);
     final changes = <Map<String, Object?>>[
@@ -891,7 +891,7 @@ external_dependencies:
           format: dartProjectFormat,
         );
         final plan = Plan.validated(
-          originalPlan.projects,
+          originalPlan.projectsById,
           ['lib/'],
           [],
           [
@@ -1499,9 +1499,9 @@ Map<String, Object?> _descriptor() => {
   required ProjectFormat format,
   Map<String, DependencyUseRules> externalRules = const {},
 }) {
-  final project = PlanProject('app', 'dart', ['./'], 0);
+  final project = PlanProject('app', format, ['./'], 0);
   final plan = Plan.validated(
-    [project],
+    {project.id: project},
     ['lib/'],
     [],
     [

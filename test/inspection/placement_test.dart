@@ -24,7 +24,7 @@ import '../support/json_values.dart';
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('pure placement facts separate qualified names owners and compiler candidates', () {
-    final project = PlanProject('p', 'dart', ['./'], 0);
+    final project = PlanProject('p', dartProjectFormat, ['./'], 0);
     final binding = PackageDependencyBinding('pkg/', '/bindings/0', {});
     final owners = [
       PlanNode('a', 'A', ['pkg/src/a/'], [], [], [], 0),
@@ -219,7 +219,7 @@ void main() {
       ),
     );
     final plan = Plan.validated(
-      [project],
+      {project.id: project},
       ['./'],
       [],
       owners,

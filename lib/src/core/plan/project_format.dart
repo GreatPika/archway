@@ -157,10 +157,13 @@ final class ProjectFormat {
   }
 
   bool isSourcePath(String path) =>
-      sourceExtensions.contains(p.extension(path));
+      sourceExtensions.contains(sourcePathExtension(path));
 
   /// Possibility in an incomplete domain, never actual file admission.
   bool sourceSuffixMayMatch(String suffix) => sourceExtensions.any(
     (extension) => suffix.endsWith(extension) || extension.endsWith(suffix),
   );
 }
+
+/// Case-sensitive final extension shared by source recognition and eligibility.
+String sourcePathExtension(String path) => p.extension(path);

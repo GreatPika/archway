@@ -11,7 +11,6 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../core/plan/plan.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/policy_definition.dart';
-import '../core/plan/project_format.dart';
 import '../core/plan/repository_path.dart';
 import '../observations/observations.dart';
 import '../observations/observed_inputs.dart';
@@ -273,10 +272,10 @@ class _CorpusTraversal {
         );
       }
       active = active
-          .where((purpose) => purpose.selects(relative, type, plan.format))
+          .where((purpose) => purpose.selects(relative, type, plan))
           .toList();
       pending = pending
-          .where((purpose) => purpose.selects(relative, type, plan.format))
+          .where((purpose) => purpose.selects(relative, type, plan))
           .toList();
       if (active.isEmpty && pending.isEmpty) return;
       final source = active.where((purpose) => purpose.source).toList();
@@ -431,8 +430,7 @@ class _CorpusTraversal {
                     (purpose) =>
                         purpose.descend &&
                         matches.any(
-                          (match) =>
-                              purpose.selects(child, match.type, plan.format),
+                          (match) => purpose.selects(child, match.type, plan),
                         ),
                   ),
                 ],
@@ -471,8 +469,7 @@ class _CorpusTraversal {
       } else if (type == FileSystemEntityType.file) {
         await Future<void>.delayed(Duration.zero);
         if (isCancelled()) return;
-        final recognized =
-            source.isNotEmpty && plan.format.isSourcePath(relative);
+        final recognized = source.isNotEmpty && plan.isSourcePath(relative);
         if (!recognized && source.any((purpose) => !purpose.descend)) {
           warnings.add(
             inspectionDiagnostic(
@@ -848,13 +845,12 @@ class _Purpose {
         repositoryPathKind(pattern) != RepositoryPathKind.exact &&
         repositoryPathMatches(pattern, path == './' ? path : '$path/'),
   );
-  bool selects(String path, FileSystemEntityType type, ProjectFormat format) {
+  bool selects(String path, FileSystemEntityType type, Plan plan) {
     if (type == FileSystemEntityType.directory) return !excludesDirectory(path);
     if (type == FileSystemEntityType.link) {
       return source
           ? !(excludesDirectory(path) &&
-                (excludes(path) ||
-                    (!format.isSourcePath(path) && scope != path)))
+                (excludes(path) || (!plan.isSourcePath(path) && scope != path)))
           : !excludesDirectory(path) && !excludes(path);
     }
     return !excludes(path);

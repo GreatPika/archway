@@ -1591,7 +1591,7 @@ void main() {
         'a': DependencyUseRules(pointer: prefix, entrypoints: entries),
       };
       final plan = Plan.validated(
-        [],
+        {},
         [],
         [],
         [],
@@ -1807,7 +1807,9 @@ void main() {
         ),
       };
       final plan = Plan.validated(
-        [],
+        {
+          'project': PlanProject('project', dartProjectFormat, ['./'], 0),
+        },
         [],
         [],
         [],
@@ -3069,7 +3071,7 @@ examples:
     },
   );
   test('exact files and directories sharing a name remain independent', () {
-    final plan = Plan.validated([], ['lib/', 'single'], ['lib/a/tmp', 'out/'], [
+    final plan = Plan.validated({}, ['lib/', 'single'], ['lib/a/tmp', 'out/'], [
       PlanNode('file', 'File', ['lib/a', 'single'], [], [], [], 1),
       PlanNode('dir', 'Directory', ['lib/a/'], [], [], [], 0),
     ], format: dartProjectFormat);
@@ -3093,7 +3095,7 @@ examples:
     const source = 'app/main.dart';
     const target = 'core/private.dart';
     final prior = Plan.validated(
-      [],
+      {},
       ['./'],
       [],
       [
@@ -3102,7 +3104,7 @@ examples:
       format: dartProjectFormat,
     );
     final plan = Plan.validated(
-      [],
+      {},
       ['./'],
       [],
       [

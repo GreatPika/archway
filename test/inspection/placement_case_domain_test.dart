@@ -270,7 +270,7 @@ _PlacementContext _placementContext({
   String? special,
 }) {
   final alphabet = format.nativeNames;
-  final project = PlanProject('p', 'dart', ['./'], 0);
+  final project = PlanProject('p', format, ['./'], 0);
   final binding = PackageDependencyBinding('./', '/bindings/0', {});
   final owner = PlanNode('a', 'A', ['lib/'], [], [], [], 0);
   final route = StructuralRoute(

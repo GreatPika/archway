@@ -1,4 +1,5 @@
 import 'repository_path.dart';
+import 'project_format.dart';
 
 /// The canonical selected root and its lexical root-relative policy path.
 class RepositorySelection {
@@ -112,15 +113,12 @@ class PlanNode {
 
 class PlanProject {
   final String id;
-  final String adapter;
+  final ProjectFormat format;
+  String get adapter => format.adapterId;
   final List<String> packageRoots;
   final int policyIndex;
-  PlanProject(
-    this.id,
-    this.adapter,
-    List<String> packageRoots,
-    this.policyIndex,
-  ) : packageRoots = List.unmodifiable(packageRoots);
+  PlanProject(this.id, this.format, List<String> packageRoots, this.policyIndex)
+    : packageRoots = List.unmodifiable(packageRoots);
 }
 
 class PolicyDecision {

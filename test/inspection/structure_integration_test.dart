@@ -25,9 +25,9 @@ import '../support/json_values.dart';
 void main() {
   test('selected nonportable MAINs retain distinct safe resources', () {
     for (final canonical in [true, false]) {
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final plan = Plan.validated(
-        [project],
+        {project.id: project},
         ['peer/'],
         [],
         [
@@ -216,7 +216,7 @@ void main() {
 
   test('forbidden MAIN gaps retain the first exact logical native refusal', () {
     for (final typedDirectory in [false, true]) {
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final profile = PackageDiscoveryProfile(
         '/structure/discovery/workspace',
         project,
@@ -232,7 +232,7 @@ void main() {
         {'lib/': '/structure/discovery/workspace/source_roots/0'},
       );
       final plan = Plan.validated(
-        [project],
+        {project.id: project},
         ['peer/'],
         [],
         [
@@ -329,7 +329,7 @@ void main() {
       'main-conflict',
       'cancelled',
     ]) {
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final binding = PackageDependencyBinding(
         'pkg/',
         '/external_dependencies/packages/0',
@@ -343,7 +343,7 @@ void main() {
         [],
         {'lib/': '/structure/discovery/workspace/source_roots/0'},
       );
-      final next = PlanProject('next', 'dart', ['./'], 1);
+      final next = PlanProject('next', dartProjectFormat, ['./'], 1);
       final profiles = {
         'workspace': profile,
         if (scenario == 'main-projects')
@@ -357,7 +357,13 @@ void main() {
           ),
       };
       final plan = Plan.validated(
-        [project, if (scenario == 'main-projects') next],
+        {
+          for (final project in [
+            project,
+            if (scenario == 'main-projects') next,
+          ])
+            project.id: project,
+        },
         scenario == 'same-domain'
             ? ['lib/a.dart', 'lib/b.dart', 'peer/']
             : ['lib/', 'peer/'],

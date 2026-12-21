@@ -226,7 +226,7 @@ class Inspection {
                     mainPresenceRoots.remove(project.id) ?? const {},
                 mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
                 strictLibraries: plan.structure.strictLibraries,
-                entryFileKeys: plan.entryFileKeys,
+                entryFileKeys: plan.entryFileKeysFor(project.id),
                 adapterLabel: adapter.format.adapterLabel,
                 repeatedEvidenceCode: adapter.repeatedEvidenceCode,
               );

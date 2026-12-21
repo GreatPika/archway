@@ -25,6 +25,10 @@ typedef NamedPermission = ({
 class Plan {
   int get projectCount => projects.length;
   final List<PlanProject> projects;
+  final Map<String, PlanProject> projectsById;
+  late final Map<String, List<PlanProject>> _projectsByExtension;
+  late final Map<String, ProjectFormat> formatsByNamespace;
+  late final Map<ProjectFormat, Set<String>> _entryKeysByFormat;
   int get nodeCount => nodes.length;
   final List<String> scope;
   final List<String> exclude;
@@ -61,7 +65,7 @@ class Plan {
   // Prepare primary immutable indexes and their one shared capture view together.
   // ignore: cyclomatic-complexity
   Plan.validated(
-    List<PlanProject> projects,
+    Map<String, PlanProject> projects,
     List<String> scope,
     List<String> exclude,
     List<PlanNode> nodes, {
@@ -84,7 +88,8 @@ class Plan {
            forbiddenDependencies ?? DirectDependencyRules(const []),
        structure =
            structure ?? StructuralConfiguration(occupiedNodes: occupiedNodes),
-       projects = List.unmodifiable(projects),
+       projectsById = Map.unmodifiable(projects),
+       projects = List.unmodifiable(projects.values),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
        excludeDirectoryBasenames = Set.unmodifiable(excludeDirectoryBasenames),
@@ -117,7 +122,22 @@ class Plan {
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
        }),
-       childrenByParent = _children(nodes, subsystems);
+       childrenByParent = _children(nodes, subsystems) {
+    final vocabulary = _projectVocabulary(this.projects, format, entryFileKeys);
+    _projectsByExtension = vocabulary.extensions;
+    formatsByNamespace = vocabulary.namespaces;
+    _entryKeysByFormat = vocabulary.entries;
+  }
+
+  /// Exact, case-sensitive final-extension eligibility in declaration order.
+  List<PlanProject> eligibleProjects(String path) =>
+      _projectsByExtension[sourcePathExtension(path)] ?? const [];
+
+  bool isSourcePath(String path) =>
+      _projectsByExtension.containsKey(sourcePathExtension(path));
+
+  Set<String> entryFileKeysFor(String project) =>
+      _entryKeysByFormat[projectsById[project]?.format] ?? const {};
 
   /// Test declared ancestry using this generation's existing forest indexes.
   bool moduleInSubsystem(String module, String subsystem) => _ancestorIds(
@@ -270,7 +290,8 @@ class Plan {
         in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
       final sections = <String, String>{
         if (_declarationPlacements.isNotEmpty)
-          for (final section in format.declarationSections.keys)
+          for (final section
+              in projectsById[project]!.format.declarationSections.keys)
             section: '${binding.pointer}/$section',
       };
       for (final entry in binding.collections.entries) {
@@ -303,7 +324,8 @@ class Plan {
     if (binding == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }
-    final placement = _declarationPlacements[format.packageKey(name)];
+    final placement =
+        _declarationPlacements[projectsById[project]!.format.packageKey(name)];
     if (placement != null && !placement.bindings.containsKey((project, root))) {
       return PolicyDecision(
         'denied',
@@ -818,4 +840,58 @@ String? conflictingRequiredDeclaration(DependencyDeclarationRules rules) {
     }
   }
   return null;
+}
+
+/// Build the active vocabulary and its shared acquisition demand once per Plan.
+// One project traversal joins extension eligibility and namespace ownership before
+// distributing entry demand. Keep their publication atomic without rescanning
+// projects or retaining a second vocabulary representation.
+// ignore: halstead-volume, cyclomatic-complexity
+({
+  Map<String, List<PlanProject>> extensions,
+  Map<String, ProjectFormat> namespaces,
+  Map<ProjectFormat, Set<String>> entries,
+})
+_projectVocabulary(
+  List<PlanProject> projects,
+  ProjectFormat format,
+  Set<String> entryFileKeys,
+) {
+  final extensions = <String, List<PlanProject>>{};
+  final namespaces = <String, ProjectFormat>{};
+  final entries = <ProjectFormat, Set<String>>{};
+  for (final project in projects) {
+    final vocabulary = project.format;
+    for (final extension in vocabulary.sourceExtensions) {
+      extensions.putIfAbsent(extension, () => []).add(project);
+    }
+    if (entries.containsKey(vocabulary)) continue;
+    entries[vocabulary] = {};
+    for (final namespace in vocabulary.useNamespaces) {
+      namespaces[namespace] = vocabulary;
+    }
+  }
+  // Preserve the current empty-policy vocabulary until explicit projects
+  // become mandatory at the public boundary.
+  if (projects.isEmpty) {
+    for (final extension in format.sourceExtensions) {
+      extensions[extension] = [];
+    }
+    for (final namespace in format.useNamespaces) {
+      namespaces[namespace] = format;
+    }
+  }
+  for (final key in entryFileKeys) {
+    entries[namespaces[key.split(':').first]]?.add(key);
+  }
+  final byExtension = Map<String, List<PlanProject>>.unmodifiable({
+    for (final entry in extensions.entries)
+      entry.key: List<PlanProject>.unmodifiable(entry.value),
+  });
+  final byNamespace = Map<String, ProjectFormat>.unmodifiable(namespaces);
+  final byFormat = Map<ProjectFormat, Set<String>>.unmodifiable({
+    for (final entry in entries.entries)
+      entry.key: Set<String>.unmodifiable(entry.value),
+  });
+  return (extensions: byExtension, namespaces: byNamespace, entries: byFormat);
 }

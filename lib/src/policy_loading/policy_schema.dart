@@ -10,7 +10,7 @@ import '../core/plan/repository_path.dart';
 PolicyDiagnostic? validatePolicySchema(
   Object? policy, {
   required ProjectFormat format,
-  void Function(String text, StructuralPathTemplate template)? onTemplate,
+  Map<String, StructuralPathTemplate>? templates,
 }) {
   const required = ['version', 'projects', 'scope', 'exclude', 'nodes'];
   if (policy is! Map<Object?, Object?>) {
@@ -60,10 +60,11 @@ PolicyDiagnostic? validatePolicySchema(
       '/subsystems',
     );
   }
+  final parsedTemplates = templates ?? <String, StructuralPathTemplate>{};
   final shapeError = _validateShape(
     policy,
     format,
-    (value) => _admitTemplate(value, onTemplate),
+    (value) => _admitTemplate(value, parsedTemplates),
   );
   if (shapeError != null) {
     return PolicyDiagnostic(
@@ -78,12 +79,13 @@ PolicyDiagnostic? validatePolicySchema(
 
 bool _admitTemplate(
   Object? value,
-  void Function(String text, StructuralPathTemplate template)? onTemplate,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   if (value is! String) return false;
+  if (templates.containsKey(value)) return true;
   final template = StructuralPathTemplate.parse(value);
   if (template == null) return false;
-  onTemplate?.call(value, template);
+  templates[value] = template;
   return true;
 }
 

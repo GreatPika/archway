@@ -715,7 +715,7 @@ void main() {
       'root-missing',
     ]) {
       const pointer = '/structure/discovery/workspace';
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final bindings = [
         for (final name in ['wanted', 'good'])
           PackageDependencyBinding(
@@ -733,7 +733,7 @@ void main() {
         {'lib/': '$pointer/source_roots/0'},
       );
       final plan = Plan.validated(
-        [project],
+        {project.id: project},
         ['./'],
         [],
         [
@@ -983,7 +983,7 @@ void main() {
           : 'discovery retains independent refusals alongside an unfinished expected package',
       () {
         const pointer = '/structure/discovery/workspace';
-        final project = PlanProject('app', 'dart', ['./'], 0);
+        final project = PlanProject('app', dartProjectFormat, ['./'], 0);
         final profile = PackageDiscoveryProfile(
           pointer,
           project,
@@ -999,7 +999,7 @@ void main() {
           {'lib/': '$pointer/source_roots/0'},
         );
         final plan = Plan.validated(
-          [project],
+          {project.id: project},
           ['./'],
           [],
           [
@@ -1123,7 +1123,7 @@ void main() {
   test('discovery retains distinct native refusals in one normalized domain', () {
     for (final expectedObserved in [true, false]) {
       const pointer = '/structure/discovery/workspace';
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final profile = PackageDiscoveryProfile(
         pointer,
         project,
@@ -1139,7 +1139,7 @@ void main() {
         {'lib/': '$pointer/source_roots/0'},
       );
       final plan = Plan.validated(
-        [project],
+        {project.id: project},
         ['./'],
         [],
         [
@@ -1233,9 +1233,9 @@ void main() {
       'native-main-conflict',
     ]) {
       final partition = scenario == 'partition';
-      final outer = PlanProject('outer', 'dart', ['./'], 0);
+      final outer = PlanProject('outer', dartProjectFormat, ['./'], 0);
       final inner = partition
-          ? PlanProject('inner', 'dart', ['inner/'], 1)
+          ? PlanProject('inner', dartProjectFormat, ['inner/'], 1)
           : outer;
       final bindings = [
         PackageDependencyBinding('./', '/external_dependencies/packages/0', {}),
@@ -1317,7 +1317,10 @@ void main() {
         },
       );
       final plan = Plan.validated(
-        partition ? [outer, inner] : [outer],
+        {
+          for (final project in partition ? [outer, inner] : [outer])
+            project.id: project,
+        },
         ['./'],
         [],
         [

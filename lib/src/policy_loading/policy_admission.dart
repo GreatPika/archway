@@ -26,17 +26,14 @@ admitPolicy(
   required ProjectFormat format,
   bool evaluateExamples = false,
 }) {
-  // Shape checks parse every template field in order. Keep one parsed value
+  // Shape checks visit every template field in order. Keep one parsed value
   // per original text for semantic admission, then release the lookup.
   final templates = <String, StructuralPathTemplate>{};
   final policy = _checkedPolicy(bytes, templates, format);
   final occupiedNodes = _occupiedNodes(policy);
   final originalOwnsNodes = _occupancySelection(policy, 'owns').toSet();
   final routes = _structuralRoutes(policy, templates);
-  final projects = {
-    for (final project in _policyProjects(policy['projects'] as List<Object?>))
-      project.id: project,
-  };
+  final projects = _policyProjects(policy['projects'] as List<Object?>, format);
   final bindings = _packageBindings(policy, projects, format);
   final nodeDefinitions = policy['nodes'] as List<Object?>;
   final nodes = <PlanNode>[];
@@ -101,7 +98,7 @@ Map<Object?, Object?> _checkedPolicy(
   final schemaError = validatePolicySchema(
     parsed,
     format: format,
-    onTemplate: (text, template) => templates[text] = template,
+    templates: templates,
   );
   if (schemaError != null) throw PolicyAdmissionError(schemaError);
   final policy = parsed as Map<Object?, Object?>;
@@ -174,24 +171,26 @@ void _validateUniqueIds(Map<Object?, Object?> policy) {
   }
 }
 
-List<PlanProject> _policyProjects(List<Object?> definitions) {
-  final projects = <PlanProject>[];
+Map<String, PlanProject> _policyProjects(
+  List<Object?> definitions,
+  ProjectFormat format,
+) {
+  final projects = <String, PlanProject>{};
   for (var i = 0; i < definitions.length; i++) {
     final definition = definitions[i] as Map<Object?, Object?>;
-    projects.add(
-      PlanProject(
-        definition['id'] as String,
-        definition['adapter'] as String,
-        _policyPaths(
-          definition['package_roots'] as List<Object?>,
-          '/projects/$i/package_roots',
-          directory: true,
-        ),
-        i,
+    final id = definition['id'] as String;
+    projects[id] = PlanProject(
+      id,
+      format,
+      _policyPaths(
+        definition['package_roots'] as List<Object?>,
+        '/projects/$i/package_roots',
+        directory: true,
       ),
+      i,
     );
   }
-  return projects..sort((a, b) => a.id.compareTo(b.id));
+  return projects;
 }
 
 // Validate public file intent and normalize ownership before collecting references.
@@ -342,7 +341,7 @@ Plan _validatedPlan(
       <PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>{};
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final plan = Plan.validated(
-    projects.values.toList(),
+    projects,
     scope,
     exclude,
     nodes,

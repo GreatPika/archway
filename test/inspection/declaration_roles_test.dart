@@ -10,7 +10,7 @@ import 'package:test/test.dart';
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   test('manifest role refusals distinguish physical facets and preserve positive evidence', () {
-    final project = PlanProject('a', 'dart', ['./'], 0);
+    final project = PlanProject('a', dartProjectFormat, ['./'], 0);
     for (final (root, physical, reason) in <(String, String?, String?)>[
       ('logical/', null, 'portable physical manifest path is unavailable'),
       (
@@ -31,7 +31,7 @@ void main() {
       ('logical/', 'logical/pubspec.yaml', null),
     ]) {
       final plan = Plan.validated(
-        [project],
+        {project.id: project},
         ['logical/', 'core/'],
         [],
         [
@@ -124,11 +124,11 @@ void main() {
 
   test('raw-conflicted manifest suppliers cannot poison eligible roles before coverage', () {
     final projects = [
-      PlanProject('a', 'dart', ['./'], 0),
-      PlanProject('b', 'dart', ['./'], 1),
+      PlanProject('a', dartProjectFormat, ['./'], 0),
+      PlanProject('b', dartProjectFormat, ['./'], 1),
     ];
     final plan = Plan.validated(
-      projects,
+      {for (final project in projects) project.id: project},
       [],
       [],
       [
@@ -224,7 +224,7 @@ void main() {
       'lib/core/api.dart',
     );
     final pathPlan = Plan.validated(
-      projects,
+      {for (final project in projects) project.id: project},
       ['lib/'],
       [],
       [
@@ -389,7 +389,7 @@ void main() {
           ? 'pubspec.yaml'
           : 'lib/app/pubspec.yaml';
       final orderedPlan = Plan.validated(
-        projects,
+        {for (final project in projects) project.id: project},
         ['lib/'],
         [],
         pathPlan.nodes,
