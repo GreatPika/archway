@@ -989,11 +989,6 @@ forbidden_reachability:
             'Dart runtime preparation (Dart SDK version preflight): Runtime cancellation: Inspection cancelled.',
           ),
           (
-            'second',
-            'DART_SDK_UNAVAILABLE',
-            'Dart runtime preparation: FormatException: Inspection cancelled.',
-          ),
-          (
             null,
             'INSPECTION_CANCELLED',
             'Inspection cancellation observed during project admission; retained known files: 2; analyzed files: 0; facts: 0; projects: 2.',

@@ -108,7 +108,7 @@ class Inspection {
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
       reachStage('source enumeration');
       final early =
-          adapter.canOpenBeforeTraversal &&
+          adapter.canPrepareBeforeTraversal &&
           plan.projects.isNotEmpty &&
           canIsolateObservations &&
           !runtime.cancelled;
@@ -124,35 +124,51 @@ class Inspection {
         corpus = await localCorpus();
         reachStage('project admission');
       }
-      final openedAdapter = plan.projects.isEmpty
-          ? null
-          : adapter.open(
-              runtime,
-              plan.structure.forbiddenPaths.any(
-                    (rule) => rule.select.any((branch) => branch.selectsMain),
-                  )
-                  ? selection.root
-                  : null,
-            );
+      adapterVersion = plan.projects.isEmpty ? null : adapter.adapterVersion;
+      InspectionAdapter? openedAdapter;
       final evidence = <String, ProjectEvidence>{};
       final orderedProjects = plan.projects.toList()
         ..sort((a, b) => comparePlanText(a.id, b.id));
       final sessions = <ProjectSession>[];
-      final preparation = openedAdapter?.preparation;
-      final overlap = early && preparation != null;
+      Future<InspectionPreparationEvidence?> Function()? pendingDiscard;
+      InspectionPreparationEvidence? preparationEvidence;
       late final InspectionAssessment assessment;
+      var failedBeforeRetirement = false;
       try {
+        openedAdapter = plan.projects.isEmpty || runtime.cancelled
+            ? null
+            : adapter.open(
+                runtime,
+                plan.structure.forbiddenPaths.any(
+                      (rule) => rule.select.any((branch) => branch.selectsMain),
+                    )
+                    ? selection.root
+                    : null,
+              );
+        final preparation = openedAdapter?.preparation;
+        if (adapter.canPrepareBeforeTraversal &&
+            openedAdapter != null &&
+            preparation == null) {
+          throw StateError(
+            'Preparation capability requires paired start and discard operations.',
+          );
+        }
+        final overlap = early && preparation != null;
         if (overlap) {
-          final pair = await (
+          await Future.wait<void>([
             enumerateDetached(
               plan,
               inputs,
               (unknowns: unknowns, warnings: warnings),
               (signal: cancelled, isCancelled: () => runtime.cancelled),
-            ),
-            preparation.start(selection.root, orderedProjects.first),
-          ).wait;
-          corpus = pair.$1;
+            ).then<void>((discovered) {
+              corpus = discovered;
+            }),
+            Future<void>.sync(() {
+              pendingDiscard = preparation.discard;
+              return preparation.start(selection.root, orderedProjects.first);
+            }),
+          ]);
         } else if (early) {
           corpus = await localCorpus();
         }
@@ -213,57 +229,92 @@ class Inspection {
           );
         }
 
-        if (openedAdapter != null) {
-          for (final project in orderedProjects) {
-            reachStage('project admission');
-            {
-              final request = ProjectRequest(
-                selection,
-                project,
-                sourceViews[project.format]!,
-                selectedDependencies: plan.selectedDependencies(project.id),
-                structuralPackageRoots:
-                    structuralRoots.remove(project.id) ?? const {},
-                mainPresenceRoots:
-                    mainPresenceRoots.remove(project.id) ?? const {},
-                mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
-                strictLibraries: plan.structure.strictLibraries,
-                entryFileKeys: plan.entryFileKeysFor(project.id),
-                adapterLabel: adapter.format.adapterLabel,
-                repeatedEvidenceCode: adapter.repeatedEvidenceCode,
-              );
-              // Private deterministic fault seam for cross-project input changes.
-              // No CLI or environment control; absent in ordinary execution.
-              (Zone.current[#archwayBeforeProjectInspection]
-                      as void Function(String)?)
-                  ?.call(project.id);
-              final session = ProjectSession.forRequest(
-                request,
-                await openedAdapter.admit(request),
-              );
-              sessions.add(session);
-              evidence[project.id] = session.evidence;
-            }
+        for (final project in orderedProjects) {
+          reachStage('project admission');
+          final request = ProjectRequest(
+            selection,
+            project,
+            sourceViews[project.format]!,
+            selectedDependencies: plan.selectedDependencies(project.id),
+            structuralPackageRoots:
+                structuralRoots.remove(project.id) ?? const {},
+            mainPresenceRoots: mainPresenceRoots.remove(project.id) ?? const {},
+            mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
+            strictLibraries: plan.structure.strictLibraries,
+            entryFileKeys: plan.entryFileKeysFor(project.id),
+            adapterLabel: adapter.format.adapterLabel,
+            repeatedEvidenceCode: adapter.repeatedEvidenceCode,
+          );
+          if (runtime.cancelled || openedAdapter == null) {
+            evidence[project.id] = ProjectEvidence(
+              request,
+              const [],
+              const [],
+              const [],
+              discoveryComplete: false,
+            );
+            continue;
           }
+          // Private deterministic fault seam for cross-project input changes.
+          // No CLI or environment control; absent in ordinary execution.
+          (Zone.current[#archwayBeforeProjectInspection]
+                  as void Function(String)?)
+              ?.call(project.id);
+          final session = ProjectSession.forRequest(
+            request,
+            await openedAdapter.admit(request),
+          );
+          sessions.add(session);
+          evidence[project.id] = session.evidence;
         }
         // C/D: all factual admissions are frozen before pure semantic assignment.
         reachStage('assignment');
         assessment = assignEvidence(plan, corpus.files, evidence);
         reachStage('source acquisition');
         for (final session in sessions) {
+          if (runtime.cancelled) break;
           await session.acquire();
         }
+      } catch (_) {
+        failedBeforeRetirement = true;
+        rethrow;
       } finally {
-        // Terminal retirement begins only when no B/E unit remains. Every
-        // returned session detaches before observations and conflicts reach F.
-        reachStage('session retirement');
-        if (overlap) await preparation.discard();
-        for (final session in sessions) {
-          await session.retire();
-        }
+        // Detach every returned handle before any native callback can reenter
+        // a sibling. Pop callbacks in admission order to release their owners
+        // as work settles, including when another release fails.
+        final cleanup = <Future<void> Function()>[
+          for (final session in sessions.reversed) ?session.takeRetirement(),
+        ];
         sessions.clear();
+        final discard = pendingDiscard;
+        pendingDiscard = null;
+        reachStage('session retirement');
+        ({Object error, StackTrace stack})? cleanupFailure;
+        if (discard != null) {
+          try {
+            preparationEvidence = await discard();
+          } on Object catch (error, stack) {
+            cleanupFailure = (error: error, stack: stack);
+          }
+        }
+        while (cleanup.isNotEmpty) {
+          try {
+            await cleanup.removeLast()();
+          } on Object catch (error, stack) {
+            cleanupFailure ??= (error: error, stack: stack);
+          }
+        }
+        if (!failedBeforeRetirement && cleanupFailure != null) {
+          Error.throwWithStackTrace(cleanupFailure.error, cleanupFailure.stack);
+        }
       }
       reachStage('conflict qualification and assessment');
+      // Untransferred preparation belongs before the first project's originals.
+      if (preparationEvidence != null) {
+        for (final input in preparationEvidence.observations) {
+          inputs.add(input);
+        }
+      }
       for (final project in orderedProjects) {
         final result = evidence[project.id]!;
         for (final input in result.observations) {
@@ -271,7 +322,6 @@ class Inspection {
         }
       }
       if (openedAdapter != null) {
-        adapterVersion = adapter.adapterVersion;
         analysisRuntimeVersion = openedAdapter.analysisRuntimeVersion();
       }
       // All original native inputs are joined; pure consumers share this one
@@ -370,12 +420,18 @@ class Inspection {
       );
       analyzedFiles = qualifiedCoverage.analyzedFiles;
       for (final project in orderedProjects) {
+        final failedAssignments =
+            qualifiedCoverage.failedAssignmentsByProject[project.id] ?? 0;
+        if (preparationEvidence != null &&
+            identical(project, orderedProjects.first)) {
+          for (final issue in preparationEvidence.toolErrors) {
+            errors.add(
+              _projectDiagnostic(project.id, issue, failedAssignments),
+            );
+          }
+        }
         _recordProjectDiagnostics(
-          (
-            id: project.id,
-            failedAssignments:
-                qualifiedCoverage.failedAssignmentsByProject[project.id] ?? 0,
-          ),
+          (id: project.id, failedAssignments: failedAssignments),
           evidence[project.id]!,
           unknowns,
           errors,

@@ -583,17 +583,20 @@ final class ProjectSession {
     return ProjectSession(
       rejected,
       acquire: () => Future<void>.value(),
-      retire: returnedSession.retire,
+      retire: returnedSession.takeRetirement() ?? () => Future<void>.value(),
     );
   }
 
   Future<void> acquire() => _operations?.acquire() ?? Future<void>.value();
 
-  Future<void> retire() {
+  /// Transfer release ownership while disabling all native operations.
+  Future<void> Function()? takeRetirement() {
     final operations = _operations;
     _operations = null;
-    return operations?.retire() ?? Future<void>.value();
+    return operations?.retire;
   }
+
+  Future<void> retire() => takeRetirement()?.call() ?? Future<void>.value();
 }
 
 /// Frozen factual admission, followed by independently recorded acquisition.
@@ -603,6 +606,8 @@ final class ProjectSession {
 // ignore: number-of-methods, weighted-methods-per-class
 class ProjectEvidence {
   final ProjectRequest request;
+  // Validated runtime identity from this project's own preparation, if known.
+  final String? runtimeVersion;
   late final bool discoveryComplete;
   final List<ContextAdmission> admission;
   late final Map<String, List<SourceCell>> _byFile;
@@ -624,6 +629,7 @@ class ProjectEvidence {
     this.observations,
     this.toolErrors, {
     required bool discoveryComplete,
+    this.runtimeVersion,
     PackageDeclarationIndex declarations = const {},
     this.selectedMains = const [],
   }) : declarations = Map.unmodifiable(declarations),

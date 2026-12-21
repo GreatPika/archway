@@ -30,7 +30,7 @@ import '../../runtime/runtime_process.dart';
 
 final dartAdapterBinding = InspectionAdapterBinding(
   format: dartProjectFormat,
-  canOpenBeforeTraversal: true,
+  canPrepareBeforeTraversal: true,
   adapterVersion: '0.1.0',
   repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
   open: (runtime, selectedMainRepositoryRoot) {
@@ -92,10 +92,10 @@ class DartAdapter {
     await state.prepare(root, _runtime);
   }
 
-  Future<void> _discard() async {
+  Future<InspectionPreparationEvidence?> _discard() async {
     final state = _preparing;
     _preparing = null;
-    await state?.collection?.dispose();
+    return state?.discard();
   }
 
   // Preflight, one collection creation, sibling admission recovery and session
@@ -103,13 +103,16 @@ class DartAdapter {
   // Context staging and listing-failure accumulation have independent owners below.
   // The independent native demand reasons belong in this same preflight bracket.
   // Admission tracing stays at the candidate and publication points in this bracket.
-  // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
+  // The outer finally covers untransferred preflight ownership; the inner catch
+  // preserves per-context operational recovery and publication.
+  // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity, maximum-nesting-level
   Future<ProjectSession> admit(ProjectRequest request) async {
     // Private zone observers see actual objects and never supply admission facts.
     final observe =
         Zone.current[#archwayDartContextAdmission]
             as _ContextAdmissionObserver?;
     final prepared = _preparing;
+    _preparing = null;
     final state =
         prepared ??
         _Preparation(
@@ -117,88 +120,102 @@ class DartAdapter {
           _selectedMainRepositoryRoot,
           _dartRuntime,
         );
-    if (!identical(state.project, request.project)) {
-      throw StateError('Prepared a different project');
-    }
-    final resources = state.resources;
-    final admitted = <ContextAdmission>[];
-    final originals = <DriverBasedAnalysisContext>[];
-    final pruned = <String, Set<DartPruningEvidence>>{};
-    final failures = state.failures;
-    final declarations = _needsDeclarations(request)
-        ? await acquireDeclarations(
-            request,
-            resources,
-            () => _runtime.cancelled,
-          )
-        : (
-            index: const <String, PackageDeclarationRoot>{},
-            issues: const <Map<String, Object?>>[],
-          );
-
-    if (prepared == null) await state.prepare(request.selection.root, _runtime);
-    final collection = state.collection;
-    final roots = state.roots;
     try {
-      failures.reportListing();
-      final contexts = collection == null || _runtime.cancelled
-          ? const <DriverBasedAnalysisContext>[]
-          : collection.contexts.cast<DriverBasedAnalysisContext>();
-      final paths = _participatingPaths(request, roots);
-      for (final context in contexts) {
-        observe?.call('candidate', request.project.id, context);
-        final before = resources.failures.length;
-        try {
-          final discovery = _admitContext(context, request, resources, paths);
-          if (resources.failures.length != before) {
-            failures.reportListing();
-            continue;
-          }
-          observe?.call('complete', request.project.id, context);
-          // This is the only publication point, after every fallible stage.
-          admitted.add(discovery.atom);
-          originals.add(context);
-          for (final MapEntry(key: file, value: pruning)
-              in discovery.pruned.entries) {
-            pruned.putIfAbsent(file, () => {}).add(pruning);
-          }
-          observe?.call('publish', request.project.id, context);
-        } on Object catch (error) {
-          failures.record(error);
-        }
-        failures.reportListing();
+      if (!identical(state.project, request.project)) {
+        throw StateError('Prepared a different project');
       }
-    } on Object catch (error) {
-      failures.record(error);
-    }
-    failures.reportListing();
-    final pruningIssues = _pruningIssues(request, admitted, originals, pruned);
-    final session = _DartProjectSession(
-      ProjectEvidence(
+      final resources = state.resources;
+      final admitted = <ContextAdmission>[];
+      final originals = <DriverBasedAnalysisContext>[];
+      final pruned = <String, Set<DartPruningEvidence>>{};
+      final failures = state.failures;
+      final declarations = _needsDeclarations(request)
+          ? await acquireDeclarations(
+              request,
+              resources,
+              () => _runtime.cancelled,
+            )
+          : (
+              index: const <String, PackageDeclarationRoot>{},
+              issues: const <Map<String, Object?>>[],
+            );
+
+      if (prepared == null) {
+        await state.prepare(request.selection.root, _runtime);
+      }
+      final collection = state.collection;
+      final roots = state.roots;
+      try {
+        failures.reportListing();
+        if (_runtime.cancelled) failures.complete = false;
+        final contexts = collection == null || _runtime.cancelled
+            ? const <DriverBasedAnalysisContext>[]
+            : collection.contexts.cast<DriverBasedAnalysisContext>();
+        final paths = _participatingPaths(request, roots);
+        for (final context in contexts) {
+          observe?.call('candidate', request.project.id, context);
+          final before = resources.failures.length;
+          try {
+            final discovery = _admitContext(context, request, resources, paths);
+            if (resources.failures.length != before) {
+              failures.reportListing();
+              continue;
+            }
+            observe?.call('complete', request.project.id, context);
+            // This is the only publication point, after every fallible stage.
+            admitted.add(discovery.atom);
+            originals.add(context);
+            for (final MapEntry(key: file, value: pruning)
+                in discovery.pruned.entries) {
+              pruned.putIfAbsent(file, () => {}).add(pruning);
+            }
+            observe?.call('publish', request.project.id, context);
+          } on Object catch (error) {
+            failures.record(error);
+          }
+          failures.reportListing();
+        }
+      } on Object catch (error) {
+        failures.record(error);
+      }
+      failures.reportListing();
+      final pruningIssues = _pruningIssues(
         request,
         admitted,
-        resources.observations,
-        failures.errors,
-        discoveryComplete: failures.complete && pruningIssues.isEmpty,
-        declarations: declarations.index,
-        selectedMains: resources.selectedMains,
-      )..unknowns.addAll([...declarations.issues, ...pruningIssues]),
-      resources,
-      collection,
-      originals,
-    );
-    _preparing = null;
-    return ProjectSession(
-      session.evidence,
-      acquire: () async {
-        final collection = session._collection;
-        if (collection == null || _runtime.cancelled) return;
-        await resources.withExtractionDerivations(
-          () => _acquire(session, collection),
-        );
-      },
-      retire: session.retire,
-    );
+        originals,
+        pruned,
+      );
+      final session = _DartProjectSession(
+        ProjectEvidence(
+          request,
+          admitted,
+          resources.observations,
+          failures.errors,
+          discoveryComplete: failures.complete && pruningIssues.isEmpty,
+          runtimeVersion: state.runtimeVersion,
+          declarations: declarations.index,
+          selectedMains: resources.selectedMains,
+        )..unknowns.addAll([...declarations.issues, ...pruningIssues]),
+        resources,
+        collection,
+        originals,
+      );
+      final returned = ProjectSession(
+        session.evidence,
+        acquire: () async {
+          final collection = session._collection;
+          if (collection == null || _runtime.cancelled) return;
+          await resources.withExtractionDerivations(
+            () => _acquire(session, collection),
+          );
+        },
+        retire: session.retire,
+      );
+      state.collection = null;
+      return returned;
+    } finally {
+      if (state.collection != null) await state.discard();
+    }
   }
 
   bool _needsDeclarations(ProjectRequest request) =>
@@ -895,14 +912,42 @@ class _Preparation {
   late final failures = _AdmissionFailures(resources, runtime);
   List<String> roots = const [];
   AnalysisContextCollection? collection;
+  String? runtimeVersion;
   _Preparation(this.project, String? root, this.runtime)
     : resources = DartResources(project.id, repositoryRoot: root);
+  Future<InspectionPreparationEvidence> discard() async {
+    final collection = this.collection;
+    this.collection = null;
+    if (collection != null) {
+      try {
+        await collection.dispose();
+      } on Object catch (error) {
+        String message;
+        try {
+          message = safeDartFailure(error, 'Dart analysis context close');
+        } on Object {
+          message =
+              'Dart analysis context close failed (error message unavailable).';
+        }
+        failures.errors.add({
+          'code': 'DART_ANALYSIS_FAILED',
+          'message': message,
+          'recovery_hints': const [
+            'Repair analyzer context disposal and rerun check in a fresh process.',
+          ],
+        });
+      }
+    }
+    return (observations: resources.observations, toolErrors: failures.errors);
+  }
+
   Future<void> prepare(String root, RuntimeProcesses processes) async {
     try {
       if (processes.cancelled) {
         throw const DartDiagnosticFailure('Inspection cancelled.');
       }
       await runtime.prepare(root, resources);
+      runtimeVersion = runtime.sdkVersion;
       if (processes.cancelled) {
         throw const DartDiagnosticFailure('Inspection cancelled.');
       }
