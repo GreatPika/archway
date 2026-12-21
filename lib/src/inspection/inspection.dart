@@ -57,7 +57,7 @@ class Inspection {
   // All returned sessions retire in finally before raw observation merge and F.
   // Only the independent G recheck permits the final completeness decision.
   // All admissions precede extraction and returned sessions retire before merge and independent replay; keep that failure bracket together.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Future<Report> check(RepositorySelection selection) async {
     final loaded = await loadPlan(
       selection,
@@ -523,8 +523,7 @@ class Inspection {
         : violations.isNotEmpty
         ? 'negative'
         : 'ok';
-    if (complete) onCheckedInputs?.call(_recheckInputs(inputs));
-    return Report(
+    final report = Report(
       status,
       loaded.policyHash,
       {
@@ -551,6 +550,8 @@ class Inspection {
       adapterVersion: adapterVersion,
       analysisRuntimeVersion: analysisRuntimeVersion,
     );
+    if (complete) onCheckedInputs?.call(_recheckInputs(inputs));
+    return report;
   }
 }
 

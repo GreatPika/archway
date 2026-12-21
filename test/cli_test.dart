@@ -31,6 +31,87 @@ import 'support/dart_package_fixtures.dart'
 // diagnostic-channel loops remain within their disposable CLI fixture.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  for (final full in [false, true]) {
+    for (final denied in [false, true]) {
+      test(
+        'callback recheck preserves ${full ? 'full' : 'compact'} CLI completion denied=$denied',
+        () async {
+          final root = await dartFixture(main: denied ? null : '');
+          final out = StringBuffer(), err = StringBuffer();
+          late Future<bool> rechecking;
+          var calls = 0;
+          final exit =
+              await CLI(
+                onCheckedInputs: (recheck) {
+                  calls++;
+                  expect(out.toString(), isEmpty);
+                  File('${root.path}/lib/app/main.dart')
+                      .writeAsStringSync('const changed = true;\n');
+                  rechecking = recheck();
+                },
+              ).run([
+                '--root',
+                root.path,
+                'check',
+                if (full) ...['--detail', 'full'],
+              ], CliStreams(out, err));
+          final published = out.toString();
+          expect(await rechecking, false);
+          expect(calls, 1);
+          expect(exit, denied ? 1 : 0);
+          expect(err.toString(), isEmpty);
+          final value = jsonObject(jsonDecode(published));
+          expect(value['status'], denied ? 'negative' : 'ok');
+          final payload = jsonObject(value['payload']);
+          expect(payload['analysis_complete'], true);
+          expect(payload['unknowns'], isEmpty);
+          expect(payload['tool_errors'], isEmpty);
+          if (full) {
+            expect(jsonObject(payload['input_identity'])['rechecked'], true);
+          }
+          expect(out.toString(), published);
+        },
+      );
+    }
+    test(
+      'checked-input throw escapes CLI before ${full ? 'full' : 'compact'} rendering',
+      () async {
+        final root = await dartFixture(main: '');
+        final out = StringBuffer(), err = StringBuffer();
+        final failure = StateError('unique CLI checked-input failure');
+        final stack = StackTrace.current;
+        var calls = 0;
+        var returned = false;
+        Object? caught;
+        StackTrace? caughtStack;
+        try {
+          await CLI(
+            onCheckedInputs: (_) {
+              calls++;
+              expect(out.toString(), isEmpty);
+              expect(err.toString(), isEmpty);
+              Error.throwWithStackTrace(failure, stack);
+            },
+          ).run([
+            '--root',
+            root.path,
+            'check',
+            if (full) ...['--detail', 'full'],
+          ], CliStreams(out, err));
+          returned = true;
+        } on Object catch (error, trace) {
+          caught = error;
+          caughtStack = trace;
+        }
+        expect(calls, 1);
+        expect(returned, false);
+        expect(caught, same(failure));
+        expect(caughtStack?.toString(), stack.toString());
+        expect(out.toString(), isEmpty);
+        expect(err.toString(), isEmpty);
+      },
+    );
+  }
   test(
     'compact check omits bulk evidence and full retains authored inventory',
     () async {
