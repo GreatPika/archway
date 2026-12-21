@@ -13,16 +13,666 @@ import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/core/assessment/input_observation.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/assessment/required_files.dart';
 import 'package:archway/src/core/plan/plan.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
 
-// Keep the declaration, attribution, and overlapping-root cases with their
-// current-source evidence and incomplete membership controls.
-// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+// Declaration and root attribution cases retain current source evidence.
+// This mixed profile experiment keeps fixed input variants and complete
+// assessment stages together with their global controls.
+// The registration contributes nesting. A function reference would hide
+// assertions from the enabled test rule.
+// ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index, maximum-nesting-level
 void main() {
+  test('profile structure requires local source and manifest witnesses', () {
+    final alternate = ProjectFormat(
+      adapterId: 'fixture',
+      adapterLabel: 'Fixture',
+      sourceExtensions: {'.unit'},
+      mainManifestBasename: 'unit.meta',
+      declarationSections: {'imports': true},
+      nativeNames: NativeNameAlphabet(
+        starters: 'sSaAmMeE'.split(''),
+        continuations: 'sSaAmMeE'.split(''),
+      ),
+      packageNamespace: 'unit',
+      additionalUseNamespaces: {},
+    );
+    final projects = [
+      PlanProject('dart', dartProjectFormat, ['./'], 1),
+      PlanProject('fixture', alternate, ['./'], 0),
+    ];
+    final bindings = {
+      for (final project in projects)
+        project.id: PackageDependencyBinding(
+          'pkg/',
+          '/bindings/${project.id}',
+          {
+            project.id == 'dart'
+                ? 'dependencies'
+                : 'imports': DependencyDeclarationRules(
+              pointer: '/bindings/${project.id}/declarations',
+              required: ['same'],
+            ),
+          },
+          owner: '${project.id}_main',
+          requiresRole: true,
+        ),
+    };
+    final shared = PlanNode(
+      'shared',
+      'Shared sources',
+      ['pkg/src/'],
+      [],
+      [],
+      [],
+      0,
+      null,
+      [],
+      const [
+        OriginalOwnsOccurrence('pkg/src/', '/nodes/0/owns/0'),
+        OriginalOwnsOccurrence('pkg/src/a.dart', '/nodes/0/owns/1'),
+        OriginalOwnsOccurrence('pkg/src/a.unit', '/nodes/0/owns/2'),
+        OriginalOwnsOccurrence('pkg/src/a.dart', '/nodes/0/owns/3'),
+      ],
+    );
+    final profiles = {
+      for (final project in projects)
+        project.id: PackageDiscoveryProfile(
+          '/profiles/${project.id}',
+          project,
+          [bindings[project.id]!],
+          ['./'],
+          [],
+          {'src/': '/profiles/${project.id}/source_roots/0'},
+          membership: PackageMembershipSelection(
+            '/profiles/${project.id}/membership',
+            sourceRoots: ['src/'],
+            placements: [
+              FilePlacementGroup(
+                '/profiles/${project.id}/placement',
+                bindings[project.id]!,
+                [
+                  FilePlacementRule(
+                    '/profiles/${project.id}/placement/static',
+                    shared,
+                    StructuralRoute('/routes/static', './', 'parent'),
+                    'src/',
+                    null,
+                  ),
+                  FilePlacementRule(
+                    '/profiles/${project.id}/placement/named',
+                    shared,
+                    StructuralRoute(
+                      '/routes/named',
+                      './',
+                      'parent',
+                      template: StructuralPathTemplate.parse('{package.name}'),
+                    ),
+                    null,
+                    null,
+                  ),
+                ],
+              ),
+            ],
+            containsOwners: [
+              ContainsOwnerObligation(
+                bindings[project.id]!,
+                'shared',
+                '/profiles/${project.id}/contains/0',
+              ),
+            ],
+          ),
+        ),
+    };
+    final vocabulary = PlanVocabulary({
+      for (final project in projects) project.id: project,
+    }, ProjectFormats([dartProjectFormat, alternate]));
+    final plan = Plan.validated(
+      vocabulary,
+      ['./'],
+      [],
+      [
+        shared,
+        for (final project in projects)
+          PlanNode(
+            '${project.id}_main',
+            'Own manifest',
+            ['pkg/${project.format.mainManifestBasename}'],
+            [],
+            [],
+            [],
+            project.policyIndex + 1,
+          ),
+      ],
+      packageBindings: {
+        for (final project in projects)
+          project.id: {'pkg/': bindings[project.id]!},
+      },
+      structure: StructuralConfiguration(
+        discovery: profiles,
+        occupiedNodes: {'shared': '/structure/occupied_nodes/0'},
+        occupiedOwns: ['shared'],
+        requiredFiles: [
+          for (final project in projects)
+            RequiredFileObligation(
+              '/required/${project.id}',
+              project,
+              bindings[project.id]!,
+              path: 'src/a.unit',
+              inCorpus: true,
+            ),
+        ],
+      ),
+    );
+    for (final pendingName in [false, true]) {
+      for (final removeDart in [true, false]) {
+        final corpus = CanonicalCorpus.fromAdmitted(
+          {if (!removeDart) 'pkg/src/a.dart', 'pkg/src/a.unit'},
+          completedScopes: ['./'],
+          packageSearches: {
+            for (final project in projects)
+              project.id: PackageSearchEvidence(
+                {
+                  'pkg/': DiscoveredPackage(
+                    true,
+                    {
+                      'src/': const SourceRootFact(
+                        'pkg/src/',
+                        'directory',
+                        canonical: '/native/pkg/src',
+                        endpoint: true,
+                        inSearch: true,
+                      ),
+                    },
+                    mainInSearch: true,
+                    mainPath: 'pkg/${project.format.mainManifestBasename}',
+                  ),
+                },
+                ['./'],
+                [],
+              ),
+          },
+        );
+        final views = corpus.sourceViews(
+          projects.map((project) => project.format),
+        );
+        final evidence = {
+          for (final project in projects)
+            project.id: ProjectEvidence(
+              ProjectRequest(
+                const RepositorySelection('/native'),
+                project,
+                views[project.format]!,
+                adapterLabel: project.format.adapterLabel,
+                repeatedEvidenceCode: 'FIXTURE_FAILED',
+              ),
+              [],
+              [],
+              [],
+              discoveryComplete: true,
+              declarations: {
+                'pkg/': PackageDeclarationRoot(
+                  {},
+                  canonicalDirectory: '/native/pkg',
+                  mainManifest: (
+                    canonical:
+                        '/native/pkg/${project.format.mainManifestBasename}',
+                    path: 'pkg/${project.format.mainManifestBasename}',
+                  ),
+                  mainPath: 'pkg/${project.format.mainManifestBasename}',
+                  mainFact: PackageMainFact(
+                    'valid',
+                    pendingName ? null : 'same',
+                    pendingName ? 'unavailable' : 'valid',
+                  ),
+                ),
+              },
+            ),
+        };
+        final assessment = assignEvidence(plan, corpus.files, evidence);
+        assessment.assessPackageMembership(plan, corpus, evidence, {}, []);
+        expect(
+          assessment.membership?.files.map(
+            (file) => (file.profile.project.id, file.ownership.path),
+          ),
+          [
+            if (!removeDart) ('dart', 'pkg/src/a.dart'),
+            ('fixture', 'pkg/src/a.unit'),
+          ],
+        );
+        expect(
+          assessment.membership?.packages.map(
+            (package) => (
+              package.profile.project.id,
+              package.owners.join(','),
+              package.complete,
+            ),
+          ),
+          [
+            ('dart', removeDart ? '' : 'shared', true),
+            ('fixture', 'shared', true),
+          ],
+        );
+        expect(
+          assessment.violations.map(
+            (row) => (
+              row['code'],
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+            ),
+          ),
+          [
+            if (removeDart)
+              (
+                'STRUCTURE_OWNER_MISSING',
+                'pkg/',
+                '/profiles/dart/contains/0',
+                'dart',
+              ),
+          ],
+        );
+        expect(assessment.unknowns, isEmpty);
+        expect(plan.owner('pkg/src/a.unit').ownerId, 'shared');
+        for (final (
+              excludedPath,
+              dartComplete,
+              fixtureComplete,
+              missingDartCode,
+            )
+            in [
+              ('pkg/src/foreign.unit', true, false, 'STRUCTURE_OWNER_MISSING'),
+              ('pkg/src/foreign.dart', false, true, 'STRUCTURE_UNAVAILABLE'),
+              ('pkg/src/hidden/', false, false, 'STRUCTURE_UNAVAILABLE'),
+            ]) {
+          final selectedPlan = Plan.validated(
+            vocabulary,
+            plan.scope,
+            [excludedPath],
+            plan.nodes,
+            structure: plan.structure,
+            packageBindings: {
+              for (final project in projects)
+                project.id: {'pkg/': bindings[project.id]!},
+            },
+          );
+          final selected = assignEvidence(selectedPlan, corpus.files, evidence);
+          selected.assessPackageMembership(
+            selectedPlan,
+            corpus,
+            evidence,
+            {},
+            [],
+          );
+          expect(
+            selected.membership?.packages.map(
+              (package) => (
+                package.profile.project.id,
+                package.complete,
+                package.hasCurrentOwner('absent'),
+                package.hasCurrentOwner('shared'),
+              ),
+            ),
+            [
+              (
+                'dart',
+                dartComplete,
+                dartComplete ? false : null,
+                removeDart ? (dartComplete ? false : null) : true,
+              ),
+              (
+                'fixture',
+                fixtureComplete,
+                fixtureComplete ? false : null,
+                true,
+              ),
+            ],
+            reason: excludedPath,
+          );
+          expect(
+            selected.violations.map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['rule_pointer'],
+                row['project_id'],
+              ),
+            ),
+            [
+              if (removeDart && missingDartCode == 'STRUCTURE_OWNER_MISSING')
+                (
+                  'STRUCTURE_OWNER_MISSING',
+                  'pkg/',
+                  '/profiles/dart/contains/0',
+                  'dart',
+                ),
+            ],
+            reason: excludedPath,
+          );
+          expect(
+            selected.unknowns.map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['rule_pointer'],
+                row['project_id'],
+              ),
+            ),
+            [
+              if (removeDart && missingDartCode == 'STRUCTURE_UNAVAILABLE')
+                (
+                  'STRUCTURE_UNAVAILABLE',
+                  'pkg/',
+                  '/profiles/dart/contains/0',
+                  'dart',
+                ),
+            ],
+            reason: excludedPath,
+          );
+        }
+
+        assessment.assessFilePlacements(plan);
+        expect(
+          assessment.placements.map(
+            (fact) => (
+              fact.file.profile.project.id,
+              fact.file.ownership.path,
+              fact.unique,
+              fact.nameDependency?.original.pointer,
+            ),
+          ),
+          [
+            if (!removeDart)
+              (
+                'dart',
+                'pkg/src/a.dart',
+                !pendingName,
+                pendingName ? '/profiles/dart/placement/named' : null,
+              ),
+            ('fixture', 'pkg/src/a.unit', true, null),
+          ],
+        );
+        expect(
+          assessment.unknowns.map(
+            (row) => (
+              row['code'],
+              row['path'],
+              row['rule_pointer'],
+              row['project_id'],
+            ),
+          ),
+          [
+            if (pendingName && !removeDart)
+              (
+                'STRUCTURE_PLACEMENT_UNAVAILABLE',
+                'pkg/src/a.dart',
+                '/profiles/dart/placement/named',
+                'dart',
+              ),
+          ],
+        );
+        for (final inventoryComplete in [false, true]) {
+          final requiredCorpus = inventoryComplete
+              ? corpus
+              : CanonicalCorpus.fromAdmitted(
+                  corpus.files.toSet(),
+                  sourceGaps: ['pkg/src/'],
+                  packageSearches: corpus.packageSearches,
+                );
+          final required = assignEvidence(plan, requiredCorpus.files, evidence);
+          required.assessRequiredFiles(
+            plan,
+            prepareRequiredFiles(plan, evidence, {}, assessment.membership, []),
+            {
+              'pkg/src/a.unit': NativeKindWitness(
+                '/native/pkg/src/a.unit',
+                'file',
+                'file:///native/pkg/src/a.unit',
+                '/native/pkg/src/a.unit',
+                '/native',
+                [],
+              ),
+            },
+            [],
+            requiredCorpus,
+            {},
+          );
+          expect(required.unknowns, isEmpty);
+          expect(
+            required.violations.map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['rule_pointer'],
+                row['project_id'],
+              ),
+            ),
+            [
+              (
+                'STRUCTURE_REQUIRED_CORPUS',
+                'pkg/src/a.unit',
+                '/required/dart',
+                'dart',
+              ),
+            ],
+          );
+        }
+        final occupancy = assignEvidence(plan, corpus.files, evidence);
+        occupancy.assessPackageMembership(plan, corpus, evidence, {}, []);
+        occupancy.assessFilePlacements(plan);
+        final priorViolations = occupancy.violations.length;
+        final priorUnknowns = occupancy.unknowns.length;
+        occupancy.assessOccupancy(plan, corpus, []);
+        expect(occupancy.unknowns.skip(priorUnknowns), isEmpty);
+        expect(
+          occupancy.violations
+              .skip(priorViolations)
+              .map((row) => (row['code'], row['path'], row['rule_pointer'])),
+          [
+            if (removeDart) ...[
+              ('STRUCTURE_OWNS_EMPTY', 'pkg/src/a.dart', '/nodes/0/owns/1'),
+              ('STRUCTURE_OWNS_EMPTY', 'pkg/src/a.dart', '/nodes/0/owns/3'),
+            ],
+          ],
+        );
+        if (!pendingName) {
+          for (final swapManifests in [false, true]) {
+            final supplied = {
+              for (final project in projects)
+                project.id: ProjectEvidence(
+                  ProjectRequest(
+                    const RepositorySelection('/native'),
+                    project,
+                    views[project.format]!,
+                    adapterLabel: project.format.adapterLabel,
+                    repeatedEvidenceCode: 'FIXTURE_FAILED',
+                  ),
+                  [],
+                  [],
+                  [],
+                  discoveryComplete: true,
+                  declarations: {
+                    'pkg/': PackageDeclarationRoot(
+                      {
+                        project.id == 'dart'
+                            ? 'dependencies'
+                            : 'imports': PackageDeclarationCollection(
+                          {},
+                          mainNamesComplete: true,
+                        ),
+                      },
+                      canonicalDirectory: '/native/pkg',
+                      mainManifest: (
+                        canonical:
+                            '/native/pkg/${swapManifests ? (project.id == 'dart' ? 'unit.meta' : 'pubspec.yaml') : project.format.mainManifestBasename}',
+                        path:
+                            'pkg/${swapManifests ? (project.id == 'dart' ? 'unit.meta' : 'pubspec.yaml') : project.format.mainManifestBasename}',
+                      ),
+                      mainFact: const PackageMainFact('valid', 'same', 'valid'),
+                    ),
+                  },
+                ),
+            };
+            final roles = assignEvidence(plan, corpus.files, supplied);
+            roles.projectEvidence(plan, supplied, {});
+            expect(
+              roles.violations.map(
+                (row) => (
+                  row['code'],
+                  row['path'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                ),
+              ),
+              [
+                (
+                  'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+                  'pkg/pubspec.yaml',
+                  '/bindings/dart/declarations/required/0',
+                  'dart',
+                ),
+                (
+                  'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
+                  'pkg/unit.meta',
+                  '/bindings/fixture/declarations/required/0',
+                  'fixture',
+                ),
+              ],
+            );
+            expect(
+              roles.unknowns
+                  .where(
+                    (row) =>
+                        row['code'] == 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+                  )
+                  .map(
+                    (row) => (
+                      row['code'],
+                      row['path'],
+                      row['rule_pointer'],
+                      row['project_id'],
+                    ),
+                  ),
+              [
+                if (swapManifests) ...[
+                  (
+                    'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+                    'pkg/pubspec.yaml',
+                    '/bindings/dart',
+                    'dart',
+                  ),
+                  (
+                    'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
+                    'pkg/unit.meta',
+                    '/bindings/fixture',
+                    'fixture',
+                  ),
+                ],
+              ],
+            );
+          }
+        }
+        for (final absentMain in ['none', 'dart', 'fixture']) {
+          final observed = CanonicalCorpus.fromAdmitted(
+            corpus.files.toSet(),
+            completedScopes: ['./'],
+            packageSearches: {
+              for (final project in projects)
+                project.id: PackageSearchEvidence(
+                  {
+                    'pkg/': DiscoveredPackage(
+                      project.id != absentMain,
+                      corpus
+                          .packageSearches[project.id]!
+                          .packages['pkg/']!
+                          .sourceRoots,
+                      mainInSearch: true,
+                      mainPath: project.id == absentMain
+                          ? null
+                          : 'pkg/${project.format.mainManifestBasename}',
+                    ),
+                  },
+                  ['./'],
+                  [],
+                ),
+            },
+          );
+          final discovery = assignEvidence(plan, observed.files, evidence);
+          discovery.assessPackageDiscovery(plan, observed, []);
+          expect(
+            discovery.violations.map(
+              (row) => (
+                row['code'],
+                row['path'],
+                row['rule_pointer'],
+                row['project_id'],
+              ),
+            ),
+            [
+              if (absentMain == 'dart')
+                ('STRUCTURE_PACKAGE_MISSING', 'pkg/', '/profiles/dart', 'dart'),
+              if (absentMain == 'fixture')
+                (
+                  'STRUCTURE_PACKAGE_MISSING',
+                  'pkg/',
+                  '/profiles/fixture',
+                  'fixture',
+                ),
+            ],
+          );
+          expect(discovery.unknowns, isEmpty);
+          if (!pendingName && absentMain != 'none') {
+            final mains = assignEvidence(plan, observed.files, evidence);
+            mains.assessPackageMains(plan, observed, {
+              for (final entry in evidence.entries)
+                if (entry.key != absentMain) entry.key: entry.value,
+            }, []);
+            expect(mains.violations, isEmpty);
+            expect(
+              mains.unknowns.map(
+                (row) => (
+                  row['code'],
+                  row['path'],
+                  row['rule_pointer'],
+                  row['project_id'],
+                ),
+              ),
+              [
+                if (absentMain == 'dart') ...[
+                  ('STRUCTURE_UNAVAILABLE', 'pkg/', '/profiles/dart', 'dart'),
+                  (
+                    'STRUCTURE_UNAVAILABLE',
+                    'pkg/pubspec.yaml',
+                    '/profiles/dart',
+                    'dart',
+                  ),
+                ],
+                if (absentMain == 'fixture') ...[
+                  (
+                    'STRUCTURE_UNAVAILABLE',
+                    'pkg/',
+                    '/profiles/fixture',
+                    'fixture',
+                  ),
+                  (
+                    'STRUCTURE_UNAVAILABLE',
+                    'pkg/unit.meta',
+                    '/profiles/fixture',
+                    'fixture',
+                  ),
+                ],
+              ],
+            );
+          }
+        }
+      }
+    }
+  });
+
   test('conditional MAIN declarations require actual current owner sources', () async {
     for (final scenario in [
       'conflict',

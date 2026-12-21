@@ -1,5 +1,4 @@
 import '../plan/repository_path.dart';
-import '../plan/project_format.dart';
 import 'input_observation.dart';
 import 'project_evidence.dart' show CanonicalCorpus, PackageSearchEvidence;
 
@@ -113,9 +112,9 @@ final class SourcePathIndex {
   /// directory domain includes only recognized immediate source endpoints.
   Iterable<String> intersections(
     String domain, {
-    ProjectFormat? directFormat,
+    bool Function(String)? directSource,
   }) sync* {
-    for (final path in _overlapping(domain, directFormat: directFormat)) {
+    for (final path in _overlapping(domain, directSource: directSource)) {
       yield repositoryPathMatches(path, domain) ? domain : path;
     }
   }
@@ -135,7 +134,7 @@ final class SourcePathIndex {
   Iterable<String> _overlapping(
     String path, {
     bool physical = false,
-    ProjectFormat? directFormat,
+    bool Function(String)? directSource,
     bool includeEndpoint = false,
   }) sync* {
     var node = _root;
@@ -152,8 +151,8 @@ final class SourcePathIndex {
     }
     yield* physical || includeEndpoint ? node.paths : node.directories;
     for (final child in node.children.values) {
-      yield* directFormat != null
-          ? child.files.where(directFormat.isSourcePath)
+      yield* directSource != null
+          ? child.files.where(directSource)
           : child.descendants();
     }
   }
@@ -221,7 +220,6 @@ Iterable<String> sourceExclusions(
 /// Native completion and gaps qualify a selected source domain. Policy
 /// exclusions are logical path masks and retain their exact/directory shape.
 final class SourceCoverage {
-  final ProjectFormat format;
   final SourcePathIndex _completed;
   final SourcePathIndex _policyExclusions;
   final SourcePathIndex _physicalGaps;
@@ -229,7 +227,6 @@ final class SourceCoverage {
   final Set<String> _conflicts;
 
   SourceCoverage({
-    required this.format,
     required Iterable<String> completed,
     required Iterable<String> policyExclusions,
     required Iterable<String> physicalGaps,
@@ -245,7 +242,6 @@ final class SourceCoverage {
     CanonicalCorpus corpus,
     Iterable<String> literalExclusions,
     Iterable<String> conflicts,
-    ProjectFormat format,
   ) {
     final prunedDirectories = qualifiedDirectoryPrunes(
       corpus.prunedSourceDirectories,
@@ -255,7 +251,6 @@ final class SourceCoverage {
     final exactEndpoints = directoryPruneCoverage(prunedDirectories)
         .where((path) => repositoryPathKind(path) == RepositoryPathKind.exact);
     return SourceCoverage(
-      format: format,
       completed: corpus.completedScopes.followedBy(exactEndpoints),
       policyExclusions: literalExclusions.followedBy(prunedDirectories),
       physicalGaps: corpus.sourceGaps.followedBy(conflicts),
@@ -266,12 +261,24 @@ final class SourceCoverage {
 
   bool complete(
     String domain, {
+    required bool Function(String) isSourcePath,
     SourcePathIndex? excluded,
     bool direct = false,
-  }) => failure(domain, excluded: excluded, direct: direct) == null;
+  }) =>
+      failure(
+        domain,
+        isSourcePath: isSourcePath,
+        excluded: excluded,
+        direct: direct,
+      ) ==
+      null;
 
+  // Keep typed policy exclusions and conservative physical gaps in one domain
+  // proof so the first failed cause remains authoritative.
+  // ignore: cyclomatic-complexity
   StructuralProofFailure? failure(
     String domain, {
+    required bool Function(String) isSourcePath,
     SourcePathIndex? excluded,
     bool direct = false,
   }) {
@@ -280,8 +287,12 @@ final class SourceCoverage {
     if (completed) {
       for (final path in _policyExclusions._overlapping(
         domain,
-        directFormat: direct ? format : null,
+        directSource: direct ? isSourcePath : null,
       )) {
+        if (repositoryPathKind(path) == RepositoryPathKind.exact &&
+            !isSourcePath(path)) {
+          continue;
+        }
         if (excluded?.covers(path) == true) continue;
         return StructuralProofFailure(
           'Policy exclusion $path leaves source inventory for $domain unobserved.',
@@ -289,7 +300,7 @@ final class SourceCoverage {
         );
       }
     }
-    return _gapFailure(domain, excluded, direct) ??
+    return _gapFailure(domain, excluded, direct, isSourcePath) ??
         (completed
             ? null
             : StructuralProofFailure(
@@ -302,11 +313,12 @@ final class SourceCoverage {
     String domain,
     SourcePathIndex? excluded,
     bool direct,
+    bool Function(String) isSourcePath,
   ) {
     for (final gap in _physicalGaps._overlapping(
       domain,
       physical: true,
-      directFormat: direct ? format : null,
+      directSource: direct ? isSourcePath : null,
     )) {
       if (_excludedGap(gap, domain, excluded, direct)) continue;
       final refusal = _refusals[gap];

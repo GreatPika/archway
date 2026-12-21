@@ -115,11 +115,9 @@ void main() {
         true,
         identity: PackageIdentityFact('/native/pkg', 'observed', status),
       );
-      final result = joinFilePlacements(
-        [profile],
-        PackageMembershipEvidence(files, [package]),
-        alphabet: dartProjectFormat.nativeNames,
-      );
+      final result = joinFilePlacements([
+        profile,
+      ], PackageMembershipEvidence(files, [package]));
       expect(result.declarations.map((row) => row.effectiveAddress), [
         expected,
         expected,
@@ -178,7 +176,6 @@ void main() {
             identity: package.identity,
           ),
         ]),
-        alphabet: dartProjectFormat.nativeNames,
       );
       expect(empty.files, isEmpty);
       expect(empty.declarations.map((row) => row.effectiveAddress), [

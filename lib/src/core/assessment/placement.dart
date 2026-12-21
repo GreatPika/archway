@@ -83,9 +83,8 @@ class FilePlacementFact {
 // ignore: cyclomatic-complexity, source-lines-of-code, halstead-volume, maintainability-index
 FilePlacementEvidence joinFilePlacements(
   Iterable<PackageDiscoveryProfile> profiles,
-  PackageMembershipEvidence membership, {
-  required NativeNameAlphabet alphabet,
-}) {
+  PackageMembershipEvidence membership,
+) {
   final groups =
       <
         PackageDiscoveryProfile,
@@ -104,7 +103,7 @@ FilePlacementEvidence joinFilePlacements(
           profile,
           group,
           identities[(profile, group.binding)],
-          alphabet,
+          profile.project.format.nativeNames,
         ),
     };
   }

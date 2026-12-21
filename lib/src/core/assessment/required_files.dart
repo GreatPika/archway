@@ -100,6 +100,10 @@ StructuralProofFailure _requiredConditionFailure(
   );
 }
 
+// The owning project's source-domain predicate is a facet of this same
+// physically proved exact target, alongside presence, owner and public checks.
+// A separate coordinator would split that proof without a separate authority.
+// ignore: coupling-between-object-classes
 final class RequiredFileAssessment {
   final Ownership? Function(String) _currentOwnership;
   final bool Function(String) _containsSource;
@@ -169,8 +173,9 @@ final class RequiredFileAssessment {
 
   // Physical regularity precedes optional facets. C reuses its sole ownership
   // rows; each other distinct exact target makes one pure Plan owner query.
-  // Keep the independently selected owner/public/C facets on that same proof.
-  // ignore: cyclomatic-complexity
+  // The source-domain predicate joins the owner/public/C facets on this same
+  // physical proof; extracting it solely for metrics would split the check.
+  // ignore: cyclomatic-complexity, halstead-volume
   void _assessRequiredFacets(
     Plan plan,
     RequiredFileFact fact,
@@ -195,8 +200,10 @@ final class RequiredFileAssessment {
         _requiredFinding(fact, 'STRUCTURE_REQUIRED_PUBLIC', path);
       }
     }
-    if (fact.rule.inCorpus && !_containsSource(path)) {
-      final failure = corpusComplete(path);
+    if (fact.rule.inCorpus) {
+      final inSourceDomain = fact.rule.project.format.isSourcePath(path);
+      if (inSourceDomain && _containsSource(path)) return;
+      final failure = inSourceDomain ? corpusComplete(path) : null;
       _requiredFinding(
         fact,
         failure == null ? 'STRUCTURE_REQUIRED_CORPUS' : 'STRUCTURE_UNAVAILABLE',
