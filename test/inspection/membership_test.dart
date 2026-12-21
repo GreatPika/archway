@@ -1338,7 +1338,7 @@ void main() {
           ProjectRequest(
             const RepositorySelection('/native'),
             project,
-            corpus,
+            corpus.sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),

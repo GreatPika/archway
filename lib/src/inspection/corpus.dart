@@ -107,7 +107,8 @@ class _CorpusTraversal {
         _PackageProgress.new,
       );
       final prefix = binding.root == './' ? '' : binding.root;
-      final main = '$prefix${plan.format.mainManifestBasename}';
+      final main =
+          '$prefix${progress.profile.project.format.mainManifestBasename}';
       _boundaries.add(
         main,
         _Purpose.probe(main, progress, probe, main: true, expected: true),
@@ -385,19 +386,27 @@ class _CorpusTraversal {
           boundary ??= _Boundary();
           final entries = acquired.entries.toList()
             ..sort((a, b) => comparePlanText(a.path, b.path));
-          if (search.isNotEmpty &&
-              entries.any(
-                (entry) =>
-                    p.basename(entry.path) ==
-                        plan.format.mainManifestBasename &&
-                    entry.type == FileSystemEntityType.file,
-              )) {
-            _preparePackages(
-              relative,
-              search,
-              boundary,
-              acquired.observation.canonical,
-            );
+          if (search.isNotEmpty) {
+            final byManifest = <String, Set<_SearchProgress>>{};
+            for (final progress in search) {
+              byManifest
+                  .putIfAbsent(
+                    progress.profile.project.format.mainManifestBasename,
+                    () => {},
+                  )
+                  .add(progress);
+            }
+            for (final entry in entries) {
+              if (entry.type != FileSystemEntityType.file) continue;
+              final applicable = byManifest[p.basename(entry.path)];
+              if (applicable == null) continue;
+              _preparePackages(
+                relative,
+                applicable,
+                boundary,
+                acquired.observation.canonical,
+              );
+            }
           }
           // Broad traversal and MAIN presence use actual entries directly.
           // Only exact boundaries, including newly discovered package endpoints,
@@ -748,15 +757,8 @@ class _CorpusTraversal {
       // This primary map also owns roots already prepared at an actual visit.
       if (progress.packages.containsKey(root)) continue;
       final probe = progress.packages.putIfAbsent(root, _PackageProgress.new);
-      boundary.add(
-        plan.format.mainManifestBasename,
-        _Purpose.probe(
-          plan.format.mainManifestBasename,
-          progress,
-          probe,
-          main: true,
-        ),
-      );
+      final main = profile.project.format.mainManifestBasename;
+      boundary.add(main, _Purpose.probe(main, progress, probe, main: true));
       for (final sourceRoot in profile.sourceRoots.keys) {
         if (sourceRoot == './') {
           probe.roots[sourceRoot] = SourceRootFact(

@@ -2689,7 +2689,9 @@ Future<void> _physicalDomains() async {
   final request = ProjectRequest(
     RepositorySelection(root.path),
     plan.projects.single,
-    corpus,
+    corpus.sourceViews([
+      plan.projects.single.format,
+    ])[plan.projects.single.format]!,
     adapterLabel: 'Fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
   );

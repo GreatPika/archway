@@ -157,6 +157,7 @@ class Inspection {
           corpus = await localCorpus();
         }
         if (early) reachStage('project admission');
+        final sourceViews = corpus.sourceViews(plan.formatsByNamespace.values);
         final structuralRoots = <String, Set<String>>{};
         final mainPresenceRoots = <String, Set<String>>{};
         // Additional noncandidate MAINs need names, not package-directory identity.
@@ -219,7 +220,7 @@ class Inspection {
               final request = ProjectRequest(
                 selection,
                 project,
-                corpus,
+                sourceViews[project.format]!,
                 selectedDependencies: plan.selectedDependencies(project.id),
                 structuralPackageRoots:
                     structuralRoots.remove(project.id) ?? const {},

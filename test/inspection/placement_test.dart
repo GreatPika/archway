@@ -89,7 +89,7 @@ void main() {
         project,
         CanonicalCorpus.fromAdmitted({
           for (final file in files) file.ownership.path,
-        }),
+        }).sourceViews([project.format])[project.format]!,
         adapterLabel: dartProjectFormat.adapterLabel,
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
       ),

@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:path/path.dart' as p;
 
 import '../plan/policy_definition.dart';
+import '../plan/project_format.dart';
 import '../plan/repository_path.dart';
 import 'input_observation.dart';
 
@@ -48,6 +49,36 @@ final class CanonicalCorpus {
       traversalCancelled,
     );
   }
+
+  /// Partitions the sorted corpus once, sharing each format's immutable list.
+  Map<ProjectFormat, ProjectSourceView> sourceViews(
+    Iterable<ProjectFormat> formats,
+  ) {
+    final active = formats.toSet();
+    if (active.length == 1) {
+      return Map.unmodifiable({active.single: ProjectSourceView._(files)});
+    }
+    final buckets = {for (final format in active) format: <String>[]};
+    final byExtension = {
+      for (final entry in buckets.entries)
+        for (final extension in entry.key.sourceExtensions)
+          extension: entry.value,
+    };
+    for (final file in files) {
+      byExtension[p.extension(file)]?.add(file);
+    }
+    return Map.unmodifiable({
+      for (final entry in buckets.entries)
+        entry.key: ProjectSourceView._(UnmodifiableListView(entry.value)),
+    });
+  }
+}
+
+/// Read-only source domain shared by projects of one active format.
+final class ProjectSourceView {
+  final List<String> files;
+
+  ProjectSourceView._(this.files);
 }
 
 /// Compact immutable projection of actual bounded native work, never a registry.
@@ -147,7 +178,7 @@ class ProjectRequest {
   ProjectRequest(
     this.selection,
     this.project,
-    CanonicalCorpus corpus, {
+    ProjectSourceView sources, {
     required this.adapterLabel,
     required this.repeatedEvidenceCode,
     List<PackageDependencySelection> selectedDependencies = const [],
@@ -156,7 +187,7 @@ class ProjectRequest {
     Set<String> mainNameRoots = const {},
     this.strictLibraries = false,
     this.entryFileKeys = const {},
-  }) : expectedFiles = corpus.files,
+  }) : expectedFiles = sources.files,
        selectedDependencies = List.unmodifiable(selectedDependencies),
        structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
        mainPresenceRoots = Set.unmodifiable(mainPresenceRoots),

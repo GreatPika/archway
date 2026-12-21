@@ -222,7 +222,7 @@ external_dependencies:
       ProjectRequest(
         const RepositorySelection('/not-read'),
         project,
-        corpus,
+        corpus.sourceViews([project.format])[project.format]!,
         adapterLabel: 'Dart',
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
       ),
@@ -336,7 +336,7 @@ external_dependencies:
               ProjectRequest(
                 const RepositorySelection('/not-read'),
                 project,
-                corpus,
+                corpus.sourceViews([project.format])[project.format]!,
                 adapterLabel: 'Dart',
                 repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
               ),
@@ -499,7 +499,7 @@ external_dependencies:
           ProjectRequest(
             const RepositorySelection('/not-read'),
             project,
-            corpus,
+            corpus.sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
@@ -621,7 +621,7 @@ external_dependencies:
           ProjectRequest(
             const RepositorySelection('/not-read'),
             project,
-            corpus,
+            corpus.sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
@@ -696,7 +696,7 @@ external_dependencies:
       ProjectRequest(
         const RepositorySelection('/not-read'),
         project,
-        empty,
+        empty.sourceViews([project.format])[project.format]!,
         adapterLabel: dartProjectFormat.adapterLabel,
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
       ),
@@ -954,7 +954,9 @@ external_dependencies:
           ProjectRequest(
             original.request.selection,
             original.request.project,
-            CanonicalCorpus.fromAdmitted(paths.toSet()),
+            CanonicalCorpus.fromAdmitted(paths.toSet()).sourceViews([
+              original.request.project.format,
+            ])[original.request.project.format]!,
             adapterLabel: 'Dart',
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
@@ -1552,7 +1554,8 @@ Map<String, Object?> _descriptor() => {
     ProjectRequest(
       const RepositorySelection('/not-read'),
       project,
-      CanonicalCorpus.fromAdmitted({'lib/app/main.dart'}),
+      CanonicalCorpus.fromAdmitted({'lib/app/main.dart'})
+          .sourceViews([project.format])[project.format]!,
       adapterLabel: dartProjectFormat.adapterLabel,
       repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
     ),

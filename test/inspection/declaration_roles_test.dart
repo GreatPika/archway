@@ -64,7 +64,8 @@ void main() {
           ProjectRequest(
             const RepositorySelection('/admitted'),
             project,
-            CanonicalCorpus.fromAdmitted({}),
+            CanonicalCorpus.fromAdmitted({})
+                .sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
@@ -165,7 +166,8 @@ void main() {
           ProjectRequest(
             const RepositorySelection('/admitted'),
             project,
-            CanonicalCorpus.fromAdmitted({}),
+            CanonicalCorpus.fromAdmitted({})
+                .sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
@@ -275,7 +277,8 @@ void main() {
           ProjectRequest(
             const RepositorySelection('/admitted'),
             projects[0],
-            CanonicalCorpus.fromAdmitted({}),
+            CanonicalCorpus.fromAdmitted({})
+                .sourceViews([projects[0].format])[projects[0].format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
@@ -316,7 +319,8 @@ void main() {
             ProjectRequest(
               const RepositorySelection('/admitted'),
               projects[1],
-              CanonicalCorpus.fromAdmitted({}),
+              CanonicalCorpus.fromAdmitted({})
+                  .sourceViews([projects[1].format])[projects[1].format]!,
               adapterLabel: dartProjectFormat.adapterLabel,
               repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
             ),
@@ -430,7 +434,8 @@ void main() {
           ProjectRequest(
             const RepositorySelection('/admitted'),
             projects[0],
-            CanonicalCorpus.fromAdmitted({}),
+            CanonicalCorpus.fromAdmitted({})
+                .sourceViews([projects[0].format])[projects[0].format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
           ),
