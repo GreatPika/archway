@@ -34,7 +34,6 @@ class Plan {
   final List<String> exclude;
   final Set<String> excludeDirectoryBasenames;
   final List<PlanNode> nodes;
-  ProjectFormat get format => _vocabulary.supplied.single;
   final PlanVocabulary _vocabulary;
   final bool intraModuleFileCycles;
   final List<ReachabilityRule> forbiddenReachability;
@@ -135,6 +134,10 @@ class Plan {
 
   bool isSourcePath(String path) =>
       _projectsByExtension.containsKey(sourcePathExtension(path));
+
+  bool sourceSuffixMayMatch(String suffix) => formatsByNamespace.values.any(
+    (format) => format.sourceSuffixMayMatch(suffix),
+  );
 
   Set<String> entryFileKeysFor(String project) =>
       _entryKeysByFormat[projectsById[project]?.format] ?? const {};
@@ -844,7 +847,6 @@ String? conflictingRequiredDeclaration(DependencyDeclarationRules rules) {
 
 /// Active project vocabulary prepared once during admission and retained by Plan.
 final class PlanVocabulary {
-  final ProjectFormats supplied;
   final Map<String, PlanProject> projects;
   final Map<String, List<PlanProject>> extensions;
   final Map<String, ProjectFormat> namespaces;
@@ -886,7 +888,6 @@ final class PlanVocabulary {
       }
     }
     return PlanVocabulary._(
-      supplied,
       Map.unmodifiable(projects),
       Map.unmodifiable({
         for (final entry in extensions.entries)
@@ -896,12 +897,7 @@ final class PlanVocabulary {
     );
   }
 
-  PlanVocabulary._(
-    this.supplied,
-    this.projects,
-    this.extensions,
-    this.namespaces,
-  );
+  PlanVocabulary._(this.projects, this.extensions, this.namespaces);
 
   ProjectFormat? formatFor(Object? selector) =>
       selector is String ? namespaces[selector.split(':').first] : null;

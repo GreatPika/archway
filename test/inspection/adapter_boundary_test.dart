@@ -2399,7 +2399,7 @@ Future<void> _policyCapture() async {
   final loaded = await loadPlan(selection, formats: ProjectFormats([format]));
   expect(loaded.status, 'ok');
   final plan = loaded.plan as Plan;
-  expect(identical(plan.format, format), true);
+  expect(identical(plan.projects.single.format, format), true);
   sections.clear();
   extensions.clear();
   namespaces.clear();
@@ -2532,8 +2532,8 @@ Future<void> _policyCapture() async {
     (reloaded.plan as Plan).requiredDependencies('app').single.names.keys,
     ['beta'],
   );
-  expect(plan.format.isSourcePath('x.unit'), true);
-  expect(plan.format.sourceExtensions, {'.unit'});
+  expect(plan.isSourcePath('x.unit'), true);
+  expect(plan.projects.single.format.sourceExtensions, {'.unit'});
   final foreignNamespacePolicy = <String, Object?>{
     'version': 3,
     'projects': <Object?>[],
@@ -2675,10 +2675,10 @@ Future<void> _physicalDomains() async {
     ['pkg/'],
   );
   expect(search.packages.containsKey('alias/'), false);
-  expect(plan.format.isSourcePath('.unit'), false);
-  expect(plan.format.sourceSuffixMayMatch('nit'), true);
-  expect(plan.format.isSourcePath('incomplete.nit'), false);
-  expect(plan.format.sourceSuffixMayMatch('.dart'), false);
+  expect(plan.isSourcePath('.unit'), false);
+  expect(plan.sourceSuffixMayMatch('nit'), true);
+  expect(plan.isSourcePath('incomplete.nit'), false);
+  expect(plan.sourceSuffixMayMatch('.dart'), false);
   final original = await observeInput(explicitMainAlias, 'manifest', 'app');
   expect(original.native, explicitMainAlias);
   expect(

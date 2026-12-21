@@ -269,10 +269,15 @@ class _ForbiddenPaths {
           continue;
         }
         final literal = target ?? path?.prefix;
+        final format = rule.profile?.project.format;
         final sourceInert =
             branch.kind != 'main' &&
-            (target != null && !plan.format.isSourcePath(target) ||
-                suffix != null && !plan.format.sourceSuffixMayMatch(suffix) ||
+            (target != null &&
+                    !(format?.isSourcePath(target) ??
+                        plan.isSourcePath(target)) ||
+                suffix != null &&
+                    !(format?.sourceSuffixMayMatch(suffix) ??
+                        plan.sourceSuffixMayMatch(suffix)) ||
                 !rule.lowercase &&
                     literal != null &&
                     _excludedCovers(literal, profile: rule.profile));
@@ -342,7 +347,10 @@ class _ForbiddenPaths {
             _placementDeclarations
                 .putIfAbsent(
                   (profile, declaration.group.binding, selector),
-                  () => _ForbiddenPlacementDeclarations(row.route, plan.format),
+                  () => _ForbiddenPlacementDeclarations(
+                    row.route,
+                    profile.project.format,
+                  ),
                 )
                 .add(declaration);
           }
@@ -548,7 +556,7 @@ class _ForbiddenPaths {
               () => _ForbiddenMain(
                 actual.path,
                 actual.publicPath,
-                project.key,
+                project.value.request.project,
                 actual.root,
                 project.value.declarations[actual.root],
                 {...?_selectedProfiles[(project.key, actual.root)]},
@@ -572,7 +580,7 @@ class _ForbiddenPaths {
             () => _ForbiddenMain(
               path,
               path,
-              profile.project.id,
+              profile.project,
               package.key,
               evidence[profile.project.id]?.declarations[package.key],
               {},
@@ -641,7 +649,7 @@ class _ForbiddenPaths {
                 ? 'STRUCTURE_PATH_FORBIDDEN'
                 : 'STRUCTURE_UNAVAILABLE',
             main.publicPath,
-            project: main.project,
+            project: main.project.id,
             identityPath: main.path,
             failure: entry.value == null ? failure : null,
           );
@@ -847,7 +855,7 @@ class _ForbiddenPaths {
         profile: profile,
         project: profile.project.id,
         findingDomain: region,
-        fixedBasename: plan.format.mainManifestBasename,
+        fixedBasename: profile.project.format.mainManifestBasename,
         failure: failure,
       );
     }
@@ -865,7 +873,7 @@ class _ForbiddenPaths {
         project: profile.project.id,
         includeEndpoint: false,
         completed: excluded,
-        fixedBasename: plan.format.mainManifestBasename,
+        fixedBasename: profile.project.format.mainManifestBasename,
         failure: failure,
       );
     }
@@ -894,7 +902,7 @@ class _ForbiddenPaths {
         project: profile.project.id,
         includeEndpoint: false,
         completed: completed,
-        fixedBasename: plan.format.mainManifestBasename,
+        fixedBasename: profile.project.format.mainManifestBasename,
         failure: StructuralProofFailure(
           'Cancelled traversal left MAIN search in $scope unfinished.',
           'Rerun check and allow the selected MAIN search to finish.',
@@ -1016,7 +1024,12 @@ class _ForbiddenPaths {
     StructuralProofFailure? failure,
   }) {
     final exact = repositoryPathKind(domain) == RepositoryPathKind.exact;
-    if (kind == 'source' && exact && !plan.format.isSourcePath(domain)) return;
+    if (kind == 'source' &&
+        exact &&
+        !(profile?.project.format.isSourcePath(domain) ??
+            plan.isSourcePath(domain))) {
+      return;
+    }
     if (exact &&
         fixedBasename != null &&
         !_hasBasename(domain, fixedBasename)) {
@@ -1095,7 +1108,7 @@ class _ForbiddenPaths {
                 completed: completed,
               ),
               sourceRoot,
-            ))) {
+            ), fixedBasename: fixedBasename)) {
           continue;
         }
         if (kind == 'source' &&
@@ -1123,12 +1136,14 @@ class _ForbiddenPaths {
   }
 
   // One original unread region is intersected with source or MAIN selection before any unavailable finding is emitted.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // Exact source eligibility and supplying MAIN basename remain conjuncts of this same region decision.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   bool _domainMaySelectGap(
     ForbiddenPathRule rule,
     ForbiddenPathSelection branch,
-    (String, _ForbiddenSourceGap, MembershipRootFact?) region,
-  ) {
+    (String, _ForbiddenSourceGap, MembershipRootFact?) region, {
+    String? fixedBasename,
+  }) {
     final owner = branch.owner;
     final (kind, gap, root) = region;
     final originals = owner == null
@@ -1152,8 +1167,10 @@ class _ForbiddenPaths {
         }
         if (repositoryPathKind(domain) == RepositoryPathKind.exact) {
           if ((kind == 'source'
-                  ? plan.format.isSourcePath(domain)
-                  : _hasBasename(domain, plan.format.mainManifestBasename)) &&
+                  ? (rule.profile?.project.format.isSourcePath(domain) ??
+                        plan.isSourcePath(domain))
+                  : fixedBasename == null ||
+                        _hasBasename(domain, fixedBasename)) &&
               _matchesEndpoint(rule, branch, domain)) {
             return true;
           }
@@ -1342,6 +1359,7 @@ class _ForbiddenPaths {
       endpoint = _foldedPlacementEndpoint(
         pending.address,
         target,
+        format: root.profile.project.format,
         allowCaseVariants: true,
       );
     }
@@ -1390,6 +1408,7 @@ class _ForbiddenPaths {
   String? _foldedPlacementEndpoint(
     String directory,
     String target, {
+    required ProjectFormat format,
     bool allowCaseVariants = false,
   }) {
     final prefix = directory == './' ? '' : directory;
@@ -1398,7 +1417,7 @@ class _ForbiddenPaths {
     // Offsets use full matched affixes or ASCII template/name tokens; grapheme slicing changes exact policy comparisons.
     // ignore: avoid-substring
     final tail = target.substring(comparison.length);
-    for (final extension in plan.format.sourceExtensions) {
+    for (final extension in format.sourceExtensions) {
       if (tail.endsWith(extension) &&
           (allowCaseVariants ||
               _caseNeutralAscii.hasMatch(
@@ -1421,7 +1440,7 @@ class _ForbiddenPaths {
       () => FilePlacementQuery(
         declarations.first.group,
         declarations,
-        format: plan.format,
+        format: root.profile.project.format,
       ),
     );
   }
@@ -1436,7 +1455,7 @@ class _ForbiddenPaths {
     String target, {
     String? name,
   }) {
-    if (!plan.format.isSourcePath(target) ||
+    if (!root.profile.project.format.isSourcePath(target) ||
         !_mayContainEndpoint(gap.path, target, gap.includeEndpoint) ||
         !_matchesEndpoint(rule, branch, target) ||
         _excludedCovers(target, profile: rule.profile) ||
@@ -1530,7 +1549,11 @@ class _ForbiddenPaths {
         return false;
       }
       if (rule.lowercase) {
-        final endpoint = _foldedPlacementEndpoint(directory, target);
+        final endpoint = _foldedPlacementEndpoint(
+          directory,
+          target,
+          format: root.profile.project.format,
+        );
         if (endpoint != null) {
           return _exactPlacementMaySelect(
             rule,
@@ -1544,6 +1567,7 @@ class _ForbiddenPaths {
         final family = _foldedPlacementEndpoint(
           directory,
           target,
+          format: root.profile.project.format,
           allowCaseVariants: true,
         );
         if (family != null &&
@@ -1644,7 +1668,7 @@ class _ForbiddenPaths {
     }
     // The original scope fixes its own spelling. For the remaining components
     // prove only case-neutral ASCII; source recognition fixes the extension.
-    final caseNeutral = kind.source && plan.format.isSourcePath(literal)
+    final caseNeutral = kind.source && plan.isSourcePath(literal)
         ? remainder.replaceFirst(RegExp(r'\.[^./]+$'), '')
         : remainder;
     return _caseNeutralAscii.hasMatch(caseNeutral) &&
@@ -1680,6 +1704,7 @@ class _ForbiddenPaths {
   bool _mainOwnerMayMatch(_ForbiddenMain main, PlanNode owner) {
     final path = main.publicPath;
     if (path != null) return _ownerOf(path).ownerId == owner.id;
+    final basename = structuralDiagnosticPath(main.path.split('/').last);
     // The original portable ancestors still exclude unrelated owners. Stop at
     // the first unrepresentable component without assigning its rewritten path.
     return _ownerIntersections(owner, (
@@ -1690,7 +1715,8 @@ class _ForbiddenPaths {
       (domain) =>
           !_ownerExclusions.covers(domain) &&
           (repositoryPathKind(domain) != RepositoryPathKind.exact ||
-              _hasBasename(domain, plan.format.mainManifestBasename)),
+              basename == null ||
+              _hasBasename(domain, basename)),
     );
   }
 
@@ -1836,7 +1862,7 @@ class _ForbiddenMain {
   final String path;
   final String? publicPath;
   late final String portablePrefix = _portablePrefix();
-  final String project;
+  final PlanProject project;
   final String root;
   final PackageDeclarationRoot? native;
   final Set<PackageDiscoveryProfile> profiles;
