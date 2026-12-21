@@ -15,6 +15,9 @@ import 'package:test/test.dart';
 import 'dart:io';
 
 import 'package:archway/src/policy_loading/policy_loader.dart';
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
+import 'package:archway/src/observations/observations.dart';
 
 import '../support/json_values.dart';
 
@@ -22,6 +25,401 @@ import '../support/json_values.dart';
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  test('repeated votes reject operands attributed to a different admitted cell', () {
+    for (final reverse in [false, true]) {
+      for (final injected in [false, true]) {
+        final (originalPlan, original, suppliedCells) = _repeatFixture(
+          format: dartProjectFormat,
+        );
+        final cells = reverse ? suppliedCells.reversed.toList() : suppliedCells;
+        final other = SourceCell('lib/app/other.dart', 'other')
+          ..coverage = WorkCoverage.complete;
+        final paths = {'lib/app/main.dart', 'lib/app/other.dart'};
+        final evidence = ProjectEvidence(
+          ProjectRequest(
+            original.request.selection, original.request.project,
+            CanonicalCorpus.fromAdmitted(paths).sourceViews([
+              dartProjectFormat,
+            ])[dartProjectFormat]!,
+            adapterLabel: 'Dart', repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          ),
+          [
+            for (final cell in cells)
+              ContextAdmission(cell.contextId, _descriptor(), [cell], []),
+            ContextAdmission('other', _descriptor(), [other], []),
+          ], [], [], discoveryComplete: true,
+        );
+        final plan = Plan.validated(
+          PlanVocabulary(originalPlan.projectsById, ProjectFormats([dartProjectFormat])),
+          ['lib/'], [], originalPlan.nodes,
+          forbiddenReachability: [
+            ReachabilityRule('global', '/forbidden_reachability/global',
+                ['lib/app/main.dart'], ['lib/core/global.unit']),
+          ],
+        );
+        for (final cell in cells) {
+          _append(evidence, cell, (fact: _siblingFact(), locus: 25));
+          _append(evidence, cell, (
+            fact: _fact(
+              const DirectLocalTarget(
+                path: 'lib/core/global.unit',
+                canonicalFileUri: 'file:///fixed/lib/core/global.unit',
+                viaPath: null,
+              ),
+              span: (startLine: 5, startColumn: 1, endLine: 5, endColumn: 18),
+              specifier: '../core/global.unit',
+            ), locus: 60,
+          ));
+        }
+        if (injected) {
+          final misplaced = DirectDependencyFact(
+            source: other.file, contextId: other.contextId,
+            span: (startLine: 3, startColumn: 1, endLine: 3, endColumn: 31),
+            kind: DirectDirectiveKind.importDirective,
+            specifier: '../core/private.dart', typeOnly: false,
+            target: const DirectNamedTarget(
+              DirectNamedTargetKind.builtin, 'dart:io', 'dart:io',
+            ),
+          );
+          expect(evidence.candidates(misplaced.source), contains(misplaced.contextId));
+          _append(evidence, cells[reverse ? 0 : 1], (fact: misplaced, locus: 25));
+        }
+        final originals = evidence.facts.toList();
+        final result = assignEvidence(plan, paths.toList(), {'app': evidence});
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(result.facts, [
+          _literalEdge(_literalLocalTarget(), line: 3,
+              specifier: '../core/private.dart', end: 31),
+          _literalEdge({
+            'kind': 'local', 'path': 'lib/core/global.unit',
+            'canonical_file_uri': 'file:///fixed/lib/core/global.unit',
+            'via_path': null,
+          }, line: 5, specifier: '../core/global.unit'),
+        ], reason: 'injected=$injected reverse=$reverse');
+        expect(result.violations, contains(equals(_deniedSibling())));
+        final reachability = result.violations.where(
+          (row) => row['code'] == 'REACHABILITY_FORBIDDEN',
+        );
+        expect(reachability.map((row) => row['rule_pointer']),
+            ['/forbidden_reachability/global']);
+        expect(jsonObjects(reachability.single['witness']).single, {
+          'dependency': {
+            'source': 'lib/app/main.dart', 'target': 'lib/core/global.unit',
+            'source_module_id': 'app', 'target_module_id': 'core',
+            'kind': 'import', 'branch': 0,
+          },
+          'project_id': 'app', 'context_id': cells.first.contextId,
+          'source_range': {
+            'path': 'lib/app/main.dart', 'start': {'line': 5, 'column': 1},
+            'end': {'line': 5, 'column': 18},
+          },
+        });
+        expect(result.files.map((row) =>
+            (row['path'], row['assignment'], row['analysis'])), [
+          ('lib/app/main.dart', 'assigned', injected ? 'partial' : 'complete'),
+          ('lib/app/other.dart', 'assigned', 'complete'),
+        ]);
+        expect(result.projects.single['status'], injected ? 'partial' : 'complete');
+        expect(result.unknowns.map((row) => row['code']),
+            [if (injected) 'DART_ANALYSIS_FAILED']);
+        expect(evidence.facts, originals.map(same).toList());
+        expect(evidence.unknowns, isEmpty);
+      }
+    }
+  });
+
+  test('fact admission rejects foreign pairs and preserves proved global targets', () {
+    for (final (source, context, diagnosticPath) in [
+      ('lib/foreign.unit', 'admitted', 'lib/foreign.unit'),
+      ('lib/absent.dart', 'admitted', 'lib/absent.dart'),
+      ('lib/app/main.dart', 'other', 'lib/app/main.dart'),
+      ('../foreign.dart', 'admitted', null),
+      (r'lib\foreign.dart', 'admitted', null),
+    ]) {
+      for (final reverse in [false, true]) {
+        final (originalPlan, evidence, cells) = _repeatFixture(
+          format: dartProjectFormat,
+        );
+        final plan = Plan.validated(
+          PlanVocabulary(originalPlan.projectsById, ProjectFormats([dartProjectFormat])),
+          ['lib/'], [], originalPlan.nodes,
+          forbiddenReachability: [
+            ReachabilityRule('global', '/forbidden_reachability/global',
+                ['lib/app/main.dart'], ['lib/core/global.unit']),
+            ReachabilityRule('injected', '/forbidden_reachability/injected',
+                ['lib/'], ['lib/core/injected.dart']),
+          ],
+        );
+        final foreign = DirectDependencyFact(
+          source: source,
+          contextId: context == 'admitted' ? cells.first.contextId : context,
+          span: (startLine: 7, startColumn: 1, endLine: 7, endColumn: 18),
+          kind: DirectDirectiveKind.importDirective,
+          specifier: 'injected',
+          typeOnly: false,
+          target: const DirectLocalTarget(
+            path: 'lib/core/injected.dart',
+            canonicalFileUri: 'file:///fixed/lib/core/injected.dart',
+            viaPath: null,
+          ),
+        );
+        if (reverse) evidence.facts.add(foreign);
+        for (final cell in cells) {
+          _append(evidence, cell, (fact: _siblingFact(), locus: 25));
+          _append(evidence, cell, (
+            fact: _fact(
+              const DirectLocalTarget(
+                path: 'lib/core/global.unit',
+                canonicalFileUri: 'file:///fixed/lib/core/global.unit',
+                viaPath: null,
+              ),
+              span: (startLine: 5, startColumn: 1, endLine: 5, endColumn: 18),
+              specifier: '../core/global.unit',
+            ),
+            locus: 60,
+          ));
+        }
+        if (!reverse) evidence.facts.add(foreign);
+        final originals = evidence.facts.toList();
+        final result = assignEvidence(plan, ['lib/app/main.dart'], {'app': evidence});
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(result.facts, [
+          _literalEdge(_literalLocalTarget(), line: 3,
+              specifier: '../core/private.dart', end: 31),
+          _literalEdge({
+            'kind': 'local',
+            'path': 'lib/core/global.unit',
+            'canonical_file_uri': 'file:///fixed/lib/core/global.unit',
+            'via_path': null,
+          }, line: 5, specifier: '../core/global.unit'),
+        ], reason: '$source/$context reverse=$reverse');
+        expect(result.violations, contains(equals(_deniedSibling())));
+        final reachability = result.violations.where(
+          (row) => row['code'] == 'REACHABILITY_FORBIDDEN',
+        );
+        expect(reachability.map((row) => row['rule_pointer']),
+            ['/forbidden_reachability/global']);
+        expect(jsonObjects(reachability.single['witness']).single, {
+          'dependency': {
+            'source': 'lib/app/main.dart', 'target': 'lib/core/global.unit',
+            'source_module_id': 'app', 'target_module_id': 'core',
+            'kind': 'import', 'branch': 0,
+          },
+          'project_id': 'app',
+          'context_id': cells.first.contextId,
+          'source_range': {
+            'path': 'lib/app/main.dart',
+            'start': {'line': 5, 'column': 1},
+            'end': {'line': 5, 'column': 18},
+          },
+        });
+        expect(result.files.single['assignment'], 'assigned');
+        expect(result.files.single['analysis'],
+            source == 'lib/app/main.dart' ? 'partial' : 'complete');
+        expect(result.projects.single['status'], 'partial');
+        expect(result.unknowns.map((row) => row['code']), ['DART_ANALYSIS_FAILED']);
+        expect(result.unknowns.single['path'], diagnosticPath,
+            reason: '$source/$context reverse=$reverse');
+        expect(evidence.facts, originals.map(same).toList());
+        expect(evidence.cells, cells.map(same).toList());
+        expect(evidence.unknowns, isEmpty);
+      }
+    }
+  });
+
+  test('returned sessions must belong to the actual issuing request', () async {
+    final temporary = await Directory.systemTemp.createTemp('archway-issuer-');
+    addTearDown(() => temporary.delete(recursive: true));
+    final root = await temporary.resolveSymbolicLinks();
+    await Directory('$root/lib/app').create(recursive: true);
+    await File('$root/lib/app/main.dart').writeAsString('import "dart:io";');
+    await File('$root/architecture.yaml').writeAsString('''
+version: 3
+projects: [{id: app, adapter: dart, package_roots: [./]}]
+scope: [lib/]
+exclude: []
+subsystems: []
+nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
+''');
+    for (final identity in ['original', 'copy', 'foreign-project']) {
+      await File('$root/admit.txt').writeAsString('admitted original');
+      await File('$root/retire.txt').writeAsString('retired original');
+      final admitted = await observeInput('$root/admit.txt', 'manifest', 'app');
+      final retired = await observeInput('$root/retire.txt', 'manifest', 'app');
+      final observations = [admitted];
+      var acquired = 0;
+      var retirements = 0;
+      final binding = InspectionAdapterBinding(
+        format: dartProjectFormat,
+        adapterVersion: 'issuer-fixture',
+        repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        open: (runtime, selectedMainRoot) => InspectionAdapter(
+          analysisRuntimeVersion: () => 'fixture-runtime',
+          admit: (request) async {
+            expect(request.expectedFiles, ['lib/app/main.dart']);
+            final returnedRequest = identity == 'original'
+                ? request
+                : ProjectRequest(
+                    request.selection,
+                    identity == 'copy'
+                        ? request.project
+                        : PlanProject('foreign', dartProjectFormat, ['./'], 0),
+                    CanonicalCorpus.fromAdmitted({'lib/app/main.dart'})
+                        .sourceViews([dartProjectFormat])[dartProjectFormat]!,
+                    adapterLabel: request.adapterLabel,
+                    repeatedEvidenceCode: request.repeatedEvidenceCode,
+                  );
+            final fact = _fact(const DirectNamedTarget(
+              DirectNamedTargetKind.builtin, 'dart:io', 'dart:io',
+            ));
+            final evidence = ProjectEvidence(
+              returnedRequest,
+              [ContextAdmission(fact.contextId, _descriptor(), [
+                SourceCell(fact.source, fact.contextId)
+                  ..coverage = WorkCoverage.complete,
+              ], [])],
+              observations,
+              [{'code': 'DART_ANALYSIS_FAILED', 'message': 'Original supplier error.'}],
+              discoveryComplete: true,
+            )..facts.add(fact);
+            return ProjectSession(
+              evidence,
+              acquire: () async { acquired++; },
+              retire: () async {
+                retirements++;
+                observations.add(retired);
+                if (identity != 'original') {
+                  await File('$root/admit.txt').writeAsString('changed admit');
+                  await File('$root/retire.txt').writeAsString('changed retire');
+                }
+              },
+            );
+          },
+        ),
+      );
+      final report = await Inspection(adapter: binding)
+          .check(RepositorySelection(root));
+      expect(report.payload['policy_valid'], true);
+      final coverage = jsonObject(report.payload['coverage']);
+      final file = jsonObjects(coverage['files']).single;
+      final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+      final original = identity == 'original';
+      expect({
+        'candidates': file['candidates'],
+        'assignment': file['assignment'],
+        'discovery_complete': file['discovery_complete'],
+        'edges': edges.length,
+        'acquired': acquired,
+        'retired': retirements,
+      }, {
+        'candidates': [if (original) {
+          'project_id': 'app',
+          'context_id': 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
+        }],
+        'assignment': original ? 'assigned' : 'failed',
+        'discovery_complete': original,
+        'edges': original ? 1 : 0,
+        'acquired': original ? 1 : 0,
+        'retired': 1,
+      }, reason: identity);
+      expect(observations, [same(admitted), same(retired)]);
+      final inputIdentity = jsonObject(report.payload['input_identity']);
+      final inputPaths = jsonObjects(inputIdentity['inputs'])
+          .map((row) => jsonObject(row['location'])['path']);
+      expect(inputPaths, containsAll(['admit.txt', 'retire.txt']));
+      expect(jsonObjects(inputIdentity['changed_inputs']), original
+          ? isEmpty
+          : unorderedEquals([
+              {'kind': 'repository', 'path': 'admit.txt'},
+              {'kind': 'repository', 'path': 'retire.txt'},
+            ]));
+      expect(jsonObjects(report.payload['tool_errors']).map((row) => row['message']),
+          contains('Original supplier error.'));
+    }
+  });
+
+  test('cell admission retains valid repeats and quarantines foreign identities', () {
+    final project = PlanProject('app', dartProjectFormat, ['./'], 0);
+    final alternate = ProjectFormat(
+      adapterId: 'fixture',
+      adapterLabel: 'Fixture',
+      sourceExtensions: {'.unit'},
+      mainManifestBasename: 'unit.meta',
+      declarationSections: {'imports': true},
+      nativeNames: NativeNameAlphabet(
+        starters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
+        continuations: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
+      ),
+      packageNamespace: 'unit',
+      additionalUseNamespaces: {},
+    );
+    final corpus = CanonicalCorpus.fromAdmitted({
+      'lib/a.dart',
+      'lib/b.dart',
+      'lib/foreign.unit',
+    });
+    final request = ProjectRequest(
+      const RepositorySelection('/not-read'),
+      project,
+      corpus.sourceViews([project.format, alternate])[project.format]!,
+      adapterLabel: 'Dart',
+      repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+    );
+    expect(request.expectedFiles, ['lib/a.dart', 'lib/b.dart']);
+    for (final reverse in [false, true]) {
+      final first = SourceCell('lib/a.dart', 'first');
+      final repeat = SourceCell('lib/a.dart', 'first');
+      final second = SourceCell('lib/b.dart', 'second');
+      final admissions = [
+        ContextAdmission('first', _descriptor(), [
+          first,
+          SourceCell('lib/foreign.unit', 'first'),
+          repeat,
+          SourceCell('lib/absent.dart', 'first'),
+          SourceCell('lib/b.dart', 'other'),
+        ], []),
+        ContextAdmission('second', _descriptor(), [second], []),
+        ContextAdmission('', _descriptor(), [SourceCell('lib/b.dart', '')], []),
+      ];
+      final evidence = ProjectEvidence(
+        request,
+        reverse ? admissions.reversed.toList() : admissions,
+        [],
+        [],
+        discoveryComplete: true,
+      );
+      expect({
+        'a': evidence.candidates('lib/a.dart').toList(),
+        'b': evidence.candidates('lib/b.dart').toList(),
+        'foreign': evidence.candidates('lib/foreign.unit').toList(),
+        'absent': evidence.candidates('lib/absent.dart').toList(),
+        'discovery_complete': evidence.discoveryComplete,
+      }, {
+        'a': ['first'],
+        'b': ['second'],
+        'foreign': <String>[],
+        'absent': <String>[],
+        'discovery_complete': false,
+      }, reason: 'reverse=$reverse');
+      expect(evidence.memberships('lib/a.dart'), [same(first), same(repeat)]);
+      expect(evidence.memberships('lib/b.dart'), [same(second)]);
+      expect(evidence.memberships('lib/foreign.unit'), isEmpty);
+      expect(evidence.memberships('lib/absent.dart'), isEmpty);
+      expect(evidence.cells, reverse
+          ? [same(second), same(first), same(repeat)]
+          : [same(first), same(repeat), same(second)]);
+      expect(evidence.contexts.map((row) => row['context_id']),
+          unorderedEquals(['first', 'second']));
+      expect(evidence.unknowns, isNotEmpty);
+      expect(evidence.unknowns.map((row) => row['code']),
+          everyElement('ANALYSIS_CONTEXT_DISCOVERY_FAILED'));
+      expect(evidence.toolErrors, isEmpty);
+      expect(evidence.admission, reverse
+          ? admissions.reversed.toList()
+          : admissions);
+    }
+  });
+
   test('local admission preserves exact file intent for assigned paths', () {
     for (final (path, valid) in [
       ('lib/core/private.dart', true),

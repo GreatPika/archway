@@ -10,6 +10,7 @@ import 'input_observation.dart';
 /// Frozen lexical paths admitted independently of compiler membership.
 final class CanonicalCorpus {
   final List<String> files;
+  final _CorpusMembership _membership;
   final List<String> completedScopes;
   final List<String> sourceGaps;
   // Only actual selected-source failures, keyed by the same NFC source gap.
@@ -26,7 +27,7 @@ final class CanonicalCorpus {
     this.prunedSourceDirectories,
     this.packageSearches,
     this.traversalCancelled,
-  );
+  ) : _membership = _CorpusMembership(files);
 
   /// Freezes Stage A's admitted paths for every same-format consumer.
   factory CanonicalCorpus.fromAdmitted(
@@ -56,7 +57,9 @@ final class CanonicalCorpus {
   ) {
     final active = formats.toSet();
     if (active.length == 1) {
-      return Map.unmodifiable({active.single: ProjectSourceView._(files)});
+      return Map.unmodifiable({
+        active.single: ProjectSourceView._(files, active.single, _membership),
+      });
     }
     final buckets = {for (final format in active) format: <String>[]};
     final byExtension = {
@@ -69,16 +72,34 @@ final class CanonicalCorpus {
     }
     return Map.unmodifiable({
       for (final entry in buckets.entries)
-        entry.key: ProjectSourceView._(UnmodifiableListView(entry.value)),
+        entry.key: ProjectSourceView._(
+          UnmodifiableListView(entry.value),
+          entry.key,
+          _membership,
+        ),
     });
   }
+}
+
+// Every view shares one index, built only when source membership is queried.
+// No view retains the frozen corpus's other metadata.
+final class _CorpusMembership {
+  final List<String> _files;
+  late final Set<String> paths = Set.unmodifiable(_files);
+
+  _CorpusMembership(this._files);
 }
 
 /// Read-only source domain shared by projects of one active format.
 final class ProjectSourceView {
   final List<String> files;
+  final ProjectFormat _format;
+  final _CorpusMembership _membership;
 
-  ProjectSourceView._(this.files);
+  ProjectSourceView._(this.files, this._format, this._membership);
+
+  bool contains(String file) =>
+      _format.isSourcePath(file) && _membership.paths.contains(file);
 }
 
 /// Compact immutable projection of actual bounded native work, never a registry.
@@ -169,6 +190,7 @@ class ProjectRequest {
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
+  final ProjectSourceView _sources;
   final List<PackageDependencySelection> selectedDependencies;
   final Set<String> structuralPackageRoots;
   final Set<String> mainPresenceRoots;
@@ -188,10 +210,13 @@ class ProjectRequest {
     this.strictLibraries = false,
     this.entryFileKeys = const {},
   }) : expectedFiles = sources.files,
+       _sources = sources,
        selectedDependencies = List.unmodifiable(selectedDependencies),
        structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
        mainPresenceRoots = Set.unmodifiable(mainPresenceRoots),
        mainNameRoots = Set.unmodifiable(mainNameRoots);
+
+  bool admitsSource(String file) => _sources.contains(file);
 }
 
 /// The primary declaration membership tree: binding root, native collection,
@@ -533,6 +558,35 @@ final class ProjectSession {
     required Future<void> Function() retire,
   }) : _operations = (acquire: acquire, retire: retire);
 
+  factory ProjectSession.forRequest(
+    ProjectRequest issuingRequest,
+    ProjectSession returnedSession,
+  ) {
+    final returned = returnedSession.evidence;
+    if (identical(issuingRequest, returned.request)) return returnedSession;
+    final rejected = ProjectEvidence(
+      issuingRequest,
+      const [],
+      returned.observations,
+      returned.toolErrors,
+      discoveryComplete: false,
+    )..unknowns.addAll([
+      ...returned.unknowns,
+      {
+        'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+        'message': '${issuingRequest.adapterLabel} returned evidence for a different project request.',
+        'recovery_hints': const [
+          'Return the session belonging to the issued project request, then rerun check.',
+        ],
+      },
+    ]);
+    return ProjectSession(
+      rejected,
+      acquire: () => Future<void>.value(),
+      retire: returnedSession.retire,
+    );
+  }
+
   Future<void> acquire() => _operations?.acquire() ?? Future<void>.value();
 
   Future<void> retire() {
@@ -545,14 +599,15 @@ final class ProjectSession {
 /// Frozen factual admission, followed by independently recorded acquisition.
 // Admission reconciliation, immutable membership indexes and repeated-cell
 // attribution share one lifetime and retain the same original eligible cells.
-// ignore: number-of-methods
+// Request-bound cell validation belongs here, rather than in raw context data.
+// ignore: number-of-methods, weighted-methods-per-class
 class ProjectEvidence {
   final ProjectRequest request;
   late final bool discoveryComplete;
   final List<ContextAdmission> admission;
   late final Map<String, List<SourceCell>> _byFile;
   late final List<Map<String, Object?>> _contexts;
-  late final Map<String, List<String>> _candidates;
+  late final Map<String, Set<String>> _candidates;
   late final Set<String> _quarantined;
   late List<List<SourceCell>> _repeatedGroups;
   final List<DirectDependencyFact> facts = [];
@@ -596,9 +651,15 @@ class ProjectEvidence {
       )) {
         gaps.add(context.contextId);
       }
+      if (context.cells.any((cell) => !_admitsCell(context, cell))) {
+        gaps.add(context.contextId);
+      }
     }
-    _quarantined = Set.unmodifiable(collisions);
-    gaps.addAll(collisions);
+    _quarantined = Set.unmodifiable({
+      ...collisions,
+      if (unique.containsKey('')) '',
+    });
+    gaps.addAll(_quarantined);
     discoveryComplete = admissionComplete && gaps.isEmpty;
     for (final id in gaps.toList()..sort(comparePlanText)) {
       unknowns.add({
@@ -625,8 +686,8 @@ class ProjectEvidence {
     }
     _candidates = Map.unmodifiable({
       for (final entry in index.entries)
-        entry.key: List<String>.unmodifiable(
-          entry.value.map((cell) => cell.contextId).toSet(),
+        entry.key: Set<String>.unmodifiable(
+          entry.value.map((cell) => cell.contextId),
         ),
     });
     _byFile = Map.unmodifiable({
@@ -658,8 +719,11 @@ class ProjectEvidence {
     return groups;
   }
 
-  Iterable<SourceCell> get cells =>
-      admission.where(isEligible).expand((context) => context.cells);
+  Iterable<SourceCell> get cells => admission.where(isEligible).expand(
+    (context) => context.cells.where((cell) => _admitsCell(context, cell)),
+  );
+  bool _admitsCell(ContextAdmission context, SourceCell cell) =>
+      cell.contextId == context.contextId && request.admitsSource(cell.file);
   bool isEligible(ContextAdmission context) =>
       !_quarantined.contains(context.contextId);
   Iterable<SourceCell> memberships(String file) =>

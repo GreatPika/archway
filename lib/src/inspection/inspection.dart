@@ -237,7 +237,10 @@ class Inspection {
               (Zone.current[#archwayBeforeProjectInspection]
                       as void Function(String)?)
                   ?.call(project.id);
-              final session = await openedAdapter.admit(request);
+              final session = ProjectSession.forRequest(
+                request,
+                await openedAdapter.admit(request),
+              );
               sessions.add(session);
               evidence[project.id] = session.evidence;
             }

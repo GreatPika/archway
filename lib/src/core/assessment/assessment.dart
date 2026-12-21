@@ -1232,11 +1232,16 @@ class InspectionAssessment {
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
-    final groupCoverage = <SourceCell, WorkCoverage>{};
-    final withheld = Set<DirectDependencyFact>.identity();
-    final partialProjects = <String>{};
-    final disputedFileFacets = Set<DirectDependencyFact>.identity();
+    final admitted = (
+      groupCoverage: <SourceCell, WorkCoverage>{},
+      withheld: Set<DirectDependencyFact>.identity(),
+      partialProjects: <String>{},
+      disputedFileFacets: Set<DirectDependencyFact>.identity(),
+    );
     for (final entry in evidence.entries) {
+      if (!conflictedProjects.contains(entry.key)) {
+        _admitFactPairs(entry.key, entry.value, admitted);
+      }
       for (final group in entry.value.takeRepeatedGroups()) {
         if (conflictedProjects.contains(entry.key)) {
           for (final cell in group) {
@@ -1244,13 +1249,15 @@ class InspectionAssessment {
           }
           continue;
         }
-        final verdict = _reconcile(group, disputedFileFacets);
-        withheld.addAll(verdict.withheld);
+        final verdict = _reconcile(group, admitted.disputedFileFacets);
+        admitted.withheld.addAll(verdict.withheld);
         for (final cell in group) {
-          groupCoverage[cell] = verdict.coverage;
+          if (admitted.groupCoverage[cell] != WorkCoverage.partial) {
+            admitted.groupCoverage[cell] = verdict.coverage;
+          }
         }
         if (verdict.coverage != WorkCoverage.complete) {
-          partialProjects.add(entry.key);
+          admitted.partialProjects.add(entry.key);
         }
         if (verdict.disagreement) {
           unknowns.add(
@@ -1267,12 +1274,46 @@ class InspectionAssessment {
         }
       }
     }
-    return (
-      groupCoverage: groupCoverage,
-      withheld: withheld,
-      disputedFileFacets: disputedFileFacets,
-      partialProjects: partialProjects,
-    );
+    return admitted;
+  }
+
+  // One rejection pass retains fact identity, incomplete coverage and its
+  // diagnostic, while downgrading each source's memberships only once.
+  // ignore: halstead-volume
+  void _admitFactPairs(
+    String projectId,
+    ProjectEvidence evidence,
+    _RepeatedAdmission admitted,
+  ) {
+    // Partial coverage is idempotent per source. Remember only rejected sources
+    // in this call so repeated invalid facts do not rescan their memberships.
+    Set<String>? downgradedSources;
+    for (final fact in evidence.facts) {
+      if (evidence.candidates(fact.source).contains(fact.contextId)) continue;
+      admitted.withheld.add(fact);
+      admitted.partialProjects.add(projectId);
+      if ((downgradedSources ??= <String>{}).add(fact.source)) {
+        for (final cell in evidence.memberships(fact.source)) {
+          admitted.groupCoverage[cell] = WorkCoverage.partial;
+        }
+      }
+      final path = portableDiagnosticPath(fact.source);
+      var message =
+          '${evidence.request.adapterLabel} dependency fact has no admitted source/context pair.';
+      if (path == null) {
+        final identity = fact.source.split('/').map(Uri.encodeComponent).join('/');
+        message = '$message Resource: $identity.';
+      }
+      unknowns.add(inspectionDiagnostic(
+        evidence.request.repeatedEvidenceCode,
+        message,
+        project: projectId,
+        path: path,
+        recoveryHints: const [
+          'Return dependency facts only for admitted source/context pairs, then rerun check.',
+        ],
+      ));
+    }
   }
 
   ({
@@ -2303,8 +2344,9 @@ _reconcile(
   );
 }
 
-// Slot inventory, withheld originals and completeness are reconciled in one pass.
-// ignore: halstead-volume
+// Supplying-cell identity, slot inventory, withheld originals and completeness
+// belong to this one terminal pass; splitting it would fragment reconciliation.
+// ignore: halstead-volume, cyclomatic-complexity
 ({Map<(int, int), List<DirectiveOperand>> slots, bool disagreement})
 _collectRepeatedOperands(
   List<SourceCell> group,
@@ -2316,12 +2358,17 @@ _collectRepeatedOperands(
   for (final cell in group) {
     final inventory = <Object>{};
     for (final operand in cell.takeOperands()) {
+      withheld.add(operand.fact);
+      if (operand.fact.source != cell.file ||
+          operand.fact.contextId != cell.contextId) {
+        disagreement = true;
+        continue;
+      }
       final slot = (operand.locus, operand.fact.branch ?? 0);
       if (cell.coverage == WorkCoverage.complete) {
         inventory.add((slot.$1, slot.$2, _wire(operand.fact)));
       }
       slots.putIfAbsent(slot, () => []).add(operand);
-      withheld.add(operand.fact);
     }
     if (cell.coverage == WorkCoverage.complete) {
       final first = completeInventory;

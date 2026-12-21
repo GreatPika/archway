@@ -847,7 +847,7 @@ Future<void> _codeCycles() async {
           if (id == 'left' && repeatedNamed)
             SourceCell('e/one.unit', 'e-context'),
           if (id == 'right') SourceCell('a/one.unit', 'a-context'),
-        ];
+        ].where((cell) => request.admitsSource(cell.file)).toList();
         final contextCells = <String, List<SourceCell>>{};
         for (final cell in cells) {
           contextCells.putIfAbsent(cell.contextId, () => []).add(cell);
@@ -1477,6 +1477,8 @@ Future<void> _codeCycles() async {
       id: {'from': from, 'to': to},
   };
   await _writePolicy(root, policy);
+  final structuralEdge = edge('e', 'a', line: 13, endLine: 13);
+  supplied.add(structuralEdge);
   final structuralReport = await Inspection(adapter: binding)
       .check(RepositorySelection(root.path));
   expect(
@@ -1505,6 +1507,7 @@ Future<void> _codeCycles() async {
     )['message'],
     contains('"a/one.unit" → "b/one.unit"'),
   );
+  supplied.remove(structuralEdge);
   policy['subsystems'] = <Object?>[];
   policy['scope'] = ['./'];
   policy['exclude'] = <String>[];
