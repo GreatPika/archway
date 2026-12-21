@@ -49,7 +49,7 @@ class _FileAssessment {
   ) {
     final candidates = <_FileCandidate>[];
     final unresolved = <String>[];
-    for (final project in plan.projects) {
+    for (final project in plan.eligibleProjects(file)) {
       final result = evidence[project.id];
       if (result == null || !result.discoveryComplete) {
         unresolved.add(project.id);
@@ -94,8 +94,9 @@ class _FileAssessment {
   ) {
     _applyDiscoveryConflicts(plan, conflictedProjects);
     final acquiredCoverage = _workCoverage(
-      evidence.values
-          .expand((result) => result.memberships(path))
+      plan.eligibleProjects(path)
+          .expand((project) =>
+              evidence[project.id]?.memberships(path) ?? const <SourceCell>[])
           .map((cell) => groupCoverage[cell] ?? cell.coverage),
     );
     analysis =
@@ -109,8 +110,8 @@ class _FileAssessment {
 
   void _applyDiscoveryConflicts(Plan plan, Set<String> conflictedProjects) {
     final unresolvedProjects = unresolved.toSet();
-    if (conflictedProjects.isNotEmpty && plan.projects.isNotEmpty) {
-      for (final project in plan.projects) {
+    if (conflictedProjects.isNotEmpty) {
+      for (final project in plan.eligibleProjects(path)) {
         if (conflictedProjects.contains(project.id)) {
           unresolvedProjects.add(project.id);
         }

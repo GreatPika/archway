@@ -3,92 +3,102 @@
     "id": "A01",
     "scenario": "Finite assignment predicate: one confirmed candidate",
     "path": "src/a.ts",
-    "candidates": [
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": [{"source": "src/a.ts", "context_id": "context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "web",
         "context_id": "context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A02",
     "scenario": "Finite assignment predicate: candidate outside configuration directory",
     "path": "shared/a.ts",
-    "candidates": [
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": [{"source": "shared/a.ts", "context_id": "web/context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "web",
         "context_id": "web/context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A03",
     "scenario": "Finite assignment predicate: candidate independent of output layout",
     "path": "shared/a.ts",
-    "candidates": [
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": [{"source": "shared/a.ts", "context_id": "web/context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "partial: compiler configuration diagnostic if relevant",
+    "expected_candidates": [
       {
         "project_id": "web",
         "context_id": "web/context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "partial: compiler configuration diagnostic if relevant"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A04",
     "scenario": "Finite assignment predicate: no candidate after discovery",
     "path": "src/excluded.ts",
-    "candidates": [],
-    "discovery_complete": true,
-    "supported_source": true,
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": []}],
     "expected_assignment": "missing",
-    "expected_analysis": "not_attempted"
+    "expected_analysis": "not_attempted",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A05",
     "scenario": "Finite assignment predicate: confirmed transitive candidate",
     "path": "src/excluded.ts",
-    "candidates": [
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": [{"source": "src/excluded.ts", "context_id": "context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "web",
         "context_id": "context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A06",
     "scenario": "Finite assignment predicate: candidate from inherited configuration",
     "path": "shared/a.ts",
-    "candidates": [
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": [{"source": "shared/a.ts", "context_id": "web/context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "web",
         "context_id": "web/context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A07",
     "scenario": "Finite assignment predicate: two candidate contexts",
     "path": "src/a.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}, {"id": "test", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "src/a.ts", "context_id": "context-main"}]}, {"project_id": "test", "discovery_complete": true, "cells": [{"source": "src/a.ts", "context_id": "context-test"}]}],
+    "expected_assignment": "ambiguous",
+    "expected_analysis": "not_complete",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "context-main"
@@ -98,16 +108,17 @@
         "context_id": "context-test"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "ambiguous",
-    "expected_analysis": "not_complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A08",
     "scenario": "Finite assignment predicate: overlapping context membership",
     "path": "src/a.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}, {"id": "test", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "src/a.ts", "context_id": "context-main"}]}, {"project_id": "test", "discovery_complete": true, "cells": [{"source": "src/a.ts", "context_id": "context-test"}]}],
+    "expected_assignment": "ambiguous",
+    "expected_analysis": "not_complete",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "context-main"
@@ -117,253 +128,272 @@
         "context_id": "context-test"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "ambiguous",
-    "expected_analysis": "not_complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A09",
     "scenario": "Finite assignment predicate: unlisted context not a candidate",
     "path": "src/nested/a.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "src/nested/a.ts", "context_id": "context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A10",
     "scenario": "Finite assignment predicate: unfinished discovery with positive candidate",
     "path": "src/a.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": false, "cells": [{"source": "src/a.ts", "context_id": "context-main"}]}],
+    "expected_assignment": "failed",
+    "expected_analysis": "partial",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "context-main"
       }
     ],
-    "discovery_complete": false,
-    "supported_source": true,
-    "expected_assignment": "failed",
-    "expected_analysis": "partial"
+    "expected_unresolved_project_ids": [
+      "app"
+    ]
   },
   {
     "id": "A11",
     "scenario": "Finite assignment predicate: generated file with a confirmed candidate",
     "path": "generated/a.d.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "generated/a.d.ts", "context_id": "context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete; owner required",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete; owner required"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A12",
     "scenario": "Finite assignment predicate: generated file without a candidate",
     "path": "generated/a.ts",
-    "candidates": [],
-    "discovery_complete": true,
-    "supported_source": true,
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": []}],
     "expected_assignment": "missing",
-    "expected_analysis": "not_attempted"
+    "expected_analysis": "not_attempted",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A13",
     "scenario": "Finite assignment predicate: container configuration without source membership",
     "path": "lib/a.ts",
-    "candidates": [],
-    "discovery_complete": true,
-    "supported_source": true,
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": []}],
     "expected_assignment": "missing",
-    "expected_analysis": "not_attempted"
+    "expected_analysis": "not_attempted",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A14",
     "scenario": "Finite assignment predicate: source has one explicit candidate",
     "path": "lib/a.ts",
-    "candidates": [
+    "projects": [{"id": "lib", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "lib", "discovery_complete": true, "cells": [{"source": "lib/a.ts", "context_id": "lib/context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "lib",
         "context_id": "lib/context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A15",
     "scenario": "Finite assignment predicate: resolved target has one candidate",
     "path": "lib/dist/a.d.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "lib/dist/a.d.ts", "context_id": "app/context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete; target is declaration not source",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "app/context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete; target is declaration not source"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A16",
     "scenario": "Finite assignment predicate: missing required input prevents trusted discovery",
     "path": "app/a.ts",
-    "candidates": [
+    "projects": [{"id": "app", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "app/a.ts", "context_id": "app/context-main"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "partial; unresolved/output gap",
+    "expected_candidates": [
       {
         "project_id": "app",
         "context_id": "app/context-main"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "partial; unresolved/output gap"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A17",
     "scenario": "Finite assignment predicate: generic unsupported-source assignment",
     "path": "src/a.js",
-    "candidates": [],
-    "discovery_complete": true,
-    "supported_source": false,
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": []}],
     "expected_assignment": "unsupported",
-    "expected_analysis": "not_attempted"
+    "expected_analysis": "not_attempted",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "A18",
     "scenario": "Finite assignment predicate: generic unsupported-source assignment without candidates",
     "path": "src/a.vue",
-    "candidates": [],
-    "discovery_complete": true,
-    "supported_source": false,
+    "projects": [{"id": "web", "source_extensions": [".ts"]}],
+    "observations": [{"project_id": "web", "discovery_complete": true, "cells": []}],
     "expected_assignment": "unsupported",
-    "expected_analysis": "not_attempted"
+    "expected_analysis": "not_attempted",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D01",
     "scenario": "ordinary pub package",
     "path": "app/lib/a.dart",
-    "candidates": [
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": [{"source": "app/lib/a.dart", "context_id": "ctx-app"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "mobile",
         "context_id": "ctx-app"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D02",
     "scenario": "nested package found by one project collection",
     "path": "app/example/lib/a.dart",
-    "candidates": [
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": [{"source": "app/example/lib/a.dart", "context_id": "ctx-example"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "mobile",
         "context_id": "ctx-example"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D03",
     "scenario": "same nested package eligible in two YAML projects",
     "path": "app/example/lib/a.dart",
-    "candidates": [
-      {
-        "project_id": "mobile",
-        "context_id": "ctx-example"
-      },
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}, {"id": "example", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": [{"source": "app/example/lib/a.dart", "context_id": "ctx-example"}]}, {"project_id": "example", "discovery_complete": true, "cells": [{"source": "app/example/lib/a.dart", "context_id": "ctx-example"}]}],
+    "expected_assignment": "ambiguous",
+    "expected_analysis": "not_complete",
+    "expected_candidates": [
       {
         "project_id": "example",
         "context_id": "ctx-example"
+      },
+      {
+        "project_id": "mobile",
+        "context_id": "ctx-example"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "ambiguous",
-    "expected_analysis": "not_complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D04",
     "scenario": "file glob with a proved original context retains corpus entry",
     "path": "app/lib/a.g.dart",
-    "candidates": [
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": [{"source": "app/lib/a.g.dart", "context_id": "ctx-app"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "mobile",
         "context_id": "ctx-app"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D05",
     "scenario": "generated Dart part in supported context",
     "path": "app/lib/a.g.dart",
-    "candidates": [
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": [{"source": "app/lib/a.g.dart", "context_id": "ctx-app"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete; containing library single and known",
+    "expected_candidates": [
       {
         "project_id": "mobile",
         "context_id": "ctx-app"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete; containing library single and known"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D06",
     "scenario": "missing package_config blocks context trust",
     "path": "app/lib/a.dart",
-    "candidates": [],
-    "discovery_complete": false,
-    "supported_source": true,
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": false, "cells": []}],
     "expected_assignment": "failed",
-    "expected_analysis": "not_attempted"
+    "expected_analysis": "not_attempted",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": [
+      "mobile"
+    ]
   },
   {
     "id": "D07",
     "scenario": "pub workspace shared package_config",
     "path": "packages/a/lib/a.dart",
-    "candidates": [
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": [{"source": "packages/a/lib/a.dart", "context_id": "ctx-workspace"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [
       {
         "project_id": "mobile",
         "context_id": "ctx-workspace"
       }
     ],
-    "discovery_complete": true,
-    "supported_source": true,
-    "expected_assignment": "assigned",
-    "expected_analysis": "complete"
+    "expected_unresolved_project_ids": []
   },
   {
     "id": "D08",
     "scenario": "imported local file outside every package root",
     "path": "shared/a.dart",
-    "candidates": [],
-    "discovery_complete": true,
-    "supported_source": true,
+    "projects": [{"id": "mobile", "source_extensions": [".dart"]}],
+    "observations": [{"project_id": "mobile", "discovery_complete": true, "cells": []}],
     "expected_assignment": "missing",
-    "expected_analysis": "not_attempted; incoming local edge preserved"
+    "expected_analysis": "not_attempted; incoming local edge preserved",
+    "expected_candidates": [],
+    "expected_unresolved_project_ids": []
   }
 ]

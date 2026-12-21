@@ -20,6 +20,7 @@ import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/observations/observations.dart';
 
 import '../support/json_values.dart';
+import '../../contracts/assignment/assignment_reference.dart' as reference;
 
 // Keep the repeated-evidence permutations beside their literal expected facts
 // and context assignments so both supplier orders exercise the same boundary.
@@ -705,6 +706,216 @@ external_dependencies:
       everyElement(WorkCoverage.complete),
     );
   });
+  test('initial assignment ignores missing or incomplete foreign discovery', () {
+    final unitFormat = ProjectFormat(
+      adapterId: 'fixture',
+      adapterLabel: 'Fixture',
+      sourceExtensions: {'.unit'},
+      mainManifestBasename: 'unit.meta',
+      declarationSections: {'imports': true},
+      nativeNames: NativeNameAlphabet(
+        starters: 'aA'.split(''),
+        continuations: 'aA'.split(''),
+      ),
+      packageNamespace: 'unit',
+      additionalUseNamespaces: {},
+    );
+    final native = PlanProject('native', dartProjectFormat, ['./'], 0);
+    final foreign = PlanProject('foreign', unitFormat, ['./'], 1);
+    final corpus = CanonicalCorpus.fromAdmitted({
+      'lib/a.dart',
+      'lib/foreign.unit',
+    });
+    final views = corpus.sourceViews([dartProjectFormat, unitFormat]);
+    for (final reverse in [false, true]) {
+      final projects = reverse ? [foreign, native] : [native, foreign];
+      final plan = Plan.validated(
+        PlanVocabulary({
+          for (final project in projects) project.id: project,
+        }, ProjectFormats([dartProjectFormat, unitFormat])),
+        ['lib/'],
+        [],
+        [PlanNode('app', 'App', ['lib/'], [], [], [], 0)],
+      );
+      expect(plan.eligibleProjects('lib/a.dart'), [same(native)]);
+      expect(views[dartProjectFormat]!.files, ['lib/a.dart']);
+      expect(views[unitFormat]!.files, ['lib/foreign.unit']);
+      // Complete foreign discovery first validates the fixture and matchers.
+      for (final state in ['complete', 'missing', 'incomplete']) {
+        final nativeEvidence = ProjectEvidence(
+          ProjectRequest(
+            const RepositorySelection('/not-read'), native,
+            views[dartProjectFormat]!,
+            adapterLabel: 'Dart', repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          ),
+          [ContextAdmission('native-context', _descriptor(), [
+            SourceCell('lib/a.dart', 'native-context'),
+          ], [])],
+          [], [], discoveryComplete: true,
+        );
+        final foreignEvidence = ProjectEvidence(
+          ProjectRequest(
+            const RepositorySelection('/not-read'), foreign, views[unitFormat]!,
+            adapterLabel: 'Fixture', repeatedEvidenceCode: 'FIXTURE_FAILED',
+          ),
+          [], [], [], discoveryComplete: state == 'complete',
+        );
+        expect(nativeEvidence.discoveryComplete, isTrue);
+        expect(nativeEvidence.candidates('lib/a.dart'), ['native-context']);
+        expect(foreignEvidence.candidates('lib/a.dart'), isEmpty);
+        final evidence = <String, ProjectEvidence>{
+          for (final project in projects)
+            if (project.id == 'native')
+              project.id: nativeEvidence
+            else if (state != 'missing')
+              project.id: foreignEvidence,
+        };
+        final assessment = assignEvidence(plan, ['lib/a.dart'], evidence);
+        expect(assessment.files.single, {
+          'path': 'lib/a.dart',
+          'project_id': 'native',
+          'context_id': 'native-context',
+          'candidates': [
+            {'project_id': 'native', 'context_id': 'native-context'},
+          ],
+          'assignment': 'assigned',
+          'analysis': 'not_attempted',
+          'discovery_complete': true,
+          'unresolved_project_ids': <String>[],
+        }, reason: 'foreign=$state reverse=$reverse');
+        expect(reference.assign({
+          'path': 'lib/a.dart',
+          'projects': [
+            {'id': 'native', 'source_extensions': ['.dart']},
+            {'id': 'foreign', 'source_extensions': ['.unit']},
+          ],
+          'observations': [
+            {
+              'project_id': 'native',
+              'discovery_complete': true,
+              'cells': [
+                {'source': 'lib/a.dart', 'context_id': 'native-context'},
+                {'source': 'lib/a.dart', 'context_id': 'native-context'},
+              ],
+            },
+            if (state != 'missing')
+              {
+                'project_id': 'foreign',
+                'discovery_complete': state == 'complete',
+                'cells': <Object?>[],
+              },
+          ],
+        }), {
+          'assignment': 'assigned',
+          'candidates': [
+            {'project_id': 'native', 'context_id': 'native-context'},
+          ],
+          'unresolved_project_ids': <String>[],
+        }, reason: 'raw foreign=$state reverse=$reverse');
+      }
+    }
+  });
+
+  test('collection conflicts downgrade only eligible frozen assignments', () {
+    final unitFormat = ProjectFormat(
+      adapterId: 'fixture', adapterLabel: 'Fixture',
+      sourceExtensions: {'.unit'}, mainManifestBasename: 'unit.meta',
+      declarationSections: {'imports': true},
+      nativeNames: NativeNameAlphabet(
+        starters: 'aA'.split(''), continuations: 'aA'.split(''),
+      ),
+      packageNamespace: 'unit', additionalUseNamespaces: {},
+    );
+    final native = PlanProject('native', dartProjectFormat, ['./'], 0);
+    final foreign = PlanProject('foreign', unitFormat, ['./'], 1);
+    final corpus = CanonicalCorpus.fromAdmitted({
+      'lib/a.dart', 'lib/foreign.unit',
+    });
+    final views = corpus.sourceViews([dartProjectFormat, unitFormat]);
+    for (final reverse in [false, true]) {
+      final projects = reverse ? [foreign, native] : [native, foreign];
+      final plan = Plan.validated(
+        PlanVocabulary({
+          for (final project in projects) project.id: project,
+        }, ProjectFormats([dartProjectFormat, unitFormat])),
+        ['lib/'], [], [PlanNode('app', 'App', ['lib/'], [], [], [], 0)],
+      );
+      for (final conflict in [false, true]) {
+        final evidence = <String, ProjectEvidence>{
+          for (final project in projects)
+            project.id: ProjectEvidence(
+              ProjectRequest(
+                const RepositorySelection('/not-read'), project,
+                views[project.format]!, adapterLabel: project.format.adapterLabel,
+                repeatedEvidenceCode: 'FIXTURE_FAILED',
+              ),
+              [ContextAdmission('shared-context', _descriptor(), [
+                SourceCell(
+                  project.id == 'native' ? 'lib/a.dart' : 'lib/foreign.unit',
+                  'shared-context',
+                )..coverage = WorkCoverage.complete,
+              ], [])],
+              [], [], discoveryComplete: true,
+            ),
+        };
+        expect(evidence['native']!.request.expectedFiles, ['lib/a.dart']);
+        expect(evidence['foreign']!.request.expectedFiles, ['lib/foreign.unit']);
+        expect(evidence.values.map((item) => item.discoveryComplete),
+            everyElement(isTrue));
+        final assessment = assignEvidence(plan, corpus.files, evidence);
+        expect(assessment.files.map((row) => row['assignment']),
+            ['assigned', 'assigned']);
+        final counts = assessment.projectEvidence(plan, evidence, {
+          if (conflict) 'foreign',
+        });
+        expect({
+          'files': [
+            for (final path in ['lib/a.dart', 'lib/foreign.unit'])
+              assessment.files.singleWhere((row) => row['path'] == path),
+          ],
+          'analyzed_files': counts.analyzedFiles,
+          'failed_assignments': counts.failedAssignmentsByProject,
+          'projects': [
+            for (final row in assessment.projects)
+              (row['project_id'], row['status'], row['files'], row['analyzed_files']),
+          ],
+          'unknowns': [
+            for (final row in assessment.unknowns) (row['code'], row['path']),
+          ],
+        }, {
+          'files': [
+            {
+              'path': 'lib/a.dart', 'project_id': 'native',
+              'context_id': 'shared-context',
+              'candidates': [{'project_id': 'native', 'context_id': 'shared-context'}],
+              'assignment': 'assigned', 'analysis': 'complete',
+              'discovery_complete': true, 'unresolved_project_ids': <String>[],
+            },
+            {
+              'path': 'lib/foreign.unit',
+              'project_id': conflict ? null : 'foreign',
+              'context_id': conflict ? null : 'shared-context',
+              'candidates': [{'project_id': 'foreign', 'context_id': 'shared-context'}],
+              'assignment': conflict ? 'failed' : 'assigned',
+              'analysis': conflict ? 'partial' : 'complete',
+              'discovery_complete': !conflict,
+              'unresolved_project_ids': [if (conflict) 'foreign'],
+            },
+          ],
+          'analyzed_files': 2,
+          'failed_assignments': {if (conflict) 'foreign': 1},
+          'projects': [
+            ('foreign', conflict ? 'partial' : 'complete', 1, 1),
+            ('native', 'complete', 1, 1),
+          ],
+          'unknowns': [
+            if (conflict) ('ANALYSIS_CONTEXT_DISCOVERY_FAILED', 'lib/foreign.unit'),
+          ],
+        }, reason: 'conflict=$conflict reverse=$reverse');
+      }
+    }
+  });
+
   test('assignment reasons retain every frozen pair and final failure precedence', () {
     const hash =
         '86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e';

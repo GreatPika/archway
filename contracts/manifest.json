@@ -1,13 +1,13 @@
 {
   "policy_version": 3,
   "public_schema_version": 5,
-  "design_revision": 89,
-  "artifact_revision": 189,
+  "design_revision": 90,
+  "artifact_revision": 192,
   "files": {
     "README.md": "8d9ddfdb9f95e84ea0ef3a0e807be5948222fe6e928b956a607fd4e8646184c0",
-    "assignment/assignment_reference.dart": "ebd04ecee4f9c06b68bf65654d373a45cd10f908570ea67f663b4185d64fa3d8",
+    "assignment/assignment_reference.dart": "35a095dd199d9acde20fe38b1b121a567969c229b75e9c667acad69413967189",
     "assignment/context-id-fixture.json": "4bcd275be001343bba381af2f40b56e6a5add6717c6ff00a3d41920fa37519ca",
-    "assignment/fixtures.json": "99bac69b525354e20ac074e9a4d91804e683b0ca11c9338bf0c5c5ea269fb607",
+    "assignment/fixtures.json": "9e81f3b2fa6d6d1cf0356cc7952db3a3e0f4a0415ccdb3bd8e702bf2a65a3cdb",
     "compatibility/lexical_reference.dart": "649d560a11a1938a889e89ab4cfdd151f38c18a6080e6b7827ea010549f59251",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "json/entrypoint_oracle.dart": "4e3af9dde2db76d771247284c6d3783df1f920d14bc144e818a949a9662b1c16",
