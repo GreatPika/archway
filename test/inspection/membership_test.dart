@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -733,14 +734,15 @@ void main() {
         {'lib/': '$pointer/source_roots/0'},
       );
       final plan = Plan.validated(
-        {project.id: project},
+        PlanVocabulary({
+          project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
         ['./'],
         [],
         [
           PlanNode('a', 'A', ['./'], [], [], [], 0),
         ],
         structure: StructuralConfiguration(discovery: {'workspace': profile}),
-        format: dartProjectFormat,
       );
       final corpus = CanonicalCorpus.fromAdmitted(
         {'good/lib/a.dart'},
@@ -999,14 +1001,15 @@ void main() {
           {'lib/': '$pointer/source_roots/0'},
         );
         final plan = Plan.validated(
-          {project.id: project},
+          PlanVocabulary({
+            project.id: project,
+          }, ProjectFormats([dartProjectFormat])),
           ['./'],
           [],
           [
             PlanNode('a', 'A', ['./'], [], [], [], 0),
           ],
           structure: StructuralConfiguration(discovery: {'workspace': profile}),
-          format: dartProjectFormat,
         );
         final corpus = CanonicalCorpus.fromAdmitted(
           {'west/good/lib/a.dart'},
@@ -1139,14 +1142,15 @@ void main() {
         {'lib/': '$pointer/source_roots/0'},
       );
       final plan = Plan.validated(
-        {project.id: project},
+        PlanVocabulary({
+          project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
         ['./'],
         [],
         [
           PlanNode('a', 'A', ['./'], [], [], [], 0),
         ],
         structure: StructuralConfiguration(discovery: {'workspace': profile}),
-        format: dartProjectFormat,
       );
       final corpus = CanonicalCorpus.fromAdmitted(
         {'peer/a.dart'},
@@ -1317,17 +1321,16 @@ void main() {
         },
       );
       final plan = Plan.validated(
-        {
+        PlanVocabulary({
           for (final project in partition ? [outer, inner] : [outer])
             project.id: project,
-        },
+        }, ProjectFormats([dartProjectFormat])),
         ['./'],
         [],
         [
           PlanNode('a', 'A', ['./'], [], [], [], 0),
         ],
         structure: StructuralConfiguration(discovery: profiles),
-        format: dartProjectFormat,
       );
       final evidence = <String, ProjectEvidence>{};
       for (final project in plan.projects) {

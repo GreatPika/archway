@@ -1,3 +1,7 @@
+// Explicit descriptor and adapter imports keep policy-only acquisition assertions at their actual boundaries.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
@@ -67,7 +71,7 @@ void main() {
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.rulePointer, '/projects/0/adapter');

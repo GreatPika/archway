@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -345,7 +346,7 @@ void main() {
       final root = await graphRoot();
       final hash = (await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       )).policyHash;
       final result = await run(root, ['export', '--format=mermaid']);
       expect(result.$1, 0);
@@ -374,7 +375,7 @@ void main() {
         await file.writeAsString(jsonEncode(policy));
         final variantHash = (await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         )).policyHash;
         final expected = result.$2.replaceFirst('$hash', '$variantHash');
         expect(await run(root, ['export', '--format=mermaid']), (
@@ -666,7 +667,10 @@ void main() {
           root.resolveSymbolicLinksSync(),
           selected,
         );
-        final admitted = await loadPlan(selection, format: dartProjectFormat);
+        final admitted = await loadPlan(
+          selection,
+          formats: ProjectFormats([dartProjectFormat]),
+        );
         expect(admitted.plan, isNotNull);
         expect(admitted.diagnostics, isEmpty);
         _expectWriteFailure(
@@ -693,7 +697,10 @@ void main() {
     () async {
       final root = await graphRoot();
       final selection = RepositorySelection(root.resolveSymbolicLinksSync());
-      final admitted = await loadPlan(selection, format: dartProjectFormat);
+      final admitted = await loadPlan(
+        selection,
+        formats: ProjectFormats([dartProjectFormat]),
+      );
       expect(admitted.plan, isNotNull);
       expect(admitted.diagnostics, isEmpty);
       final hash =

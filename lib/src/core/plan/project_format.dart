@@ -167,3 +167,26 @@ final class ProjectFormat {
 
 /// Case-sensitive final extension shared by source recognition and eligibility.
 String sourcePathExtension(String path) => p.extension(path);
+
+/// Immutable descriptor-only input; no project acquisition is retained here.
+final class ProjectFormats {
+  final Map<String, ProjectFormat> byAdapter;
+
+  factory ProjectFormats(Iterable<ProjectFormat> formats) {
+    final byAdapter = <String, ProjectFormat>{};
+    for (final format in formats) {
+      if (byAdapter.containsKey(format.adapterId)) {
+        throw ArgumentError.value(
+          format.adapterId,
+          'formats',
+          'Duplicate descriptor ID.',
+        );
+      }
+      byAdapter[format.adapterId] = format;
+    }
+    return ProjectFormats._(Map.unmodifiable(byAdapter));
+  }
+  ProjectFormats._(this.byAdapter);
+
+  ProjectFormat get single => byAdapter.values.single;
+}

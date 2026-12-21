@@ -131,7 +131,7 @@ final class PlacementFixture {
     final attempts = <String>[];
     final native = NativeFileFactory();
     final loaded = await IOOverrides.runZoned(
-      () => loadPlan(selection, format: format),
+      () => loadPlan(selection, formats: ProjectFormats([format])),
       createFile: (path) => path.endsWith('/missing-proof.md')
           ? _ContractProbeFile(() => attempts.add(path))
           : native.createFile(path),

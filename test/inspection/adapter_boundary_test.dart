@@ -1,6 +1,7 @@
 // Real policy, filesystem and lifecycle fixtures cross the private composition.
 // These dependencies keep the independent assertions at their admitted seams.
-// ignore_for_file: number-of-imports
+// The SHA-256 library independently checks exact original policy bytes.
+// ignore_for_file: number-of-imports, number-of-external-imports
 
 import 'dart:convert';
 import 'dart:async';
@@ -22,6 +23,7 @@ import 'package:archway/src/core/plan/plan.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:test/test.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/json_values.dart';
@@ -52,7 +54,54 @@ ProjectFormat _format(
   additionalUseNamespaces: namespaces,
 );
 
+// Keep the registration inventory together; each callback owns its loader scenario.
+// ignore: source-lines-of-code
 void main() {
+  // This callback asserts dormant rejection and active controls at loadPlan.
+  // ignore: missing-test-assertion
+  test(
+    'only declared projects authorize supplied named vocabulary',
+    _activeVocabulary,
+  );
+
+  // Assertions remain at the real loader boundary in this callback.
+  // ignore: missing-test-assertion
+  test(
+    'mixed declarations retain native sections grammar and demands',
+    _mixedDeclarations,
+  );
+
+  // Assertions remain at the real loader boundary in this callback.
+  // ignore: missing-test-assertion
+  test(
+    'declaration placement keys belong to their referenced project',
+    _projectPlacementKey,
+  );
+
+  // Assertions remain at the real loader boundary in this callback.
+  // ignore: missing-test-assertion
+  test(
+    'duplicate project IDs precede dependent vocabulary diagnostics',
+    _duplicateProjectPrecedence,
+  );
+
+  // Assertions remain at the real loader boundary in this callback.
+  // ignore: missing-test-assertion
+  test(
+    'active claims fail at the later original project before vocabulary use',
+    _extensionCollision,
+  );
+
+  // Assertions remain at the real loader boundary in this callback.
+  // ignore: missing-test-assertion
+  test(
+    'active namespace collision retains the later adapter pointer',
+    _namespaceCollision,
+  );
+
+  // Assertions remain at the real loader boundary in this callback.
+  // ignore: missing-test-assertion
+  test('mixed loader preserves each bound vocabulary', _mixedVocabulary);
   // The callback compares independently authored ordered operational rows.
   // ignore: missing-test-assertion
   test(
@@ -108,6 +157,575 @@ void main() {
     'alternate check reaches real common decisions and original replay',
     _alternateCheck,
   );
+}
+
+// One descriptor selection and literal rules compare dormant and active admission
+// across the actual selector-bearing policy boundaries.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+Future<void> _activeVocabulary() async {
+  final root = await _root();
+  final formats = ProjectFormats([dartAdapterBinding.format, _alternate]);
+  for (final (fields, pointer) in <(Map<String, Object?>, String)>[
+    (
+      {
+        'external_dependencies': {
+          'modules': {
+            'app': {
+              'allow': ['unit:alpha'],
+            },
+          },
+        },
+      },
+      '/external_dependencies/modules/app/allow/0',
+    ),
+    (
+      {
+        'external_dependencies': {
+          'modules': {
+            'app': {
+              'entrypoints': {
+                'unit:alpha': {
+                  'specifiers': {
+                    'allow': ['unit:alpha/api'],
+                  },
+                  'targets': {
+                    'deny': ['private.unit'],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/external_dependencies/modules/app/entrypoints/unit:alpha',
+    ),
+    (
+      {
+        'external_dependencies': {
+          'owners': {'unit:alpha': 'app'},
+        },
+      },
+      '/external_dependencies/owners/unit:alpha',
+    ),
+    (
+      {
+        'structure': {
+          'dependency_roots': {'unit:alpha': 'lib/api.unit'},
+        },
+      },
+      '/structure/dependency_roots/unit:alpha',
+    ),
+    (
+      {
+        'forbidden_dependencies': {
+          'r': {
+            'from': [
+              {'module': 'app'},
+            ],
+            'to': [
+              {'dependency': 'unit:alpha'},
+            ],
+          },
+        },
+      },
+      '/forbidden_dependencies/r/to/0/dependency',
+    ),
+    (
+      {
+        'forbidden_dependencies': {
+          'r': {
+            'from': [
+              {'module': 'app'},
+            ],
+            'to': [
+              {'dependency': 'unit:alpha', 'target_file': 'api.unit'},
+            ],
+          },
+        },
+      },
+      '/forbidden_dependencies/r/to/0/dependency',
+    ),
+    (
+      {
+        'forbidden_reachability': {
+          'r': {
+            'from': [
+              {'module': 'app'},
+            ],
+            'to': [
+              {'dependency': 'unit:alpha'},
+            ],
+          },
+        },
+      },
+      '/forbidden_reachability/r/to/0/dependency',
+    ),
+    (
+      {
+        'forbidden_reachability': {
+          'r': {
+            'from': [
+              {'module': 'app'},
+            ],
+            'to': [
+              {'module': 'app'},
+            ],
+            'ignore_edges': [
+              {
+                'from': 'lib/a.dart',
+                'to': {'dependency': 'unit:alpha', 'uri': 'unit:alpha/api'},
+              },
+            ],
+          },
+        },
+      },
+      '/forbidden_reachability/r/ignore_edges/0/to/dependency',
+    ),
+    (
+      {
+        'examples': [
+          {
+            'from': 'lib/a.dart',
+            'to': {'dependency': 'unit:alpha', 'specifier': 'unit:alpha/api'},
+            'expect': 'allowed',
+          },
+        ],
+      },
+      '/examples/0/to/dependency',
+    ),
+  ]) {
+    final projects = <Map<String, Object?>>[
+      {
+        'id': 'dartApp',
+        'adapter': 'dart',
+        'package_roots': ['./'],
+      },
+    ];
+    final policy = <String, Object?>{
+      'version': 3,
+      'projects': projects,
+      'scope': ['lib/'],
+      'exclude': <String>[],
+      'subsystems': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['lib/'],
+          'allows': <String>[],
+          'public': 'all',
+        },
+      ],
+      ...fields,
+    };
+    await _writePolicy(root, policy);
+    final dormant = await loadPlan(
+      RepositorySelection(root.path),
+      formats: formats,
+    );
+    expect(
+      dormant.policyHash,
+      'sha256:${sha256.convert(utf8.encode(jsonEncode(policy)))}',
+    );
+    expect(dormant.plan, isNull, reason: pointer);
+    expect(dormant.diagnostics.single.rulePointer, pointer);
+    projects.add({
+      'id': 'nativeApp',
+      'adapter': 'fixture',
+      'package_roots': ['./'],
+    });
+    await _writePolicy(root, policy);
+    final active = await loadPlan(
+      RepositorySelection(root.path),
+      formats: formats,
+      evaluateExamples: true,
+    );
+    expect(
+      active.diagnostics.map((row) => [row.code, row.message, row.rulePointer]),
+      isEmpty,
+      reason: pointer,
+    );
+    expect(
+      active.policyHash,
+      'sha256:${sha256.convert(utf8.encode(jsonEncode(policy)))}',
+    );
+    final plan = active.plan as Plan;
+    expect(
+      identical(
+        plan.projectsById['dartApp']!.format,
+        dartAdapterBinding.format,
+      ),
+      true,
+    );
+    expect(identical(plan.projectsById['nativeApp']!.format, _alternate), true);
+    expect(plan.formatsByNamespace.keys, ['package', 'dart', 'unit', 'sys']);
+  }
+}
+
+// Literal inputs and their exact loader outcomes form one admission experiment.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+Future<void> _mixedDeclarations() async {
+  final root = await _root();
+  final packages = <Map<String, Object?>>[
+    {
+      'project': 'dartApp',
+      'root': './',
+      'dependencies': {
+        'allow': ['alpha', 'alpha2'],
+        'required': ['alpha'],
+      },
+    },
+    {
+      'project': 'nativeApp',
+      'root': './',
+      'imports': {
+        'allow': ['alpha'],
+        'required': ['alpha'],
+      },
+    },
+    {
+      'project': 'nativeAgain',
+      'root': './',
+      'imports': {
+        'deny': ['beta'],
+      },
+    },
+  ];
+  final profiles = <String, Object?>{
+    for (final id in ['dartApp', 'nativeApp'])
+      id: {
+        'project': id,
+        'bindings': ['./'],
+        'scope': ['./'],
+        'exclude': <String>[],
+        'source_roots': ['lib/'],
+        'membership': {
+          'declaration_presence': [
+            {
+              'root': './',
+              'owner': 'app',
+              'main_required': ['alpha'],
+            },
+          ],
+        },
+      },
+  };
+  final policy = <String, Object?>{
+    'version': 3,
+    'projects': [
+      for (final id in ['dartApp', 'nativeApp', 'nativeAgain'])
+        {
+          'id': id,
+          'adapter': id == 'dartApp' ? 'dart' : 'fixture',
+          'package_roots': ['./'],
+        },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': ['./'],
+        'allows': <String>[],
+        'public': 'all',
+      },
+    ],
+    'external_dependencies': {'packages': packages},
+    'structure': {'discovery': profiles},
+  };
+  final formats = ProjectFormats([dartAdapterBinding.format, _alternate]);
+  await _writePolicy(root, policy);
+  final loaded = await loadPlan(
+    RepositorySelection(root.path),
+    formats: formats,
+  );
+  expect(loaded.diagnostics, isEmpty);
+  final plan = loaded.plan as Plan;
+  expect(plan.selectedDependencies('dartApp').single.sections.keys, [
+    'dependencies',
+  ]);
+  expect(plan.selectedDependencies('nativeApp').single.sections.keys, [
+    'imports',
+  ]);
+  expect(plan.selectedDependencies('nativeAgain').single.sections.keys, [
+    'imports',
+  ]);
+  expect(plan.requiredDependencies('dartApp').single.names.keys, ['alpha']);
+  expect(plan.requiredDependencies('nativeApp').single.names.keys, ['alpha']);
+  expect(plan.requiredDependencies('nativeAgain'), isEmpty);
+  expect(plan.structure.discovery['nativeApp']!.project.id, 'nativeApp');
+  for (final (field, value, pointer) in [
+    (
+      'dependencies',
+      <String, Object?>{},
+      '/external_dependencies/packages/1/dependencies',
+    ),
+    (
+      'unknown',
+      <String, Object?>{},
+      '/external_dependencies/packages/1/unknown',
+    ),
+    (
+      'patches',
+      {
+        'required': ['alpha'],
+      },
+      '/external_dependencies/packages/1/patches/required',
+    ),
+    (
+      'imports',
+      {
+        'allow': ['alpha2'],
+      },
+      '/external_dependencies/packages/1/imports/allow/0',
+    ),
+  ]) {
+    final original = Map<String, Object?>.of(packages[1]);
+    packages[1][field] = value;
+    await _writePolicy(root, policy);
+    final rejected = await loadPlan(
+      RepositorySelection(root.path),
+      formats: formats,
+    );
+    expect(rejected.plan, isNull);
+    expect(rejected.diagnostics.single.rulePointer, pointer);
+    packages[1]
+      ..clear()
+      ..addAll(original);
+  }
+  final profile = profiles['nativeApp'] as Map<String, Object?>;
+  final presence =
+      (profile['membership'] as Map<String, Object?>)['declaration_presence']
+          as List<Map<String, Object?>>;
+  presence.single['main_required'] = ['alpha2'];
+  await _writePolicy(root, policy);
+  final rejected = await loadPlan(
+    RepositorySelection(root.path),
+    formats: formats,
+  );
+  expect(rejected.plan, isNull);
+  expect(
+    rejected.diagnostics.single.rulePointer,
+    '/structure/discovery/nativeApp/membership/declaration_presence/0/main_required/0',
+  );
+}
+
+// Literal inputs and their exact loader outcomes form one admission experiment.
+// ignore: source-lines-of-code, halstead-volume
+Future<void> _projectPlacementKey() async {
+  final root = await _root();
+  final policy = <String, Object?>{
+    'version': 3,
+    'projects': [
+      {
+        'id': 'dartApp',
+        'adapter': 'dart',
+        'package_roots': ['./'],
+      },
+      {
+        'id': 'nativeApp',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': [
+      {
+        'id': 'app',
+        'responsibility': 'App',
+        'owns': ['./'],
+        'allows': <String>[],
+        'public': 'all',
+      },
+    ],
+    'external_dependencies': {
+      'packages': [
+        {
+          'project': 'dartApp',
+          'root': './',
+          'dependencies': {
+            'allow': ['alpha'],
+          },
+        },
+        {
+          'project': 'nativeApp',
+          'root': './',
+          'imports': {
+            'allow': ['alpha'],
+          },
+        },
+      ],
+      'declarations': {
+        'unit:alpha': [
+          {'project': 'dartApp', 'root': './'},
+        ],
+      },
+    },
+  };
+  await _writePolicy(root, policy);
+  final loaded = await loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([dartAdapterBinding.format, _alternate]),
+  );
+  expect(loaded.plan, isNull);
+  expect(
+    loaded.diagnostics.single.rulePointer,
+    '/external_dependencies/declarations/unit:alpha',
+  );
+}
+
+Future<void> _duplicateProjectPrecedence() async {
+  final root = await _root();
+  await _writePolicy(root, {
+    'version': 3,
+    'projects': [
+      {
+        'id': 'same',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+      {
+        'id': 'same',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': <Object?>[],
+    'external_dependencies': {
+      'owners': {'dormant:alpha': 'missing'},
+    },
+  });
+  final loaded = await loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([_alternate]),
+  );
+  expect(loaded.plan, isNull);
+  expect(loaded.diagnostics.single.code, 'DUPLICATE_PROJECT_ID');
+  expect(loaded.diagnostics.single.rulePointer, '/projects/1/id');
+}
+
+// Literal inputs and their exact loader outcomes form one admission experiment.
+// ignore: halstead-volume
+Future<void> _extensionCollision() async {
+  final root = await _root();
+  final collision = ProjectFormat(
+    adapterId: 'conflict',
+    adapterLabel: 'Conflict',
+    sourceExtensions: {'.unit'},
+    mainManifestBasename: 'unit.meta',
+    declarationSections: {'imports': true},
+    nativeNames: _alternate.nativeNames,
+    packageNamespace: 'other',
+    additionalUseNamespaces: {},
+  );
+  await _writePolicy(root, {
+    'version': 3,
+    'projects': [
+      {
+        'id': 'left',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+      {
+        'id': 'right',
+        'adapter': 'conflict',
+        'package_roots': ['./'],
+      },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': <Object?>[],
+  });
+  final loaded = await loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([_alternate, collision]),
+  );
+  expect(loaded.plan, isNull);
+  expect(loaded.status, 'invalid_policy');
+  expect(loaded.diagnostics.single.rulePointer, '/projects/1/adapter');
+}
+
+// Literal inputs and their exact loader outcomes form one admission experiment.
+// ignore: halstead-volume
+Future<void> _namespaceCollision() async {
+  final root = await _root();
+  final collision = ProjectFormat(
+    adapterId: 'conflict',
+    adapterLabel: 'Conflict',
+    sourceExtensions: {'.other'},
+    mainManifestBasename: 'unit.meta',
+    declarationSections: {'imports': true},
+    nativeNames: _alternate.nativeNames,
+    packageNamespace: 'unit',
+    additionalUseNamespaces: {},
+  );
+  await _writePolicy(root, {
+    'version': 3,
+    'projects': [
+      {
+        'id': 'left',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+      {
+        'id': 'right',
+        'adapter': 'conflict',
+        'package_roots': ['./'],
+      },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': <Object?>[],
+  });
+  final loaded = await loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([_alternate, collision]),
+  );
+  expect(loaded.plan, isNull);
+  expect(loaded.status, 'invalid_policy');
+  expect(loaded.diagnostics.single.rulePointer, '/projects/1/adapter');
+}
+
+Future<void> _mixedVocabulary() async {
+  final root = await _root();
+  await _writePolicy(root, {
+    'version': 3,
+    'projects': [
+      {
+        'id': 'dartApp',
+        'adapter': 'dart',
+        'package_roots': ['./'],
+      },
+      {
+        'id': 'nativeApp',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+    ],
+    'scope': ['./'],
+    'exclude': <String>[],
+    'subsystems': <Object?>[],
+    'nodes': <Object?>[],
+  });
+  final loaded = await loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([dartAdapterBinding.format, _alternate]),
+  );
+  expect(loaded.diagnostics.map((row) => row.rulePointer), isEmpty);
+  expect(loaded.status, 'ok');
+  expect((loaded.plan as Plan).projects.map((row) => row.adapter), [
+    'dart',
+    'fixture',
+  ]);
 }
 
 // The binding supplies native vocabulary; common Inspection owns all verdicts.
@@ -1778,7 +2396,7 @@ Future<void> _policyCapture() async {
   final policy = _policy();
   await _writePolicy(root, policy);
   final selection = RepositorySelection(root.path);
-  final loaded = await loadPlan(selection, format: format);
+  final loaded = await loadPlan(selection, formats: ProjectFormats([format]));
   expect(loaded.status, 'ok');
   final plan = loaded.plan as Plan;
   expect(identical(plan.format, format), true);
@@ -1869,7 +2487,10 @@ Future<void> _policyCapture() async {
     'required': ['alpha'],
   };
   await _writePolicy(root, policy);
-  final impossible = await loadPlan(selection, format: format);
+  final impossible = await loadPlan(
+    selection,
+    formats: ProjectFormats([format]),
+  );
   expect(impossible.diagnostics.single.code, 'REQUIRED_DEPENDENCY_CONFLICT');
   expect(
     impossible.diagnostics.single.rulePointer,
@@ -1881,7 +2502,10 @@ Future<void> _policyCapture() async {
   };
   await _writePolicy(root, policy);
   expect(
-    (await loadPlan(selection, format: format)).diagnostics.single.rulePointer,
+    (await loadPlan(
+      selection,
+      formats: ProjectFormats([format]),
+    )).diagnostics.single.rulePointer,
     '/external_dependencies/packages/0/patches/required',
   );
   packages[0].remove('patches');
@@ -1890,14 +2514,17 @@ Future<void> _policyCapture() async {
   };
   await _writePolicy(root, policy);
   expect(
-    (await loadPlan(selection, format: format)).diagnostics.single.rulePointer,
+    (await loadPlan(
+      selection,
+      formats: ProjectFormats([format]),
+    )).diagnostics.single.rulePointer,
     required,
   );
   packages[0]['imports'] = {
     'required': ['beta'],
   };
   await _writePolicy(root, policy);
-  final reloaded = await loadPlan(selection, format: format);
+  final reloaded = await loadPlan(selection, formats: ProjectFormats([format]));
   expect(reloaded.status, 'ok');
   expect(reloaded.policyHash, isNot(loaded.policyHash));
   expect(plan.requiredDependencies('app').single.names.keys, ['alpha']);
@@ -1931,7 +2558,7 @@ Future<void> _policyCapture() async {
     },
   };
   await _writePolicy(root, foreignNamespacePolicy);
-  final rejected = await loadPlan(selection, format: format);
+  final rejected = await loadPlan(selection, formats: ProjectFormats([format]));
   expect(rejected.status, 'invalid_policy');
   expect(rejected.plan, isNull);
   expect(rejected.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
@@ -2017,7 +2644,7 @@ Future<void> _physicalDomains() async {
   await Link(explicitMainAlias).create(p.join('..', 'other', 'actual.meta'));
   final loaded = await loadPlan(
     RepositorySelection(root.path),
-    format: _alternate,
+    formats: ProjectFormats([_alternate]),
   );
   expect(
     loaded.status,

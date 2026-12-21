@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 // Native Inspection and finite Assessment proofs require their explicit boundary types; a barrel would obscure the separate proof claims.
 // ignore_for_file: number-of-imports
 
@@ -27,13 +28,14 @@ void main() {
     for (final canonical in [true, false]) {
       final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final plan = Plan.validated(
-        {project.id: project},
+        PlanVocabulary({
+          project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
         ['peer/'],
         [],
         [
           PlanNode('peer', 'Peer', ['peer/'], [], [], [], 0),
         ],
-        format: dartProjectFormat,
         structure: StructuralConfiguration(
           forbiddenPaths: [
             ForbiddenPathRule('/structure/forbidden_paths/0', null, [
@@ -232,13 +234,14 @@ void main() {
         {'lib/': '/structure/discovery/workspace/source_roots/0'},
       );
       final plan = Plan.validated(
-        {project.id: project},
+        PlanVocabulary({
+          project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
         ['peer/'],
         [],
         [
           PlanNode('peer', 'Peer', ['peer/'], [], [], [], 0),
         ],
-        format: dartProjectFormat,
         structure: StructuralConfiguration(
           discovery: {'workspace': profile},
           forbiddenPaths: [
@@ -357,13 +360,13 @@ void main() {
           ),
       };
       final plan = Plan.validated(
-        {
+        PlanVocabulary({
           for (final project in [
             project,
             if (scenario == 'main-projects') next,
           ])
             project.id: project,
-        },
+        }, ProjectFormats([dartProjectFormat])),
         scenario == 'same-domain'
             ? ['lib/a.dart', 'lib/b.dart', 'peer/']
             : ['lib/', 'peer/'],
@@ -381,7 +384,6 @@ void main() {
           if (scenario == 'unsafe-gap')
             PlanNode('b', 'B', ['lib/'], [], [], [], 1),
         ],
-        format: dartProjectFormat,
         structure: StructuralConfiguration(
           discovery: profiles,
           occupiedNodes: {

@@ -1,3 +1,5 @@
+import 'package:archway/src/core/plan/project_format.dart';
+
 import 'dart:io';
 import 'dart:convert';
 
@@ -79,7 +81,7 @@ forbidden_dependencies:
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         evaluateExamples: true,
       );
       expect(result.status, code == null ? 'ok' : 'invalid_policy');
@@ -107,7 +109,7 @@ examples:
 ''');
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         evaluateExamples: true,
       );
       expect(
@@ -137,7 +139,7 @@ examples:
 ''');
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         evaluateExamples: true,
       );
       expect(
@@ -156,7 +158,7 @@ examples:
         await policy.writeAsString('$_base$examples');
         return loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: enabled,
         );
       }
@@ -266,7 +268,7 @@ examples:
         );
         return loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: enabled,
         );
       }
@@ -563,7 +565,7 @@ examples:
         );
         final loaded = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(
@@ -589,7 +591,7 @@ examples:
           );
           final mismatch = await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
             evaluateExamples: true,
           );
           expect(mismatch.diagnostics.single.code, 'POLICY_EXAMPLE_MISMATCH');
@@ -605,7 +607,7 @@ examples:
         if (reason == 'external_specifier_unknown') {
           final ordinary = await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
           );
           final plan = ordinary.plan ?? fail('Expected ordinary named Plan.');
           expect(
@@ -621,7 +623,7 @@ examples:
     );
     final owned = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
       evaluateExamples: true,
     );
     expect(
@@ -681,7 +683,7 @@ examples:
       );
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         evaluateExamples: true,
       );
       expect(loaded.diagnostics.map((d) => d.rulePointer), [
@@ -726,7 +728,7 @@ examples:
         );
         final complete = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(complete.diagnostics.single.code, 'POLICY_EXAMPLE_MISMATCH');
@@ -743,7 +745,7 @@ examples:
         expect(
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
             evaluateExamples: true,
           )).status,
           'ok',
@@ -755,7 +757,7 @@ examples:
         );
         final wrongReason = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(wrongReason.diagnostics.single.code, 'POLICY_EXAMPLE_MISMATCH');
@@ -789,7 +791,7 @@ examples:
         );
         final loaded = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(loaded.status, ownership == 'owned' ? 'ok' : 'invalid_policy');
@@ -827,7 +829,7 @@ examples:
         await policy.writeAsString('$base$examples');
         return loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: enabled,
         );
       }
@@ -918,7 +920,7 @@ examples:
         );
         final loaded = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(loaded.status, 'invalid_policy');
@@ -939,7 +941,7 @@ examples:
         expect(
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
             evaluateExamples: true,
           )).status,
           'ok',

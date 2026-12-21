@@ -1,3 +1,4 @@
+import '../core/plan/project_format.dart';
 // Orchestration depends on neutral acquisition and policy owners; these
 // imports keep leaf responsibilities separate instead of introducing a barrel.
 // ignore_for_file: number-of-imports
@@ -60,7 +61,7 @@ class Inspection {
   Future<Report> check(RepositorySelection selection) async {
     final loaded = await loadPlan(
       selection,
-      format: adapter.format,
+      formats: ProjectFormats([adapter.format]),
       cancelled: cancelled,
       evaluateExamples: true,
     );

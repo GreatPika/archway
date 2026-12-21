@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -378,7 +379,7 @@ structure:
 ''');
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       final plan =
           loaded.plan ?? fail('Expected valid structural kind fixture.');
@@ -667,7 +668,10 @@ structure:
         }),
       );
       final selection = RepositorySelection(root.path);
-      final loaded = await loadPlan(selection, format: dartProjectFormat);
+      final loaded = await loadPlan(
+        selection,
+        formats: ProjectFormats([dartProjectFormat]),
+      );
       final plan = loaded.plan ?? fail('Expected valid listing fixture.');
       expect((await Process.run('chmod', ['000', blocked.path])).exitCode, 0);
       addTearDown(() => Process.run('chmod', ['700', blocked.path]));
@@ -927,7 +931,7 @@ structure:
 ''');
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       final plan = loaded.plan ?? fail('Expected valid normalization fixture.');
       final unknowns = <Map<String, Object?>>[];
@@ -1127,7 +1131,10 @@ structure:
       await Directory('${root.path}/lib').create();
       await File('${root.path}/lib/main.dart').writeAsString('class Main {}');
       final selection = RepositorySelection(root.path);
-      final loaded = await loadPlan(selection, format: dartProjectFormat);
+      final loaded = await loadPlan(
+        selection,
+        formats: ProjectFormats([dartProjectFormat]),
+      );
       final plan = loaded.plan ?? fail('Expected a loaded Plan.');
       expect(plan.owner('lib/main.dart').ownership, ownership);
       expect(
@@ -1268,7 +1275,10 @@ void _testDirectoryBasenameExclusions() {
       expect(report.diagnostics, isEmpty);
       _expectSourceBasenameCoverage(report.payload);
       expect(visited, isNot(contains(p.join(root.path, 'tree', 'skip.dart'))));
-      final loaded = await loadPlan(selection, format: dartProjectFormat);
+      final loaded = await loadPlan(
+        selection,
+        formats: ProjectFormats([dartProjectFormat]),
+      );
       expect(
         loaded.plan?.owner('tree/a/skip.dart/exact.dart').ownerId,
         'module',

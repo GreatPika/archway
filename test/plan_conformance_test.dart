@@ -142,7 +142,7 @@ void main() {
             .writeAsString(_asPolicyYaml(policy));
         final result = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         );
         expect(result.status, code == null ? 'ok' : 'invalid_policy');
         if (code != null) {
@@ -200,7 +200,7 @@ void main() {
         );
         final result = await loadPlan(
           RepositorySelection(root.path),
-          format: format,
+          formats: ProjectFormats([format]),
         );
         expect(
           result.status,
@@ -281,7 +281,7 @@ void main() {
     await file.writeAsString(_asPolicyYaml(policy));
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(result.status, 'ok');
     final plan = result.plan;
@@ -305,7 +305,7 @@ void main() {
     await file.writeAsString(_asPolicyYaml(policy));
     final fallback = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(
       fallback.plan
@@ -319,7 +319,7 @@ void main() {
     await file.writeAsString(_asPolicyYaml(policy));
     final withoutGrant = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(
       withoutGrant.plan
@@ -355,7 +355,7 @@ void main() {
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, code);
@@ -392,7 +392,7 @@ void main() {
           .writeAsString(_asPolicyYaml(policy));
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'ok');
       final plan = result.plan;
@@ -456,7 +456,7 @@ void main() {
         .writeAsString(_asPolicyYaml(policy));
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(result.status, 'ok');
     expect(_policyContract().errors(policy), isEmpty);
@@ -1183,7 +1183,7 @@ void main() {
             .writeAsString(jsonEncode(policy));
         final result = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         );
         expect(schema.errors(policy).isEmpty, pointer == null);
         expect(result.status, pointer == null ? 'ok' : 'invalid_policy');
@@ -1234,7 +1234,7 @@ void main() {
       await File('${root.path}/architecture.yaml').writeAsString(source);
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy', reason: source);
       expect(result.plan, isNull);
@@ -1248,7 +1248,7 @@ void main() {
     await File('${root.path}/architecture.yaml').writeAsBytes([0xff, 0xfe]);
     final invalidUtf8 = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(invalidUtf8.diagnostics.single.code, 'POLICY_PARSE_ERROR');
   });
@@ -1388,7 +1388,7 @@ void main() {
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy', reason: changes.toString());
       expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
@@ -1422,7 +1422,7 @@ void main() {
       final plan =
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
           )).plan ??
           fail('Expected a loaded Plan.');
       for (final entry in {
@@ -1491,7 +1491,7 @@ void main() {
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'ok');
       expect(
@@ -1563,7 +1563,7 @@ void main() {
       await file.writeAsString(source);
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy', reason: source);
       expect(result.plan, isNull, reason: source);
@@ -1601,7 +1601,7 @@ void main() {
       await File('${root.path}/architecture.yaml').writeAsString(source);
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'ok', reason: source);
       expect(
@@ -1629,7 +1629,7 @@ void main() {
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy', reason: tag);
       expect(result.diagnostics.single.code, 'POLICY_PARSE_ERROR');
@@ -1661,7 +1661,7 @@ void main() {
         );
         final result = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         );
         expect(result.status, 'invalid_policy', reason: value);
         expect(result.plan, isNull);
@@ -1689,13 +1689,19 @@ Future<void> _expectExternalDependencyShapes(
   for (final hierarchical in [false, true]) {
     final base = _externalDependencyPolicy(hierarchical: hierarchical);
     await file.writeAsString(jsonEncode(base));
-    final absent = await loadPlan(selection, format: dartProjectFormat);
+    final absent = await loadPlan(
+      selection,
+      formats: ProjectFormats([dartProjectFormat]),
+    );
     expect(absent.status, 'ok');
     final original = absent.plan ?? fail('Expected absent-key Plan.');
     for (final (block, pointer) in cases) {
       final policy = <String, Object?>{...base, 'external_dependencies': block};
       await file.writeAsString(jsonEncode(policy));
-      final loaded = await loadPlan(selection, format: dartProjectFormat);
+      final loaded = await loadPlan(
+        selection,
+        formats: ProjectFormats([dartProjectFormat]),
+      );
       expect(schema.errors(policy).isEmpty, pointer == null, reason: '$block');
       expect(
         loaded.status,
@@ -1823,7 +1829,7 @@ void _pathShapeConformance() {
         await file.writeAsString(_asPolicyYaml(policy));
         final loaded = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         );
         final reason = '$pointer: ${jsonEncode(value)}';
         expect(
@@ -1922,7 +1928,7 @@ void _pathOrderConformance() {
       expect(schema.errors(policy).isEmpty, pointer == null);
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(loaded.status, pointer == null ? 'ok' : 'invalid_policy');
       if (pointer != null) {
@@ -1966,7 +1972,7 @@ void _pathBoundaryConformance() {
       await file.writeAsString(source);
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(loaded.status, code == null ? 'ok' : 'invalid_policy');
       if (code != null) {

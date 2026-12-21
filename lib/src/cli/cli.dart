@@ -1,3 +1,4 @@
+import '../core/plan/project_format.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -128,7 +129,7 @@ Future<int> _runPolicy(
 ) async {
   final loaded = await loadPlan(
     selection,
-    format: dartAdapterBinding.format,
+    formats: ProjectFormats([dartAdapterBinding.format]),
     cancelled: cancelled,
     evaluateExamples: invocation.command == 'validate',
   );

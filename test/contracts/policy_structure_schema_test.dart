@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 
 import 'dart:convert';
@@ -171,7 +172,7 @@ structure:
 ''');
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(
         loaded.status,
@@ -232,7 +233,7 @@ Future<PlanLoad> _loadFixturePolicy(
   await file.writeAsString(jsonEncode(policy));
   return loadPlan(
     RepositorySelection(file.parent.path),
-    format: dartProjectFormat,
+    formats: ProjectFormats([dartProjectFormat]),
   );
 }
 

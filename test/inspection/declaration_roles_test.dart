@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
@@ -31,7 +32,9 @@ void main() {
       ('logical/', 'logical/pubspec.yaml', null),
     ]) {
       final plan = Plan.validated(
-        {project.id: project},
+        PlanVocabulary({
+          project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
         ['logical/', 'core/'],
         [],
         [
@@ -55,7 +58,6 @@ void main() {
             ),
           },
         },
-        format: dartProjectFormat,
       );
       final rows = {
         'a': ProjectEvidence(
@@ -128,7 +130,9 @@ void main() {
       PlanProject('b', dartProjectFormat, ['./'], 1),
     ];
     final plan = Plan.validated(
-      {for (final project in projects) project.id: project},
+      PlanVocabulary({
+        for (final project in projects) project.id: project,
+      }, ProjectFormats([dartProjectFormat])),
       [],
       [],
       [
@@ -154,7 +158,6 @@ void main() {
           ),
         },
       },
-      format: dartProjectFormat,
     );
     final evidence = <String, ProjectEvidence>{
       for (final project in projects)
@@ -224,7 +227,9 @@ void main() {
       'lib/core/api.dart',
     );
     final pathPlan = Plan.validated(
-      {for (final project in projects) project.id: project},
+      PlanVocabulary({
+        for (final project in projects) project.id: project,
+      }, ProjectFormats([dartProjectFormat])),
       ['lib/'],
       [],
       [
@@ -263,7 +268,6 @@ void main() {
           ),
         },
       },
-      format: dartProjectFormat,
     );
     for (final state in ['absent', 'failed', 'conflicted', 'eligible']) {
       final rows = <String, ProjectEvidence>{
@@ -389,7 +393,9 @@ void main() {
           ? 'pubspec.yaml'
           : 'lib/app/pubspec.yaml';
       final orderedPlan = Plan.validated(
-        {for (final project in projects) project.id: project},
+        PlanVocabulary({
+          for (final project in projects) project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
         ['lib/'],
         [],
         pathPlan.nodes,
@@ -418,7 +424,6 @@ void main() {
             ),
           },
         },
-        format: dartProjectFormat,
       );
       final rows = {
         'a': ProjectEvidence(

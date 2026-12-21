@@ -37,7 +37,7 @@ void main() {
     await file.writeAsString('$base$valid');
     final loaded = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(loaded.status, 'ok');
     final plan = loaded.plan ?? fail('Expected admitted reachability Plan.');
@@ -55,7 +55,7 @@ void main() {
     );
     final fresh = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(
       (fresh.plan ?? fail('Expected fresh Plan.')).forbiddenReachability,
@@ -66,7 +66,7 @@ void main() {
     );
     final named = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(named.status, 'ok');
     for (final (value, pointer) in <(String, String)>[
@@ -128,7 +128,7 @@ void main() {
       await file.writeAsString('${base}forbidden_reachability: $value\n');
       final rejected = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(rejected.status, 'invalid_policy', reason: value);
       expect(rejected.plan, isNull);
@@ -345,7 +345,7 @@ void main() {
       );
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(
         loaded.status,
@@ -1561,7 +1561,7 @@ void main() {
           final plan =
               (await loadPlan(
                 RepositorySelection(root.path),
-                format: dartProjectFormat,
+                formats: ProjectFormats([dartProjectFormat]),
               )).plan ??
               fail('Expected literal Plan.');
           final decision = plan.nonlocalUse('a', key, specifier: literal);
@@ -1591,12 +1591,11 @@ void main() {
         'a': DependencyUseRules(pointer: prefix, entrypoints: entries),
       };
       final plan = Plan.validated(
-        {},
+        PlanVocabulary({}, ProjectFormats([dartProjectFormat])),
         [],
         [],
         [],
         externalRules: modules,
-        format: dartProjectFormat,
       );
       allow.clear();
       deny.clear();
@@ -1723,7 +1722,7 @@ void main() {
       final old =
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
           )).plan ??
           fail('Expected original Plan.');
       policy['external_dependencies'] = {
@@ -1736,7 +1735,7 @@ void main() {
       final fresh =
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
           )).plan ??
           fail('Expected fresh Plan.');
       expect(old.nonlocalUse('a', 'package:river').decision, 'allowed');
@@ -1807,9 +1806,9 @@ void main() {
         ),
       };
       final plan = Plan.validated(
-        {
+        PlanVocabulary({
           'project': PlanProject('project', dartProjectFormat, ['./'], 0),
-        },
+        }, ProjectFormats([dartProjectFormat])),
         [],
         [],
         [],
@@ -1817,7 +1816,6 @@ void main() {
         declarationPlacements: placements,
         externalRules: modules,
         externalOwners: owners,
-        format: dartProjectFormat,
       );
       final selected = plan.selectedDependencies('project');
       expect(
@@ -2699,7 +2697,7 @@ void main() {
       await file.writeAsString(jsonEncode(policy));
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected a published hierarchy.');
@@ -2764,7 +2762,7 @@ void main() {
       );
       final fresh = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(fresh.policyHash, isNot(loaded.policyHash));
       expect(plan.node('root_module')?['ancestor_ids'], isEmpty);
@@ -2790,7 +2788,7 @@ void main() {
       () => loadPlan(
         RepositorySelection(root.path),
         cancelled: Future.value(),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         evaluateExamples: true,
       ),
       fseGetType: (path, followLinks) {
@@ -2826,7 +2824,7 @@ void main() {
         () => loadPlan(
           RepositorySelection(root.path),
           cancelled: cancellation.future,
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         ),
         createFile: (path) => path == '${root.path}/architecture.yaml'
@@ -2883,7 +2881,7 @@ void main() {
             () => loadPlan(
               RepositorySelection(root.path),
               cancelled: cancellation.future,
-              format: dartProjectFormat,
+              formats: ProjectFormats([dartProjectFormat]),
               evaluateExamples: true,
             ),
             createFile: (path) {
@@ -2917,7 +2915,7 @@ void main() {
         expect(uncaught, isEmpty);
         final next = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(next.status, 'ok');
@@ -2955,7 +2953,7 @@ examples:
     final loading = IOOverrides.runZoned(
       () => loadPlan(
         RepositorySelection(path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         cancelled: cancellation.future,
         evaluateExamples: true,
       ),
@@ -2999,7 +2997,7 @@ examples:
     );
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(
       result.status,
@@ -3071,10 +3069,15 @@ examples:
     },
   );
   test('exact files and directories sharing a name remain independent', () {
-    final plan = Plan.validated({}, ['lib/', 'single'], ['lib/a/tmp', 'out/'], [
-      PlanNode('file', 'File', ['lib/a', 'single'], [], [], [], 1),
-      PlanNode('dir', 'Directory', ['lib/a/'], [], [], [], 0),
-    ], format: dartProjectFormat);
+    final plan = Plan.validated(
+      PlanVocabulary({}, ProjectFormats([dartProjectFormat])),
+      ['lib/', 'single'],
+      ['lib/a/tmp', 'out/'],
+      [
+        PlanNode('file', 'File', ['lib/a', 'single'], [], [], [], 1),
+        PlanNode('dir', 'Directory', ['lib/a/'], [], [], [], 0),
+      ],
+    );
     for (final (path, state, id) in [
       ('lib/a', 'owned', 'file'),
       ('lib/a/', 'owned', 'dir'),
@@ -3095,23 +3098,21 @@ examples:
     const source = 'app/main.dart';
     const target = 'core/private.dart';
     final prior = Plan.validated(
-      {},
+      PlanVocabulary({}, ProjectFormats([dartProjectFormat])),
       ['./'],
       [],
       [
         PlanNode('app', 'App', ['./'], [], [], [], 0),
       ],
-      format: dartProjectFormat,
     );
     final plan = Plan.validated(
-      {},
+      PlanVocabulary({}, ProjectFormats([dartProjectFormat])),
       ['./'],
       [],
       [
         PlanNode('app', 'App', ['app/'], [], ['core'], [], 0),
         PlanNode('core', 'Core', ['core/'], ['core/api.dart'], [], [], 1),
       ],
-      format: dartProjectFormat,
     );
     for (final row in [
       prior.owner(target),
@@ -3722,7 +3723,7 @@ examples:
     await File('${root.path}/architecture.yaml').writeAsString('[');
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(result.status, 'invalid_policy');
     expect(result.plan, isNull);
@@ -3740,7 +3741,7 @@ examples:
     addTearDown(() => root.delete(recursive: true));
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(result.status, 'error');
     expect(result.policyHash, isNull);
@@ -3756,7 +3757,7 @@ examples:
           .writeAsString('projects: []\nscope: []\nexclude: []\nnodes: []\n');
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
@@ -3774,7 +3775,7 @@ examples:
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(
         result.status,
@@ -3797,7 +3798,10 @@ Future<PlanLoad> loadPolicy(
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml')
       .writeAsString(jsonEncode(policy));
-  return loadPlan(RepositorySelection(root.path), format: format);
+  return loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([format]),
+  );
 }
 
 class _ControlledReadFile implements File {

@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Pure evidence and real-tree placement tests exercise Plan routes,
@@ -219,14 +220,15 @@ void main() {
       ),
     );
     final plan = Plan.validated(
-      {project.id: project},
+      PlanVocabulary({
+        project.id: project,
+      }, ProjectFormats([dartProjectFormat])),
       ['./'],
       [],
       owners,
       structure: StructuralConfiguration(
         discovery: {'p': profile, 'alias': aliasProfile},
       ),
-      format: dartProjectFormat,
     );
     for (final (directory, main, count) in [
       ('/native/pkg', '/native/pkg/MAIN', 2),
@@ -1634,7 +1636,7 @@ void main() {
         );
         final loaded = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         );
         final plan =
             loaded.plan ?? fail('Expected configured placement policy.');

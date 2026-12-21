@@ -134,7 +134,7 @@ external_dependencies:
 ''');
         final loaded = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         );
         expect(loaded.status, 'ok');
         final plan = loaded.plan;
@@ -193,9 +193,16 @@ external_dependencies:
   );
   test('repeated evidence retains distinct context rows and compatible facts', () {
     final project = PlanProject('app', dartProjectFormat, ['./'], 0);
-    final plan = Plan.validated({project.id: project}, ['lib/'], [], [
-      PlanNode('app', 'App', ['lib/'], [], [], [], 0),
-    ], format: dartProjectFormat);
+    final plan = Plan.validated(
+      PlanVocabulary({
+        project.id: project,
+      }, ProjectFormats([dartProjectFormat])),
+      ['lib/'],
+      [],
+      [
+        PlanNode('app', 'App', ['lib/'], [], [], [], 0),
+      ],
+    );
     const ids = [
       'dart:app:0000000000000000000000000000000000000000000000000000000000000000',
       'dart:app:1111111111111111111111111111111111111111111111111111111111111111',
@@ -311,13 +318,14 @@ external_dependencies:
             PlanProject('left', dartProjectFormat, ['./'], 0),
           ];
           final plan = Plan.validated(
-            {for (final project in projects) project.id: project},
+            PlanVocabulary({
+              for (final project in projects) project.id: project,
+            }, ProjectFormats([dartProjectFormat])),
             ['lib/'],
             [],
             [
               PlanNode('app', 'App', ['lib/'], [], [], [], 0),
             ],
-            format: dartProjectFormat,
           );
           final corpus = CanonicalCorpus.fromAdmitted({'lib/a.dart'});
           final results = <String, ProjectEvidence>{};
@@ -418,13 +426,12 @@ external_dependencies:
       }
     }
     final emptyPlan = Plan.validated(
-      {},
+      PlanVocabulary({}, ProjectFormats([dartProjectFormat])),
       ['lib/'],
       [],
       [
         PlanNode('app', 'App', ['lib/'], [], [], [], 0),
       ],
-      format: dartProjectFormat,
     );
     final missing = assignEvidence(emptyPlan, ['lib/a.dart'], {});
     missing.projectEvidence(emptyPlan, {}, {});
@@ -437,9 +444,16 @@ external_dependencies:
     'equal logical descriptors keep sticky membership gaps and union positives',
     () {
       final project = PlanProject('app', dartProjectFormat, ['./'], 0);
-      final plan = Plan.validated({project.id: project}, ['lib/'], [], [
-        PlanNode('app', 'test', ['lib/'], [], [], [], 0),
-      ], format: dartProjectFormat);
+      final plan = Plan.validated(
+        PlanVocabulary({
+          project.id: project,
+        }, ProjectFormats([dartProjectFormat])),
+        ['lib/'],
+        [],
+        [
+          PlanNode('app', 'test', ['lib/'], [], [], [], 0),
+        ],
+      );
       final corpus = CanonicalCorpus.fromAdmitted({'lib/a.dart', 'lib/b.dart'});
       for (final order in [
         [0, 1, 2],
@@ -561,9 +575,16 @@ external_dependencies:
 
   test('unrepresentable context IDs are quarantined without healing or hidden coverage', () {
     final project = PlanProject('app', dartProjectFormat, ['./'], 0);
-    final plan = Plan.validated({project.id: project}, ['lib/'], [], [
-      PlanNode('app', 'test', ['lib/'], [], [], [], 0),
-    ], format: dartProjectFormat);
+    final plan = Plan.validated(
+      PlanVocabulary({
+        project.id: project,
+      }, ProjectFormats([dartProjectFormat])),
+      ['lib/'],
+      [],
+      [
+        PlanNode('app', 'test', ['lib/'], [], [], [], 0),
+      ],
+    );
     final changes = <Map<String, Object?>>[
       {'root': 'other'},
       {
@@ -891,7 +912,10 @@ external_dependencies:
           format: dartProjectFormat,
         );
         final plan = Plan.validated(
-          originalPlan.projectsById,
+          PlanVocabulary(
+            originalPlan.projectsById,
+            ProjectFormats([dartProjectFormat]),
+          ),
           ['lib/'],
           [],
           [
@@ -899,7 +923,6 @@ external_dependencies:
             PlanNode('left', 'Left', ['lib/left/'], [], [], [], 2),
             PlanNode('right', 'Right', ['lib/right/'], [], [], [], 3),
           ],
-          format: dartProjectFormat,
           forbiddenReachability: [
             ReachabilityRule(
               'unsupported',
@@ -1501,7 +1524,7 @@ Map<String, Object?> _descriptor() => {
 }) {
   final project = PlanProject('app', format, ['./'], 0);
   final plan = Plan.validated(
-    {project.id: project},
+    PlanVocabulary({project.id: project}, ProjectFormats([format])),
     ['lib/'],
     [],
     [
@@ -1517,7 +1540,6 @@ Map<String, Object?> _descriptor() => {
       ),
     ],
     externalRules: externalRules,
-    format: format,
   );
   final cells = [
     for (var i = 0; i < 2; i++)

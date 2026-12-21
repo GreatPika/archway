@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 
 import 'dart:convert';
@@ -180,7 +181,7 @@ Future<void> expectInvalid(
   await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
   final result = await loadPlan(
     RepositorySelection(root.path),
-    format: dartProjectFormat,
+    formats: ProjectFormats([dartProjectFormat]),
   );
   expect(result.status, 'invalid_policy');
   expect(result.policyHash, 'sha256:${sha256.convert(bytes)}');

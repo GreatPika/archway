@@ -1,4 +1,5 @@
 import '../core/plan/policy_definition.dart';
+import '../core/plan/plan.dart';
 import '../core/plan/project_format.dart';
 import '../core/plan/repository_path.dart';
 import '../core/plan/policy_path_pattern.g.dart';
@@ -7,10 +8,10 @@ import '../core/plan/policy_path_pattern.g.dart';
 // Field, list and token failures retain one ordered admission transaction.
 // Closed fields, lists, token grammar and original pointers form one rule admission transaction.
 // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters
-String? validateDependencyRules(
+String? _validateDependencyRules(
   Object? value,
   String pointer,
-  ProjectFormat format, {
+  bool Function(Object?) admitsName, {
   bool bare = false,
   bool requiredNames = false,
 }) {
@@ -32,9 +33,7 @@ String? validateDependencyRules(
     final names = value[field];
     if (names is! List<Object?>) return '$pointer/$field';
     for (var i = 0; i < names.length; i++) {
-      if (!(bare
-          ? format.nativeNames.admits(names[i])
-          : format.admitsUseSelector(names[i]))) {
+      if (!admitsName(names[i])) {
         return '$pointer/$field/$i';
       }
     }
@@ -43,14 +42,14 @@ String? validateDependencyRules(
     return _validateEntrypoints(
       value['entrypoints'],
       '$pointer/entrypoints',
-      format,
+      admitsName,
     );
   }
   if (bare && value.containsKey('constraints')) {
     return _validateConstraints(
       value['constraints'],
       '$pointer/constraints',
-      format,
+      admitsName,
     );
   }
   return null;
@@ -62,13 +61,13 @@ String? validateDependencyRules(
 String? _validateEntrypoints(
   Object? value,
   String pointer,
-  ProjectFormat format,
+  bool Function(Object?) admitsName,
 ) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
     if (entry.key is! String) return pointer;
     final location = '$pointer/${_pointerKey(entry.key as String)}';
-    if (!format.admitsUseSelector(entry.key)) return location;
+    if (!admitsName(entry.key)) return location;
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
@@ -135,13 +134,13 @@ String? _validateSpecifiers(
 String? _validateConstraints(
   Object? value,
   String pointer,
-  ProjectFormat format,
+  bool Function(Object?) admitsName,
 ) {
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
     if (entry.key is! String) return pointer;
     final location = '$pointer/${_pointerKey(entry.key as String)}';
-    if (!format.nativeNames.admits(entry.key)) return location;
+    if (!admitsName(entry.key)) return location;
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
@@ -238,3 +237,22 @@ DependencyPathConstraint _pathConstraint(
 
 String _pointerKey(String key) =>
     key.replaceAll('~', '~0').replaceAll('/', '~1');
+
+String? validateNamedDependencyRules(
+  Object? value,
+  String pointer,
+  PlanVocabulary vocabulary,
+) => _validateDependencyRules(value, pointer, vocabulary.admitsUseSelector);
+
+String? validateDependencyRules(
+  Object? value,
+  String pointer,
+  ProjectFormat format, {
+  bool requiredNames = false,
+}) => _validateDependencyRules(
+  value,
+  pointer,
+  format.nativeNames.admits,
+  bare: true,
+  requiredNames: requiredNames,
+);

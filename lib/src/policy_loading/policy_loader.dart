@@ -1,3 +1,5 @@
+import 'policy_admission_error.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -11,13 +13,13 @@ import '../core/plan/policy_definition.dart';
 
 Future<PlanLoad> loadPlan(
   RepositorySelection selection, {
-  required ProjectFormat format,
+  required ProjectFormats formats,
   Future<void>? cancelled,
   bool evaluateExamples = false,
 }) async {
   final cancellation = _LoadCancellation(cancelled);
   try {
-    return await _loadPlan(selection, cancellation, format, evaluateExamples);
+    return await _loadPlan(selection, cancellation, formats, evaluateExamples);
   } finally {
     cancellation.close();
   }
@@ -30,7 +32,7 @@ Future<PlanLoad> loadPlan(
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
-  ProjectFormat format,
+  ProjectFormats formats,
   bool evaluateExamples,
 ) async {
   String? hash;
@@ -62,7 +64,7 @@ Future<PlanLoad> _loadPlan(
   try {
     final (:plan, :localContracts) = admitPolicy(
       bytes,
-      format: format,
+      formats: formats,
       evaluateExamples: evaluateExamples,
     );
     final warnings = <PolicyDiagnostic>[];
