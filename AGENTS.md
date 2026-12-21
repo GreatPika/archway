@@ -40,11 +40,6 @@ For CLI help, use `dart run bin/archway.dart --help`.
 - After [Explorer](tool/explorer/) edits, run `npm ci --ignore-scripts`, `npm run build` and `npm test` there.
 - See [CI](tool/ci/README.md) for fixtures and installed checks.
 - Follow [GitHub release notes](.agents/rules/releases.md) for drafts, reviews and change links.
-- Use [architecture design](.agents/skills/architecture-design/SKILL.md) to create or edit formal
-  designs or for explicitly requested reviews of named designs.
-- Use [Change Contract](.agents/skills/change-contract/SKILL.md) for requested or required formal
-  contract creation, edits and explicit reviews. Use [unit-by-unit execution](.agents/skills/lead-unit-by-unit/SKILL.md)
-  when asked to implement an accepted Change Contract. Ordinary plans trigger neither.
 - Before declaring repository changes complete, apply
   [change verification](.agents/skills/change-verification/SKILL.md).
   Close implementation work only after acceptance and integration.
