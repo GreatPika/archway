@@ -86,16 +86,13 @@ archway allows --paths lib/app/page.dart lib/core/label.dart
 Run `archway init` at the project root to create `architecture.yaml` and
 `.agents/skills/archway/SKILL.md`. Commit both files to share the skill.
 Use `--no-skill` for policy only. Define the project, scope and modules as above.
-The starter declares `app` at `./` with empty scope. Even before adding source
-scope, checking it requires a Dart package and prepared dependencies: create
-`pubspec.yaml` if needed and run `dart pub get` outside Archway.
+The starter declares `app` at `./` with empty scope. Prepare dependencies before
+any `check`, even with empty scope. For a new Dart package, create `pubspec.yaml`
+and run `dart pub get`. Archway never installs dependencies or executes project code.
 
 For existing projects and upgrades, run `archway skill sync`. It preserves local
 edits. Use `archway skill sync --check` in CI to detect missing or stale guidance.
 For another skills directory, add `--dir DIR` to either sync command.
-
-Prepare dependencies before running `check`. Archway never installs dependencies
-or executes project code.
 
 To explore declared permissions offline, run
 `archway export --format html --out architecture.html` and open the file

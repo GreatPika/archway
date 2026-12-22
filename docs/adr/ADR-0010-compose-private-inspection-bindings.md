@@ -16,50 +16,42 @@
 
 ## Context
 
-Projects with distinct immutable language vocabularies must contribute to one
-permission graph and original-input ledger. Selecting one adapter for the whole
-invocation prevents private mixed checks from exercising this boundary.
+An invocation must combine distinct project formats in one permission graph.
+A single selected adapter cannot exercise this boundary.
 
 ## Decision
 
-CLI composition supplies one concrete binding collection. Capture its bindings
-once, reject duplicate identities through the existing Core format vocabulary,
-and retain immutable format and opener projections from those same bindings.
-Policy loading and Inspection reuse that vocabulary. Plan retains detached data.
-The public CLI still composes only Dart; alternate bindings use private injection.
+CLI captures bindings once into an immutable collection shared by policy loading
+and Inspection. Reject duplicate identities; derive format data and openers from
+that collection. Plan holds no runtime handles. Public CLI uses only Dart;
+alternate bindings are private.
 
-Inspection processes projects in `comparePlanText` ID order with one discovery,
-assignment, assessment and report. Open each used binding once on first use and
-retain either its adapter or explicit operational opening failure for the check.
-An admission failure affects only that project. Preserve failed suppliers'
-original inputs, and continue independent bindings.
+Inspection uses one discovery, assignment, assessment, graph and report in project
+ID order. Open each used binding once on first use. An explicit operational failure
+affects its binding at opening or its project at admission. Preserve failed
+suppliers' original inputs and continue independent bindings.
 
 Only the first overall project may prepare during discovery, including an empty
-view. Require inert opening, paired preparation, isolation and an uncancelled
-runtime. Never substitute a later capable binding. Validate the pairing promise
-on every opened adapter. Await discovery, its recovery and preparation before
-admission. Freeze all admissions before acquisition. Detach every returned handle
-before cleanup callbacks, and release resources independently after failures.
+view. Require inert opening, paired preparation, isolation and no cancellation;
+check the pairing on every opened adapter. Never substitute a later capable binding.
+Finish discovery, recovery and preparation before admission; freeze all admissions
+before acquisition. Detach all sessions before cleanup; release resources independently.
 
 ## Rationale
 
-Immutable projections keep policy vocabulary and native opening consistent
-without runtime handles in Plan. A shared assessment preserves
-[permission decisions](ADR-0004-share-plan-decisions.md) across formats and
+One binding collection keeps policy and native opening consistent. Shared
+assessment preserves [permissions](ADR-0004-share-plan-decisions.md) and
 [independent discovery](ADR-0005-separate-acquisition-and-assessment.md).
 
 ## Consequences
 
-All suppliers contribute to [one original-input ledger](ADR-0002-recheck-original-inputs.md).
-Discovery and replay delivery failures require full local recovery and an
-incomplete result. Runtime state remains invocation-local. Mixed facts remain
-private under the current public response contract.
+All suppliers use [one original-input ledger](ADR-0002-recheck-original-inputs.md).
+Discovery or replay delivery failures require full local recovery and an incomplete
+result. Runtime state is invocation-local; mixed facts have no public wire contract.
 
 ## Current owners and enforcement
 
-[Binding tests](../../test/inspection/adapter_boundary_test.dart) cover shared
-decisions, identity, lazy opening and operational failures.
-[Lifecycle tests](../../test/inspection/session_lifecycle_test.dart) cover
-independent retirement. [Discovery tests](../../test/parallel_inspection_test.dart)
-cover first-project eligibility; [replay tests](../../test/parallel_replay_test.dart)
-cover recovery and original-input verification.
+[Binding tests](../../test/inspection/adapter_boundary_test.dart) cover composition and failure isolation.
+[Lifecycle tests](../../test/inspection/session_lifecycle_test.dart) cover cleanup.
+[Discovery](../../test/parallel_inspection_test.dart) and [replay](../../test/parallel_replay_test.dart)
+tests cover overlap, recovery and original-input verification.
