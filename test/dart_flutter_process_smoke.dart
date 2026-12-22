@@ -128,7 +128,7 @@ Future<void> main(List<String> args) async {
     }
     config['flutterRoot'] = newUri;
     at('.dart_tool/package_config.json').writeAsStringSync(jsonEncode(config));
-    at('architecture.yaml').writeAsStringSync('''version: 3
+    at('architecture.yaml').writeAsStringSync('''version: 4
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -598,7 +598,9 @@ nodes:
     manifest.writeAsStringSync(jsonEncode(metadata));
     value = await invoke(2);
     check(
-      jsonObject(value['tool_versions'])['dart_sdk'] == null,
+      jsonObjects(jsonObject(value['tool_versions'])['projects'])
+              .single['runtime_version'] ==
+          null,
       'Beta SDK version accepted',
     );
     check(

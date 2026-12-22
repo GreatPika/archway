@@ -190,8 +190,7 @@ void main() {
       expect(jsonObjects(coverage['files']).map((f) => f['path']), [
         'src/main.dart',
       ]);
-      expect(report.adapterVersion, isNull);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions.single['adapter_version'], '0.1.0');
     },
   );
 
@@ -214,13 +213,19 @@ void main() {
 
 Future<Directory> fixture({
   required List<String> scope,
-  List<Map<String, Object>> projects = const [],
+  List<Map<String, Object>> projects = const [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
 }) async {
   final root = await Directory.systemTemp.createTemp('archway-dart-only-');
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': projects,
       'scope': scope,

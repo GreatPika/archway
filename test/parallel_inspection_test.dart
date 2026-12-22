@@ -41,7 +41,7 @@ void main() {
           addTearDown(() => temporary.delete(recursive: true));
           await File('$root/architecture.yaml').writeAsString(
             jsonEncode({
-              'version': 3,
+              'version': 4,
               'subsystems': <Object?>[],
               'scope': <String>[],
               'exclude': <String>[],
@@ -85,7 +85,6 @@ void main() {
                 open: (runtime, selectedMainRoot) {
                   events.add('open:${format.adapterId}');
                   return InspectionAdapter(
-                    analysisRuntimeVersion: () => null,
                     preparation: (
                       start: (path, project) async {
                         events.add('prepare:${project.id}');

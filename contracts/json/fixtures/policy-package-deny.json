@@ -1,7 +1,7 @@
 {
-  "version": 3,
+  "version": 4,
   "subsystems": [],
-  "projects": [],
+  "projects": [{"id":"app","adapter":"dart","package_roots":["./"]}],
   "scope": [
     "src/",
     "dart/lib/"

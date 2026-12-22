@@ -218,9 +218,7 @@ void main() {
       ),
     );
     final plan = Plan.validated(
-      PlanVocabulary({
-        project.id: project,
-      }, ProjectFormats([dartProjectFormat])),
+      PlanVocabulary({project.id: project}),
       ['./'],
       [],
       owners,
@@ -929,7 +927,7 @@ void main() {
         }
       }
       final policy = <String, Object?>{
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -1175,7 +1173,7 @@ void main() {
         );
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -1336,7 +1334,7 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -1518,7 +1516,7 @@ void main() {
         ];
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -1677,7 +1675,7 @@ Future<Directory> _createTemplatePlacementTree({
 // This literal nested policy independently sets up template route, root and placement controls.
 // ignore: halstead-volume, maintainability-index, source-lines-of-code
 String _templatePlacementPolicy() => jsonEncode({
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
   'projects': [
     {

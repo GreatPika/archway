@@ -4,6 +4,9 @@ const policySchemaSource = 'contracts/json/policy.schema.json';
 const policyPatternDerivative = 'lib/src/core/plan/policy_path_pattern.g.dart';
 
 /// Renders the bounded policy vocabulary shared by schema and Plan validation.
+// Validate and project this one schema before publishing any compiled output.
+// splitting the transaction would hide source coherence (46 SLOC, HV 1117.751).
+// ignore: source-lines-of-code, halstead-volume
 List<int> renderPolicyPatterns(String schemaSource) {
   final schema = jsonDecode(schemaSource);
   final properties = _rootProperties(schema);
@@ -11,6 +14,10 @@ List<int> renderPolicyPatterns(String schemaSource) {
   final directShape = _directShape(schema);
   if (schema
       case {
+        'properties': {
+          'version': {'const': final int version},
+          'projects': {'minItems': final int minimumProjects},
+        },
         r'$defs': {
           'path': {'pattern': final String pathPattern},
           'namedExceptionUri': {'allOf': final List<Object?> uriRules},
@@ -31,6 +38,8 @@ List<int> renderPolicyPatterns(String schemaSource) {
     );
     return utf8.encode(
       '// Generated from $policySchemaSource. Do not edit.\n'
+      'const policyVersion = $version;\n'
+      'const policyMinimumProjects = $minimumProjects;\n\n'
       'const policyRootProperties = {\n'
       '${properties.map((name) => '  ${_dartLiteral(name)},\n').join()}'
       '};\n\n'

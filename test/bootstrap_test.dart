@@ -104,7 +104,7 @@ void main() {
           .split('\n')
           .where((line) => !line.startsWith('#'))
           .join('\n'),
-      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 4\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n',
     );
     expect(
       await File('${root.path}/architecture.yaml').readAsString(),

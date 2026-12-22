@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import 'support/physical_check.dart' show checkPhysical;
+import 'support/physical_check.dart' show checkPhysical, inertDartBindings;
 import 'support/json_values.dart';
 
 // Scope and descent must expose the same canonical long-path corpus, exact byte hashes and source-alias rejection after native readability calibration.
@@ -43,14 +43,18 @@ void main() {
           expect(await file.readAsString(), contents);
         }
         await File(p.join(root.path, 'architecture.yaml'))
-            .writeAsString('''version: 3
+            .writeAsString('''version: 4
 subsystems: []
-projects: []
+projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [${explicit ? '$relative/' : 'src/'}]
 exclude: []
 nodes: []
 ''');
-        final report = await checkPhysical(root, 2);
+        final report = await checkPhysical(
+          root,
+          2,
+          bindings: inertDartBindings,
+        );
         final payload = jsonObject(report['payload']);
         expect(
           jsonObjects(jsonObject(payload['coverage'])['files'])
@@ -84,7 +88,11 @@ nodes: []
         final alias = Link(fixturePath(p.join(directory, 'alias.dart')));
         await alias.create('café.dart');
         expect(await alias.target(), 'café.dart');
-        final linked = await checkPhysical(root, 2);
+        final linked = await checkPhysical(
+          root,
+          2,
+          bindings: inertDartBindings,
+        );
         expect(
           jsonObjects(
             jsonObject(jsonObject(linked['payload'])['coverage'])['files'],

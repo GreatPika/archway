@@ -23,7 +23,7 @@ void main() {
     );
     final root = Directory(await temporary.resolveSymbolicLinks());
     addTearDown(() => root.delete(recursive: true));
-    await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
 projects:
   - id: app

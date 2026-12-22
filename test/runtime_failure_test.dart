@@ -611,8 +611,7 @@ forbidden_reachability:
       expect(report.policyHash, isNull);
       expect(report.payload['policy_valid'], false);
       expect(report.payload['analysis_complete'], false);
-      expect(report.adapterVersion, isNull);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions, isEmpty);
       expect(
         report.diagnostics.map((e) => e['code']),
         contains('POLICY_LOAD_CANCELLED'),
@@ -625,7 +624,7 @@ forbidden_reachability:
     'pre-completed cancellation cannot publish even an empty Plan',
     () async {
       final root = await dartFixture(
-        policy: 'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        policy: 'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(
         cancelled: Future.value(),
@@ -635,8 +634,7 @@ forbidden_reachability:
       expect(report.policyHash, isNull);
       expect(report.payload['analysis_complete'], false);
       expect(report.payload['policy_valid'], false);
-      expect(report.adapterVersion, isNull);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions, isEmpty);
       expect(
         report.diagnostics.map((e) => e['code']),
         contains('POLICY_LOAD_CANCELLED'),
@@ -658,7 +656,7 @@ forbidden_reachability:
       }) async => fail('Invalid policy started a runtime process.'),
     ).check(RepositorySelection(root.path));
     expect(report.status, 'invalid_policy');
-    expect(report.adapterVersion, isNull);
+    expect(report.projectVersions, isEmpty);
     expect(report.payload['policy_valid'], false);
     expect(report.payload['analysis_complete'], false);
     expect(report.payload['observed'], {
@@ -696,8 +694,14 @@ forbidden_reachability:
         'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:31; "lib/core/private.dart":1:1-1:27.',
       ],
     );
-    expect(report.adapterVersion, '0.1.0');
-    expect(report.analysisRuntimeVersion, Platform.version.split(' ').first);
+    expect(
+      report.projectVersions.map((row) => row['adapter_version']),
+      everyElement('0.1.0'),
+    );
+    expect(
+      report.projectVersions.single['runtime_version'],
+      Platform.version.split(' ').first,
+    );
     expect(report.payload['policy_valid'], true);
     expect(report.payload['analysis_complete'], false);
     expect(
@@ -900,8 +904,8 @@ forbidden_reachability:
       );
       final failed = await inspection.check(RepositorySelection(root.path));
       expect(failed.status, 'incomplete');
-      expect(failed.adapterVersion, '0.1.0');
-      expect(failed.analysisRuntimeVersion, isNull);
+      expect(failed.projectVersions.single['adapter_version'], '0.1.0');
+      expect(failed.projectVersions.single['runtime_version'], isNull);
       expect(
         (failed.payload['facts'] as Map<String, Object?>)['edges'],
         isEmpty,
@@ -913,9 +917,9 @@ forbidden_reachability:
       final recovered = await inspection.check(RepositorySelection(root.path));
       expect(launches, 2);
       expect(recovered.status, 'negative');
-      expect(recovered.adapterVersion, '0.1.0');
+      expect(recovered.projectVersions.single['adapter_version'], '0.1.0');
       expect(
-        recovered.analysisRuntimeVersion,
+        recovered.projectVersions.single['runtime_version'],
         Platform.version.split(' ').first,
       );
       expect(
@@ -945,8 +949,14 @@ forbidden_reachability:
     ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(launches, 1);
-    expect(report.adapterVersion, '0.1.0');
-    expect(report.analysisRuntimeVersion, isNull);
+    expect(
+      report.projectVersions.map((row) => row['adapter_version']),
+      everyElement('0.1.0'),
+    );
+    expect(
+      report.projectVersions.map((row) => row['runtime_version']),
+      everyElement(isNull),
+    );
     expect(
       jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
       contains('RUNTIME_CLEANUP_UNCONFIRMED'),
@@ -1013,7 +1023,7 @@ forbidden_reachability:
   );
 }
 
-const _twoProjects = '''version: 3
+const _twoProjects = '''version: 4
 subsystems: []
 projects:
   - {id: first, adapter: dart, package_roots: [./]}

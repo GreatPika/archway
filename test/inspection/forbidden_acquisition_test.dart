@@ -45,7 +45,7 @@ void main() {
           "name: source\ndependencies: {native: {path: '../retired/$nativeSegment'}}\n",
         );
         await File('$root/architecture.yaml').writeAsString('''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [./]
@@ -162,7 +162,7 @@ structure:
       await Directory('$root/stable/lib').create(recursive: true);
       await File('$root/stable/pubspec.yaml').writeAsString('name: stable\n');
       await File('$root/architecture.yaml').writeAsString('''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: []
@@ -283,7 +283,7 @@ structure:
         .writeAsString('name: core\n');
     await File('${targetRoot.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -416,7 +416,7 @@ structure:
       }
       await File('${ordinary.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -529,7 +529,7 @@ Map<String, Object?> _policy(
   Map<String, Object?>? mainBranch, {
   bool sources = true,
 }) => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
   'projects': [
     {

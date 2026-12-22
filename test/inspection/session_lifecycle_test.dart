@@ -29,7 +29,7 @@ void main() {
       addTearDown(() => temporary.delete(recursive: true));
       await File('$root/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'scope': <String>[],
           'exclude': <String>[],
@@ -74,7 +74,6 @@ void main() {
             open: (runtime, selectedMainRoot) {
               events.add('open:${format.adapterId}');
               return InspectionAdapter(
-                analysisRuntimeVersion: () => null,
                 admit: (request) async {
                   final id = request.project.id;
                   events.add('admit:$id');
@@ -166,10 +165,6 @@ void main() {
       open: (runtime, selectedMainRoot) {
         events.add('open:cancelled=${runtime.cancelled}');
         return InspectionAdapter(
-          analysisRuntimeVersion: () {
-            events.add('runtime-version');
-            return 'opened-runtime';
-          },
           admit: (request) async {
             events.add('admit:${request.project.id}');
             return ProjectSession(
@@ -199,8 +194,7 @@ void main() {
         'events': events,
         'status': report.status,
         'analysis_complete': report.payload['analysis_complete'],
-        'adapter_version': report.adapterVersion,
-        'runtime_version': report.analysisRuntimeVersion,
+        'project_versions': report.projectVersions,
         'observed': report.payload['observed'],
         'projects': coverage['projects'],
         'files': coverage['files'],
@@ -210,8 +204,18 @@ void main() {
         'events': <String>[],
         'status': 'incomplete',
         'analysis_complete': false,
-        'adapter_version': 'lifecycle-fixture',
-        'runtime_version': null,
+        'project_versions': [
+          {
+            'project_id': 'a',
+            'adapter_version': 'lifecycle-fixture',
+            'runtime_version': null,
+          },
+          {
+            'project_id': 'b',
+            'adapter_version': 'lifecycle-fixture',
+            'runtime_version': null,
+          },
+        ],
         'observed': {'files': 1, 'analyzed_files': 0, 'edges': 0},
         'projects': [
           {
@@ -315,7 +319,6 @@ void main() {
             }
 
             return InspectionAdapter(
-              analysisRuntimeVersion: () => null,
               admit: (request) async {
                 final id = request.project.id;
                 events.add('admit:$id');
@@ -639,7 +642,6 @@ void _pairedPreparationCases() {
             rootEligible = canIsolateObservations;
             events.add('open');
             return InspectionAdapter(
-              analysisRuntimeVersion: () => null,
               preparation: (
                 start: (path, project) async {
                   events.add('prepare:${project.id}');
@@ -779,7 +781,7 @@ void _pairedPreparationCases() {
 }
 
 const _policy = '''
-version: 3
+version: 4
 projects:
   - {id: b, adapter: dart, package_roots: ['./']}
   - {id: a, adapter: dart, package_roots: ['./']}

@@ -151,7 +151,7 @@ Future<void> main(List<String> args) async {
       }),
     );
     final policy = at('architecture.yaml')
-      ..writeAsStringSync('''version: 3
+      ..writeAsStringSync('''version: 4
 subsystems: []
 projects:
   - {id: dart, adapter: dart, package_roots: [./]}
@@ -167,11 +167,13 @@ nodes:
         .readAsStringSync()
         .trim();
     // A single installed invocation binds exit, framed streams, schema, version metadata, and input recheck evidence.
-    // ignore: halstead-volume
+    // Expected IDs stay independent of returned coverage (44 SLOC, HV 1764.280).
+    // ignore: halstead-volume, source-lines-of-code
     Future<Map<String, Object?>> invoke(
       int expected,
       String runtimePath, {
       required String? expectedSdk,
+      List<String> expectedProjectIds = const ['dart'],
     }) async {
       final result = await runProcess(
         [binary.path, '--root', root.path, 'check', '--detail', 'full'],
@@ -196,14 +198,18 @@ nodes:
       check(value['exit_code'] == expected, 'Envelope exit mismatch');
       final versions = jsonObject(value['tool_versions']);
       check(
-        versions.length == 3 &&
+        versions.length == 2 &&
             versions.containsKey('archway') &&
-            versions.containsKey('dart_adapter') &&
-            versions.containsKey('dart_sdk') &&
-            versions['dart_adapter'] == '0.1.0',
+            sameJson(versions['projects'], [
+              for (final id in expectedProjectIds)
+                {
+                  'project_id': id,
+                  'adapter_version': '0.1.0',
+                  'runtime_version': expectedSdk,
+                },
+            ]),
         'Unexpected Dart version metadata for selected policy: ${utf8.decode(result.stdout)}',
       );
-      check(versions['dart_sdk'] == expectedSdk, 'Unexpected Dart SDK version');
       check(
         jsonObject(
               jsonObject(value['payload'])['input_identity'],
@@ -247,7 +253,8 @@ nodes:
       'Dart edge mismatch',
     );
     check(
-      jsonObject(value['tool_versions'])['dart_sdk'] ==
+      jsonObjects(jsonObject(value['tool_versions'])['projects'])
+              .single['runtime_version'] ==
           File(p.join(sdk, 'version')).readAsStringSync().trim(),
       'Dart version mismatch',
     );
@@ -1006,7 +1013,12 @@ forbidden_reachability:
       ),
     );
     final runtimePath = path([p.join(runtime.path, 'bin')]);
-    value = await invoke(2, runtimePath, expectedSdk: selectedSdkVersion);
+    value = await invoke(
+      2,
+      runtimePath,
+      expectedSdk: selectedSdkVersion,
+      expectedProjectIds: const ['dart', 'dart_other'],
+    );
     check(
       sameJson(counter.readAsLinesSync(), ['query']),
       'Expected one preflight: ${counter.readAsStringSync()}',
@@ -1037,7 +1049,9 @@ forbidden_reachability:
     );
     value = await invoke(2, runtimePath, expectedSdk: null);
     check(
-      jsonObject(value['tool_versions'])['dart_sdk'] == null &&
+      jsonObjects(jsonObject(value['tool_versions'])['projects'])
+                  .single['runtime_version'] ==
+              null &&
           jsonObjects(jsonObject(value['payload'])['tool_errors'])
               .any((error) => error['code'] == 'DART_SDK_UNAVAILABLE'),
       'SDK language beyond the bundled analyzer must fail SDK preparation',
@@ -1069,7 +1083,9 @@ forbidden_reachability:
     value = await invoke(2, '/no-runtime-here', expectedSdk: null);
     check(value['status'] == 'incomplete', 'Missing Dart must be incomplete');
     check(
-      jsonObject(value['tool_versions'])['dart_sdk'] == null,
+      jsonObjects(jsonObject(value['tool_versions'])['projects'])
+              .single['runtime_version'] ==
+          null,
       'Missing SDK version must be null',
     );
     check(

@@ -131,7 +131,7 @@ void main() {
     };
     final vocabulary = PlanVocabulary({
       for (final project in projects) project.id: project,
-    }, ProjectFormats([dartProjectFormat, alternate]));
+    });
     final plan = Plan.validated(
       vocabulary,
       ['./'],
@@ -743,7 +743,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             if (scenario == 'conflict')
@@ -950,7 +950,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -1107,7 +1107,7 @@ void main() {
             : ['./'];
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -1268,7 +1268,7 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -1385,9 +1385,7 @@ void main() {
         {'lib/': '$pointer/source_roots/0'},
       );
       final plan = Plan.validated(
-        PlanVocabulary({
-          project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({project.id: project}),
         ['./'],
         [],
         [
@@ -1522,7 +1520,7 @@ void main() {
       final bindings = ['good/', 'missing/', if (expectedWest) 'west/'];
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -1652,9 +1650,7 @@ void main() {
           {'lib/': '$pointer/source_roots/0'},
         );
         final plan = Plan.validated(
-          PlanVocabulary({
-            project.id: project,
-          }, ProjectFormats([dartProjectFormat])),
+          PlanVocabulary({project.id: project}),
           ['./'],
           [],
           [
@@ -1793,9 +1789,7 @@ void main() {
         {'lib/': '$pointer/source_roots/0'},
       );
       final plan = Plan.validated(
-        PlanVocabulary({
-          project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({project.id: project}),
         ['./'],
         [],
         [
@@ -1975,7 +1969,7 @@ void main() {
         PlanVocabulary({
           for (final project in partition ? [outer, inner] : [outer])
             project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        }),
         ['./'],
         [],
         [

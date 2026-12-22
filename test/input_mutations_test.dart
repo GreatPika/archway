@@ -17,7 +17,7 @@ import 'package:test/test.dart';
 
 import 'support/dart_fixture.dart'
     show dartFixture, dartPolicy, layeredPolicy, siblingContextFixture;
-import 'support/physical_check.dart' show checkPhysical;
+import 'support/physical_check.dart' show checkPhysical, inertDartBindings;
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 
@@ -265,7 +265,7 @@ forbidden_reachability:
       await Link('${root.path}/alias')
           .create(Platform.isWindows ? actual : p.join(actual, 'child'));
       const policy =
-          'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+          'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
       final baseline = File(p.join(actual, 'architecture.yaml'))
         ..writeAsStringSync(policy);
       File('${root.path}/architecture.yaml').writeAsStringSync(policy);
@@ -276,7 +276,7 @@ forbidden_reachability:
       expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
       final report = await runZoned(
         () =>
-            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
+            Inspection(bindings: inertDartBindings)
                 .check(RepositorySelection(root.path, route)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -322,8 +322,8 @@ forbidden_reachability:
         final root = await dartFixture(policy: layeredPolicy);
         final original = File('${root.path}/architecture.yaml');
         final accepted = (await original.readAsString()).replaceFirst(
-          'version: 3',
-          rejected ? 'version: 9' : 'version: 3',
+          'version: 4',
+          rejected ? 'version: 9' : 'version: 4',
         );
         await original.delete();
         await Directory('${root.path}/actual/child').create(recursive: true);
@@ -1047,7 +1047,7 @@ forbidden_reachability:
         .writeAsString("library shared; part 'helper.dart';\n");
     await File('${root.path}/a/lib/helper.dart')
         .writeAsString('part of shared; const offset = 10;\n');
-    await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
 projects:
   - id: p
@@ -1905,7 +1905,8 @@ Map<String, Object?> _expectChangedInputReport(
   expect(report['status'], 'incomplete');
   expect(schema.errors(report), isEmpty);
   expect(
-    jsonObject(report['tool_versions'])['dart_sdk'],
+    jsonObjects(jsonObject(report['tool_versions'])['projects'])
+        .single['runtime_version'],
     Platform.version.split(' ').first,
   );
   final payload = jsonObject(report['payload']);
@@ -2012,7 +2013,7 @@ Future<Directory> projectsFixture({
       '$package/analysis_options.yaml',
     ).writeAsString(id == 'c' ? '{}' : 'include: ../../configs/shared.yaml\n');
   }
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
 projects:
 ${includeIndependentPackage ? '  - {id: d, adapter: dart, package_roots: [lib/]}' : ''}

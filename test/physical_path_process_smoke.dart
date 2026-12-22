@@ -67,7 +67,7 @@ Future<void> main(List<String> arguments) async {
   Future<void> link(String path, String target) => Link(path).create(target);
 
   const emptyConfig =
-      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
   try {
     final root = Directory(p.join(base.path, 'project'))..createSync();
     File(p.join(root.path, 'architecture.yaml')).writeAsStringSync(emptyConfig);

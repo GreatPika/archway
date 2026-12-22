@@ -1,10 +1,15 @@
 {
   "command": "check",
-  "schema_version": 5,
+  "schema_version": 6,
   "tool_versions": {
     "archway": "1.0.0-design",
-    "dart_adapter": null,
-    "dart_sdk": null
+    "projects": [
+      {
+        "project_id": "app",
+        "adapter_version": "0.1.0",
+        "runtime_version": null
+      }
+    ]
   },
   "resolved_root": "/repo",
   "policy_path": "architecture.yaml",
@@ -47,7 +52,16 @@
       "edges": 0
     },
     "coverage": {
-      "projects": [],
+      "projects": [
+        {
+          "project_id": "app",
+          "adapter": "dart",
+          "status": "failed",
+          "contexts": [],
+          "files": 0,
+          "analyzed_files": 0
+        }
+      ],
       "files": []
     },
     "facts": {
@@ -73,7 +87,7 @@
     },
     "scope": [],
     "exclude": [],
-    "projects": 0,
+    "projects": 1,
     "nodes": 0
   }
 }

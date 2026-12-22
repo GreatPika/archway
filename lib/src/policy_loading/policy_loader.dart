@@ -112,15 +112,7 @@ PlanLoad _completedLoad(
 ) {
   warnings.addAll(_cycleWarnings(plan.nodes));
   if (cancellation.cancelled) return _cancelledLoad(hash);
-  return PlanLoad('ok', hash, plan, [
-    ...warnings,
-    if (plan.projects.isEmpty && plan.nodes.isEmpty)
-      const PolicyDiagnostic(
-        'EMPTY_PLAN',
-        'warning',
-        'The policy has no projects or nodes.',
-      ),
-  ]);
+  return PlanLoad('ok', hash, plan, warnings);
 }
 
 class PlanLoad {

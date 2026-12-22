@@ -1,6 +1,3 @@
-import 'package:archway/src/inspection/inspection_adapter_binding.dart';
-import 'package:archway/src/adapters/dart/dart_adapter.dart';
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
+import '../support/physical_check.dart' show inertDartBindings;
 
 // Keep the original owns, empty selection, and cancellation cases beside
 // their independently observed occupancy outcomes.
@@ -27,9 +25,15 @@ void main() {
       'owns': ['app', 'app'],
     };
     final policy = {
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['a/'],
       'exclude': <Object?>[],
       'nodes': [
@@ -67,9 +71,8 @@ void main() {
         await Directory('${root.path}/a/b').delete(recursive: true);
         await Link('${root.path}/a/b').create('../missing');
       }
-      final report = await Inspection(
-        bindings: InspectionBindings([dartAdapterBinding]),
-      ).check(RepositorySelection(root.path));
+      final report = await Inspection(bindings: inertDartBindings)
+          .check(RepositorySelection(root.path));
       final empty = jsonObjects(report.payload['violations'])
           .where((row) => (row['code'] as String).startsWith('STRUCTURE_'));
       expect(
@@ -120,9 +123,15 @@ void main() {
       await Link(p.join(root.path, 'lib', 'b.dart')).create('missing');
       await File(p.join(root.path, 'architecture.yaml')).writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
-          'projects': <Object?>[],
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
           'scope': ['lib/'],
           'exclude': <Object?>[],
           'nodes': [
@@ -149,7 +158,7 @@ void main() {
       final refused = <String>{};
       final report = await runZoned(
         () =>
-            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
+            Inspection(bindings: inertDartBindings)
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
@@ -207,9 +216,15 @@ void main() {
     await File('${root.path}/lib/b.dart').writeAsString('void main() {}');
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['lib/'],
         'exclude': ['lib/a'],
         'nodes': [
@@ -243,9 +258,8 @@ void main() {
         },
       }),
     );
-    final report = await Inspection(
-      bindings: InspectionBindings([dartAdapterBinding]),
-    ).check(RepositorySelection(root.path));
+    final report = await Inspection(bindings: inertDartBindings)
+        .check(RepositorySelection(root.path));
     final structural = jsonObjects(report.payload['violations'])
         .where((d) => d['code'] == 'STRUCTURE_NODE_EMPTY')
         .toList();
@@ -292,9 +306,15 @@ void main() {
     await File('${root.path}/lib/a.dart/inner.dart').create(recursive: true);
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['lib/'],
         'exclude': <Object?>[],
         'exclude_directory_basenames': ['a.dart'],
@@ -346,7 +366,7 @@ void main() {
       () => runZoned(
         () => Inspection(
           cancelled: cancellation.future,
-          bindings: InspectionBindings([dartAdapterBinding]),
+          bindings: inertDartBindings,
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {

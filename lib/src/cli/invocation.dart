@@ -92,13 +92,13 @@ class Invocation {
     };
   }
 
-  void parse(List<String> args, {required ProjectFormats formats}) {
+  void parse(List<String> args) {
     final scanned = _scan(args);
     final recognized = scanned.where((arg) => !arg.option).firstOrNull?.text;
     command = commands.contains(recognized) ? recognized : null;
     _acceptArguments(scanned);
     _admitOptions();
-    admitDependency(formats.byAdapter.values);
+    _admitDependencyUsage();
     _normalizeQueryPaths();
     _admitOutput();
     _admitPagination();
@@ -167,11 +167,7 @@ class Invocation {
     }
   }
 
-  // Keep selector/specifier matching with path and option admission so candidate
-  // identity and the public argument-error precedence remain one transaction.
-  // Its measured Halstead volume is 1021.877.
-  // ignore: halstead-volume
-  void admitDependency(Iterable<ProjectFormat> formats) {
+  void _admitDependencyUsage() {
     final dependency = options.containsKey('--dependency');
     if (!dependency) {
       if (options.containsKey('--specifier') ||
@@ -184,24 +180,24 @@ class Invocation {
       throw const FormatException('--dependency and --paths are exclusive.');
     }
     operands[0] = normalizeRepositoryPath(operands[0], file: true);
-    final candidates = formats.where(
-      (format) => format.admitsUseSelector(operands[1]),
-    );
-    if (candidates.isEmpty) {
-      throw const FormatException('Invalid dependency selector.');
-    }
-    final specifier = options['--specifier'];
-    if (specifier != null &&
-        !candidates.any(
-          (format) => format.admitsUseSpecifier(operands[1], specifier),
-        )) {
-      throw const FormatException(
-        'The --specifier URI must identify the selected dependency key.',
-      );
-    }
     final target = options['--target-file'];
     if (target != null) {
       options['--target-file'] = normalizeRepositoryPath(target, file: true);
+    }
+  }
+
+  void admitDependency(Map<String, ProjectFormat> formatsByNamespace) {
+    if (!options.containsKey('--dependency')) return;
+    final selector = operands[1];
+    final format = formatsByNamespace[selector.split(':').first];
+    if (format == null || !format.admitsUseSelector(selector)) {
+      throw const FormatException('Invalid dependency selector.');
+    }
+    final specifier = options['--specifier'];
+    if (specifier != null && !format.admitsUseSpecifier(selector, specifier)) {
+      throw const FormatException(
+        'The --specifier URI must identify the selected dependency key.',
+      );
     }
   }
 

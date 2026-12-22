@@ -59,10 +59,7 @@ void main() {
             discoveryComplete: true,
           );
           final plan = Plan.validated(
-            PlanVocabulary(
-              originalPlan.projectsById,
-              ProjectFormats([dartProjectFormat]),
-            ),
+            PlanVocabulary(originalPlan.projectsById),
             ['lib/'],
             [],
             originalPlan.nodes,
@@ -202,10 +199,7 @@ void main() {
             format: dartProjectFormat,
           );
           final plan = Plan.validated(
-            PlanVocabulary(
-              originalPlan.projectsById,
-              ProjectFormats([dartProjectFormat]),
-            ),
+            PlanVocabulary(originalPlan.projectsById),
             ['lib/'],
             [],
             originalPlan.nodes,
@@ -332,7 +326,7 @@ void main() {
     await Directory('$root/lib/app').create(recursive: true);
     await File('$root/lib/app/main.dart').writeAsString('import "dart:io";');
     await File('$root/architecture.yaml').writeAsString('''
-version: 3
+version: 4
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [lib/]
 exclude: []
@@ -352,7 +346,6 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
         adapterVersion: 'issuer-fixture',
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
         open: (runtime, selectedMainRoot) => InspectionAdapter(
-          analysisRuntimeVersion: () => 'fixture-runtime',
           admit: (request) async {
             expect(request.expectedFiles, ['lib/app/main.dart']);
             final returnedRequest = identity == 'original'
@@ -655,7 +648,7 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
         ),
       ]) {
         await File('${root.path}/architecture.yaml').writeAsString('''
-version: 3
+version: 4
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [lib/]
 exclude: []
@@ -735,9 +728,7 @@ external_dependencies:
   test('repeated evidence retains distinct context rows and compatible facts', () {
     final project = PlanProject('app', dartProjectFormat, ['./'], 0);
     final plan = Plan.validated(
-      PlanVocabulary({
-        project.id: project,
-      }, ProjectFormats([dartProjectFormat])),
+      PlanVocabulary({project.id: project}),
       ['lib/'],
       [],
       [
@@ -874,9 +865,7 @@ external_dependencies:
       for (final reverse in [false, true]) {
         final projects = reverse ? [foreign, native] : [native, foreign];
         final plan = Plan.validated(
-          PlanVocabulary({
-            for (final project in projects) project.id: project,
-          }, ProjectFormats([dartProjectFormat, unitFormat])),
+          PlanVocabulary({for (final project in projects) project.id: project}),
           ['lib/'],
           [],
           [
@@ -1009,9 +998,7 @@ external_dependencies:
     for (final reverse in [false, true]) {
       final projects = reverse ? [foreign, native] : [native, foreign];
       final plan = Plan.validated(
-        PlanVocabulary({
-          for (final project in projects) project.id: project,
-        }, ProjectFormats([dartProjectFormat, unitFormat])),
+        PlanVocabulary({for (final project in projects) project.id: project}),
         ['lib/'],
         [],
         [
@@ -1136,7 +1123,7 @@ external_dependencies:
           final plan = Plan.validated(
             PlanVocabulary({
               for (final project in projects) project.id: project,
-            }, ProjectFormats([dartProjectFormat])),
+            }),
             ['lib/'],
             [],
             [
@@ -1242,7 +1229,7 @@ external_dependencies:
       }
     }
     final emptyPlan = Plan.validated(
-      PlanVocabulary({}, ProjectFormats([dartProjectFormat])),
+      PlanVocabulary({}),
       ['lib/'],
       [],
       [
@@ -1261,9 +1248,7 @@ external_dependencies:
     () {
       final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final plan = Plan.validated(
-        PlanVocabulary({
-          project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({project.id: project}),
         ['lib/'],
         [],
         [
@@ -1392,9 +1377,7 @@ external_dependencies:
   test('unrepresentable context IDs are quarantined without healing or hidden coverage', () {
     final project = PlanProject('app', dartProjectFormat, ['./'], 0);
     final plan = Plan.validated(
-      PlanVocabulary({
-        project.id: project,
-      }, ProjectFormats([dartProjectFormat])),
+      PlanVocabulary({project.id: project}),
       ['lib/'],
       [],
       [
@@ -1728,10 +1711,7 @@ external_dependencies:
           format: dartProjectFormat,
         );
         final plan = Plan.validated(
-          PlanVocabulary(
-            originalPlan.projectsById,
-            ProjectFormats([dartProjectFormat]),
-          ),
+          PlanVocabulary(originalPlan.projectsById),
           ['lib/'],
           [],
           [
@@ -2342,7 +2322,7 @@ Map<String, Object?> _descriptor() => {
 }) {
   final project = PlanProject('app', format, ['./'], 0);
   final plan = Plan.validated(
-    PlanVocabulary({project.id: project}, ProjectFormats([format])),
+    PlanVocabulary({project.id: project}),
     ['lib/'],
     [],
     [

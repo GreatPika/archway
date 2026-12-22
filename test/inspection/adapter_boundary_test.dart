@@ -110,8 +110,14 @@ void main() {
     () async {
       final root = await _root();
       await _writePolicy(root, {
-        'version': 3,
-        'projects': <Object?>[],
+        'version': 4,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': <String>[],
         'exclude': <String>[],
         'subsystems': <Object?>[],
@@ -176,7 +182,6 @@ void main() {
             open: (runtime, selectedMainRoot) {
               events.add('open:${format.adapterId}');
               return InspectionAdapter(
-                analysisRuntimeVersion: () => null,
                 admit: (request) async {
                   events.add('admit:${request.project.id}');
                   expect(request.expectedFiles, isEmpty);
@@ -278,7 +283,6 @@ void main() {
             events.add('open:fixture');
             if (failureStage == 'open') throw failure;
             return InspectionAdapter(
-              analysisRuntimeVersion: () => 'fixture-runtime',
               admit: (request) async {
                 events.add('admit:${request.project.id}');
                 expect(request.expectedFiles, isEmpty);
@@ -413,7 +417,6 @@ void main() {
       open: (runtime, selectedMainRoot) {
         events.add('open');
         return InspectionAdapter(
-          analysisRuntimeVersion: () => 'fixture-runtime',
           admit: (request) async {
             events.add('admit:${request.project.id}');
             expect(request.expectedFiles, [
@@ -686,7 +689,7 @@ void main() {
 // The literal fixture has 42 source lines.
 // ignore: source-lines-of-code
 Map<String, Object?> _sharedVerdictPolicy({required bool mixed}) => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -871,7 +874,7 @@ Future<void> _activeVocabulary() async {
       },
     ];
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'projects': projects,
       'scope': ['lib/'],
       'exclude': <String>[],
@@ -980,7 +983,7 @@ Future<void> _mixedDeclarations() async {
       },
   };
   final policy = <String, Object?>{
-    'version': 3,
+    'version': 4,
     'projects': [
       for (final id in ['dartApp', 'nativeApp', 'nativeAgain'])
         {
@@ -1086,7 +1089,7 @@ Future<void> _mixedDeclarations() async {
 Future<void> _projectPlacementKey() async {
   final root = await _root();
   final policy = <String, Object?>{
-    'version': 3,
+    'version': 4,
     'projects': [
       {
         'id': 'dartApp',
@@ -1150,7 +1153,7 @@ Future<void> _projectPlacementKey() async {
 Future<void> _duplicateProjectPrecedence() async {
   final root = await _root();
   await _writePolicy(root, {
-    'version': 3,
+    'version': 4,
     'projects': [
       {
         'id': 'same',
@@ -1195,7 +1198,7 @@ Future<void> _extensionCollision() async {
     additionalUseNamespaces: {},
   );
   await _writePolicy(root, {
-    'version': 3,
+    'version': 4,
     'projects': [
       {
         'id': 'left',
@@ -1237,7 +1240,7 @@ Future<void> _namespaceCollision() async {
     additionalUseNamespaces: {},
   );
   await _writePolicy(root, {
-    'version': 3,
+    'version': 4,
     'projects': [
       {
         'id': 'left',
@@ -1267,7 +1270,7 @@ Future<void> _namespaceCollision() async {
 Future<void> _mixedVocabulary() async {
   final root = await _root();
   await _writePolicy(root, {
-    'version': 3,
+    'version': 4,
     'projects': [
       {
         'id': 'dartApp',
@@ -1305,7 +1308,7 @@ Future<void> _codeCycles() async {
   final root = await _root();
   final names = ['a', 'b', 'c', 'd', 'e', 'f'];
   final policy = <String, Object?>{
-    'version': 3,
+    'version': 4,
     'projects': [
       for (final id in ['left', 'right'])
         {
@@ -1403,7 +1406,6 @@ Future<void> _codeCycles() async {
     adapterVersion: 'cycle-fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
     open: (runtime, selectedMainRoot) => InspectionAdapter(
-      analysisRuntimeVersion: () => 'fixture-runtime',
       admit: (request) async {
         final id = request.project.id;
         events.add('admit:$id');
@@ -2601,7 +2603,7 @@ Future<void> _namedMasks() async {
     await File('${root.path}/src/$file.unit').writeAsString('native fixture');
   }
   final policy = <String, Object?>{
-    'version': 3,
+    'version': 4,
     'projects': [
       {
         'id': 'app',
@@ -2719,7 +2721,6 @@ Future<void> _namedMasks() async {
     adapterVersion: 'named-fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
     open: (runtime, mainRoot) => InspectionAdapter(
-      analysisRuntimeVersion: () => 'fixture-runtime',
       admit: (request) async {
         final cells = [
           for (final name in ['start', 'next', 'local'])
@@ -2896,7 +2897,7 @@ Future<Directory> _root() async {
 Map<String, Object?> _policy() => jsonObject(
   jsonDecode(
     jsonEncode({
-      'version': 3,
+      'version': 4,
       'projects': [
         {
           'id': 'app',
@@ -3108,8 +3109,14 @@ Future<void> _policyCapture() async {
   expect(plan.isSourcePath('x.unit'), true);
   expect(plan.projects.single.format.sourceExtensions, {'.unit'});
   final foreignNamespacePolicy = <String, Object?>{
-    'version': 3,
-    'projects': <Object?>[],
+    'version': 4,
+    'projects': [
+      {
+        'id': 'app',
+        'adapter': format.adapterId,
+        'package_roots': ['./'],
+      },
+    ],
     'scope': ['lib/'],
     'exclude': <String>[],
     'nodes': [
@@ -3357,7 +3364,6 @@ Future<void> _alternateCheck() async {
     open: (runtime, selectedMainRoot) {
       events.add('open');
       return InspectionAdapter(
-        analysisRuntimeVersion: () => 'fixture-runtime',
         admit: (request) async {
           final project = request.project.id;
           events.add('admit:$project');
@@ -3387,6 +3393,7 @@ Future<void> _alternateCheck() async {
             [observed],
             [],
             discoveryComplete: true,
+            runtimeVersion: 'fixture-runtime',
           );
           return ProjectSession(
             evidence,
@@ -3451,8 +3458,14 @@ Future<void> _alternateCheck() async {
     'retire:b',
   ]);
   expect(report.status, 'incomplete');
-  expect(report.adapterVersion, 'fixture-release');
-  expect(report.analysisRuntimeVersion, 'fixture-runtime');
+  expect(
+    report.projectVersions.map((row) => row['adapter_version']),
+    everyElement('fixture-release'),
+  );
+  expect(
+    report.projectVersions.map((row) => row['runtime_version']),
+    everyElement('fixture-runtime'),
+  );
   _expectNoAssignmentFailure(report, 1);
   expect(report.payload['tool_errors'], [
     {
@@ -3616,7 +3629,6 @@ Future<Report> _diagnosticCheck(
       adapterVersion: 'fixture-release',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
       open: (runtime, selectedMainRoot) => InspectionAdapter(
-        analysisRuntimeVersion: () => 'fixture-runtime',
         admit: (request) async => ProjectSession(
           ProjectEvidence(request, [], [], errors, discoveryComplete: true)
             ..unknowns.addAll(unknowns),
@@ -4138,7 +4150,7 @@ Future<Directory> _stageProjects() async {
       await _writeStagePackage(package, index);
     }
   }
-  await File('${root.path}/architecture.yaml').writeAsString("""version: 3
+  await File('${root.path}/architecture.yaml').writeAsString("""version: 4
 subsystems: []
 projects:
   - {id: left, adapter: dart, package_roots: [left/0/, left/1/, left/2/, left/3/, left/4/, left/5/]}

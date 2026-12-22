@@ -26,11 +26,16 @@ Use each option once. Single values accept `--name=value`. The `--` delimiter en
 `--root` can follow the command. The default is `architecture.yaml` without parent lookup.
 Help and version print text and exit 0 without loading policy. Usage errors stay JSON.
 
+Every policy requires at least one explicit Dart project with an ID and package
+roots. `init` creates `app` rooted at `./`, with empty scope, exclusions,
+subsystems and nodes. Prepare the Dart package outside Archway before checking
+it, even with empty scope; policy-only queries need no prepared package.
+
 ## Exact status/exit mapping
 
 ```text
-Policy version: 3
-JSON schema version: 5
+Policy version: 4
+JSON schema version: 6
 
 ok: 0
 negative: 1
@@ -46,13 +51,25 @@ versions evolve independently. Check defaults to compact findings; `--detail ful
 adds coverage, facts and input identity. Equivalent failed assignments in compact
 unknowns share ordered `paths`; full retains individual `path` rows.
 
+`tool_versions` contains `archway` and `projects`. After a check accepts a Plan,
+the latter contains every declared project in ID order, including failed,
+cancelled and unopened projects. Each row has `project_id`, the selected binding's
+`adapter_version`, and its own reliably identified `runtime_version`, otherwise
+`null`. A known runtime survives failed admission. These committed values are
+identical in compact and full results. No version-only probes run. Other commands
+and checks failing before Plan acceptance use `projects: []`, including JSON
+usage errors and export diagnostics. A clean export emits no diagnostic JSON.
+
 - [Queries](../../test/query_cli_test.dart) return `negative` for unmatched paths and denied or undetermined permissions.
 - [Check](../../test/cli_test.dart) retains violations when analysis is incomplete. A complete check with violations returns `negative`. Warnings do not change status.
 - [Policy loading](../../lib/src/policy_loading/policy_loader.dart) stops before inspection on invalid policy or read failure. [Cancellation](../../test/policy_loading_cancellation_test.dart) gives `error` before publication and [`incomplete` during inspection](../../test/runtime_failure_test.dart).
 
 Named dependency queries use policy evidence only; source files and prepared projects are
 not required. `priority_unknown` qualifies a proved denial when earlier target evidence
-is missing. For `--specifier` and `examples[].to.specifier`, a `dart:` or `package:`
+is missing. Option/operand grammar and repository paths are checked before loading;
+policy failures precede format-specific selector and specifier errors. Only active
+project namespaces admit named queries. Examples retain their original policy
+pointers. For `--specifier` and `examples[].to.specifier`, a `dart:` or `package:`
 URI must identify the selected key by scheme and first path segment after Dart URI
 parsing. Use a rootless URI without authority. Correct mismatches in the command
 (`usage_error`) or at the example's specifier (`invalid_policy`). Other spellings,

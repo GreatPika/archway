@@ -89,8 +89,9 @@ class Inspection {
     final projects = <Map<String, Object?>>[];
     final facts = <Map<String, Object?>>[];
     final inputs = ObservedInputs(selection.root);
-    String? adapterVersion;
-    String? analysisRuntimeVersion;
+    final orderedProjects = plan?.projects.toList() ?? <PlanProject>[];
+    orderedProjects.sort((a, b) => comparePlanText(a.id, b.id));
+    final evidence = <String, ProjectEvidence>{};
     final runtime = plan == null
         ? null
         : RuntimeProcesses(startProcess, cancelled);
@@ -111,13 +112,9 @@ class Inspection {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
       reachStage('source enumeration');
-      final orderedProjects = plan.projects.toList()
-        ..sort((a, b) => comparePlanText(a.id, b.id));
-      final firstBinding = orderedProjects.isEmpty
-          ? null
-          : bindings.byAdapter[orderedProjects.first.adapter]!;
+      final firstBinding = bindings.byAdapter[orderedProjects.first.adapter]!;
       final early =
-          (firstBinding?.canPrepareBeforeTraversal ?? false) &&
+          firstBinding.canPrepareBeforeTraversal &&
           canIsolateObservations &&
           !runtime.cancelled;
       Future<CanonicalCorpus> localCorpus() => enumerateCorpus(
@@ -132,7 +129,6 @@ class Inspection {
         corpus = await localCorpus();
         reachStage('project admission');
       }
-      adapterVersion = firstBinding?.adapterVersion;
       final opened = <String, _InspectionOpening>{};
       // An opening failure belongs to every affected project, but its original
       // inputs enter the ordered ledger only at that binding's first project.
@@ -172,14 +168,13 @@ class Inspection {
             }
             return (adapter: adapter, failure: null);
           });
-      final evidence = <String, ProjectEvidence>{};
       final sessions = <ProjectSession>[];
       Future<InspectionPreparationEvidence?> Function()? pendingDiscard;
       InspectionPreparationEvidence? preparationEvidence;
       late final InspectionAssessment assessment;
       var failedBeforeRetirement = false;
       try {
-        final preparation = early && firstBinding != null
+        final preparation = early
             ? openBinding(firstBinding).adapter?.preparation
             : null;
         final overlap = early && preparation != null;
@@ -379,8 +374,6 @@ class Inspection {
           inputs.add(input);
         }
       }
-      analysisRuntimeVersion = opened[firstBinding?.format.adapterId]?.adapter
-          ?.analysisRuntimeVersion();
       // All original native inputs are joined; pure consumers share this one
       // immutable qualification view until the later independent replay.
       var structuralConflicts =
@@ -604,8 +597,15 @@ class Inspection {
         'nodes': plan?.nodeCount ?? 0,
       },
       diagnostics,
-      adapterVersion: adapterVersion,
-      analysisRuntimeVersion: analysisRuntimeVersion,
+      projectVersions: [
+        for (final project in orderedProjects)
+          {
+            'project_id': project.id,
+            'adapter_version':
+                bindings.byAdapter[project.adapter]!.adapterVersion,
+            'runtime_version': evidence[project.id]?.runtimeVersion,
+          },
+      ],
     );
     if (complete) onCheckedInputs?.call(_recheckInputs(inputs));
     return report;

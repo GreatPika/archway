@@ -427,20 +427,20 @@ void main() {
     );
   });
   test(
-    'JSON v5 requires exact query and export shapes and rejects old versions',
+    'JSON v6 requires exact query and export shapes and rejects old versions',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-wire-version-',
       );
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 3\nprojects: []\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
+        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
       );
       expect(
         jsonObject(
           jsonObject(schemas['policy']!['properties'])['version'],
         )['const'],
-        3,
+        4,
       );
       for (final args in [
         ['validate'],
@@ -460,7 +460,7 @@ void main() {
         expect(exporting ? out.toString() : err.toString(), '');
         final validator =
             validators[exporting ? 'export-diagnostics' : 'public-result']!;
-        expect(frame['schema_version'], 5);
+        expect(frame['schema_version'], 6);
         expect(validator.errors(frame), isEmpty, reason: '$args');
         expect(
           validator.errors({...frame, 'schema_version': 3}),
@@ -970,7 +970,12 @@ void main() {
             payload['analysis_complete'] = !incomplete;
             (channel == 'diagnostics' ? report : payload)[channel] = [
               {
-                ...jsonObjects(payload['warnings']).single,
+                'message': 'Fabricated diagnostic.',
+                'rule_pointer': null,
+                'source_range': null,
+                'project_id': null,
+                'path': null,
+                'recovery_hints': <Object?>[],
                 'code': code,
                 'severity': incomplete || violation ? 'error' : 'warning',
               },
@@ -1014,7 +1019,11 @@ void main() {
           payload['analysis_complete'] = false;
         }
         final misplaced = {
-          ...jsonObjects(payload['warnings']).single,
+          'rule_pointer': null,
+          'source_range': null,
+          'project_id': null,
+          'path': null,
+          'recovery_hints': <Object?>[],
           'code': code,
           'severity': incomplete ? 'error' : 'warning',
           'message': 'Fabricated code cycle.',
@@ -1057,7 +1066,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON v5 integer-valued decimals retain the same independently authored
+      // JSON v6 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1133,60 +1142,63 @@ void main() {
       }
     },
   );
-  test('finite cycle inventory rejects coherent edge and finding omissions', () {
-    final policy = _cyclePolicy();
-    final edges = _cycleEdges();
-    for (final change in [
-      'parallel',
-      'closing-and-finding',
-      'fabricated',
-      'coordinate',
-      'duplicate',
-    ]) {
-      final value = _cycleReport(directory, edges);
-      final payload = jsonObject(value['payload']);
-      final reported = jsonObject(payload['facts'])['edges'] as List<Object?>;
-      switch (change) {
-        case 'parallel':
-          reported.removeAt(0);
-        case 'closing-and-finding':
-          reported.removeAt(3);
-          (payload['violations'] as List<Object?>).removeAt(0);
-        case 'fabricated':
-          jsonObject(reported.first)['specifier'] = './fabricated.dart';
-        case 'coordinate':
-          jsonObject(
-            jsonObject(jsonObject(reported.first)['source_range'])['end'],
-          )['column'] = 18;
-        case 'duplicate':
-          reported.add(jsonDecode(jsonEncode(reported.first)));
-      }
-      jsonObject(payload['observed'])['edges'] = reported.length;
-      // A duplicate fact has its own uniqueness gate; every other corruption
-      // remains a valid standalone JSON v5 report and reaches linked comparison.
-      expect(validators['public-result']!.errors(value), isEmpty);
-      if (change != 'duplicate') {
-        expect(() => invariants(value), returnsNormally);
-      }
-      expect(
-        () => verifyLinked(value, policy, expectedCycleEdges: edges),
-        throwsA(
-          isA<FormatException>().having(
-            (error) => error.message,
-            'inventory guard',
-            contains('cycle fact inventory'),
+  test(
+    'finite cycle inventory rejects coherent edge and finding omissions',
+    () {
+      final policy = _cyclePolicy();
+      final edges = _cycleEdges();
+      for (final change in [
+        'parallel',
+        'closing-and-finding',
+        'fabricated',
+        'coordinate',
+        'duplicate',
+      ]) {
+        final value = _cycleReport(directory, edges);
+        final payload = jsonObject(value['payload']);
+        final reported = jsonObject(payload['facts'])['edges'] as List<Object?>;
+        switch (change) {
+          case 'parallel':
+            reported.removeAt(0);
+          case 'closing-and-finding':
+            reported.removeAt(3);
+            (payload['violations'] as List<Object?>).removeAt(0);
+          case 'fabricated':
+            jsonObject(reported.first)['specifier'] = './fabricated.dart';
+          case 'coordinate':
+            jsonObject(
+              jsonObject(jsonObject(reported.first)['source_range'])['end'],
+            )['column'] = 18;
+          case 'duplicate':
+            reported.add(jsonDecode(jsonEncode(reported.first)));
+        }
+        jsonObject(payload['observed'])['edges'] = reported.length;
+        // A duplicate fact has its own uniqueness gate; every other corruption
+        // remains a valid standalone JSON v6 report and reaches linked comparison.
+        expect(validators['public-result']!.errors(value), isEmpty);
+        if (change != 'duplicate') {
+          expect(() => invariants(value), returnsNormally);
+        }
+        expect(
+          () => verifyLinked(value, policy, expectedCycleEdges: edges),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'inventory guard',
+              contains('cycle fact inventory'),
+            ),
           ),
-        ),
-        reason: change,
+          reason: change,
+        );
+      }
+      final reordered = _cycleReport(directory, edges.reversed.toList());
+      expect(
+        () => verifyLinked(reordered, policy, expectedCycleEdges: edges),
+        returnsNormally,
       );
-    }
-    final reordered = _cycleReport(directory, edges.reversed.toList());
-    expect(
-      () => verifyLinked(reordered, policy, expectedCycleEdges: edges),
-      returnsNormally,
-    );
-  });
-  test('JSON v5 linked allows provenance follows original policy order', () {
+    },
+  );
+  test('JSON v6 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1212,11 +1224,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 5;
+      value['schema_version'] = 6;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 5.0;
+      value['schema_version'] = 6.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -1925,9 +1937,15 @@ void _backingPolicyControls(Map<String, ContractSchema> validators) {
 Map<String, Object?> _backingPolicy({
   List<String> public = const ['src/a.dart'],
 }) => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
-  'projects': <Object?>[],
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['src/'],
   'exclude': <Object?>[],
   'nodes': [
@@ -2011,9 +2029,15 @@ const _absolutePathCase = {
 };
 
 Map<String, Object?> _cyclePolicy() => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
-  'projects': <Object?>[],
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['lib/'],
   'exclude': <Object?>[],
   'nodes': [
@@ -2078,7 +2102,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON v5 frame.
+// Keep the literal expected messages beside the complete authored JSON v6 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(

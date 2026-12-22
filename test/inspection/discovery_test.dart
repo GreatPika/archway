@@ -38,7 +38,7 @@ void main() {
       for (final structural in [false, true]) {
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -117,7 +117,7 @@ void main() {
       for (final structural in [false, true]) {
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -218,7 +218,7 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -301,7 +301,7 @@ void main() {
     await Link('${root.path}/z').create('hidden');
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -415,7 +415,7 @@ void main() {
     await Link('${root.path}/package/lib').create('../hidden');
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -512,7 +512,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -618,7 +618,7 @@ void main() {
       ]) {
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -721,7 +721,7 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -852,7 +852,7 @@ void main() {
         final sourceRoot = kind == 'prefix-file' ? '$name/code/' : '$name/';
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -948,7 +948,7 @@ void main() {
           .writeAsString('name: ${path.replaceAll('/', '_')}');
     }
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -1102,7 +1102,7 @@ Future<void> _discoveryBasenamePackages(Directory root) async {
 }
 
 const _discoveryBasenamePolicy = '''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [skip/registered/current.dart, tree/skip/inside/current.dart]
@@ -1283,7 +1283,7 @@ Iterable<(Object?, Object?)> _violationCodesAndPaths(
     jsonObjects(payload['violations']).map((row) => (row['code'], row['path']));
 
 const _discoveryPathExclusionPolicy = '''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: []

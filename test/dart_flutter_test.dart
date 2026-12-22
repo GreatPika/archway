@@ -361,7 +361,8 @@ void main() {
           });
         }
         expect(
-          jsonObject(report['tool_versions'])['dart_sdk'],
+          jsonObjects(jsonObject(report['tool_versions'])['projects'])
+              .single['runtime_version'],
           Platform.version.split(' ').first,
         );
         expect(jsonObject(payload['input_identity'])['rechecked'], true);

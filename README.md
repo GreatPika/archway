@@ -5,12 +5,13 @@ the UI depend on business logic and catch imports that go the other way.
 
 See [Archway’s own rules](architecture.yaml) and [interactive graph](https://greatpika.github.io/archway/).
 
-## Install the preview
+## Install this checkout
 
 Requires Git and Dart SDK `^3.14.0`.
+Run from the repository root of the Git checkout you want to install.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.6.0}}'
+dart install "archway@{git: {url: '$PWD', ref: '$(git rev-parse HEAD)'}}"
 archway --help
 ```
 
@@ -34,7 +35,7 @@ Save this as `architecture.yaml` beside `pubspec.yaml`. The `allows` lists
 let `app` import `core` and forbid the reverse.
 
 ```yaml
-version: 3
+version: 4
 projects:
   - {id: demo, adapter: dart, package_roots: [./]}
 scope: [lib/]
@@ -85,6 +86,9 @@ archway allows --paths lib/app/page.dart lib/core/label.dart
 Run `archway init` at the project root to create `architecture.yaml` and
 `.agents/skills/archway/SKILL.md`. Commit both files to share the skill.
 Use `--no-skill` for policy only. Define the project, scope and modules as above.
+The starter declares `app` at `./` with empty scope. Even before adding source
+scope, checking it requires a Dart package and prepared dependencies: create
+`pubspec.yaml` if needed and run `dart pub get` outside Archway.
 
 For existing projects and upgrades, run `archway skill sync`. It preserves local
 edits. Use `archway skill sync --check` in CI to detect missing or stale guidance.

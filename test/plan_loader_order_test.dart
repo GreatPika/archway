@@ -22,7 +22,7 @@ void main() {
       await expectInvalid(
         {
           ...policy(),
-          'version': 4,
+          'version': 3,
           'scope': [false],
           'unknown/key': true,
         },
@@ -33,12 +33,12 @@ void main() {
       await expectInvalid(
         {
           ...policy(),
-          'version': 4,
+          'version': 3,
           'scope': [false],
         },
         'POLICY_VERSION_UNSUPPORTED',
         '/version',
-        'Only policy version 3 is supported.',
+        'Only policy version 4 is supported.',
       );
       await expectInvalid(
         policy()..remove('subsystems'),
@@ -49,14 +49,20 @@ void main() {
       await expectInvalid(
         {
           'version': 1,
-          'projects': <Object?>[],
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
           'scope': ['./'],
           'exclude': <Object?>[],
           'nodes': <Object?>[],
         },
         'POLICY_VERSION_UNSUPPORTED',
         '/version',
-        'Only policy version 3 is supported.',
+        'Only policy version 4 is supported.',
       );
     },
   );
@@ -153,9 +159,15 @@ void main() {
 }
 
 Map<String, Object?> policy() => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
-  'projects': <Object?>[],
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['./'],
   'exclude': <Object?>[],
   'nodes': <Object?>[],

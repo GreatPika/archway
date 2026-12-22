@@ -679,12 +679,17 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
       final versions = resultJson['tool_versions'] as Map<String, Object?>;
       if (!sameJson(versions, {
         'archway': expectedVersion ?? versions['archway'],
-        'dart_adapter': command.first == 'check' ? '0.1.0' : null,
-        'dart_sdk': command.first == 'check'
-            ? File(p.join(p.dirname(sdkBin), 'version'))
-                  .readAsStringSync()
-                  .trim()
-            : null,
+        'projects': command.first == 'check'
+            ? [
+                {
+                  'project_id': 'app',
+                  'adapter_version': '0.1.0',
+                  'runtime_version': File(p.join(p.dirname(sdkBin), 'version'))
+                      .readAsStringSync()
+                      .trim(),
+                },
+              ]
+            : <Map<String, Object?>>[],
       })) {
         throw StateError('Incorrect installed version metadata: $command');
       }
@@ -716,10 +721,12 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     final policy = File(p.join(project.path, 'architecture.yaml'));
     final starter = loadYaml(policy.readAsStringSync()) as Map;
     final subsystems = starter['subsystems'];
-    if (starter['version'] != 3 ||
+    if (starter['version'] != 4 ||
         subsystems is! List ||
         subsystems.isNotEmpty) {
-      throw StateError('Installed init must create an empty policy version 3.');
+      throw StateError(
+        'Installed init must create an explicit Dart project under policy version 4.',
+      );
     }
     final actualPolicy = await policy.rename(
       p.join(project.path, 'policy.actual.yaml'),
@@ -1293,7 +1300,7 @@ Future<void> _verifyInstalledHtml(
 Future<void> _prepareLinkedDartCorpus(Directory project) async {
   File file(String relative) => File(p.join(project.path, relative));
   file('architecture.yaml').writeAsStringSync('''
-version: 3
+version: 4
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -1455,7 +1462,7 @@ void _verifyPayload(
 // The first-declared subsystem sorts last. A direct
 // grant follows the order, while the observed reverse import has no grant.
 const _layeredPolicy = '''
-version: 3
+version: 4
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]

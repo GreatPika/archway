@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:policy:3",
+  "$id": "urn:archway:policy:4",
   "type": "object",
   "properties": {
     "version": {
       "type": "integer",
-      "const": 3
+      "const": 4
     },
     "intra_module_file_cycles": {
       "type": "boolean"
@@ -36,7 +36,8 @@
           "package_roots"
         ],
         "additionalProperties": false
-      }
+      },
+      "minItems": 1
     },
     "scope": {
       "type": "array",

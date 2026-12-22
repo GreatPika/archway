@@ -19,9 +19,9 @@ Future<Directory> physicalFixture(
   );
   final root = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => root.delete(recursive: true));
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
-projects: []
+projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: $scope
 exclude: $exclude
 nodes: []
@@ -230,7 +230,11 @@ void main() {
       final expectedRoot = await selected.resolveSymbolicLinks();
       expect(await Directory(alias.path).resolveSymbolicLinks(), expectedRoot);
       print('UNICODE_ALIAS_FIXTURE_READY relative_target=Unicode');
-      final report = await checkPhysical(Directory(alias.path), 0);
+      final report = await checkPhysical(
+        Directory(alias.path),
+        0,
+        bindings: inertDartBindings,
+      );
       expect(report['resolved_root'], expectedRoot);
     },
   );
@@ -278,7 +282,11 @@ void main() {
       );
       expect(await Directory(alias.path).resolveSymbolicLinks(), expectedRoot);
       print('ABSOLUTE_ALIAS_FIXTURE_READY tag=0xa000000c');
-      final report = await checkPhysical(Directory(alias.path), 0);
+      final report = await checkPhysical(
+        Directory(alias.path),
+        0,
+        bindings: inertDartBindings,
+      );
       expect(report['resolved_root'], expectedRoot);
     },
     skip: !Platform.isWindows
@@ -363,7 +371,11 @@ try {
       );
       expect(await Directory(alias.path).resolveSymbolicLinks(), expectedRoot);
       print('JUNCTION_FIXTURE_READY tag=0xa0000003');
-      final report = await checkPhysical(Directory(alias.path), 0);
+      final report = await checkPhysical(
+        Directory(alias.path),
+        0,
+        bindings: inertDartBindings,
+      );
       expect(report['resolved_root'], expectedRoot);
     },
     skip: !Platform.isWindows ? 'Requires Windows junction evidence.' : false,
@@ -381,7 +393,7 @@ try {
             .writeAsString('class Fixture {}');
         var replaced = false;
         final report = await runZoned(
-          () => checkPhysical(root, 2),
+          () => checkPhysical(root, 2, bindings: inertDartBindings),
           zoneValues: {
             #archwayBeforeObservationCanonical: (String path) {
               if (replaced || File(path).uri != source.uri) {
@@ -423,7 +435,7 @@ try {
         markTestSkipped('Requires a case-insensitive filesystem.');
         return;
       }
-      final report = await checkPhysical(root, 2);
+      final report = await checkPhysical(root, 2, bindings: inertDartBindings);
       expect(jsonObject(report['payload'])['analysis_complete'], isFalse);
       expect(
         jsonObjects(jsonObject(report['payload'])['unknowns'])
@@ -439,7 +451,7 @@ try {
     await source.writeAsString('class Fixture {}');
     var replaced = false;
     final report = await runZoned(
-      () => checkPhysical(root, 2),
+      () => checkPhysical(root, 2, bindings: inertDartBindings),
       zoneValues: {
         #archwayBeforeInventoryEntryStat: (String path) {
           if (!replaced && File(path).uri == source.uri) {
@@ -466,7 +478,7 @@ try {
       final source = File('${root.path}/gone.dart');
       await source.writeAsString('class Fixture {}');
       final report = await runZoned(
-        () => checkPhysical(root, 2),
+        () => checkPhysical(root, 2, bindings: inertDartBindings),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
             if (File(path).uri == source.uri && source.existsSync()) {
@@ -488,7 +500,7 @@ try {
     await File('${root.path}/architecture.yaml')
         .rename('${root.path}/policy.actual.yaml');
     await Link('${root.path}/architecture.yaml').create('policy.actual.yaml');
-    final report = await checkPhysical(root, 0);
+    final report = await checkPhysical(root, 0, bindings: inertDartBindings);
     expect(
       jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
       contains(
@@ -507,7 +519,7 @@ try {
     () async {
       final root = await physicalFixture('[é.dart]', '[]');
       await File('${root.path}/e\u0301.dart').writeAsString('class Fixture {}');
-      final report = await checkPhysical(root, 2);
+      final report = await checkPhysical(root, 2, bindings: inertDartBindings);
       expect(report['status'], 'incomplete');
       expect(
         jsonObjects(jsonObject(report['payload'])['unknowns']).single['code'],
@@ -528,7 +540,11 @@ try {
         final root = await physicalFixture(scope, '[]');
         await Link('${root.path}/link.dart').create('absent.dart');
         await Link('${root.path}/linked').create('absent-directory');
-        final report = await checkPhysical(root, 2);
+        final report = await checkPhysical(
+          root,
+          2,
+          bindings: inertDartBindings,
+        );
         expect(report['status'], 'incomplete');
         expect(
           jsonObject(jsonObject(report['payload'])['observed'])['files'],
@@ -550,7 +566,11 @@ try {
         if (!directory) await Directory('${root.path}/lib').create();
         await Link('${root.path}/$path')
             .create(directory ? outside.path : target.path);
-        final report = await checkPhysical(root, 2);
+        final report = await checkPhysical(
+          root,
+          2,
+          bindings: inertDartBindings,
+        );
         expect(report['status'], 'incomplete');
         final payload = jsonObject(report['payload']);
         expect(payload['analysis_complete'], false);
@@ -587,6 +607,7 @@ try {
         final report = await checkPhysical(
           root,
           selected ? 2 : 0,
+          bindings: inertDartBindings,
         ).timeout(const Duration(seconds: 5));
         expect(report['status'], selected ? 'incomplete' : 'ok');
         final payload = jsonObject(report['payload']);
@@ -618,7 +639,7 @@ try {
     () async {
       final root = await physicalFixture('[./]', '[ignored/]');
       await Link('${root.path}/ignored').create('ignored');
-      final report = await checkPhysical(root, 0);
+      final report = await checkPhysical(root, 0, bindings: inertDartBindings);
       expect(jsonObject(report['payload'])['unknowns'], isEmpty);
       expect(
         jsonObject(jsonObject(report['payload'])['input_identity'])['aliases'],
@@ -637,7 +658,7 @@ try {
     ]) {
       final root = await physicalFixture('[./]', '[]');
       await File('${root.path}/$name').writeAsString('');
-      final report = await checkPhysical(root, 2);
+      final report = await checkPhysical(root, 2, bindings: inertDartBindings);
       expect(report['status'], 'incomplete', reason: name);
       expect(jsonObject(report['payload'])['unknowns'], isNotEmpty);
     }
@@ -646,7 +667,7 @@ try {
   test('a literal POSIX backslash filename cannot become a clean absent portable path', () async {
     final root = await physicalFixture('[./]', '[]');
     await File('${root.path}/bad\\name.dart').writeAsString('class Fixture {}');
-    final report = await checkPhysical(root, 2);
+    final report = await checkPhysical(root, 2, bindings: inertDartBindings);
     expect(report['status'], 'incomplete');
     expect(jsonObject(report['payload'])['analysis_complete'], false);
     expect(jsonObject(report['payload'])['unknowns'], isNotEmpty);
@@ -663,7 +684,7 @@ try {
   test('an explicitly excluded scope alias is skipped without resolving its target', () async {
     final root = await physicalFixture('[ignored/]', '[ignored/]');
     await Link('${root.path}/ignored').create('missing');
-    final report = await checkPhysical(root, 0);
+    final report = await checkPhysical(root, 0, bindings: inertDartBindings);
     expect(report['status'], 'ok');
     expect(jsonObject(report['payload'])['analysis_complete'], true);
     expect(jsonObject(report['payload'])['observed'], {

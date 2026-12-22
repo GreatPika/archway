@@ -947,9 +947,15 @@ void main() {
 }
 
 const _graphPolicy = {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
-  'projects': <Object?>[],
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['src/'],
   'exclude': <Object?>[],
   'nodes': [
@@ -1026,12 +1032,8 @@ void _expectWriteFailure(
   final frame = jsonObject(jsonDecode(result.$3));
   expect(frame, {
     'command': 'export',
-    'schema_version': 5,
-    'tool_versions': {
-      'archway': archwayVersion,
-      'dart_adapter': null,
-      'dart_sdk': null,
-    },
+    'schema_version': 6,
+    'tool_versions': {'archway': archwayVersion, 'projects': <Object?>[]},
     'resolved_root': selection.root,
     'policy_path': selection.policyPath,
     'policy_hash': hash,

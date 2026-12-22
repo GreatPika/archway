@@ -41,7 +41,6 @@ final dartAdapterBinding = InspectionAdapterBinding(
     return InspectionAdapter(
       admit: adapter.admit,
       preparation: (start: adapter._start, discard: adapter._discard),
-      analysisRuntimeVersion: () => adapter.sdkVersion,
     );
   },
 );

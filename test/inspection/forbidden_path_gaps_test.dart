@@ -236,9 +236,15 @@ Future<void> _exactOwner() async {
     await blocked.writeAsString('class Blocked {}');
 
     final policy = {
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['lib/'],
       'exclude': <String>[],
       'nodes': [
@@ -311,7 +317,7 @@ Future<void> _mainOwner() async {
       (true, false),
     ]) {
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -557,7 +563,7 @@ Future<void> _predicates() async {
         knownName == null ? 'description: unnamed' : 'name: $knownName',
       );
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -695,7 +701,7 @@ Future<void> _qualification() async {
           ? 'lib/gap/sub/unread.dart'
           : 'lib/gap/other/unread.dart';
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -833,9 +839,15 @@ Future<void> _completedOwner() async {
     await File('${root.path}/a/other.dart').writeAsString('class Other {}');
     await File('${root.path}/b/blocked.dart').writeAsString('class Blocked {}');
     final policy = {
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['./'],
       'exclude': <String>[],
       'nodes': [
@@ -926,7 +938,7 @@ Future<void> _membershipQualification() async {
         await File('${gap.path}/blocked.dart').create(recursive: true);
       }
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -1278,7 +1290,7 @@ Map<String, Object?> _pendingPolicy(
   List<String> membershipExclude = const [],
   List<String> exempt = const [],
 }) => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -1631,7 +1643,7 @@ Map<String, Object?> _casePolicy({
       ),
   ];
   return {
-    'version': 3,
+    'version': 4,
     'subsystems': <Object?>[],
     'projects': [
       {
@@ -1976,7 +1988,7 @@ Future<void> _mixedDomains({
       await file.writeAsString('fixture');
     }
     final policy = {
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         for (final (id, adapter) in [('app', 'dart'), ('other', 'fixture')])
@@ -2395,7 +2407,7 @@ Future<void> _mixedFoldedCoverage() async {
       await File('${root.path}/pkg/$basename').writeAsString('fixture');
     }
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -2555,7 +2567,7 @@ Future<void> _mixedMainOwners({bool customBasenames = false}) async {
         ? {'app': 'native-pubspec.meta', 'other': 'native-unit.meta'}
         : {'app': 'pubspec.yaml', 'other': 'unit.meta'};
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {

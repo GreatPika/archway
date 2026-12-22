@@ -1,5 +1,4 @@
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
-import 'package:archway/src/core/plan/project_format.dart';
 // Native Inspection and finite Assessment proofs require their explicit boundary types; a barrel would obscure the separate proof claims.
 // ignore_for_file: number-of-imports
 
@@ -29,9 +28,7 @@ void main() {
     for (final canonical in [true, false]) {
       final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final plan = Plan.validated(
-        PlanVocabulary({
-          project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({project.id: project}),
         ['peer/'],
         [],
         [
@@ -235,9 +232,7 @@ void main() {
         {'lib/': '/structure/discovery/workspace/source_roots/0'},
       );
       final plan = Plan.validated(
-        PlanVocabulary({
-          project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({project.id: project}),
         ['peer/'],
         [],
         [
@@ -367,7 +362,7 @@ void main() {
             if (scenario == 'main-projects') next,
           ])
             project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        }),
         scenario == 'same-domain'
             ? ['lib/a.dart', 'lib/b.dart', 'peer/']
             : ['lib/', 'peer/'],
@@ -729,7 +724,7 @@ void main() {
       'forbidden': ['reserved'],
     };
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {

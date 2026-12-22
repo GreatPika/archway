@@ -853,11 +853,9 @@ final class PlanVocabulary {
 
   // Exact extension and namespace claims share one ordered conflict transaction.
   // building them together preserves the same later-project attribution.
-  // ignore: halstead-volume, cyclomatic-complexity
-  factory PlanVocabulary(
-    Map<String, PlanProject> projects,
-    ProjectFormats supplied,
-  ) {
+  // Current HV 1111.795 preserves this one conflict transaction; CC 9 needs no exception.
+  // ignore: halstead-volume
+  factory PlanVocabulary(Map<String, PlanProject> projects) {
     final extensions = <String, List<PlanProject>>{};
     final namespaces = <String, ProjectFormat>{};
     final seen = <ProjectFormat>{};
@@ -875,15 +873,6 @@ final class PlanVocabulary {
         if (namespaces.containsKey(namespace)) {
           throw ProjectVocabularyConflict(project);
         }
-        namespaces[namespace] = format;
-      }
-    }
-    if (projects.isEmpty && supplied.byAdapter.length == 1) {
-      final format = supplied.single;
-      for (final extension in format.sourceExtensions) {
-        extensions[extension] = [];
-      }
-      for (final namespace in format.useNamespaces) {
         namespaces[namespace] = format;
       }
     }

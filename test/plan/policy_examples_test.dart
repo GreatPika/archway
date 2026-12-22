@@ -9,8 +9,8 @@ import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:test/test.dart';
 
 const _base = '''
-version: 3
-projects: []
+version: 4
+projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/, unowned/]
 exclude: [ui/excluded/, billing/excluded/]
 subsystems: []

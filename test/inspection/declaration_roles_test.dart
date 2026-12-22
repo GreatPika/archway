@@ -1,4 +1,3 @@
-import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
@@ -32,9 +31,7 @@ void main() {
       ('logical/', 'logical/pubspec.yaml', null),
     ]) {
       final plan = Plan.validated(
-        PlanVocabulary({
-          project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({project.id: project}),
         ['logical/', 'core/'],
         [],
         [
@@ -131,9 +128,7 @@ void main() {
       PlanProject('b', dartProjectFormat, ['./'], 1),
     ];
     final plan = Plan.validated(
-      PlanVocabulary({
-        for (final project in projects) project.id: project,
-      }, ProjectFormats([dartProjectFormat])),
+      PlanVocabulary({for (final project in projects) project.id: project}),
       [],
       [],
       [
@@ -229,9 +224,7 @@ void main() {
       'lib/core/api.dart',
     );
     final pathPlan = Plan.validated(
-      PlanVocabulary({
-        for (final project in projects) project.id: project,
-      }, ProjectFormats([dartProjectFormat])),
+      PlanVocabulary({for (final project in projects) project.id: project}),
       ['lib/'],
       [],
       [
@@ -397,9 +390,7 @@ void main() {
           ? 'pubspec.yaml'
           : 'lib/app/pubspec.yaml';
       final orderedPlan = Plan.validated(
-        PlanVocabulary({
-          for (final project in projects) project.id: project,
-        }, ProjectFormats([dartProjectFormat])),
+        PlanVocabulary({for (final project in projects) project.id: project}),
         ['lib/'],
         [],
         pathPlan.nodes,

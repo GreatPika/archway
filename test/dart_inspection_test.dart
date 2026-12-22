@@ -710,7 +710,7 @@ void main() {
       );
       expect(attempts, 1);
       expect(launches, 0);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions.single['runtime_version'], isNull);
       expect(report.payload['tool_errors'], [
         {
           'code': 'DART_SDK_UNAVAILABLE',
@@ -1372,7 +1372,8 @@ void main() {
         true,
       );
       expect(
-        jsonObject(report['tool_versions'])['dart_sdk'],
+        jsonObjects(jsonObject(report['tool_versions'])['projects'])
+            .single['runtime_version'],
         Platform.version.split(' ').first,
       );
       final sdkMetadata = File.fromUri(
@@ -2342,7 +2343,7 @@ void main() {
           contains('DART_ANALYSIS_FAILED'),
         );
         expect(
-          report.analysisRuntimeVersion,
+          report.projectVersions.single['runtime_version'],
           Platform.version.split(' ').first,
         );
       },
@@ -2548,7 +2549,7 @@ Future<void> main(List<String> args) async {
     },
   ).check(RepositorySelection(args.single));
   stdout.writeln(jsonEncode({'status': report.status, 'payload': report.payload,
-    'sdk_version': report.analysisRuntimeVersion, 'launches': launches}));
+    'sdk_version': report.projectVersions.single['runtime_version'], 'launches': launches}));
 }
 """);
   final kernel = File.fromUri(temporary.uri.resolve('check.dill'));

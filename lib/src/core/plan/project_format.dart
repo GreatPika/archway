@@ -187,6 +187,4 @@ final class ProjectFormats {
     return ProjectFormats._(Map.unmodifiable(byAdapter));
   }
   ProjectFormats._(this.byAdapter);
-
-  ProjectFormat get single => byAdapter.values.single;
 }

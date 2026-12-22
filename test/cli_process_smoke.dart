@@ -89,16 +89,17 @@ class _CliProbe {
     return value;
   }
 
-  // Each view observes actual process exit, streams and authored row locations
-  // against the same absent-file policy, without a discoverable analysis runtime.
-  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+  // Each view keeps actual exit/status, streams, byte hashes and original authored
+  // pointers in one absent-file policy transaction without an analysis runtime.
+  // Keep those oracles together; its measured maintainability index is 0.49.
+  // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
   Future<void> checkExamples() async {
     final root = Directory(p.join(base.path, 'examples root'))..createSync();
     const name = 'selected.yaml';
     final policy = File(p.join(root.path, name));
     const header = """
-version: 3
-projects: []
+version: 4
+projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/]
 exclude: []
 subsystems: []
@@ -119,14 +120,20 @@ examples:
       policy.writeAsBytesSync(bytes);
       for (final command in ['validate', 'check']) {
         final args = ['--root', root.path, command, '--policy', name];
-        final value = await invoke(args, failed ? 2 : 0);
+        final checking = command == 'check';
+        final value = await invoke(args, failed || checking ? 2 : 0);
         _check(value['policy_path'] == name, '$command: selected policy');
         _check(
           value['policy_hash'] == 'sha256:${sha256.convert(bytes)}',
           '$command: accepted bytes',
         );
         _check(
-          value['status'] == (failed ? 'invalid_policy' : 'ok'),
+          value['status'] ==
+              (failed
+                  ? 'invalid_policy'
+                  : checking
+                  ? 'incomplete'
+                  : 'ok'),
           '$command: example status',
         );
         final diagnostics = jsonObjects(value['diagnostics']);
@@ -155,6 +162,7 @@ examples:
             '$command: exact reason and governing pointer',
           );
         }
+        if (checking && !failed) _checkUnavailableRuntime(value);
         final retired = await invoke([...args, '--format=text'], 64);
         _check(retired['status'] == 'usage_error', '$command: retired text');
         count++;
@@ -217,7 +225,7 @@ examples:
     _check(
       sameJson(validated['payload'], {
         'policy_valid': true,
-        'projects': 0,
+        'projects': 1,
         'nodes': 0,
       }),
       'dart: validation payload',
@@ -225,9 +233,9 @@ examples:
     _check(
       sameJson(
         jsonObjects(validated['diagnostics']).map((d) => d['code']).toList(),
-        ['EMPTY_PLAN'],
+        <Object?>[],
       ),
-      'dart: expected EMPTY_PLAN',
+      'dart: explicit starter has no warnings',
     );
     final conflict = await invoke([
       'init',
@@ -283,11 +291,15 @@ examples:
         ['validate'],
         ['check'],
       ]) {
-        final result = await policyCommand(args, 0);
+        final checking = args.first == 'check';
+        final result = await policyCommand(args, checking ? 2 : 0);
         _check(
-          result['status'] == 'ok' && result['policy_hash'] == expectedHash,
+          result['status'] == (checking ? 'incomplete' : 'ok') &&
+              result['policy_hash'] == expectedHash &&
+              jsonObject(result['payload'])['policy_valid'] == true,
           '$args: $kind policy result or exact-byte hash changed',
         );
+        if (checking) _checkUnavailableRuntime(result);
       }
     }
 
@@ -359,6 +371,29 @@ examples:
       await rejectedPolicy();
       policyPath.deleteSync();
     }
+  }
+
+  void _checkUnavailableRuntime(Map<String, Object?> result) {
+    final payload = jsonObject(result['payload']);
+    _check(
+      result['status'] == 'incomplete' &&
+          payload['policy_valid'] == true &&
+          payload['analysis_complete'] == false &&
+          sameJson(
+            jsonObjects(payload['tool_errors'])
+                .map((row) => row['code'])
+                .toList(),
+            ['DART_SDK_NOT_FOUND', 'DART_SDK_UNAVAILABLE'],
+          ) &&
+          sameJson(jsonObject(result['tool_versions'])['projects'], [
+            {
+              'project_id': 'app',
+              'adapter_version': '0.1.0',
+              'runtime_version': null,
+            },
+          ]),
+      'PATH-cleared check must retain its accepted project and unavailable SDK: $result',
+    );
   }
 
   // Grammar refusals and informational commands must retain their selected stream and exact installed transport contract.

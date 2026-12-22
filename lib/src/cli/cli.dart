@@ -40,7 +40,7 @@ class CLI {
     late final CliRenderer renderer;
     final String root;
     try {
-      invocation.parse(args, formats: bindings.formats);
+      invocation.parse(args);
       renderer = CliRenderer(
         streams,
         compact: invocation.options['--detail'] != 'full',
@@ -117,7 +117,7 @@ class CLI {
     final exporting = invocation.command == 'export';
     if (plan != null && !exporting) {
       try {
-        invocation.admitDependency(plan.formatsByNamespace.values);
+        invocation.admitDependency(plan.formatsByNamespace);
       } on FormatException catch (error) {
         return cliUsage(renderer.streams, invocation.command, error.message);
       }

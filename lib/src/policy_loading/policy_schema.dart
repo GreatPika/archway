@@ -52,12 +52,12 @@ PlanVocabulary validatePolicySchema(
       );
     }
   }
-  if (policy['version'] != 3) {
+  if (policy['version'] != policyVersion) {
     throw const PolicyAdmissionError(
       PolicyDiagnostic(
         'POLICY_VERSION_UNSUPPORTED',
         'error',
-        'Only policy version 3 is supported.',
+        'Only policy version $policyVersion is supported.',
         '/version',
       ),
     );
@@ -151,6 +151,9 @@ PlanVocabulary _validateShape(
 // any rule can consult this generation's active vocabulary.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
+  if (projects.length < policyMinimumProjects) {
+    throw _invalidShape('/projects');
+  }
   for (var i = 0; i < projects.length; i++) {
     final error = _validateProject(projects[i], '/projects/$i', formats);
     if (error != null) throw _invalidShape(error);
@@ -197,7 +200,7 @@ PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
   }
   final PlanVocabulary vocabulary;
   try {
-    vocabulary = PlanVocabulary(bound, formats);
+    vocabulary = PlanVocabulary(bound);
   } on ProjectVocabularyConflict catch (error, stack) {
     Error.throwWithStackTrace(
       _invalidShape('/projects/${error.project.policyIndex}/adapter'),

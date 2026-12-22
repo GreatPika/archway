@@ -35,13 +35,68 @@ Future<Map<String, Object?>> _run(
   return result;
 }
 
+// Starter bytes, planned-query admission and unsupported versions share the
+// current public publication boundary and runner (61 SLOC, HV 2726.490).
+// ignore: source-lines-of-code, halstead-volume
 void main() {
+  test('init previews and creates an explicit policy 4 project', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-explicit-init-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final preview = await _run(root, ['init', '--dry-run', '--no-skill'], 0);
+    final planned = jsonObjects(jsonObject(preview['payload'])['planned_files'])
+        .single;
+    expect(planned['path'], 'architecture.yaml');
+    expect(planned['content'], '''# Archway: dart template
+version: 4
+subsystems: []
+projects:
+  - id: app
+    adapter: dart
+    package_roots: [./]
+scope: []
+exclude: []
+nodes: []
+''');
+    expect(await root.list().length, 0);
+    await _run(root, ['init', '--no-skill'], 0);
+    expect(
+      await File('${root.path}/architecture.yaml').readAsString(),
+      planned['content'],
+    );
+    await _run(root, ['validate'], 0);
+  });
+  test(
+    'explicit policy 4 projects authorize planned paths in response 6',
+    () async {
+      final root = await dartFixture(
+        policy: _policy.replaceFirst('version: 4', 'version: 4'),
+      );
+      final result = await _run(root, [
+        'allows',
+        '--paths',
+        'lib/app/a.dart',
+        'lib/core/future.dart',
+      ], 0);
+      expect(result['status'], 'ok');
+      expect(jsonObject(result['payload'])['policy_decision'], 'allowed');
+      expect(result['schema_version'], 6);
+      final versions = jsonObject(result['tool_versions']);
+      expect(versions.keys, unorderedEquals(['archway', 'projects']));
+      expect(
+        versions['archway'],
+        isA<String>().having((v) => v.isNotEmpty, 'nonempty', isTrue),
+      );
+      expect(versions['projects'], isEmpty);
+    },
+  );
   test('unsupported policy versions fail before inspection in the current envelope', () async {
     final root = await dartFixture(
-      policy: dartPolicy.replaceFirst('version: 3', 'version: 2'),
+      policy: dartPolicy.replaceFirst('version: 4', 'version: 2'),
     );
     final result = await _run(root, ['check'], 2);
-    expect(result['schema_version'], 5);
+    expect(result['schema_version'], 6);
     expect(
       jsonObjects(result['diagnostics']).single['code'],
       'POLICY_VERSION_UNSUPPORTED',
@@ -96,11 +151,11 @@ structure:
         'lib/app/a.dart',
         'lib/core/future.dart',
       ], 0);
-      expect(future['schema_version'], 5);
+      expect(future['schema_version'], 6);
       final node = await _run(root, ['node', 'core'], 0);
       expect(jsonObject(jsonObject(node['payload'])['node'])['public'], 'all');
       final check = await _run(root, ['check'], 0);
-      expect(check['schema_version'], 5);
+      expect(check['schema_version'], 6);
       expect(jsonObject(check['payload'])['violations'], isEmpty);
     },
   );

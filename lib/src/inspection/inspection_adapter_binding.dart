@@ -66,15 +66,10 @@ typedef InspectionPreparationEvidence = ({
 /// Bound factual operations; native state never crosses the acquisition seam.
 final class InspectionAdapter {
   final Future<ProjectSession> Function(ProjectRequest request) admit;
-  final String? Function() analysisRuntimeVersion;
   final ({
     Future<void> Function(String, PlanProject) start,
     Future<InspectionPreparationEvidence?> Function() discard,
   })?
   preparation;
-  const InspectionAdapter({
-    required this.admit,
-    required this.analysisRuntimeVersion,
-    this.preparation,
-  });
+  const InspectionAdapter({required this.admit, this.preparation});
 }
