@@ -1,6 +1,6 @@
 # ADR-0005: Separate evidence collection from policy assessment
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-11-29
 - Implementation state: implemented
 - Current owners:
@@ -9,7 +9,7 @@
   - lib/src/core/assessment/assessment.dart
   - lib/src/core/assessment/report.dart
 - Supersedes: none
-- Superseded by: none
+- Superseded by: ADR-0011
 - Retired on: none
 
 ## Context
