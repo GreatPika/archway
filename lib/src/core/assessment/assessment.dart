@@ -1903,11 +1903,12 @@ class InspectionAssessment {
   }
 
   void _checkDirective(
-    StructuralConfiguration rules,
+    Plan plan,
     DirectDependencyFact fact,
     String project,
     Map<String, Object?> dependency,
   ) {
+    final rules = plan.structure;
     if (rules.forbidSelfDependencies &&
         fact.target is DirectLocalTarget &&
         (fact.target as DirectLocalTarget).path == fact.source) {
@@ -1923,7 +1924,7 @@ class InspectionAssessment {
         ),
       );
     }
-    if (!rules.strictLibraries) return;
+    if (!plan.strictLibrariesFor(project)) return;
     final part =
         fact.kind == DirectDirectiveKind.part ||
         fact.kind == DirectDirectiveKind.partOf;
@@ -1968,7 +1969,7 @@ class InspectionAssessment {
       localPair?.source?.ownerId ?? sourceOwnership?.ownerId,
       localPair?.target.ownerId,
     );
-    _checkDirective(plan.structure, fact, projectId, dependency);
+    _checkDirective(plan, fact, projectId, dependency);
     if (fact.target case DirectLocalTarget(path: final path?)
         when !plan.forbiddenDependencies.isEmpty) {
       _recordDirectViolations(
@@ -2009,7 +2010,7 @@ class InspectionAssessment {
     final ownership = _files[fact.source]?.ownership;
     final targetOwner = plan.declaredDependencyOwner(target.dependencyKey);
     final dependency = dependencyWire(fact, ownership?.ownerId, targetOwner);
-    _checkDirective(plan.structure, fact, projectId, dependency);
+    _checkDirective(plan, fact, projectId, dependency);
     if (!plan.hasNonlocalConstraints && plan.forbiddenDependencies.isEmpty) {
       return false;
     }

@@ -102,7 +102,6 @@ ProjectFormat _format(
 
 // Each mixed boundary scenario keeps private effect providers and literal
 // expectations beside its setup; splitting captures would hide lifecycle order.
-// Measured volume 21744.719, nesting 5, complexity 19, maintainability 0.296.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
   test(
@@ -410,6 +409,7 @@ void main() {
     }
     var includeCrossFormatFact = true;
     final events = <String>[];
+    final strictRequests = <bool>[];
     final alternate = InspectionAdapterBinding(
       format: _alternate,
       adapterVersion: 'mixed-fixture',
@@ -419,6 +419,7 @@ void main() {
         return InspectionAdapter(
           admit: (request) async {
             events.add('admit:${request.project.id}');
+            strictRequests.add(request.strictLibraries);
             expect(request.expectedFiles, [
               'units/app/main.unit',
               'units/shared/base.unit',
@@ -471,6 +472,7 @@ void main() {
                       ),
                       kind: DirectDirectiveKind.importDirective,
                       specifier: target,
+                      canonicalSpecifier: false,
                       typeOnly: false,
                       target: DirectLocalTarget(
                         path: target,
@@ -555,6 +557,45 @@ void main() {
       },
     );
     expect(events, ['open', 'admit:alternate', 'acquire', 'retire']);
+    final strictPolicy = _sharedVerdictPolicy(mixed: true);
+    jsonObjects(strictPolicy['nodes'])[2]['allows'] = ['shared', 'native_app'];
+    final nativeSource = File('${root.path}/lib/app/main.dart');
+    await nativeSource.writeAsString('void main() {}\n');
+    for (final strict in [false, true]) {
+      strictPolicy['structure'] = {'strict_libraries': strict};
+      await File('${root.path}/architecture.yaml')
+          .writeAsString(jsonEncode(strictPolicy));
+      strictRequests.clear();
+      final allowed = await Inspection(bindings: bindings)
+          .check(RepositorySelection(root.path));
+      expect(
+        allowed.status,
+        'ok',
+        reason: jsonEncode([allowed.diagnostics, allowed.payload]),
+      );
+      expect(allowed.payload['violations'], isEmpty);
+      expect(allowed.payload['unknowns'], isEmpty);
+      expect(allowed.payload['tool_errors'], isEmpty);
+      expect(jsonObject(allowed.payload['observed'])['edges'], 1);
+      expect(strictRequests, [false]);
+    }
+    // The escaped separator resolves normally but is not canonical URI spelling.
+    await nativeSource.writeAsString(
+      "import '..\\x2fcore/private.dart';\nvoid main() {}\n",
+    );
+    strictRequests.clear();
+    final strictDart = await Inspection(bindings: bindings)
+        .check(RepositorySelection(root.path));
+    expect(strictDart.status, 'negative');
+    expect(strictDart.payload['unknowns'], isEmpty);
+    expect(strictDart.payload['tool_errors'], isEmpty);
+    final nativeViolation = jsonObjects(strictDart.payload['violations'])
+        .single;
+    expect(nativeViolation['code'], 'NONCANONICAL_DEPENDENCY_URI');
+    expect(nativeViolation['path'], 'lib/app/main.dart');
+    expect(nativeViolation['project_id'], 'native');
+    expect(nativeViolation['rule_pointer'], '/structure/strict_libraries');
+    expect(strictRequests, [false]);
   });
   test('mixed verdict fixture has a healthy native Dart control', () async {
     final root = await dartFixture(

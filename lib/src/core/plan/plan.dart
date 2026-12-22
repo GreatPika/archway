@@ -139,6 +139,11 @@ class Plan {
     (format) => format.sourceSuffixMayMatch(suffix),
   );
 
+  /// Shared applicability for acquisition requests and admitted facts.
+  bool strictLibrariesFor(String project) =>
+      structure.strictLibraries &&
+      projectsById[project]!.format.supportsStrictLibraries;
+
   Set<String> entryFileKeysFor(String project) =>
       _entryKeysByFormat[projectsById[project]?.format] ?? const {};
 

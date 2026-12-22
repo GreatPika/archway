@@ -61,6 +61,9 @@ final class ProjectFormat {
   final Set<String> sourceExtensions;
   final String mainManifestBasename;
 
+  /// Whether strict library URI and part rules apply to this format.
+  final bool supportsStrictLibraries;
+
   /// Ordered section IDs mapped to whether required native names are permitted.
   final Map<String, bool> declarationSections;
   final NativeNameAlphabet nativeNames;
@@ -80,6 +83,7 @@ final class ProjectFormat {
     required this.packageNamespace,
     required Iterable<String> additionalUseNamespaces,
     String? policyUseSelectorPattern,
+    this.supportsStrictLibraries = false,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null

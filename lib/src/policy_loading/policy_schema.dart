@@ -149,7 +149,7 @@ PlanVocabulary _validateShape(
 
 // Project shape, identity and normalized roots are admitted together before
 // any rule can consult this generation's active vocabulary.
-// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
+// ignore: source-lines-of-code, halstead-volume
 PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
   if (projects.length < policyMinimumProjects) {
     throw _invalidShape('/projects');
