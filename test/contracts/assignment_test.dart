@@ -51,28 +51,47 @@ void main() {
     expect(fixtures, hasLength(26));
     for (final fixture in fixtures) {
       final actual = assign(fixture);
+      expect(actual, {
+        'assignment': fixture['expected_assignment'],
+        'candidates': fixture['expected_candidates'],
+        'unresolved_project_ids': fixture['expected_unresolved_project_ids'],
+      }, reason: fixture['id'] as String);
+      final observations = jsonObjects(fixture['observations']);
       expect(
-        actual,
-        fixture['expected_assignment'],
-        reason: fixture['id'] as String,
-      );
-      final candidates = jsonObjects(fixture['candidates']);
-      expect(
-        assign({...fixture, 'candidates': candidates.reversed.toList()}),
+        assign({
+          ...fixture,
+          'projects': jsonObjects(fixture['projects']).reversed.toList(),
+          'observations': [
+            for (final observation in observations.reversed)
+              {
+                ...observation,
+                'cells': jsonObjects(observation['cells']).reversed.toList(),
+              },
+          ],
+        }),
         actual,
         reason: '${fixture['id']}: ordering',
       );
       expect(
         assign({
           ...fixture,
-          'candidates': [...candidates, ...candidates],
+          'observations': [
+            for (final observation in observations)
+              {
+                ...observation,
+                'cells': [
+                  ...jsonObjects(observation['cells']),
+                  ...jsonObjects(observation['cells']),
+                ],
+              },
+          ],
         }),
         actual,
         reason: '${fixture['id']}: duplicates',
       );
-      if (actual == 'assigned') {
+      if (actual['assignment'] == 'assigned') {
         expect({
-          for (final candidate in candidates)
+          for (final candidate in jsonObjects(actual['candidates']))
             (candidate['project_id'], candidate['context_id']),
         }, hasLength(1));
       }
@@ -85,11 +104,27 @@ void main() {
           'assignment supported=$supported discovered=$discovered candidates=$count',
           () {
             final file = {
-              'supported_source': supported,
-              'discovery_complete': discovered,
-              'candidates': [
-                for (var i = 0; i < count; i++)
-                  {'project_id': '$i', 'context_id': 'typescript:$i'},
+              'path': supported ? 'src/a.ts' : 'src/a.js',
+              'projects': [
+                for (var i = 0; i < 2; i++)
+                  {
+                    'id': '$i',
+                    'source_extensions': ['.ts'],
+                  },
+              ],
+              'observations': [
+                for (var i = 0; i < 2; i++)
+                  {
+                    'project_id': '$i',
+                    'discovery_complete': discovered,
+                    'cells': [
+                      if (i < count)
+                        {
+                          'source': supported ? 'src/a.ts' : 'src/a.js',
+                          'context_id': 'typescript:$i',
+                        },
+                    ],
+                  },
               ],
             };
             final expected = !supported
@@ -97,7 +132,17 @@ void main() {
                 : !discovered
                 ? 'failed'
                 : ['missing', 'assigned', 'ambiguous'][count];
-            expect(assign(file), expected);
+            expect(assign(file), {
+              'assignment': expected,
+              'candidates': [
+                if (supported)
+                  for (var i = 0; i < count; i++)
+                    {'project_id': '$i', 'context_id': 'typescript:$i'},
+              ],
+              'unresolved_project_ids': [
+                if (supported && !discovered) ...['0', '1'],
+              ],
+            });
           },
         );
       }

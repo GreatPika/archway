@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:export-diagnostics:5",
+  "$id": "urn:archway:export-diagnostics:6",
   "type": "object",
   "properties": {
     "command": {
       "const": "export"
     },
     "schema_version": {
-      "const": 5
+      "const": 6
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -251,33 +251,43 @@
           "type": "string",
           "minLength": 1
         },
-        "dart_adapter": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "adapter_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "runtime_version": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
             },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "dart_sdk": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
+            "required": [
+              "project_id",
+              "adapter_version",
+              "runtime_version"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
         "archway",
-        "dart_adapter",
-        "dart_sdk"
+        "projects"
       ],
       "additionalProperties": false
     },

@@ -61,6 +61,9 @@ final class ProjectFormat {
   final Set<String> sourceExtensions;
   final String mainManifestBasename;
 
+  /// Whether strict library URI and part rules apply to this format.
+  final bool supportsStrictLibraries;
+
   /// Ordered section IDs mapped to whether required native names are permitted.
   final Map<String, bool> declarationSections;
   final NativeNameAlphabet nativeNames;
@@ -80,6 +83,7 @@ final class ProjectFormat {
     required this.packageNamespace,
     required Iterable<String> additionalUseNamespaces,
     String? policyUseSelectorPattern,
+    this.supportsStrictLibraries = false,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null
@@ -157,10 +161,34 @@ final class ProjectFormat {
   }
 
   bool isSourcePath(String path) =>
-      sourceExtensions.contains(p.extension(path));
+      sourceExtensions.contains(sourcePathExtension(path));
 
   /// Possibility in an incomplete domain, never actual file admission.
   bool sourceSuffixMayMatch(String suffix) => sourceExtensions.any(
     (extension) => suffix.endsWith(extension) || extension.endsWith(suffix),
   );
+}
+
+/// Case-sensitive final extension shared by source recognition and eligibility.
+String sourcePathExtension(String path) => p.extension(path);
+
+/// Immutable descriptor-only input; no project acquisition is retained here.
+final class ProjectFormats {
+  final Map<String, ProjectFormat> byAdapter;
+
+  factory ProjectFormats(Iterable<ProjectFormat> formats) {
+    final byAdapter = <String, ProjectFormat>{};
+    for (final format in formats) {
+      if (byAdapter.containsKey(format.adapterId)) {
+        throw ArgumentError.value(
+          format.adapterId,
+          'formats',
+          'Duplicate descriptor ID.',
+        );
+      }
+      byAdapter[format.adapterId] = format;
+    }
+    return ProjectFormats._(Map.unmodifiable(byAdapter));
+  }
+  ProjectFormats._(this.byAdapter);
 }

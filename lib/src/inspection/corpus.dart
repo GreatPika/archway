@@ -11,7 +11,6 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../core/plan/plan.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/policy_definition.dart';
-import '../core/plan/project_format.dart';
 import '../core/plan/repository_path.dart';
 import '../observations/observations.dart';
 import '../observations/observed_inputs.dart';
@@ -108,7 +107,8 @@ class _CorpusTraversal {
         _PackageProgress.new,
       );
       final prefix = binding.root == './' ? '' : binding.root;
-      final main = '$prefix${plan.format.mainManifestBasename}';
+      final main =
+          '$prefix${progress.profile.project.format.mainManifestBasename}';
       _boundaries.add(
         main,
         _Purpose.probe(main, progress, probe, main: true, expected: true),
@@ -273,10 +273,10 @@ class _CorpusTraversal {
         );
       }
       active = active
-          .where((purpose) => purpose.selects(relative, type, plan.format))
+          .where((purpose) => purpose.selects(relative, type, plan))
           .toList();
       pending = pending
-          .where((purpose) => purpose.selects(relative, type, plan.format))
+          .where((purpose) => purpose.selects(relative, type, plan))
           .toList();
       if (active.isEmpty && pending.isEmpty) return;
       final source = active.where((purpose) => purpose.source).toList();
@@ -386,19 +386,27 @@ class _CorpusTraversal {
           boundary ??= _Boundary();
           final entries = acquired.entries.toList()
             ..sort((a, b) => comparePlanText(a.path, b.path));
-          if (search.isNotEmpty &&
-              entries.any(
-                (entry) =>
-                    p.basename(entry.path) ==
-                        plan.format.mainManifestBasename &&
-                    entry.type == FileSystemEntityType.file,
-              )) {
-            _preparePackages(
-              relative,
-              search,
-              boundary,
-              acquired.observation.canonical,
-            );
+          if (search.isNotEmpty) {
+            final byManifest = <String, Set<_SearchProgress>>{};
+            for (final progress in search) {
+              byManifest
+                  .putIfAbsent(
+                    progress.profile.project.format.mainManifestBasename,
+                    () => {},
+                  )
+                  .add(progress);
+            }
+            for (final entry in entries) {
+              if (entry.type != FileSystemEntityType.file) continue;
+              final applicable = byManifest[p.basename(entry.path)];
+              if (applicable == null) continue;
+              _preparePackages(
+                relative,
+                applicable,
+                boundary,
+                acquired.observation.canonical,
+              );
+            }
           }
           // Broad traversal and MAIN presence use actual entries directly.
           // Only exact boundaries, including newly discovered package endpoints,
@@ -431,8 +439,7 @@ class _CorpusTraversal {
                     (purpose) =>
                         purpose.descend &&
                         matches.any(
-                          (match) =>
-                              purpose.selects(child, match.type, plan.format),
+                          (match) => purpose.selects(child, match.type, plan),
                         ),
                   ),
                 ],
@@ -471,8 +478,7 @@ class _CorpusTraversal {
       } else if (type == FileSystemEntityType.file) {
         await Future<void>.delayed(Duration.zero);
         if (isCancelled()) return;
-        final recognized =
-            source.isNotEmpty && plan.format.isSourcePath(relative);
+        final recognized = source.isNotEmpty && plan.isSourcePath(relative);
         if (!recognized && source.any((purpose) => !purpose.descend)) {
           warnings.add(
             inspectionDiagnostic(
@@ -751,15 +757,8 @@ class _CorpusTraversal {
       // This primary map also owns roots already prepared at an actual visit.
       if (progress.packages.containsKey(root)) continue;
       final probe = progress.packages.putIfAbsent(root, _PackageProgress.new);
-      boundary.add(
-        plan.format.mainManifestBasename,
-        _Purpose.probe(
-          plan.format.mainManifestBasename,
-          progress,
-          probe,
-          main: true,
-        ),
-      );
+      final main = profile.project.format.mainManifestBasename;
+      boundary.add(main, _Purpose.probe(main, progress, probe, main: true));
       for (final sourceRoot in profile.sourceRoots.keys) {
         if (sourceRoot == './') {
           probe.roots[sourceRoot] = SourceRootFact(
@@ -848,13 +847,12 @@ class _Purpose {
         repositoryPathKind(pattern) != RepositoryPathKind.exact &&
         repositoryPathMatches(pattern, path == './' ? path : '$path/'),
   );
-  bool selects(String path, FileSystemEntityType type, ProjectFormat format) {
+  bool selects(String path, FileSystemEntityType type, Plan plan) {
     if (type == FileSystemEntityType.directory) return !excludesDirectory(path);
     if (type == FileSystemEntityType.link) {
       return source
           ? !(excludesDirectory(path) &&
-                (excludes(path) ||
-                    (!format.isSourcePath(path) && scope != path)))
+                (excludes(path) || (!plan.isSourcePath(path) && scope != path)))
           : !excludesDirectory(path) && !excludes(path);
     }
     return !excludes(path);

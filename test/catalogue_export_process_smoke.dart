@@ -97,8 +97,7 @@ class _CatalogueProbe {
         _check(
           sameJson(value['tool_versions'], {
             'archway': jsonObject(value['tool_versions'])['archway'],
-            'dart_adapter': null,
-            'dart_sdk': null,
+            'projects': <Object?>[],
           }),
           '$args: unexpected export version metadata',
         );
@@ -130,11 +129,7 @@ class _CatalogueProbe {
       utf8.decode(empty.stdout).endsWith('flowchart LR\n'),
       'Empty diagram',
     );
-    _check(
-      jsonObjects(_decoded(empty.stderr)['diagnostics'])[0]['code'] ==
-          'EMPTY_PLAN',
-      'Empty-plan warning',
-    );
+    _check(empty.stderr.isEmpty, 'Empty policy diagnostics');
     _check(
       sameJson(_decoded((await invoke(['node'], 0)).stdout)['payload'], {
         'mode': 'catalogue',
@@ -162,9 +157,15 @@ class _CatalogueProbe {
     ];
     policy.writeAsStringSync(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': <Object?>[],
         'exclude': <Object?>[],
         'nodes': nodes.reversed.toList(),

@@ -13,17 +13,25 @@ Future<ProcessResult> _run(Directory root, {bool check = false}) =>
       if (check) '--check',
     ], workingDirectory: root.path);
 
+// One disposable tree binds synthetic schema versions/minimum to every output
+// directory; extracting mutations would obscure that complete setup (HV 1151.016).
+// ignore: halstead-volume
 Directory _fixture() {
   final root = Directory.systemTemp.createTempSync('archway-generation-');
   addTearDown(() => root.deleteSync(recursive: true));
   Directory('${root.path}/contracts/json').createSync(recursive: true);
   Directory('${root.path}/lib/src/core/plan').createSync(recursive: true);
   Directory('${root.path}/lib/src/cli').createSync(recursive: true);
+  Directory('${root.path}/lib/src/bootstrap').createSync(recursive: true);
   for (final name in ['policy', 'public-result']) {
     final path = 'contracts/json/$name.schema.json';
     File(path).copySync('${root.path}/$path');
   }
   _setVersion(root, 'policy', 'version', 9);
+  final policyFile = File('${root.path}/contracts/json/policy.schema.json');
+  final policy = jsonObject(jsonDecode(policyFile.readAsStringSync()));
+  jsonObject(jsonObject(policy['properties'])['projects'])['minItems'] = 2;
+  policyFile.writeAsStringSync(jsonEncode(policy));
   _setVersion(root, 'public-result', 'schema_version', 15);
   File('${root.path}/contracts/manifest.json').writeAsStringSync(
     '{"design_revision":12,"artifact_revision":7,"files":{"gone":"old"}}',
@@ -136,6 +144,16 @@ void _verifyProjections(Directory root, File docs, File export) {
     File('${root.path}/lib/src/core/plan/policy_path_pattern.g.dart')
         .existsSync(),
     isTrue,
+  );
+  final compiled = File(
+    '${root.path}/lib/src/core/plan/policy_path_pattern.g.dart',
+  ).readAsStringSync();
+  expect(compiled, contains('const policyVersion = 9;'));
+  expect(compiled, contains('const policyMinimumProjects = 2;'));
+  expect(
+    File('${root.path}/lib/src/bootstrap/policy_version.g.dart')
+        .readAsStringSync(),
+    contains('const policyVersion = 9;'),
   );
   _verifyResult(root);
   _verifyExport(export);

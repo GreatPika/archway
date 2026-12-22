@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
@@ -31,7 +32,7 @@ void main() {
     await Directory('${root.path}/pkg/DIRECTORY').create();
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -74,7 +75,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path)),
       fseGetTypeSync: (path, followLinks) {
         if (path == deniedPath) {
@@ -191,7 +192,7 @@ void main() {
       await File('${root.path}/pkg/pubspec.yaml').writeAsString('name: actual');
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -240,7 +241,7 @@ void main() {
               }
               throw ProcessException(command, arguments, 'Unavailable SDK');
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       const pointer = '/structure/required_files/0';
@@ -314,7 +315,7 @@ void main() {
       ];
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -368,7 +369,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(
@@ -443,7 +444,7 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -518,7 +519,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
         const pointer = '/structure/required_files/0';
@@ -588,7 +589,7 @@ void main() {
         }
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -625,7 +626,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
         const pointer = '/structure/required_files/0';
@@ -685,7 +686,7 @@ void main() {
         await main.writeAsString('name: $name');
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -741,7 +742,7 @@ void main() {
                   }
                   throw ProcessException(command, arguments, 'Unavailable SDK');
                 },
-            adapter: dartAdapterBinding,
+            bindings: InspectionBindings([dartAdapterBinding]),
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInputRecheck: () {
@@ -876,7 +877,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -941,7 +942,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty, reason: scenario);
       const pointer = '/structure/required_files/0';
@@ -985,6 +986,10 @@ void main() {
   }
 }
 
+// The literal full-domain/pruned-domain comparison retains one fixture and
+// typed acquisition composition; splitting it would obscure the retained gap.
+// The constructor-only migration raises its measured volume to 1027.902.
+// ignore: halstead-volume
 void _testPrunedSourceCoverage() {
   test('pruned source leaves full-domain obligations unavailable', () async {
     final root = await Directory.systemTemp.createTemp(
@@ -1003,7 +1008,7 @@ void _testPrunedSourceCoverage() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(report.diagnostics, isEmpty);
     _expectPrunedSourceObligations(report.payload);
@@ -1044,7 +1049,7 @@ void _expectPrunedSourceObligations(Map<String, Object?> payload) {
 }
 
 const _prunedSourceCoveragePolicy = '''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [pkg/, empty/]

@@ -1,3 +1,8 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
+// Real discovery, native evidence, policy admission and public assessment
+// require their existing owners at this one admitted fixture boundary.
+// ignore_for_file: number-of-imports
+
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
@@ -6,14 +11,79 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/corpus.dart';
+import 'package:archway/src/observations/observed_inputs.dart';
+import 'package:archway/src/observations/observations.dart';
+import 'package:archway/src/core/assessment/input_observation.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/plan.dart';
+import 'package:archway/src/core/plan/project_format.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
 
 // Registration keeps the existing public-boundary scenarios together; each callback owns its assertions and setup.
-// ignore: source-lines-of-code
+// ignore: source-lines-of-code, halstead-volume
 void main() {
+  // The callback asserts exact public assessment rows after real discovery.
+  // ignore: missing-test-assertion
+  test(
+    'mixed forbidden source branches retain their selected format',
+    _mixedDomains,
+  );
+  // Assertions execute inside the existing fixture callback.
+  // ignore: missing-test-assertion
+  test('mixed partial suffixes retain their selected format', () async {
+    await _mixedDomains(partialSuffix: true);
+  });
+  // Assertions execute inside the existing fixture callback.
+  // ignore: missing-test-assertion
+  test('mixed exact source gaps retain local and union domains', () async {
+    await _mixedDomains(sourceGaps: true);
+  });
+  // Assertions execute inside the existing fixture callback.
+  // ignore: missing-test-assertion
+  test('mixed MAIN search gaps use each supplying manifest basename', () async {
+    await _mixedDomains(sourceGaps: true, mainOnly: true);
+  });
+  // Assertions execute inside the existing fixture callback.
+  // ignore: missing-test-assertion
+  test('cancelled mixed MAIN coverage retains each manifest domain', () async {
+    await _mixedDomains(mainOnly: true, cancelMain: true);
+  });
+  // Exact rows are asserted by the callback at the Assessment boundary.
+  // ignore: missing-test-assertion
+  test(
+    'mixed folded placement gaps retain their own native alphabet',
+    _mixedPlacementGaps,
+  );
+  // The callback checks exact unknown rows after cancelled source discovery.
+  // ignore: missing-test-assertion
+  test(
+    'mixed folded unfinished source bounds retain the active union',
+    _mixedFoldedCoverage,
+  );
+  // The callback checks raw native identity and exact owner findings.
+  // ignore: missing-test-assertion
+  test(
+    'mixed nonportable MAIN retains the supplying exact owner basename',
+    _mixedMainOwners,
+    skip: Platform.isWindows
+        ? 'Backslash is a native separator on Windows.'
+        : false,
+  );
+  // The callback checks actual native MAIN basenames independently of discovery.
+  // ignore: missing-test-assertion
+  test(
+    'mixed nonportable MAIN retains custom native basenames for exact owners',
+    () => _mixedMainOwners(customBasenames: true),
+    skip: Platform.isWindows
+        ? 'Backslash is a native separator on Windows.'
+        : false,
+  );
   // The fixture callback below asserts owning results; DCM does not follow assertions across this call.
   // ignore: missing-test-assertion
   test(
@@ -122,7 +192,7 @@ Future<Report> _inspect(Directory root, {File? unreadable}) async {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path)),
     createFile: (path) => fileKey(path) == refusedPath && refused != null
         ? refused
@@ -166,9 +236,15 @@ Future<void> _exactOwner() async {
     await blocked.writeAsString('class Blocked {}');
 
     final policy = {
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['lib/'],
       'exclude': <String>[],
       'nodes': [
@@ -241,7 +317,7 @@ Future<void> _mainOwner() async {
       (true, false),
     ]) {
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -487,7 +563,7 @@ Future<void> _predicates() async {
         knownName == null ? 'description: unnamed' : 'name: $knownName',
       );
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -625,7 +701,7 @@ Future<void> _qualification() async {
           ? 'lib/gap/sub/unread.dart'
           : 'lib/gap/other/unread.dart';
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -763,9 +839,15 @@ Future<void> _completedOwner() async {
     await File('${root.path}/a/other.dart').writeAsString('class Other {}');
     await File('${root.path}/b/blocked.dart').writeAsString('class Blocked {}');
     final policy = {
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['./'],
       'exclude': <String>[],
       'nodes': [
@@ -802,7 +884,7 @@ Future<void> _completedOwner() async {
       final report = await runZoned(
         () => Inspection(
           cancelled: cancel ? latch.future : null,
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {
@@ -856,7 +938,7 @@ Future<void> _membershipQualification() async {
         await File('${gap.path}/blocked.dart').create(recursive: true);
       }
       final policy = {
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -1208,7 +1290,7 @@ Map<String, Object?> _pendingPolicy(
   List<String> membershipExclude = const [],
   List<String> exempt = const [],
 }) => {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -1561,7 +1643,7 @@ Map<String, Object?> _casePolicy({
       ),
   ];
   return {
-    'version': 3,
+    'version': 4,
     'subsystems': <Object?>[],
     'projects': [
       {
@@ -1880,5 +1962,744 @@ Future<void> _filenameCaseCoverage() async {
         }
       }
     }
+  }
+}
+
+// Real discovery supplies the corpus and roots; only native declaration evidence
+// is supplied at Assessment's existing acquisition boundary.
+// The fixed fixture keeps its literal policy and independent source/MAIN oracles together.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
+Future<void> _mixedDomains({
+  bool partialSuffix = false,
+  bool sourceGaps = false,
+  bool mainOnly = false,
+  bool cancelMain = false,
+}) async {
+  final root = await _createGapRoot('archway-mixed-forbidden-');
+  try {
+    for (final path in [
+      'pkg/pubspec.yaml',
+      'pkg/unit.meta',
+      'pkg/lib/a.dart',
+      'pkg/lib/b.unit',
+    ]) {
+      final file = File('${root.path}/$path');
+      await file.create(recursive: true);
+      await file.writeAsString('fixture');
+    }
+    final policy = {
+      'version': 4,
+      'subsystems': <Object?>[],
+      'projects': [
+        for (final (id, adapter) in [('app', 'dart'), ('other', 'fixture')])
+          {
+            'id': id,
+            'adapter': adapter,
+            'package_roots': ['pkg/'],
+          },
+      ],
+      'scope': sourceGaps ? ['pkg/lib/a.dart', 'pkg/lib/b.unit'] : ['pkg/lib/'],
+      'exclude': <String>[],
+      'nodes': [
+        {
+          'id': 'a',
+          'responsibility': 'A',
+          'owns': ['pkg/'],
+          'public': <String>[],
+          'allows': <String>[],
+        },
+      ],
+      'external_dependencies': {
+        'packages': [
+          for (final id in ['app', 'other']) {'project': id, 'root': 'pkg/'},
+        ],
+      },
+      'structure': {
+        'discovery': {
+          for (final id in ['app', 'other'])
+            id: {
+              'project': id,
+              'bindings': ['pkg/'],
+              'scope': ['pkg/'],
+              'exclude': <String>[],
+              'source_roots': ['lib/'],
+              'membership': <String, Object?>{},
+            },
+        },
+        'forbidden_paths': [
+          for (final profile in [null, 'app', 'other'])
+            for (final path
+                in mainOnly
+                    ? ['pkg/pubspec.yaml', 'pkg/unit.meta']
+                    : ['pkg/lib/a.dart', 'pkg/lib/b.unit'])
+              {
+                'profile': ?profile,
+                'select': [
+                  {
+                    'kind': mainOnly ? 'main' : 'source',
+                    'path': partialSuffix
+                        ? {
+                            'prefix': 'pkg/lib/',
+                            'suffix': path.endsWith('.dart') ? 'art' : 'nit',
+                          }
+                        : {'exact': path},
+                  },
+                ],
+              },
+        ],
+      },
+    };
+    final refused = <String>{};
+    final (
+      :plan,
+      :corpus,
+      :evidence,
+      :assessment,
+    ) = await _prepareMixedForbiddenAssessment(
+      root,
+      policy,
+      isCancelled: () => cancelMain,
+      beforeInventoryEntryStat: (path) {
+        final name = path.split(Platform.pathSeparator).last;
+        if (sourceGaps &&
+            (mainOnly ? name == 'lib' : name == 'a.dart' || name == 'b.unit')) {
+          refused.add(path);
+          throw FileSystemException('Controlled exact source gap', path);
+        }
+      },
+    );
+    expect(refused.length, sourceGaps ? 1 : 0);
+    expect(corpus.traversalCancelled, cancelMain);
+    expect(
+      corpus.files,
+      (sourceGaps || cancelMain)
+          ? isEmpty
+          : ['pkg/lib/a.dart', 'pkg/lib/b.unit'],
+    );
+    expect(
+      corpus.sourceGaps,
+      sourceGaps ? [mainOnly ? 'pkg/' : 'pkg/lib/'] : isEmpty,
+    );
+    final membership = assessment.membership;
+    if (membership == null) fail('Expected prepared package membership.');
+    expect(
+      membership.packages.map(
+        (package) => (
+          package.profile.project.id,
+          package.complete,
+          package.hasCurrentOwner('a'),
+        ),
+      ),
+      (sourceGaps || cancelMain)
+          ? [('app', false, null), ('other', false, null)]
+          : [('app', true, true), ('other', true, true)],
+    );
+    expect(
+      membership.files.map(
+        (file) => (
+          file.profile.project.id,
+          file.ownership.path,
+          file.sourceAvailable,
+          file.unique,
+          file.roots.single.path,
+          file.roots.single.available,
+          file.unfinishedRoots.isEmpty,
+        ),
+      ),
+      (sourceGaps || cancelMain)
+          ? <Object?>[]
+          : [
+              ('app', 'pkg/lib/a.dart', true, true, 'pkg/lib/', true, true),
+              ('other', 'pkg/lib/b.unit', true, true, 'pkg/lib/', true, true),
+            ],
+    );
+    assessment.assessForbiddenPaths(plan, corpus, (
+      paths: <String>[],
+      originalChanged: (_) => false,
+    ), evidence);
+    Iterable<(Object?, Object?, Object?, Object?)> rows(
+      List<Map<String, Object?>> values,
+    ) => values
+        .where(
+          (row) =>
+              (row['rule_pointer'] as String?)?.startsWith(
+                '/structure/forbidden_paths/',
+              ) ??
+              false,
+        )
+        .map(
+          (row) => (
+            row['code'],
+            row['rule_pointer'],
+            row['path'],
+            row['project_id'],
+          ),
+        );
+    final code = (sourceGaps || cancelMain)
+        ? 'STRUCTURE_UNAVAILABLE'
+        : 'STRUCTURE_PATH_FORBIDDEN';
+    expect(
+      rows(
+        (sourceGaps || cancelMain)
+            ? assessment.unknowns
+            : assessment.violations,
+      ),
+      mainOnly
+          ? [
+              (code, '/structure/forbidden_paths/0', 'pkg/', 'app'),
+              (code, '/structure/forbidden_paths/2', 'pkg/', 'app'),
+              (code, '/structure/forbidden_paths/1', 'pkg/', 'other'),
+              (code, '/structure/forbidden_paths/5', 'pkg/', 'other'),
+            ]
+          : [
+              (code, '/structure/forbidden_paths/0', 'pkg/lib/a.dart', null),
+              (code, '/structure/forbidden_paths/2', 'pkg/lib/a.dart', 'app'),
+              (code, '/structure/forbidden_paths/1', 'pkg/lib/b.unit', null),
+              (code, '/structure/forbidden_paths/5', 'pkg/lib/b.unit', 'other'),
+            ],
+    );
+    expect(
+      rows(
+        (sourceGaps || cancelMain)
+            ? assessment.violations
+            : assessment.unknowns,
+      ),
+      isEmpty,
+    );
+  } finally {
+    await root.delete(recursive: true);
+  }
+}
+
+// One native-boundary protocol preserves the required discovery-to-placement lifecycle.
+// ignore: halstead-volume, source-lines-of-code
+Future<
+  ({
+    Plan plan,
+    CanonicalCorpus corpus,
+    Map<String, ProjectEvidence> evidence,
+    InspectionAssessment assessment,
+  })
+>
+_prepareMixedForbiddenAssessment(
+  Directory root,
+  Map<String, Object?> policy, {
+  bool Function()? isCancelled,
+  void Function(String)? beforeInventoryEntryStat,
+}) async {
+  await File('${root.path}/architecture.yaml')
+      .writeAsString(jsonEncode(policy));
+  final selection = RepositorySelection(root.path);
+  final loaded = await loadPlan(
+    selection,
+    formats: ProjectFormats([dartAdapterBinding.format, _alternateFormat]),
+  );
+  expect(loaded.status, 'ok', reason: '${loaded.diagnostics}');
+  final plan = loaded.plan as Plan;
+  final corpus = await runZoned(
+    () => enumerateCorpus(
+      plan,
+      ObservedInputs(root.path),
+      [],
+      [],
+      isCancelled: isCancelled ?? () => false,
+    ),
+    zoneValues: {#archwayBeforeInventoryEntryStat: ?beforeInventoryEntryStat},
+  );
+  final views = corpus.sourceViews([
+    dartAdapterBinding.format,
+    _alternateFormat,
+  ]);
+  final evidence = <String, ProjectEvidence>{};
+  for (final project in plan.projects) {
+    final path = 'pkg/${project.format.mainManifestBasename}';
+    evidence[project.id] = ProjectEvidence(
+      ProjectRequest(
+        selection,
+        project,
+        views[project.format]!,
+        adapterLabel: project.format.adapterLabel,
+        repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      ),
+      [],
+      [],
+      [],
+      discoveryComplete: true,
+      declarations: {
+        'pkg/': PackageDeclarationRoot(
+          {},
+          canonicalDirectory: await Directory('${root.path}/pkg')
+              .resolveSymbolicLinks(),
+          mainManifest: (
+            canonical: File('${root.path}/$path').uri.toString(),
+            path: path,
+          ),
+        ),
+      },
+    );
+  }
+  final assessment = assignEvidence(plan, corpus.files, evidence);
+  assessment.assessPackageMembership(plan, corpus, evidence, {}, []);
+  assessment.assessFilePlacements(plan);
+  return (
+    plan: plan,
+    corpus: corpus,
+    evidence: evidence,
+    assessment: assessment,
+  );
+}
+
+// Paired alphabets and exact suffix controls share one real gap and literal route policy.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
+Future<void> _mixedPlacementGaps() async {
+  final root = await _createGapRoot('archway-mixed-placement-gap-');
+  try {
+    await Directory('${root.path}/outside').create();
+    await Directory('${root.path}/pkg/lib').create(recursive: true);
+    await Link('${root.path}/pkg/lib/gap').create('../../outside');
+    for (final basename in ['pubspec.yaml', 'unit.meta']) {
+      await File('${root.path}/pkg/$basename').writeAsString('fixture');
+    }
+    for (final name in ['a', 'z']) {
+      final policy = _pendingPolicy('gap/{package.name}/', null, {
+        'exact': 'pkg/lib/gap/$name/1.unit',
+      }, folded: true);
+      policy['projects'] = [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['pkg/'],
+        },
+        {
+          'id': 'other',
+          'adapter': 'fixture',
+          'package_roots': ['pkg/'],
+        },
+      ];
+      policy['scope'] = ['pkg/lib/'];
+      final nodes = policy['nodes']! as List<Map<String, Object?>>;
+      nodes.first['owns'] = ['pkg/lib/'];
+      policy['external_dependencies'] = {
+        'packages': [
+          for (final id in ['app', 'other']) {'project': id, 'root': 'pkg/'},
+        ],
+      };
+      final structure = policy['structure']! as Map<String, Object?>;
+      structure['discovery'] = {
+        for (final id in ['app', 'other'])
+          id: {
+            'project': id,
+            'bindings': ['pkg/'],
+            'scope': ['pkg/'],
+            'exclude': <String>[],
+            'source_roots': ['lib/'],
+            'membership': {
+              'placements': [
+                {
+                  'root': 'pkg/',
+                  'rows': [
+                    {
+                      'owner': 'a',
+                      'route': 'area',
+                      'source_root': 'lib/',
+                      'shape': 'none',
+                      'coordinates': <String, String>{},
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+      };
+      structure['forbidden_paths'] = [
+        for (final id in ['app', 'other'])
+          for (final extension in ['dart', 'unit'])
+            {
+              'profile': id,
+              'comparison': 'unicode_lowercase',
+              'select': [
+                {
+                  'kind': 'source',
+                  'route': 'area',
+                  'path': {'exact': 'pkg/lib/gap/$name/1.$extension'},
+                },
+              ],
+            },
+      ];
+      final (:plan, :corpus, :evidence, :assessment) =
+          await _prepareMixedForbiddenAssessment(root, policy);
+      expect(corpus.files, isEmpty);
+      expect(corpus.sourceGaps, ['pkg/lib/gap']);
+      final membership = assessment.membership;
+      if (membership == null) fail('Expected prepared package membership.');
+      expect(
+        membership.packages.map(
+          (package) => (
+            package.profile.project.id,
+            package.complete,
+            package.roots.single.available,
+          ),
+        ),
+        [('app', false, true), ('other', false, true)],
+      );
+      expect(membership.files, isEmpty);
+      assessment.assessForbiddenPaths(plan, corpus, (
+        paths: <String>[],
+        originalChanged: (_) => false,
+      ), evidence);
+      final unknowns = assessment.unknowns.where(
+        (row) =>
+            (row['rule_pointer'] as String?)?.startsWith(
+              '/structure/forbidden_paths/',
+            ) ??
+            false,
+      );
+      expect(
+        unknowns.map(
+          (row) => (
+            row['code'],
+            row['rule_pointer'],
+            row['path'],
+            row['project_id'],
+          ),
+        ),
+        [
+          (
+            'STRUCTURE_UNAVAILABLE',
+            '/structure/forbidden_paths/0',
+            'pkg/lib/gap/',
+            'app',
+          ),
+          if (name == 'a')
+            (
+              'STRUCTURE_UNAVAILABLE',
+              '/structure/forbidden_paths/3',
+              'pkg/lib/gap/',
+              'other',
+            ),
+        ],
+        reason: name,
+      );
+      expect(
+        assessment.violations.where(
+          (row) =>
+              (row['rule_pointer'] as String?)?.startsWith(
+                '/structure/forbidden_paths/',
+              ) ??
+              false,
+        ),
+        isEmpty,
+      );
+    }
+  } finally {
+    await root.delete(recursive: true);
+  }
+}
+
+// Cancelled union and local domains share the same literal selectors and exact row oracle.
+// ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
+Future<void> _mixedFoldedCoverage() async {
+  final root = await _createGapRoot('archway-mixed-folded-coverage-');
+  try {
+    await Directory('${root.path}/pkg/lib').create(recursive: true);
+    for (final basename in ['pubspec.yaml', 'unit.meta']) {
+      await File('${root.path}/pkg/$basename').writeAsString('fixture');
+    }
+    final policy = <String, Object?>{
+      'version': 4,
+      'subsystems': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['pkg/'],
+        },
+        {
+          'id': 'other',
+          'adapter': 'fixture',
+          'package_roots': ['pkg/'],
+        },
+      ],
+      'scope': ['pkg/lib/'],
+      'exclude': <String>[],
+      'nodes': [
+        {
+          'id': 'a',
+          'responsibility': 'A',
+          'owns': ['pkg/'],
+          'public': <String>[],
+          'allows': <String>[],
+        },
+      ],
+      'external_dependencies': {
+        'packages': [
+          for (final id in ['app', 'other']) {'project': id, 'root': 'pkg/'},
+        ],
+      },
+      'structure': {
+        'discovery': {
+          for (final id in ['app', 'other'])
+            id: {
+              'project': id,
+              'bindings': ['pkg/'],
+              'scope': ['pkg/'],
+              'exclude': <String>[],
+              'source_roots': ['lib/'],
+              'membership': <String, Object?>{},
+            },
+        },
+        'forbidden_paths': [
+          for (final profile in [null, 'app', 'other'])
+            for (final extension in ['dart', 'unit'])
+              {
+                'profile': ?profile,
+                'comparison': 'unicode_lowercase',
+                'select': [
+                  {
+                    'kind': 'source',
+                    'path': {'exact': 'pkg/lib/1.$extension'},
+                  },
+                ],
+              },
+        ],
+      },
+    };
+    final (
+      :plan,
+      :corpus,
+      :evidence,
+      :assessment,
+    ) = await _prepareMixedForbiddenAssessment(
+      root,
+      policy,
+      isCancelled: () => true,
+    );
+    expect(corpus.traversalCancelled, true);
+    expect(corpus.files, isEmpty);
+    expect(corpus.sourceGaps, isEmpty);
+    final membership = assessment.membership;
+    if (membership == null) fail('Expected prepared package membership.');
+    expect(
+      membership.packages.map(
+        (package) => (
+          package.profile.project.id,
+          package.complete,
+          package.roots.single.available,
+        ),
+      ),
+      [('app', false, false), ('other', false, false)],
+    );
+    assessment.assessForbiddenPaths(plan, corpus, (
+      paths: <String>[],
+      originalChanged: (_) => false,
+    ), evidence);
+    final rows = assessment.unknowns
+        .where(
+          (r) =>
+              (r['rule_pointer'] as String?)?.startsWith(
+                '/structure/forbidden_paths/',
+              ) ??
+              false,
+        )
+        .map((r) => (r['code'], r['rule_pointer'], r['path'], r['project_id']));
+    expect(rows, [
+      (
+        'STRUCTURE_UNAVAILABLE',
+        '/structure/forbidden_paths/0',
+        'pkg/lib/',
+        null,
+      ),
+      (
+        'STRUCTURE_UNAVAILABLE',
+        '/structure/forbidden_paths/1',
+        'pkg/lib/',
+        null,
+      ),
+      (
+        'STRUCTURE_UNAVAILABLE',
+        '/structure/forbidden_paths/2',
+        'pkg/lib/',
+        'app',
+      ),
+      (
+        'STRUCTURE_UNAVAILABLE',
+        '/structure/forbidden_paths/5',
+        'pkg/lib/',
+        'other',
+      ),
+    ]);
+    expect(
+      assessment.violations.where(
+        (r) =>
+            (r['rule_pointer'] as String?)?.startsWith(
+              '/structure/forbidden_paths/',
+            ) ??
+            false,
+      ),
+      isEmpty,
+    );
+  } finally {
+    await root.delete(recursive: true);
+  }
+}
+
+final _alternateFormat = ProjectFormat(
+  adapterId: 'fixture',
+  adapterLabel: 'Fixture',
+  sourceExtensions: {'.unit'},
+  mainManifestBasename: 'unit.meta',
+  declarationSections: {'imports': true},
+  nativeNames: NativeNameAlphabet(
+    starters: ['a', 'A'],
+    continuations: ['a', 'A'],
+  ),
+  packageNamespace: 'unit',
+  additionalUseNamespaces: {},
+);
+
+// Real raw MAIN observations and all exact owner controls share one native lifecycle.
+// ignore: halstead-volume, maintainability-index, source-lines-of-code
+Future<void> _mixedMainOwners({bool customBasenames = false}) async {
+  final root = await _createGapRoot('archway-mixed-raw-main-owner-');
+  try {
+    final basenames = customBasenames
+        ? {'app': 'native-pubspec.meta', 'other': 'native-unit.meta'}
+        : {'app': 'pubspec.yaml', 'other': 'unit.meta'};
+    final policy = <String, Object?>{
+      'version': 4,
+      'subsystems': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['pkg/'],
+        },
+        {
+          'id': 'other',
+          'adapter': 'fixture',
+          'package_roots': ['pkg/'],
+        },
+      ],
+      'scope': ['pkg/'],
+      'exclude': <String>[],
+      'nodes': [
+        for (final (id, path) in [
+          ('a', 'pkg/${basenames['app']}'),
+          ('b', 'pkg/${basenames['other']}'),
+          ('c', 'elsewhere/unit.meta'),
+        ])
+          {
+            'id': id,
+            'responsibility': id,
+            'owns': [path],
+            'public': <String>[],
+            'allows': <String>[],
+          },
+      ],
+      'structure': {
+        'forbidden_paths': [
+          for (final owner in ['a', 'b', 'c'])
+            {
+              'select': [
+                {
+                  'kind': 'main',
+                  'owner': owner,
+                  'path': {'prefix': 'pkg/'},
+                },
+              ],
+            },
+        ],
+      },
+    };
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(jsonEncode(policy));
+    final selection = RepositorySelection(root.path);
+    final loaded = await loadPlan(
+      selection,
+      formats: ProjectFormats([dartAdapterBinding.format, _alternateFormat]),
+    );
+    expect(loaded.status, 'ok', reason: '${loaded.diagnostics}');
+    final plan = loaded.plan as Plan;
+    expect(
+      plan.projects.map(
+        (project) => (project.id, project.format.mainManifestBasename),
+      ),
+      [('app', 'pubspec.yaml'), ('other', 'unit.meta')],
+    );
+    for (final project in plan.projects) {
+      final file = File(
+        '${root.path}/pkg/native\\root/${basenames[project.id]}',
+      );
+      await file.create(recursive: true);
+      await file.writeAsString('fixture');
+    }
+    final corpus = await enumerateCorpus(
+      plan,
+      ObservedInputs(root.path),
+      [],
+      [],
+      isCancelled: () => false,
+    );
+    expect(corpus.files, isEmpty);
+    expect(corpus.sourceGaps, [r'pkg/native\root']);
+    final views = corpus.sourceViews([
+      dartAdapterBinding.format,
+      _alternateFormat,
+    ]);
+    final evidence = <String, ProjectEvidence>{};
+    for (final project in plan.projects) {
+      final relative = 'pkg/native\\root/${basenames[project.id]}';
+      final file = File('${root.path}/$relative');
+      final original = await observeInput(file.path, 'manifest', project.id);
+      expect(original.kind, 'file');
+      expect(original.observed, file.uri.toString());
+      expect(original.native, file.path);
+      expect(relative.contains(r'native\root'), true);
+      evidence[project.id] = ProjectEvidence(
+        ProjectRequest(
+          selection,
+          project,
+          views[project.format]!,
+          adapterLabel: project.format.adapterLabel,
+          repeatedEvidenceCode: 'FIXTURE_REPEAT',
+        ),
+        [],
+        [original],
+        [],
+        discoveryComplete: true,
+        selectedMains: [
+          SelectedPackageMain(relative, 'pkg/', original, publicPath: null),
+        ],
+      );
+    }
+    expect(
+      evidence.values.map((project) => project.selectedMains.single.publicPath),
+      [null, null],
+    );
+    final assessment = assignEvidence(plan, corpus.files, evidence);
+    assessment.assessPackageMembership(plan, corpus, evidence, {}, []);
+    assessment.assessFilePlacements(plan);
+    assessment.assessForbiddenPaths(plan, corpus, (
+      paths: <String>[],
+      originalChanged: (_) => false,
+    ), evidence);
+    expect(
+      assessment.unknowns.map(
+        (row) =>
+            (row['code'], row['rule_pointer'], row['path'], row['project_id']),
+      ),
+      [
+        ('STRUCTURE_UNAVAILABLE', '/structure/forbidden_paths/0', null, 'app'),
+        (
+          'STRUCTURE_UNAVAILABLE',
+          '/structure/forbidden_paths/1',
+          null,
+          'other',
+        ),
+      ],
+    );
+    expect(assessment.violations, isEmpty);
+  } finally {
+    await root.delete(recursive: true);
   }
 }

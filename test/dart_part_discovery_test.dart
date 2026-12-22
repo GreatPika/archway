@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -28,8 +29,9 @@ void main() {
       final root = await dartFixture(main: 'library app;');
       await File('${root.path}/lib/core/private.dart')
           .writeAsString('part of absent;');
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       final issue = jsonObjects(report.payload['unknowns'])
           .singleWhere((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
       expect(issue['path'], 'lib/core/private.dart');
@@ -60,8 +62,9 @@ void main() {
     await File('${root.path}/lib/core/member.dart')
         .writeAsString('part of named;');
     await File('${root.path}/lib/core/private.dart').writeAsString('class {');
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     final issues = jsonObjects(report.payload['unknowns'])
         .where((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
     expect(issues, hasLength(2));
@@ -104,8 +107,9 @@ void main() {
         await undecodable.writeAsBytes([0xff]);
         await selectBudgetPackage(root, external);
         expect(await undecodable.exists(), true);
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(await undecodable.exists(), true);
         expect(report.status, 'incomplete');
         final issues = jsonObjects(report.payload['unknowns'])
@@ -193,7 +197,7 @@ void main() {
     final report =
         await runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayDartContextUse:
@@ -274,8 +278,9 @@ void main() {
     await owner.writeAsString("part 'private.dart'; class {");
     await File('${root.path}/lib/core/private.dart')
         .writeAsString("part of 'owner.dart';");
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     final issue = jsonObjects(report.payload['unknowns']).singleWhere(
       (issue) =>
           issue['code'] == 'DART_PART_OWNER_UNPROVEN' &&
@@ -297,8 +302,9 @@ void main() {
 
   test('incompatible part shape explains reciprocal refusal without inventing a forward target', () async {
     final root = await dartFixture(main: "part '../core/private.dart';");
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     final issue = jsonObjects(report.payload['unknowns'])
         .singleWhere((issue) => issue['code'] == 'DART_PART_OWNER_UNPROVEN');
     expect(
@@ -338,14 +344,16 @@ void main() {
       final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
       await options.writeAsString('analyzer:\n  exclude: []\n');
       final selection = RepositorySelection(root.path);
-      final control = await Inspection(adapter: dartAdapterBinding)
-          .check(selection);
+      final control = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(selection);
       expect(control.status, 'incomplete');
       await options.writeAsString(
         'analyzer:\n  exclude: [bin/alternate.dart]\n',
       );
-      final excluded = await Inspection(adapter: dartAdapterBinding)
-          .check(selection);
+      final excluded = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(selection);
       expect(excluded.status, 'incomplete');
       expect(excluded.payload['facts'], control.payload['facts']);
       expect(
@@ -360,8 +368,9 @@ void main() {
     await File('${root.path}/z/analysis_options.yaml').writeAsString(
       'plugins:\n  custom_analyzer:\n    path: tools/custom_analyzer\n',
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     final forward = edges.singleWhere(
@@ -412,8 +421,9 @@ void main() {
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "library named_app; export '../core/fallback.dart' if (dart.library.html) '${File('${outside.path}/bridge.dart').uri}'; part '../core/private.dart';",
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {
@@ -464,8 +474,9 @@ void main() {
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "library named_app; import '../orphan.dart'; export '../core/fallback.dart' if (dart.library.html) '${File('${outside.path}/bridge.dart').uri}'; part '../core/private.dart';",
     );
-    final damaged = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final damaged = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(damaged.status, 'incomplete');
     final damagedEdges = jsonObjects(
       jsonObject(damaged.payload['facts'])['edges'],
@@ -562,8 +573,9 @@ void main() {
       await File('${root.path}/lib/$name/main.dart')
           .writeAsString("part '${part.uri}';");
     }
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.singleWhere((e) => e['kind'] == 'part_of')['resolution'], {

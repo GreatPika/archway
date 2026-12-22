@@ -1,10 +1,9 @@
 {
   "command": "init",
-  "schema_version": 5,
+  "schema_version": 6,
   "tool_versions": {
     "archway": "1.0.0-design",
-    "dart_adapter": null,
-    "dart_sdk": null
+    "projects": []
   },
   "resolved_root": "/repo",
   "policy_path": null,
@@ -22,7 +21,7 @@
     "planned_files": [
       {
         "path": "architecture.yaml",
-        "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"
+        "content": "version: 4\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n"
       }
     ],
     "created_paths": [],

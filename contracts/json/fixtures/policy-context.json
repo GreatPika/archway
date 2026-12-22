@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "projects": [],
+  "version": 4,
+  "projects": [{"id":"app","adapter":"dart","package_roots":["./"]}],
   "scope": [
     "src/"
   ],

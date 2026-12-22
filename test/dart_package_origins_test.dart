@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Direct CLI/Inspection provenance assertions reuse hosted, path, Git, and
@@ -35,8 +36,9 @@ void main() {
     final sibling = File('${root.path}/lib/app/nested/second.dart');
     await sibling.parent.create();
     await sibling.writeAsString(imports.replaceAll('import', 'export'));
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(
       edges.map(
@@ -81,8 +83,9 @@ forbidden_dependencies:
     from: [{module: app}]
     to: [{dependency: package:fixture}]
 ''');
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.payload['unknowns'], isEmpty);
     final direct = jsonObjects(report.payload['violations'])
         .where((row) => row['code'] == 'DEPENDENCY_FORBIDDEN');
@@ -126,8 +129,9 @@ forbidden_dependencies:
     await File('${root.path}/lib/app/main.dart')
         .writeAsString("import 'package:collection/collection.dart';\n");
     await prepare(root);
-    final overridden = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final overridden = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(
       jsonObject(
         jsonObjects(jsonObject(overridden.payload['facts'])['edges'])
@@ -190,8 +194,9 @@ forbidden_dependencies:
     await File('${root.path}/architecture.yaml').writeAsString(
       '$original\nforbidden_reachability: ${jsonEncode(rules)}\n',
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final originalFacts = jsonObjects(
       jsonObject(report.payload['facts'])['edges'],
@@ -376,8 +381,9 @@ forbidden_dependencies:
           'modules': {'app': rule},
         })}\n',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       final violations = jsonObjects(report.payload['violations']);
       final named = violations
@@ -415,8 +421,9 @@ forbidden_dependencies:
     await file.writeAsString(
       '${original.replaceFirst('owns: [lib/app/]', 'owns: [lib/ordinary/]')}\nexternal_dependencies: {owners: {package:collection: core}, modules: {app: {allow: []}}}\n',
     );
-    final unowned = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final unowned = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(
       jsonObjects(unowned.payload['violations']).map((issue) => issue['code']),
       ['SOURCE_UNOWNED'],
@@ -428,8 +435,9 @@ forbidden_dependencies:
       "import 'dart:async' if (dart.library.io) 'package:collection/collection.dart';\n"
       "export 'dart:math' if (dart.library.html) 'package:collection/collection.dart';\n",
     );
-    final conditional = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final conditional = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(conditional.payload['analysis_complete'], true);
     expect(
       jsonObjects(jsonObject(conditional.payload['facts'])['edges']).map(
@@ -557,8 +565,9 @@ forbidden_dependencies:
             },
           })}\n',
         );
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.status, 'incomplete', reason: jsonEncode(report.payload));
         final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
         expect(edges.map((edge) => jsonObject(edge['resolution'])['kind']), [
@@ -630,8 +639,9 @@ forbidden_dependencies:
   });
   test('real hosted instance outside root is external', () async {
     final root = await hostedFixture();
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'ok', reason: jsonEncode(report.payload));
     expect(report.payload['analysis_complete'], true);
     expect(
@@ -671,8 +681,9 @@ forbidden_dependencies:
       await policy.writeAsString(
         '$original\nexternal_dependencies: {modules: {app: {$field: ${field == 'deny' ? '[package:_fe_analyzer_shared]' : '[]'}}}}\n',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
         edges,
@@ -755,8 +766,9 @@ forbidden_dependencies:
     await configFile.writeAsString(jsonEncode(config));
     await File('${root.path}/lib/app/main.dart')
         .writeAsString("import 'vendor/collection/lib/collection.dart';");
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'ok', reason: jsonEncode(report.payload));
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     final app = edges.singleWhere((e) => e['source'] == 'lib/app/main.dart');
@@ -778,8 +790,9 @@ forbidden_dependencies:
           .writeAsString("import 'package:core/value.g.dart';");
       await prepare(root);
       await addPackageDeny(root, ['package:core']);
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: jsonEncode(report.payload));
       expect(report.payload['analysis_complete'], true);
       expect(
@@ -804,8 +817,9 @@ forbidden_dependencies:
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
     expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
@@ -823,8 +837,9 @@ forbidden_dependencies:
     'real pub path package outside root remains a known local violation',
     () async {
       final root = await pathFixture();
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: jsonEncode(report.payload));
       expect(report.payload['analysis_complete'], true);
       final edge = jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -864,8 +879,9 @@ forbidden_dependencies:
           'path: $native',
         ),
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'negative', reason: jsonEncode(report.payload));
       expect(report.payload['analysis_complete'], true);
       expect(
@@ -900,8 +916,9 @@ forbidden_dependencies:
             as YamlMap)['path'],
         fixtureGitPackageSubpath,
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'ok', reason: jsonEncode(report.payload));
       expect(
         jsonObjects(jsonObject(report.payload['facts'])['edges'])

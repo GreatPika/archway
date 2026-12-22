@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 const dartPolicy = '''
-version: 3
+version: 4
 subsystems: []
 projects:
   - id: app
@@ -96,7 +96,7 @@ Future<Directory> siblingContextFixture() async {
   for (final name in ['a', 'm', 'z']) {
     await _writeSiblingPackage(root, name);
   }
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
 projects:
   - id: combined

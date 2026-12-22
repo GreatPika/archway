@@ -10,7 +10,7 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.6.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.0}}'
 archway --help
 ```
 
@@ -34,7 +34,7 @@ Save this as `architecture.yaml` beside `pubspec.yaml`. The `allows` lists
 let `app` import `core` and forbid the reverse.
 
 ```yaml
-version: 3
+version: 4
 projects:
   - {id: demo, adapter: dart, package_roots: [./]}
 scope: [lib/]
@@ -85,13 +85,13 @@ archway allows --paths lib/app/page.dart lib/core/label.dart
 Run `archway init` at the project root to create `architecture.yaml` and
 `.agents/skills/archway/SKILL.md`. Commit both files to share the skill.
 Use `--no-skill` for policy only. Define the project, scope and modules as above.
+The starter declares `app` at `./` with empty scope. Prepare dependencies before
+any `check`, even with empty scope. For a new Dart package, create `pubspec.yaml`
+and run `dart pub get`. Archway never installs dependencies or executes project code.
 
 For existing projects and upgrades, run `archway skill sync`. It preserves local
 edits. Use `archway skill sync --check` in CI to detect missing or stale guidance.
 For another skills directory, add `--dir DIR` to either sync command.
-
-Prepare dependencies before running `check`. Archway never installs dependencies
-or executes project code.
 
 To explore declared permissions offline, run
 `archway export --format html --out architecture.html` and open the file

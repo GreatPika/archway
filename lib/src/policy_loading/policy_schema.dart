@@ -1,4 +1,6 @@
+import 'policy_admission_error.dart';
 import 'dependency_rule_admission.dart';
+import '../core/plan/plan.dart';
 import '../core/plan/project_format.dart';
 import '../core/plan/policy_definition.dart';
 import '../core/plan/policy_path_pattern.g.dart';
@@ -7,27 +9,31 @@ import '../core/plan/repository_path.dart';
 // Closed-schema admission preserves property, missing-field, type and version
 // diagnostic precedence.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-PolicyDiagnostic? validatePolicySchema(
+PlanVocabulary validatePolicySchema(
   Object? policy, {
-  required ProjectFormat format,
-  void Function(String text, StructuralPathTemplate template)? onTemplate,
+  required ProjectFormats formats,
+  Map<String, StructuralPathTemplate>? templates,
 }) {
   const required = ['version', 'projects', 'scope', 'exclude', 'nodes'];
   if (policy is! Map<Object?, Object?>) {
-    return const PolicyDiagnostic(
-      'POLICY_SCHEMA_INVALID',
-      'error',
-      'Expected a closed policy mapping.',
-      '',
+    throw const PolicyAdmissionError(
+      PolicyDiagnostic(
+        'POLICY_SCHEMA_INVALID',
+        'error',
+        'Expected a closed policy mapping.',
+        '',
+      ),
     );
   }
   for (final key in policy.keys) {
     if (!policyRootProperties.contains(key)) {
-      return PolicyDiagnostic(
-        'POLICY_SCHEMA_INVALID',
-        'error',
-        'Unknown policy property.',
-        '/${_pointerKey(key as String)}',
+      throw PolicyAdmissionError(
+        PolicyDiagnostic(
+          'POLICY_SCHEMA_INVALID',
+          'error',
+          'Unknown policy property.',
+          '/${_pointerKey(key as String)}',
+        ),
       );
     }
   }
@@ -36,54 +42,53 @@ PolicyDiagnostic? validatePolicySchema(
         (key == 'version'
             ? policy[key] is! int
             : policy[key] is! List<Object?>)) {
-      return PolicyDiagnostic(
-        'POLICY_SCHEMA_INVALID',
-        'error',
-        'Missing or incorrectly typed $key.',
-        '/$key',
+      throw PolicyAdmissionError(
+        PolicyDiagnostic(
+          'POLICY_SCHEMA_INVALID',
+          'error',
+          'Missing or incorrectly typed $key.',
+          '/$key',
+        ),
       );
     }
   }
-  if (policy['version'] != 3) {
-    return const PolicyDiagnostic(
-      'POLICY_VERSION_UNSUPPORTED',
-      'error',
-      'Only policy version 3 is supported.',
-      '/version',
+  if (policy['version'] != policyVersion) {
+    throw const PolicyAdmissionError(
+      PolicyDiagnostic(
+        'POLICY_VERSION_UNSUPPORTED',
+        'error',
+        'Only policy version $policyVersion is supported.',
+        '/version',
+      ),
     );
   }
   if (policy['subsystems'] is! List<Object?>) {
-    return const PolicyDiagnostic(
-      'POLICY_SCHEMA_INVALID',
-      'error',
-      'Missing or incorrectly typed subsystems.',
-      '/subsystems',
+    throw const PolicyAdmissionError(
+      PolicyDiagnostic(
+        'POLICY_SCHEMA_INVALID',
+        'error',
+        'Missing or incorrectly typed subsystems.',
+        '/subsystems',
+      ),
     );
   }
-  final shapeError = _validateShape(
+  final parsedTemplates = templates ?? <String, StructuralPathTemplate>{};
+  return _validateShape(
     policy,
-    format,
-    (value) => _admitTemplate(value, onTemplate),
+    formats,
+    (value) => _admitTemplate(value, parsedTemplates),
   );
-  if (shapeError != null) {
-    return PolicyDiagnostic(
-      'POLICY_SCHEMA_INVALID',
-      'error',
-      'Invalid policy value.',
-      shapeError,
-    );
-  }
-  return null;
 }
 
 bool _admitTemplate(
   Object? value,
-  void Function(String text, StructuralPathTemplate template)? onTemplate,
+  Map<String, StructuralPathTemplate> templates,
 ) {
   if (value is! String) return false;
+  if (templates.containsKey(value)) return true;
   final template = StructuralPathTemplate.parse(value);
   if (template == null) return false;
-  onTemplate?.call(value, template);
+  templates[value] = template;
   return true;
 }
 
@@ -96,48 +101,113 @@ bool _schemaPath(Object? value) =>
 // Scope, exclusions, projects, nodes, subsystems and optional blocks form one
 // ordered shape transaction preserving the first original diagnostic pointer.
 // ignore: halstead-volume, cyclomatic-complexity
-String? _validateShape(
+PlanVocabulary _validateShape(
   Map<Object?, Object?> policy,
-  ProjectFormat format,
+  ProjectFormats formats,
   bool Function(Object?) admitsTemplate,
 ) {
   if (policy.containsKey('intra_module_file_cycles') &&
       policy['intra_module_file_cycles'] is! bool) {
-    return '/intra_module_file_cycles';
+    throw _invalidShape('/intra_module_file_cycles');
   }
   for (final key in ['scope', 'exclude']) {
     final error = _validateArray(policy[key], _schemaPath, '/$key');
-    if (error != null) return error;
+    if (error != null) throw _invalidShape(error);
   }
-  final projects = policy['projects'] as List<Object?>;
-  for (var i = 0; i < projects.length; i++) {
-    final error = _validateProject(projects[i], '/projects/$i', format);
-    if (error != null) return error;
-  }
+  final vocabulary = _bindProjects(
+    policy['projects'] as List<Object?>,
+    formats,
+  );
   final nodes = policy['nodes'] as List<Object?>;
   for (var i = 0; i < nodes.length; i++) {
     final error = _validateNode(nodes[i], '/nodes/$i');
-    if (error != null) return error;
+    if (error != null) throw _invalidShape(error);
   }
   final subsystems = policy['subsystems'] as List<Object?>;
   for (var i = 0; i < subsystems.length; i++) {
     final error = _validateSubsystem(subsystems[i], '/subsystems/$i');
-    if (error != null) return error;
+    if (error != null) throw _invalidShape(error);
   }
-  return _validateLayers(policy, '') ??
+  final error =
+      _validateLayers(policy, '') ??
       _validateDirectoryBasenames(policy, '') ??
-      _validateExternal(policy, format) ??
-      _validateStructure(policy, format, admitsTemplate) ??
-      _validateReachability(policy, format) ??
+      _validateExternal(policy, vocabulary) ??
+      _validateStructure(policy, vocabulary, admitsTemplate) ??
+      _validateReachability(policy, vocabulary) ??
       (policy.containsKey('forbidden_dependencies')
           ? _directShapeError(
               policy['forbidden_dependencies'],
               _directShape,
               '/forbidden_dependencies',
-              format,
+              vocabulary,
             )
           : null) ??
-      _validateExamples(policy, format);
+      _validateExamples(policy, vocabulary);
+  if (error != null) throw _invalidShape(error);
+  return vocabulary;
+}
+
+// Project shape, identity and normalized roots are admitted together before
+// any rule can consult this generation's active vocabulary.
+// ignore: source-lines-of-code, halstead-volume
+PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
+  if (projects.length < policyMinimumProjects) {
+    throw _invalidShape('/projects');
+  }
+  for (var i = 0; i < projects.length; i++) {
+    final error = _validateProject(projects[i], '/projects/$i', formats);
+    if (error != null) throw _invalidShape(error);
+  }
+  final bound = <String, PlanProject>{};
+  for (final (index, raw) in projects.indexed) {
+    final definition = raw as Map<Object?, Object?>;
+    final id = definition['id'] as String;
+    if (bound.containsKey(id)) {
+      throw PolicyAdmissionError(
+        PolicyDiagnostic(
+          'DUPLICATE_PROJECT_ID',
+          'error',
+          'Duplicate ID $id.',
+          '/projects/$index/id',
+        ),
+      );
+    }
+    final roots = <String>[];
+    for (final (position, root)
+        in (definition['package_roots'] as List<Object?>).indexed) {
+      try {
+        roots.add(normalizeRepositoryPath(root as String, directory: true));
+      } on FormatException catch (error, stack) {
+        Error.throwWithStackTrace(
+          PolicyAdmissionError(
+            PolicyDiagnostic(
+              'POLICY_PATH_INVALID',
+              'error',
+              error.message,
+              '/projects/$index/package_roots/$position',
+            ),
+          ),
+          stack,
+        );
+      }
+    }
+    bound[id] = PlanProject(
+      id,
+      formats.byAdapter[definition['adapter']]!,
+      (roots.toSet().toList()..sort(comparePlanText)),
+      index,
+    );
+  }
+  final PlanVocabulary vocabulary;
+  try {
+    vocabulary = PlanVocabulary(bound);
+  } on ProjectVocabularyConflict catch (error, stack) {
+    Error.throwWithStackTrace(
+      _invalidShape('/projects/${error.project.policyIndex}/adapter'),
+      stack,
+    );
+  }
+  return vocabulary;
 }
 
 const _directShape = policyDirectShape;
@@ -146,15 +216,15 @@ String? _directShapeError(
   Object? value,
   Map<String, Object?> shape,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   if (shape['oneOf'] case final List<Object?> alternatives) {
-    return _directAlternativeError(value, alternatives, pointer, format);
+    return _directAlternativeError(value, alternatives, pointer, vocabulary);
   }
   return switch (shape['type']) {
-    'string' => _directString(value, shape, format) ? null : pointer,
-    'array' => _directArrayError(value, shape, pointer, format),
-    'object' => _directObjectError(value, shape, pointer, format),
+    'string' => _directString(value, shape, vocabulary) ? null : pointer,
+    'array' => _directArrayError(value, shape, pointer, vocabulary),
+    'object' => _directObjectError(value, shape, pointer, vocabulary),
     _ => throw StateError('Unsupported generated direct shape.'),
   };
 }
@@ -163,7 +233,7 @@ String? _directAlternativeError(
   Object? value,
   List<Object?> alternatives,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   String? selectedError;
   final knownFields = <String>{};
@@ -171,7 +241,7 @@ String? _directAlternativeError(
     final option = alternative as Map<String, Object?>;
     final fields = (option['properties'] as Map<String, Object?>).keys;
     knownFields.addAll(fields);
-    final error = _directShapeError(value, option, pointer, format);
+    final error = _directShapeError(value, option, pointer, vocabulary);
     if (error == null) return null;
     if (value is Map<Object?, Object?> &&
         fields.toSet().containsAll(value.keys)) {
@@ -192,7 +262,7 @@ String? _directArrayError(
   Object? value,
   Map<String, Object?> shape,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   if (value is! List<Object?> ||
       value.length < (shape['minItems'] as int? ?? 0)) {
@@ -203,7 +273,7 @@ String? _directArrayError(
       item,
       shape['items'] as Map<String, Object?>,
       '$pointer/$index',
-      format,
+      vocabulary,
     );
     if (error != null) return error;
   }
@@ -217,14 +287,14 @@ String? _directObjectError(
   Object? value,
   Map<String, Object?> shape,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   if (value is! Map<Object?, Object?>) return pointer;
   final properties = shape['properties'] as Map<String, Object?>? ?? const {};
   for (final entry in value.entries) {
     final location = '$pointer/${_pointerKey(entry.key as String)}';
     if (shape['propertyNames'] case final Map<String, Object?> names) {
-      if (_directShapeError(entry.key, names, location, format) != null) {
+      if (_directShapeError(entry.key, names, location, vocabulary) != null) {
         return location;
       }
     }
@@ -234,7 +304,7 @@ String? _directObjectError(
       entry.value,
       field as Map<String, Object?>,
       location,
-      format,
+      vocabulary,
     );
     if (error != null) return error;
   }
@@ -247,12 +317,14 @@ String? _directObjectError(
 bool _directString(
   Object? value,
   Map<String, Object?> shape,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   if (value is! String) return false;
-  if (shape['selectorKind'] == 'use') return format.admitsUseSelector(value);
+  if (shape['selectorKind'] == 'use') {
+    return vocabulary.admitsUseSelector(value);
+  }
   if (shape['selectorKind'] == 'package') {
-    return format.admitsPackageSelector(
+    return vocabulary.admitsPackageSelector(
       value,
       policyPattern: shape['pattern'] as String,
     );
@@ -282,7 +354,10 @@ bool _schemaBasename(Object? value) =>
 // Admit the closed external block atomically, retaining module-before-owner
 // shape precedence and the existing selector grammar at each original entry.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
-String? _validateExternal(Map<Object?, Object?> policy, ProjectFormat format) {
+String? _validateExternal(
+  Map<Object?, Object?> policy,
+  PlanVocabulary vocabulary,
+) {
   if (!policy.containsKey('external_dependencies')) return null;
   final value = policy['external_dependencies'];
   const pointer = '/external_dependencies';
@@ -299,7 +374,11 @@ String? _validateExternal(Map<Object?, Object?> policy, ProjectFormat format) {
     if (modules is! Map<Object?, Object?>) return '$pointer/modules';
     for (final entry in modules.entries) {
       final location = '$pointer/modules/${_pointerKey(entry.key as String)}';
-      final ruleError = validateDependencyRules(entry.value, location, format);
+      final ruleError = validateNamedDependencyRules(
+        entry.value,
+        location,
+        vocabulary,
+      );
       if (ruleError != null) return ruleError;
     }
   }
@@ -308,7 +387,7 @@ String? _validateExternal(Map<Object?, Object?> policy, ProjectFormat format) {
     if (owners is! Map<Object?, Object?>) return '$pointer/owners';
     for (final entry in owners.entries) {
       final key = entry.key as String;
-      if (!format.admitsPackageSelector(key) || !_identifier(entry.value)) {
+      if (!vocabulary.admitsPackageSelector(key) || !_identifier(entry.value)) {
         return '$pointer/owners/${_pointerKey(key)}';
       }
     }
@@ -320,20 +399,20 @@ String? _validateExternal(Map<Object?, Object?> policy, ProjectFormat format) {
       final error = _validatePackageBinding(
         packages[i],
         '$pointer/packages/$i',
-        format,
+        vocabulary,
       );
       if (error != null) return error;
     }
   }
-  return _validatePlacements(block, pointer, format);
+  return _validatePlacements(block, pointer, vocabulary);
 }
 
 // Closed selector/reference shape retains original field precedence as one unit.
-// ignore: halstead-volume
+// ignore: halstead-volume, cyclomatic-complexity
 String? _validatePlacements(
   Map<Object?, Object?> block,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   if (!block.containsKey('declarations')) return null;
   final declarations = block['declarations'];
@@ -342,7 +421,7 @@ String? _validatePlacements(
   for (final entry in declarations.entries) {
     final key = entry.key as String;
     final location = '$prefix/${_pointerKey(key)}';
-    if (!format.admitsPackageSelector(key)) {
+    if (!vocabulary.admitsPackageSelector(key)) {
       return location;
     }
     final references = entry.value;
@@ -358,6 +437,10 @@ String? _validatePlacements(
       if (error != null) return error;
       final binding = reference as Map<Object?, Object?>;
       if (!_identifier(binding['project'])) return '$refPointer/project';
+      final project = vocabulary.projects[binding['project']];
+      if (project != null && !project.format.admitsPackageSelector(key)) {
+        return location;
+      }
       if (!_schemaPath(binding['root'])) return '$refPointer/root';
     }
   }
@@ -365,11 +448,26 @@ String? _validatePlacements(
 }
 
 // Native collection capabilities and original field precedence are one transaction.
+// Keep project resolution with its closed native section checks; splitting them loses the admission boundary.
+// ignore: halstead-volume, cyclomatic-complexity
 String? _validatePackageBinding(
   Object? value,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
+  if (value is! Map<Object?, Object?>) return pointer;
+  final format = vocabulary.projects[value['project']]?.format;
+  if (format == null) {
+    if (!_identifier(value['project'])) return '$pointer/project';
+    throw PolicyAdmissionError(
+      PolicyDiagnostic(
+        'UNKNOWN_PROJECT_ID',
+        'error',
+        'Expected a configured project.',
+        '$pointer/project',
+      ),
+    );
+  }
   final error = _validateFields(
     value,
     ['project', 'root'],
@@ -377,7 +475,7 @@ String? _validatePackageBinding(
     pointer,
   );
   if (error != null) return error;
-  final binding = value as Map<Object?, Object?>;
+  final binding = value;
   if (!_identifier(binding['project'])) return '$pointer/project';
   if (!_schemaPath(binding['root'])) return '$pointer/root';
   if (binding.containsKey('owner') && !_identifier(binding['owner'])) {
@@ -389,7 +487,6 @@ String? _validatePackageBinding(
       binding[section],
       '$pointer/$section',
       format,
-      bare: true,
       requiredNames: format.declarationSections[section]!,
     );
     if (error != null) return error;
@@ -429,9 +526,15 @@ String? _validateArray(
   return null;
 }
 
-String? _validateProject(Object? value, String pointer, ProjectFormat format) {
+String? _validateProject(
+  Object? value,
+  String pointer,
+  ProjectFormats formats,
+) {
   if (value is! Map<Object?, Object?>) return pointer;
-  if (value['adapter'] != format.adapterId) return '$pointer/adapter';
+  if (!formats.byAdapter.containsKey(value['adapter'])) {
+    return '$pointer/adapter';
+  }
   final error = _validateFields(
     value,
     ['id', 'adapter', 'package_roots'],
@@ -532,7 +635,7 @@ String? _validateParent(Map<Object?, Object?> entity, String pointer) =>
 
 String? _validateStructure(
   Map<Object?, Object?> policy,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
   bool Function(Object?) admitsTemplate,
 ) {
   if (!policy.containsKey('structure')) return null;
@@ -553,9 +656,9 @@ String? _validateStructure(
   final block = structure as Map<Object?, Object?>;
   final routeError = _validateRoutes(block, admitsTemplate);
   if (routeError != null) return routeError;
-  final discoveryError = _validateDiscovery(block, format, admitsTemplate);
+  final discoveryError = _validateDiscovery(block, vocabulary, admitsTemplate);
   if (discoveryError != null) return discoveryError;
-  return _validateGraphStructure(block, format) ??
+  return _validateGraphStructure(block, vocabulary) ??
       _validateOccupancy(block) ??
       _validateRequiredFiles(block, admitsTemplate) ??
       _validateForbiddenPaths(block);
@@ -563,7 +666,7 @@ String? _validateStructure(
 
 String? _validateGraphStructure(
   Map<Object?, Object?> block,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   for (final flag in const ['strict_libraries', 'forbid_self_dependencies']) {
     if (block.containsKey(flag) && block[flag] is! bool) {
@@ -571,7 +674,7 @@ String? _validateGraphStructure(
     }
   }
   return _validateRequiredEdges(block) ??
-      _validateDependencyRoots(block, format);
+      _validateDependencyRoots(block, vocabulary);
 }
 
 String? _validateRequiredEdges(Map<Object?, Object?> block) {
@@ -593,14 +696,14 @@ String? _validateRequiredEdges(Map<Object?, Object?> block) {
 
 String? _validateDependencyRoots(
   Map<Object?, Object?> block,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   if (!block.containsKey('dependency_roots')) return null;
   const at = '/structure/dependency_roots';
   final roots = block['dependency_roots'];
   if (roots is! Map<Object?, Object?>) return at;
   for (final entry in roots.entries) {
-    if (!format.admitsUseSelector(entry.key) || !_schemaPath(entry.value)) {
+    if (!vocabulary.admitsUseSelector(entry.key) || !_schemaPath(entry.value)) {
       return '$at/${_pointerKey(entry.key?.toString() ?? 'null')}';
     }
   }
@@ -632,7 +735,7 @@ String? _validateOccupancy(Map<Object?, Object?> block) {
 // Each profile is a finite closed selection with no inferred native roots.
 String? _validateDiscovery(
   Map<Object?, Object?> structure,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
   bool Function(Object?) admitsTemplate,
 ) {
   if (!structure.containsKey('discovery')) return null;
@@ -645,7 +748,7 @@ String? _validateDiscovery(
     final error = _validateDiscoveryProfile(
       entry.value,
       pointer,
-      format,
+      vocabulary,
       admitsTemplate,
     );
     if (error != null) return error;
@@ -658,7 +761,7 @@ String? _validateDiscovery(
 String? _validateDiscoveryProfile(
   Object? value,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
   bool Function(Object?) admitsTemplate,
 ) {
   final error = _validateFields(
@@ -674,7 +777,10 @@ String? _validateDiscoveryProfile(
   );
   if (error != null) return error;
   final profile = value as Map<Object?, Object?>;
-  if (!_identifier(profile['project'])) return '$pointer/project';
+  if (!_identifier(profile['project']) ||
+      !vocabulary.projects.containsKey(profile['project'])) {
+    return '$pointer/project';
+  }
   for (final key in ['bindings', 'scope', 'exclude', 'source_roots']) {
     final error = _validateArray(
       profile[key],
@@ -688,7 +794,7 @@ String? _validateDiscoveryProfile(
     final error = _validateMembership(
       profile['membership'],
       '$pointer/membership',
-      format,
+      vocabulary.projects[profile['project']]!.format,
       admitsTemplate,
     );
     if (error != null) return error;
@@ -1275,7 +1381,7 @@ String? _validateForbiddenPathSelector(Object? path, String pointer) {
 // ignore: halstead-volume, cyclomatic-complexity, source-lines-of-code, maintainability-index, maximum-nesting-level
 String? _validateReachability(
   Map<Object?, Object?> policy,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   const at = '/forbidden_reachability';
   if (!policy.containsKey('forbidden_reachability')) return null;
@@ -1318,7 +1424,7 @@ String? _validateReachability(
         if (kind == 'path'
             ? !_reachabilityPath(selection[kind])
             : kind == 'dependency'
-            ? !format.admitsUseSelector(selection[kind])
+            ? !vocabulary.admitsUseSelector(selection[kind])
             : !_identifier(selection[kind])) {
           return '$path/$kind';
         }
@@ -1345,7 +1451,7 @@ String? _validateReachability(
         if (endpointError != null) return endpointError;
         final targetFields = endpoint as Map<Object?, Object?>;
         if (named) {
-          if (!format.admitsUseSelector(targetFields['dependency'])) {
+          if (!vocabulary.admitsUseSelector(targetFields['dependency'])) {
             return '$location/to/dependency';
           }
           if (!_fullUri(targetFields['uri'])) return '$location/to/uri';
@@ -1374,18 +1480,25 @@ bool _fullUri(Object? value) =>
     _namedExceptionUriPatterns.every((pattern) => pattern.hasMatch(value)) &&
     (Uri.tryParse(value)?.hasScheme ?? false);
 
-String? _validateExamples(Map<Object?, Object?> policy, ProjectFormat format) {
+String? _validateExamples(
+  Map<Object?, Object?> policy,
+  PlanVocabulary vocabulary,
+) {
   if (!policy.containsKey('examples')) return null;
   final rows = policy['examples'];
   if (rows is! List<Object?>) return '/examples';
   for (var i = 0; i < rows.length; i++) {
-    final error = _validateExample(rows[i], '/examples/$i', format);
+    final error = _validateExample(rows[i], '/examples/$i', vocabulary);
     if (error != null) return error;
   }
   return null;
 }
 
-String? _validateExample(Object? value, String pointer, ProjectFormat format) {
+String? _validateExample(
+  Object? value,
+  String pointer,
+  PlanVocabulary vocabulary,
+) {
   final error = _validateFields(
     value,
     ['from', 'to', 'expect'],
@@ -1395,7 +1508,11 @@ String? _validateExample(Object? value, String pointer, ProjectFormat format) {
   if (error != null) return error;
   final row = value as Map<Object?, Object?>;
   if (!_exampleFile(row['from'])) return '$pointer/from';
-  final targetError = _validateExampleTarget(row['to'], '$pointer/to', format);
+  final targetError = _validateExampleTarget(
+    row['to'],
+    '$pointer/to',
+    vocabulary,
+  );
   if (targetError != null) return targetError;
   if (!['allowed', 'denied'].contains(row['expect'])) {
     return '$pointer/expect';
@@ -1413,7 +1530,7 @@ String? _validateExample(Object? value, String pointer, ProjectFormat format) {
 String? _validateExampleTarget(
   Object? value,
   String pointer,
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
 ) {
   final named =
       value is Map<Object?, Object?> && value.containsKey('dependency');
@@ -1427,11 +1544,11 @@ String? _validateExampleTarget(
   final target = value as Map<Object?, Object?>;
   if (!named) return _exampleFile(target['path']) ? null : '$pointer/path';
   final key = target['dependency'];
-  if (key is! String || !format.admitsUseSelector(key)) {
+  if (key is! String || !vocabulary.admitsUseSelector(key)) {
     return '$pointer/dependency';
   }
   if (target.containsKey('specifier') &&
-      !format.admitsUseSpecifier(key, target['specifier'])) {
+      !vocabulary.admitsUseSpecifier(key, target['specifier'])) {
     return '$pointer/specifier';
   }
   if (target.containsKey('target_file') &&
@@ -1450,3 +1567,12 @@ bool _exampleFile(Object? value) {
     return false;
   }
 }
+
+PolicyAdmissionError _invalidShape(String pointer) => PolicyAdmissionError(
+  PolicyDiagnostic(
+    'POLICY_SCHEMA_INVALID',
+    'error',
+    'Invalid policy value.',
+    pointer,
+  ),
+);

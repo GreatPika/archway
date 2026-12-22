@@ -30,14 +30,14 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-reach-policy-');
     addTearDown(() => root.delete(recursive: true));
     const base =
-        'version: 3\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n';
+        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n';
     const valid =
         'forbidden_reachability:\n  UI_Data:\n    from: [{path: "a/"}]\n    to: [{path: "b/file.dart"}]\n    ignore_edges: [{from: "a/one.dart", to: {path: "b/file.dart"}}, {from: \'a\\one.dart\', to: {path: "b/file.dart"}}]\n';
     final file = File('${root.path}/architecture.yaml');
     await file.writeAsString('$base$valid');
     final loaded = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(loaded.status, 'ok');
     final plan = loaded.plan ?? fail('Expected admitted reachability Plan.');
@@ -55,7 +55,7 @@ void main() {
     );
     final fresh = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(
       (fresh.plan ?? fail('Expected fresh Plan.')).forbiddenReachability,
@@ -66,7 +66,7 @@ void main() {
     );
     final named = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(named.status, 'ok');
     for (final (value, pointer) in <(String, String)>[
@@ -128,7 +128,7 @@ void main() {
       await file.writeAsString('${base}forbidden_reachability: $value\n');
       final rejected = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(rejected.status, 'invalid_policy', reason: value);
       expect(rejected.plan, isNull);
@@ -143,8 +143,14 @@ void main() {
     'structural reachability validates declared kinds at original pointers',
     () async {
       final policy = <String, Object?>{
-        'version': 3,
-        'projects': [],
+        'version': 4,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['./'],
         'exclude': [],
         'nodes': [
@@ -218,8 +224,14 @@ void main() {
     'reachability glob selectors match bounded canonical component paths',
     () async {
       final policy = <String, Object?>{
-        'version': 3,
-        'projects': [],
+        'version': 4,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': [],
         'exclude': [],
         'nodes': [],
@@ -341,11 +353,11 @@ void main() {
       ('file_cycles: true', false, '/file_cycles'),
     ]) {
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 3\nprojects: []\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n$setting\n',
+        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n$setting\n',
       );
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(
         loaded.status,
@@ -389,7 +401,7 @@ void main() {
       'exempt': ['packages/a/blocked/allowed.dart'],
     };
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'projects': [
         {
           'id': 'app',
@@ -534,8 +546,14 @@ void main() {
   });
   test('selected occupancy admits exact references and reject exact bad references', () async {
     final policy = <String, Object?>{
-      'version': 3,
-      'projects': <Object?>[],
+      'version': 4,
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['lib/'],
       'exclude': <Object?>[],
       'nodes': [
@@ -582,7 +600,7 @@ void main() {
     'exact main override name rules are admitted before acquisition',
     () async {
       final policy = <String, Object?>{
-        'version': 3,
+        'version': 4,
         'projects': [
           {
             'id': 'app',
@@ -652,7 +670,7 @@ void main() {
           ]) {
         final attempts = <String>[];
         final policy = <String, Object?>{
-          'version': 3,
+          'version': 4,
           'projects': [
             {
               'id': 'p',
@@ -743,7 +761,7 @@ void main() {
           ('p', 'target/', 'app', '../escape.api', '/entrypoint'),
         ]) {
       final policy = <String, Object?>{
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -893,7 +911,7 @@ void main() {
           ),
         ]) {
       final policy = <String, Object?>{
-        'version': 3,
+        'version': 4,
         'projects': [
           {
             'id': 'p',
@@ -977,7 +995,7 @@ void main() {
         },
       ]) {
         final policy = <String, Object?>{
-          'version': 3,
+          'version': 4,
           'projects': [
             {
               'id': 'p',
@@ -1105,7 +1123,7 @@ void main() {
       ),
     ]) {
       final policy = <String, Object?>{
-        'version': 3,
+        'version': 4,
         'projects': [
           for (final id in ['a', 'b'])
             {
@@ -1142,7 +1160,7 @@ void main() {
       }
     }
     final wrongAdapter = await loadPolicy({
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -1561,7 +1579,7 @@ void main() {
           final plan =
               (await loadPlan(
                 RepositorySelection(root.path),
-                format: dartProjectFormat,
+                formats: ProjectFormats([dartProjectFormat]),
               )).plan ??
               fail('Expected literal Plan.');
           final decision = plan.nonlocalUse('a', key, specifier: literal);
@@ -1591,12 +1609,13 @@ void main() {
         'a': DependencyUseRules(pointer: prefix, entrypoints: entries),
       };
       final plan = Plan.validated(
-        [],
+        PlanVocabulary({
+          'app': PlanProject('app', dartProjectFormat, ['./'], 0),
+        }),
         [],
         [],
         [],
         externalRules: modules,
-        format: dartProjectFormat,
       );
       allow.clear();
       deny.clear();
@@ -1723,7 +1742,7 @@ void main() {
       final old =
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
           )).plan ??
           fail('Expected original Plan.');
       policy['external_dependencies'] = {
@@ -1736,7 +1755,7 @@ void main() {
       final fresh =
           (await loadPlan(
             RepositorySelection(root.path),
-            format: dartProjectFormat,
+            formats: ProjectFormats([dartProjectFormat]),
           )).plan ??
           fail('Expected fresh Plan.');
       expect(old.nonlocalUse('a', 'package:river').decision, 'allowed');
@@ -1807,7 +1826,9 @@ void main() {
         ),
       };
       final plan = Plan.validated(
-        [],
+        PlanVocabulary({
+          'project': PlanProject('project', dartProjectFormat, ['./'], 0),
+        }),
         [],
         [],
         [],
@@ -1815,7 +1836,6 @@ void main() {
         declarationPlacements: placements,
         externalRules: modules,
         externalOwners: owners,
-        format: dartProjectFormat,
       );
       final selected = plan.selectedDependencies('project');
       expect(
@@ -2467,7 +2487,7 @@ void main() {
     'unlayered hierarchy preserves module ownership and node ancestry',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'projects': [
           {
             'id': 'root',
@@ -2661,8 +2681,14 @@ void main() {
             ),
           ]) {
         final policy = <String, Object?>{
-          'version': 3,
-          'projects': <Object?>[],
+          'version': 4,
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
           'scope': <Object?>[],
           'exclude': <Object?>[],
           'nodes': [module],
@@ -2697,7 +2723,7 @@ void main() {
       await file.writeAsString(jsonEncode(policy));
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(loaded.status, 'ok');
       final plan = loaded.plan ?? fail('Expected a published hierarchy.');
@@ -2762,7 +2788,7 @@ void main() {
       );
       final fresh = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(fresh.policyHash, isNot(loaded.policyHash));
       expect(plan.node('root_module')?['ancestor_ids'], isEmpty);
@@ -2788,7 +2814,7 @@ void main() {
       () => loadPlan(
         RepositorySelection(root.path),
         cancelled: Future.value(),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         evaluateExamples: true,
       ),
       fseGetType: (path, followLinks) {
@@ -2814,7 +2840,7 @@ void main() {
       );
       addTearDown(() => root.delete(recursive: true));
       final policy =
-          'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\nexamples: [{from: planned/a.dart, to: {path: planned/b.dart}, expect: denied}]\n';
+          'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nexamples: [{from: planned/a.dart, to: {path: planned/b.dart}, expect: denied}]\n';
       final bytes = Uint8List.fromList(utf8.encode(policy));
       await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
       final cancellation = Completer<void>();
@@ -2824,7 +2850,7 @@ void main() {
         () => loadPlan(
           RepositorySelection(root.path),
           cancelled: cancellation.future,
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         ),
         createFile: (path) => path == '${root.path}/architecture.yaml'
@@ -2868,7 +2894,7 @@ void main() {
         );
         addTearDown(() => root.delete(recursive: true));
         final policy =
-            'version: 3\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\nexamples: [{from: src/future.dart, to: {path: src/other.dart}, expect: allowed}]\n';
+            'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\nexamples: [{from: src/future.dart, to: {path: src/other.dart}, expect: allowed}]\n';
         final bytes = Uint8List.fromList(utf8.encode(policy));
         await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
         final cancellation = Completer<void>();
@@ -2881,7 +2907,7 @@ void main() {
             () => loadPlan(
               RepositorySelection(root.path),
               cancelled: cancellation.future,
-              format: dartProjectFormat,
+              formats: ProjectFormats([dartProjectFormat]),
               evaluateExamples: true,
             ),
             createFile: (path) {
@@ -2915,7 +2941,7 @@ void main() {
         expect(uncaught, isEmpty);
         final next = await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
           evaluateExamples: true,
         );
         expect(next.status, 'ok');
@@ -2928,9 +2954,9 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final path = await root.resolveSymbolicLinks();
     const policy = '''
-version: 3
+version: 4
 subsystems: []
-projects: []
+projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [src/]
 exclude: []
 nodes:
@@ -2953,7 +2979,7 @@ examples:
     final loading = IOOverrides.runZoned(
       () => loadPlan(
         RepositorySelection(path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
         cancelled: cancellation.future,
         evaluateExamples: true,
       ),
@@ -2989,15 +3015,15 @@ examples:
     await Future<void>.delayed(Duration.zero);
     expect(probes, ['$path/first.md']);
   });
-  test('loads exact empty policy bytes with counts and EMPTY_PLAN warning', () async {
+  test('loads exact explicit empty-scope policy bytes with counts and no warnings', () async {
     final root = await Directory.systemTemp.createTemp('archway-plan-');
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString(
-      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
     );
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(
       result.status,
@@ -3006,22 +3032,27 @@ examples:
           .map((d) => '${d.code}:${d.message}:${d.rulePointer}')
           .join(';'),
     );
-    expect((result.plan ?? fail('Expected a loaded Plan.')).projectCount, 0);
+    expect((result.plan ?? fail('Expected a loaded Plan.')).projectCount, 1);
     expect((result.plan ?? fail('Expected a loaded Plan.')).nodeCount, 0);
     expect(
       result.policyHash,
-      'sha256:21e0a5ee1e79edc5ae368e09cc34d1cdef1ec01d028f80e56ef2de913901a37b',
+      'sha256:b62b533dee2aae494ac88e58eeb4778e44ac88b83d2e61851239af87aaf57582',
     );
-    expect(result.diagnostics.single.code, 'EMPTY_PLAN');
-    expect(result.diagnostics.single.severity, 'warning');
+    expect(result.diagnostics, isEmpty);
   });
   test(
     'owns future paths lexically with exclusion and scope precedence',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['src/'],
         'exclude': ['src/app/generated/'],
         'nodes': [
@@ -3069,10 +3100,15 @@ examples:
     },
   );
   test('exact files and directories sharing a name remain independent', () {
-    final plan = Plan.validated([], ['lib/', 'single'], ['lib/a/tmp', 'out/'], [
-      PlanNode('file', 'File', ['lib/a', 'single'], [], [], [], 1),
-      PlanNode('dir', 'Directory', ['lib/a/'], [], [], [], 0),
-    ], format: dartProjectFormat);
+    final plan = Plan.validated(
+      PlanVocabulary({}),
+      ['lib/', 'single'],
+      ['lib/a/tmp', 'out/'],
+      [
+        PlanNode('file', 'File', ['lib/a', 'single'], [], [], [], 1),
+        PlanNode('dir', 'Directory', ['lib/a/'], [], [], [], 0),
+      ],
+    );
     for (final (path, state, id) in [
       ('lib/a', 'owned', 'file'),
       ('lib/a/', 'owned', 'dir'),
@@ -3093,23 +3129,21 @@ examples:
     const source = 'app/main.dart';
     const target = 'core/private.dart';
     final prior = Plan.validated(
-      [],
+      PlanVocabulary({}),
       ['./'],
       [],
       [
         PlanNode('app', 'App', ['./'], [], [], [], 0),
       ],
-      format: dartProjectFormat,
     );
     final plan = Plan.validated(
-      [],
+      PlanVocabulary({}),
       ['./'],
       [],
       [
         PlanNode('app', 'App', ['app/'], [], ['core'], [], 0),
         PlanNode('core', 'Core', ['core/'], ['core/api.dart'], [], [], 1),
       ],
-      format: dartProjectFormat,
     );
     for (final row in [
       prior.owner(target),
@@ -3137,9 +3171,15 @@ examples:
   });
   test('rejects overlapping future ownership even when excluded', () async {
     final result = await loadPolicy({
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': <Object?>[],
       'exclude': ['./'],
       'nodes': [
@@ -3167,9 +3207,15 @@ examples:
     'node detail returns normalized direct context without transitive grants',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['./'],
         'exclude': <Object?>[],
         'nodes': [
@@ -3227,9 +3273,15 @@ examples:
     'public declarations reject directory intent before lexical normalization',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['./'],
         'exclude': <Object?>[],
         'nodes': [
@@ -3256,9 +3308,15 @@ examples:
         'src/other/a.ts': 'PUBLIC_PATH_NOT_OWNED',
       }.entries) {
         final result = await loadPolicy({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
-          'projects': <Object?>[],
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
           'scope': ['src/'],
           'exclude': ['src/private/'],
           'nodes': [
@@ -3281,7 +3339,7 @@ examples:
     'invalid nested lexical paths report their original policy pointer',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3306,9 +3364,15 @@ examples:
     'file permission needs a direct grant and exact target public file',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['src/'],
         'exclude': <Object?>[],
         'nodes': [
@@ -3392,9 +3456,15 @@ examples:
     'unknown permission targets fail at the original allows pointer',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': <Object?>[],
         'exclude': <Object?>[],
         'nodes': [
@@ -3428,9 +3498,15 @@ examples:
               'allows': <Object?>[],
             };
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': <Object?>[],
         'exclude': <Object?>[],
         'nodes': <Object?>[],
@@ -3450,9 +3526,15 @@ examples:
       final requests = <Uri>[];
       final result = await HttpOverrides.runZoned(
         () => loadPolicy({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
-          'projects': <Object?>[],
+          'projects': [
+            {
+              'id': 'app',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
           'scope': <Object?>[],
           'exclude': <Object?>[],
           'nodes': [
@@ -3479,7 +3561,6 @@ examples:
         ['docs/missing.md', 'https://invalid.example/never-fetch'],
       );
       expect(result.diagnostics.single.code, 'CONTRACT_NOT_FOUND');
-      expect(result.diagnostics.single.severity, 'warning');
       expect(result.diagnostics.single.rulePointer, '/nodes/0/contracts/0');
       expect(result.diagnostics.single.path, 'docs/missing.md');
       expect(requests, isEmpty, reason: 'Remote contracts remain metadata.');
@@ -3489,7 +3570,7 @@ examples:
     'declared cycles show actual chains and original grants in admitted layers',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': [
           {
             'id': 's',
@@ -3502,7 +3583,13 @@ examples:
             ],
           },
         ],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['src/'],
         'exclude': <Object?>[],
         'nodes': [
@@ -3566,9 +3653,15 @@ examples:
     'unknown mapping keys identify their RFC6901 escaped property',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': <Object?>[],
         'exclude': <Object?>[],
         'nodes': [
@@ -3589,8 +3682,14 @@ examples:
   );
   test('selected original owns keeps every normalized declaration beside minimized ownership', () async {
     final result = await loadPolicy({
-      'version': 3,
-      'projects': <Object?>[],
+      'version': 4,
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['./'],
       'exclude': <Object?>[],
       'nodes': [
@@ -3657,9 +3756,15 @@ examples:
     'normalizes the whole plan before evaluating ownership overlaps',
     () async {
       final result = await loadPolicy({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
-        'projects': <Object?>[],
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': ['./'],
         'exclude': <Object?>[],
         'nodes': [
@@ -3693,9 +3798,15 @@ examples:
   );
   test('normalized path sets are ordered by Unicode code point', () async {
     final result = await loadPolicy({
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['src/'],
       'exclude': <Object?>[],
       'nodes': [
@@ -3720,7 +3831,7 @@ examples:
     await File('${root.path}/architecture.yaml').writeAsString('[');
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(result.status, 'invalid_policy');
     expect(result.plan, isNull);
@@ -3738,7 +3849,7 @@ examples:
     addTearDown(() => root.delete(recursive: true));
     final result = await loadPlan(
       RepositorySelection(root.path),
-      format: dartProjectFormat,
+      formats: ProjectFormats([dartProjectFormat]),
     );
     expect(result.status, 'error');
     expect(result.policyHash, isNull);
@@ -3750,11 +3861,12 @@ examples:
     () async {
       final root = await Directory.systemTemp.createTemp('archway-shape-');
       addTearDown(() => root.delete(recursive: true));
-      await File('${root.path}/architecture.yaml')
-          .writeAsString('projects: []\nscope: []\nexclude: []\nnodes: []\n');
+      await File('${root.path}/architecture.yaml').writeAsString(
+        'projects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+      );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.code, 'POLICY_SCHEMA_INVALID');
@@ -3768,11 +3880,11 @@ examples:
       final root = await Directory.systemTemp.createTemp('archway-not-yet-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 3\nsubsystems: []\nprojects: []\nscope: [src/]\nexclude: []\nnodes: []\n',
+        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes: []\n',
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(
         result.status,
@@ -3782,7 +3894,7 @@ examples:
             .join(';'),
       );
       expect((result.plan ?? fail('Expected a loaded Plan.')).nodeCount, 0);
-      expect(result.diagnostics.single.code, 'EMPTY_PLAN');
+      expect(result.diagnostics, isEmpty);
     },
   );
 }
@@ -3795,7 +3907,10 @@ Future<PlanLoad> loadPolicy(
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml')
       .writeAsString(jsonEncode(policy));
-  return loadPlan(RepositorySelection(root.path), format: format);
+  return loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([format]),
+  );
 }
 
 class _ControlledReadFile implements File {
@@ -3837,8 +3952,14 @@ class _RecordingHttpClient implements HttpClient {
 }
 
 Map<String, Object?> _flatPolicy(List<String> moduleIds) => {
-  'version': 3,
-  'projects': <Object?>[],
+  'version': 4,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': <Object?>[],
   'exclude': <Object?>[],
   'nodes': [
@@ -3855,8 +3976,14 @@ Map<String, Object?> _flatPolicy(List<String> moduleIds) => {
 };
 
 Map<String, Object?> layerPolicy() => {
-  'version': 3,
-  'projects': <Object?>[],
+  'version': 4,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['src/'],
   'exclude': <Object?>[],
   'nodes': [
@@ -3892,8 +4019,14 @@ Map<String, Object?> layerPolicy() => {
 // One declarative fixture expresses the hand-specified within/across moves.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Map<String, Object?> nestedLayerPolicy(String move) => {
-  'version': 3,
-  'projects': <Object?>[],
+  'version': 4,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['src/'],
   'exclude': <Object?>[],
   'nodes': [

@@ -28,6 +28,11 @@ export '../core/assessment/report.dart' show Report;
 /// Revalidate the recorded routes of a complete inspection, one call at a time.
 typedef InputRecheck = Future<bool> Function();
 
+typedef _InspectionOpening = ({
+  InspectionAdapter? adapter,
+  InspectionAdapterFailure? failure,
+});
+
 // This facade coordinates acquisition, assessment, and revalidation in their
 // required order; the leaf owners supply the work rather than a second pipeline.
 // Policy, corpus, runtime, bound acquisition, evidence and report types are
@@ -42,10 +47,10 @@ class Inspection {
   })?
   startProcess;
   final Future<void>? cancelled;
-  final InspectionAdapterBinding adapter;
+  final InspectionBindings bindings;
   final void Function(InputRecheck)? onCheckedInputs;
   Inspection({
-    required this.adapter,
+    required this.bindings,
     this.startProcess,
     this.cancelled,
     this.onCheckedInputs,
@@ -56,11 +61,11 @@ class Inspection {
   // All returned sessions retire in finally before raw observation merge and F.
   // Only the independent G recheck permits the final completeness decision.
   // All admissions precede extraction and returned sessions retire before merge and independent replay; keep that failure bracket together.
-  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, maximum-nesting-level, source-lines-of-code
+  // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Future<Report> check(RepositorySelection selection) async {
     final loaded = await loadPlan(
       selection,
-      format: adapter.format,
+      formats: bindings.formats,
       cancelled: cancelled,
       evaluateExamples: true,
     );
@@ -84,8 +89,9 @@ class Inspection {
     final projects = <Map<String, Object?>>[];
     final facts = <Map<String, Object?>>[];
     final inputs = ObservedInputs(selection.root);
-    String? adapterVersion;
-    String? analysisRuntimeVersion;
+    final orderedProjects = plan?.projects.toList() ?? <PlanProject>[];
+    orderedProjects.sort((a, b) => comparePlanText(a.id, b.id));
+    final evidence = <String, ProjectEvidence>{};
     final runtime = plan == null
         ? null
         : RuntimeProcesses(startProcess, cancelled);
@@ -106,9 +112,9 @@ class Inspection {
       warnings.addAll(diagnostics.where((d) => d['severity'] == 'warning'));
       diagnostics.removeWhere((d) => d['severity'] == 'warning');
       reachStage('source enumeration');
+      final firstBinding = bindings.byAdapter[orderedProjects.first.adapter]!;
       final early =
-          adapter.canOpenBeforeTraversal &&
-          plan.projects.isNotEmpty &&
+          firstBinding.canPrepareBeforeTraversal &&
           canIsolateObservations &&
           !runtime.cancelled;
       Future<CanonicalCorpus> localCorpus() => enumerateCorpus(
@@ -123,39 +129,75 @@ class Inspection {
         corpus = await localCorpus();
         reachStage('project admission');
       }
-      final openedAdapter = plan.projects.isEmpty
-          ? null
-          : adapter.open(
-              runtime,
-              plan.structure.forbiddenPaths.any(
-                    (rule) => rule.select.any((branch) => branch.selectsMain),
-                  )
-                  ? selection.root
-                  : null,
-            );
-      final evidence = <String, ProjectEvidence>{};
-      final orderedProjects = plan.projects.toList()
-        ..sort((a, b) => comparePlanText(a.id, b.id));
+      final opened = <String, _InspectionOpening>{};
+      // An opening failure belongs to every affected project, but its original
+      // inputs enter the ordered ledger only at that binding's first project.
+      final retainedOpeningOriginals = <String>{};
+      final usedBindings = {
+        for (final project in orderedProjects)
+          bindings.byAdapter[project.adapter]!,
+      };
+      final mainBindings = <InspectionAdapterBinding>{};
+      for (final binding in usedBindings) {
+        for (final rule in plan.structure.forbiddenPaths) {
+          final profile = rule.profile;
+          if ((profile == null ||
+                  identical(profile.project.format, binding.format)) &&
+              rule.select.any((branch) => branch.selectsMain)) {
+            mainBindings.add(binding);
+            break;
+          }
+        }
+      }
+      _InspectionOpening openBinding(InspectionAdapterBinding binding) =>
+          opened.putIfAbsent(binding.format.adapterId, () {
+            final InspectionAdapter adapter;
+            try {
+              adapter = binding.open(
+                runtime,
+                mainBindings.contains(binding) ? selection.root : null,
+              );
+            } on InspectionAdapterFailure catch (failure) {
+              return (adapter: null, failure: failure);
+            }
+            if (binding.canPrepareBeforeTraversal &&
+                adapter.preparation == null) {
+              throw StateError(
+                'Preparation capability requires paired start and discard operations.',
+              );
+            }
+            return (adapter: adapter, failure: null);
+          });
       final sessions = <ProjectSession>[];
-      final preparation = openedAdapter?.preparation;
-      final overlap = early && preparation != null;
+      Future<InspectionPreparationEvidence?> Function()? pendingDiscard;
+      InspectionPreparationEvidence? preparationEvidence;
       late final InspectionAssessment assessment;
+      var failedBeforeRetirement = false;
       try {
+        final preparation = early
+            ? openBinding(firstBinding).adapter?.preparation
+            : null;
+        final overlap = early && preparation != null;
         if (overlap) {
-          final pair = await (
+          await Future.wait<void>([
             enumerateDetached(
               plan,
               inputs,
               (unknowns: unknowns, warnings: warnings),
               (signal: cancelled, isCancelled: () => runtime.cancelled),
-            ),
-            preparation.start(selection.root, orderedProjects.first),
-          ).wait;
-          corpus = pair.$1;
+            ).then<void>((discovered) {
+              corpus = discovered;
+            }),
+            Future<void>.sync(() {
+              pendingDiscard = preparation.discard;
+              return preparation.start(selection.root, orderedProjects.first);
+            }),
+          ]);
         } else if (early) {
           corpus = await localCorpus();
         }
         if (early) reachStage('project admission');
+        final sourceViews = corpus.sourceViews(plan.formatsByNamespace.values);
         final structuralRoots = <String, Set<String>>{};
         final mainPresenceRoots = <String, Set<String>>{};
         // Additional noncandidate MAINs need names, not package-directory identity.
@@ -211,63 +253,126 @@ class Inspection {
           );
         }
 
-        if (openedAdapter != null) {
-          for (final project in orderedProjects) {
-            reachStage('project admission');
-            {
-              final request = ProjectRequest(
-                selection,
-                project,
-                corpus,
-                selectedDependencies: plan.selectedDependencies(project.id),
-                structuralPackageRoots:
-                    structuralRoots.remove(project.id) ?? const {},
-                mainPresenceRoots:
-                    mainPresenceRoots.remove(project.id) ?? const {},
-                mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
-                strictLibraries: plan.structure.strictLibraries,
-                entryFileKeys: plan.entryFileKeys,
-                adapterLabel: adapter.format.adapterLabel,
-                repeatedEvidenceCode: adapter.repeatedEvidenceCode,
-              );
-              // Private deterministic fault seam for cross-project input changes.
-              // No CLI or environment control; absent in ordinary execution.
-              (Zone.current[#archwayBeforeProjectInspection]
-                      as void Function(String)?)
-                  ?.call(project.id);
-              final session = await openedAdapter.admit(request);
-              sessions.add(session);
-              evidence[project.id] = session.evidence;
-            }
+        for (final project in orderedProjects) {
+          reachStage('project admission');
+          final binding = bindings.byAdapter[project.adapter]!;
+          final request = ProjectRequest(
+            selection,
+            project,
+            sourceViews[project.format]!,
+            selectedDependencies: plan.selectedDependencies(project.id),
+            structuralPackageRoots:
+                structuralRoots.remove(project.id) ?? const {},
+            mainPresenceRoots: mainPresenceRoots.remove(project.id) ?? const {},
+            mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
+            strictLibraries: plan.strictLibrariesFor(project.id),
+            entryFileKeys: plan.entryFileKeysFor(project.id),
+            adapterLabel: project.format.adapterLabel,
+            repeatedEvidenceCode: binding.repeatedEvidenceCode,
+          );
+          final opening = runtime.cancelled
+              ? opened[project.adapter]
+              : openBinding(binding);
+          final openingFailure = opening?.failure;
+          if (openingFailure != null) {
+            evidence[project.id] = ProjectEvidence(
+              request,
+              const [],
+              retainedOpeningOriginals.add(project.adapter)
+                  ? openingFailure.observations
+                  : const [],
+              openingFailure.toolErrors,
+              discoveryComplete: false,
+            );
+            continue;
           }
+          final adapter = opening?.adapter;
+          if (runtime.cancelled || adapter == null) {
+            evidence[project.id] = ProjectEvidence(
+              request,
+              const [],
+              const [],
+              const [],
+              discoveryComplete: false,
+            );
+            continue;
+          }
+          // Private deterministic fault seam for cross-project input changes.
+          // No CLI or environment control; absent in ordinary execution.
+          (Zone.current[#archwayBeforeProjectInspection]
+                  as void Function(String)?)
+              ?.call(project.id);
+          final ProjectSession nativeSession;
+          try {
+            nativeSession = await adapter.admit(request);
+          } on InspectionAdapterFailure catch (failure) {
+            evidence[project.id] = ProjectEvidence(
+              request,
+              const [],
+              failure.observations,
+              failure.toolErrors,
+              discoveryComplete: false,
+              runtimeVersion: failure.runtimeVersion,
+            );
+            continue;
+          }
+          final session = ProjectSession.forRequest(request, nativeSession);
+          sessions.add(session);
+          evidence[project.id] = session.evidence;
         }
         // C/D: all factual admissions are frozen before pure semantic assignment.
         reachStage('assignment');
         assessment = assignEvidence(plan, corpus.files, evidence);
         reachStage('source acquisition');
         for (final session in sessions) {
+          if (runtime.cancelled) break;
           await session.acquire();
         }
+      } catch (_) {
+        failedBeforeRetirement = true;
+        rethrow;
       } finally {
-        // Terminal retirement begins only when no B/E unit remains. Every
-        // returned session detaches before observations and conflicts reach F.
-        reachStage('session retirement');
-        if (overlap) await preparation.discard();
-        for (final session in sessions) {
-          await session.retire();
-        }
+        // Detach every returned handle before any native callback can reenter
+        // a sibling. Pop callbacks in admission order to release their owners
+        // as work settles, including when another release fails.
+        final cleanup = <Future<void> Function()>[
+          for (final session in sessions.reversed) ?session.takeRetirement(),
+        ];
         sessions.clear();
+        final discard = pendingDiscard;
+        pendingDiscard = null;
+        reachStage('session retirement');
+        ({Object error, StackTrace stack})? cleanupFailure;
+        if (discard != null) {
+          try {
+            preparationEvidence = await discard();
+          } on Object catch (error, stack) {
+            cleanupFailure = (error: error, stack: stack);
+          }
+        }
+        while (cleanup.isNotEmpty) {
+          try {
+            await cleanup.removeLast()();
+          } on Object catch (error, stack) {
+            cleanupFailure ??= (error: error, stack: stack);
+          }
+        }
+        if (!failedBeforeRetirement && cleanupFailure != null) {
+          Error.throwWithStackTrace(cleanupFailure.error, cleanupFailure.stack);
+        }
       }
       reachStage('conflict qualification and assessment');
+      // Untransferred preparation belongs before the first project's originals.
+      if (preparationEvidence != null) {
+        for (final input in preparationEvidence.observations) {
+          inputs.add(input);
+        }
+      }
       for (final project in orderedProjects) {
         final result = evidence[project.id]!;
         for (final input in result.observations) {
           inputs.add(input);
         }
-      }
-      if (openedAdapter != null) {
-        adapterVersion = adapter.adapterVersion;
-        analysisRuntimeVersion = openedAdapter.analysisRuntimeVersion();
       }
       // All original native inputs are joined; pure consumers share this one
       // immutable qualification view until the later independent replay.
@@ -365,12 +470,18 @@ class Inspection {
       );
       analyzedFiles = qualifiedCoverage.analyzedFiles;
       for (final project in orderedProjects) {
+        final failedAssignments =
+            qualifiedCoverage.failedAssignmentsByProject[project.id] ?? 0;
+        if (preparationEvidence != null &&
+            identical(project, orderedProjects.first)) {
+          for (final issue in preparationEvidence.toolErrors) {
+            errors.add(
+              _projectDiagnostic(project.id, issue, failedAssignments),
+            );
+          }
+        }
         _recordProjectDiagnostics(
-          (
-            id: project.id,
-            failedAssignments:
-                qualifiedCoverage.failedAssignmentsByProject[project.id] ?? 0,
-          ),
+          (id: project.id, failedAssignments: failedAssignments),
           evidence[project.id]!,
           unknowns,
           errors,
@@ -462,8 +573,7 @@ class Inspection {
         : violations.isNotEmpty
         ? 'negative'
         : 'ok';
-    if (complete) onCheckedInputs?.call(_recheckInputs(inputs));
-    return Report(
+    final report = Report(
       status,
       loaded.policyHash,
       {
@@ -487,9 +597,18 @@ class Inspection {
         'nodes': plan?.nodeCount ?? 0,
       },
       diagnostics,
-      adapterVersion: adapterVersion,
-      analysisRuntimeVersion: analysisRuntimeVersion,
+      projectVersions: [
+        for (final project in orderedProjects)
+          {
+            'project_id': project.id,
+            'adapter_version':
+                bindings.byAdapter[project.adapter]!.adapterVersion,
+            'runtime_version': evidence[project.id]?.runtimeVersion,
+          },
+      ],
     );
+    if (complete) onCheckedInputs?.call(_recheckInputs(inputs));
+    return report;
   }
 }
 

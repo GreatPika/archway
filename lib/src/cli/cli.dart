@@ -5,6 +5,7 @@ import 'dart:io';
 
 import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
+import '../inspection/inspection_adapter_binding.dart';
 import '../adapters/dart/dart_adapter.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/plan.dart';
@@ -19,10 +20,15 @@ import 'skill.dart';
 export 'cli_output.dart' show CliStreams, archwayVersion;
 
 /// Owns invocation grammar, root admission, and composition. It never exits the VM.
+// This composition boundary coordinates 14 concrete route/result owners; a new
+// forwarding service would only move the same dependencies behind another layer.
+// ignore: coupling-between-object-classes
 class CLI {
+  final InspectionBindings bindings;
   final Future<void>? cancelled;
   final void Function(InputRecheck)? onCheckedInputs;
-  CLI({this.cancelled, this.onCheckedInputs});
+  CLI({InspectionBindings? bindings, this.cancelled, this.onCheckedInputs})
+    : bindings = bindings ?? InspectionBindings([dartAdapterBinding]);
 
   // Admission must finish before routes acquire policy or write output.
   // keeping its failure precedence here makes the public run seam auditable.
@@ -34,7 +40,7 @@ class CLI {
     late final CliRenderer renderer;
     final String root;
     try {
-      invocation.parse(args, format: dartAdapterBinding.format);
+      invocation.parse(args);
       renderer = CliRenderer(
         streams,
         compact: invocation.options['--detail'] != 'full',
@@ -69,7 +75,7 @@ class CLI {
     );
     if (invocation.command == 'check') {
       final report = await Inspection(
-        adapter: dartAdapterBinding,
+        bindings: bindings,
         cancelled: cancelled,
         onCheckedInputs: onCheckedInputs,
       ).check(selection);
@@ -80,7 +86,91 @@ class CLI {
         ),
       );
     }
-    return _runPolicy(invocation, selection, renderer, cancelled);
+    return _runPolicy(invocation, selection, renderer);
+  }
+
+  // A single admitted load supplies policy identity and diagnostics to either a
+  // completed query or export. Keeping publication here prevents an export write
+  // from bypassing load failure and cancellation.
+  // Active vocabulary usage errors share the accepted-load publication boundary.
+  // Measured complexity 11 and maintainability 0.496 preserve that transaction.
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
+  Future<int> _runPolicy(
+    Invocation invocation,
+    RepositorySelection selection,
+    CliRenderer renderer,
+  ) async {
+    final loaded = await loadPlan(
+      selection,
+      formats: bindings.formats,
+      cancelled: cancelled,
+      evaluateExamples: invocation.command == 'validate',
+    );
+    final identity = CliIdentity(
+      invocation.command,
+      selection.root,
+      selection.policyPath,
+      loaded.policyHash,
+    );
+    final diagnostics = loaded.diagnostics.map(cliPolicyDiagnostic).toList();
+    final plan = loaded.plan;
+    final exporting = invocation.command == 'export';
+    if (plan != null && !exporting) {
+      try {
+        invocation.admitDependency(plan.formatsByNamespace);
+      } on FormatException catch (error) {
+        return cliUsage(renderer.streams, invocation.command, error.message);
+      }
+      return renderer.write(_query(invocation, plan, identity, diagnostics));
+    }
+    final result = CliOutcome(
+      identity,
+      plan == null ? CliStatus.parse(loaded.status) : CliStatus.ok,
+      exporting ? invocation.exportPayload : null,
+      diagnostics,
+    );
+    if (plan == null) return renderer.write(result);
+    final dictionaryPath = invocation.options['--explorer-dictionary'];
+    Map<String, Object?>? dictionary;
+    if (dictionaryPath != null) {
+      try {
+        dictionary = readExplorerDictionary(selection.root, dictionaryPath);
+      } on FileSystemException catch (error) {
+        return renderer.write(
+          result.withExportError(
+            'EXPORT_DICTIONARY_READ_FAILED',
+            error.toString(),
+            dictionaryPath,
+          ),
+        );
+      } on FormatException catch (error) {
+        return renderer.write(
+          result.withExportError(
+            'EXPORT_DICTIONARY_INVALID',
+            error.message,
+            dictionaryPath,
+          ),
+        );
+      }
+    }
+    final document = invocation.options['--format'] == 'html'
+        ? formatExplorerHtml(
+            plan,
+            selection.policyPath,
+            outputPath: invocation.options['--out'],
+            dictionary: dictionary,
+          )
+        : formatMermaid(plan, identity.policyHash as String);
+    return renderer.export(
+      result,
+      RenderedExport(
+        selection,
+        document,
+        invocation.options['--out'],
+        invocation.options.containsKey('--overwrite'),
+        dictionaryPath: dictionaryPath,
+      ),
+    );
   }
 }
 
@@ -114,84 +204,6 @@ Future<String> _admitRoot(String? selected) async {
     if (!invalidRootCodes.contains(error.osError?.errorCode)) rethrow;
   }
   throw const FormatException('--root must select an existing directory.');
-}
-
-// A single admitted load supplies policy identity and diagnostics to either a
-// completed query or export. Keeping publication here prevents an export write
-// from bypassing load failure and cancellation.
-// ignore: halstead-volume, source-lines-of-code
-Future<int> _runPolicy(
-  Invocation invocation,
-  RepositorySelection selection,
-  CliRenderer renderer,
-  Future<void>? cancelled,
-) async {
-  final loaded = await loadPlan(
-    selection,
-    format: dartAdapterBinding.format,
-    cancelled: cancelled,
-    evaluateExamples: invocation.command == 'validate',
-  );
-  final identity = CliIdentity(
-    invocation.command,
-    selection.root,
-    selection.policyPath,
-    loaded.policyHash,
-  );
-  final diagnostics = loaded.diagnostics.map(cliPolicyDiagnostic).toList();
-  final plan = loaded.plan;
-  final exporting = invocation.command == 'export';
-  if (plan != null && !exporting) {
-    return renderer.write(_query(invocation, plan, identity, diagnostics));
-  }
-  final result = CliOutcome(
-    identity,
-    plan == null ? CliStatus.parse(loaded.status) : CliStatus.ok,
-    exporting ? invocation.exportPayload : null,
-    diagnostics,
-  );
-  if (plan == null) return renderer.write(result);
-  final dictionaryPath = invocation.options['--explorer-dictionary'];
-  Map<String, Object?>? dictionary;
-  if (dictionaryPath != null) {
-    try {
-      dictionary = readExplorerDictionary(selection.root, dictionaryPath);
-    } on FileSystemException catch (error) {
-      return renderer.write(
-        result.withExportError(
-          'EXPORT_DICTIONARY_READ_FAILED',
-          error.toString(),
-          dictionaryPath,
-        ),
-      );
-    } on FormatException catch (error) {
-      return renderer.write(
-        result.withExportError(
-          'EXPORT_DICTIONARY_INVALID',
-          error.message,
-          dictionaryPath,
-        ),
-      );
-    }
-  }
-  final document = invocation.options['--format'] == 'html'
-      ? formatExplorerHtml(
-          plan,
-          selection.policyPath,
-          outputPath: invocation.options['--out'],
-          dictionary: dictionary,
-        )
-      : formatMermaid(plan, identity.policyHash as String);
-  return renderer.export(
-    result,
-    RenderedExport(
-      selection,
-      document,
-      invocation.options['--out'],
-      invocation.options.containsKey('--overwrite'),
-      dictionaryPath: dictionaryPath,
-    ),
-  );
 }
 
 CliOutcome _query(

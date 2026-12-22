@@ -1,3 +1,7 @@
+// Typed binding composition requires its direct owning import beside native/test boundaries.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
@@ -34,7 +38,7 @@ void main() {
       for (final structural in [false, true]) {
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -75,7 +79,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(
           jsonObjects(report.payload['warnings']).map(
@@ -113,7 +117,7 @@ void main() {
       for (final structural in [false, true]) {
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -154,7 +158,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(
           jsonObjects(report.payload['unknowns'])
@@ -214,7 +218,7 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -263,7 +267,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(
       jsonObjects(report.payload['violations'])
@@ -297,7 +301,7 @@ void main() {
     await Link('${root.path}/z').create('hidden');
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -334,7 +338,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(
       jsonObjects(report.payload['violations'])
@@ -367,7 +371,7 @@ void main() {
     );
     final report = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeProjectInspection: (String project) {
@@ -411,7 +415,7 @@ void main() {
     await Link('${root.path}/package/lib').create('../hidden');
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -448,7 +452,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(
       jsonObjects(report.payload['violations'])
@@ -508,7 +512,7 @@ void main() {
       }
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -534,8 +538,9 @@ void main() {
         }),
       );
 
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
         jsonObjects(report.payload['violations']).map(
@@ -613,7 +618,7 @@ void main() {
       ]) {
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -654,7 +659,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         final violations = jsonObjects(report.payload['violations'])
             .where((row) => row['code'] != 'STRUCTURE_SOURCE_ROOT_INVALID');
@@ -716,7 +721,7 @@ void main() {
     }
     await File('${root.path}/architecture.yaml').writeAsString(
       jsonEncode({
-        'version': 3,
+        'version': 4,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -758,7 +763,7 @@ void main() {
       () => runZoned(
         () => Inspection(
           cancelled: cancellation.future,
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {
@@ -847,7 +852,7 @@ void main() {
         final sourceRoot = kind == 'prefix-file' ? '$name/code/' : '$name/';
         await File('${root.path}/architecture.yaml').writeAsString(
           jsonEncode({
-            'version': 3,
+            'version': 4,
             'subsystems': <Object?>[],
             'projects': [
               {
@@ -886,7 +891,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         final rows = jsonObjects(report.payload['violations']);
         expect(
@@ -943,7 +948,7 @@ void main() {
           .writeAsString('name: ${path.replaceAll('/', '_')}');
     }
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -982,7 +987,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     final rows = jsonObjects(report.payload['violations']);
     expect(rows.map((row) => (row['code'], row['path'])), [
@@ -1028,7 +1033,7 @@ void _testDiscoveryBasenameExclusions() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(report.diagnostics, isEmpty);
     _expectDiscoveryBasenameFindings(report.payload);
@@ -1097,7 +1102,7 @@ Future<void> _discoveryBasenamePackages(Directory root) async {
 }
 
 const _discoveryBasenamePolicy = '''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [skip/registered/current.dart, tree/skip/inside/current.dart]
@@ -1219,7 +1224,7 @@ _checkCancelledAtLinkedPrefix(Directory root, String link) async {
     () => runZoned(
       () => Inspection(
         cancelled: cancellation.future,
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path)),
       zoneValues: {#archwayBeforeInputRecheck: () => replay = true},
     ),
@@ -1248,8 +1253,9 @@ Future<Map<String, Object?>> _discoverWithExcludedSourceRoot(
     preparePrefix,
     _discoveryPathExclusionPolicy,
   );
-  final report = await Inspection(adapter: dartAdapterBinding)
-      .check(RepositorySelection(root.path));
+  final report = await Inspection(
+    bindings: InspectionBindings([dartAdapterBinding]),
+  ).check(RepositorySelection(root.path));
   expect(report.diagnostics, isEmpty);
   return report.payload;
 }
@@ -1277,7 +1283,7 @@ Iterable<(Object?, Object?)> _violationCodesAndPaths(
     jsonObjects(payload['violations']).map((row) => (row['code'], row['path']));
 
 const _discoveryPathExclusionPolicy = '''
-version: 3
+version: 4
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: []

@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 
 import 'dart:convert';
@@ -113,8 +114,14 @@ const _namedExceptionUriCases = [
 ];
 
 Map<String, Object?> _namedExceptionPolicy(String uri) => {
-  'version': 3,
-  'projects': <Object?>[],
+  'version': 4,
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': <Object?>[],
   'exclude': <Object?>[],
   'nodes': <Object?>[],
@@ -155,7 +162,7 @@ void _testUnicodeTemplateAffixes() {
     final file = File('${root.path}/architecture.yaml');
     for (final separator in [r'\u2028', r'\u2029']) {
       await file.writeAsString('''
-version: 3
+version: 4
 projects: [{id: app, adapter: dart, package_roots: ['./']}]
 scope: []
 exclude: []
@@ -171,7 +178,7 @@ structure:
 ''');
       final loaded = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(
         loaded.status,
@@ -232,7 +239,7 @@ Future<PlanLoad> _loadFixturePolicy(
   await file.writeAsString(jsonEncode(policy));
   return loadPlan(
     RepositorySelection(file.parent.path),
-    format: dartProjectFormat,
+    formats: ProjectFormats([dartProjectFormat]),
   );
 }
 
@@ -261,7 +268,7 @@ Map<String, Object?> _directoryBasenamePolicy(
   Object? value, {
   required bool profile,
 }) => {
-  'version': 3,
+  'version': 4,
   'projects': [
     {
       'id': 'app',
@@ -297,8 +304,14 @@ void _testStructureCases(
   test(description, () {
     for (final (structure, valid) in cases()) {
       final policy = {
-        'version': 3,
-        'projects': <Object?>[],
+        'version': 4,
+        'projects': [
+          {
+            'id': 'app',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+        ],
         'scope': <Object?>[],
         'exclude': <Object?>[],
         'nodes': [

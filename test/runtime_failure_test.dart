@@ -1,3 +1,7 @@
+// Typed binding composition requires its direct owning import beside native/test boundaries.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'support/json_values.dart';
@@ -74,7 +78,7 @@ void main() {
       final root = await dartFixture(policy: _twoProjects);
       var launches = 0;
       final report = await Inspection(
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
         startProcess:
             (
               selected,
@@ -147,7 +151,7 @@ void main() {
       });
       var launches = 0;
       final report = await Inspection(
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
         startProcess:
             (
               executable,
@@ -385,8 +389,9 @@ forbidden_reachability:
     ignore_edges: [{from: absent.dart, to: {path: missing.dart}}]
 ''',
       );
-      final clean = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final clean = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(clean.status, positive ? 'negative' : 'ok');
       expect(clean.payload['analysis_complete'], true);
       expect(clean.payload['warnings'], [
@@ -409,7 +414,7 @@ forbidden_reachability:
       final late = await runZoned(
         () => Inspection(
           cancelled: cancelled.future,
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
       );
@@ -525,7 +530,7 @@ forbidden_reachability:
               );
               return stuck;
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
@@ -598,7 +603,7 @@ forbidden_reachability:
             launches++;
             throw StateError('must not launch');
           },
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     );
     for (var i = 0; i < 2; i++) {
       final report = await inspection.check(RepositorySelection(root.path));
@@ -606,8 +611,7 @@ forbidden_reachability:
       expect(report.policyHash, isNull);
       expect(report.payload['policy_valid'], false);
       expect(report.payload['analysis_complete'], false);
-      expect(report.adapterVersion, isNull);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions, isEmpty);
       expect(
         report.diagnostics.map((e) => e['code']),
         contains('POLICY_LOAD_CANCELLED'),
@@ -620,18 +624,17 @@ forbidden_reachability:
     'pre-completed cancellation cannot publish even an empty Plan',
     () async {
       final root = await dartFixture(
-        policy: 'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        policy: 'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(
         cancelled: Future.value(),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.status, 'error');
       expect(report.policyHash, isNull);
       expect(report.payload['analysis_complete'], false);
       expect(report.payload['policy_valid'], false);
-      expect(report.adapterVersion, isNull);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions, isEmpty);
       expect(
         report.diagnostics.map((e) => e['code']),
         contains('POLICY_LOAD_CANCELLED'),
@@ -644,7 +647,7 @@ forbidden_reachability:
       policy: layeredPolicy.replaceFirst('allows: []', 'allows: [core]'),
     );
     final report = await Inspection(
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
       startProcess: (
         executable,
         arguments, {
@@ -653,7 +656,7 @@ forbidden_reachability:
       }) async => fail('Invalid policy started a runtime process.'),
     ).check(RepositorySelection(root.path));
     expect(report.status, 'invalid_policy');
-    expect(report.adapterVersion, isNull);
+    expect(report.projectVersions, isEmpty);
     expect(report.payload['policy_valid'], false);
     expect(report.payload['analysis_complete'], false);
     expect(report.payload['observed'], {
@@ -678,7 +681,7 @@ forbidden_reachability:
     final report = await runZoned(
       () => Inspection(
         cancelled: cancelled.future,
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path)),
       zoneValues: {#archwayBeforeInputRecheck: () => cancelled.complete()},
     );
@@ -691,8 +694,14 @@ forbidden_reachability:
         'Module dependency cycle: app → core → app. Edges: "lib/app/main.dart":1:1-1:31; "lib/core/private.dart":1:1-1:27.',
       ],
     );
-    expect(report.adapterVersion, '0.1.0');
-    expect(report.analysisRuntimeVersion, Platform.version.split(' ').first);
+    expect(
+      report.projectVersions.map((row) => row['adapter_version']),
+      everyElement('0.1.0'),
+    );
+    expect(
+      report.projectVersions.single['runtime_version'],
+      Platform.version.split(' ').first,
+    );
     expect(report.payload['policy_valid'], true);
     expect(report.payload['analysis_complete'], false);
     expect(
@@ -778,7 +787,7 @@ forbidden_reachability:
               });
               return failed;
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       );
       final report = await inspection.check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
@@ -851,7 +860,7 @@ forbidden_reachability:
               );
               return failed;
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(launches, 1);
@@ -891,12 +900,12 @@ forbidden_reachability:
                 includeParentEnvironment: false,
               );
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       );
       final failed = await inspection.check(RepositorySelection(root.path));
       expect(failed.status, 'incomplete');
-      expect(failed.adapterVersion, '0.1.0');
-      expect(failed.analysisRuntimeVersion, isNull);
+      expect(failed.projectVersions.single['adapter_version'], '0.1.0');
+      expect(failed.projectVersions.single['runtime_version'], isNull);
       expect(
         (failed.payload['facts'] as Map<String, Object?>)['edges'],
         isEmpty,
@@ -908,9 +917,9 @@ forbidden_reachability:
       final recovered = await inspection.check(RepositorySelection(root.path));
       expect(launches, 2);
       expect(recovered.status, 'negative');
-      expect(recovered.adapterVersion, '0.1.0');
+      expect(recovered.projectVersions.single['adapter_version'], '0.1.0');
       expect(
-        recovered.analysisRuntimeVersion,
+        recovered.projectVersions.single['runtime_version'],
         Platform.version.split(' ').first,
       );
       expect(
@@ -936,12 +945,18 @@ forbidden_reachability:
             scheduleMicrotask(() => failed.errors.add(List.filled(65537, 0)));
             return failed;
           },
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(launches, 1);
-    expect(report.adapterVersion, '0.1.0');
-    expect(report.analysisRuntimeVersion, isNull);
+    expect(
+      report.projectVersions.map((row) => row['adapter_version']),
+      everyElement('0.1.0'),
+    );
+    expect(
+      report.projectVersions.map((row) => row['runtime_version']),
+      everyElement(isNull),
+    );
     expect(
       jsonObjects(report.payload['tool_errors']).map((e) => e['code']),
       contains('RUNTIME_CLEANUP_UNCONFIRMED'),
@@ -970,7 +985,7 @@ forbidden_reachability:
               scheduleMicrotask(cancelled.complete);
               return pending.future;
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
@@ -987,11 +1002,6 @@ forbidden_reachability:
             'first',
             'DART_SDK_UNAVAILABLE',
             'Dart runtime preparation (Dart SDK version preflight): Runtime cancellation: Inspection cancelled.',
-          ),
-          (
-            'second',
-            'DART_SDK_UNAVAILABLE',
-            'Dart runtime preparation: FormatException: Inspection cancelled.',
           ),
           (
             null,
@@ -1013,7 +1023,7 @@ forbidden_reachability:
   );
 }
 
-const _twoProjects = '''version: 3
+const _twoProjects = '''version: 4
 subsystems: []
 projects:
   - {id: first, adapter: dart, package_roots: [./]}

@@ -1,6 +1,6 @@
 # ADR-0009: Allow adapter preparation during shared file discovery
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-20
 - Implementation state: implemented
 - Current owners:
@@ -11,7 +11,7 @@
   - lib/src/observations/observed_inputs.dart
   - lib/src/adapters/dart/dart_adapter.dart
 - Supersedes: ADR-0001
-- Superseded by: none
+- Superseded by: ADR-0010
 - Retired on: none
 
 ## Context

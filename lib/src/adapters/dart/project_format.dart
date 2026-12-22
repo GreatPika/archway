@@ -26,6 +26,7 @@ final dartProjectFormat = ProjectFormat(
   packageNamespace: 'package',
   additionalUseNamespaces: {'dart'},
   policyUseSelectorPattern: policyUseSelectorPattern,
+  supportsStrictLibraries: true,
 );
 
 /// Native inventory and read roles use suffixes, including a bare extension.

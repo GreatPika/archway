@@ -1,3 +1,7 @@
+// Explicit descriptor and adapter imports keep policy-only acquisition assertions at their actual boundaries.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
@@ -6,6 +10,7 @@ import 'dart:io';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:test/test.dart';
@@ -17,6 +22,101 @@ import 'support/json_values.dart';
 // distinguish refusal from silently accepting another source language.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test('private mixed policy queries never open native bindings and public defaults reject them', () async {
+    final root = await fixture(
+      scope: ['src/'],
+      projects: [
+        {
+          'id': 'native',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+        {
+          'id': 'alternate',
+          'adapter': 'fixture',
+          'package_roots': ['./'],
+        },
+      ],
+    );
+    final policyFile = File('${root.path}/architecture.yaml');
+    final policy = jsonObject(jsonDecode(await policyFile.readAsString()));
+    policy['nodes'] = [
+      {
+        'id': 'app',
+        'responsibility': 'Application',
+        'owns': ['src/'],
+        'allows': <String>[],
+        'public': 'all',
+      },
+    ];
+    policy['external_dependencies'] = {
+      'modules': {
+        'app': {
+          'allow': ['unit:alpha'],
+        },
+      },
+    };
+    await policyFile.writeAsString(jsonEncode(policy));
+    final alternate = ProjectFormat(
+      adapterId: 'fixture',
+      adapterLabel: 'Fixture',
+      sourceExtensions: {'.unit'},
+      mainManifestBasename: 'unit.meta',
+      declarationSections: {'imports': true},
+      nativeNames: dartProjectFormat.nativeNames,
+      packageNamespace: 'unit',
+      additionalUseNamespaces: {'sys'},
+    );
+    final events = <String>[];
+    final bindings = InspectionBindings([
+      for (final format in [dartProjectFormat, alternate])
+        InspectionAdapterBinding(
+          format: format,
+          adapterVersion: 'policy-only-fixture',
+          repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          open: (runtime, selectedMainRoot) {
+            events.add('open:${format.adapterId}');
+            throw StateError('Policy-only command attempted native opening.');
+          },
+        ),
+    ]);
+    for (final command in <List<String>>[
+      ['validate'],
+      ['owner', 'src/planned.unit'],
+      [
+        'allows',
+        '--dependency',
+        'src/planned.unit',
+        'unit:alpha',
+        '--specifier',
+        'unit:alpha/api',
+      ],
+    ]) {
+      final output = StringBuffer(), errors = StringBuffer();
+      final exit = await CLI(bindings: bindings)
+          .run(['--root', root.path, ...command], CliStreams(output, errors));
+      expect(exit, 0, reason: output.toString());
+      expect(jsonObject(jsonDecode(output.toString()))['status'], 'ok');
+      expect(errors.toString(), isEmpty);
+      expect(events, isEmpty);
+    }
+    expect(await File('${root.path}/src/planned.unit').exists(), false);
+    final output = StringBuffer(), errors = StringBuffer();
+    final exit = await CLI().run([
+      '--root',
+      root.path,
+      'check',
+    ], CliStreams(output, errors));
+    expect(exit, 2);
+    final rejected = jsonObject(jsonDecode(output.toString()));
+    expect(rejected['status'], 'invalid_policy');
+    expect(
+      jsonObjects(rejected['diagnostics']).single['rule_pointer'],
+      '/projects/1/adapter',
+    );
+    expect(events, isEmpty);
+    expect(errors.toString(), isEmpty);
+  });
   test('init defaults to Dart without requiring a template option', () async {
     final root = await fixture(scope: []);
     await File('${root.path}/architecture.yaml').delete();
@@ -67,7 +167,7 @@ void main() {
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       );
       expect(result.status, 'invalid_policy');
       expect(result.diagnostics.single.rulePointer, '/projects/0/adapter');
@@ -82,15 +182,15 @@ void main() {
       for (final file in ['main.dart', 'build.js', 'tools.ts']) {
         await File('${root.path}/src/$file').writeAsString('');
       }
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(jsonObject(report.payload['observed'])['files'], 1);
       final coverage = jsonObject(report.payload['coverage']);
       expect(jsonObjects(coverage['files']).map((f) => f['path']), [
         'src/main.dart',
       ]);
-      expect(report.adapterVersion, isNull);
-      expect(report.analysisRuntimeVersion, isNull);
+      expect(report.projectVersions.single['adapter_version'], '0.1.0');
     },
   );
 
@@ -99,8 +199,9 @@ void main() {
     () async {
       final root = await fixture(scope: ['tools.ts']);
       await File('${root.path}/tools.ts').writeAsString('');
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(jsonObject(report.payload['observed'])['files'], 0);
       expect(
         jsonObjects(report.payload['warnings']).map((w) => w['code']),
@@ -112,13 +213,19 @@ void main() {
 
 Future<Directory> fixture({
   required List<String> scope,
-  List<Map<String, Object>> projects = const [],
+  List<Map<String, Object>> projects = const [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
 }) async {
   final root = await Directory.systemTemp.createTemp('archway-dart-only-');
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': projects,
       'scope': scope,

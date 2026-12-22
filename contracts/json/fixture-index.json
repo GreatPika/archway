@@ -52,10 +52,10 @@
     "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Public result uses JSON schema version 5",
+      "rule": "Public result uses JSON schema version 6",
       "schema_paths": ["/schema_version", "/properties/schema_version"],
       "changes": [
-        {"at": ["schema_version"], "before": 2, "after": 5}
+        {"at": ["schema_version"], "before": 2, "after": 6}
       ]
     }
   },
@@ -95,7 +95,8 @@
       "isolated": {
         "setup": [
           {"at": ["payload", "analysis_complete"], "before": false, "after": true},
-          {"at": ["payload", "violations"], "before": [{"code": "DEPENDENCY_NOT_ALLOWED", "severity": "error", "message": "dependency not allowed", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}], "after": []}
+          {"at": ["payload", "violations"], "before": [{"code": "DEPENDENCY_NOT_ALLOWED", "severity": "error", "message": "dependency not allowed", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}], "after": []},
+          {"at": ["payload", "coverage", "projects", 0, "status"], "before": "failed", "after": "complete"}
         ],
         "changes": [
           {"at": ["payload", "unknowns"], "before": [{"code": "UNRESOLVED_IMPORT", "severity": "error", "message": "unresolved import", "rule_pointer": null, "source_range": null, "project_id": null, "path": null, "recovery_hints": []}], "after": []}
@@ -258,7 +259,7 @@
       "stage": "schema",
       "rule": "Dry-run includes policy content",
       "changes": [
-        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n"}]}
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 4\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n"}]}
       ]
     }
   },
@@ -405,10 +406,10 @@
     "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Only policy version 3 is accepted",
+      "rule": "Only policy version 4 is accepted",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": 1, "after": 3}
+        {"at": ["version"], "before": 1, "after": 4}
       ]
     }
   },
@@ -511,7 +512,7 @@
       "rule": "Policy version is an integer, not a string",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": "3", "after": 3}
+        {"at": ["version"], "before": "3", "after": 4}
       ]
     }
   },

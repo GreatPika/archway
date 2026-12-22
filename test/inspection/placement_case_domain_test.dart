@@ -269,8 +269,7 @@ _PlacementContext _placementContext({
   String? template,
   String? special,
 }) {
-  final alphabet = format.nativeNames;
-  final project = PlanProject('p', 'dart', ['./'], 0);
+  final project = PlanProject('p', format, ['./'], 0);
   final binding = PackageDependencyBinding('./', '/bindings/0', {});
   final owner = PlanNode('a', 'A', ['lib/'], [], [], [], 0);
   final route = StructuralRoute(
@@ -303,11 +302,9 @@ _PlacementContext _placementContext({
       placements: [group],
     ),
   );
-  final placements = joinFilePlacements(
-    [profile],
-    PackageMembershipEvidence([], []),
-    alphabet: alphabet,
-  );
+  final placements = joinFilePlacements([
+    profile,
+  ], PackageMembershipEvidence([], []));
   return (
     query: FilePlacementQuery(group, placements.declarations, format: format),
     selected: selected,

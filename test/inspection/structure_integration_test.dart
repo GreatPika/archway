@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // Native Inspection and finite Assessment proofs require their explicit boundary types; a barrel would obscure the separate proof claims.
 // ignore_for_file: number-of-imports
 
@@ -25,15 +26,14 @@ import '../support/json_values.dart';
 void main() {
   test('selected nonportable MAINs retain distinct safe resources', () {
     for (final canonical in [true, false]) {
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final plan = Plan.validated(
-        [project],
+        PlanVocabulary({project.id: project}),
         ['peer/'],
         [],
         [
           PlanNode('peer', 'Peer', ['peer/'], [], [], [], 0),
         ],
-        format: dartProjectFormat,
         structure: StructuralConfiguration(
           forbiddenPaths: [
             ForbiddenPathRule('/structure/forbidden_paths/0', null, [
@@ -103,7 +103,7 @@ void main() {
         ProjectRequest(
           const RepositorySelection('/native'),
           project,
-          corpus,
+          corpus.sourceViews([project.format])[project.format]!,
           adapterLabel: dartProjectFormat.adapterLabel,
           repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
         ),
@@ -216,7 +216,7 @@ void main() {
 
   test('forbidden MAIN gaps retain the first exact logical native refusal', () {
     for (final typedDirectory in [false, true]) {
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final profile = PackageDiscoveryProfile(
         '/structure/discovery/workspace',
         project,
@@ -232,13 +232,12 @@ void main() {
         {'lib/': '/structure/discovery/workspace/source_roots/0'},
       );
       final plan = Plan.validated(
-        [project],
+        PlanVocabulary({project.id: project}),
         ['peer/'],
         [],
         [
           PlanNode('peer', 'Peer', ['peer/'], [], [], [], 0),
         ],
-        format: dartProjectFormat,
         structure: StructuralConfiguration(
           discovery: {'workspace': profile},
           forbiddenPaths: [
@@ -329,7 +328,7 @@ void main() {
       'main-conflict',
       'cancelled',
     ]) {
-      final project = PlanProject('app', 'dart', ['./'], 0);
+      final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final binding = PackageDependencyBinding(
         'pkg/',
         '/external_dependencies/packages/0',
@@ -343,7 +342,7 @@ void main() {
         [],
         {'lib/': '/structure/discovery/workspace/source_roots/0'},
       );
-      final next = PlanProject('next', 'dart', ['./'], 1);
+      final next = PlanProject('next', dartProjectFormat, ['./'], 1);
       final profiles = {
         'workspace': profile,
         if (scenario == 'main-projects')
@@ -357,7 +356,13 @@ void main() {
           ),
       };
       final plan = Plan.validated(
-        [project, if (scenario == 'main-projects') next],
+        PlanVocabulary({
+          for (final project in [
+            project,
+            if (scenario == 'main-projects') next,
+          ])
+            project.id: project,
+        }),
         scenario == 'same-domain'
             ? ['lib/a.dart', 'lib/b.dart', 'peer/']
             : ['lib/', 'peer/'],
@@ -375,7 +380,6 @@ void main() {
           if (scenario == 'unsafe-gap')
             PlanNode('b', 'B', ['lib/'], [], [], [], 1),
         ],
-        format: dartProjectFormat,
         structure: StructuralConfiguration(
           discovery: profiles,
           occupiedNodes: {
@@ -720,7 +724,7 @@ void main() {
       'forbidden': ['reserved'],
     };
     final policy = <String, Object?>{
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -1373,8 +1377,9 @@ void main() {
       }
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(configured));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       if (scenario == 'leaf-split' || scenario == 'shared-leaf-exception') {
         expect(report.diagnostics.map(_findingKey), [
           (code, pointer, path, project, null),

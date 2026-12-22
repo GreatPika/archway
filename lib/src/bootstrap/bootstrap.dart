@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../io/file_output.dart';
 import 'skill_file.dart';
+import 'policy_version.g.dart';
 
 class Bootstrap {
   Future<InitResult> initialize(
@@ -157,7 +158,7 @@ List<InitDiagnostic> _writeDiagnostics(
 
 const _policy = PlannedFile(
   'architecture.yaml',
-  '# Archway: dart template\nversion: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+  '# Archway: dart template\nversion: $policyVersion\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n',
 );
 
 class PlannedFile {

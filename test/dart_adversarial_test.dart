@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:convert';
@@ -28,8 +29,9 @@ void main() {
         } else {
           await Directory(options).create();
         }
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(report.payload['analysis_complete'], false);
         expect(
@@ -56,8 +58,9 @@ void main() {
     await Directory('${root.path}/lib/ignored').create();
     await File('${root.path}/lib/ignored/bad[1].dart')
         .writeAsString('class Thing {}');
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -73,8 +76,9 @@ void main() {
     );
     final chmod = await Process.run('/bin/chmod', ['000', options.path]);
     expect(chmod.exitCode, 0);
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(report.payload['analysis_complete'], false);
   }, skip: !Platform.isLinux);
@@ -88,8 +92,9 @@ void main() {
       final packages = jsonObjects(config['packages']);
       packages.add(Map<String, Object?>.from(packages.first));
       await file.writeAsString(jsonEncode(config));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
     },
@@ -105,8 +110,9 @@ void main() {
     await Directory('${root.path}/lib/ignored').create();
     await File('${root.path}/lib/ignored/bad[1].dart')
         .writeAsString("library named_bad; part '../core/private.dart';");
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -121,8 +127,9 @@ void main() {
       final root = await dartFixture();
       await File('${root.path}/analysis_options.yaml')
           .writeAsString('analyzer:\n  enable-experiment: [enhanced-parts]\n');
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
     },
@@ -132,8 +139,9 @@ void main() {
       final root = await dartFixture(
         main: "// @dart=$version\nimport '../core/private.dart';\n",
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(
         report.status,
         'incomplete',
@@ -152,8 +160,9 @@ void main() {
     final supported = await dartFixture(
       main: "// @dart=2.19\nimport '../core/private.dart';\n",
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(supported.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(supported.path));
     expect(report.status, 'negative');
     expect(report.payload['analysis_complete'], true);
   });
@@ -186,8 +195,9 @@ void main() {
             return;
           }
         }
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(
           report.status,
           'ok',
@@ -230,8 +240,9 @@ void main() {
           'languageVersion': '3.13',
         });
         await file.writeAsString(jsonEncode(config));
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(report.payload['violations'], isEmpty);
         expect(

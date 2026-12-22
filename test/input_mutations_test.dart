@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Native IOOverrides/byte operations and physical paths, JSON schema validation,
@@ -16,7 +17,7 @@ import 'package:test/test.dart';
 
 import 'support/dart_fixture.dart'
     show dartFixture, dartPolicy, layeredPolicy, siblingContextFixture;
-import 'support/physical_check.dart' show checkPhysical;
+import 'support/physical_check.dart' show checkPhysical, inertDartBindings;
 import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 
@@ -93,8 +94,9 @@ void main() {
     File('${root.path}/second.yaml').writeAsStringSync('analyzer: {}\n');
     final alias = Link('${root.path}/analysis_options.yaml')
       ..createSync('first.yaml');
-    final clean = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final clean = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(clean.status, 'negative');
     expect(clean.payload['observed'], {
       'files': 2,
@@ -103,7 +105,7 @@ void main() {
     });
     final late = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeInputRecheck: () {
@@ -263,7 +265,7 @@ forbidden_reachability:
       await Link('${root.path}/alias')
           .create(Platform.isWindows ? actual : p.join(actual, 'child'));
       const policy =
-          'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n';
+          'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
       final baseline = File(p.join(actual, 'architecture.yaml'))
         ..writeAsStringSync(policy);
       File('${root.path}/architecture.yaml').writeAsStringSync(policy);
@@ -274,7 +276,7 @@ forbidden_reachability:
       expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
       final report = await runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: inertDartBindings)
                 .check(RepositorySelection(root.path, route)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -320,8 +322,8 @@ forbidden_reachability:
         final root = await dartFixture(policy: layeredPolicy);
         final original = File('${root.path}/architecture.yaml');
         final accepted = (await original.readAsString()).replaceFirst(
-          'version: 3',
-          rejected ? 'version: 9' : 'version: 3',
+          'version: 4',
+          rejected ? 'version: 9' : 'version: 4',
         );
         await original.delete();
         await Directory('${root.path}/actual/child').create(recursive: true);
@@ -338,7 +340,7 @@ forbidden_reachability:
         final attempts = <String>[];
         final report = await runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path, route)),
           zoneValues: {
             #archwayBeforeObservationCanonical: (String path) {
@@ -458,7 +460,7 @@ forbidden_reachability:
                   includeParentEnvironment: false,
                 );
               },
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -673,7 +675,7 @@ forbidden_reachability:
       final report = await IOOverrides.runZoned(
         () => runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeProjectInspection: (String id) {
@@ -911,7 +913,7 @@ forbidden_reachability:
                     expect(attempts, present ? [false] : isEmpty);
                     throw StateError('Selected SDK preflight failed.');
                   },
-              adapter: dartAdapterBinding,
+              bindings: InspectionBindings([dartAdapterBinding]),
             ).check(RepositorySelection(root.path)),
             zoneValues: {
               #archwayBeforeInputRecheck: () {
@@ -1011,7 +1013,7 @@ forbidden_reachability:
         final native = _NativeFiles();
         final report = await IOOverrides.runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path)),
           createFile: (path) {
             final file = native.createFile(path);
@@ -1045,7 +1047,7 @@ forbidden_reachability:
         .writeAsString("library shared; part 'helper.dart';\n");
     await File('${root.path}/a/lib/helper.dart')
         .writeAsString('part of shared; const offset = 10;\n');
-    await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
 projects:
   - id: p
@@ -1072,7 +1074,7 @@ nodes:
       final report = await IOOverrides.runZoned(
         () => Inspection(
           cancelled: signal.future,
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         createFile: (path) {
           final file = native.createFile(path);
@@ -1289,7 +1291,7 @@ forbidden_reachability:
       final inspected = <String>[];
       final report = await runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeProjectInspection: (String id) {
@@ -1385,7 +1387,7 @@ forbidden_reachability:
               includeParentEnvironment: false,
             );
           },
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     final payload = report.payload;
     expect(report.status, 'incomplete');
@@ -1903,7 +1905,8 @@ Map<String, Object?> _expectChangedInputReport(
   expect(report['status'], 'incomplete');
   expect(schema.errors(report), isEmpty);
   expect(
-    jsonObject(report['tool_versions'])['dart_sdk'],
+    jsonObjects(jsonObject(report['tool_versions'])['projects'])
+        .single['runtime_version'],
     Platform.version.split(' ').first,
   );
   final payload = jsonObject(report['payload']);
@@ -1952,7 +1955,7 @@ Future<Report> checkBetweenProjects(
   final inspected = <String>[];
   final report = await runZoned(
     () =>
-        Inspection(adapter: dartAdapterBinding)
+        Inspection(bindings: InspectionBindings([dartAdapterBinding]))
             .check(RepositorySelection(root.path)),
     zoneValues: {
       #archwayBeforeProjectInspection: (String id) {
@@ -2010,7 +2013,7 @@ Future<Directory> projectsFixture({
       '$package/analysis_options.yaml',
     ).writeAsString(id == 'c' ? '{}' : 'include: ../../configs/shared.yaml\n');
   }
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 3
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
 subsystems: []
 projects:
 ${includeIndependentPackage ? '  - {id: d, adapter: dart, package_roots: [lib/]}' : ''}

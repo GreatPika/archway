@@ -49,7 +49,7 @@ class _FileAssessment {
   ) {
     final candidates = <_FileCandidate>[];
     final unresolved = <String>[];
-    for (final project in plan.projects) {
+    for (final project in plan.eligibleProjects(file)) {
       final result = evidence[project.id];
       if (result == null || !result.discoveryComplete) {
         unresolved.add(project.id);
@@ -94,8 +94,12 @@ class _FileAssessment {
   ) {
     _applyDiscoveryConflicts(plan, conflictedProjects);
     final acquiredCoverage = _workCoverage(
-      evidence.values
-          .expand((result) => result.memberships(path))
+      plan
+          .eligibleProjects(path)
+          .expand(
+            (project) =>
+                evidence[project.id]?.memberships(path) ?? const <SourceCell>[],
+          )
           .map((cell) => groupCoverage[cell] ?? cell.coverage),
     );
     analysis =
@@ -109,8 +113,8 @@ class _FileAssessment {
 
   void _applyDiscoveryConflicts(Plan plan, Set<String> conflictedProjects) {
     final unresolvedProjects = unresolved.toSet();
-    if (conflictedProjects.isNotEmpty && plan.projects.isNotEmpty) {
-      for (final project in plan.projects) {
+    if (conflictedProjects.isNotEmpty) {
+      for (final project in plan.eligibleProjects(path)) {
         if (conflictedProjects.contains(project.id)) {
           unresolvedProjects.add(project.id);
         }
@@ -204,6 +208,7 @@ class _FileAssessment {
 class InspectionAssessment {
   final _files = <String, _FileAssessment>{};
   late final PackageMembershipEvidence? membership;
+  SourceCoverage? _sourceCoverage;
   late final List<FilePlacementFact> placements;
   late final List<RenderedFilePlacement> placementDeclarations;
   final _occupiedPlacements = <RenderedFilePlacement>{};
@@ -247,18 +252,32 @@ class InspectionAssessment {
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
     Iterable<String> conflictedPaths,
-  ) =>
-      !plan.structure.discovery.values.any(
-        (profile) => profile.membership != null,
-      )
-      ? null
-      : PackageMembershipJoin(
-          plan,
-          corpus,
-          evidence,
-          conflictedProjects,
-          conflictedPaths,
-        ).build(_files.values.map((row) => row.ownership));
+  ) {
+    if (!plan.structure.discovery.values.any(
+      (profile) => profile.membership != null,
+    )) {
+      return null;
+    }
+    _sourceCoverage = null;
+    return PackageMembershipJoin(
+      plan,
+      corpus,
+      evidence,
+      conflictedProjects,
+      conflictedPaths,
+      sourceCoverage: () => _coverageFor(plan, corpus, conflictedPaths),
+    ).build(_files.values.map((row) => row.ownership));
+  }
+
+  SourceCoverage _coverageFor(
+    Plan plan,
+    CanonicalCorpus corpus,
+    Iterable<String> conflictedPaths,
+  ) => _sourceCoverage ??= SourceCoverage.forCorpus(
+    corpus,
+    plan.exclude,
+    conflictedPaths,
+  );
 
   // Delegate the independent policy, proof, corpus and ledger inputs while
   // supplying exact C lookups and diagnostic lists inside this boundary.
@@ -293,11 +312,7 @@ class InspectionAssessment {
     final relation = membership;
     final evidence = relation == null
         ? FilePlacementEvidence(const [], const [])
-        : joinFilePlacements(
-            plan.structure.discovery.values,
-            relation,
-            alphabet: plan.format.nativeNames,
-          );
+        : joinFilePlacements(plan.structure.discovery.values, relation);
     placements = evidence.files;
     placementDeclarations = evidence.declarations;
     _uncertainPlacements.addAll(evidence.occupancyBlockers);
@@ -629,7 +644,7 @@ class InspectionAssessment {
             package.key,
             package.value,
             conflicts,
-            plan.format,
+            profile.project.format,
           ))
             package.key,
       };
@@ -727,20 +742,14 @@ class InspectionAssessment {
           );
         }
       }
-      _assessSourceRootKinds(
-        profile,
-        search,
-        (
-          expected: expected,
-          excludes: (path) =>
-              prunedIndex?.covers(path) == true ||
-              profile.exclude.any(
-                (exclude) => repositoryPathMatches(exclude, path),
-              ),
-        ),
-        conflicts,
-        plan.format,
-      );
+      _assessSourceRootKinds(profile, search, (
+        expected: expected,
+        excludes: (path) =>
+            prunedIndex?.covers(path) == true ||
+            profile.exclude.any(
+              (exclude) => repositoryPathMatches(exclude, path),
+            ),
+      ), conflicts);
       for (final root in missing.entries) {
         final details = <(String, String, String, String), InputRefusal>{
           if (!root.value)
@@ -797,14 +806,14 @@ class InspectionAssessment {
   // One original root obligation joins expected membership, physical kind and conflict evidence without dropping independent outcomes.
   // One original root may retain both unavailable proof and a confirmed invalid kind; keep both projections beside that classification.
   // Missing-endpoint refusal belongs to this same kind/conflict decision; splitting would duplicate its precedence.
-  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code, maintainability-index
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
   void _assessSourceRootKinds(
     PackageDiscoveryProfile profile,
     PackageSearchEvidence search,
     ({Set<String> expected, bool Function(String) excludes}) selection,
     List<String> conflicts,
-    ProjectFormat format,
   ) {
+    final format = profile.project.format;
     for (final package in search.packages.entries) {
       final expected = selection.expected.contains(package.key);
       if (!expected &&
@@ -891,7 +900,7 @@ class InspectionAssessment {
             declaration?.mainPath ??
             search.packages[root]?.mainPath ??
             declaration?.mainManifest?.path ??
-            '${root == './' ? '' : root}${plan.format.mainManifestBasename}';
+            '${root == './' ? '' : root}${profile.project.format.mainManifestBasename}';
         _assessPackageIdentity(
           profile,
           root,
@@ -1014,12 +1023,8 @@ class InspectionAssessment {
       return;
     }
     final conflicts = conflictedPaths;
-    final coverage = SourceCoverage.forCorpus(
-      corpus,
-      plan.exclude,
-      conflicts,
-      plan.format,
-    );
+    final isSourcePath = plan.isSourcePath;
+    SourceCoverage coverage() => _coverageFor(plan, corpus, conflicts);
     _assessPlacementOccupancy(coverage);
     if (plan.occupiedNodes.isEmpty && plan.structure.occupiedOwns.isEmpty) {
       return;
@@ -1030,20 +1035,21 @@ class InspectionAssessment {
           node.id: _OwnsOccupancyIndex(node.originalOwns),
     };
     final witnessed = _occupiedOwners(conflicts, originals);
-    _assessOccupiedNodes(plan, witnessed, coverage);
-    _assessOriginalOwns(originals.values, coverage);
+    _assessOccupiedNodes(plan, witnessed, coverage, isSourcePath);
+    _assessOriginalOwns(originals.values, coverage, isSourcePath);
   }
 
   void _assessOccupiedNodes(
     Plan plan,
     Set<String> witnessed,
-    SourceCoverage coverage,
+    SourceCoverage Function() coverage,
+    bool Function(String) isSourcePath,
   ) {
     for (final node in plan.nodes) {
       final pointer = plan.occupiedNodes[node.id];
       if (pointer == null || witnessed.contains(node.id)) continue;
       final failure = node.owns
-          .map(coverage.failure)
+          .map((path) => coverage().failure(path, isSourcePath: isSourcePath))
           .whereType<StructuralProofFailure>()
           .firstOrNull;
       final complete = failure == null;
@@ -1064,12 +1070,16 @@ class InspectionAssessment {
 
   void _assessOriginalOwns(
     Iterable<_OwnsOccupancyIndex> originals,
-    SourceCoverage coverage,
+    SourceCoverage Function() coverage,
+    bool Function(String) isSourcePath,
   ) {
     for (final selected in originals) {
       for (final obligation in selected.obligations.values) {
         if (obligation.witnessed) continue;
-        final failure = coverage.failure(obligation.path);
+        final failure = coverage().failure(
+          obligation.path,
+          isSourcePath: isSourcePath,
+        );
         final complete = failure == null;
         for (final original in obligation.originals) {
           (complete ? violations : unknowns).add(
@@ -1092,7 +1102,7 @@ class InspectionAssessment {
 
   // This terminal row pass combines existing occupancy blockers, selected coverage and original pointers once; causes cannot be projected from whole-package coverage.
   // ignore: halstead-volume, cyclomatic-complexity
-  void _assessPlacementOccupancy(SourceCoverage coverage) {
+  void _assessPlacementOccupancy(SourceCoverage Function() coverage) {
     final selections = <PackageDiscoveryProfile, _PlacementSourceSelection?>{};
     for (final declaration in placementDeclarations) {
       final row = declaration.original;
@@ -1209,7 +1219,7 @@ class InspectionAssessment {
         coverage.projects[project.id] ?? (files: 0, analyzedFiles: 0),
       );
       if (acquired != null && !conflict) {
-        _admitRequiredDeclarations(plan, project.id, acquired.declarations);
+        _admitRequiredDeclarations(plan, project, acquired.declarations);
       }
     }
     return (
@@ -1226,11 +1236,16 @@ class InspectionAssessment {
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
-    final groupCoverage = <SourceCell, WorkCoverage>{};
-    final withheld = Set<DirectDependencyFact>.identity();
-    final partialProjects = <String>{};
-    final disputedFileFacets = Set<DirectDependencyFact>.identity();
+    final admitted = (
+      groupCoverage: <SourceCell, WorkCoverage>{},
+      withheld: Set<DirectDependencyFact>.identity(),
+      partialProjects: <String>{},
+      disputedFileFacets: Set<DirectDependencyFact>.identity(),
+    );
     for (final entry in evidence.entries) {
+      if (!conflictedProjects.contains(entry.key)) {
+        _admitFactPairs(entry.key, entry.value, admitted);
+      }
       for (final group in entry.value.takeRepeatedGroups()) {
         if (conflictedProjects.contains(entry.key)) {
           for (final cell in group) {
@@ -1238,13 +1253,15 @@ class InspectionAssessment {
           }
           continue;
         }
-        final verdict = _reconcile(group, disputedFileFacets);
-        withheld.addAll(verdict.withheld);
+        final verdict = _reconcile(group, admitted.disputedFileFacets);
+        admitted.withheld.addAll(verdict.withheld);
         for (final cell in group) {
-          groupCoverage[cell] = verdict.coverage;
+          if (admitted.groupCoverage[cell] != WorkCoverage.partial) {
+            admitted.groupCoverage[cell] = verdict.coverage;
+          }
         }
         if (verdict.coverage != WorkCoverage.complete) {
-          partialProjects.add(entry.key);
+          admitted.partialProjects.add(entry.key);
         }
         if (verdict.disagreement) {
           unknowns.add(
@@ -1261,12 +1278,51 @@ class InspectionAssessment {
         }
       }
     }
-    return (
-      groupCoverage: groupCoverage,
-      withheld: withheld,
-      disputedFileFacets: disputedFileFacets,
-      partialProjects: partialProjects,
-    );
+    return admitted;
+  }
+
+  // One rejection pass retains fact identity, incomplete coverage and its
+  // diagnostic, while downgrading each source's memberships only once.
+  // ignore: halstead-volume
+  void _admitFactPairs(
+    String projectId,
+    ProjectEvidence evidence,
+    _RepeatedAdmission admitted,
+  ) {
+    // Partial coverage is idempotent per source. Remember only rejected sources
+    // in this call so repeated invalid facts do not rescan their memberships.
+    Set<String>? downgradedSources;
+    for (final fact in evidence.facts) {
+      if (evidence.candidates(fact.source).contains(fact.contextId)) continue;
+      admitted.withheld.add(fact);
+      admitted.partialProjects.add(projectId);
+      if ((downgradedSources ??= <String>{}).add(fact.source)) {
+        for (final cell in evidence.memberships(fact.source)) {
+          admitted.groupCoverage[cell] = WorkCoverage.partial;
+        }
+      }
+      final path = portableDiagnosticPath(fact.source);
+      var message =
+          '${evidence.request.adapterLabel} dependency fact has no admitted source/context pair.';
+      if (path == null) {
+        final identity = fact.source
+            .split('/')
+            .map(Uri.encodeComponent)
+            .join('/');
+        message = '$message Resource: $identity.';
+      }
+      unknowns.add(
+        inspectionDiagnostic(
+          evidence.request.repeatedEvidenceCode,
+          message,
+          project: projectId,
+          path: path,
+          recoveryHints: const [
+            'Return dependency facts only for admitted source/context pairs, then rerun check.',
+          ],
+        ),
+      );
+    }
   }
 
   ({
@@ -1386,10 +1442,15 @@ class InspectionAssessment {
         }
         return;
       }
+      final format =
+          plan.projectsById[project]?.format ??
+          (throw StateError(
+            'Manifest binding references undeclared project $project.',
+          ));
       final physical = manifest?.path;
       final prefix = binding.root == './' ? '' : binding.root;
       final lexical = plan
-          .owner('$prefix${plan.format.mainManifestBasename}')
+          .owner('$prefix${format.mainManifestBasename}')
           .ownerId;
       final owner = physical == null ? null : plan.owner(physical);
       final admitted =
@@ -1477,12 +1538,17 @@ class InspectionAssessment {
       partial.add(project);
       // Native failure already carries its attributed issue.
       if (canonical == null) continue;
+      final format =
+          plan.projectsById[project]?.format ??
+          (throw StateError(
+            'Manifest binding references undeclared project $project.',
+          ));
       unknowns.add(
         inspectionDiagnostic(
           'PACKAGE_DEPENDENCY_ANALYSIS_FAILED',
           refusal.message,
           project: project,
-          path: '$prefix${plan.format.mainManifestBasename}',
+          path: '$prefix${format.mainManifestBasename}',
           pointer: binding.pointer,
           recoveryHints: [refusal.recoveryHint],
         ),
@@ -1690,15 +1756,15 @@ class InspectionAssessment {
 
   void _admitRequiredDeclarations(
     Plan plan,
-    String project,
+    PlanProject project,
     PackageDeclarationIndex index,
   ) {
-    for (final selection in plan.requiredDependencies(project)) {
+    for (final selection in plan.requiredDependencies(project.id)) {
       final collection =
           index[selection.root]?.collections[selection.collection];
       for (final name in selection.names.keys) {
         final decision = plan.requiredDeclarationPermission(
-          project,
+          project.id,
           selection.root,
           selection.collection,
           name,
@@ -1711,8 +1777,8 @@ class InspectionAssessment {
           inspectionDiagnostic(
             'PACKAGE_DEPENDENCY_REQUIRED_MISSING',
             'Dependency $name in ${selection.collection} at ${selection.root} is required but missing.',
-            project: project,
-            path: '$prefix${plan.format.mainManifestBasename}',
+            project: project.id,
+            path: '$prefix${project.format.mainManifestBasename}',
             pointer: decision.rulePointer,
           ),
         );
@@ -1837,11 +1903,12 @@ class InspectionAssessment {
   }
 
   void _checkDirective(
-    StructuralConfiguration rules,
+    Plan plan,
     DirectDependencyFact fact,
     String project,
     Map<String, Object?> dependency,
   ) {
+    final rules = plan.structure;
     if (rules.forbidSelfDependencies &&
         fact.target is DirectLocalTarget &&
         (fact.target as DirectLocalTarget).path == fact.source) {
@@ -1857,7 +1924,7 @@ class InspectionAssessment {
         ),
       );
     }
-    if (!rules.strictLibraries) return;
+    if (!plan.strictLibrariesFor(project)) return;
     final part =
         fact.kind == DirectDirectiveKind.part ||
         fact.kind == DirectDirectiveKind.partOf;
@@ -1902,7 +1969,7 @@ class InspectionAssessment {
       localPair?.source?.ownerId ?? sourceOwnership?.ownerId,
       localPair?.target.ownerId,
     );
-    _checkDirective(plan.structure, fact, projectId, dependency);
+    _checkDirective(plan, fact, projectId, dependency);
     if (fact.target case DirectLocalTarget(path: final path?)
         when !plan.forbiddenDependencies.isEmpty) {
       _recordDirectViolations(
@@ -1943,7 +2010,7 @@ class InspectionAssessment {
     final ownership = _files[fact.source]?.ownership;
     final targetOwner = plan.declaredDependencyOwner(target.dependencyKey);
     final dependency = dependencyWire(fact, ownership?.ownerId, targetOwner);
-    _checkDirective(plan.structure, fact, projectId, dependency);
+    _checkDirective(plan, fact, projectId, dependency);
     if (!plan.hasNonlocalConstraints && plan.forbiddenDependencies.isEmpty) {
       return false;
     }
@@ -2287,8 +2354,9 @@ _reconcile(
   );
 }
 
-// Slot inventory, withheld originals and completeness are reconciled in one pass.
-// ignore: halstead-volume
+// Supplying-cell identity, slot inventory, withheld originals and completeness
+// belong to this one terminal pass; splitting it would fragment reconciliation.
+// ignore: halstead-volume, cyclomatic-complexity
 ({Map<(int, int), List<DirectiveOperand>> slots, bool disagreement})
 _collectRepeatedOperands(
   List<SourceCell> group,
@@ -2300,12 +2368,17 @@ _collectRepeatedOperands(
   for (final cell in group) {
     final inventory = <Object>{};
     for (final operand in cell.takeOperands()) {
+      withheld.add(operand.fact);
+      if (operand.fact.source != cell.file ||
+          operand.fact.contextId != cell.contextId) {
+        disagreement = true;
+        continue;
+      }
       final slot = (operand.locus, operand.fact.branch ?? 0);
       if (cell.coverage == WorkCoverage.complete) {
         inventory.add((slot.$1, slot.$2, _wire(operand.fact)));
       }
       slots.putIfAbsent(slot, () => []).add(operand);
-      withheld.add(operand.fact);
     }
     if (cell.coverage == WorkCoverage.complete) {
       final first = completeInventory;
@@ -2506,7 +2579,7 @@ final class _PlacementSourceSelection {
   // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
   StructuralProofFailure? failure(
     RenderedFilePlacement declaration,
-    SourceCoverage coverage,
+    SourceCoverage Function() coverage,
   ) {
     final address = declaration.effectiveAddress;
     final package = declaration.package;
@@ -2530,7 +2603,7 @@ final class _PlacementSourceSelection {
         address,
         row.sourceRoot,
         direct,
-        coverage.format,
+        package.profile.project.format.isSourcePath,
       );
       for (final path in domains) {
         if (_exclusions.covers(path)) continue;
@@ -2541,8 +2614,9 @@ final class _PlacementSourceSelection {
                 'Restore the selected source-root proof, then rerun check.',
               );
         }
-        final failure = coverage.failure(
+        final failure = coverage().failure(
           path,
+          isSourcePath: package.profile.project.format.isSourcePath,
           excluded: _exclusions,
           direct: direct,
         );
@@ -2552,14 +2626,14 @@ final class _PlacementSourceSelection {
     return null;
   }
 
-  // Row address, selected root, source-root key and directness are qualified together by the captured format.
+  // Qualify the row address, selected root and directness with its source domain.
   // ignore: number-of-parameters
   Iterable<String> _rootDomains(
     MembershipRootFact root,
     String address,
     String? sourceRoot,
     bool direct,
-    ProjectFormat format,
+    bool Function(String) isSourcePath,
   ) {
     if (sourceRoot != null && sourceRoot != root.sourceRoot) return const [];
     final rootCoversAddress = repositoryPathMatches(root.path, address);
@@ -2570,7 +2644,7 @@ final class _PlacementSourceSelection {
     final domain = rootCoversAddress ? address : root.path;
     return _scopes?.intersections(
           domain,
-          directFormat: direct ? format : null,
+          directSource: direct ? isSourcePath : null,
         ) ??
         [domain];
   }

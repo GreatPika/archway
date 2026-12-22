@@ -25,12 +25,16 @@ typedef NamedPermission = ({
 class Plan {
   int get projectCount => projects.length;
   final List<PlanProject> projects;
+  final Map<String, PlanProject> projectsById;
+  late final Map<String, List<PlanProject>> _projectsByExtension;
+  late final Map<String, ProjectFormat> formatsByNamespace;
+  late final Map<ProjectFormat, Set<String>> _entryKeysByFormat;
   int get nodeCount => nodes.length;
   final List<String> scope;
   final List<String> exclude;
   final Set<String> excludeDirectoryBasenames;
   final List<PlanNode> nodes;
-  final ProjectFormat format;
+  final PlanVocabulary _vocabulary;
   final bool intraModuleFileCycles;
   final List<ReachabilityRule> forbiddenReachability;
   final DirectDependencyRules forbiddenDependencies;
@@ -61,11 +65,10 @@ class Plan {
   // Prepare primary immutable indexes and their one shared capture view together.
   // ignore: cyclomatic-complexity
   Plan.validated(
-    List<PlanProject> projects,
+    PlanVocabulary vocabulary,
     List<String> scope,
     List<String> exclude,
     List<PlanNode> nodes, {
-    required this.format,
     this.intraModuleFileCycles = false,
     Iterable<ReachabilityRule> forbiddenReachability = const [],
     DirectDependencyRules? forbiddenDependencies,
@@ -79,12 +82,14 @@ class Plan {
     Map<String, DependencyUseRules> externalRules = const {},
     Map<String, DependencyOwner> externalOwners = const {},
     Map<String, DependencyPlacementRule> declarationPlacements = const {},
-  }) : forbiddenReachability = List.unmodifiable(forbiddenReachability),
+  }) : _vocabulary = vocabulary,
+       forbiddenReachability = List.unmodifiable(forbiddenReachability),
        forbiddenDependencies =
            forbiddenDependencies ?? DirectDependencyRules(const []),
        structure =
            structure ?? StructuralConfiguration(occupiedNodes: occupiedNodes),
-       projects = List.unmodifiable(projects),
+       projectsById = vocabulary.projects,
+       projects = List.unmodifiable(vocabulary.projects.values),
        scope = List.unmodifiable(scope),
        exclude = List.unmodifiable(exclude),
        excludeDirectoryBasenames = Set.unmodifiable(excludeDirectoryBasenames),
@@ -117,7 +122,30 @@ class Plan {
        _subsystemsById = Map.unmodifiable({
          for (final s in subsystems) s.id: s,
        }),
-       childrenByParent = _children(nodes, subsystems);
+       childrenByParent = _children(nodes, subsystems) {
+    _projectsByExtension = _vocabulary.extensions;
+    formatsByNamespace = _vocabulary.namespaces;
+    _entryKeysByFormat = _vocabulary.entryKeys(entryFileKeys);
+  }
+
+  /// Exact, case-sensitive final-extension eligibility in declaration order.
+  List<PlanProject> eligibleProjects(String path) =>
+      _projectsByExtension[sourcePathExtension(path)] ?? const [];
+
+  bool isSourcePath(String path) =>
+      _projectsByExtension.containsKey(sourcePathExtension(path));
+
+  bool sourceSuffixMayMatch(String suffix) => formatsByNamespace.values.any(
+    (format) => format.sourceSuffixMayMatch(suffix),
+  );
+
+  /// Shared applicability for acquisition requests and admitted facts.
+  bool strictLibrariesFor(String project) =>
+      structure.strictLibraries &&
+      projectsById[project]!.format.supportsStrictLibraries;
+
+  Set<String> entryFileKeysFor(String project) =>
+      _entryKeysByFormat[projectsById[project]?.format] ?? const {};
 
   /// Test declared ancestry using this generation's existing forest indexes.
   bool moduleInSubsystem(String module, String subsystem) => _ancestorIds(
@@ -270,7 +298,8 @@ class Plan {
         in _packageBindings[project]?.values ?? <PackageDependencyBinding>[]) {
       final sections = <String, String>{
         if (_declarationPlacements.isNotEmpty)
-          for (final section in format.declarationSections.keys)
+          for (final section
+              in projectsById[project]!.format.declarationSections.keys)
             section: '${binding.pointer}/$section',
       };
       for (final entry in binding.collections.entries) {
@@ -303,7 +332,8 @@ class Plan {
     if (binding == null) {
       return const PolicyDecision('undetermined', 'package_binding_unknown');
     }
-    final placement = _declarationPlacements[format.packageKey(name)];
+    final placement =
+        _declarationPlacements[projectsById[project]!.format.packageKey(name)];
     if (placement != null && !placement.bindings.containsKey((project, root))) {
       return PolicyDecision(
         'denied',
@@ -818,4 +848,77 @@ String? conflictingRequiredDeclaration(DependencyDeclarationRules rules) {
     }
   }
   return null;
+}
+
+/// Active project vocabulary prepared once during admission and retained by Plan.
+final class PlanVocabulary {
+  final Map<String, PlanProject> projects;
+  final Map<String, List<PlanProject>> extensions;
+  final Map<String, ProjectFormat> namespaces;
+
+  // Exact extension and namespace claims share one ordered conflict transaction.
+  // building them together preserves the same later-project attribution.
+  // Current HV 1111.795 preserves this one conflict transaction; CC 9 needs no exception.
+  // ignore: halstead-volume
+  factory PlanVocabulary(Map<String, PlanProject> projects) {
+    final extensions = <String, List<PlanProject>>{};
+    final namespaces = <String, ProjectFormat>{};
+    final seen = <ProjectFormat>{};
+    for (final project in projects.values) {
+      final format = project.format;
+      for (final extension in format.sourceExtensions) {
+        final existing = extensions[extension];
+        if (existing != null && existing.first.format != format) {
+          throw ProjectVocabularyConflict(project);
+        }
+        extensions.putIfAbsent(extension, () => []).add(project);
+      }
+      if (!seen.add(format)) continue;
+      for (final namespace in format.useNamespaces) {
+        if (namespaces.containsKey(namespace)) {
+          throw ProjectVocabularyConflict(project);
+        }
+        namespaces[namespace] = format;
+      }
+    }
+    return PlanVocabulary._(
+      Map.unmodifiable(projects),
+      Map.unmodifiable({
+        for (final entry in extensions.entries)
+          entry.key: List<PlanProject>.unmodifiable(entry.value),
+      }),
+      Map.unmodifiable(namespaces),
+    );
+  }
+
+  PlanVocabulary._(this.projects, this.extensions, this.namespaces);
+
+  ProjectFormat? formatFor(Object? selector) =>
+      selector is String ? namespaces[selector.split(':').first] : null;
+  bool admitsUseSelector(Object? selector) =>
+      formatFor(selector)?.admitsUseSelector(selector) ?? false;
+  bool admitsPackageSelector(Object? selector, {String? policyPattern}) =>
+      formatFor(selector)
+          ?.admitsPackageSelector(selector, policyPattern: policyPattern) ??
+      false;
+  bool admitsUseSpecifier(String selector, Object? value) =>
+      formatFor(selector)?.admitsUseSpecifier(selector, value) ?? false;
+
+  Map<ProjectFormat, Set<String>> entryKeys(Set<String> keys) {
+    final entries = <ProjectFormat, Set<String>>{};
+    for (final key in keys) {
+      final format = formatFor(key);
+      if (format != null) entries.putIfAbsent(format, () => {}).add(key);
+    }
+    return Map.unmodifiable({
+      for (final entry in entries.entries)
+        entry.key: Set<String>.unmodifiable(entry.value),
+    });
+  }
+}
+
+/// A later project conflicts with another active format's exact claims.
+final class ProjectVocabularyConflict implements Exception {
+  final PlanProject project;
+  const ProjectVocabularyConflict(this.project);
 }

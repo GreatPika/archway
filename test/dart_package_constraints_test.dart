@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -87,8 +88,9 @@ void main() {
       await File('${root.path}/lib/app/main.dart').writeAsString(
         "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(report.status, 'incomplete', reason: jsonEncode(report.payload));
       expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
@@ -115,8 +117,9 @@ void main() {
     await File('${root.path}/lib/app/main.dart').writeAsString(
       "import 'package:collection/collection.dart'; import '../core/private.dart'; import 'dart:io';",
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete', reason: jsonEncode(report.payload));
     expect(
       jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -155,8 +158,9 @@ void main() {
         } else {
           _expectRange(manifest, 'dependencies', constraint, false);
         }
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.status, 'incomplete');
         expect(
           jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -188,8 +192,9 @@ void main() {
           'dependency_overrides:\n  collection:\n    version: "$constraint"\n',
         );
         _expectRange(override, 'dependency_overrides', constraint, true);
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
           jsonObject(
@@ -210,8 +215,9 @@ void main() {
         'dependency_overrides:\n  collection:\n    version: ^$_nextMajor\n',
       );
       _expectRange(override, 'dependency_overrides', '^$_nextMajor', false);
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
         jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -241,8 +247,9 @@ void main() {
       '^$_nextMajor',
     );
     _expectRange(member, 'dependencies', '^$_nextMajor', false);
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -279,8 +286,9 @@ void main() {
         _expectRange(override, 'dependency_overrides', _caret, true);
         await prepare(root);
         await verifyHostedCollection(root);
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.status, 'ok', reason: jsonEncode(report.payload));
         expect(
           jsonObject(

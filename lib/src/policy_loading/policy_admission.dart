@@ -1,3 +1,4 @@
+import 'policy_admission_error.dart';
 // Admission uses explicit imports for its independent rule stages.
 // The examples stage remains visible as its own Plan library.
 // ignore_for_file: number-of-imports
@@ -23,21 +24,18 @@ import '../core/plan/repository_path.dart';
 ({Plan plan, List<({String value, String pointer})> localContracts})
 admitPolicy(
   List<int> bytes, {
-  required ProjectFormat format,
+  required ProjectFormats formats,
   bool evaluateExamples = false,
 }) {
-  // Shape checks parse every template field in order. Keep one parsed value
+  // Shape checks visit every template field in order. Keep one parsed value
   // per original text for semantic admission, then release the lookup.
   final templates = <String, StructuralPathTemplate>{};
-  final policy = _checkedPolicy(bytes, templates, format);
+  final (:policy, :vocabulary) = _checkedPolicy(bytes, templates, formats);
   final occupiedNodes = _occupiedNodes(policy);
   final originalOwnsNodes = _occupancySelection(policy, 'owns').toSet();
   final routes = _structuralRoutes(policy, templates);
-  final projects = {
-    for (final project in _policyProjects(policy['projects'] as List<Object?>))
-      project.id: project,
-  };
-  final bindings = _packageBindings(policy, projects, format);
+  final projects = vocabulary.projects;
+  final bindings = _packageBindings(policy, projects);
   final nodeDefinitions = policy['nodes'] as List<Object?>;
   final nodes = <PlanNode>[];
   final localContracts = <({String value, String pointer})>[];
@@ -60,7 +58,7 @@ admitPolicy(
     nodes.add(_policyNode(definition, i, owns, contracts, routes));
   }
   final plan = _validatedPlan(
-    format,
+    vocabulary,
     policy,
     projects,
     nodes,
@@ -82,10 +80,10 @@ admitPolicy(
   return (plan: plan, localContracts: List.unmodifiable(localContracts));
 }
 
-Map<Object?, Object?> _checkedPolicy(
+({Map<Object?, Object?> policy, PlanVocabulary vocabulary}) _checkedPolicy(
   List<int> bytes,
   Map<String, StructuralPathTemplate> templates,
-  ProjectFormat format,
+  ProjectFormats formats,
 ) {
   final Object? parsed;
   try {
@@ -98,16 +96,15 @@ Map<Object?, Object?> _checkedPolicy(
       stack,
     );
   }
-  final schemaError = validatePolicySchema(
+  final vocabulary = validatePolicySchema(
     parsed,
-    format: format,
-    onTemplate: (text, template) => templates[text] = template,
+    formats: formats,
+    templates: templates,
   );
-  if (schemaError != null) throw PolicyAdmissionError(schemaError);
   final policy = parsed as Map<Object?, Object?>;
   _validateUniqueIds(policy);
   _validateExternalReferences(policy);
-  return policy;
+  return (policy: policy, vocabulary: vocabulary);
 }
 
 // Both external roles validate against one module-ID set before any acquisition.
@@ -151,19 +148,15 @@ void _validateExternalReferences(Map<Object?, Object?> policy) {
 
 void _validateUniqueIds(Map<Object?, Object?> policy) {
   final architectureIds = <String>{};
-  for (final kind in ['projects', 'nodes', 'subsystems']) {
-    final ids = kind == 'projects' ? <String>{} : architectureIds;
+  for (final kind in ['nodes', 'subsystems']) {
+    final ids = architectureIds;
     final values = (policy[kind] as List<Object?>)
         .cast<Map<Object?, Object?>>();
     for (var i = 0; i < values.length; i++) {
       if (!ids.add(values[i]['id'] as String)) {
         throw PolicyAdmissionError(
           PolicyDiagnostic(
-            kind == 'nodes'
-                ? 'DUPLICATE_NODE_ID'
-                : kind == 'projects'
-                ? 'DUPLICATE_PROJECT_ID'
-                : 'DUPLICATE_ARCHITECTURE_ID',
+            kind == 'nodes' ? 'DUPLICATE_NODE_ID' : 'DUPLICATE_ARCHITECTURE_ID',
             'error',
             'Duplicate ID ${values[i]['id']}.',
             '/$kind/$i/id',
@@ -172,26 +165,6 @@ void _validateUniqueIds(Map<Object?, Object?> policy) {
       }
     }
   }
-}
-
-List<PlanProject> _policyProjects(List<Object?> definitions) {
-  final projects = <PlanProject>[];
-  for (var i = 0; i < definitions.length; i++) {
-    final definition = definitions[i] as Map<Object?, Object?>;
-    projects.add(
-      PlanProject(
-        definition['id'] as String,
-        definition['adapter'] as String,
-        _policyPaths(
-          definition['package_roots'] as List<Object?>,
-          '/projects/$i/package_roots',
-          directory: true,
-        ),
-        i,
-      ),
-    );
-  }
-  return projects..sort((a, b) => a.id.compareTo(b.id));
 }
 
 // Validate public file intent and normalize ownership before collecting references.
@@ -310,7 +283,7 @@ void _validateHierarchy(
 // or hide the distinct admission inputs in a parameter-only holder.
 // ignore: halstead-volume, number-of-parameters, source-lines-of-code
 Plan _validatedPlan(
-  ProjectFormat format,
+  PlanVocabulary vocabulary,
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
   List<PlanNode> nodes,
@@ -327,9 +300,9 @@ Plan _validatedPlan(
   nodes.sort((a, b) => a.id.compareTo(b.id));
   final scope = _policyPaths(policy['scope'] as List<Object?>, '/scope');
   final exclude = _policyPaths(policy['exclude'] as List<Object?>, '/exclude');
-  _resolveBindingRoles(bindings, nodes, scope, exclude, format);
+  _resolveBindingRoles(bindings, nodes, scope, exclude, projects);
   _validatePathReferences(bindings, projects);
-  final placements = _declarationPlacements(policy, bindings, projects, format);
+  final placements = _declarationPlacements(policy, bindings, projects);
   final discovery = _discoveryProfiles(
     policy,
     projects,
@@ -342,11 +315,10 @@ Plan _validatedPlan(
       <PackageDiscoveryProfile, Map<String, PackageDependencyBinding>>{};
   final structure = policy['structure'] as Map<Object?, Object?>?;
   final plan = Plan.validated(
-    projects.values.toList(),
+    vocabulary,
     scope,
     exclude,
     nodes,
-    format: format,
     intraModuleFileCycles: policy['intra_module_file_cycles'] as bool? ?? false,
     forbiddenDependencies: _directDependencyRules(policy, nodes, subsystems),
     forbiddenReachability: _reachabilityRules(policy, nodes, subsystems),
@@ -398,11 +370,13 @@ void _resolveBindingRoles(
   List<PlanNode> nodes,
   List<String> scope,
   List<String> exclude,
-  ProjectFormat format,
+  Map<String, PlanProject> configuredProjects,
 ) {
   final ids = {for (final node in nodes) node.id};
   late final paths = PlanPathIndex(scope, exclude, nodes);
-  for (final bindings in projects.values) {
+  for (final project in projects.entries) {
+    final format = configuredProjects[project.key]!.format;
+    final bindings = project.value;
     for (final entry in bindings.entries) {
       final binding = entry.value;
       _validateRequiredDeclarations(binding);
@@ -530,7 +504,6 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
   Map<Object?, Object?> policy,
   Map<String, Map<String, PackageDependencyBinding>> projects,
   Map<String, PlanProject> configuredProjects,
-  ProjectFormat format,
 ) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final definitions = external?['declarations'] as Map<Object?, Object?>?;
@@ -578,7 +551,10 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
     for (final binding in project.value.values) {
       for (final rules in binding.collections.values) {
         for (final required in rules.required.entries) {
-          final placement = result[format.packageKey(required.key)];
+          final placement =
+              result[configuredProjects[project.key]!.format.packageKey(
+                required.key,
+              )];
           if (placement == null ||
               placement.bindings.containsKey((project.key, binding.root))) {
             continue;
@@ -603,7 +579,6 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
 Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
   Map<Object?, Object?> policy,
   Map<String, PlanProject> projects,
-  ProjectFormat format,
 ) {
   final external = policy['external_dependencies'] as Map<Object?, Object?>?;
   final definitions = external?['packages'] as List<Object?>? ?? const [];
@@ -613,12 +588,12 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
     final pointer = '/external_dependencies/packages/$i';
     final id = definition['project'] as String;
     final project = projects[id];
-    if (project == null || project.adapter != format.adapterId) {
+    if (project == null) {
       throw PolicyAdmissionError(
         PolicyDiagnostic(
           'UNKNOWN_PROJECT_ID',
           'error',
-          'Expected a configured ${format.adapterLabel} project.',
+          'Expected a configured project.',
           '$pointer/project',
         ),
       );
@@ -668,7 +643,7 @@ Map<String, Map<String, PackageDependencyBinding>> _packageBindings(
     bindings[root] = PackageDependencyBinding(
       root,
       pointer,
-      decodeDeclarationRules(definition, pointer, format),
+      decodeDeclarationRules(definition, pointer, project.format),
       owner: definition['owner'] as String?,
     );
   }
@@ -1003,12 +978,6 @@ void _validatePublic(Plan plan, List<Object?> definitions) {
       }
     }
   }
-}
-
-class PolicyAdmissionError implements Exception {
-  final PolicyDiagnostic diagnostic;
-  final List<PolicyDiagnostic> related;
-  const PolicyAdmissionError(this.diagnostic, [this.related = const []]);
 }
 
 List<String> _policyPaths(

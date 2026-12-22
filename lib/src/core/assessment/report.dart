@@ -9,8 +9,7 @@ class Report {
   final String? policyHash;
   final Map<String, Object?> payload;
   final List<Map<String, Object?>> diagnostics;
-  final String? adapterVersion;
-  final String? analysisRuntimeVersion;
+  final List<Map<String, Object?>> projectVersions;
 
   /// Distinct failed source assignments from the finalized unique coverage rows.
   int get failedAssignmentCount => _failedCoverageRows(payload).length;
@@ -20,9 +19,10 @@ class Report {
     this.policyHash,
     this.payload,
     this.diagnostics, {
-    this.adapterVersion,
-    this.analysisRuntimeVersion,
-  });
+    List<Map<String, Object?>> projectVersions = const [],
+  }) : projectVersions = List.unmodifiable(
+         projectVersions.map((row) => Map<String, Object?>.unmodifiable(row)),
+       );
 }
 
 /// The mandatory file-assignment role shared with its Assessment publisher.

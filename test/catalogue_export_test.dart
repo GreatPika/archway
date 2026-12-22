@@ -1,3 +1,4 @@
+import 'package:archway/src/core/plan/project_format.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
 
@@ -345,7 +346,7 @@ void main() {
       final root = await graphRoot();
       final hash = (await loadPlan(
         RepositorySelection(root.path),
-        format: dartProjectFormat,
+        formats: ProjectFormats([dartProjectFormat]),
       )).policyHash;
       final result = await run(root, ['export', '--format=mermaid']);
       expect(result.$1, 0);
@@ -374,7 +375,7 @@ void main() {
         await file.writeAsString(jsonEncode(policy));
         final variantHash = (await loadPlan(
           RepositorySelection(root.path),
-          format: dartProjectFormat,
+          formats: ProjectFormats([dartProjectFormat]),
         )).policyHash;
         final expected = result.$2.replaceFirst('$hash', '$variantHash');
         expect(await run(root, ['export', '--format=mermaid']), (
@@ -666,7 +667,10 @@ void main() {
           root.resolveSymbolicLinksSync(),
           selected,
         );
-        final admitted = await loadPlan(selection, format: dartProjectFormat);
+        final admitted = await loadPlan(
+          selection,
+          formats: ProjectFormats([dartProjectFormat]),
+        );
         expect(admitted.plan, isNotNull);
         expect(admitted.diagnostics, isEmpty);
         _expectWriteFailure(
@@ -693,7 +697,10 @@ void main() {
     () async {
       final root = await graphRoot();
       final selection = RepositorySelection(root.resolveSymbolicLinksSync());
-      final admitted = await loadPlan(selection, format: dartProjectFormat);
+      final admitted = await loadPlan(
+        selection,
+        formats: ProjectFormats([dartProjectFormat]),
+      );
       expect(admitted.plan, isNotNull);
       expect(admitted.diagnostics, isEmpty);
       final hash =
@@ -940,9 +947,15 @@ void main() {
 }
 
 const _graphPolicy = {
-  'version': 3,
+  'version': 4,
   'subsystems': <Object?>[],
-  'projects': <Object?>[],
+  'projects': [
+    {
+      'id': 'app',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+  ],
   'scope': ['src/'],
   'exclude': <Object?>[],
   'nodes': [
@@ -1019,12 +1032,8 @@ void _expectWriteFailure(
   final frame = jsonObject(jsonDecode(result.$3));
   expect(frame, {
     'command': 'export',
-    'schema_version': 5,
-    'tool_versions': {
-      'archway': archwayVersion,
-      'dart_adapter': null,
-      'dart_sdk': null,
-    },
+    'schema_version': 6,
+    'tool_versions': {'archway': archwayVersion, 'projects': <Object?>[]},
     'resolved_root': selection.root,
     'policy_path': selection.policyPath,
     'policy_hash': hash,

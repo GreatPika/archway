@@ -196,7 +196,7 @@ class PackageMembershipJoin {
   final Set<String> conflictedProjects;
   final Set<String> _conflicts;
   final _dispatch = _MembershipDispatch();
-  final SourceCoverage _coverage;
+  final SourceCoverage Function() _coverage;
   // C dispatch above and root-to-domain lookup below need opposite directions.
   // These indexes borrow immutable Plan refs, never a synchronized policy copy.
   final _scopes = <PackageDiscoveryProfile, SourcePathIndex>{};
@@ -216,16 +216,12 @@ class PackageMembershipJoin {
     this.corpus,
     this.evidence,
     this.conflictedProjects,
-    Iterable<String> conflicts,
-  ) : _coverage = SourceCoverage.forCorpus(
-        corpus,
-        plan.exclude,
-        conflicts,
-        plan.format,
-      ),
-      _conflicts = {
-        for (final path in conflicts) path.replaceFirst(RegExp(r'/$'), ''),
-      };
+    Iterable<String> conflicts, {
+    required SourceCoverage Function() sourceCoverage,
+  }) : _coverage = sourceCoverage,
+       _conflicts = {
+         for (final path in conflicts) path.replaceFirst(RegExp(r'/$'), ''),
+       };
 
   bool _conflicted(String path) {
     if (_conflicts.contains('.') || _conflicts.contains('./')) return true;
@@ -384,9 +380,11 @@ class PackageMembershipJoin {
     final selected = _dispatch.select(ownership.path);
     final byProfile = <PackageDiscoveryProfile, List<MembershipRootFact>>{};
     for (final root in selected.roots) {
+      if (!root.profile.project.format.isSourcePath(ownership.path)) continue;
       byProfile.putIfAbsent(root.profile, () => []).add(root);
     }
     for (final profile in selected.profiles) {
+      if (!profile.project.format.isSourcePath(ownership.path)) continue;
       if (_exclusions[profile]!.covers(ownership.path)) {
         continue;
       }
@@ -432,7 +430,11 @@ class PackageMembershipJoin {
                 'Restore this selected source-root proof and rerun check.',
               );
         }
-        final failure = _coverage.failure(domain, excluded: exclusions);
+        final failure = _coverage().failure(
+          domain,
+          isSourcePath: profile.project.format.isSourcePath,
+          excluded: exclusions,
+        );
         if (failure != null) return failure;
       }
     }

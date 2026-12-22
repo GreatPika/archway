@@ -31,6 +31,87 @@ import 'support/dart_package_fixtures.dart'
 // diagnostic-channel loops remain within their disposable CLI fixture.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  for (final full in [false, true]) {
+    for (final denied in [false, true]) {
+      test(
+        'callback recheck preserves ${full ? 'full' : 'compact'} CLI completion denied=$denied',
+        () async {
+          final root = await dartFixture(main: denied ? null : '');
+          final out = StringBuffer(), err = StringBuffer();
+          late Future<bool> rechecking;
+          var calls = 0;
+          final exit =
+              await CLI(
+                onCheckedInputs: (recheck) {
+                  calls++;
+                  expect(out.toString(), isEmpty);
+                  File('${root.path}/lib/app/main.dart')
+                      .writeAsStringSync('const changed = true;\n');
+                  rechecking = recheck();
+                },
+              ).run([
+                '--root',
+                root.path,
+                'check',
+                if (full) ...['--detail', 'full'],
+              ], CliStreams(out, err));
+          final published = out.toString();
+          expect(await rechecking, false);
+          expect(calls, 1);
+          expect(exit, denied ? 1 : 0);
+          expect(err.toString(), isEmpty);
+          final value = jsonObject(jsonDecode(published));
+          expect(value['status'], denied ? 'negative' : 'ok');
+          final payload = jsonObject(value['payload']);
+          expect(payload['analysis_complete'], true);
+          expect(payload['unknowns'], isEmpty);
+          expect(payload['tool_errors'], isEmpty);
+          if (full) {
+            expect(jsonObject(payload['input_identity'])['rechecked'], true);
+          }
+          expect(out.toString(), published);
+        },
+      );
+    }
+    test(
+      'checked-input throw escapes CLI before ${full ? 'full' : 'compact'} rendering',
+      () async {
+        final root = await dartFixture(main: '');
+        final out = StringBuffer(), err = StringBuffer();
+        final failure = StateError('unique CLI checked-input failure');
+        final stack = StackTrace.current;
+        var calls = 0;
+        var returned = false;
+        Object? caught;
+        StackTrace? caughtStack;
+        try {
+          await CLI(
+            onCheckedInputs: (_) {
+              calls++;
+              expect(out.toString(), isEmpty);
+              expect(err.toString(), isEmpty);
+              Error.throwWithStackTrace(failure, stack);
+            },
+          ).run([
+            '--root',
+            root.path,
+            'check',
+            if (full) ...['--detail', 'full'],
+          ], CliStreams(out, err));
+          returned = true;
+        } on Object catch (error, trace) {
+          caught = error;
+          caughtStack = trace;
+        }
+        expect(calls, 1);
+        expect(returned, false);
+        expect(caught, same(failure));
+        expect(caughtStack?.toString(), stack.toString());
+        expect(out.toString(), isEmpty);
+        expect(err.toString(), isEmpty);
+      },
+    );
+  }
   test(
     'compact check omits bulk evidence and full retains authored inventory',
     () async {
@@ -149,7 +230,7 @@ void main() {
     ),
   );
   test(
-    'empty direct rules preserve real query and check fields in JSON v5',
+    'empty direct rules preserve real query and check fields in JSON v6',
     () async {
       final root = await dartFixture();
       final policy = File('${root.path}/architecture.yaml');
@@ -559,13 +640,12 @@ void main() {
     expect(expanded, unorderedEquals(expected));
   });
   test('examples report all original rows in both validating views and isolate queries', () async {
-    final root = await Directory.systemTemp.createTemp('archway-cli-examples-');
-    addTearDown(() => root.delete(recursive: true));
+    final root = await dartFixture();
     const name = 'chosen.yaml';
     final policy = File('${root.path}/$name');
     const base = """
-version: 3
-projects: []
+version: 4
+projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/]
 exclude: []
 subsystems: []
@@ -705,7 +785,7 @@ examples:
     final policy = File('${root.path}/architecture.yaml');
     final defaultPolicy = '${Directory.current.path}/architecture.yaml';
     await policy.writeAsString(
-      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
     );
     var typeRequests = 0, fileRequests = 0;
     final outerZone = Zone.current;
@@ -1019,7 +1099,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 5);
+      expect(value['schema_version'], 6);
       expect(value['exit_code'], expectedExit);
       expect(
         value['status'],
@@ -1103,7 +1183,7 @@ forbidden_reachability:
       );
     }
   });
-  test('CLI selected declarations retain JSON v5 attribution with incomplete precedence', () async {
+  test('CLI selected declarations retain JSON v6 attribution with incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1245,7 +1325,7 @@ forbidden_reachability:
       });
     }
   });
-  test('CLI package deny preserves exact JSON v5 attribution and incomplete precedence', () async {
+  test('CLI package deny preserves exact JSON v6 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1301,7 +1381,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 5);
+      expect(value['schema_version'], 6);
       expect(value['status'], incomplete ? 'incomplete' : 'negative');
       final payload = jsonObject(value['payload']);
       expect(payload['observed'], {
@@ -1347,10 +1427,8 @@ forbidden_reachability:
   test(
     'CLI check emits its complete report and status on stdout only',
     () async {
-      final root = await Directory.systemTemp.createTemp('archway-check-cli-');
-      addTearDown(() => root.delete(recursive: true));
-      await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      final root = await dartFixture(
+        policy: 'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final stdout = StringBuffer(), stderr = StringBuffer();
       final exit = await CLI().run([
@@ -1371,58 +1449,54 @@ forbidden_reachability:
       expect(
         jsonObjects(
           jsonObject(jsonObject(output['payload'])['input_identity'])['inputs'],
-        ).single['kind'],
+        ).where((row) => row['kind'] == 'policy').single['kind'],
         'policy',
       );
     },
   );
-  test(
-    'CLI init --no-skill emits one complete JSON result and creates only the policy',
-    () async {
-      final root = await Directory.systemTemp.createTemp('archway-cli-');
-      addTearDown(() => root.delete(recursive: true));
-      final out = StringBuffer();
-      final err = StringBuffer();
-      final exit = await CLI().run([
-        '--root',
-        root.path,
-        'init',
-        '--no-skill',
-        '--template',
-        'dart',
-      ], CliStreams(out, err));
-      expect(exit, 0);
-      expect(err.toString(), '');
-      expect(out.toString().split('\n'), hasLength(2));
-      final value = jsonObject(jsonDecode(out.toString()));
-      expect(schema.errors(value), isEmpty);
-      expect(value['command'], 'init');
-      expect(value['schema_version'], 5);
-      expect(value['resolved_root'], await root.resolveSymbolicLinks());
-      expect(value['policy_path'], isNull);
-      expect(value['policy_hash'], isNull);
-      expect(value['status'], 'ok');
-      expect(value['exit_code'], exit);
-      expect(value['diagnostics'], isEmpty);
-      expect(value['tool_versions'], {
-        'archway': archwayVersion,
-        'dart_adapter': null,
-        'dart_sdk': null,
-      });
-      expect(value['payload'], {
-        'template': 'dart',
-        'dry_run': false,
-        'outcome': 'created',
-        'planned_paths': ['architecture.yaml'],
-        'planned_files': <Object?>[],
-        'created_paths': ['architecture.yaml'],
-        'residual_paths': <Object?>[],
-        'conflicting_paths': <Object?>[],
-      });
-      expect(await root.list().length, 1);
-    },
-  );
-  test('CLI validates the exact init result with counts, hash and warning', () async {
+  test('CLI init --no-skill emits one complete JSON result and creates only the policy', () async {
+    final root = await Directory.systemTemp.createTemp('archway-cli-');
+    addTearDown(() => root.delete(recursive: true));
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await CLI().run([
+      '--root',
+      root.path,
+      'init',
+      '--no-skill',
+      '--template',
+      'dart',
+    ], CliStreams(out, err));
+    expect(exit, 0);
+    expect(err.toString(), '');
+    expect(out.toString().split('\n'), hasLength(2));
+    final value = jsonObject(jsonDecode(out.toString()));
+    expect(schema.errors(value), isEmpty);
+    expect(value['command'], 'init');
+    expect(value['schema_version'], 6);
+    expect(value['resolved_root'], await root.resolveSymbolicLinks());
+    expect(value['policy_path'], isNull);
+    expect(value['policy_hash'], isNull);
+    expect(value['status'], 'ok');
+    expect(value['exit_code'], exit);
+    expect(value['diagnostics'], isEmpty);
+    expect(value['tool_versions'], {
+      'archway': archwayVersion,
+      'projects': <Object?>[],
+    });
+    expect(value['payload'], {
+      'template': 'dart',
+      'dry_run': false,
+      'outcome': 'created',
+      'planned_paths': ['architecture.yaml'],
+      'planned_files': <Object?>[],
+      'created_paths': ['architecture.yaml'],
+      'residual_paths': <Object?>[],
+      'conflicting_paths': <Object?>[],
+    });
+    expect(await root.list().length, 1);
+  });
+  test('CLI validates the exact init result with counts, hash and no warning', () async {
     final root = await Directory.systemTemp.createTemp('archway-cli-validate-');
     addTearDown(() => root.delete(recursive: true));
     await CLI().run([
@@ -1447,21 +1521,10 @@ forbidden_reachability:
     expect(value['policy_path'], 'architecture.yaml');
     expect(
       value['policy_hash'],
-      'sha256:2fa64aa88a8096e052a7ffd352ae4c62a259ca408be28af134d97d755ccb14b9',
+      'sha256:c2bf352af2b9ed4542d6d5497a8c2ed687efc14a870377e270fb190d01fd4df4',
     );
-    expect(value['payload'], {'policy_valid': true, 'projects': 0, 'nodes': 0});
-    expect(value['diagnostics'], [
-      {
-        'code': 'EMPTY_PLAN',
-        'severity': 'warning',
-        'message': 'The policy has no projects or nodes.',
-        'rule_pointer': null,
-        'source_range': null,
-        'project_id': null,
-        'path': null,
-        'recovery_hints': <Object?>[],
-      },
-    ]);
+    expect(value['payload'], {'policy_valid': true, 'projects': 1, 'nodes': 0});
+    expect(value['diagnostics'], isEmpty);
   });
 
   test('init --policy is a usage error before any filesystem writes', () async {
@@ -1562,7 +1625,7 @@ forbidden_reachability:
       addTearDown(() => temp.delete(recursive: true));
       final selected = await Directory('${temp.path}/selected').create();
       await File('${selected.path}/architecture.yaml').writeAsString(
-        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       await File('${temp.path}/file').create();
       for (final (name, target) in [
@@ -1729,7 +1792,7 @@ forbidden_reachability:
       addTearDown(() => parent.delete(recursive: true));
       final root = await Directory('${parent.path}/child').create();
       await File('${parent.path}/architecture.yaml').writeAsString(
-        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final missingOut = StringBuffer();
       expect(
@@ -1747,7 +1810,7 @@ forbidden_reachability:
         'POLICY_READ_FAILED',
       );
       await File('${root.path}/chosen.yaml').writeAsString(
-        'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final out = StringBuffer();
       final exit = await CLI().run([
@@ -1847,7 +1910,7 @@ forbidden_reachability:
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/café').create();
     await File('${root.path}/café/Policy.yaml').writeAsString(
-      'version: 3\nsubsystems: []\nprojects: []\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
     );
     final out = StringBuffer();
     final exit = await CLI().run([
@@ -1878,12 +1941,7 @@ forbidden_reachability:
       0,
     );
     expect(exportOut.toString(), '');
-    expect(
-      jsonObject(
-        jsonObject(jsonDecode(exportErr.toString()))['payload'],
-      )['out'],
-      'café/Graph.mmd',
-    );
+    expect(exportErr.toString(), '');
     expect(await File('${root.path}/café/Graph.mmd').exists(), true);
     final allowsOut = StringBuffer(), allowsErr = StringBuffer();
     expect(

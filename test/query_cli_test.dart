@@ -15,6 +15,43 @@ import '../contracts/json/entrypoint_oracle.dart' show verifyLinked;
 // grammar and diagnostic expectations for that command boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test('invalid policy precedes malformed dependency selectors after generic usage checks', () async {
+    final root = await queryRoot();
+    final file = File('${root.path}/architecture.yaml');
+    final contents = await file.readAsString();
+    final valid = ['allows', '--dependency', 'src/app/future.dart', 'dart:io'];
+    final admitted = await invoke(root, valid);
+    expect(admitted['status'], 'ok');
+    final policy = jsonObject(jsonDecode(contents))..remove('nodes');
+    await file.writeAsString(jsonEncode(policy));
+    for (final extra in [
+      ['--target-file', '../outside.dart'],
+      ['--unknown-option'],
+    ]) {
+      final usage = await invoke(root, [...valid, ...extra]);
+      expect(usage['status'], 'usage_error');
+      expect(usage['exit_code'], 64);
+    }
+    final control = await invoke(root, valid);
+    expect(control['status'], 'invalid_policy');
+    expect(control['exit_code'], 2);
+    final malformed = [
+      'allows',
+      '--dependency',
+      'src/app/future.dart',
+      'dart:',
+    ];
+    final result = await invoke(root, malformed);
+    expect(result['status'], 'invalid_policy', reason: jsonEncode(result));
+    expect(result['exit_code'], 2);
+    final diagnostic = jsonObjects(result['diagnostics']).single;
+    expect(diagnostic['code'], 'POLICY_SCHEMA_INVALID');
+    expect(diagnostic['rule_pointer'], '/nodes');
+    await file.writeAsString(contents);
+    final selectorError = await invoke(root, malformed);
+    expect(selectorError['status'], 'usage_error');
+    expect(selectorError['exit_code'], 64);
+  });
   test(
     'dependency grammar admits valid requests before policy acquisition',
     () async {
@@ -46,8 +83,21 @@ void main() {
         [...valid, '--dependency=true'],
         ['allows', '--dependency', '../a.dart', 'dart:io'],
         ['allows', '--dependency', 'src/app/', 'dart:io'],
-        ['allows', '--dependency', 'src/app/a.dart', 'dart:'],
         [...valid, '--specifier='],
+        [...valid, '--specifier', 'x', '--specifier=y'],
+        [...valid, '--target-file', 'api.dart', '--target-file=other.dart'],
+        [...valid, '--target-file', '../api.dart'],
+        ['allows', 'app', 'core', '--specifier', 'x'],
+        ['allows', 'app', 'core', '--target-file', 'api.dart'],
+      ]) {
+        final attempts = <String>[];
+        final result = await tracedQuery(root, args, attempts);
+        expect(result['status'], 'usage_error', reason: '$args');
+        expect(result['exit_code'], 64);
+        expect(attempts, isEmpty, reason: '$args');
+      }
+      for (final args in <List<String>>[
+        ['allows', '--dependency', 'src/app/a.dart', 'dart:'],
         [...valid, '--specifier', 'dart:async'],
         [...valid, '--specifier=DART:%61sync'],
         [...valid, '--specifier=dart:async/../foo'],
@@ -72,17 +122,17 @@ void main() {
             '--specifier',
             literal,
           ],
-        [...valid, '--specifier', 'x', '--specifier=y'],
-        [...valid, '--target-file', 'api.dart', '--target-file=other.dart'],
-        [...valid, '--target-file', '../api.dart'],
-        ['allows', 'app', 'core', '--specifier', 'x'],
-        ['allows', 'app', 'core', '--target-file', 'api.dart'],
       ]) {
         final attempts = <String>[];
-        final result = await tracedQuery(root, args, attempts);
-        expect(result['status'], 'usage_error', reason: '$args');
-        expect(result['exit_code'], 64);
-        expect(attempts, isEmpty, reason: '$args');
+        final missing = await tracedQuery(root, args, attempts);
+        expect(missing['status'], 'error', reason: '$args');
+        expect(missing['exit_code'], 2);
+        expect(attempts, isNotEmpty);
+        await policy.writeAsString(contents);
+        final malformed = await invoke(root, args);
+        expect(malformed['status'], 'usage_error', reason: '$args');
+        expect(malformed['exit_code'], 64);
+        await policy.delete();
       }
       for (final extra in <List<String>>[
         [],
@@ -753,7 +803,7 @@ void main() {
           'subsystem',
           '--policy=architecture.yaml',
         ]);
-        expect(value['schema_version'], 5);
+        expect(value['schema_version'], 6);
         expect(value['command'], 'subsystem');
         expect(value['status'], 'ok');
         expect(value['exit_code'], 0);
@@ -783,7 +833,7 @@ void main() {
                 ],
           'total': !hierarchical ? 0 : 3,
         });
-        expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
+        expect(jsonObject(value['tool_versions'])['projects'], isEmpty);
         expect(await Directory('${root.path}/src').exists(), isFalse);
         for (final args in [
           ['inner', 'extra'],
@@ -856,7 +906,7 @@ void main() {
     ]);
     expect(value['status'], 'ok');
     expect(value['command'], 'subsystem');
-    expect(value['schema_version'], 5);
+    expect(value['schema_version'], 6);
     expect(value['exit_code'], 0);
     expect(value['resolved_root'], await root.resolveSymbolicLinks());
     expect(value['policy_path'], 'architecture.yaml');
@@ -912,7 +962,7 @@ void main() {
       );
       expect(unknown['policy_hash'], value['policy_hash']);
     }
-    expect(jsonObject(value['tool_versions'])['dart_sdk'], isNull);
+    expect(jsonObject(value['tool_versions'])['projects'], isEmpty);
     expect(await Directory('${root.path}/src').exists(), isFalse);
     final flatRoot = await queryRoot();
     final implicit = await invoke(flatRoot, ['subsystem', 'root']);
@@ -1183,7 +1233,7 @@ void main() {
       final policyFile = File('${root.path}/architecture.yaml');
       final layered = jsonObject(jsonDecode(await policyFile.readAsString()));
       layered.addAll({
-        'version': 3,
+        'version': 4,
         'subsystems': [
           {
             'id': 'scope',
@@ -1300,9 +1350,15 @@ Future<Directory> queryRoot() async {
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 3,
+      'version': 4,
       'subsystems': <Object?>[],
-      'projects': <Object?>[],
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+      ],
       'scope': ['src/'],
       'exclude': ['src/generated/'],
       'nodes': [
