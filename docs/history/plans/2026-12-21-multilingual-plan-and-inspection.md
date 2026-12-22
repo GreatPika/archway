@@ -119,7 +119,7 @@ Work Budget And Cost Displacement: R-002. Construct once per load and Plan as A-
 
 ## Execution Units
 
-### [ ] Unit 1: Bind each declared project to immutable vocabulary
+### [x] Unit 1: Bind each declared project to immutable vocabulary
 
 Owner: Plan
 Boundary: Project identity and source lookup under the current single selection
@@ -135,7 +135,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Resolve policy vocabulary at the owning project
+### [x] Unit 2: Resolve policy vocabulary at the owning project
 
 Owner: Policy loading
 Boundary: Admission through Plan publication, including private multi-format loader inputs
@@ -152,7 +152,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: project indexes and derived IDs; consumed as: schema and semantic dispatch
 
-### [ ] Unit 3: Partition one discovery into shared request views
+### [x] Unit 3: Partition one discovery into shared request views
 
 Owner: Inspection corpus
 Boundary: Enumeration through delivery of demand to each project
@@ -169,7 +169,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 2 — produces: project-resolved discovery and entry demands; consumed as: inventory purposes and request inputs
 
-### [ ] Unit 4: Qualify package membership and placement by profile
+### [x] Unit 4: Qualify package membership and placement by profile
 
 Owner: Assessment
 Boundary: Package joins, declarations, placement, required files and occupancy
@@ -186,7 +186,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: shared source and manifest domains; consumed as: membership and occupancy inputs
 
-### [ ] Unit 5: Separate local and global forbidden selections
+### [x] Unit 5: Separate local and global forbidden selections
 
 Owner: Assessment
 Boundary: Forbidden path dispatch and final removal of global Plan format reads
@@ -202,7 +202,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 4 — produces: qualified coverage and placement domains; consumed as: forbidden witness and uncertainty selection
 
-### [ ] Unit 6: Reject foreign admissions and dependency facts
+### [x] Unit 6: Reject foreign admissions and dependency facts
 
 Owner: Assessment
 Boundary: Request identity through repeated evidence and graph eligibility
@@ -218,7 +218,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: format-specific request and source view; consumed as: admission and fact boundary
 
-### [ ] Unit 7: Limit assignment uncertainty to eligible projects
+### [x] Unit 7: Limit assignment uncertainty to eligible projects
 
 Owner: Assessment
 Boundary: Initial assignment through late conflict, coverage and attribution
@@ -235,7 +235,7 @@ Depends On:
 - Unit 1 — produces: ordered extension lookup; consumed as: supplier eligibility
 - Unit 6 — produces: quarantined candidate pairs and repeated groups; consumed as: assignment and work inputs
 
-### [ ] Unit 8: Characterize Dart extraction work before changing transfer
+### [x] Unit 8: Characterize Dart extraction work before changing transfer
 
 Owner: Dart acquisition
 Boundary: Independent cost baseline for the existing compiler session
@@ -258,7 +258,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: project-filtered request inputs; consumed as: real Dart extraction workloads
 
-### [ ] Unit 9: Make session transfer and retirement failure-safe
+### [x] Unit 9: Make session transfer and retirement failure-safe
 
 Owner: Inspection
 Boundary: One invocation from opening through cleanup on the existing binding path
@@ -275,7 +275,7 @@ Depends On:
 - Unit 3 — produces: project-scoped requests; consumed as: native admission and transfer
 - Unit 8 — produces: observed extraction baseline at the transfer boundary; consumed as: before and after comparison under changed resource ownership
 
-### [ ] Unit 10: Commit findings after independent replay
+### [x] Unit 10: Commit findings after independent replay
 
 Owner: Inspection
 Boundary: Retired evidence through Report and checked-input notification
@@ -296,7 +296,7 @@ Depends On:
 - Unit 7 — produces: eligible assignment and work status; consumed as: completion prerequisites
 - Unit 9 — produces: retired evidence and identity; consumed as: ledger and report inputs
 
-### [ ] Unit 11: Compose private mixed checks into one graph
+### [x] Unit 11: Compose private mixed checks into one graph
 
 Owner: CLI composition
 Boundary: Binding selection through ordered admission and shared graph decisions
@@ -320,7 +320,7 @@ Depends On:
 - Unit 9 — produces: safe lifecycle and pre-open capability; consumed as: ordered multi-binding scheduler
 - Unit 10 — produces: one committed report and callback boundary; consumed as: combined check result
 
-### [ ] Unit 12: Publish explicit projects and project versions together
+### [x] Unit 12: Publish explicit projects and project versions together
 
 Owner: Public CLI contract
 Boundary: The sole policy and response switch across producers and readers
