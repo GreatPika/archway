@@ -1485,6 +1485,7 @@ structure:
 ''';
 
 final _unitFormat = ProjectFormat(
+  specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: {'.unit'},

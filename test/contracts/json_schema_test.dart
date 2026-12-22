@@ -104,13 +104,15 @@ void main() {
     final expected = renderPolicyPatterns(
       File(policySchemaSource).readAsStringSync(),
     );
-    expect(
-      File(policyPatternDerivative).readAsBytesSync(),
-      orderedEquals(expected),
-      reason:
-          'Stale policy pattern derivative. Run '
-          'dart run tool/validation/generate_contracts.dart.',
-    );
+    for (final projection in expected.entries) {
+      expect(
+        File(projection.key).readAsBytesSync(),
+        orderedEquals(utf8.encode(projection.value)),
+        reason:
+            'Stale policy projection. Run '
+            'dart run tool/validation/generate_contracts.dart.',
+      );
+    }
   });
 
   test('policy projection follows added and removed root properties', () {
@@ -123,8 +125,8 @@ void main() {
     schema['properties'] = properties;
     final source = jsonEncode(schema);
     final rendered = renderPolicyPatterns(source);
-    expect(renderPolicyPatterns(source), orderedEquals(rendered));
-    final text = utf8.decode(rendered);
+    expect(renderPolicyPatterns(source), rendered);
+    final text = rendered[policySchemaDerivative]!;
     expect(text, contains('"future_property"'));
     expect(text, isNot(contains('"examples"')));
   });
@@ -141,8 +143,8 @@ void main() {
     schema[r'$defs'] = definitions;
     final source = jsonEncode(schema);
     final rendered = renderPolicyPatterns(source);
-    expect(renderPolicyPatterns(source), orderedEquals(rendered));
-    expect(utf8.decode(rendered), contains(r'"^future:only\$"'));
+    expect(renderPolicyPatterns(source), rendered);
+    expect(rendered[dartSelectorsDerivative]!, contains(r'"^future:only\$"'));
   });
 
   test('policy projection rejects unsupported root and selector shapes', () {

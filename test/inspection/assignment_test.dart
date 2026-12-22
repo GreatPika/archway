@@ -460,6 +460,7 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
     () {
       final project = PlanProject('app', dartProjectFormat, ['./'], 0);
       final alternate = ProjectFormat(
+        specifierComparison: SpecifierComparison.uriHead,
         adapterId: 'fixture',
         adapterLabel: 'Fixture',
         sourceExtensions: {'.unit'},
@@ -843,6 +844,7 @@ external_dependencies:
     'initial assignment ignores missing or incomplete foreign discovery',
     () {
       final unitFormat = ProjectFormat(
+        specifierComparison: SpecifierComparison.uriHead,
         adapterId: 'fixture',
         adapterLabel: 'Fixture',
         sourceExtensions: {'.unit'},
@@ -976,6 +978,7 @@ external_dependencies:
 
   test('collection conflicts downgrade only eligible frozen assignments', () {
     final unitFormat = ProjectFormat(
+      specifierComparison: SpecifierComparison.uriHead,
       adapterId: 'fixture',
       adapterLabel: 'Fixture',
       sourceExtensions: {'.unit'},

@@ -1,5 +1,5 @@
 import '../../core/plan/project_format.dart';
-import '../../core/plan/policy_path_pattern.g.dart';
+import 'policy_selectors.g.dart';
 
 const dartDependencySection = 'dependencies';
 const dartDevelopmentSection = 'dev_dependencies';
@@ -25,7 +25,9 @@ final dartProjectFormat = ProjectFormat(
   ),
   packageNamespace: 'package',
   additionalUseNamespaces: {'dart'},
+  specifierComparison: SpecifierComparison.uriHead,
   policyUseSelectorPattern: policyUseSelectorPattern,
+  policyPackageSelectorPattern: policyPackageSelectorPattern,
   supportsStrictLibraries: true,
 );
 

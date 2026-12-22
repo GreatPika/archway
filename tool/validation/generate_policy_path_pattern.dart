@@ -1,13 +1,14 @@
 import 'dart:convert';
 
 const policySchemaSource = 'contracts/json/policy.schema.json';
-const policyPatternDerivative = 'lib/src/core/plan/policy_path_pattern.g.dart';
+const policySchemaDerivative = 'lib/src/policy_loading/policy_schema.g.dart';
+const dartSelectorsDerivative = 'lib/src/adapters/dart/policy_selectors.g.dart';
 
-/// Renders the bounded policy vocabulary shared by schema and Plan validation.
+/// Renders both schema projections before either can be published.
 // Validate and project this one schema before publishing any compiled output.
-// splitting the transaction would hide source coherence (46 SLOC, HV 1117.751).
+// Splitting the transaction would hide source coherence.
 // ignore: source-lines-of-code, halstead-volume
-List<int> renderPolicyPatterns(String schemaSource) {
+Map<String, String> renderPolicyPatterns(String schemaSource) {
   final schema = jsonDecode(schemaSource);
   final properties = _rootProperties(schema);
   _validateSelectorShape(schema);
@@ -25,6 +26,10 @@ List<int> renderPolicyPatterns(String schemaSource) {
             'type': 'string',
             'pattern': final String selectorPattern,
           },
+          'directPackageSelector': {
+            'type': 'string',
+            'pattern': final String packageSelectorPattern,
+          },
         },
       }
       when uriRules.isNotEmpty) {
@@ -36,20 +41,23 @@ List<int> renderPolicyPatterns(String schemaSource) {
         ),
       },
     );
-    return utf8.encode(
-      '// Generated from $policySchemaSource. Do not edit.\n'
-      'const policyVersion = $version;\n'
-      'const policyMinimumProjects = $minimumProjects;\n\n'
-      'const policyRootProperties = {\n'
-      '${properties.map((name) => '  ${_dartLiteral(name)},\n').join()}'
-      '};\n\n'
-      'const policyDirectShape = ${_shapeLiteral(directShape)};\n\n'
-      'const policyUseSelectorPattern =\n    ${_patternLiteral(selectorPattern)};\n\n'
-      'const policyPathPattern =\n    ${_patternLiteral(pathPattern)};\n\n'
-      'const namedExceptionUriPatterns = [\n'
-      '${uriPatterns.map((pattern) => '  $pattern,\n').join()}'
-      '];\n',
-    );
+    final common =
+        '// Generated from $policySchemaSource. Do not edit.\n'
+        'const policyVersion = $version;\n'
+        'const policyMinimumProjects = $minimumProjects;\n\n'
+        'const policyRootProperties = {\n'
+        '${properties.map((name) => '  ${_dartLiteral(name)},\n').join()}'
+        '};\n\n'
+        'const policyDirectShape = ${_shapeLiteral(directShape)};\n\n'
+        'const policyPathPattern =\n    ${_patternLiteral(pathPattern)};\n\n'
+        'const namedExceptionUriPatterns = [\n'
+        '${uriPatterns.map((pattern) => '  $pattern,\n').join()}'
+        '];\n';
+    final selectors =
+        '// Generated from $policySchemaSource. Do not edit.\n'
+        'const policyUseSelectorPattern =\n    ${_patternLiteral(selectorPattern)};\n\n'
+        'const policyPackageSelectorPattern =\n    ${_patternLiteral(packageSelectorPattern)};\n';
+    return {policySchemaDerivative: common, dartSelectorsDerivative: selectors};
   }
   throw const FormatException(
     'Missing policy path or named exception URI patterns.',
@@ -129,9 +137,8 @@ Map<String, Object?> _patternedDirectSelector(
         definition['type'] == 'string' &&
         definition['pattern'] is String,
   );
-  final shape =
-      _projectDirectShape(definition, definitions) as Map<String, Object?>;
-  return {...shape, 'selectorKind': role};
+  _projectDirectShape(definition, definitions);
+  return {'type': 'string', 'selectorKind': role};
 }
 
 void _validateDirectShape(Map<String, Object?> value) {

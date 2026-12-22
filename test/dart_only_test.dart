@@ -58,6 +58,7 @@ void main() {
     };
     await policyFile.writeAsString(jsonEncode(policy));
     final alternate = ProjectFormat(
+      specifierComparison: SpecifierComparison.uriHead,
       adapterId: 'fixture',
       adapterLabel: 'Fixture',
       sourceExtensions: {'.unit'},

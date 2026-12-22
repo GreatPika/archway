@@ -897,10 +897,8 @@ final class PlanVocabulary {
       selector is String ? namespaces[selector.split(':').first] : null;
   bool admitsUseSelector(Object? selector) =>
       formatFor(selector)?.admitsUseSelector(selector) ?? false;
-  bool admitsPackageSelector(Object? selector, {String? policyPattern}) =>
-      formatFor(selector)
-          ?.admitsPackageSelector(selector, policyPattern: policyPattern) ??
-      false;
+  bool admitsPackageSelector(Object? selector) =>
+      formatFor(selector)?.admitsPackageSelector(selector) ?? false;
   bool admitsUseSpecifier(String selector, Object? value) =>
       formatFor(selector)?.admitsUseSpecifier(selector, value) ?? false;
 

@@ -367,6 +367,7 @@ String _codePoints(String value) => value.runes
     .join(' ');
 
 ProjectFormat _placementFormat(NativeNameAlphabet alphabet) => ProjectFormat(
+  specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: {'.dart'},

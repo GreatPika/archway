@@ -30,6 +30,7 @@ import '../support/json_values.dart';
 void main() {
   test('profile structure requires local source and manifest witnesses', () {
     final alternate = ProjectFormat(
+      specifierComparison: SpecifierComparison.uriHead,
       adapterId: 'fixture',
       adapterLabel: 'Fixture',
       sourceExtensions: {'.unit'},

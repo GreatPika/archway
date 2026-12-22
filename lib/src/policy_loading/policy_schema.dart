@@ -3,7 +3,7 @@ import 'dependency_rule_admission.dart';
 import '../core/plan/plan.dart';
 import '../core/plan/project_format.dart';
 import '../core/plan/policy_definition.dart';
-import '../core/plan/policy_path_pattern.g.dart';
+import 'policy_schema.g.dart';
 import '../core/plan/repository_path.dart';
 
 // Closed-schema admission preserves property, missing-field, type and version
@@ -324,10 +324,7 @@ bool _directString(
     return vocabulary.admitsUseSelector(value);
   }
   if (shape['selectorKind'] == 'package') {
-    return vocabulary.admitsPackageSelector(
-      value,
-      policyPattern: shape['pattern'] as String,
-    );
+    return vocabulary.admitsPackageSelector(value);
   }
   final pattern = shape['pattern'];
   return pattern is! String || RegExp(pattern, unicode: true).hasMatch(value);

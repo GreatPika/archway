@@ -85,6 +85,7 @@ ProjectFormat _format(
   Set<String> extensions,
   Set<String> namespaces,
 ) => ProjectFormat(
+  specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: extensions,
@@ -1229,6 +1230,7 @@ Future<void> _duplicateProjectPrecedence() async {
 Future<void> _extensionCollision() async {
   final root = await _root();
   final collision = ProjectFormat(
+    specifierComparison: SpecifierComparison.uriHead,
     adapterId: 'conflict',
     adapterLabel: 'Conflict',
     sourceExtensions: {'.unit'},
@@ -1271,6 +1273,7 @@ Future<void> _extensionCollision() async {
 Future<void> _namespaceCollision() async {
   final root = await _root();
   final collision = ProjectFormat(
+    specifierComparison: SpecifierComparison.uriHead,
     adapterId: 'conflict',
     adapterLabel: 'Conflict',
     sourceExtensions: {'.other'},

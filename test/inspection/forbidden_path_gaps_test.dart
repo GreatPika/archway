@@ -2544,6 +2544,7 @@ Future<void> _mixedFoldedCoverage() async {
 }
 
 final _alternateFormat = ProjectFormat(
+  specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: {'.unit'},

@@ -20,7 +20,8 @@ Directory _fixture() {
   final root = Directory.systemTemp.createTempSync('archway-generation-');
   addTearDown(() => root.deleteSync(recursive: true));
   Directory('${root.path}/contracts/json').createSync(recursive: true);
-  Directory('${root.path}/lib/src/core/plan').createSync(recursive: true);
+  Directory('${root.path}/lib/src/policy_loading').createSync(recursive: true);
+  Directory('${root.path}/lib/src/adapters/dart').createSync(recursive: true);
   Directory('${root.path}/lib/src/cli').createSync(recursive: true);
   Directory('${root.path}/lib/src/bootstrap').createSync(recursive: true);
   for (final name in ['policy', 'public-result']) {
@@ -94,7 +95,7 @@ void _invalidInputTests() {
     expect(rejected.stderr, contains('Exact status/exit mapping'));
     expect(docs.readAsStringSync(), truncated);
     expect(
-      File('${root.path}/lib/src/core/plan/policy_path_pattern.g.dart')
+      File('${root.path}/lib/src/policy_loading/policy_schema.g.dart')
           .existsSync(),
       isFalse,
     );
@@ -126,7 +127,8 @@ Future<void> _verifyStaleOutputs(
   expect(check.stderr, contains('public-contract.md'));
   expect(check.stderr, contains('public-result.schema.json'));
   expect(check.stderr, contains('export-diagnostics.schema.json'));
-  expect(check.stderr, contains('policy_path_pattern.g.dart'));
+  expect(check.stderr, contains('policy_schema.g.dart'));
+  expect(check.stderr, contains('policy_selectors.g.dart'));
   expect(check.stderr, contains('manifest.json'));
   expect(docs.readAsStringSync(), stale);
   expect(export.existsSync(), isFalse);
@@ -141,12 +143,12 @@ void _verifyProjections(Directory root, File docs, File export) {
   expect(text, isNot(contains('stale')));
   expect(text, endsWith('Keep this rule.\n'));
   expect(
-    File('${root.path}/lib/src/core/plan/policy_path_pattern.g.dart')
+    File('${root.path}/lib/src/policy_loading/policy_schema.g.dart')
         .existsSync(),
     isTrue,
   );
   final compiled = File(
-    '${root.path}/lib/src/core/plan/policy_path_pattern.g.dart',
+    '${root.path}/lib/src/policy_loading/policy_schema.g.dart',
   ).readAsStringSync();
   expect(compiled, contains('const policyVersion = 9;'));
   expect(compiled, contains('const policyMinimumProjects = 2;'));

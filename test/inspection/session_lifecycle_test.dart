@@ -50,6 +50,7 @@ void main() {
         }),
       );
       final alternate = ProjectFormat(
+        specifierComparison: SpecifierComparison.uriHead,
         adapterId: 'fixture',
         adapterLabel: 'Fixture',
         sourceExtensions: {'.unit'},

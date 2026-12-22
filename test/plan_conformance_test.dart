@@ -162,6 +162,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     for (final namespace in ['lib', 'package']) {
       final format = ProjectFormat(
+        specifierComparison: SpecifierComparison.uriHead,
         adapterId: 'neutral',
         adapterLabel: 'Neutral',
         sourceExtensions: ['.src'],

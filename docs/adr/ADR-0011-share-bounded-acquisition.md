@@ -217,6 +217,10 @@ The metadata lists existing owner roots, not completed extraction. Composition i
 with independent [discovery](../../lib/src/inspection/corpus.dart), detached
 [evidence](../../lib/src/core/assessment/project_evidence.dart) and the
 [observation ledger](../../lib/src/observations/observed_inputs.dart).
+The schema generator publishes common shapes to
+[Policy Loading](../../lib/src/policy_loading/policy_schema.g.dart) and selector
+patterns to [Dart](../../lib/src/adapters/dart/policy_selectors.g.dart);
+Plan retains captured format data without a generated dialect.
 File windows and ranked dispatch currently remain in the
 [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart); operand batches,
 continuations, pending reads, proof reduction, configuration traces, preparation

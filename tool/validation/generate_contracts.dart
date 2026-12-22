@@ -6,7 +6,7 @@ import 'package:archway/src/cli/invocation.dart';
 
 import '../../contracts/run_tests.dart' show contractHashes;
 import 'generate_policy_path_pattern.dart'
-    show policyPatternDerivative, policySchemaSource, renderPolicyPatterns;
+    show policySchemaSource, renderPolicyPatterns;
 import 'json_values.dart';
 
 typedef _Json = Map<String, Object?>;
@@ -259,7 +259,7 @@ void _generate(bool check) {
     ),
     resultPath: _json(result),
     export: _json(_exportSchema(result)),
-    policyPatternDerivative: utf8.decode(renderPolicyPatterns(policy)),
+    ...renderPolicyPatterns(policy),
   };
   for (final entry in outputs.entries) {
     _update(entry.key, entry.value, check);
