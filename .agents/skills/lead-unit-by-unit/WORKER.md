@@ -1,43 +1,55 @@
 # Contract unit work
 
-Apply these instructions when assigned a unit of an accepted Change Contract,
-including review fixes, verification repairs and recovery. They supplement the
-`worker` role; ordinary tasks do not require this procedure.
-
 ## Scope and evidence
 
-Implement exactly the assigned unit. Treat the accepted Change Contract, write
-scope and resolved evidence obligations as the source of truth within repository
-constraints. Do not broaden them. Read the contract and resolve the assigned
-unit's Verification Profile, Matrix rows and admission references before acting.
-Report missing decisive inputs to the lead and keep dependent work blocked.
+Read the accepted contract before acting. For the assigned unit, trace each
+`Acceptance Outcome` through all `Verification Matrix` rows whose `Covers`
+includes it. Apply each row's witness, evidence surface, pass signal, constraints,
+false-positive case and kill signal. Resolve `Permanent Artifact Admissions`.
+Recheck affected rows after amendments.
 
 ## Verification Profiles
 
-- BUG_FIX: reproduce the pre-implementation witness and verify the repaired
-  owner-boundary result and side conditions using the same trigger, input, and
-  setup before and after the fix. Follow the resolved Matrix rows' evidence
-  constraints and durable impact. Temporary or manual evidence is sufficient
-  only when those rows permit it; it cannot replace required durable coverage.
-- BEHAVIOR_CHANGE: verify the changed observable behavior through the highest
-  appropriate existing public seam; reuse adequate admitted coverage and add or
-  extend coverage only for a real behavioral gap.
-- ANALYZER_RULE: reuse or extend an admitted invalid or false-positive fixture
-  when it covers the rule behavior; add one only for a real coverage gap.
-- REFACTOR: run existing owning verification before and after; do not manufacture
-  red state or add permanent verification without an admitted behavioral gap.
-- TEST_REFACTOR: preserve or officially retire the named failure-detection
-  guarantees; do not preserve private implementation shape.
+Apply the unit's `Verification Profile`. For profiles omitted below, use the matching
+[profile rule](../change-contract/references/contract-rules.md#7-profile-rules).
+
+- BUG_FIX: verify the repaired owner boundary and side conditions. Temporary
+  or manual proof requires Matrix permission and cannot replace required coverage.
+- BEHAVIOR_CHANGE: demonstrate missing then changed behavior through the highest
+  appropriate existing public seam.
+- ANALYZER_RULE: prefer existing admitted fixtures. Cover accepted, rejected
+  and false-positive cases at the central owner. Add fixtures only for gaps.
+- REFACTOR: expand permanent coverage only for an admitted behavioral gap.
+- TEST_REFACTOR: preserve, transfer or officially retire detection guarantees
+  without locking private implementation.
+
+## Contract Test Order
+
+1. Before any production edit, obtain **all** required reds for the unit,
+   including every new or extended durable test and other failing witnesses.
+   Separate non-failing baselines and unchanged regressions. A Matrix row
+   alone does not require a test.
+2. Batch checks only if each expected failure is independently observable.
+   Rerun masked or skipped cases separately. Record each command and failure
+   under its evidence key.
+3. Implement one behavior at a time. Rerun affected checks. One change may
+   turn several tests green. Confirm green for each red with the original inputs
+   and setup. Count matching verification results toward Matrix obligations
+   only on the same code.
+
+For repairs and amendments, apply this order to new or changed obligations
+before the corresponding edits. On recovery, verify prior reds against the
+same unit, test, behavior, inputs and setup. Never undo working code to force
+red or count a later replay as pre-change evidence.
 
 ## Durable verification boundary
 
-Modify durable verification only within the supplied Matrix rows' durable impact
-and artifact targets. If work exposes a new failure family that may need a
-permanent test, fixture, rule, scanner, or independent coverage concern, stop
-that part and report it to the lead for
-[Bounded Contract Amendment](SKILL.md#bounded-contract-amendment).
+Respect each row's durable impact and artifact targets. For a new failure
+family that may need permanent protection or independent coverage, pause
+that part and notify Lead for [Bounded Contract Amendment](SKILL.md#bounded-contract-amendment).
 
 ## Completion
 
-Keep the unit incomplete while any required Matrix artifact is absent. Include
-the assigned unit and its required contract evidence in the worker's report.
+Identify the unit. Map evidence keys to results and proof or accessible
+references. After fixes, send only updates, including changed files, rerun
+commands and results even when still green, and invalidated evidence.

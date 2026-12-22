@@ -25,9 +25,7 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
 
-**Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user or lead; for planned work, record them in the accepted Change Contract. No test is written at an unconfirmed seam. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
-
-Resolve: "What's the public interface, and which seams should we test?"
+**Test only at pre-agreed seams.** Explicit approval in the accepted Change Contract counts as confirmation. Otherwise, document the public seams and confirm them with the user or Lead before writing tests. For contract work, the contract owner must record approved seams in the contract.
 
 When the shape of that interface is itself in question (how deep the module is, where the seam belongs, or what the interface should expose), stop and agree it with the user or lead before writing a test. Do not create a new abstraction solely to make testing possible.
 
@@ -35,10 +33,10 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.
 - **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b), a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
-- **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
+- **Horizontal slicing**: writing a batch of speculative tests commits you to a design before you have exercised the first behavior.
 
 ## Rules of the loop
 
-- **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
-- **One slice at a time.** One seam, one test, one minimal implementation per cycle.
+- **Red before green.** Observe each test fail for the intended reason before changing production code for that behavior. Implement only what the failing tests require.
+- **Test order.** For accepted Change Contract units and repairs, including integration fixes by Lead, use the [contract test order](../lead-unit-by-unit/WORKER.md#contract-test-order). Otherwise, complete one vertical slice per cycle. Use one seam, one test and one minimal implementation. Rerun the focused test to confirm green before writing the next test.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `sequential-code-review` skill), not the red → green implementation cycle.
