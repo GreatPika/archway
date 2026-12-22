@@ -5,13 +5,12 @@ the UI depend on business logic and catch imports that go the other way.
 
 See [Archway’s own rules](architecture.yaml) and [interactive graph](https://greatpika.github.io/archway/).
 
-## Install this checkout
+## Install the preview
 
 Requires Git and Dart SDK `^3.14.0`.
-Run from the repository root of the Git checkout you want to install.
 
 ```sh
-dart install "archway@{git: {url: '$PWD', ref: '$(git rev-parse HEAD)'}}"
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.0}}'
 archway --help
 ```
 
