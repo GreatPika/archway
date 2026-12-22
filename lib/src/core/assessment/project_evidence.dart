@@ -564,22 +564,25 @@ final class ProjectSession {
   ) {
     final returned = returnedSession.evidence;
     if (identical(issuingRequest, returned.request)) return returnedSession;
-    final rejected = ProjectEvidence(
-      issuingRequest,
-      const [],
-      returned.observations,
-      returned.toolErrors,
-      discoveryComplete: false,
-    )..unknowns.addAll([
-      ...returned.unknowns,
-      {
-        'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
-        'message': '${issuingRequest.adapterLabel} returned evidence for a different project request.',
-        'recovery_hints': const [
-          'Return the session belonging to the issued project request, then rerun check.',
-        ],
-      },
-    ]);
+    final rejected =
+        ProjectEvidence(
+            issuingRequest,
+            const [],
+            returned.observations,
+            returned.toolErrors,
+            discoveryComplete: false,
+          )
+          ..unknowns.addAll([
+            ...returned.unknowns,
+            {
+              'code': 'ANALYSIS_CONTEXT_DISCOVERY_FAILED',
+              'message':
+                  '${issuingRequest.adapterLabel} returned evidence for a different project request.',
+              'recovery_hints': const [
+                'Return the session belonging to the issued project request, then rerun check.',
+              ],
+            },
+          ]);
     return ProjectSession(
       rejected,
       acquire: () => Future<void>.value(),
@@ -725,9 +728,11 @@ class ProjectEvidence {
     return groups;
   }
 
-  Iterable<SourceCell> get cells => admission.where(isEligible).expand(
-    (context) => context.cells.where((cell) => _admitsCell(context, cell)),
-  );
+  Iterable<SourceCell> get cells => admission
+      .where(isEligible)
+      .expand(
+        (context) => context.cells.where((cell) => _admitsCell(context, cell)),
+      );
   bool _admitsCell(ContextAdmission context, SourceCell cell) =>
       cell.contextId == context.contextId && request.admitsSource(cell.file);
   bool isEligible(ContextAdmission context) =>

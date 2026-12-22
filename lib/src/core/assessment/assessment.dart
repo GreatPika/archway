@@ -94,9 +94,12 @@ class _FileAssessment {
   ) {
     _applyDiscoveryConflicts(plan, conflictedProjects);
     final acquiredCoverage = _workCoverage(
-      plan.eligibleProjects(path)
-          .expand((project) =>
-              evidence[project.id]?.memberships(path) ?? const <SourceCell>[])
+      plan
+          .eligibleProjects(path)
+          .expand(
+            (project) =>
+                evidence[project.id]?.memberships(path) ?? const <SourceCell>[],
+          )
           .map((cell) => groupCoverage[cell] ?? cell.coverage),
     );
     analysis =
@@ -1302,18 +1305,23 @@ class InspectionAssessment {
       var message =
           '${evidence.request.adapterLabel} dependency fact has no admitted source/context pair.';
       if (path == null) {
-        final identity = fact.source.split('/').map(Uri.encodeComponent).join('/');
+        final identity = fact.source
+            .split('/')
+            .map(Uri.encodeComponent)
+            .join('/');
         message = '$message Resource: $identity.';
       }
-      unknowns.add(inspectionDiagnostic(
-        evidence.request.repeatedEvidenceCode,
-        message,
-        project: projectId,
-        path: path,
-        recoveryHints: const [
-          'Return dependency facts only for admitted source/context pairs, then rerun check.',
-        ],
-      ));
+      unknowns.add(
+        inspectionDiagnostic(
+          evidence.request.repeatedEvidenceCode,
+          message,
+          project: projectId,
+          path: path,
+          recoveryHints: const [
+            'Return dependency facts only for admitted source/context pairs, then rerun check.',
+          ],
+        ),
+      );
     }
   }
 

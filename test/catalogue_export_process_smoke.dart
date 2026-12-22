@@ -129,10 +129,7 @@ class _CatalogueProbe {
       utf8.decode(empty.stdout).endsWith('flowchart LR\n'),
       'Empty diagram',
     );
-    _check(
-      empty.stderr.isEmpty,
-      'Empty policy diagnostics',
-    );
+    _check(empty.stderr.isEmpty, 'Empty policy diagnostics');
     _check(
       sameJson(_decoded((await invoke(['node'], 0)).stdout)['payload'], {
         'mode': 'catalogue',

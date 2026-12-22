@@ -399,8 +399,9 @@ void main() {
         } else {
           expect(caught, isNull);
           final completedReport = report;
-          if (completedReport == null)
+          if (completedReport == null) {
             fail('Expected a completed inspection report.');
+          }
           expect(completedReport.status, 'ok');
           final coverage =
               completedReport.payload['coverage'] as Map<String, Object?>;
@@ -449,8 +450,9 @@ void main() {
         }
         if (cancelling) {
           final completedReport = report;
-          if (completedReport == null)
+          if (completedReport == null) {
             fail('Expected a cancelled inspection report.');
+          }
           final coverage =
               completedReport.payload['coverage'] as Map<String, Object?>;
           final projects = (coverage['projects'] as List<Object?>)
@@ -660,8 +662,9 @@ void _pairedPreparationCases() {
                 discard: () async {
                   events.add('discard');
                   final handle = prepared;
-                  if (handle == null)
+                  if (handle == null) {
                     fail('Expected the issued preparation resource.');
+                  }
                   await handle.close();
                   events.add('released');
                   for (final session in sessions) {
@@ -685,8 +688,9 @@ void _pairedPreparationCases() {
                   acquire: () async {
                     events.add('acquire:$id');
                     final handle = prepared;
-                    if (handle == null)
+                    if (handle == null) {
                       fail('Expected the prepared acquisition resource.');
+                    }
                     await handle.setPosition(0);
                     await handle.readByte();
                   },
@@ -711,8 +715,9 @@ void _pairedPreparationCases() {
           }
         });
         final handle = prepared;
-        if (handle == null)
+        if (handle == null) {
           fail('Expected a preparation resource to verify release.');
+        }
         await expectLater(
           handle.readByte(),
           throwsA(isA<FileSystemException>()),
