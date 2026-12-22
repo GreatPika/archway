@@ -13,6 +13,7 @@ import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/observations/observations.dart'
     show canIsolateObservations;
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 // Each lifecycle case keeps setup, action and its literal ownership trace together.
@@ -154,7 +155,7 @@ void main() {
     addTearDown(() => temporary.delete(recursive: true));
     await Directory('$root/lib').create();
     await File('$root/architecture.yaml').writeAsString(_policy);
-    final source = '$root/lib/cancel.dart';
+    final source = p.join(root, 'lib', 'cancel.dart');
     await File(source).writeAsString('// retained source\n');
     final cancelled = Completer<void>();
     final events = <String>[];
