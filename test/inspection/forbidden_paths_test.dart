@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 import 'dart:async';
@@ -37,8 +38,9 @@ void main() {
           },
         ];
         await policyFile.writeAsString(jsonEncode(policy));
-        final report = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final report = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(report.diagnostics.single['code'], 'POLICY_SCHEMA_INVALID');
         expect(
           report.diagnostics.single['rule_pointer'],
@@ -108,7 +110,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(
@@ -228,8 +230,9 @@ void main() {
           },
       ];
       await policyFile.writeAsString(jsonEncode(policy));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(report.status, 'incomplete');
       expect(
@@ -372,8 +375,9 @@ void main() {
           },
         }),
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(
         jsonObjects(report.payload['violations'])
@@ -436,8 +440,9 @@ void main() {
     final (root, policyFile, boundedPolicy) = await _boundedPathFixture();
     await Link('${root.path}/src').create('outside');
     await policyFile.writeAsString(jsonEncode(boundedPolicy));
-    final exempt = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final exempt = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(exempt.diagnostics, isEmpty);
     expect(
       jsonObjects(exempt.payload['violations'])
@@ -483,8 +488,9 @@ void main() {
     expect(jsonObject(exempt.payload['observed'])['files'], 1);
     _narrowSourceScope(boundedPolicy);
     await policyFile.writeAsString(jsonEncode(boundedPolicy));
-    final bounded = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final bounded = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(bounded.diagnostics, isEmpty);
     expect(
       jsonObjects(bounded.payload['violations'])
@@ -568,7 +574,7 @@ void main() {
       final refused = <String>{};
       final report = await runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
@@ -702,7 +708,7 @@ void main() {
                   arguments,
                   'Unavailable SDK',
                 ),
-            adapter: dartAdapterBinding,
+            bindings: InspectionBindings([dartAdapterBinding]),
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInventoryEntryStat: (String path) {
@@ -817,7 +823,7 @@ void main() {
         final report = await runZoned(
           () => Inspection(
             cancelled: cancelled ? cancellation.future : null,
-            adapter: dartAdapterBinding,
+            bindings: InspectionBindings([dartAdapterBinding]),
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInputRecheck: () => replay = true,
@@ -927,7 +933,7 @@ void main() {
         var refused = false;
         final report = await runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInventoryEntryStat: (String path) {
@@ -1059,7 +1065,7 @@ void main() {
                   arguments,
                   'Unavailable SDK',
                 ),
-            adapter: dartAdapterBinding,
+            bindings: InspectionBindings([dartAdapterBinding]),
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInventoryEntryStat: (String path) {
@@ -1237,7 +1243,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInventoryEntryStat: (String path) {
@@ -1424,7 +1430,7 @@ void main() {
                   arguments,
                   'Unavailable SDK',
                 ),
-            adapter: dartAdapterBinding,
+            bindings: InspectionBindings([dartAdapterBinding]),
           ).check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeInventoryEntryStat: (String path) {
@@ -1659,7 +1665,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty);
         expect(_forbiddenRuleRows(report.payload['violations']), isEmpty);
@@ -1748,7 +1754,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty);
         expect(report.status, 'incomplete');
@@ -1870,7 +1876,7 @@ void main() {
     final report = await runZoned(
       () => Inspection(
         cancelled: cancellation.future,
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeObservationCanonical: (String path) {
@@ -1962,8 +1968,9 @@ void main() {
         },
     ];
     await policyFile.writeAsString(jsonEncode(policy));
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.diagnostics, isEmpty);
     expect(report.status, 'incomplete');
     expect(_forbiddenRuleRows(report.payload['unknowns']), [
@@ -2022,7 +2029,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     );
     for (final present in [false, true]) {
       if (present) await File('${lib.path}/blocked.dart').create();
@@ -2124,7 +2131,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(profiled.diagnostics, isEmpty);
       expect(
@@ -2219,8 +2226,9 @@ void main() {
       },
     ]);
     await policyFile.writeAsString(jsonEncode(boundedPolicy));
-    final owned = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final owned = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(owned.diagnostics, isEmpty);
     expect(
       jsonObjects(owned.payload['unknowns'])
@@ -2272,8 +2280,9 @@ void main() {
     for (final selected in ['SRC/', 'SRC/a.dart']) {
       boundedPolicy['scope'] = ['bad/', selected];
       await policyFile.writeAsString(jsonEncode(boundedPolicy));
-      final foldedOwner = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final foldedOwner = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(foldedOwner.diagnostics, isEmpty);
       expect(
         jsonObjects(foldedOwner.payload['unknowns'])
@@ -2440,7 +2449,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(excluded.diagnostics, isEmpty);
       expect(
@@ -2594,7 +2603,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(namedGap.diagnostics, isEmpty);
       expect(
@@ -2671,7 +2680,7 @@ void main() {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     expect(report.diagnostics, isEmpty);
     expect(
@@ -2774,7 +2783,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeProjectInspection: (String project) {
@@ -3029,7 +3038,7 @@ Future<Report> _inspectPrunedPaths(
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path)),
     zoneValues: {
       #archwayBeforeObservationCanonical: (String path) {

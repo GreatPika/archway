@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 // Native Inspection and finite Assessment proofs require their explicit boundary types; a barrel would obscure the separate proof claims.
 // ignore_for_file: number-of-imports
@@ -1381,8 +1382,9 @@ void main() {
       }
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(configured));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       if (scenario == 'leaf-split' || scenario == 'shared-leaf-exception') {
         expect(report.diagnostics.map(_findingKey), [
           (code, pointer, path, project, null),

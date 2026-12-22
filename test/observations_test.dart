@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // Native I/O controls, real inspection/Plan and detached identity assertions
 // verify the same replay lifetime through its two existing public consumers.
 // ignore_for_file: number-of-imports
@@ -324,7 +325,7 @@ void main() {
     final report = await IOOverrides.runZoned(
       () => runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -391,8 +392,9 @@ void main() {
     final root = await dartFixture();
     final main = File(p.join(root.path, 'lib', 'app', 'main.dart'));
     final later = File(p.join(root.path, 'lib', 'core', 'private.dart'));
-    final clean = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final clean = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(clean.status, 'negative');
     expect(clean.payload['observed'], {
       'files': 2,
@@ -411,7 +413,7 @@ void main() {
     final report = await IOOverrides.runZoned(
       () => runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {

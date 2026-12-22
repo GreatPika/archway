@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // The context tests exercise real adapter/CLI/identity seams and synchronous replay refusal timing.
 // ignore_for_file: number-of-external-imports, number-of-imports
 
@@ -114,7 +115,7 @@ void _expectSameArchitecture(Report baseline, Report report) {
 }
 
 Future<Report> _check(Directory root) =>
-    Inspection(adapter: dartAdapterBinding)
+    Inspection(bindings: InspectionBindings([dartAdapterBinding]))
         .check(RepositorySelection(root.path));
 
 Future<Report> _checkReplayChange(Directory root, void Function() change) =>
@@ -353,7 +354,7 @@ Future<Report> _checkPackageMap(
   final trace = DartContextTrace(root.path);
   final report = await trace.observe(
     () => Inspection(
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
       startProcess:
           (
             executable,
@@ -1559,7 +1560,7 @@ void main() {
     final trace = DartContextTrace(root.path);
     final report = await trace.observe(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
     );
     trace.expectContexts({

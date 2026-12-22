@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
 // ignore_for_file: number-of-imports
@@ -825,7 +826,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeProjectInspection: (String id) {
@@ -1006,7 +1007,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty, reason: scenario);
       const pointer = '/structure/discovery/workspace/membership/singular';
@@ -1185,7 +1186,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(report.diagnostics, isEmpty, reason: scenario);
         final negative = [
@@ -1316,7 +1317,7 @@ void main() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path));
         expect(
           jsonObjects(report.payload['violations'])
@@ -1569,7 +1570,7 @@ void main() {
               required environment,
             }) async =>
                 throw ProcessException(command, arguments, 'Unavailable SDK'),
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       final unknowns = jsonObjects(report.payload['unknowns']);

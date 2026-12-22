@@ -1,9 +1,14 @@
+// Typed binding composition requires its direct owning import beside native/test boundaries.
+// ignore_for_file: number-of-imports
+
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/observations/observations.dart'
@@ -14,6 +19,133 @@ import 'package:test/test.dart';
 // splitting this matrix would require shared mutable handles and mode plumbing.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'distinct bindings detach all sessions before throwing retirement reentry',
+    () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-mixed-retire-',
+      );
+      final root = await temporary.resolveSymbolicLinks();
+      addTearDown(() => temporary.delete(recursive: true));
+      await File('$root/architecture.yaml').writeAsString(
+        jsonEncode({
+          'version': 3,
+          'subsystems': <Object?>[],
+          'scope': <String>[],
+          'exclude': <String>[],
+          'nodes': <Object?>[],
+          'projects': [
+            {
+              'id': 'b',
+              'adapter': 'fixture',
+              'package_roots': ['./'],
+            },
+            {
+              'id': 'a',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+          ],
+        }),
+      );
+      final alternate = ProjectFormat(
+        adapterId: 'fixture',
+        adapterLabel: 'Fixture',
+        sourceExtensions: {'.unit'},
+        mainManifestBasename: 'unit.meta',
+        declarationSections: {'imports': true},
+        nativeNames: dartProjectFormat.nativeNames,
+        packageNamespace: 'unit',
+        additionalUseNamespaces: {'sys'},
+      );
+      final sessions = <String, ProjectSession>{};
+      final handles = <RandomAccessFile>[];
+      final events = <String>[];
+      final sentinel = StateError('first distinct retirement failed');
+      for (final id in ['a', 'b']) {
+        await File('$root/$id.bin').writeAsBytes([1, 2, 3]);
+      }
+      final bindings = InspectionBindings([
+        for (final format in [dartProjectFormat, alternate])
+          InspectionAdapterBinding(
+            format: format,
+            adapterVersion: 'retirement-fixture',
+            repeatedEvidenceCode: 'FIXTURE_REPEAT',
+            open: (runtime, selectedMainRoot) {
+              events.add('open:${format.adapterId}');
+              return InspectionAdapter(
+                analysisRuntimeVersion: () => null,
+                admit: (request) async {
+                  final id = request.project.id;
+                  events.add('admit:$id');
+                  final handle = await File('$root/$id.bin').open();
+                  handles.add(handle);
+                  addTearDown(() async {
+                    try {
+                      await handle.close();
+                    } on FileSystemException {
+                      // Correct retirement already closed this fallback handle.
+                    }
+                  });
+                  final session = ProjectSession(
+                    ProjectEvidence(
+                      request,
+                      [],
+                      [],
+                      [],
+                      discoveryComplete: true,
+                    ),
+                    acquire: () async {
+                      events.add('acquire:$id');
+                      await handle.readByte();
+                    },
+                    retire: () async {
+                      events.add('retire:$id');
+                      await handle.close();
+                      events.add('released:$id');
+                      if (id == 'a') {
+                        await sessions['b']!.acquire();
+                        await sessions['b']!.retire();
+                        throw sentinel;
+                      }
+                    },
+                  );
+                  sessions[id] = session;
+                  return session;
+                },
+              );
+            },
+          ),
+      ]);
+      await expectLater(
+        Inspection(bindings: bindings).check(RepositorySelection(root)),
+        throwsA(same(sentinel)),
+      );
+      expect(events, [
+        'open:dart',
+        'admit:a',
+        'open:fixture',
+        'admit:b',
+        'acquire:a',
+        'acquire:b',
+        'retire:a',
+        'released:a',
+        'retire:b',
+        'released:b',
+      ]);
+      for (final handle in handles) {
+        await expectLater(
+          handle.readByte(),
+          throwsA(isA<FileSystemException>()),
+        );
+      }
+      for (final session in sessions.values) {
+        await session.acquire();
+        await session.retire();
+      }
+      expect(events, hasLength(10));
+    },
+  );
   _pairedPreparationCases();
   test('delivered enumeration cancellation prevents opening and version queries', () async {
     final temporary = await Directory.systemTemp.createTemp(
@@ -51,7 +183,7 @@ void main() {
     );
     final report = await runZoned(
       () => Inspection(
-        adapter: binding,
+        bindings: InspectionBindings([binding]),
         cancelled: cancelled.future,
       ).check(RepositorySelection(root)),
       zoneValues: {
@@ -249,7 +381,7 @@ void main() {
         Report? report;
         try {
           report = await Inspection(
-            adapter: binding,
+            bindings: InspectionBindings([binding]),
             cancelled: cancelling ? cancelled.future : null,
           ).check(RepositorySelection(root));
         } on Object catch (error, stack) {
@@ -569,7 +701,7 @@ void _pairedPreparationCases() {
         Report? report;
         await Zone.root.run(() async {
           try {
-            report = await Inspection(adapter: binding)
+            report = await Inspection(bindings: InspectionBindings([binding]))
                 .check(RepositorySelection(root));
           } on Object catch (error, stack) {
             caught = error;

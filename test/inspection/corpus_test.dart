@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
 // Explicit composition and direct owning seams require these imports; a barrel would obscure dependency direction.
@@ -54,7 +55,7 @@ void main() {
     var attempts = 0;
     final report = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeObservationCanonical: (String path) {
@@ -124,7 +125,7 @@ void main() {
       var changes = 0;
       final report = await IOOverrides.runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         fseGetType: (path, followLinks) async {
           final type = await outside.run(
@@ -184,7 +185,7 @@ void main() {
       var changes = 0;
       final report = await runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {
@@ -240,7 +241,7 @@ void main() {
     var attempts = 0;
     final report = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeObservationCanonical: (String path) {
@@ -304,7 +305,7 @@ void main() {
     final attempts = <String>[];
     final report = await IOOverrides.runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       fseGetType: (path, followLinks) async {
         if (path == child.path) {
@@ -539,7 +540,7 @@ structure:
     var refusalInjected = false;
     final report = await IOOverrides.runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       fseGetType: (path, followLinks) async {
         attempted.add(path);
@@ -736,8 +737,9 @@ structure:
             .where((row) => jsonObject(row['location'])['path'] == 'pkg/lib'),
         isEmpty,
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(selection);
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(selection);
       final refusals = jsonObjects(report.payload['unknowns']);
       final sourceRows = refusals.where(
         (row) => row['code'] == 'CORPUS_ENUMERATION_FAILED',
@@ -799,8 +801,9 @@ structure:
       );
       expect((await Process.run('chmod', ['000', refused.path])).exitCode, 0);
       addTearDown(() => Process.run('chmod', ['600', refused.path]));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       final failure = jsonObjects(report.payload['unknowns'])
           .singleWhere((row) => row['path'] == 'lib/refused.dart');
       expect(failure['code'], 'INPUT_READ_FAILED');
@@ -856,8 +859,9 @@ structure:
       await File('${root.path}/architecture.yaml').writeAsString(
         'version: 3\nsubsystems: []\nprojects: []\nscope: [./]\nexclude: []\nnodes: []\n',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       final refusal = jsonObjects(report.payload['unknowns'])
           .singleWhere((row) => row['code'] == 'CORPUS_ENUMERATION_FAILED');
       expect(refusal['path'], isNull);
@@ -1021,8 +1025,9 @@ structure:
           },
         }),
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.diagnostics, isEmpty);
       expect(
         jsonObjects(report.payload['violations'])
@@ -1089,8 +1094,9 @@ structure:
           'nodes': <Object?>[],
         }),
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(
         jsonObjects(report.payload['unknowns']).map(
           (row) => (
@@ -1118,8 +1124,9 @@ structure:
         ),
       );
       await Link('${root.path}/lib/ignored').create('${root.path}/lib/core');
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'negative');
       expect(report.payload['unknowns'], isEmpty);
       expect(report.payload['observed'], {
@@ -1158,8 +1165,9 @@ structure:
         plan.allowsPaths('lib/main.dart', 'lib/main.dart').reason,
         'ownership_unknown',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(selection);
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(selection);
       expect(
         jsonObjects(jsonObject(report.payload['coverage'])['files'])
             .map((f) => f['path']),
@@ -1189,8 +1197,9 @@ structure:
           .replaceFirst('owns: [lib/app/]', 'owns: []')
           .replaceFirst('owns: [lib/core/]', 'owns: []'),
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'ok');
     expect(report.payload['observed'], {
       'files': 0,
@@ -1215,8 +1224,9 @@ structure:
       final root = await dartFixture(
         policy: 'version: 3\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [lib]\nexclude: []\nnodes: []\n',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.payload['observed'], {
         'files': 0,
         'analyzed_files': 0,
@@ -1231,8 +1241,9 @@ structure:
       final root = await dartFixture(
         policy: dartPolicy.replaceFirst('scope: [lib/]', 'scope: [lib, lib/]'),
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.payload['observed'], {
         'files': 2,
         'analyzed_files': 2,
@@ -1245,8 +1256,9 @@ structure:
     final root = await dartFixture(
       policy: 'version: 3\nsubsystems: []\nprojects: []\nscope: [lib/]\nexclude: []\nnodes: []\n',
     );
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(report.payload['observed'], {
       'files': 2,
@@ -1364,7 +1376,7 @@ void _testDirectoryBasenameExclusions() {
                 required environment,
               }) async =>
                   throw ProcessException(command, arguments, 'Unavailable SDK'),
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(selection),
         zoneValues: {#archwayBeforeObservationCanonical: visited.add},
       );

@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // Real discovery, native evidence, policy admission and public assessment
 // require their existing owners at this one admitted fixture boundary.
 // ignore_for_file: number-of-imports
@@ -191,7 +192,7 @@ Future<Report> _inspect(Directory root, {File? unreadable}) async {
         required workingDirectory,
         required environment,
       }) async => throw ProcessException(command, arguments, 'Unavailable SDK'),
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path)),
     createFile: (path) => fileKey(path) == refusedPath && refused != null
         ? refused
@@ -871,7 +872,7 @@ Future<void> _completedOwner() async {
       final report = await runZoned(
         () => Inspection(
           cancelled: cancel ? latch.future : null,
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeObservationCanonical: (String path) {

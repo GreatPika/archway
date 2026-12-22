@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
@@ -44,7 +45,7 @@ void main() {
                 'Delivered SDK cancellation',
               );
             },
-        adapter: dartAdapterBinding,
+        bindings: InspectionBindings([dartAdapterBinding]),
       ).check(fixture.selection);
       expect(sdkStarts, 1);
       expect(cancelledReport.status, 'incomplete');
@@ -99,7 +100,7 @@ void main() {
                 sdkStarts++;
                 throw ProcessException(command, arguments, 'Must not start');
               },
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(fixture.selection),
         createFile: (path) {
           if (path.endsWith('/pubspec.yaml') || path.endsWith('.dart')) {

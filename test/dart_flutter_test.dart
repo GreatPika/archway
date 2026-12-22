@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Direct CLI/Inspection Flutter checks reuse policy, isolated Git and package
@@ -86,8 +87,9 @@ void main() {
       await File('${root.path}/architecture.yaml').writeAsString(
         '$original\nforbidden_reachability: ${jsonEncode(rules)}\n',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       final originalFacts = jsonObjects(
         jsonObject(report.payload['facts'])['edges'],
@@ -392,11 +394,13 @@ void main() {
           .writeAsString("import 'dart:ui'; class Generated {}");
       final options = File.fromUri(root.uri.resolve('analysis_options.yaml'));
       await options.writeAsString('analyzer:\n  exclude: []\n');
-      final control = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final control = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       await options.writeAsString("analyzer:\n  exclude: ['**/*.g.dart']\n");
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(
         report.status,
         'negative',
@@ -435,8 +439,9 @@ void main() {
       'languageVersion': '3.13',
     });
     await file.writeAsString(jsonEncode(config));
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'ok', reason: jsonEncode(report.payload['unknowns']));
   }, skip: prepared == null ? 'Requires prepared Flutter fixture.' : false);
 
@@ -458,8 +463,9 @@ void main() {
       final genuineRootUri = flutterEntry['rootUri'];
       flutterEntry['rootUri'] = '../fake/';
       await configFile.writeAsString(jsonEncode(config));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(edges.map((e) => jsonObject(e['resolution'])['kind']), [
@@ -478,8 +484,9 @@ void main() {
         await File('${root.path}/lib/app/main.dart').writeAsString(
           "import 'package:flutter/foundation.dart'; import '../core/private.dart';",
         );
-        final converted = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final converted = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(converted.status, 'incomplete');
         expect(
           jsonObjects(jsonObject(converted.payload['facts'])['edges'])
@@ -508,8 +515,9 @@ void main() {
       await File('${root.path}/pubspec.lock').writeAsString(
         'packages:\n  flutter:\n    source: hosted\n    description: flutter\n    version: "0.0.0"\n',
       );
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(
         jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -558,8 +566,9 @@ void main() {
           : '  flutter:\n    dependency: "direct main"\n    description:\n      path: "$relative"\n      relative: true\n    source: path\n    version: "0.0.0"';
       expect(original, contains(sdkRow));
       await lock.writeAsString(original.replaceFirst(sdkRow, replacement));
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
       expect(
         jsonObject(edges.first['resolution'])['kind'],
@@ -673,8 +682,9 @@ void main() {
       "import 'package:flutter/foundation.dart'; import 'dart:ui'; import '../core/missing.g.dart';",
     );
     await File('${root.path}/pubspec.lock').delete();
-    final report = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(report.status, 'incomplete');
     expect(
       jsonObjects(jsonObject(report.payload['facts'])['edges'])
@@ -740,8 +750,9 @@ void main() {
       );
       await File('${root.path}/lib/app/part.g.dart')
           .writeAsString('part of named; class Part {}');
-      final report = await Inspection(adapter: dartAdapterBinding)
-          .check(RepositorySelection(root.path));
+      final report = await Inspection(
+        bindings: InspectionBindings([dartAdapterBinding]),
+      ).check(RepositorySelection(root.path));
       expect(report.status, 'incomplete');
       expect(report.payload['analysis_complete'], false);
       expect(

@@ -1,3 +1,4 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
 // Native IOOverrides/byte operations and physical paths, JSON schema validation,
@@ -93,8 +94,9 @@ void main() {
     File('${root.path}/second.yaml').writeAsStringSync('analyzer: {}\n');
     final alias = Link('${root.path}/analysis_options.yaml')
       ..createSync('first.yaml');
-    final clean = await Inspection(adapter: dartAdapterBinding)
-        .check(RepositorySelection(root.path));
+    final clean = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
     expect(clean.status, 'negative');
     expect(clean.payload['observed'], {
       'files': 2,
@@ -103,7 +105,7 @@ void main() {
     });
     final late = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeInputRecheck: () {
@@ -274,7 +276,7 @@ forbidden_reachability:
       expect(File(raw).resolveSymbolicLinksSync(), baseline.path);
       final report = await runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path, route)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -338,7 +340,7 @@ forbidden_reachability:
         final attempts = <String>[];
         final report = await runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path, route)),
           zoneValues: {
             #archwayBeforeObservationCanonical: (String path) {
@@ -458,7 +460,7 @@ forbidden_reachability:
                   includeParentEnvironment: false,
                 );
               },
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeInputRecheck: () {
@@ -673,7 +675,7 @@ forbidden_reachability:
       final report = await IOOverrides.runZoned(
         () => runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path)),
           zoneValues: {
             #archwayBeforeProjectInspection: (String id) {
@@ -911,7 +913,7 @@ forbidden_reachability:
                     expect(attempts, present ? [false] : isEmpty);
                     throw StateError('Selected SDK preflight failed.');
                   },
-              adapter: dartAdapterBinding,
+              bindings: InspectionBindings([dartAdapterBinding]),
             ).check(RepositorySelection(root.path)),
             zoneValues: {
               #archwayBeforeInputRecheck: () {
@@ -1011,7 +1013,7 @@ forbidden_reachability:
         final native = _NativeFiles();
         final report = await IOOverrides.runZoned(
           () =>
-              Inspection(adapter: dartAdapterBinding)
+              Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                   .check(RepositorySelection(root.path)),
           createFile: (path) {
             final file = native.createFile(path);
@@ -1072,7 +1074,7 @@ nodes:
       final report = await IOOverrides.runZoned(
         () => Inspection(
           cancelled: signal.future,
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
         ).check(RepositorySelection(root.path)),
         createFile: (path) {
           final file = native.createFile(path);
@@ -1289,7 +1291,7 @@ forbidden_reachability:
       final inspected = <String>[];
       final report = await runZoned(
         () =>
-            Inspection(adapter: dartAdapterBinding)
+            Inspection(bindings: InspectionBindings([dartAdapterBinding]))
                 .check(RepositorySelection(root.path)),
         zoneValues: {
           #archwayBeforeProjectInspection: (String id) {
@@ -1385,7 +1387,7 @@ forbidden_reachability:
               includeParentEnvironment: false,
             );
           },
-      adapter: dartAdapterBinding,
+      bindings: InspectionBindings([dartAdapterBinding]),
     ).check(RepositorySelection(root.path));
     final payload = report.payload;
     expect(report.status, 'incomplete');
@@ -1952,7 +1954,7 @@ Future<Report> checkBetweenProjects(
   final inspected = <String>[];
   final report = await runZoned(
     () =>
-        Inspection(adapter: dartAdapterBinding)
+        Inspection(bindings: InspectionBindings([dartAdapterBinding]))
             .check(RepositorySelection(root.path)),
     zoneValues: {
       #archwayBeforeProjectInspection: (String id) {

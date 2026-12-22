@@ -1,3 +1,5 @@
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -28,7 +30,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         var calls = 0;
         final report = await Inspection(
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
           cancelled: cancelled ? cancellation.future : null,
           onCheckedInputs: (_) => calls++,
         ).check(RepositorySelection(root.path));
@@ -49,7 +51,7 @@ void main() {
         var calls = 0;
         late Future<bool> rechecking;
         final report = await Inspection(
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
           onCheckedInputs: (recheck) {
             calls++;
             File('${root.path}/lib/app/main.dart')
@@ -95,7 +97,7 @@ void main() {
       StackTrace? caughtStack;
       try {
         await Inspection(
-          adapter: dartAdapterBinding,
+          bindings: InspectionBindings([dartAdapterBinding]),
           onCheckedInputs: (_) {
             calls++;
             Error.throwWithStackTrace(failure, stack);
@@ -133,8 +135,9 @@ void _incompletePublicationTests() {
           policy:
               '$dartPolicy\nstructure:\n  required_dependencies: [{from: lib/core/private.dart, to: lib/app/main.dart}]\nforbidden_reachability:\n  unused:\n    from: [{path: lib/app/main.dart}]\n    to: [{path: lib/core/private.dart}]\n    ignore_edges: [{from: absent.dart, to: {path: missing.dart}}]\n',
         );
-        final complete = await Inspection(adapter: dartAdapterBinding)
-            .check(RepositorySelection(root.path));
+        final complete = await Inspection(
+          bindings: InspectionBindings([dartAdapterBinding]),
+        ).check(RepositorySelection(root.path));
         expect(complete.payload['analysis_complete'], true);
         expect(
           jsonObjects(complete.payload['violations'])
@@ -162,7 +165,7 @@ void _incompletePublicationTests() {
         var calls = 0;
         final report = await runZoned(
           () => Inspection(
-            adapter: dartAdapterBinding,
+            bindings: InspectionBindings([dartAdapterBinding]),
             cancelled: cancellation.future,
             onCheckedInputs: (_) => calls++,
           ).check(RepositorySelection(root.path)),

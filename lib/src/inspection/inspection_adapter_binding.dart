@@ -4,6 +4,36 @@ import '../core/assessment/project_evidence.dart';
 import '../core/assessment/input_observation.dart';
 import '../runtime/runtime_process.dart';
 
+final class InspectionBindings {
+  final Map<String, InspectionAdapterBinding> byAdapter;
+  final ProjectFormats formats;
+
+  factory InspectionBindings(Iterable<InspectionAdapterBinding> bindings) {
+    final items = bindings.toList(growable: false);
+    final formats = ProjectFormats(items.map((binding) => binding.format));
+    return InspectionBindings._(
+      Map.unmodifiable({
+        for (final binding in items) binding.format.adapterId: binding,
+      }),
+      formats,
+    );
+  }
+
+  InspectionBindings._(this.byAdapter, this.formats);
+}
+
+final class InspectionAdapterFailure implements Exception {
+  final List<InputObservation> observations;
+  final List<Map<String, Object?>> toolErrors;
+  final String? runtimeVersion;
+
+  InspectionAdapterFailure({
+    required this.observations,
+    required this.toolErrors,
+    this.runtimeVersion,
+  });
+}
+
 /// Private composition: configuration, presentation, and one inert invocation.
 final class InspectionAdapterBinding {
   // Promises both inert opening and paired preparation start/discard operations.

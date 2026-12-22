@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/cli/cli_output.dart';
@@ -29,6 +30,51 @@ import 'package:path/path.dart' as p;
 import '../support/json_values.dart';
 import '../support/dart_fixture.dart';
 import '../../tool/validation/json_schema.dart';
+
+// Delegate the real policy-read path, including both synchronous and async
+// filesystem metadata operations; omitted File members stay unreachable.
+// The faithful File boundary requires these 14 delegated/required methods.
+// ignore: number-of-methods
+final class _PolicyReadFile implements File {
+  final File native;
+  final List<String> reads;
+  _PolicyReadFile(this.native, this.reads);
+
+  @override
+  String get path => native.path;
+  @override
+  Uri get uri => native.uri;
+  @override
+  Directory get parent => native.parent;
+  @override
+  File get absolute => native.absolute;
+  @override
+  Future<bool> exists() => native.exists();
+  @override
+  bool existsSync() => native.existsSync();
+  @override
+  Future<String> resolveSymbolicLinks() => native.resolveSymbolicLinks();
+  @override
+  String resolveSymbolicLinksSync() => native.resolveSymbolicLinksSync();
+  @override
+  Future<FileStat> stat() => native.stat();
+  @override
+  FileStat statSync() => native.statSync();
+  @override
+  Future<Uint8List> readAsBytes() {
+    reads.add(path);
+    return native.readAsBytes();
+  }
+
+  @override
+  Uint8List readAsBytesSync() {
+    reads.add(path);
+    return native.readAsBytesSync();
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 final _alternate = _format({'imports': true, 'patches': false}, {'.unit'}, {
   'sys',
@@ -54,9 +100,485 @@ ProjectFormat _format(
   additionalUseNamespaces: namespaces,
 );
 
-// Keep the registration inventory together; each callback owns its loader scenario.
-// ignore: source-lines-of-code
+// Each mixed boundary scenario keeps private effect providers and literal
+// expectations beside its setup; splitting captures would hide lifecycle order.
+// Measured volume 21744.719, nesting 5, complexity 19, maintainability 0.296.
+// ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  test(
+    'duplicate bindings reject before any policy input is observed',
+    () async {
+      final root = await _root();
+      await _writePolicy(root, {
+        'version': 3,
+        'projects': <Object?>[],
+        'scope': <String>[],
+        'exclude': <String>[],
+        'subsystems': <Object?>[],
+        'nodes': <Object?>[],
+      });
+      final events = <String>[];
+      Object? caught;
+      await IOOverrides.runZoned(
+        () async {
+          try {
+            final bindings = InspectionBindings([
+              dartAdapterBinding,
+              dartAdapterBinding,
+            ]);
+            await Inspection(bindings: bindings)
+                .check(RepositorySelection(root.path));
+          } on Object catch (error) {
+            if (error is! ArgumentError) rethrow;
+            caught = error;
+          }
+        },
+        createFile: (path) =>
+            _PolicyReadFile(Zone.root.run(() => File(path)), events),
+      );
+      expect(
+        {'rejected': caught is ArgumentError, 'reads': events},
+        {'rejected': true, 'reads': <String>[]},
+      );
+    },
+  );
+  test(
+    'mixed bindings open lazily once and freeze empty admissions in ID order',
+    () async {
+      final root = await _root();
+      final policy = _sharedVerdictPolicy(mixed: true);
+      policy['projects'] = [
+        {
+          'id': 'c',
+          'adapter': 'fixture',
+          'package_roots': ['./'],
+        },
+        {
+          'id': 'b',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+        {
+          'id': 'a',
+          'adapter': 'fixture',
+          'package_roots': ['./'],
+        },
+      ];
+      policy['scope'] = <String>[];
+      await _writePolicy(root, policy);
+      final events = <String>[];
+      final sessions = <ProjectSession>[];
+      InspectionAdapterBinding binding(ProjectFormat format) =>
+          InspectionAdapterBinding(
+            format: format,
+            adapterVersion: 'ordered-fixture',
+            repeatedEvidenceCode: 'FIXTURE_REPEAT',
+            open: (runtime, selectedMainRoot) {
+              events.add('open:${format.adapterId}');
+              return InspectionAdapter(
+                analysisRuntimeVersion: () => null,
+                admit: (request) async {
+                  events.add('admit:${request.project.id}');
+                  expect(request.expectedFiles, isEmpty);
+                  final session = ProjectSession(
+                    ProjectEvidence(
+                      request,
+                      [],
+                      [],
+                      [],
+                      discoveryComplete: true,
+                    ),
+                    acquire: () async =>
+                        events.add('acquire:${request.project.id}'),
+                    retire: () async =>
+                        events.add('retire:${request.project.id}'),
+                  );
+                  sessions.add(session);
+                  return session;
+                },
+              );
+            },
+          );
+      final report = await Inspection(
+        bindings: InspectionBindings([
+          binding(dartAdapterBinding.format),
+          binding(_alternate),
+        ]),
+      ).check(RepositorySelection(root.path));
+      expect(report.status, 'ok');
+      expect(events, [
+        'open:fixture',
+        'admit:a',
+        'open:dart',
+        'admit:b',
+        'admit:c',
+        'acquire:a',
+        'acquire:b',
+        'acquire:c',
+        'retire:a',
+        'retire:b',
+        'retire:c',
+      ]);
+      for (final session in sessions) {
+        await session.acquire();
+        await session.retire();
+      }
+      expect(events, hasLength(11));
+      expect(
+        jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+            .map((row) => (row['project_id'], row['status'])),
+        [('a', 'complete'), ('b', 'complete'), ('c', 'complete')],
+      );
+    },
+  );
+  for (final failureStage in ['open', 'admit']) {
+    test(
+      'explicit $failureStage failure preserves originals and independent Dart denial',
+      () async {
+        final policy = _sharedVerdictPolicy(mixed: true);
+        policy['projects'] = [
+          {
+            'id': 'c',
+            'adapter': 'fixture',
+            'package_roots': ['./'],
+          },
+          {
+            'id': 'native',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+          {
+            'id': 'a',
+            'adapter': 'fixture',
+            'package_roots': ['./'],
+          },
+        ];
+        (policy['nodes'] as List<Map<String, Object?>>)[1]['allows'] =
+            <String>[];
+        final root = await dartFixture(policy: jsonEncode(policy));
+        final marker = File('${root.path}/failed-original.txt');
+        await marker.writeAsString('original failed supplier');
+        final original = await observeInput(marker.path, 'source', 'a');
+        final events = <String>[];
+        final failure = InspectionAdapterFailure(
+          observations: [original],
+          toolErrors: [
+            {
+              'code': 'FIXTURE_OPERATION_FAILED',
+              'message': 'Original operational failure.',
+            },
+          ],
+          runtimeVersion: failureStage == 'admit' ? 'fixture-runtime' : null,
+        );
+        final alternate = InspectionAdapterBinding(
+          format: _alternate,
+          adapterVersion: 'failure-fixture',
+          repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          open: (runtime, selectedMainRoot) {
+            events.add('open:fixture');
+            if (failureStage == 'open') throw failure;
+            return InspectionAdapter(
+              analysisRuntimeVersion: () => 'fixture-runtime',
+              admit: (request) async {
+                events.add('admit:${request.project.id}');
+                expect(request.expectedFiles, isEmpty);
+                if (request.project.id == 'a') throw failure;
+                return ProjectSession(
+                  ProjectEvidence(request, [], [], [], discoveryComplete: true),
+                  acquire: () async => events.add('acquire:c'),
+                  retire: () async => events.add('retire:c'),
+                );
+              },
+            );
+          },
+        );
+        final report = await runZoned(
+          () => Inspection(
+            bindings: InspectionBindings([dartAdapterBinding, alternate]),
+          ).check(RepositorySelection(root.path)),
+          zoneValues: {
+            #archwayBeforeInputRecheck: () =>
+                marker.writeAsStringSync('changed failed supplier'),
+          },
+        );
+        expect(report.status, 'incomplete');
+        expect(
+          events,
+          failureStage == 'open'
+              ? ['open:fixture']
+              : ['open:fixture', 'admit:a', 'admit:c', 'acquire:c', 'retire:c'],
+        );
+        expect(
+          jsonObjects(report.payload['violations']).map(
+            (row) => (
+              row['code'],
+              row['project_id'],
+              row['path'],
+              row['rule_pointer'],
+            ),
+          ),
+          [
+            (
+              'DEPENDENCY_NOT_ALLOWED',
+              'native',
+              'lib/app/main.dart',
+              '/nodes/1/allows',
+            ),
+          ],
+        );
+        expect(
+          jsonObjects(report.payload['unknowns'])
+              .any((row) => row['code'] == 'INPUT_CHANGED'),
+          true,
+        );
+        expect(
+          jsonObjects(report.payload['tool_errors'])
+              .map((row) => row['project_id']),
+          failureStage == 'open' ? ['a', 'c'] : ['a'],
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['coverage'])['projects'])
+              .map((row) => (row['project_id'], row['status'])),
+          [
+            ('a', 'failed'),
+            ('c', failureStage == 'open' ? 'failed' : 'complete'),
+            ('native', 'complete'),
+          ],
+        );
+        expect(
+          jsonObjects(jsonObject(report.payload['facts'])['edges'])
+              .single['source'],
+          'lib/app/main.dart',
+        );
+      },
+    );
+  }
+  test('one mixed check joins real Dart and private local facts', () async {
+    final root = await dartFixture(
+      policy: jsonEncode(_sharedVerdictPolicy(mixed: true)),
+    );
+    final loaded = await loadPlan(
+      RepositorySelection(root.path),
+      formats: ProjectFormats([dartAdapterBinding.format, _alternate]),
+    );
+    expect(loaded.diagnostics, isEmpty);
+    final plan = loaded.plan;
+    if (plan == null) fail('Expected the private mixed policy to load.');
+    expect(await File('${root.path}/units/app/planned.unit').exists(), false);
+    expect(plan.owner('units/app/planned.unit').ownerId, 'alternate_app');
+    expect(plan.owner('lib/core/planned.dart').ownerId, 'shared');
+    final allowed = plan.allowsPaths(
+      'units/app/planned.unit',
+      'lib/core/planned.dart',
+    );
+    expect(allowed.decision, 'allowed');
+    expect(allowed.reason, 'declared_allow');
+    expect(allowed.rulePointer, isNull);
+    final denied = plan.allowsPaths(
+      'units/app/planned.unit',
+      'lib/app/planned.dart',
+    );
+    expect(denied.decision, 'denied');
+    expect(denied.rulePointer, '/nodes/2/allows');
+    final html = formatExplorerHtml(
+      plan,
+      'architecture.yaml',
+      outputPath: null,
+    );
+    final graph = jsonObject(
+      jsonDecode(
+        html
+            .split('<script type="application/json" id="archway-data">')[1]
+            .split('</script>')[0],
+      ),
+    );
+    expect(
+      graph['links'],
+      unorderedEquals([
+        {'from': 'native_app', 'to': 'shared'},
+        {'from': 'alternate_app', 'to': 'shared'},
+      ]),
+    );
+    for (final path in ['units/app/main.unit', 'units/shared/base.unit']) {
+      final file = File('${root.path}/$path');
+      await file.parent.create(recursive: true);
+      await file.writeAsString('private factual input');
+    }
+    var includeCrossFormatFact = true;
+    final events = <String>[];
+    final alternate = InspectionAdapterBinding(
+      format: _alternate,
+      adapterVersion: 'mixed-fixture',
+      repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      open: (runtime, selectedMainRoot) {
+        events.add('open');
+        return InspectionAdapter(
+          analysisRuntimeVersion: () => 'fixture-runtime',
+          admit: (request) async {
+            events.add('admit:${request.project.id}');
+            expect(request.expectedFiles, [
+              'units/app/main.unit',
+              'units/shared/base.unit',
+            ]);
+            final cells = [
+              for (final path in request.expectedFiles)
+                SourceCell(path, 'alternate-context'),
+            ];
+            final evidence = ProjectEvidence(
+              request,
+              [
+                ContextAdmission(
+                  'alternate-context',
+                  {'fixture': true},
+                  cells,
+                  [],
+                ),
+              ],
+              [
+                for (final path in request.expectedFiles)
+                  await observeInput(
+                    '${root.path}/$path',
+                    'source',
+                    request.project.id,
+                  ),
+              ],
+              [],
+              discoveryComplete: true,
+            );
+            return ProjectSession(
+              evidence,
+              acquire: () async {
+                events.add('acquire');
+                for (final cell in cells) {
+                  cell.coverage = WorkCoverage.complete;
+                }
+                for (final target in [
+                  'lib/app/main.dart',
+                  if (includeCrossFormatFact) 'lib/core/private.dart',
+                ]) {
+                  evidence.facts.add(
+                    DirectDependencyFact(
+                      contextId: 'alternate-context',
+                      source: 'units/app/main.unit',
+                      span: (
+                        startLine: 1,
+                        startColumn: 1,
+                        endLine: 1,
+                        endColumn: 9,
+                      ),
+                      kind: DirectDirectiveKind.importDirective,
+                      specifier: target,
+                      typeOnly: false,
+                      target: DirectLocalTarget(
+                        path: target,
+                        canonicalFileUri: File('${root.path}/$target').uri
+                            .toString(),
+                        viaPath: null,
+                      ),
+                    ),
+                  );
+                }
+              },
+              retire: () async {
+                events.add('retire');
+              },
+            );
+          },
+        );
+      },
+    );
+    final bindings = InspectionBindings([dartAdapterBinding, alternate]);
+    final report = await Inspection(bindings: bindings)
+        .check(RepositorySelection(root.path));
+    expect(
+      report.status,
+      'negative',
+      reason: jsonEncode([report.diagnostics, report.payload]),
+    );
+    expect(report.payload['unknowns'], isEmpty);
+    expect(report.payload['tool_errors'], isEmpty);
+    expect(jsonObject(report.payload['observed'])['edges'], 3);
+    expect(
+      jsonObjects(jsonObject(report.payload['facts'])['edges'])
+          .map(
+            (edge) => (
+              edge['project_id'],
+              edge['source'],
+              jsonObject(edge['resolution'])['path'],
+            ),
+          )
+          .toSet(),
+      {
+        ('native', 'lib/app/main.dart', 'lib/core/private.dart'),
+        ('alternate', 'units/app/main.unit', 'lib/app/main.dart'),
+        ('alternate', 'units/app/main.unit', 'lib/core/private.dart'),
+      },
+    );
+    final violation = jsonObjects(report.payload['violations']).single;
+    expect(violation['code'], 'DEPENDENCY_NOT_ALLOWED');
+    expect(violation['path'], 'units/app/main.unit');
+    expect(violation['project_id'], 'alternate');
+    expect(violation['rule_pointer'], '/nodes/2/allows');
+    expect(events, ['open', 'admit:alternate', 'acquire', 'retire']);
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    includeCrossFormatFact = false;
+    events.clear();
+    final withoutFact = await Inspection(bindings: bindings)
+        .check(RepositorySelection(root.path));
+    expect(withoutFact.status, 'negative');
+    expect(withoutFact.payload['violations'], report.payload['violations']);
+    expect(jsonObject(withoutFact.payload['observed'])['edges'], 2);
+    expect(
+      jsonObjects(jsonObject(withoutFact.payload['facts'])['edges'])
+          .map(
+            (edge) => (
+              edge['project_id'],
+              edge['source'],
+              jsonObject(edge['resolution'])['path'],
+            ),
+          )
+          .toSet(),
+      {
+        ('native', 'lib/app/main.dart', 'lib/core/private.dart'),
+        ('alternate', 'units/app/main.unit', 'lib/app/main.dart'),
+      },
+    );
+    expect(
+      {for (final node in plan.declaredProjection()) node.id: node.allows},
+      {
+        'shared': <String>[],
+        'native_app': ['shared'],
+        'alternate_app': ['shared'],
+      },
+    );
+    expect(events, ['open', 'admit:alternate', 'acquire', 'retire']);
+  });
+  test('mixed verdict fixture has a healthy native Dart control', () async {
+    final root = await dartFixture(
+      policy: jsonEncode(_sharedVerdictPolicy(mixed: false)),
+    );
+    final report = await Inspection(
+      bindings: InspectionBindings([dartAdapterBinding]),
+    ).check(RepositorySelection(root.path));
+    expect(
+      report.status,
+      'ok',
+      reason: jsonEncode([report.diagnostics, report.payload]),
+    );
+    expect(report.payload['unknowns'], isEmpty);
+    expect(report.payload['tool_errors'], isEmpty);
+    final edges = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+    expect(edges, hasLength(1));
+    expect(edges.single['source'], 'lib/app/main.dart');
+    expect(edges.single['resolution'], {
+      'kind': 'local',
+      'path': 'lib/core/private.dart',
+      'canonical_file_uri': File('${root.path}/lib/core/private.dart').uri
+          .toString(),
+      'via_path': null,
+    });
+    expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+  });
   // This callback asserts dormant rejection and active controls at loadPlan.
   // ignore: missing-test-assertion
   test(
@@ -158,6 +680,53 @@ void main() {
     _alternateCheck,
   );
 }
+
+// One literal shared-owner policy preserves original declaration pointers in
+// native and mixed controls; extracting node fragments would obscure that oracle.
+// The literal fixture has 42 source lines.
+// ignore: source-lines-of-code
+Map<String, Object?> _sharedVerdictPolicy({required bool mixed}) => {
+  'version': 3,
+  'subsystems': <Object?>[],
+  'projects': [
+    {
+      'id': 'native',
+      'adapter': 'dart',
+      'package_roots': ['./'],
+    },
+    if (mixed)
+      {
+        'id': 'alternate',
+        'adapter': 'fixture',
+        'package_roots': ['./'],
+      },
+  ],
+  'scope': ['./'],
+  'exclude': <String>[],
+  'nodes': [
+    {
+      'id': 'shared',
+      'responsibility': 'Shared language-independent boundary',
+      'owns': ['lib/core/', 'units/shared/'],
+      'allows': <String>[],
+      'public': 'all',
+    },
+    {
+      'id': 'native_app',
+      'responsibility': 'Native Dart application',
+      'owns': ['lib/app/'],
+      'allows': ['shared'],
+      'public': 'all',
+    },
+    {
+      'id': 'alternate_app',
+      'responsibility': 'Private alternate application',
+      'owns': ['units/app/'],
+      'allows': ['shared'],
+      'public': 'all',
+    },
+  ],
+};
 
 // One descriptor selection and literal rules compare dormant and active admission
 // across the actual selector-bearing policy boundaries.
@@ -1005,7 +1574,7 @@ Future<void> _codeCycles() async {
     policy['intra_module_file_cycles'] = invalid;
     await _writePolicy(root, policy);
     events.clear();
-    final rejected = await Inspection(adapter: binding)
+    final rejected = await Inspection(bindings: InspectionBindings([binding]))
         .check(RepositorySelection(root.path));
     expect(rejected.status, 'invalid_policy');
     expect(
@@ -1028,7 +1597,7 @@ Future<void> _codeCycles() async {
           ..addAll(ordered);
       }
       events.clear();
-      final report = await Inspection(adapter: binding)
+      final report = await Inspection(bindings: InspectionBindings([binding]))
           .check(RepositorySelection(root.path));
       expect(
         report.payload['policy_valid'],
@@ -1165,7 +1734,7 @@ Future<void> _codeCycles() async {
         ..addAll(reordered);
     }
     await _writePolicy(root, policy);
-    final report = await Inspection(adapter: binding)
+    final report = await Inspection(bindings: InspectionBindings([binding]))
         .check(RepositorySelection(root.path));
     final reach = jsonObjects(report.payload['violations'])
         .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
@@ -1479,8 +2048,9 @@ Future<void> _codeCycles() async {
   await _writePolicy(root, policy);
   final structuralEdge = edge('e', 'a', line: 13, endLine: 13);
   supplied.add(structuralEdge);
-  final structuralReport = await Inspection(adapter: binding)
-      .check(RepositorySelection(root.path));
+  final structuralReport = await Inspection(
+    bindings: InspectionBindings([binding]),
+  ).check(RepositorySelection(root.path));
   expect(
     structuralReport.payload['policy_valid'],
     true,
@@ -1546,7 +2116,7 @@ Future<void> _codeCycles() async {
       },
   };
   await _writePolicy(root, policy);
-  final masked = await Inspection(adapter: binding)
+  final masked = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(
     jsonObjects(masked.payload['violations'])
@@ -1652,7 +2222,7 @@ Future<void> _codeCycles() async {
         (fact.target as DirectLocalTarget).path == 'a/z.unit',
   );
   await _writePolicy(root, policy);
-  final split = await Inspection(adapter: binding)
+  final split = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(
     jsonObjects(split.payload['violations']).where(
@@ -1666,7 +2236,7 @@ Future<void> _codeCycles() async {
         fact.target is DirectLocalTarget &&
         (fact.target as DirectLocalTarget).path == 'a/one.unit',
   );
-  final noReturn = await Inspection(adapter: binding)
+  final noReturn = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(
     jsonObjects(
@@ -1676,7 +2246,7 @@ Future<void> _codeCycles() async {
   );
   // Remove the real incoming return too: selector overlap alone is no proof.
   supplied.removeWhere((fact) => fact.source == 'b/one.unit');
-  final noEdge = await Inspection(adapter: binding)
+  final noEdge = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(
     jsonObjects(
@@ -1840,7 +2410,7 @@ Future<void> _codeCycles() async {
       21,
     );
     await _writePolicy(root, policy);
-    final report = await Inspection(adapter: binding)
+    final report = await Inspection(bindings: InspectionBindings([binding]))
         .check(RepositorySelection(root.path));
     final findings = jsonObjects(report.payload['violations'])
         .where((row) => row['code'] == 'REACHABILITY_FORBIDDEN')
@@ -1866,7 +2436,7 @@ Future<void> _codeCycles() async {
     },
   };
   await _writePolicy(root, policy);
-  final disputed = await Inspection(adapter: binding)
+  final disputed = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(disputed.status, 'incomplete');
   expect(
@@ -1936,7 +2506,7 @@ Future<void> _codeCycles() async {
     ],
   );
   namedKeyDisagreement = true;
-  final baseConflict = await Inspection(adapter: binding)
+  final baseConflict = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(
     jsonObjects(baseConflict.payload['violations'])
@@ -1993,7 +2563,7 @@ Future<void> _codeCycles() async {
     policy['forbidden_reachability'] = bad;
     await _writePolicy(root, policy);
     events.clear();
-    final rejected = await Inspection(adapter: binding)
+    final rejected = await Inspection(bindings: InspectionBindings([binding]))
         .check(RepositorySelection(root.path));
     expect(rejected.status, 'invalid_policy');
     expect(events, isEmpty);
@@ -2187,7 +2757,7 @@ Future<void> _namedMasks() async {
         ..addAll(reversed);
     }
     await _writePolicy(root, policy);
-    final report = await Inspection(adapter: binding)
+    final report = await Inspection(bindings: InspectionBindings([binding]))
         .check(RepositorySelection(root.path));
     expect(report.payload['analysis_complete'], true);
     final facts = jsonObjects(jsonObject(report.payload['facts'])['edges']);
@@ -2869,7 +3439,7 @@ Future<void> _alternateCheck() async {
       );
     },
   );
-  final report = await Inspection(adapter: binding)
+  final report = await Inspection(bindings: InspectionBindings([binding]))
       .check(RepositorySelection(root.path));
   expect(events, [
     'open',
@@ -2981,7 +3551,9 @@ Future<void> _exampleAcquisition() async {
       },
     );
     Future<Report> check() => IOOverrides.runZoned(
-      () => Inspection(adapter: binding).check(RepositorySelection(root.path)),
+      () =>
+          Inspection(bindings: InspectionBindings([binding]))
+              .check(RepositorySelection(root.path)),
       createFile: (path) {
         if (path.endsWith('/reference.md')) references++;
         return outer.run(() => File(path));
@@ -3038,20 +3610,22 @@ Future<Report> _diagnosticCheck(
   List<Map<String, Object?>> unknowns,
   List<Map<String, Object?>> errors,
 ) => Inspection(
-  adapter: InspectionAdapterBinding(
-    format: _alternate,
-    adapterVersion: 'fixture-release',
-    repeatedEvidenceCode: 'FIXTURE_REPEAT',
-    open: (runtime, selectedMainRoot) => InspectionAdapter(
-      analysisRuntimeVersion: () => 'fixture-runtime',
-      admit: (request) async => ProjectSession(
-        ProjectEvidence(request, [], [], errors, discoveryComplete: true)
-          ..unknowns.addAll(unknowns),
-        acquire: () => Future<void>.value(),
-        retire: () => Future<void>.value(),
+  bindings: InspectionBindings([
+    InspectionAdapterBinding(
+      format: _alternate,
+      adapterVersion: 'fixture-release',
+      repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      open: (runtime, selectedMainRoot) => InspectionAdapter(
+        analysisRuntimeVersion: () => 'fixture-runtime',
+        admit: (request) async => ProjectSession(
+          ProjectEvidence(request, [], [], errors, discoveryComplete: true)
+            ..unknowns.addAll(unknowns),
+          acquire: () => Future<void>.value(),
+          retire: () => Future<void>.value(),
+        ),
       ),
     ),
-  ),
+  ]),
 ).check(RepositorySelection(root.path));
 
 // Keep the independent complete rows and post-publication mutation at the same
@@ -3384,7 +3958,7 @@ Future<void> _stageSummary() async {
     final counts = <String, int>{};
     final report = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayDartContextAdmission:
@@ -3465,7 +4039,7 @@ Future<void> _assignmentFailureControls(Directory root) async {
   for (final fault in ['extraction', 'late']) {
     final report = await runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayDartContextUse:
@@ -3525,7 +4099,7 @@ Future<void> _zeroAssignmentImpact(
   );
   final empty = await runZoned(
     () =>
-        Inspection(adapter: dartAdapterBinding)
+        Inspection(bindings: InspectionBindings([dartAdapterBinding]))
             .check(RepositorySelection(root.path)),
     zoneValues: {
       #archwayDartContextAdmission:
@@ -3674,7 +4248,7 @@ Future<void> _listingFailures() async {
   final report = await IOOverrides.runZoned(
     () => runZoned(
       () =>
-          Inspection(adapter: dartAdapterBinding)
+          Inspection(bindings: InspectionBindings([dartAdapterBinding]))
               .check(RepositorySelection(root.path)),
       zoneValues: {
         #archwayBeforeInputRecheck: () => admitting = false,

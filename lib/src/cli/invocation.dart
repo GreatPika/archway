@@ -92,13 +92,13 @@ class Invocation {
     };
   }
 
-  void parse(List<String> args, {required ProjectFormat format}) {
+  void parse(List<String> args, {required ProjectFormats formats}) {
     final scanned = _scan(args);
     final recognized = scanned.where((arg) => !arg.option).firstOrNull?.text;
     command = commands.contains(recognized) ? recognized : null;
     _acceptArguments(scanned);
     _admitOptions();
-    _admitDependency(format);
+    admitDependency(formats.byAdapter.values);
     _normalizeQueryPaths();
     _admitOutput();
     _admitPagination();
@@ -167,7 +167,11 @@ class Invocation {
     }
   }
 
-  void _admitDependency(ProjectFormat format) {
+  // Keep selector/specifier matching with path and option admission so candidate
+  // identity and the public argument-error precedence remain one transaction.
+  // Its measured Halstead volume is 1021.877.
+  // ignore: halstead-volume
+  void admitDependency(Iterable<ProjectFormat> formats) {
     final dependency = options.containsKey('--dependency');
     if (!dependency) {
       if (options.containsKey('--specifier') ||
@@ -180,12 +184,17 @@ class Invocation {
       throw const FormatException('--dependency and --paths are exclusive.');
     }
     operands[0] = normalizeRepositoryPath(operands[0], file: true);
-    if (!format.admitsUseSelector(operands[1])) {
+    final candidates = formats.where(
+      (format) => format.admitsUseSelector(operands[1]),
+    );
+    if (candidates.isEmpty) {
       throw const FormatException('Invalid dependency selector.');
     }
     final specifier = options['--specifier'];
     if (specifier != null &&
-        !format.admitsUseSpecifier(operands[1], specifier)) {
+        !candidates.any(
+          (format) => format.admitsUseSpecifier(operands[1], specifier),
+        )) {
       throw const FormatException(
         'The --specifier URI must identify the selected dependency key.',
       );
