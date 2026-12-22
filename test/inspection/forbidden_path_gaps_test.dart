@@ -21,7 +21,6 @@ import 'package:archway/src/core/plan/plan.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/json_values.dart';
@@ -2061,7 +2060,7 @@ Future<void> _mixedDomains({
       policy,
       isCancelled: () => cancelMain,
       beforeInventoryEntryStat: (path) {
-        final name = p.basename(path);
+        final name = path.split(Platform.pathSeparator).last;
         if (sourceGaps &&
             (mainOnly ? name == 'lib' : name == 'a.dart' || name == 'b.unit')) {
           refused.add(path);
