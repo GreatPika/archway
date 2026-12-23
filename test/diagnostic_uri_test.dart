@@ -1,7 +1,55 @@
 import 'package:archway/src/observations/diagnostic_uri.dart';
 import 'package:test/test.dart';
 
+// Keep the projection's invalid-input families and independent valid URI literals
+// together; registration wrappers would only scatter this small public-boundary matrix.
+// ignore: halstead-volume, source-lines-of-code
 void main() {
+  for (final port in ['0x50', '+22', '-1']) {
+    test('non-decimal port $port uses the diagnostic URI fallback', () {
+      for (final separator in ['//', r'\\', r'/\']) {
+        final operand = 'https:${separator}example.com:$port/a';
+        expect(
+          safeDiagnosticUri(
+            operand,
+            schemes: {'https'},
+            fallback: '(unavailable URI)',
+          ),
+          '(unavailable URI)',
+          reason: operand,
+        );
+      }
+    });
+  }
+  test(
+    'valid authorities and path colons retain diagnostic URI projection',
+    () {
+      for (final (operand, expected) in [
+        ('https://example.com:00080/a', 'https://example.com:80/a'),
+        ('https://example.com:0/a', 'https://example.com:0/a'),
+        ('https://example.com:/a', 'https://example.com/a'),
+        ('https://user:secret@example.com/a', 'https://example.com/a'),
+        ('https://[2001:db8::1]/a', 'https://[2001:db8::1]/a'),
+        (
+          'https://user:secret@[::1]:8443/a?token=secret#key',
+          'https://[::1]:8443/a',
+        ),
+        ('//user:secret@[::1]:8443/a', '//[::1]:8443/a'),
+        ('package:example/a:0x50.dart', 'package:example/a:0x50.dart'),
+        (r'https://example.com\path:0x50', 'https://example.com/path:0x50'),
+      ]) {
+        expect(
+          safeDiagnosticUri(
+            operand,
+            schemes: {'', 'https', 'package'},
+            fallback: '(unavailable URI)',
+          ),
+          expected,
+          reason: operand,
+        );
+      }
+    },
+  );
   test('literal C1 controls use the diagnostic URI fallback', () {
     expect(
       safeDiagnosticUri(
